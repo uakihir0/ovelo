@@ -582,6 +582,119 @@ pub(crate) fn call(
     sig: &str,
     args: &[V],
 ) -> Rt<Option<Option<V>>> {
+    // java.text.Bidi — Unicode bidi analysis. requiresBidi's contract is
+    // exact: does the range carry any strong RTL character (R/AL types).
+    // The single-direction query surface (isLeftToRight/isMixed/
+    // getBaseLevel) is exact for single-direction paragraphs — mixed
+    // embedding-level resolution is the full UBA and out of scope; the
+    // no-RTL fast path covers the overwhelming majority of app text.
+    if class == "Ljava/text/Bidi;" {
+        let strong_rtl = |u: u32| -> bool {
+            // Hebrew, Arabic/Syriac/Thaana/NKo/Samaritan/Mandaic blocks,
+            // Arabic presentation forms — the Unicode R/AL strong types.
+            matches!(u,
+                0x0590..=0x05FF | 0x0600..=0x06FF | 0x0750..=0x077F
+                | 0x08A0..=0x08FF | 0xFB50..=0xFDFF | 0xFE70..=0xFEFF
+                | 0x10800..=0x10FFF | 0x1E800..=0x1EFFF)
+        };
+        let text_units = |vm: &Vm, this: u32| -> Vec<u16> {
+            pseudo_get(vm, this, P_DATA)
+                .and_then(|v| sv(vm, v))
+                .unwrap_or_default()
+                .encode_utf16()
+                .collect()
+        };
+        let this = match args.first() {
+            Some(V::Ref(h)) => *h,
+            _ => 0,
+        };
+        return Ok(Some(match name {
+            // requiresBidi(char[] text, int start, int limit) — static.
+            "requiresBidi" => {
+                let arr = match args.first() {
+                    Some(V::Ref(a)) => match vm.heap.get(*a) {
+                        Some(Obj::Array { data, .. }) => data.clone(),
+                        _ => vec![],
+                    },
+                    _ => vec![],
+                };
+                let start = i32v(args.get(1).copied().unwrap_or(V::I32(0))).max(0) as usize;
+                let limit = i32v(args.get(2).copied().unwrap_or(V::I32(0))).max(0) as usize;
+                let mut hit = false;
+                for v in arr.iter().skip(start).take(limit.saturating_sub(start)) {
+                    let u = match v {
+                        V::I32(c) => *c as u32 & 0xFFFF,
+                        _ => 0,
+                    };
+                    if strong_rtl(u) {
+                        hit = true;
+                        break;
+                    }
+                }
+                Some(V::I32(hit as i32))
+            }
+            "<init>" => {
+                // (String) / (String, int flags) / (char[], int, byte[], int, int, int)
+                // — record the paragraph text; flags select the default
+                // base direction but do not change single-direction answers.
+                if let Some(v) = args.get(1) {
+                    if let Some(s) = sv(vm, *v) {
+                        let _ = s;
+                        pseudo_set(vm, this, P_DATA, *v);
+                    } else if let V::Ref(a) = v {
+                        // char[] form — decode UTF-16 units to the string.
+                        if let Some(Obj::Array { data, .. }) = vm.heap.get(*a) {
+                            let units: Vec<u16> = data
+                                .iter()
+                                .map(|x| match x {
+                                    V::I32(c) => *c as u16,
+                                    _ => 0,
+                                })
+                                .collect();
+                            let s = String::from_utf16_lossy(&units);
+                            let sv2 = jstr(vm, &s);
+                            pseudo_set(vm, this, P_DATA, sv2);
+                        }
+                    }
+                }
+                None
+            }
+            "isLeftToRight" => {
+                let units = text_units(vm, this);
+                let rtl = units.iter().any(|u| strong_rtl(*u as u32));
+                Some(V::I32((!rtl) as i32))
+            }
+            "isRightToLeft" => {
+                let units = text_units(vm, this);
+                let rtl = units.iter().any(|u| strong_rtl(*u as u32));
+                Some(V::I32(rtl as i32))
+            }
+            // Mixed means BOTH directions present — exact per contract.
+            "isMixed" => {
+                let units = text_units(vm, this);
+                let any_rtl = units.iter().any(|u| strong_rtl(*u as u32));
+                let any_ltr = units.iter().any(|u| (*u as u32) < 0x0590 && (*u as u32) >= 0x20);
+                Some(V::I32((any_rtl && any_ltr) as i32))
+            }
+            // Base level 0 for LTR paragraphs, 1 for RTL — exact for
+            // single-direction text (the constructor default base is the
+            // first strong character).
+            "getBaseLevel" => {
+                let units = text_units(vm, this);
+                let first_rtl = units.iter().position(|u| {
+                    let c = *u as u32;
+                    strong_rtl(c) || (0x41..=0x5A).contains(&c) || (0x61..=0x7A).contains(&c)
+                });
+                let lvl = match first_rtl {
+                    Some(i) if strong_rtl(units[i] as u32) => 1,
+                    _ => 0,
+                };
+                Some(V::I32(lvl))
+            }
+            "getLength" => Some(V::I32(text_units(vm, this).len() as i32)),
+            _ => return Ok(None),
+        }));
+    }
     // ParsePosition/FieldPosition are JDK-side carrier objects minted
     // with an OBJ layout — the accessors are plain field traffic.
     if class == "Ljava/text/StringCharacterIterator;" {

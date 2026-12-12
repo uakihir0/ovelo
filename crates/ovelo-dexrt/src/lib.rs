@@ -15004,14 +15004,19 @@ impl Vm {
         // its resource loader runs legitimate dense dex loops in the
         // 35M-100M-instruction range — real work a JITed device simply
         // executes fast — so the 20M cap killed every joda-carrying app
-        // in onCreate. Worker suspensions still reset the counter, and a
-        // truly wedged main thread is a dead app with or without the cap.
+        // in onCreate. AnkiDroid's DeckPicker.onCreate first-run asset
+        // pipeline exceeds even 100M (dies at the cap with the default,
+        // runs to completion crash-free at 500M). Worker suspensions still
+        // reset the counter, and a truly wedged main thread is a dead app
+        // with or without the cap — the cap only bounds how long a wedge
+        // spins before dying loudly, so erring large costs diagnosis time,
+        // not correctness.
         static BUDGET: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
         let budget: u64 = *BUDGET.get_or_init(|| {
             std::env::var("OVELO_BUDGET")
                 .ok()
                 .and_then(|s| s.parse().ok())
-                .unwrap_or(100_000_000)
+                .unwrap_or(500_000_000)
         });
         let stalldbg = crate::dbg_flag("OVELO_STALLDBG");
         let ffidbg = crate::dbg_flag("OVELO_FFIDBG");
