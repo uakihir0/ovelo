@@ -32042,3 +32042,10 @@ nyaapantsu's log exposed `UnsupportedCharsetException: UTF-32BE` thrown in `okht
   mechanism working as designed). Noted for a future cleanup:
   park errors should carry their own category. The charAt empty-
   string regression test (item 4) confirmed present in suite.
+
+## cont.1849 — double-tracking convergence regression test landed (2026-12-12)
+
+- main_coroutine_park_never_double_tracked: asserts a suspended main
+  coroutine never occupies delayed_runnables alongside its sleeper
+  slot — the exact cont.1840 defect shape, regression-locked at
+  every pass boundary through completion. Suite green.
