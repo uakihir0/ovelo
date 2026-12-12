@@ -29818,6 +29818,27 @@ cont.5657 — wave362 batch 4 + vat inconclusive (2026-12-12):
 - VAT calculator input re-test INCONCLUSIVE: coordinate tap can't reliably target the label-less EditText (coordinate lottery) and tapview has no text to match — the earlier "input unreached" attribution can neither be confirmed nor refuted by this harness; noted as methodology-bound.
 - kifossk: activity self-destroys before window opens (launcher-shortcut or early-finish pattern), capture impossible.
 
+## cont.1808 — ToolbarActionBar$1 audit: stuck menu-inflate execution, not a repost livelock (2026-12-12)
+
+- Drain histogram resolution: h3950 is a SINGLE ToolbarActionBar$1
+  instance enqueued exactly twice (appcompat posts it in the
+  constructor and once more at menu setup), erroring park@main
+  thousands of times — one long/stuck EXECUTION timeslicing at the
+  quantum since early boot, not a self-reposting livelock. The
+  kpsample.txt stacks show it inside menu_inflate →
+  menu_inflate_level recursion interleaved with deep dex invoke
+  frames — the menu-populate runnable never returns.
+- Assessment: a real defect (menu inflation non-termination or
+  pathological reentry) but now benign to UX thanks to timeslicing —
+  it only burns its quantum share. Root-causing it is a normal-priority
+  hunt item, NOT a blocker for the editor-reachability validation.
+- NEXT: kpprobe12 launched with a 560s pre-sample window (probe
+  lifetime ~10.5min) to validate actual entry-editor reachability
+  post-Nbvcxz-build — success criteria: EntryEditActivity lifecycle +
+  editor layout in tree + screenshot evidence; then the cont.1656
+  TIL width-chain check becomes runnable.
+- Suite green 752+37; pushed through cont.1807.
+
 cont.5658 — chess clock FULL VALIDATION (2026-12-12):
 - Complete chain: coordinate tap activates the opponent's clock — bottom clock counted down 10:00→9:54 with Moves incrementing to 1, second tap switches active player with correct green highlight. Touch input + timer countdown + state machine + active-player visual all correct end-to-end. One of the cleanest full-app validations in the catalog.
 
