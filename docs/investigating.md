@@ -23899,4 +23899,58 @@ Not a crash regression; cold-window variance. Cleared.
   srcCompat directly on the ImageView, or via style/binding. If direct,
   the 20346 lane should have fired — debug why not (gate, attr parse,
   or the lane not running for this inflation path at all).
+## cont.1677 — picker-first boot-sweep exits are FALSE POSITIVES: tinymusicplayer validated end-to-end
+
+Four-app boot sweep (alarmclock, de.baumann.browser, gps_locker,
+tinymusicplayer): three boot clean, tinymusicplayer showed 0 resumes —
+"root activity finishing with no services". The full-chain analysis:
+
+- alarmclock: production-quality (app bar, empty state, FAB correct).
+- de.baumann.browser: **live WebView rendering** — the codeberg.org
+  project page with current ToS banner, japanese localization, badges
+  and images — WebView content-load pipeline (host-side fetch) fully
+  operational in real browsing flow.
+- gps_locker: functional but old-school layout with measurement-lane
+  text overflow ("ENABLE GPS" button text clipped left, oversized
+  proportions) — measurement lane, not a new family.
+- tinymusicplayer: NOT A DEFECT — false positive, taxonomy below.
+
+**tinymusicplayer chain, statically + dynamically proven**:
+
+```
+Launcher.onCreate:
+  action==VIEW/SEND? -> handle externally-shared file
+  SDK>=33 && checkPermission(POST_NOTIFICATIONS)!=granted?
+    -> startActivity(APP_NOTIFICATION_SETTINGS) + finish()   (settings-redirect death loop)
+  else -> startActivityForResult(GET_CONTENT audio/*)        (the entire app UX is the pick)
+onActivityResult(RESULT_CANCELED) -> finish()                (user canceled = nothing to do)
+```
+
+1. Manifest DOES declare POST_NOTIFICATIONS (permscan probe) and the
+   grant seeding works — new OVELO_PERMDEBUG tracer shows
+   `granted=true setsize=3` — the runtime correctly passes the check;
+   the settings-redirect path is never taken.
+2. The picker fires — but census probes run with OVELO_PICKER_CANCEL=1,
+   which forces deterministic user-cancel in host_pick_document
+   (documented design: interactive probes can never answer the
+   osascript panel). Cancel → onActivityResult(CANCELED) → finish() —
+   **faithful Android semantics given the harness environment**.
+3. End-to-end validation with OVELO_PICKER_FILE=/tmp/testtone.wav:
+   the app stays alive (zero exitdbg) and renders its player UI —
+   picked content URI displayed, "loop" / "Tap to close" controls —
+   permission check → SAF pick → byte-copied content URI → app read
+   chain fully operational.
+
+**Census methodology upgrade**: an instant-exit in a boot sweep is not
+a defect signal by itself — check for picker-first launch flows
+(GET_CONTENT/OPEN_DOCUMENT startActivityForResult in the launcher
+activity) before counting. Picker-first apps must be probed with
+OVELO_PICKER_FILE. The settings-redirect death-loop pattern (deny ->
+settings intent -> finish) remains a real family for apps whose
+permissions ARE legitimately denied — but POST_NOTIFICATIONS is
+install-granted like every declared uses-permission.
+
+Tooling: OVELO_PERMDEBUG=1 eprintln tracer in pm_call checkPermission —
+prints perm arg, grant verdict, set size — committed as permanent
+equipment following the MEASWHO pattern.
 

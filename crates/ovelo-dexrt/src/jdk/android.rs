@@ -21686,6 +21686,11 @@ fn pm_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 let g = perm_arg(vm, args)
                     .map(|p| vm.granted_permissions.contains(&p))
                     .unwrap_or(true);
+                if std::env::var_os("OVELO_PERMDEBUG").is_some() {
+                    eprintln!("[permdbg] checkPermission arg={:?} granted={} setsize={} sample={:?}",
+                        perm_arg(vm, args), g, vm.granted_permissions.len(),
+                        vm.granted_permissions.iter().take(4).collect::<Vec<_>>());
+                }
                 Some(Some(V::I32(if g { 0 } else { -1 })))
             }
             "hasSystemFeature" => {
