@@ -30373,3 +30373,65 @@ cont.5688 — wave366 batch 3 (2026-12-12):
 cont.5689 — wave366 batch 4 (2026-12-12):
 - nitterizeme: high-fidelity dark settings list — redirect rows with toggles + expandable instance rows showing real default instances. Complex nested list rendering nearly flawless.
 - mentalmath: setup renders but mode-select circles are blank (custom-view content missing); Start stays inert without selection — validation blocked by rendering gap.
+## cont.5710 dialog-lane static decode — MaterialShapeDrawable fill assembly (fossify)
+
+Static disassembly of the contacts dex (library classes unobfuscated,
+material lib R8-minified but structurally legible):
+
+- `Lz3/h` = MaterialShapeDrawable; `Lz3/h$c` = its ConstantState.
+  State fields: e/f/g/h are four CSL slots (fill=f, plus
+  stroke/tint/overlay family); `i` = PorterDuff SRC_IN mode.
+- `k0` = setFillColor(ColorStateList) — stores into state.f, calls
+  onStateChange. The ONLY runtime writer of the fill field besides the
+  copy constructor.
+- `i0(int)` = the int convenience wrapper: `k0(ColorStateList.valueOf(int))`.
+  The husk CSLs (Slot(I32(0))) are therefore minted either by an
+  explicit valueOf(0)/i0(0) or by a `<init>` whose colors[0]=0.
+- The (Context, AttributeSet, int, int) constructor PURELY delegates
+  to the ShapeAppearanceModel constructor — no fill loading from
+  attrs at all. Fill always arrives via a runtime setter call.
+- `Lo3/a` = MaterialColors: `d(view,attr)` resolves a color attr;
+  `j(base,overlay,alphaFactor)` = the composite (Color.alpha(overlay)
+  × factor → setAlpha → ColorUtils.composite over base);
+  `k` = layer(context, surfaceAttr, overlayAttr, elevation).
+  `l` = the TypedValue lane: resourceId≠0 → ContextCompat.getColor,
+  else TypedValue.data (the banked tv-iget hit).
+- fossify commons `Lm3/a.getMaterialThemeColorsTintList` composites 4
+  attrs (2 material + 2 fossify R.attr) through `j` into a stateful
+  CSL via `<init>(states, colors)` — a husk-source candidate when the
+  fossify secondary attrs fail to resolve (entry=None was probe-measured
+  for elevationOverlayAccentColor-family attrs).
+
+Next decisive probe (inserted behind OVELO_CSLDBG): dex stack capture
+on valueOf(0) and `<init>` with colors[0]=0 — identifies the exact
+minting context of the husk CSLs in one boot.
+
+## cont.5711 csldbg probe operational — boot-time husk minting lanes captured
+
+The OVELO_CSLDBG probe (dex stack capture on valueOf(0) / CSL `<init>`
+with colors[0]=0) fires in one boot. Captured lanes at fossify
+contacts startup — ALL in the elevation-overlay/ripple family:
+
+1. `valueOf(0)` in `com.google.android.material.drawable/d.g(Drawable)`
+   ← `AppBarLayout.r` ← `AppBarLayout.s` ← `setBackground` — the
+   appbar lift-on-scroll overlay composite lane.
+2. `valueOf(0)` in `MaterialToolbar.U(Context)` ← toolbar `<init>` —
+   the toolbar elevation overlay. CROSS-LINK: this is very plausibly
+   the mechanism behind the long-standing "fossify toolbar accent
+   tint residual" defect — the overlay color mints transparent-black
+   because some secondary attr resolves to 0.
+3. `<init> colors[0]=0` in `x3/a.a` (RippleUtils) ← TabLayout item
+   construction — ripple color assembly with transparent entries
+   (partially benign: ripple lanes legitimately use transparent rows).
+
+The common shape: material's elevation-overlay composite consumes
+secondary theme attrs (elevationOverlayAccentColor family) that
+resolve to entry=None/0 in ovelo, so the composite arithmetic produces
+transparent-black husks instead of tinted overlays.
+
+Dialog lane note: cscript2.txt (`tapview Census Contact` + `tap 340
+140`) opens the contact DETAIL, not the filter dialog — the filter
+dialog script needs the toolbar filter icon on the MAIN screen
+(roughly logical (230,90) — unverified this turn; tap landed pre-
+settle or the window was stale). Next turn: verify main-screen settle
+with waitidle before the tap, or use the overflow menu path.
