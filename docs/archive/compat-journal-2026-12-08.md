@@ -23784,3 +23784,44 @@ Re-evaluation queue, highest value first:
    fixes were pre-regression-window or inside it — needs a fresh look.
 4. tasks-firstboot harness timing — the save-tap timing may simply be
    racing the heavier post-setup boot; capture evidence pending.
+
+## cont.1722 — firstboot leaf reframed: the FAB-time task insert never lands, yet the coroutine completes
+
+Decisive firstboot probe series (FAB-only input script, wiped data):
+
+- add_task fires (createNewTask coroutine completes — meaning
+  `addTask("")` RETURNED normally) yet `select count(*) from tasks`
+  stays 0 minutes later, while caldav_accounts=1 (setup writes land).
+- In upstream source the insert is unconditional and precedes the
+  firebase log: createNewTask → addTask → createWithValues → create()
+  → `taskDao.createNew(task)` (line 63 of astrid TaskCreator) → then
+  onTaskListItemClicked → firebase.addTask. Since add_task fired, the
+  Room suspend insert RETURNED — but no row exists. The transaction
+  body never executed its write yet completion fired: a cross-thread
+  coroutine resumption defect, not SQL.
+- Seeded comparison: the identical flow persists rows fine (ZZVERIFY
+  re-verified post-quantum-fix after deleting the leftover row first —
+  the row reappears within one boot).
+- INSTRUMENTATION TRAP (negative result): the tasks insert does NOT
+  appear in OVELO_SQLDBG output in ANY boot — not even in seeded boots
+  where it verifiably persists. Room task writes bypass every
+  sqldbg-instrumented path (compileStatement/stmt.execute/convenience
+  insert). Absence in the log is NOT evidence of absence. Also: zero
+  BEGIN/COMMIT statements appear in any boot — host-side transactions
+  never emit SQL, so tx tracing via sqldbg is impossible.
+- WorkManager inserts (130+/boot, separate androidx.work.workdb under
+  no_backup/) are a red herring for the main database.
+- Firstboot timing note: home composes at ~65s post-setup (vs ~15s
+  seeded); fixed-cadence scripts must use ≥70s deltas after the
+  continue tap. The earlier firstboot-verify FAIL verdicts remain
+  valid on the navigation witness though: Navigating to Primary never
+  fires even minutes after add_task.
+
+Open mechanism candidates, in order of suspicion:
+1. spurious/early continuation resumption in the Room transaction
+   dispatch (CoroutinesRoom.execute resumes before the transaction
+   body runs) — load-dependent, explaining firstboot-only timing;
+2. the insert body runs but its write is lost (silent rollback /
+   dead connection) — disfavored: caldav writes in the same database
+   land;
+3. harness artifact — RULED OUT by the FAB-only probe.
