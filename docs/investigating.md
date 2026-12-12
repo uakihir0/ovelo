@@ -33196,3 +33196,10 @@ Non-lane fix: both shallow-render (mod.rs) and adapter-row (view.rs) object-to-s
 - com.aerotoad.thud: high-fidelity onboarding — screenshot carousel with decoded news-app preview images, "Streamline your feeds" headline, Skip/Next page dots. Compose input blocked (tapview Skip -> None).
 - com.agatamessina.quandointv: rough but correct content — indigo appbar, "Programmi da cercare", blue Aggiungi programma cards. tapview hit lands (back arrow appears = navigation state change) but behavior ambiguous — partial.
 - com.aidinhut.simpletextcrypt: blank. com.alxgnon.postwriter: bare "Write" label.
+
+## cont.5881 — diceware password generator VERIFIED reactive chain
+
+- com.aptasystems.dicewarepasswordgenerator: VERIFIED workflow — initial render shows generated diceware password "hondo st graze ready franca wi"; tapview NEW PASSWORD fires regeneration producing completely different words "offer don 41st magi xd picky" — rng+wordlist+render chain fully working. Wordlist/random-source radio groups render with correct selection states. Honest defect: NEW PASSWORD/USE THIS PASSWORD buttons cramped into one overlapping row (measure defect).
+- com.atul.musicplayer: Songs tab enumerates a media file with correct metadata (duration/date/artist-unknown fallback) — media store enumeration working; bottom nav renders.
+- com.app.dailylog: clean welcome screen (CREATE FILE/SELECT FILE).
+- com.arsvechkarev.vault: dark blank.
