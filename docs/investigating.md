@@ -32832,6 +32832,12 @@ Fix: setFactory2 now chains into both slots. Verified: crash-loop gone,
 window renders stable (dark theme, search bar), process idles at low cpu;
 messages/calendar regression clean; 820+1 tests green.
 
+## cont.5866 — Wikipedia multi-page onboarding chain verified; Flutter apps blank
+
+- org.wikipedia: VERIFIED CHAIN — onboarding page 1 "All the world's knowledge" with fully decoded puzzle-globe artwork, coordinate taps advance through page 2 (Data & Privacy) to page 3 (Follow your curiosity) with correct page dots + Skip. Honest: content vertically offset (empty upper half — measure/scroll-offset defect). Major-app render fidelity high.
+- org.lichess.mobileV2, deckers.thibault.aves.libre: blank white — both Flutter apps (Flutter JNI lane family). Honest negatives.
+- de.tobiasbielefeld.solitaire: blue empty screen — cards don't render. Negative.
+
 ## cont.1865 — smoking gun: CoroutineScheduler$Worker dies with ovelo.park@mod error (2026-12-13)
 
 - probe24 log line right after the nested1.kdbx cursor queries:
