@@ -29544,3 +29544,6 @@ cont.5640 — quaap.primary fully validated (2026-12-12):
 
 cont.5641 — wave361 batch 1 (2026-12-12):
 - mentalmath: settings screen renders with seekbars (tick marks correct) but operation icons missing (empty circles — vector glyph resolution gap) and Start washed/disabled-looking. Marginal.
+
+cont.5642 — billthefarmer print markdown fidelity (2026-12-12):
+- Print renders its markdown help at essentially flawless typographic fidelity: inline bold, blue hyperlinks, bullet indentation, printer icon — the in-app commonmark chain works end-to-end.
