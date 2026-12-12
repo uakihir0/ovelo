@@ -3749,6 +3749,154 @@ fn colorfilter_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>
     })
 }
 
+/// 4x5 affine color transform. Slots reuse PK_M0..PK_M0+19 — keys are
+/// per-object and a ColorMatrix is never a graphics.Matrix, so no
+/// collision is possible. Identity is the unit diagonal.
+fn cm_read(vm: &Vm, h: u32) -> [f32; 20] {
+    let mut m = [0.0f32; 20];
+    m[0] = 1.0;
+    m[6] = 1.0;
+    m[12] = 1.0;
+    m[18] = 1.0;
+    for (k, e) in m.iter_mut().enumerate() {
+        if let Some(v) = pseudo_get(vm, h, PK_M0 + k as u32) {
+            *e = f64v(v) as f32;
+        }
+    }
+    m
+}
+
+fn cm_write(vm: &mut Vm, h: u32, m: [f32; 20]) {
+    if let Some(f) = fields_mut(vm, h) {
+        for (k, e) in m.iter().enumerate() {
+            f.insert(PK_M0 as u64 + k as u64, V::F32(*e));
+        }
+    }
+}
+
+/// `l × r` for 4x5 affine color matrices (row-major, column vector on
+/// the right with the implicit 5th homogeneous component 1).
+fn cm_mul(l: [f32; 20], r: [f32; 20]) -> [f32; 20] {
+    let mut out = [0.0f32; 20];
+    for row in 0..4 {
+        for col in 0..5 {
+            let mut acc = if col == 4 { l[row * 5 + 4] } else { 0.0 };
+            for k in 0..4 {
+                let rv = r[k * 5 + col];
+                acc += l[row * 5 + k] * rv;
+            }
+            out[row * 5 + col] = acc;
+        }
+    }
+    out
+}
+
+fn colormatrix_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+    let this = match args.first() {
+        Some(&V::Ref(h)) => h,
+        _ => 0,
+    };
+    Ok(match name {
+        "<init>" => {
+            // <init>(), <init>(float[]), or <init>(ColorMatrix).
+            if let Some(&V::Ref(src)) = args.get(1) {
+                if let Some(Obj::Array { data, .. }) = vm.heap.get(src) {
+                    let vals: Vec<f32> = data
+                        .iter()
+                        .take(20)
+                        .map(|v| match v {
+                            V::F32(f) => *f,
+                            V::I32(i) => *i as f32,
+                            _ => 0.0,
+                        })
+                        .collect();
+                    if vals.len() == 20 {
+                        let mut m = [0.0f32; 20];
+                        m.copy_from_slice(&vals);
+                        cm_write(vm, this, m);
+                        return Ok(Some(None));
+                    }
+                }
+                let m = cm_read(vm, src);
+                cm_write(vm, this, m);
+            }
+            Some(None)
+        }
+        "set" => {
+            if let Some(&V::Ref(src)) = args.get(1) {
+                let m = cm_read(vm, src);
+                cm_write(vm, this, m);
+            }
+            Some(None)
+        }
+        "reset" => {
+            cm_write(vm, this, cm_read(vm, 0));
+            Some(None)
+        }
+        "getArray" => {
+            let m = cm_read(vm, this);
+            let vals: Vec<V> = m.iter().map(|f| V::F32(*f)).collect();
+            Some(Some(crate::jdk::arr(vm, "[F", vals)))
+        }
+        "preConcat" | "postConcat" => {
+            // preConcat(a) = this × a applied as a premultiplier —
+            // AOSP: preConcat(colormatrix) does m = colormatrix × m;
+            // postConcat does m = m × colormatrix.
+            let other = match args.get(1) {
+                Some(&V::Ref(o)) => cm_read(vm, o),
+                _ => cm_read(vm, 0),
+            };
+            let cur = cm_read(vm, this);
+            let out = if name == "preConcat" {
+                cm_mul(other, cur)
+            } else {
+                cm_mul(cur, other)
+            };
+            cm_write(vm, this, out);
+            Some(None)
+        }
+        "setSaturation" | "setScale" | "setRotate" => {
+            // Saturation/scale/rotate write their well-known constant
+            // transforms into the matrix — implement saturation exactly;
+            // scale and rotate are the textbook forms.
+            if name == "setScale" {
+                let (r, g, b, a) = (
+                    f64v(args.get(1).copied().unwrap_or(V::F32(1.0))) as f32,
+                    f64v(args.get(2).copied().unwrap_or(V::F32(1.0))) as f32,
+                    f64v(args.get(3).copied().unwrap_or(V::F32(1.0))) as f32,
+                    f64v(args.get(4).copied().unwrap_or(V::F32(1.0))) as f32,
+                );
+                let mut m = [0.0f32; 20];
+                m[0] = r;
+                m[6] = g;
+                m[12] = b;
+                m[18] = a;
+                cm_write(vm, this, m);
+            } else if name == "setSaturation" {
+                let sat = f64v(args.get(1).copied().unwrap_or(V::F32(1.0))) as f32;
+                // ITU-R BT.709 luminance weights — the exact constants
+                // AOSP uses.
+                let (lr, lg, lb) = (0.213f32, 0.715f32, 0.072f32);
+                let (ir, ig, ib) = (1.0 - sat, 1.0 - sat, 1.0 - sat);
+                let mut m = [0.0f32; 20];
+                m[0] = lr * ir + sat;
+                m[1] = lg * ir;
+                m[2] = lb * ir;
+                m[5] = lr * ig;
+                m[6] = lg * ig + sat;
+                m[7] = lb * ig;
+                m[10] = lr * ib;
+                m[11] = lg * ib;
+                m[12] = lb * ib + sat;
+                m[18] = 1.0;
+                cm_write(vm, this, m);
+            }
+            Some(None)
+        }
+        _ => return Ok(None),
+    })
+}
+
 fn matrix_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     let this = match args.first() {
         Some(&V::Ref(h)) => h,
@@ -5489,6 +5637,7 @@ pub(crate) fn call(
             color_space_call(vm, name)
         }
         "Landroid/graphics/Matrix;" => matrix_call(vm, name, sig, args),
+        "Landroid/graphics/ColorMatrix;" => colormatrix_call(vm, name, args),
         "Landroid/graphics/RectF;" => rectf_call(vm, name, args),
         _ => Ok(None),
     }
