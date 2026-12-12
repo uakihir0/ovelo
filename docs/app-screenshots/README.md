@@ -952,3 +952,6 @@ bisected instead of rediscovered.
 | `app.vger.voyager` | 2026-12-12 | `aee8be984` | dense 64588 colors (assets/app.vger.voyager-wave343-aee8be984.png) |
 | `eu.veldsoft.tuty.fruty.slot` | 2026-12-12 | `aee8be984` | dense 25800 colors (assets/eu.veldsoft.tuty.fruty.slot-wave343-aee8be984.png) |
 | `com.anysoftkeyboard.languagepack.sinhala` | 2026-12-12 | `aee8be984` | dense 1302 colors (assets/com.anysoftkeyboard.languagepack.sinhala-wave343-aee8be984.png) |
+| `com.arslan.shizuwall` | 2026-12-12 | `869d5db09` | dense 1387 colors (assets/com.arslan.shizuwall-wave344-869d5db09.png) |
+| `com.qralarm.app` | 2026-12-12 | `869d5db09` | dense 1095 colors (assets/com.qralarm.app-wave344-869d5db09.png) |
+| `eu.woshicado.circletoshare` | 2026-12-12 | `869d5db09` | dense 994 colors (assets/eu.woshicado.circletoshare-wave344-869d5db09.png) |
