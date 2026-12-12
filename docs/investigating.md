@@ -28420,3 +28420,6 @@ cont.5562 — CORRECTION on the transparent-notice regression theory (2026-12-12
 cont.5563 — notificationalerter PACKAGE ENUMERATION works; aksharam network failure data point (2026-12-12, non-lane verification):
 - com.example.notificationalerter: lists installed applications with checkboxes/icons (WORM/A2DP Volume/Com-Phone/UT.um/Lightning/BitAC/Chubby Click/OpenDrummer/Open Hitomi…) — PackageManager enumeration chain functional, app icons partially decoding.
 - in.digistorm.aksharam: FAILS to reach the network ("Could not connect to the internet") while voyager/newpipe succeed — differential network-reachability data point (endpoint-specific or network-path coverage; unresolved).
+
+cont.5564 — WeatherUSA ZIP-entry workflow validated (2026-12-12, non-lane verification):
+- biz.binarysolutions.weatherusa: setup radios render correct selection state; coordinate tap into ZIP field + type "90210" + tapview DONE navigates to the main screen with "Location: 90210" PERSISTED — input/validation/preference chain works. "Fetched: Never" honest initial state. Honest fidelity notes: UPDATE buttons overlap each other and the forecast table headers render empty (row-overlap family + table depth, lane).
