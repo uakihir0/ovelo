@@ -31791,3 +31791,7 @@ com.example.dozenalclock renders a live dozenal time display (`11;1975` at ~11:0
   main_nocoro_spinner_completes_without_coroutine proving the
   no-gate path still completes. Kicker item 3's gate-flip half done;
   compact_args allocation reduction remains.
+
+## cont.5807 — v_to_s Bytes generalization: BAOS content renders through every string coercion path
+
+Follow-up to cont.5805: the universal-dispatch exemption only covered direct virtual toString calls. Concatenation/`String.valueOf`/template paths all funnel through `v_to_s`, which had no Bytes-state decoding — the identity string would still leak there. Added the desc-gated Bytes arm (BAOS only — ByteArrayInputStream correctly keeps identity semantics since it does not override toString in the JDK). Tests 805 passing (the lane coroutine regression from cont.5805's note is also green again after the latest lane merges).

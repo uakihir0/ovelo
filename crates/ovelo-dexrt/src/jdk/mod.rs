@@ -2150,6 +2150,15 @@ pub(crate) fn v_to_s(vm: &mut Vm, v: V) -> String {
                     return math::big_integer_to_string(vm, h, 10);
                 }
                 match state {
+                    // ByteArrayOutputStream.toString serializes the buffer
+                    // in the real JDK — without this the identity fallback
+                    // leaked `java/io/ByteArrayOutputStream@…` into every
+                    // String.valueOf/concatenation path even where the
+                    // universal dispatch exemption let io.rs handle the
+                    // direct virtual call (LoanPro changelog, cont.5805).
+                    HostState::Bytes(d, _) if desc == "Ljava/io/ByteArrayOutputStream;" => {
+                        String::from_utf8_lossy(d).into_owned()
+                    }
                     HostState::StrBuf(t) | HostState::Path(t) | HostState::Regex(t) => t.clone(),
                     HostState::Slot(inner) => {
                         if desc == "Ljava/lang/Boolean;" {
