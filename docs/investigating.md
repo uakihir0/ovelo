@@ -28554,3 +28554,7 @@ cont.5573 — scorehub: rich boxart list + player-add workflow (2026-12-12):
 - tapview ADD PLAYER → embedded form with Player Name field + color picker (color wheel renders mostly black — picker rendering fidelity gap) + CANCEL/ADD.
 - type "Alice" + tapview ADD → player materializes in list with color dot. Text entry → validation → list update chain complete.
 - HONEST GAP: player checkbox does not toggle (row tapview, coordinate tap 99/173 both fail) and START GAME does not advance with zero selected players — either selection-required validation no-op (correct behavior) or checkbox-toggle depth gap; inconclusive.
+
+cont.5574 — kotlinquiz: click FIRES but question array empty — non-lane lead (2026-12-12):
+- Name entry works ("Devin" in field). tapview/clickview START: the click DOES fire — app's own log shows "[startquiz] Devin / startQuiz: 5" then "Failure(error=aget idx 0 len 0)" x2.
+- KEY EVIDENCE: xml/button click wiring works in main window (corrects overly-broad input blockage assumptions); the failure is DATA: an object-array aget at idx 0 on len 0 — question-list population produces an empty array. Non-lane candidate: array creation/fill in dexrt (filled-new-array or static-init path) or app serialization. The app catches the exception itself so no uncaught.
