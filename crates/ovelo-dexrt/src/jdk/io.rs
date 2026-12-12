@@ -13232,11 +13232,13 @@ pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
         }
     };
     // CharBuffer backing stores one UTF-16 unit per slot — positions index
-    // slots directly and values must not truncate to bytes.
+    // slots directly and values must not truncate to bytes. Views made by
+    // asCharBuffer() share the parent's BYTE backing in pairs (esz 2) and
+    // must use the byte machinery instead.
     let is_charbuf = matches!(
         vm.heap.get(this),
         Some(Obj::Host { desc, .. }) if desc.contains("CharBuffer")
-    );
+    ) && esz(vm) == 1;
     Ok(match name {
         "load" if class.contains("MappedByteBuffer") => Some(Some(args[0])),
         "toString" if class.contains("CharBuffer") => {
@@ -13246,6 +13248,65 @@ pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                 vm,
                 &charbuf_string(vm, this).unwrap_or_default(),
             )))
+        }
+        // CharSequence surface — length/charAt/subSequence operate on the
+        // REMAINING window in unit slots (oracle: wrap("hello").position(2)
+        // answers length 3, toString "llo").
+        "length" if class.contains("CharBuffer") => {
+            let pos = bpos(vm);
+            let lim = blim(vm);
+            Some(Some(V::I32(lim.saturating_sub(pos) as i32)))
+        }
+        "charAt" if class.contains("CharBuffer") => {
+            let idx = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
+            let pos = bpos(vm);
+            let lim = blim(vm);
+            if idx < 0 || (idx as usize) >= lim.saturating_sub(pos) {
+                return Err(vm.throw_builtin(
+                    "Ljava/lang/IndexOutOfBoundsException;",
+                    "charAt out of remaining window",
+                ));
+            }
+            let at = base(vm) + pos + idx as usize;
+            let unit = backing(vm)
+                .and_then(|b| match vm.heap.get(b) {
+                    Some(Obj::Array { data, .. }) => data.get(at).map(|v| i32v(*v) as u16 as i32),
+                    _ => None,
+                })
+                .unwrap_or(0);
+            Some(Some(V::I32(unit)))
+        }
+        "subSequence" if class.contains("CharBuffer") => {
+            // java: a NEW CharBuffer sharing the backing, windowed to
+            // [position+start, position+end) — independent position.
+            let (st, en) = (
+                i32v(args.get(1).copied().unwrap_or(V::I32(0))),
+                i32v(args.get(2).copied().unwrap_or(V::I32(0))),
+            );
+            let pos = bpos(vm);
+            let lim = blim(vm);
+            let rem = lim.saturating_sub(pos);
+            if st < 0 || en < st || en as usize > rem {
+                return Err(vm.throw_builtin(
+                    "Ljava/lang/IndexOutOfBoundsException;",
+                    "subSequence out of remaining window",
+                ));
+            }
+            let b = backing(vm).map(V::Ref).unwrap_or(V::I32(0));
+            let new_base = base(vm) + pos + st as usize;
+            let v = host(vm, "Ljava/nio/CharBuffer;", HostState::Slot(b));
+            if let V::Ref(h) = v {
+                if new_base != 0 {
+                    pseudo_set(vm, h, P_BBUF_BASE, V::I32(new_base as i32));
+                }
+                pseudo_set(vm, h, P_BBUF_POS, V::I32(0));
+                pseudo_set(vm, h, P_BBUF_LIM, V::I32(en - st));
+                pseudo_set(vm, h, P_BBUF_CAP, V::I32(en - st));
+                if pseudo_get(vm, this, P_BBUF_RO).is_some() {
+                    pseudo_set(vm, h, P_BBUF_RO, V::I32(1));
+                }
+            }
+            Some(Some(v))
         }
         "allocate" | "allocateDirect" => {
             // `FloatBuffer.allocate(n)` allocates n ELEMENTS — the
@@ -13911,6 +13972,143 @@ pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                 }
                 return Ok(Some(Some(args[0])));
             }
+            // CharBuffer-to-CharBuffer copies move whole UTF-16 units with
+            // CHAR-count accounting on both sides — byte accounting makes a
+            // one-char copy look like two slots and overflows wrongly.
+            let dst_is_cb = is_charbuf
+                || matches!(
+                    vm.heap.get(this),
+                    Some(Obj::Host { desc, .. }) if desc.contains("CharBuffer")
+                );
+            let src_is_cb = matches!(args.get(1), Some(V::Ref(_)))
+                && matches!(
+                    args.get(1),
+                    Some(V::Ref(sh2)) if matches!(
+                        vm.heap.get(*sh2),
+                        Some(Obj::Host { desc, .. }) if desc.contains("CharBuffer")
+                    )
+                );
+            if dst_is_cb && src_is_cb && args.len() == 2 {
+                let V::Ref(sh) = args[1] else {
+                    return Ok(Some(Some(args[0])));
+                };
+                // read the source's remaining units in ITS representation
+                let s_es = i32v(pseudo_get(vm, sh, P_BBUF_ESZ).unwrap_or(V::I32(1)))
+                    .clamp(1, 8) as usize;
+                let s_pos = i32v(pseudo_get(vm, sh, P_BBUF_POS).unwrap_or(V::I32(0)))
+                    .max(0) as usize;
+                let s_lim = pseudo_get(vm, sh, P_BBUF_LIM)
+                    .or_else(|| pseudo_get(vm, sh, P_BBUF_CAP))
+                    .map(|v| i32v(v).max(0) as usize)
+                    .unwrap_or(0);
+                let s_base = i32v(pseudo_get(vm, sh, P_BBUF_BASE).unwrap_or(V::I32(0)))
+                    .max(0) as usize;
+                let s_little = i32v(pseudo_get(vm, sh, P_BBUF_ORD).unwrap_or(V::I32(0))) != 0;
+                let s_rem = s_lim.saturating_sub(s_pos);
+                let mut units: Vec<i32> = Vec::new();
+                if let Some(Obj::Host {
+                    state: HostState::Slot(V::Ref(sb)),
+                    ..
+                }) = vm.heap.get(sh)
+                {
+                    if let Some(Obj::Array { data, .. }) = vm.heap.get(*sb) {
+                        for k in 0..s_rem {
+                            let at = s_base + (s_pos + k) * s_es;
+                            if s_es == 1 {
+                                units.push(
+                                    data.get(at).map(|v| i32v(*v) as u16 as i32).unwrap_or(0),
+                                );
+                            } else {
+                                let lo = data.get(at).map(|v| i32v(*v) as u8).unwrap_or(0);
+                                let hi = data.get(at + 1).map(|v| i32v(*v) as u8).unwrap_or(0);
+                                let u = if s_little {
+                                    u16::from_le_bytes([lo, hi])
+                                } else {
+                                    u16::from_be_bytes([lo, hi])
+                                };
+                                units.push(u as i32);
+                            }
+                        }
+                    }
+                }
+                let n = units.len();
+                // dst capacity in CHARS
+                let d_es = esz(vm);
+                let d_rem = blim(vm).saturating_sub(pos0);
+                if n > d_rem {
+                    return Err(vm.throw_builtin(
+                        "Ljava/nio/BufferOverflowException;",
+                        "char copy past limit",
+                    ));
+                }
+                let d_little = little(vm);
+                let bb = base(vm);
+                if let Some(bh) = backing(vm) {
+                    if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(bh) {
+                        for (i, u) in units.iter().enumerate() {
+                            let at = bb + (pos0 + i) * d_es;
+                            if d_es == 1 {
+                                if let Some(slot) = data.get_mut(at) {
+                                    *slot = V::I32(*u);
+                                }
+                            } else {
+                                let bytes = if d_little {
+                                    (*u as u16).to_le_bytes()
+                                } else {
+                                    (*u as u16).to_be_bytes()
+                                };
+                                for (j, byte) in bytes.iter().enumerate() {
+                                    if let Some(slot) = data.get_mut(at + j) {
+                                        *slot = V::I32(*byte as i8 as i32);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                pseudo_set(vm, this, P_BBUF_POS, V::I32((pos0 + n) as i32));
+                pseudo_set(vm, sh, P_BBUF_POS, V::I32((s_pos + n) as i32));
+                return Ok(Some(Some(args[0])));
+            }
+            // unit-mode bulk put(char[][,off,len]): copy whole UTF-16 units
+            // slot-to-slot — byte conversion would truncate every high unit.
+            if is_charbuf && matches!(args.get(1), Some(V::Ref(_))) {
+                let (src, off, len) = (
+                    args[1],
+                    args.get(2).map(|v| i32v(*v).max(0) as usize).unwrap_or(0),
+                    args.get(3).map(|v| i32v(*v).max(0) as usize),
+                );
+                if let V::Ref(sh) = src {
+                    if let Some(Obj::Array { data: sd, .. }) = vm.heap.get(sh) {
+                        let units: Vec<i32> = sd
+                            .iter()
+                            .skip(off)
+                            .take(len.unwrap_or(usize::MAX))
+                            .map(|v| i32v(*v) as u16 as i32)
+                            .collect();
+                        let n = units.len();
+                        let avail = blim(vm).saturating_sub(pos0);
+                        if n > avail {
+                            return Err(vm.throw_builtin(
+                                "Ljava/nio/BufferOverflowException;",
+                                "bulk char put past limit",
+                            ));
+                        }
+                        let bb = base(vm) + pos0;
+                        if let Some(bh) = backing(vm) {
+                            if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(bh) {
+                                for (i, u) in units.iter().enumerate() {
+                                    if let Some(slot) = data.get_mut(bb + i) {
+                                        *slot = V::I32(*u);
+                                    }
+                                }
+                            }
+                        }
+                        pseudo_set(vm, this, P_BBUF_POS, V::I32((pos0 + n) as i32));
+                        return Ok(Some(Some(args[0])));
+                    }
+                }
+            }
             // One V -> `es` bytes, endian-adjusted like `put`'s reverse.
             let elem_bytes = |vm: &Vm, v: V| -> Vec<u8> {
                 let mut b = match (v, es) {
@@ -14225,6 +14423,58 @@ pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
             } else {
                 bpos(vm) * es
             };
+            if name == "get"
+                && args.len() > 1
+                && matches!(args[1], V::Ref(_))
+                && is_charbuf
+            {
+                // unit-mode bulk get(char[][,off,len]): copy whole UTF-16
+                // units slot-to-slot — byte truncation corrupts high units.
+                let (dst, off, len) = (
+                    args[1],
+                    args.get(2).map(|v| i32v(*v).max(0) as usize).unwrap_or(0),
+                    args.get(3).map(|v| i32v(*v).max(0) as usize),
+                );
+                let dst_len = match dst {
+                    V::Ref(dh) => match vm.heap.get(dh) {
+                        Some(Obj::Array { data, .. }) => data.len(),
+                        _ => 0,
+                    },
+                    _ => 0,
+                };
+                let want = len.unwrap_or_else(|| dst_len.saturating_sub(off));
+                let rem = blim(vm).saturating_sub(bpos(vm));
+                if want > rem {
+                    return Err(vm.throw_builtin(
+                        "Ljava/nio/BufferUnderflowException;",
+                        "bulk char get past remaining",
+                    ));
+                }
+                let start = base(vm) + bpos(vm);
+                let units: Vec<i32> = backing(vm)
+                    .and_then(|b| match vm.heap.get(b) {
+                        Some(Obj::Array { data, .. }) => Some(
+                            data.iter()
+                                .skip(start)
+                                .take(want)
+                                .map(|v| i32v(*v) as u16 as i32)
+                                .collect(),
+                        ),
+                        _ => None,
+                    })
+                    .unwrap_or_default();
+                if let V::Ref(dh) = dst {
+                    if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(dh) {
+                        for (i, u) in units.iter().enumerate() {
+                            if let Some(slot) = data.get_mut(off + i) {
+                                *slot = V::I32(*u);
+                            }
+                        }
+                    }
+                }
+                pseudo_set(vm, this, P_BBUF_POS, V::I32((bpos(vm) + want) as i32));
+                return Ok(Some(Some(args[0])));
+            }
             if name == "get" && args.len() > 1 && matches!(args[1], V::Ref(_)) {
                 // get(dst[], off, len) — bulk read; `len` is in
                 // elements for typed views.
@@ -14386,6 +14636,12 @@ pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                     (4, false) => {
                         V::I32(i32::from_be_bytes(bytes[..4].try_into().unwrap_or([0; 4])))
                     }
+                    // CharBuffer views read unsigned u16 units — sign
+                    // extension corrupts units above U+7FFF.
+                    (2, _) if matches!(
+                        vm.heap.get(this),
+                        Some(Obj::Host { desc, .. }) if desc.contains("CharBuffer")
+                    ) => V::I32(u16::from_be_bytes(bytes[..2].try_into().unwrap_or([0; 2])) as i32),
                     (2, _) => {
                         V::I32(i16::from_be_bytes(bytes[..2].try_into().unwrap_or([0; 2])) as i32)
                     }
@@ -29132,6 +29388,99 @@ mod nio_buffer_oracle_tests {
         };
         let ceq = call(&mut vm, cc, "equals", "", &[ca, cl]);
         assert!(matches!(ceq, Ok(Some(Some(V::I32(0))))), "oracle: A and Ł not equal after truncation fix");
+    }
+
+    // twelfth battery — CharSequence surface on CharBuffer
+    #[test]
+    fn charbuffer_charsequence_surface() {
+        let mut vm = test_vm();
+        let cc = "Ljava/nio/CharBuffer;";
+        let mk = |vm: &mut Vm, text: &str| -> V {
+            let arr = vm.heap.alloc(Obj::Array {
+                elem: "C".into(),
+                data: text.encode_utf16().map(|u| V::I32(u as i32)).collect(),
+            });
+            match call(vm, cc, "wrap", "", &[V::Ref(arr)]) {
+                Ok(Some(Some(v))) => v,
+                _ => panic!("CharBuffer.wrap unresolved"),
+            }
+        };
+        let cb = mk(&mut vm, "hello");
+        let len = call(&mut vm, cc, "length", "", &[cb]);
+        assert!(matches!(len, Ok(Some(Some(V::I32(5))))), "oracle: length 5");
+        let ch = call(&mut vm, cc, "charAt", "", &[cb, V::I32(1)]);
+        assert!(matches!(ch, Ok(Some(Some(V::I32(v)))) if v == 'e' as i32), "oracle: charAt(1) = e");
+        // position-aware: remaining only
+        let _ = call(&mut vm, cc, "position", "", &[cb, V::I32(2)]);
+        let len2 = call(&mut vm, cc, "length", "", &[cb]);
+        assert!(matches!(len2, Ok(Some(Some(V::I32(3))))), "oracle: length reflects remaining");
+        // subSequence over the remaining window
+        let sub = match call(&mut vm, cc, "subSequence", "", &[cb, V::I32(0), V::I32(2)]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("subSequence unresolved"),
+        };
+        let sch = call(&mut vm, cc, "charAt", "", &[sub, V::I32(0)]);
+        assert!(matches!(sch, Ok(Some(Some(V::I32(v)))) if v == 'l' as i32), "oracle: subSequence window starts at position");
+        let slen = call(&mut vm, cc, "length", "", &[sub]);
+        assert!(matches!(slen, Ok(Some(Some(V::I32(2))))), "oracle: subSequence length");
+        // independent position: parent moves don't affect the view
+        let _ = call(&mut vm, cc, "position", "", &[cb, V::I32(4)]);
+        let sch2 = call(&mut vm, cc, "charAt", "", &[sub, V::I32(0)]);
+        assert!(matches!(sch2, Ok(Some(Some(V::I32(v)))) if v == 'l' as i32), "oracle: subSequence position independent");
+        // charAt out of window throws
+        let oob = call(&mut vm, cc, "charAt", "", &[cb, V::I32(99)]);
+        assert!(oob.is_err(), "oracle: charAt out of remaining throws");
+    }
+
+    // thirteenth battery — asCharBuffer byte-views and cross-representation copies
+    #[test]
+    fn charbuffer_view_copy_fidelity() {
+        let mut vm = test_vm();
+        let bc = "Ljava/nio/ByteBuffer;";
+        let cc = "Ljava/nio/CharBuffer;";
+        // asCharBuffer view: big-endian byte pairs — get(0) reads the whole unit
+        let parent = alloc_bb(&mut vm, 16);
+        let _ = call(&mut vm, bc, "putChar", "", &[parent, V::I32(0x3042)]); // あ
+        let _ = call(&mut vm, bc, "putChar", "", &[parent, V::I32('A' as i32)]);
+        let _ = call(&mut vm, bc, "flip", "", &[parent]);
+        let view = match call(&mut vm, bc, "asCharBuffer", "", &[parent]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("asCharBuffer unresolved"),
+        };
+        let g = call(&mut vm, cc, "get", "", &[view, V::I32(0)]);
+        assert!(matches!(g, Ok(Some(Some(V::I32(0x3042))))), "oracle: byte-view reads whole unit");
+        // put through the view writes byte pairs into the shared parent backing
+        let _ = call(&mut vm, cc, "put", "", &[view, V::I32(1), V::I32('B' as i32)]);
+        let pb = call(&mut vm, bc, "get", "", &[parent, V::I32(3)]);
+        assert!(matches!(pb, Ok(Some(Some(V::I32(v)))) if v == 'B' as i32), "oracle: view put writes through to parent bytes");
+        // cross-representation copy: byte-view -> unit allocate, ONE char into ONE slot
+        let view2 = match call(&mut vm, bc, "asCharBuffer", "", &[parent]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("asCharBuffer unresolved"),
+        };
+        // one-char window into a one-slot dst — the byte-accounting bug made
+        // a single char count as two slots and overflow
+        let _ = call(&mut vm, cc, "limit", "", &[view2, V::I32(1)]);
+        let dst = match call(&mut vm, cc, "allocate", "", &[V::I32(1)]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("allocate unresolved"),
+        };
+        let r = call(&mut vm, cc, "put", "", &[dst, view2]);
+        assert!(r.is_ok(), "oracle: one char copies into one slot without overflow");
+        let dg = call(&mut vm, cc, "get", "", &[dst, V::I32(0)]);
+        assert!(matches!(dg, Ok(Some(Some(V::I32(0x3042))))), "oracle: copied unit survives whole");
+        // bulk roundtrip: put(char[]) preserves high units
+        let arr = vm.heap.alloc(Obj::Array {
+            elem: "C".into(),
+            data: vec![V::I32(0x3042), V::I32('x' as i32)],
+        });
+        let cb2 = match call(&mut vm, cc, "allocate", "", &[V::I32(4)]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("allocate unresolved"),
+        };
+        let _ = call(&mut vm, cc, "put", "", &[cb2, V::Ref(arr)]);
+        let hg = call(&mut vm, cc, "get", "", &[cb2, V::I32(0)]);
+        assert!(matches!(hg, Ok(Some(Some(V::I32(0x3042))))), "oracle: bulk array put preserves high units");
     }
 }
 
