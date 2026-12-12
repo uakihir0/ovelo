@@ -28377,3 +28377,6 @@ cont.5557 — suntimescalendars raw-%s templates are NOT a formatting defect (20
 
 cont.5558 — King Post caption input+live counter validated (2026-12-12, non-lane verification):
 - com.kingalexgilbert.kingpost: complex gold/black themed workflow UI renders high fidelity (numbered step cards, disabled-state Play Preview correct). Coordinate tap into caption editor + type "Hello world" lands AND the character counter live-updates "0 characters" → "11 characters" — textwatcher chain validated.
+
+cont.5559 — OpenSetlist chord-sheet detail: preseeded DB rows render + tapview navigation (2026-12-12, non-lane verification):
+- com.opensetlist.app: PRESEEDED database content renders as a correct row list (6 Brazilian songs with proper accents Construção/Leãozinho/Águas, chord keys in purple, delete icons, sort dropdown) — a counterexample to the row-overlap pattern: simple two-line rows CAN render correctly. tapview "Roda Viva" navigates into the chord-sheet detail: full lyrics with positioned chords (G/Bm/C/D over lines, inline Cm/G/E7 within lines), transpose/font/autoscroll/bluetooth-pedal toolbar. Musician-grade chordpro typography structurally correct. uncaught 0.
