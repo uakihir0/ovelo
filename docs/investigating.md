@@ -33489,3 +33489,9 @@ Long-running insertion probe measurement: download completes in ~2min (77MB), JS
 - com.nemesis.droidcrypt: full encryption form renders; coordinate tap correctly focuses the password field and BOTH fields fill ("hello"/"secret") — multi-field input chain verified. ENCRYPT TEXT clicks the MaterialButton but produces no output — javax.crypto execution dead (KeyFactory/Cipher lane family). Honest partial.
 - Focus-transition nuance confirmed: tapview matching a label TextView does NOT move focus to its EditText — coordinates on the field itself work.
 - com.mirfatif.noorulhuda: debug-ish minimal layout. com.mrmannwood.hexlauncher: black.
+
+## cont.5908 — mooneva multi-script fidelity; miroir/bummerzaehler renders
+
+- com.mooneva.app: beautiful neumorphic language picker — 14 languages with correct multi-script glyphs (中文/فارسی/العربية// — CJK, Persian, Arabic, Cyrillic all correct), week-start selector. Multi-script text rendering at its best.
+- com.miroir: complete dark streaming UI — STATUS STOPPED, SIMPLE/ADVANCED tabs, preset chips, authentication section.
+- com.mobile.bummerzaehler: hand-drawn stick-figure menu vectors render correctly (Zwara/Dreier/Vierer game modes).
