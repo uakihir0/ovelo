@@ -26352,3 +26352,26 @@ rather than the activity, or the dex override resolution). This family
 needs guest-side support-lib control-flow archaeology; parked with full
 evidence. Factory machinery itself is verified working — dex
 AppCompatButtons ARE constructed wherever the delegate is consulted.
+
+
+## cont.1728b — damper experiment partial: unlock chain works dampen-off; entry-list mangling is suggestive but depth mismatch blocks the verdict
+
+- Probe with OVELO_MEAS_DAMPEN_OFF=1 + kpscript7: unlock chain COMPLETES —
+  test1234 unlocks nested1.kdbx (toolbar shows nested1.kdbx + edit affordance)
+  — so scripted TIL-chain reachability is restored infrastructure-wise.
+  BUT the capture caught the ENTRY LIST not the NestedEntry detail (the
+  clickview Sub/NestedEntry chain did not complete in the window — the
+  boot-marathon timing again), and the list rows render MANGLED — tiny
+  text fragments at row left edges (evidence:
+  docs/evidence/keepass-entrylist-dampen-off-cont1728.png). Compare
+  determinism-navfix-run1-kpnav1.png (older, damper-on): NestedEntry detail
+  fully rendered with Username/Password rows.
+- VERDICT STATUS: inconclusive-but-suggestive — the dampen-off list
+  mangling is consistent with the damper being load-bearing in the list
+  chain, but the depth mismatch (list vs detail) and marathon timing make
+  it non-decisive. NEXT exact step: rerun with the same script and capture
+  LATER (or extend trailing waitidle) so both dampen-on/off captures land
+  at NestedEntry-detail depth; if dampen-off detail mangles the TIL fields
+  while dampen-on renders them, the damper stays pending the real-chain
+  completion; if both render, delete damper + the damper-spec test in one
+  commit.
