@@ -26543,3 +26543,19 @@ sole measurement authority (complete dex chain execution), host sweep
 only for trees dex never drives. That is the multi-session work
 banked at cont.1730, now with the negative evidence that no cheaper
 host-side gate suffices. Lane stays in tree (env-gated, inert).
+
+cont.1733 — ACRA annotationType hole FIXED (cross-app reflection fix).
+Root: dex invoke-interface sites name the CONCRETE annotation interface
+as the owner (ReportsCrashes;.annotationType()Ljava/lang/Class;), but
+the universal() arm only fired when the owner was the base interface
+Ljava/lang/annotation/Annotation; — invoke.unresolved killed ACRA's
+ConfigurationBuilder.<init> in attachBaseContext, taking down the whole
+application init chain. Fix: the arm now fires on name+sig for any host
+receiver regardless of owner class — annotationType only exists on
+annotations, so the contract is unambiguous. Regression test
+annotation_type_resolves_through_annotation_interface_owner added.
+Verified: zero vmerr/throw in the decredwidget run, ACRA initializes
+("ACRA is enabled ... initializing"), log deepens 290->479 lines;
+the WidgetConfigurator activity finishing is app-intended widget-only
+behavior (evidence docs/evidence/decredwidget-acra-fixed-cont1733.log).
+Suite 680+37 green.
