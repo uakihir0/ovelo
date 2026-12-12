@@ -30547,3 +30547,6 @@ cont.5759 — King Post caption live-counter chain validated (2026-12-12): tapvi
 cont.5760 — wave367 batch 4 (2026-12-12): bikesharinghub welcome dialog OK tap did NOT dismiss — consistent with real-dialog-window input blockage (lane). conversations password focus retest inconclusive (measure collapse displaces logical frames from visual positions).
 
 cont.5761 — randomlydie (2026-12-12): exceptional Material3 fidelity (die-type chips, stepper, FAB 2d6) but roll tap does not trigger — compose input blocked. Visual-only.
+
+cont.5762 — hanumanchalisa (2026-12-12): STUNNING full-bleed devotional artwork decoded perfectly (179k colors — richest in catalog), BHAJANS tap navigates to list screen. Navigation + image-decode fidelity validated. Honest caveat: target list content sparse/loading. Screenshot docs/app-screenshots/com.github.niccokunzmann.hanumanchalisa-fullbleed-artwork-371b9277a.png.
+- osmosis: clean camera-scanner empty state post-wizard; structurally camera-dependent.
