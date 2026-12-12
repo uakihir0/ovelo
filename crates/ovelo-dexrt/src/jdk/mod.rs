@@ -2944,7 +2944,55 @@ pub(crate) fn backing_handle(vm: &mut Vm, h: u32, map: bool) -> Option<u32> {
     Some(bh)
 }
 
+/// Resolve a map-typed handle to the host object that physically
+/// owns the pairs vector — the object itself for direct host maps,
+/// or the backing host object for guest Map implementations. The
+/// hash index and mutation generation live on THAT object so both
+/// access paths observe the same cache.
+fn map_owner_handle(vm: &Vm, h: u32) -> Option<u32> {
+    match vm.heap.get(h) {
+        Some(Obj::Instance { .. }) => {
+            let bh = guest_map_backing(vm, h, 8)?;
+            match vm.heap.get(bh) {
+                Some(Obj::Host {
+                    state: HostState::Map(_),
+                    ..
+                }) => Some(bh),
+                _ => None,
+            }
+        }
+        Some(Obj::Host {
+            state: HostState::Map(_),
+            ..
+        }) => Some(h),
+        _ => None,
+    }
+}
+
+/// Current mutation generation of a map owner's backing.
+fn map_mutgen(vm: &Vm, owner: u32) -> u64 {
+    match pseudo_get(vm, owner, P_MAP_MUTGEN) {
+        Some(V::I64(n)) => n as u64,
+        Some(V::I32(n)) => n as u64,
+        _ => 0,
+    }
+}
+
+/// Bump the mutation generation — invalidates any hash index built
+/// against the backing. Conservative: callers that turn out not to
+/// mutate cost a rebuild, never correctness.
+fn map_mutgen_bump(vm: &mut Vm, owner: u32) {
+    let cur = map_mutgen(vm, owner);
+    pseudo_set(vm, owner, P_MAP_MUTGEN, V::I64((cur + 1) as i64));
+}
+
 pub(crate) fn map_mut(vm: &mut Vm, h: u32) -> Option<&mut Vec<(V, V)>> {
+    // Every mutation of the pairs vector flows through here — bump
+    // the owner's generation before handing out the mutable borrow
+    // so the hash index can never certify a stale layout.
+    if let Some(owner) = map_owner_handle_create(vm, h) {
+        map_mutgen_bump(vm, owner);
+    }
     match vm.heap.get(h) {
         Some(Obj::Instance { .. }) => {
             let bh = backing_handle(vm, h, true)?;
@@ -2963,6 +3011,28 @@ pub(crate) fn map_mut(vm: &mut Vm, h: u32) -> Option<&mut Vec<(V, V)>> {
             }) => Some(m),
             _ => None,
         },
+    }
+}
+
+/// Owner resolution for the mutation path: creates the backing for
+/// guest instances when missing, mirroring `backing_handle(_, true)`.
+fn map_owner_handle_create(vm: &mut Vm, h: u32) -> Option<u32> {
+    match vm.heap.get(h) {
+        Some(Obj::Instance { .. }) => {
+            let bh = backing_handle(vm, h, true)?;
+            match vm.heap.get(bh) {
+                Some(Obj::Host {
+                    state: HostState::Map(_),
+                    ..
+                }) => Some(bh),
+                _ => None,
+            }
+        }
+        Some(Obj::Host {
+            state: HostState::Map(_),
+            ..
+        }) => Some(h),
+        _ => None,
     }
 }
 
@@ -3038,6 +3108,15 @@ fn map_pairs_for_lookup(vm: &Vm, h: u32) -> Vec<(V, V)> {
         _ => Vec::new(),
     }
 }
+
+/// Pseudo-field keys for the map hash-index accelerator. The index
+/// object (`HostState::MapIndex`) hangs off the owning host object's
+/// fields, so it shares the map's lifetime exactly — no Vm-side
+/// table, no handle-recycle hazard. The mutation generation bumps on
+/// every `map_mut` checkout; a mismatch invalidates the index.
+pub const P_MAP_INDEX: u32 = u32::MAX - 6000;
+/// Mutation generation counter backing the map hash index.
+pub const P_MAP_MUTGEN: u32 = u32::MAX - 6001;
 
 /// Hash used to pre-filter map scans. Java's contract makes equal
 /// keys hash equal, so a mismatch proves inequality *without* the
@@ -3138,12 +3217,39 @@ fn key_hash(vm: &mut Vm, k: V, cache_ok: bool) -> Option<i32> {
 }
 
 fn map_key_pos(vm: &mut Vm, h: u32, k: V) -> Option<usize> {
-    let pairs = map_pairs_for_lookup(vm, h);
+    let pairs_len = map_pairs_len(vm, h);
     let kh = key_hash(vm, k, false);
     let dbg_ts = crate::dbg_flag("OVELO_MAPDBG")
         && matches!(k, V::Ref(kh2) if matches!(vm.heap.get(kh2), Some(Obj::Str(s)) if s == "timestamp")
             || matches!(vm.heap.get(kh2), Some(Obj::Instance{..}) | Some(Obj::Host{..}) if s(vm, kh2).as_deref() == Some("timestamp")));
-    for (i, (ek, _)) in pairs.into_iter().enumerate() {
+    // Hash-indexed candidate selection: for backings past the small-map
+    // threshold, scan only the bucket matching the lookup hash instead
+    // of every entry. The candidates are verified with the exact same
+    // hash+eq walk the linear scan used, so semantics are unchanged —
+    // the index only chooses WHICH positions get scanned. The eq
+    // callbacks can re-enter dex and even mutate the map; candidate
+    // keys are captured up front so the scan itself never holds a heap
+    // borrow across them (same snapshot semantics as the old clone).
+    let indexed = if pairs_len >= 16 {
+        map_index_candidates(vm, h, kh, pairs_len)
+    } else {
+        None
+    };
+    let scan_positions: Vec<usize> = match indexed {
+        Some(cands) => cands,
+        None => (0..pairs_len).collect(),
+    };
+    // Capture candidate keys piecewise instead of cloning the whole
+    // pairs vector — the clone made every lookup O(n) even before the
+    // scan. Keys are copied up front so the eq/hash callbacks below
+    // (which can re-enter dex and mutate the map) never interleave
+    // with a heap borrow — the same snapshot semantics the full clone
+    // provided, at candidate-set cost.
+    let candidates: Vec<(usize, V)> = scan_positions
+        .iter()
+        .filter_map(|pos| map_pair_key_at(vm, h, *pos).map(|ek| (*pos, ek)))
+        .collect();
+    for (i, ek) in candidates {
         // Identity always compares equal — and short-circuits before
         // any hashing or structural walk.
         let identical = matches!((ek, k), (V::Ref(a), V::Ref(b)) if a == b);
@@ -3179,7 +3285,7 @@ fn map_key_pos(vm: &mut Vm, h: u32, k: V) -> Option<usize> {
             let cn = if let V::Ref(kh9) = k { class_of(vm, V::Ref(kh9)) } else { String::new() };
             if cn.contains("ParserIndex") {
                 let ekc = if let V::Ref(eh9) = ek { class_of(vm, V::Ref(eh9)) } else { format!("{ek:?}") };
-                eprintln!("[keypos] lookup h? class={cn} vs entry[{i}] class={ekc} hash want={kh:?} got={ekh:?} eq={eqr}");
+                eprintln!("[keypos] lookup h? class={cn} vs entry[{i}] class={ekc} hash want={kh:?} got={ekh:?}");
             }
         }
         if eqr {
@@ -3195,6 +3301,160 @@ fn map_key_pos(vm: &mut Vm, h: u32, k: V) -> Option<usize> {
         }
     }
     None
+}
+
+/// Pairs length of any map-typed value without cloning the vector.
+fn map_pairs_len(vm: &Vm, h: u32) -> usize {
+    match vm.heap.get(h) {
+        Some(Obj::Host {
+            state: HostState::Map(m),
+            ..
+        }) => m.len(),
+        Some(Obj::Instance { .. }) => {
+            match guest_map_backing(vm, h, 8).and_then(|bh| vm.heap.get(bh)) {
+                Some(Obj::Host {
+                    state: HostState::Map(m),
+                    ..
+                }) => m.len(),
+                _ => 0,
+            }
+        }
+        _ => 0,
+    }
+}
+
+/// Key at a vec position, fetched piecewise — one bounded heap access,
+/// no full-vector clone.
+fn map_pair_key_at(vm: &Vm, h: u32, pos: usize) -> Option<V> {
+    match vm.heap.get(h) {
+        Some(Obj::Host {
+            state: HostState::Map(m),
+            ..
+        }) => m.get(pos).map(|(k, _)| *k),
+        Some(Obj::Instance { .. }) => {
+            match guest_map_backing(vm, h, 8).and_then(|bh| vm.heap.get(bh)) {
+                Some(Obj::Host {
+                    state: HostState::Map(m),
+                    ..
+                }) => m.get(pos).map(|(k, _)| *k),
+                _ => None,
+            }
+        }
+        _ => None,
+    }
+}
+
+/// Candidate positions for a lookup from the owner's hash index —
+/// building or rebuilding the index when the generation or length
+/// diverges. Returns None when indexing is unavailable (owner not
+/// resolvable, or the lookup hash is None — which must scan all
+/// entries since the None pre-filter never excludes).
+fn map_index_candidates(vm: &mut Vm, h: u32, kh: Option<i32>, pairs_len: usize) -> Option<Vec<usize>> {
+    let owner = map_owner_handle(vm, h)?;
+    if kh.is_none() {
+        return None;
+    }
+    let want_hash = kh?;
+    let gen = map_mutgen(vm, owner);
+    // Validate the existing index: generation match plus length match.
+    // The generation alone cannot catch remove+repush sequences that
+    // restore length, which is exactly what the generation bump covers
+    // — length drift covers direct pushes that skipped maintenance.
+    let valid = match pseudo_get(vm, owner, P_MAP_INDEX) {
+        Some(V::Ref(ih)) => match vm.heap.get(ih) {
+            Some(Obj::Host {
+                state: HostState::MapIndex {
+                    generation,
+                    pairs_len: plen,
+                    ..
+                },
+                ..
+            }) => *generation == gen && *plen as usize == pairs_len,
+            _ => false,
+        },
+        _ => false,
+    };
+    if !valid {
+        map_index_rebuild(vm, owner, h)?;
+    }
+    // Read the bucket. Positions are stored in insertion order within
+    // each bucket; merging with the none-positions and sorting
+    // ascending reproduces the linear scan's first-match-wins order.
+    let ih = match pseudo_get(vm, owner, P_MAP_INDEX) {
+        Some(V::Ref(ih)) => ih,
+        _ => return None,
+    };
+    let (bucket, none_pos) = match vm.heap.get(ih) {
+        Some(Obj::Host {
+            state:
+                HostState::MapIndex {
+                    by_hash,
+                    none_positions,
+                    ..
+                },
+            ..
+        }) => (
+            by_hash.get(&want_hash).cloned().unwrap_or_default(),
+            none_positions.clone(),
+        ),
+        _ => return None,
+    };
+    let mut out: Vec<usize> = bucket.iter().map(|p| *p as usize).collect();
+    out.extend(none_pos.iter().map(|p| *p as usize));
+    out.sort_unstable();
+    Some(out)
+}
+
+/// Rebuild the owner's hash index from the live pairs vector. Dex
+/// hashCode callbacks during the build can re-enter and even mutate
+/// the map — the generation is captured up front and re-verified
+/// before publishing, so a mutated mid-build index is simply
+/// discarded and the next lookup retries.
+fn map_index_rebuild(vm: &mut Vm, owner: u32, h: u32) -> Option<()> {
+    let gen0 = map_mutgen(vm, owner);
+    let pairs = map_pairs_for_lookup(vm, h);
+    let plen = pairs.len();
+    let mut by_hash: std::collections::HashMap<i32, Vec<u32>> = std::collections::HashMap::new();
+    let mut none_positions: Vec<u32> = Vec::new();
+    for (i, (ek, _)) in pairs.iter().enumerate() {
+        match key_hash(vm, *ek, true) {
+            Some(eh) => by_hash.entry(eh).or_default().push(i as u32),
+            None => none_positions.push(i as u32),
+        }
+    }
+    // Bail if mutation interleaved — the captured positions may bear
+    // no relation to the current layout.
+    if map_mutgen(vm, owner) != gen0 {
+        return None;
+    }
+    if map_pairs_len_live(vm, owner) != plen {
+        return None;
+    }
+    let ih = host(
+        vm,
+        "Ljava/util/HashMap;",
+        HostState::MapIndex {
+            by_hash,
+            none_positions,
+            generation: gen0,
+            pairs_len: plen as u32,
+        },
+    );
+    if let V::Ref(handle) = ih {
+        pseudo_set(vm, owner, P_MAP_INDEX, V::Ref(handle));
+    }
+    Some(())
+}
+
+/// Live pairs length of the owner's backing without cloning.
+fn map_pairs_len_live(vm: &Vm, owner: u32) -> usize {
+    match vm.heap.get(owner) {
+        Some(Obj::Host {
+            state: HostState::Map(m),
+            ..
+        }) => m.len(),
+        _ => 0,
+    }
 }
 
 pub(crate) fn map_get(vm: &mut Vm, h: u32, k: V) -> Option<V> {
@@ -3313,6 +3573,37 @@ pub(crate) fn map_put(vm: &mut Vm, h: u32, k: V, v: V) -> Option<V> {
         return Some(std::mem::replace(&mut m[i].1, v));
     }
     m.push((k, v));
+    let newpos = m.len() - 1;
+    // Incremental index maintenance: a push never moves existing
+    // positions, so the bucket structure survives inserts intact —
+    // only removals invalidate. The hash frozen here is the lookup
+    // hash computed above (fresh at insert time), exactly Java's
+    // frozen-at-insert semantics. Re-syncing the generation certifies
+    // the index again after map_mut's conservative bump.
+    if let Some(owner) = map_owner_handle(vm, h) {
+        if let Some(V::Ref(ih)) = pseudo_get(vm, owner, P_MAP_INDEX) {
+            let gen = map_mutgen(vm, owner);
+            let frozen = key_hash(vm, k, true);
+            if let Some(Obj::Host {
+                state:
+                    HostState::MapIndex {
+                        by_hash,
+                        none_positions,
+                        generation,
+                        pairs_len,
+                    },
+                ..
+            }) = vm.heap.get_mut(ih)
+            {
+                match frozen {
+                    Some(fh) => by_hash.entry(fh).or_default().push(newpos as u32),
+                    None => none_positions.push(newpos as u32),
+                }
+                *generation = gen;
+                *pairs_len = (newpos + 1) as u32;
+            }
+        }
+    }
     None
 }
 

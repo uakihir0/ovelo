@@ -225,6 +225,22 @@ pub enum HostState {
     List(Vec<V>),
     /// Insertion-ordered entries: `HashMap`/`LinkedHashMap`/`Hashtable`.
     Map(Vec<(V, V)>),
+    /// Hash-bucketed accelerator over a `Map` backing's positions —
+    /// a pure cache referenced only from the owning map's pseudo
+    /// field. Rebuilt from the pairs vector whenever the owner's
+    /// mutation generation diverges; inserts maintain it
+    /// incrementally since a push never moves existing positions.
+    /// Positions are vec indices, NOT handles — no GC interaction.
+    MapIndex {
+        /// Frozen-insertion-hash -> vec positions, in insertion order.
+        by_hash: std::collections::HashMap<i32, Vec<u32>>,
+        /// Positions whose key hash evaluated to None — scanned always.
+        none_positions: Vec<u32>,
+        /// Owner mutation generation at build/last maintenance.
+        generation: u64,
+        /// Pairs length the index was built/maintained against.
+        pairs_len: u32,
+    },
     /// Iterator over a snapshot taken at `iterator()` time.
     Iter(std::rc::Rc<Vec<V>>, usize),
     /// Epoch milliseconds (`Date`/`Calendar`/`Instant`-like).
