@@ -325,3 +325,5 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - org.malinux.lectureFrancais.actLecture wave339: diff=0.438 ref_cov=0.712 cap_cov=0.438
 - art.tessell.editor wave340: diff=0.333 ref_cov=0.349 cap_cov=0.588
 - org.secuso.privacyfriendlydame wave340: diff=0.371 ref_cov=0.529 cap_cov=0.435
+- com.kingalex.kingpong wave341: diff=0.264 ref_cov=0.160 cap_cov=0.277
+- org.mhatta.rakkyo wave341: diff=0.628 ref_cov=0.149 cap_cov=0.475
