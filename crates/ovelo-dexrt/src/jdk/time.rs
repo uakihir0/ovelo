@@ -1108,6 +1108,11 @@ fn timezone_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
 /// text with any offset stripped, or None when the text violates the
 /// formatter family's offset contract.
 pub(crate) fn iso_family_local_text(vm: &Vm, fmt: V, text: &str) -> Option<String> {
+    // byte-index slicing below is only safe on ASCII — and valid ISO
+    // temporal text is always ASCII, so anything else is unparseable.
+    if !text.is_ascii() {
+        return None;
+    }
     let name = crate::jdk::gfx::enum_name(vm, fmt).unwrap_or_default();
     let needs_offset = name.contains("OFFSET") || name.contains("ZONED") || name == "ISO_INSTANT";
     // detect a trailing offset: Z or ±hh:mm / ±hhmm / ±hh
@@ -1503,6 +1508,14 @@ fn jtime_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
             // oracle: strict ISO with REQUIRED zone — `Z` or ±hh:mm
             // offset. Zone-less text throws DateTimeParseException.
             let t = sv(vm, args.first().copied().unwrap_or(V::I32(0))).unwrap_or_default();
+            // valid ISO instant text is ASCII — anything else is
+            // unparseable, and byte-index slicing must never see it.
+            if !t.is_ascii() {
+                return Err(vm.throw_builtin(
+                    "Ljava/time/format/DateTimeParseException;",
+                    &format!("Text '{t}' could not be parsed"),
+                ));
+            }
             let (dt_part, off_ms, ok) = if let Some(stripped) = t.strip_suffix('Z') {
                 (stripped, 0i64, true)
             } else {
@@ -3381,6 +3394,16 @@ mod tests {
             Ok(Some(Some(V::Ref(h)))) => s(vm, h).unwrap_or_default(),
             _ => String::new()
         }
+    }
+
+    // review regression: non-ASCII input must throw, never panic —
+    // byte-index slicing used to panic on char boundaries.
+    #[test]
+    fn javatime_nonascii_no_panic() {
+        let mut vm = tvm();
+        let txt = crate::jdk::jstr(&mut vm, "2024-03-0５T09:05:03Z");
+        let r = crate::jdk::call(&mut vm, "Ljava/time/Instant;", "parse", "", &[txt]);
+        assert!(r.is_err(), "non-ASCII throws, no panic");
     }
 
     // oracle: SMART 24:00 — LocalTime wraps to 00:00,
