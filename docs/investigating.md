@@ -33672,3 +33672,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
   multi-unit instructions before try blocks or the padding path.
   The div-by-zero catchall test passes, so the harness handles
   simple cases; isolate by mutating the div test one unit at a time.
+
+## cont.5926 — satstat radar instrument fidelity; wifianalyzer tab bar correct
+
+- com.vonglasow.michael.satstat: GPS radar view renders — compass rose, red north needle, satellite ring, telemetry grid with correct no-fix dashes. Canvas instrument fidelity high, GPS-less degradation correct.
+- com.vrem.wifianalyzer: appbar + tab bar with correct icons render; content empty (no scan data — correct degradation on no-wifi-scan host).
+- com.willie.mancala: minimal render only.
