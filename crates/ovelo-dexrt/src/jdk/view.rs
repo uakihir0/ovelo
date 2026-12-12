@@ -14271,6 +14271,56 @@ fn inflate_static_fragment(
         if manager == 0 && host != 0 {
             manager = find_named_object(vm, host, "FragmentManagerImpl").unwrap_or(0);
         }
+        if manager == 0 {
+            // Obfuscated builds rename the FragmentManager class itself
+            // (`w` in anki) AND R8 inlines trivial accessors like
+            // getSupportFragmentManager away entirely — every name-based
+            // acquisition lane misses. The manager's class survives as
+            // the declared type of the fragment's own mFragmentManager
+            // field though (field names are kept); scan the activity's
+            // object graph for an instance of that type instead
+            // (cont.1699).
+            let fty = vm.declared_field_type("mFragmentManager");
+            if std::env::var_os("OVELO_FRAGDBG").is_some() {
+                eprintln!("[fragdbg] structural fm scan: field-type={fty:?}");
+            }
+            if let Some(ty) = fty {
+                let bare = ty.trim_start_matches('L').trim_end_matches(';');
+                if bare.contains('/') {
+                    manager = find_named_object(vm, act, bare).unwrap_or(0);
+                    if manager == 0 {
+                        manager = find_named_object(vm, act, &ty).unwrap_or(0);
+                    }
+                    if std::env::var_os("OVELO_FRAGDBG").is_some() {
+                        eprintln!("[fragdbg] structural fm scan: bare={bare} -> h{manager}");
+                    }
+                    if manager == 0 {
+                        // assignability-aware retry: the concrete manager
+                        // is often a subclass of the declared field type
+                        // (FragmentManagerImpl extends FragmentManager) —
+                        // contains-matching the exact desc misses it.
+                        let mut todo = vec![(act, 0u32)];
+                        let mut seen = std::collections::HashSet::new();
+                        while let Some((hh, depth)) = todo.pop() {
+                            if hh == 0 || depth > 5 || !seen.insert(hh) || seen.len() > 256 {
+                                continue;
+                            }
+                            let cd = class_of(vm, V::Ref(hh));
+                            if cd == ty || vm.assignable_desc(&cd, &ty) {
+                                manager = hh;
+                                break;
+                            }
+                            for r in instance_refs(vm, hh) {
+                                todo.push((r, depth + 1));
+                            }
+                        }
+                        if std::env::var_os("OVELO_FRAGDBG").is_some() {
+                            eprintln!("[fragdbg] structural fm scan assignable -> h{manager}");
+                        }
+                    }
+                }
+            }
+        }
         if host == 0 {
             if let Some(hc) = new_fragment_host_callbacks(vm, act) {
                 host = hc;

@@ -2356,6 +2356,18 @@ impl Vm {
     /// field on a dex instance that readers reach through arbitrarily
     /// (R8-)named owner references. Each entry carries its declaring
     /// owner so callers can filter to a receiver's own hierarchy.
+    /// Declared type of the first field known under `name` — used to
+    /// discover obfuscated structural types (the fragment manager's
+    /// class survives in the dex as the declared type of
+    /// `mFragmentManager` even when every class/method name around it
+    /// is R8-renamed, cont.1699).
+    pub(crate) fn declared_field_type(&self, name: &str) -> Option<String> {
+        self.fields_by_sig
+            .keys()
+            .find(|(_, n, _)| n == name)
+            .map(|(_, _, t)| t.clone())
+    }
+
     pub(crate) fn field_keys_named(&self, name: &str, ty: &str) -> Vec<(String, GIdx)> {
         let key = (name.to_string(), ty.to_string());
         if let Some(hit) = self
