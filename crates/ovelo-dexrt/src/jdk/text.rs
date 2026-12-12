@@ -17,6 +17,9 @@ const P_LWIDTH: u64 = 0xFFFD_FEF5;
 const P_LSIZE: u64 = 0xFFFD_FEF6;
 const P_LMAXL: u64 = 0xFFFD_FEF7;
 const P_LPAINT: u64 = 0xFFFD_FEF8;
+/// Builder-recorded alignment enum object (0xFFFD_FE** is fully
+/// allocated — grep before ever extending that range).
+const P_LALIGN: u64 = u32::MAX as u64 - 5311;
 
 /// ParsePosition index/error state. These are pseudo keys rather than
 /// dex field ids because framework method handles (not direct field
@@ -1514,6 +1517,20 @@ fn layout_call(vm: &mut Vm, _class: &str, name: &str, sig: &str, args: &[V]) -> 
     Some(Some(match name {
         "getLineCount" => V::I32(layout_lines(vm, this).len() as i32),
         "getText" => pseudo_get(vm, this, P_DATA).unwrap_or(V::Ref(0)),
+        // The Builder's setAlignment object copied at build() — absent
+        // means the AOSP default ALIGN_NORMAL.
+        "getAlignment" => match pseudo_get(vm, this, P_LALIGN) {
+            Some(v) if !matches!(v, V::Ref(0)) => v,
+            _ => {
+                let h = host(vm, "Landroid/text/Layout$Alignment;", HostState::Empty);
+                if let V::Ref(hh) = h {
+                    let n = jstr(vm, "ALIGN_NORMAL");
+                    pseudo_set(vm, hh, P_DATA, n);
+                    pseudo_set(vm, hh, P_FLAGS, V::I32(0));
+                }
+                h
+            }
+        },
         "getWidth" => V::I32(width as i32),
         "getHeight" => {
             if crate::dbg_flag("OVELO_TEXTMEAS") {
@@ -1870,7 +1887,7 @@ fn builder_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
             };
             let h = host(vm, "Landroid/text/StaticLayout;", HostState::Empty);
             if let V::Ref(l) = h {
-                for key in [u64::from(P_DATA), P_LPAINT, P_LWIDTH, P_LSIZE, P_LMAXL] {
+                for key in [u64::from(P_DATA), P_LPAINT, P_LWIDTH, P_LSIZE, P_LMAXL, P_LALIGN] {
                     if let Some(v) = pseudo_get(vm, b, key) {
                         pseudo_set(vm, l, key, v);
                     }
@@ -1910,11 +1927,20 @@ fn builder_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
             }
             Some(args.first().copied().unwrap_or(V::Ref(0)))
         }
-        // setAlignment/setLineSpacing/setIncludePad/setEllipsize/
+        // setLineSpacing/setIncludePad/setEllipsize/
         // setBreakStrategy/setHyphenationFrequency/setJustificationMode/
         // setTextDirection/setIndents/setLeftIndents/setRightIndents/
         // setShiftDrawingOffsetForStartOverhang/... — all fluent
-        // setters returning the builder.
+        // setters returning the builder. setAlignment records: the
+        // alignment is a layout-observable property apps read back off
+        // the built Layout (30 stub hits/wave — compose text lays out
+        // alignment-aware).
+        "setAlignment" => {
+            if let V::Ref(b) = args.first().copied().unwrap_or(V::Ref(0)) {
+                pseudo_set(vm, b, P_LALIGN, args.get(1).copied().unwrap_or(V::Ref(0)));
+            }
+            Some(args.first().copied().unwrap_or(V::Ref(0)))
+        }
         n if n.starts_with("set") => Some(args.first().copied().unwrap_or(V::Ref(0))),
         "<init>" => {
             // (CharSequence text, int start, int end, TextPaint paint,
