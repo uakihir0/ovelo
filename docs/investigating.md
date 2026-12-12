@@ -661,6 +661,18 @@ NEXT EXACT STEPS: (1) find what gates the guest tuple activity switch (main.rs �
 
 cont.669 — FOREGROUND SWITCH MECHANISM EXONERATED: drain_pending_activity (main.rs:1465) updates `this` promptly when pending_activity is set — no stall in the mechanism. REVISED THEORY: the entry launch is not stuck but SLOW — EntryActivity.onCreate → EntryFragment → builds ~30 template field views through the dex interpreter + repeated interpreter measure passes — tens of seconds of interpreter work. Consistent with all evidence: dex-side construction events (addRule/setText) fire across the window, foreground switch completes only at the end. THE CRITICAL PATH IS INTERPRETER/INFLATION PERFORMANCE — everything entry-related is blocked behind it. Immediate pragmatic move: longer probes (kp632 running: 460s timeout, captures t400/t430) to verify what the entry screen ACTUALLY looks like once foregrounded with all fixes in place. Then attack inflation perf (biggest cost probably recursive interpreter measure passes — drive_dex_layout_pass re-measures whole tree per gen change — measure caching/incrementalism is the long-term fix).
 
+## cont.1523 — wave330 archaeology: extirpater OOM is semantic, not a bug
+
+us.spotco.extirpater's Drive.<init> throws OutOfMemoryError on
+new-array: the secure-erasure app allocates a 20M-entry byte[] fill
+buffer. The host cap (len*16 > 256MB, cont.1395) is keyed to real
+representation cost (16B/entry in Obj::Array) — the array would cost
+320MB of actual host RAM. On-device semantics aside, this app's entire
+purpose is deliberately filling the filesystem with zeroed temp files
+— hostile-to-runtime semantics, not a conversion target. The OOM
+correctly protects the host. Parked permanently; a compact byte-array
+representation would be the only honest fix and is not worth the churn
+for this app family.
 ## cont.1522 — XML compound-drawable seeding at inflation (ulogger family, partial)
 
 TextViews declared with android:drawableStart/Top/End/Bottom in layout
@@ -27580,3 +27592,48 @@ line, highest priority for the next non-lane work cycle.
   TextView constructor path, or simplest: TREEDBG dump of the entry row
   subtree showing which text views render through host mirror vs dex
   display lists. Suite 695+37 green; all pushed through cont.1762.
+
+## cont.5519 — appcompat drawableXxxCompat seeding (ulogger uncaught zero)
+
+Follow-up to cont.1522's XML compound-drawable seeding: ulogger's residual
+crash chain (Fragment.t1 → U0 → x2 → w2 → TextViewCompat →
+null drawable.setColorFilter) came from appcompat's OWN attribute family:
+the tracking cards declare `drawableStartCompat` in the app namespace, not
+the platform `drawableStart`. AppCompatTextHelper reads its compat attrs
+first (start/top/end/bottom), then the compat left/right set, then the
+platform attrs — the seeding slots now mirror that layered fallback.
+Verified: ulogger uncaught 1 → 0, full TRACKING UI renders. Tests 696.
+
+## cont.5520 — glucosio silent freeze at splash (open thread)
+
+org.glucosio.android (diabetes tracker, 1 dex) freezes after `ready/activity`
+lines: zero clinit output, zero stubs, zero throws, CPU 0.0%. The VM parks
+completely before SplashActivity's first clinit — resembles a startup lock
+wait or host-callback dependency, distinct from the accept() family fixed
+earlier (that one had dispatch output). Evidence: /tmp/glu*.log probes with
+STUBDBG/TRACE_THROW/CLINITDBG all silent. com.yash.xpenc is Flutter (excluded).
+
+UPDATE (same window): root cause confirmed lane — the APK ships
+lib/arm64-v8a/librealm-jni.so (Realm database). The [mach-exc] line that
+appears ONLY in glucosio's log is the JNI execution watcher installing
+exception ports: the freeze is the app entering native Realm init, which is
+the excluded native-ARM64-ELF lane. Not a non-lane runtime defect.
+
+## cont.5521 — color-count regression false positive (lingva verdict)
+
+wave329 flagged dev.atajan.lingva_android as REGRESSION SUSPECT (best 1564 →
+478). Visual comparison of both captures proves the opposite: wave237's
+1564-color render was a BROKEN overlapping-text mess (theme-selection labels
+stacked on top of each other, floating radio buttons — density inflated by
+the breakage itself), while wave329's 478-color render is a clean correct
+Lingva translation UI (Detect/Spanish pills, swap arrows, source-text field).
+The regression-detection heuristic (color count drop) false-positives exactly
+when an app IMPROVES from broken-dense to correct-minimal — direct evidence
+for the standing criticism that color counts do not measure fidelity. The
+ncdfe control fired twice (expected slf4j probes), uncaught zero. Verdict:
+NOT a regression; the app converted correctly.
+
+stendhal (53010 → 105): regression REPRODUCES with the current binary (116
+colors) but the drop was already present at wave269 on 2026-12-11 — BEFORE
+the ncdfe change landed (wave327+). ncdfe fires zero. Lane-suspect bisect
+material; window wave126..wave269.

@@ -311,3 +311,4 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - com.anysoftkeyboard.languagepack.norwegian wave328: diff=0.286 ref_cov=0.593 cap_cov=0.533
 - com.fm619.paperphoneplus wave329: diff=0.201 ref_cov=0.446 cap_cov=0.819
 - org.strawberryforum.argentum wave329: diff=0.306 ref_cov=0.876 cap_cov=0.621
+- com.anysoftkeyboard.languagepack.german wave331: diff=0.261 ref_cov=0.593 cap_cov=0.595
