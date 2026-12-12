@@ -25765,3 +25765,36 @@ lanes have better expected value per unit effort.
   all and the entire question changes — the visible collapse would be a
   VIEW-LAYOUT issue, not compose placement! Priority probe.
 - Everything banked; RNPOSDBG instrumentation committed in-tree.
+
+
+## cont.1712 — compose refinement: layout PARTIALLY works — inner positioning is the collapse, not measurement
+
+- TREEDBG on flashlight: the entire tree is obfuscated compose host views
+  (Lt1/k1 root = AndroidComposeView family, Lt1/w/w2/v2 children) — NO
+  android.widget views at all; the visible "SOS" text rasterizes through the
+  compose canvas pipeline, not view text. The earlier hypothesis that the
+  visible content could be view-system is REFUTED.
+- KEY POSITIVE EVIDENCE: frames are NOT uniformly collapsed — the top app bar
+  reads (0,0,360,64), icon-sized nodes read 40x40, one window frame reads
+  (-30,-30,390,746). Measurement and bar-level layout RUN. What collapses is
+  positioning INSIDE nodes: title text and the settings gear overlap at the
+  bar's left edge in the render, when they should spread across it.
+- REFINED MODEL: measure+layout execute far enough to size bars/icons, but
+  the per-child placement offsets inside nodes are zero at record/draw time.
+  Since setPosition never fires (cont.1710) AND measureAndLayout never prints
+  (cont.1711), the layout pass that DOES produce these frames may be the
+  host-driven measure capture path (guest_draw_ops measure reentrancy) rather
+  than a real completed compose layout pass — i.e. the frames may come from
+  Compose's own measurement being captured mid-pass while placement never
+  completes. DECISIVE NEXT PROBE: census the LayoutNode coordinates DURING
+  recording — print child offsets when the parent records its display list
+  (the translate ops in recording). If every translate is (0,0), placement
+  output is truly zero; if translates carry real values but the playback
+  ignores them, the defect is in playback matrix handling. The two lanes need
+  exactly one probe each: OVELO_RECDBG-style print at record time, playback
+  translate dump at draw time.
+- Obfuscation note for all compose work: flashlight dex HAS flattened
+  androidx.compose names (t1/*, Lt1/*) — every owner-name lookup in gfx.rs
+  (AndroidComposeView "root", MeasureAndLayoutDelegate fields) is dead on
+  this app and needs the structural-resolution treatment proven in the
+  fragment fixes (cont.1698-1707). This is the dominant compose-lane cost.
