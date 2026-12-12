@@ -33458,3 +33458,67 @@ Long-running insertion probe measurement: download completes in ~2min (77MB), JS
   the IME input connection, neither of which the current path
   consults. Nbvcxz wall-clock still unmeasured — measure from the
   probe33 entropy-line timestamps (gzipped log).
+
+## cont.5900 — jellodog stunning login fidelity; ukweather/indigenous/hmdm renders
+
+- com.jellodog.chat: high-fidelity dark login screen — live server connection indicator ("Connected to http://127.0.0.1:51497"), Email/Password fields with correct borders, password visibility toggle, Remember-me checkbox, full button stack with correct icons. Compose/Material3 rendering at its best.
+- com.haringeymobile.ukweather: World Weather chrome with London entry (data not loaded in probe window).
+- com.indieweb.indigenous: onboarding with ADD ACCOUNT, overlap defects.
+- com.hmdm.launcher: correct unknown-sources permission explanation screen.
+- com.iskrembilen.quasseldroid: blank.
+
+## cont.5901 — malarm VERIFIED FAB→alarm-creation chain; equate dialog dismissal
+
+- com.malarm: VERIFIED workflow — FAB tap opens New alarm creation: label field, time picker showing real current datetime (2026-12-12 16:00:00), minute adjustment chips, DATE/ONCE selectors, CANCEL/SAVE. Navigation + live clock chain complete.
+- com.llamacorp.equate: tapview OK dismisses the changelog dialog revealing the Length converter (unit rows MM/CM/M, keypad). Keypad label contrast defect (near-invisible white-on-gray).
+- com.ktprograms.watertracker: LANDSCAPE window renders correctly with water-drop branding.
+- com.lolo.io.onelist: blank. com.ltrademark.hourly: settings chrome only. com.machiav3lli.derdiedas: blank.
+
+## cont.5902 — nexus/ohmsnow/stately renders; compose indexing gap hits nexus
+
+- com.limecore.nexus: high-fidelity dark onboarding (Google G logo correct, three auth options) — but tapview "guest" returns None despite visible text: compose semantics indexing gap again (rapidsplit family).
+- com.ktprograms.ohmsnow: resistor calculator renders "6.8 KΩ ±5%" large display correctly.
+- com.lloydtorres.stately: NationStates green login form correct.
+- com.lembra.app: checkbox row renders. com.luk.timetable2: Monday label only. com.maforn.timedshutdown: appbar only.
+
+## cont.5903 — luncher live clock; fourthtools vibrant calc render
+
+- com.luncher.launcher: LANDSCAPE launcher home with correct live clock (3:02 PM Saturday, December 12 — matches real time) and settings gear. Landscape + live clock correct.
+- com.leestarb.fourthtools: vibrant color-blocked calculator renders (orange/green/blue rows) — coordinate-tap chains miss due to y-log conversion uncertainty; input unproven.
+- com.lukeneedham.vibrator: blank.
+
+## cont.5904 — glucoglance correct BT degradation; sensorssandbox sees ovelo sensor
+
+- com.mohasi.glucoglance: correct graceful degradation — Bluetooth radar animation + "Searching for your sensor…" UX in no-hardware environment.
+- com.mustafaali.sensorssandbox: sensor detail form renders, correctly enumerates "Ovelo motion sensor" — sensor framework surface alive but values empty.
+- com.nathaniel.motus.cavevin: dark wine-cellar chrome. com.mkulesh.micromath.plus: keypad fragments only. com.neyhard.hamstudy: blank.
+- com.moimob.drinkable: correct modal+scrim rendering (Welcome/measurement selection over dimmed content) but compose indexing gap blocks tapview (Metric -> None).
+
+## cont.5905 — comfortreader input advances tutorial; bluecheese/packlist renders
+
+- com.mschlauch.comfortreader: tap input advances the intro tutorial state ("TAP TO PLAY" → "READING / To start and pause reading") — input chain alive, RSVP reader UI correct.
+- com.msb.bluecheese: encryption UI renders (cipher envelope, self-destruct option) with layout overflow defects.
+- com.nbossard.packlist: correct empty state.
+
+## cont.5906 — pitch_pipe/hertz/circo renders
+
+- com.mustupid.pitch_pipe: full chromatic scale layout renders with correct music glyphs (♯/♭) — C through B with enharmonic labels.
+- com.mlkyh.hertz: Hertz contact mechanics calculator — complete scientific form (material selection, radius/load/modulus/Poisson fields with real defaults) + ball-on-flat diagram; results stay ### (live-compute unverified).
+- com.mookie.circo: icon pack launcher list with circular icons decoded (overlap defects).
+
+## cont.5907 — droidcrypt two-field input verified, crypto execution dead (lane)
+
+- com.nemesis.droidcrypt: full encryption form renders; coordinate tap correctly focuses the password field and BOTH fields fill ("hello"/"secret") — multi-field input chain verified. ENCRYPT TEXT clicks the MaterialButton but produces no output — javax.crypto execution dead (KeyFactory/Cipher lane family). Honest partial.
+- Focus-transition nuance confirmed: tapview matching a label TextView does NOT move focus to its EditText — coordinates on the field itself work.
+- com.mirfatif.noorulhuda: debug-ish minimal layout. com.mrmannwood.hexlauncher: black.
+
+## cont.5908 — mooneva multi-script fidelity; miroir/bummerzaehler renders
+
+- com.mooneva.app: beautiful neumorphic language picker — 14 languages with correct multi-script glyphs (中文/فارسی/العربية// — CJK, Persian, Arabic, Cyrillic all correct), week-start selector. Multi-script text rendering at its best.
+- com.miroir: complete dark streaming UI — STATUS STOPPED, SIMPLE/ADVANCED tabs, preset chips, authentication section.
+- com.mobile.bummerzaehler: hand-drawn stick-figure menu vectors render correctly (Zwara/Dreier/Vierer game modes).
+
+## cont.5909 — bakerspercentage VERIFIED FAB chain
+
+- com.pep1lo.bakerspercentagecalculator: VERIFIED workflow — FAB tap opens recipe creation form (Recipe Name field, unit selector with overlap defect). Navigation chain complete.
+- com.peaceray.codeword: appbar with QR icons. com.palliser.nztides: blank.

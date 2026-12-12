@@ -24266,3 +24266,51 @@ write (whereas seeded state apparently keeps it in a state where the
 resume path differs). This also explains why dispatchCallback running
 produced nothing — the dispatcher executes fine, but the loop
 continuation's resumption either isn't in its queue or dies inside.
+
+## cont.1742 — leaf mapped inside compose source: the apply-observer drop window
+
+androidx Recomposer.kt source read settles the loop anatomy: the loop
+coroutine cycles `awaitWorkAvailable → recordComposerModifications()
+(GATE 1: empty snapshotInvalidations → early return hasFrameWorkLocked,
+false → continue, NO frame await, NO recompose)`. Firstboot evidence
+fits exactly: deriveStateLocked ×2 + recordComposerModifications ×1
+post-setTask = the loop IS alive and cycling — it is NOT a resumption
+defect (cont.1741's framing superseded). The invalidation path:
+Snapshot.registerApplyObserver fires per written object and SKIPS it
+unless `it is StateObjectImpl && it.isReadIn(ReaderKind.Composition)`
+(or keepUnread when nonRecomposing compositions exist). The leaf is
+now exactly one of three inside this observer: (a) the apply
+notification never fires for the collector's write (global-snapshot
+apply-notification delivery broken — possibly circular: in-loop
+sendApplyNotifications only runs inside the frame block that GATE 1
+never opens); (b) the observer fires but isReadIn(Composition) is
+false — composition read-tracking of state records broken for this
+state instance in ovelo; (c) the written state object differs from the
+one the composition reads (instance identity divergence). Seeded
+passes the same path, so the divergence is state-dependent not
+mechanism-absent. DECISIVE INSTRUMENTATION (post-gates): methdbg the
+apply observer lambda + isReadIn + sendApplyNotifications in firstboot
+vs seeded, and count snapshotInvalidations additions. If (a), check
+whether the write executes inside a mutable snapshot whose apply
+notification ovelo drops.
+
+## cont.1743 — the reader-kind tracking chain: concrete probe design
+
+StateObjectImpl source: reader kinds live in a per-object AtomicInt
+`readerKind`; composition reads mark bit 1<<0 via `recordReadIn`'s CAS
+retry loop; the apply observer drops any written object whose bit is
+clear. The chain write→invalidation is therefore entirely guest-code
+but hinges on: (1) `recordReadIn(Composition)` actually being invoked
+during composition reads of the state instance, (2) the AtomicInt CAS
+machinery (ovelo jdk shim territory: AtomicInt/VarHandle/Unsafe
+compareAndSwap) preserving the bit, (3) `sendApplyNotifications` /
+`advanceGlobalSnapshot` firing for out-of-snapshot writes — compose
+DEFERS these notifications; they are flushed either by the frame-loop
+`Snapshot.sendApplyNotifications()` (circular — needs GATE 1 open) or
+by a mutable-snapshot apply. NOTE: registerGlobalWriteObserver is NOT
+used by the Recomposer — the invalidation path for out-of-snapshot
+writes depends on who applies/advances. POST-GATES DECISIVE PROBE:
+firstboot bigq vs seeded, methdbg filter
+`recordReadIn,isReadIn,sendApplyNotifications,advanceGlobalSnapshot,apply`
+post-setTask — whichever link is absent in firstboot but present in
+seeded IS the leaf.
