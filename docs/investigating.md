@@ -32611,6 +32611,26 @@ org.blitzortung.android.app: VERIFIED CHAIN — tapview GOT IT! dismisses the in
 - org.segin.ttleditor: severe overlapping text runs (stacked dialog texts collide) — correct root-absence detection visible. measure-collapse family.
 - luke.launcher: cordova file:///android_asset delivery failure (deep WebView lane family, same as schulrechner/rosary).
 
+## cont.1860 — boot regression is NOT the clinit lane: concurrent-merge suspect (2026-12-12)
+
+- probe22 with legacy clinit semantics restored STILL fails boot
+  identically (zero hit=true, no database save) — the clinit change
+  is EXONERATED as the regression source. Marker comparison vs the
+  working probe18: FileDatabaseSelect starts in both, but probe22
+  never completes a database open (Database file saved 0 vs 17,
+  saf_cursor 24 vs 81). The failure window coincides with concurrent
+  session merges — prime suspects: #951 ReentrantReadWriteLock
+  views (identity-stable shared state — lock semantics affect the
+  database/IO path directly) and #949 multiword BitSet +
+  random/queue. NEXT EXACT STEP: bisect with the probe — check out
+  the binary at b9c7406b4^..7c1a48d52 boundaries, OR faster:
+  inspect #951's view-keying for a path the keystore/db open hits —
+  a read/write lock acquisition inversion would stall exactly like
+  this. The clinit-suspension gate stays opt-in (harmless either
+  way); the entropy freeze question returns to throughput-first
+  ordering until boot is healthy again.
+- Suite green throughout (817+37); all work pushed.
+
 ## cont.5854 — vitoshadm ROLL chain verified; aktivpause wizard SKIP chain
 
 - eu.veldsoft.vitoshadm: VERIFIED CHAIN — tapview ROLL spins the decision wheel; landed on yellow-highlighted "NO" sector over the 65k-color forest photo background. Decision random-roll state machine alive.
