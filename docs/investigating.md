@@ -24834,3 +24834,17 @@ dex code runs — MainActivity calls changeFragment(WebsiteChooser-
 Fragment) — but no frame ever dispatches. Not slow-boot (40s clean).
 Shape: fragment transaction chain (lane-adjacent — fragment-lifecycle
 internals). No stub hits in probe log; the failure is silent.
+
+## cont.1688 — anki: dex onMeasure NEVER EXECUTES — dispatch gap confirmed as the defect
+
+- METHDBG=measureText probe: ZERO hits during the whole anki run, and
+  zero onMeasure hits — while measdbg shows the framework measure pass
+  DOES run on h17751 (FixedTextView) producing the wrong 52. Conclusion:
+  the framework measure lane never dispatches into the dex onMeasure
+  override — it falls back to the host default measure, which lacks
+  FixedTextView's multi-line height arithmetic → 52px → clip. NEXT: find
+  the measure dispatch in ovelo-framework guest.rs (drive.layout path)
+  and check how dex-overridden onMeasure is invoked for guest views —
+  the capture/replay lane vs live dispatch gap. Cross-app: every dex
+  custom view overriding onMeasure/onLayout mis-measures (broad class).
+
