@@ -28613,3 +28613,179 @@ cont.5573 — scorehub: rich boxart list + player-add workflow (2026-12-12):
 - The cont.1789 inversion was confirmed correct: the color crash is
   upstream-caught and benign; the save-loop density was a symptom of
   repeated lifecycle restarts, not the root defect.
+
+cont.5574 — kotlinquiz: click FIRES but question array empty — non-lane lead (2026-12-12):
+- Name entry works ("Devin" in field). tapview/clickview START: the click DOES fire — app's own log shows "[startquiz] Devin / startQuiz: 5" then "Failure(error=aget idx 0 len 0)" x2.
+- KEY EVIDENCE: xml/button click wiring works in main window (corrects overly-broad input blockage assumptions); the failure is DATA: an object-array aget at idx 0 on len 0 — question-list population produces an empty array. Non-lane candidate: array creation/fill in dexrt (filled-new-array or static-init path) or app serialization. The app catches the exception itself so no uncaught.
+
+cont.5575 — wave347 sweep: jrbp/svarka/fourthtools/draw (2026-12-12):
+- JRBP Survey: tapview TEST → "Map - Test Mode" navigation WORKS (appbar actions, timer 0:00, START/STOP) but map canvas area empty — tile/grid rendering absent in offline mode (rendering depth, inconclusive).
+- Svarka odds calculator: CALCULATE button + output labels render; bottom AD BANNERS (24/7 Rock, ebingo) decode — ad-network image pipeline working. Input fields region shows dashes only (partial).
+- Fourth Tools calculator: colored keypad grid renders well (C/R/^/digits/operators) but digit taps don't reach the display — custom-keypad hit depth (lane pattern); header overlap collapse present.
+- com.tomer.draw: permission explainer renders with overlap collapse.
+- kotlinquiz follow-up: app uses Gson + assets/question.json (nested answers arrays). "startQuiz: 5" then aget idx0 len0 — Gson reflection deserialization silently yields empty nested arrays. Lead for reflection/serialization depth.
+
+cont.5576 — maceditor: GENERATE RANDOM MAC chain validated (2026-12-12):
+- tapview GENERATE RANDOM MAC → Standby MAC field populates with 26:A4:F9:EC:F2:32 (properly formatted hex octets, random generation logic runs, field update chain complete). Zero uncaught.
+- Fidelity caveats: top "Module Disabled" banner overlaps title area; checkboxes render as plain circles; some vertical crowding — form structure present but measurement imperfect.
+- owncloud: dark theme + bottom-nav icons render but tab labels collapsed together at top-left (measure collapse, lane pattern).
+
+cont.5577 — tasks.org: setup → main screen navigation (2026-12-12):
+- Setup screen HIGH FIDELITY: checkmark logo, Add account filled pill / Continue without sync + Import backup outlined pills — accurate layout.
+- tapview "Continue without sync" → MAIN SCREEN reached: My Tasks title, settings gear, correct empty state ("There are no tasks here." + inbox icon), bottom bar search/sort/FAB. Zero uncaught. Major real-world compose app reaches main screen.
+- FAB tap (coordinate 180,715) does NOT open task creation — compose clickable blockage (lane). ukweather: appbar + single "London" label partial render.
+
+cont.5578 — kotlinquiz CORRECTION: root cause is androidx Navigation, not Gson (2026-12-12):
+- OVELO_TRACE_THROW decisive: QuizActivity.onCreate dies at `findFragmentById(nav_host) as NavHostFragment` — null-cast NPE (identical to notally cont.5528 pattern). FragmentManager.attachController also throws "Already attached". The click DOES fire (startQuiz logic runs) but navigation cannot work because the NavHostFragment never attaches.
+- The aget idx0 len0 failures are downstream app-level degradation, NOT a Gson/array defect — RETRACTING the cont.5575 serialization lead as primary attribution; Gson may still have independent depth but kotlinquiz is not evidence of it.
+- coordinatejoker: SKIP tapview does not fire (intro-library wizard input depth) despite census wizard-unlocked — retry-resistant, input-depth data point.
+
+cont.5579 — bokyfivavahana2: near-perfect fidelity, input unverified (2026-12-12):
+- Malagasy liturgy app renders at STUNNING fidelity: serif appbar title + book icon, search field, perfect card list (icons/bold titles/Malagasy descriptions), bottom nav. Zero uncaught, 1359 colors. Malagasy latin text correct.
+- HONEST GAP: card tap (Salamo) does not navigate; search field text entry does not land (toolbar SearchView focus depth — inconclusive, not flutter: pure dex app). Rendering far ahead of input here.
+
+cont.5580 — sudoku tutorial overlay NEWLY ACTIVE after monitor-semantics merge (2026-12-12):
+- Post-rebuild (monitor semantics + unsafe layout merge): sudoku now shows a coach-mark tutorial that never appeared before ("Lock a number", 1 of 3). tapview Next ADVANCES to 2 of 3 ("Take notes") with gold arrow correctly pointing at Notes button.
+- Overlay input reception works — multi-step coach-mark navigation validated. Core game intact (daily puzzle, timer, counters). Regression-free + new depth unlocked.
+## cont.5565 — fossify lavender editing surfaces ROOT-CAUSED and fixed:
+## the multiply-over-white tint fallback is button-shaped, not
+## edit-text-shaped — EditText family now exempt
+
+The years-long lavender-background regression (first banked as a
+watch item in the cont.1587 era, later proven global across fossify
+forms) resolved end-to-end with BGDBG class-filtered tracing:
+
+```
+h7426 MyEditText  resolved bg_color=None     <- no fill at all
+                  drawable_arm -> None       <- transparent stock bg
+                  tint=Some(0xff7a90c8)      <- colorfilter tint present
+```
+
+Mechanism: AppCompat/fossify accent tinting lands on the stock
+edit-text background via `drawable.setColorFilter(color, MULTIPLY)`.
+The sync lane's tint combination had a fallback — when the themed
+base fails to resolve to a flat color, multiply over OPAQUE WHITE
+("stock button backgrounds are near-white in their fill area",
+gmdice cont.815). That model is correct for buttons and wrong for
+edit texts: the stock edit-text drawable is transparent everywhere
+except the underline strip, where MULTIPLY over transparent stays
+transparent — real Android shows no fill at all. The fallback
+manufactured an opaque full-surface fill in the accent-tint color
+(0xff7a90c8 = the lavender) covering the entire editing surface.
+
+Fix: the white-fill fallback no longer applies to EditText-family
+widgets (desc substring — covers AppCompatEditText, Material-
+AutoCompleteTextView, fossify MyEditText) when no base resolved;
+the multiply still applies whenever a genuine base color exists,
+and button behavior is unchanged by construction. Regression
+surface analysis: material3 filled-box TextInputLayout backgrounds
+do NOT travel this path — their fill is a real MaterialShapeDrawable
+fill ColorStateList mined through setFillColor -> P_DRAW_COLOR ->
+base=Some — so the exemption cannot strip legitimate fills.
+
+Verified visually: notes editing surface renders transparent over
+the dark theme background (was solid lavender); contacts detail
+view correct. 731+1 green.
+
+cont.5581 — post-monitor-merge regression sweep (2026-12-12):
+- KanaQuiz: regression-free on rebuilt probe (quiz screen + answer buttons intact).
+- uhabits: STILL hangs pre-clinit (3-line log, no window) — monitor semantics merge did not unblock it; scheduler-depth lane attribution stands.
+- wave348 uncaught triage: scrumchatter = android.databinding lane, pomfshare = view-tree attach lane (known cont.5526). Non-lane surface clean.
+
+cont.5582 — post-merge validation batch (2026-12-12):
+- Sudoku FULL LOOP post-tutorial: tapview Skip dismisses coach marks → cell tap selects (header "Row 6, column 2 selected") → digit 1 placed with selection highlight + row/column highlight. Gameplay intact on monitor-semantics build.
+- fossify calc pixcmp: 33.1/27.3% post-merge — statistically identical to baseline (saturated at lane boundary, no regression).
+- pianoli: landscape rainbow piano renders beautifully — colored keys + black keys overlapping correctly, landscape respected, settings gear. Custom-hit input untested (lane class).
+- tasks.org compose FAB still blocked post-monitor-merge (coordinate + tapview + both fail) — compose clickable depth unchanged (lane).
+
+cont.5583 — wave349 batch: tonuino/sgaod/locationshare (2026-12-12):
+- TonUINO NFC Tools: correct capability-aware degradation — "NFC is available, but currently deactivated" error banner + OPEN SETTINGS. Capability probing chain works.
+- SG AOD (Korean): complex settings screen at high fidelity — Korean text correct, permission cards, checkboxes with accurate checked/unchecked state, brightness slider at 3%.
+- LocationShare: TURN ON GPS + SHARE/COPY/VIEW correct for GPS-less environment.
+- endoscope re-probe post-monitor-merge: STILL crashes at thirtyinch wrap layer ("the interface extending View could not be found") — open thread unchanged; assignable/isAssignableFrom infrastructure reads as thorough, contradiction unresolved.
+- vatcalculator: form renders but text input doesn't land in Base field (tapview hits floating label — inconclusive).
+## cont.5566 — dialog compound labels: OBJECT IDENTITY SPLIT isolated —
+## the bound checkbox is never the displayed checkbox
+
+Fossify contacts filter dialog (tap the toolbar filter icon): rows
+render as bare checkboxes with NO labels. Multi-tracer correlation in
+a SINGLE boot (TEXTDBG+TREEDBG together — handle ids are per-boot, so
+cross-boot comparison is meaningless) isolates the exact defect:
+
+```
+[textdbg] setText h26786 MyAppCompatCheckbox = "Phone storage (not visib..."
+[treedbg]         h29059 MyAppCompatCheckbox text=None frame=(0,4,256,32)
+```
+
+- h26786 receives the correct setText — then NEVER appears in the
+  tree dump (zero treedbg mentions)
+- h29059 IS the displayed row checkbox — and NEVER receives setText
+- measurement is NOT the defect: the row frames are correct
+  (256x32) — the label text simply never reaches the displayed object
+- exactly ONE filter row exists in this environment (phone storage
+  only) so this is not a multi-row binding-order artifact
+
+This kills the extraction hypothesis (set_text_value stores P_TEXT
+correctly — the tracer print is inside that function) and reframes
+the lane: the object the adapter binds is NOT the object attached to
+the display tree. Prime suspect families, in order:
+
+1. RecyclerView row re-inflation/clone in a host-side measure or
+   scrap lane — a second generation inflated for display while the
+   dex-bound first generation is orphaned
+2. attach-time replacement — the attach lane substituting a host
+   instance for the dex instance
+3. fossify FilterDialog creating rows twice (once in a measure pass,
+   once in the visible pass) — app-side behavior the runtime must
+   still order correctly
+
+NEXT EXACT PROBE: add a one-line eprintln in the view-attach lane
+(addView interception) printing child handle+class+parent for
+MyRecyclerView descendants, plus one in the inflation lane printing
+inflated checkbox handles — a single boot then shows whether h29059
+was ever inflated-and-bound (generation split) or never bound
+(binding miss). Banked with #916 merged in the same session; the
+lavender EditText fill is dead (cont.5565).
+
+## cont.5567 — dialog compound labels: DOUBLE-GENERATION inflation is
+## the anomaly — generation 1 binds, generation 2 displays unbound
+
+Single-boot three-tracer correlation (VIEWDBG+TREEDBG+POSDBG) replaces
+the cont.5566 first approximation with exact mechanics:
+
+```
+gen1: row h21911 + checkbox h21916 — attach_at fired, textdbg setText
+      fired, viewdbg node walk reads text=Some("PHONE STORAGE...")
+gen2: row h24455 + checkbox h24459 — attach_at fired, NO setText ever,
+      treedbg text=None, displayed frame (0,4,256,32)
+paint: posdbg has ZERO lines for the label — consistent with the
+      displayed generation genuinely carrying no text
+```
+
+Both generations inflate the same row xml (exactly 2 inflation events
+per boot) and both attach — yet only generation 1 is ever bound. The
+displayed generation is the UNBOUND one. In real Android one visible
+row means exactly one inflation; the double inflation itself is the
+runtime anomaly — something in the RecyclerView measure/scrap lane or
+the dialog content-creation lane instantiates rows twice, and binding
+only reaches the first.
+
+NEXT EXACT PROBES, in cost order:
+1. Inflate-caller attribution: the two inflation events sit ~5k log
+   lines apart; grep the host inflate entry print (add one if absent)
+   with the calling dex method — measure-pass inflation vs
+   layout-pass inflation will show DIFFERENT callers if the RV scrap
+   measure lane is the second source
+2. Verify whether the whole DIALOG content inflates twice (not just
+   the row) — if the dialog itself is double-created, the binding
+   miss is a side effect of whichever creation ordering bug
+3. fossify FilterDialog source check (static, offline): how rows are
+   bound — if binding is delegated to adapter onBind, the question
+   stays why onBind never fires for gen2 — likely because the RV
+   believes position 0 is already laid out/bound from gen1's pass
+   (state keyed by position rather than by holder identity?)
+
+The fix shape depends on which probe lands: if (1) shows the scrap
+measure lane inflates, the correct behavior is REUSING the measured
+row for display (Android's scrap semantics) rather than inflating
+fresh; if (2), the dialog creation ordering is the target.

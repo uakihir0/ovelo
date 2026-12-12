@@ -962,3 +962,9 @@ bisected instead of rediscovered.
 | `io.github.hathibelagal.mykanji` | 2026-12-12 | `ae51e856a` | dense 5681 colors (assets/io.github.hathibelagal.mykanji-wave346-ae51e856a.png) |
 | `com.alaskalinuxuser.rilcontrol` | 2026-12-12 | `ae51e856a` | dense 1854 colors (assets/com.alaskalinuxuser.rilcontrol-wave346-ae51e856a.png) |
 | `barilyuk.mobilosignal` | 2026-12-12 | `ae51e856a` | REGRESSION SUSPECT: best 2356 -> 428 (assets/barilyuk.mobilosignal-wave346-ae51e856a-regressed.png) |
+| `org.baitmooth.snow` | 2026-12-12 | `75280da07` | dense 18290 colors (assets/org.baitmooth.snow-wave347-75280da07.png) |
+| `com.github.trivialloop.scorehub` | 2026-12-12 | `75280da07` | dense 17987 colors (assets/com.github.trivialloop.scorehub-wave347-75280da07.png) |
+| `eu.veldsoft.svarka.odds.calculator` | 2026-12-12 | `75280da07` | dense 13035 colors (assets/eu.veldsoft.svarka.odds.calculator-wave347-75280da07.png) |
+| `io.github.rinoprogram.audiovisualizer` | 2026-12-12 | `d5b4aeb15` | dense 4422 colors (assets/io.github.rinoprogram.audiovisualizer-wave348-d5b4aeb15.png) |
+| `com.uli.bokyfivavahana2` | 2026-12-12 | `d5b4aeb15` | dense 1359 colors (assets/com.uli.bokyfivavahana2-wave348-d5b4aeb15.png) |
+| `com.anysoftkeyboard.languagepack.persian` | 2026-12-12 | `d5b4aeb15` | dense 1349 colors (assets/com.anysoftkeyboard.languagepack.persian-wave348-d5b4aeb15.png) |

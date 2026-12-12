@@ -1756,6 +1756,120 @@ pub(crate) fn run_on_worker(
     v
 }
 
+/// Owning thread handle of an object's monitor (0 = free), and the
+/// owner's recursion count. Real monitor semantics replace the
+/// historical single-threaded no-op: under cooperative preemption a
+/// quantum suspension or park inside a `synchronized` block interleaves
+/// other threads into the critical section — kotlin's
+/// SynchronizedLazyImpl double-check then double-initializes and the
+/// corrupted lazy/state-machine state wedges deterministic boot chains
+/// (AnkiDroid backend-init deadlock evidence chain, cont.1703+).
+pub(crate) const P_MON_OWNER: u32 = u32::MAX - 6100;
+pub(crate) const P_MON_COUNT: u32 = u32::MAX - 6101;
+
+fn mon_owner(vm: &Vm, h: u32) -> u32 {
+    match pseudo_get(vm, h, P_MON_OWNER) {
+        Some(V::I64(x)) => x as u32,
+        Some(V::I32(x)) => x as u32,
+        _ => 0,
+    }
+}
+
+fn mon_count(vm: &Vm, h: u32) -> i64 {
+    match pseudo_get(vm, h, P_MON_COUNT) {
+        Some(V::I64(x)) => x,
+        Some(V::I32(x)) => x as i64,
+        _ => 0,
+    }
+}
+
+fn mon_attribute_thread(vm: &mut Vm) {
+    // Bootstrap execution (Application/Activity onCreate before any
+    // Thread object exists) runs with cur_thread == 0 — that code IS
+    // the main thread; pin the identity or its enters/exits never pair
+    // (same trick as wait() and the unpark-permit fix).
+    if vm.cur_thread == 0 {
+        if let V::Ref(mh) = main_thread(vm) {
+            vm.cur_thread = mh;
+        }
+    }
+}
+
+/// JVMS monitor-enter: acquire, re-enter if already owned, and
+/// cooperatively block while another thread owns the monitor. Worker
+/// coroutines suspend mid-instruction (resuming into the retry loop);
+/// the main thread cannot park-unwind (its activation IS the drain
+/// loop) so it interleaves drained work in short slices — exactly the
+/// wait() pattern. Slice-based re-checking makes correctness
+/// independent of wakeups, so no waiter registry is needed.
+pub(crate) fn monitor_enter_blocking(vm: &mut Vm, h: u32) -> crate::Rt<()> {
+    mon_attribute_thread(vm);
+    let cur = vm.cur_thread;
+    if cur == 0 {
+        return Ok(());
+    }
+    loop {
+        let owner = mon_owner(vm, h);
+        if owner == 0 || owner == cur {
+            pseudo_set(vm, h, P_MON_OWNER, V::I64(cur as i64));
+            pseudo_set(vm, h, P_MON_COUNT, V::I64(mon_count(vm, h) + 1));
+            return Ok(());
+        }
+        if cur != vm.main_thread_h && suspend_worker_until(vm, now_ms().saturating_add(5) as u64) {
+            continue;
+        }
+        match vm.park_drain_within(4) {
+            Ok(()) => {}
+            Err(crate::E::Vm(e)) if e.cause().starts_with("ovelo.park") => {
+                std::thread::sleep(std::time::Duration::from_millis(1));
+            }
+            Err(e) => return Err(e),
+        }
+    }
+}
+
+/// JVMS monitor-exit: drop one recursion level, releasing ownership at
+/// zero. Mismatched exits (ownership lost through degraded shim paths)
+/// degrade silently, matching the historical no-op leniency.
+pub(crate) fn monitor_exit(vm: &mut Vm, h: u32) {
+    mon_attribute_thread(vm);
+    let cur = vm.cur_thread;
+    if cur != 0 && mon_owner(vm, h) == cur {
+        let count = mon_count(vm, h);
+        if count <= 1 {
+            pseudo_set(vm, h, P_MON_OWNER, V::I64(0));
+            pseudo_set(vm, h, P_MON_COUNT, V::I64(0));
+        } else {
+            pseudo_set(vm, h, P_MON_COUNT, V::I64(count - 1));
+        }
+    }
+}
+
+/// Release a held monitor for `Object.wait` and return the recursion
+/// count to restore afterwards (0 when not held). wait() must release:
+/// with real monitor semantics, holding the monitor through the wait
+/// slices deadlocks every producer that needs the same monitor to
+/// produce — the historical no-op monitors masked this by never
+/// excluding anyone (the HandlerThread handshake family, cont.1476).
+pub(crate) fn monitor_release_for_wait(vm: &mut Vm, h: u32) -> i64 {
+    mon_attribute_thread(vm);
+    let cur = vm.cur_thread;
+    if cur != 0 && mon_owner(vm, h) == cur {
+        let count = mon_count(vm, h).max(1);
+        pseudo_set(vm, h, P_MON_OWNER, V::I64(0));
+        pseudo_set(vm, h, P_MON_COUNT, V::I64(0));
+        return count;
+    }
+    0
+}
+
+/// Re-acquire after wait() and restore the recursion count.
+pub(crate) fn monitor_reacquire_after_wait(vm: &mut Vm, h: u32, count: i64) -> crate::Rt<()> {
+    monitor_enter_blocking(vm, h)?;
+    pseudo_set(vm, h, P_MON_COUNT, V::I64(count));
+    Ok(())
+}
+
 /// Suspend the currently executing worker coroutine until `due` (wall
 /// clock milliseconds). Returns false outside a coroutine activation.
 #[allow(unsafe_code)]
@@ -4436,6 +4550,17 @@ pub(crate) fn universal(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &
                 } else {
                     0
                 };
+                // wait() releases the monitor for the wait's duration —
+                // with real monitor semantics, holding it through the
+                // slices deadlocks every producer that needs the same
+                // monitor to produce (the HandlerThread handshake
+                // family). The recursion count is restored on the way
+                // out of both the suspend and the drain path.
+                let released = if target != 0 {
+                    monitor_release_for_wait(vm, target)
+                } else {
+                    0
+                };
                 // A stackful worker can keep its Java frame intact and
                 // re-check the monitor after a short cooperative sleep.
                 // Spurious wakeups are legal for Object.wait; periodic
@@ -4444,6 +4569,9 @@ pub(crate) fn universal(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &
                 if vm.cur_thread != vm.main_thread_h
                     && crate::jdk::suspend_worker_until(vm, now_ms().saturating_add(slice) as u64)
                 {
+                    if released > 0 {
+                        monitor_reacquire_after_wait(vm, target, released)?;
+                    }
                     return Ok(Some(None));
                 }
                 let deadline = now_ms().saturating_add(slice) as u64;
@@ -4462,6 +4590,9 @@ pub(crate) fn universal(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &
                         }
                         Err(e) => return Err(e),
                     }
+                }
+                if released > 0 {
+                    monitor_reacquire_after_wait(vm, target, released)?;
                 }
             }
             Some(None)

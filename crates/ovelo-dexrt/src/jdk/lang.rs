@@ -7622,9 +7622,22 @@ fn unsafe_read(vm: &mut Vm, obj: u32, off: i64) -> V {
                 return vm.static_read(owner, off as u64).unwrap_or(V::I32(0));
             }
         }
-        return match vm.heap.get(obj) {
-            Some(Obj::Instance { fields, .. }) | Some(Obj::Host { fields, .. }) => {
-                fields.get(&(off as u64)).copied().unwrap_or(V::I32(0))
+        // Byte-faithful layout offsets reverse-translate through the
+        // object's class layout. For dex instances an untranslatable
+        // offset is genuinely absent memory (bitfield arithmetic past
+        // the layout end) — reading it as a canon id would land on an
+        // unrelated field, the exact confusion this fixes. Host objects
+        // carry no dex layout and keep legacy canon-id addressing.
+        let is_instance = matches!(vm.heap.get(obj), Some(Obj::Instance { .. }));
+        let key = match vm.unsafe_offset_field(obj, off) {
+            Some(f) => Some(f),
+            None if is_instance => None,
+            None => Some(off as u64),
+        };
+        return match (vm.heap.get(obj), key) {
+            (Some(Obj::Instance { fields, .. }), Some(k))
+            | (Some(Obj::Host { fields, .. }), Some(k)) => {
+                fields.get(&k).copied().unwrap_or(V::I32(0))
             }
             _ => V::I32(0),
         };
@@ -7714,8 +7727,18 @@ fn unsafe_write(vm: &mut Vm, obj: u32, off: i64, v: V) {
                 return;
             }
         }
-        if let Some(f) = fields_mut(vm, obj) {
-            f.insert(off as u64, v);
+        // Same reverse translation as unsafe_read: byte-faithful layout
+        // offsets on dex instances, legacy canon-id addressing on host
+        // objects. Writes past a dex instance's layout end address
+        // absent memory and drop.
+        let is_instance = matches!(vm.heap.get(obj), Some(Obj::Instance { .. }));
+        let key = match vm.unsafe_offset_field(obj, off) {
+            Some(f) => Some(f),
+            None if is_instance => None,
+            None => Some(off as u64),
+        };
+        if let (Some(f), Some(k)) = (fields_mut(vm, obj), key) {
+            f.insert(k, v);
         }
         return;
     }
@@ -7747,7 +7770,7 @@ fn unsafe_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             let owner = pseudo_get(vm, h, P_COMPONENT)
                 .and_then(|v| sv(vm, v))
                 .unwrap_or_default();
-            let off = vm
+            let canon = vm
                 .field_index_of(&owner, &member)
                 .or_else(|| {
                     vm.fields_by_sig
@@ -7755,7 +7778,17 @@ fn unsafe_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                         .find(|((o, n, _), _)| o == &owner && n == &member)
                         .map(|(_, g)| *g)
                 })
-                .map(|f| vm.canon_field(f) as i64)
+                .map(|f| vm.canon_field(f));
+            let off = canon
+                .and_then(|f| {
+                    if name == "staticFieldOffset" {
+                        // Static storage stays canon-keyed — guests don't
+                        // perform cross-field arithmetic on statics.
+                        Some(f as i64)
+                    } else {
+                        vm.unsafe_field_offset(f)
+                    }
+                })
                 .unwrap_or_else(|| {
                     vm.unsafe_next_offset += 1;
                     UNSAFE_TOKEN_BASE + vm.unsafe_next_offset
