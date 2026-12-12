@@ -1505,7 +1505,76 @@ pub(crate) fn call(
                 }
                 Some(None)
             }
+            "<init>" if is_blocking_queue(class) => {
+                // Bounded-queue capacity: ArrayBlockingQueue requires it,
+                // LinkedBlockingQueue(int) takes it, no-arg LBQ/PBQ are
+                // unbounded. The capacity gates offer/add/put below.
+                if let Some(V::Ref(h)) = args.first().copied() {
+                    let cap = match args.get(1) {
+                        Some(V::I32(c)) => *c,
+                        _ => i32::MAX,
+                    };
+                    pseudo_set(vm, h, P_QUEUE_CAP, V::I32(cap));
+                }
+                Some(None)
+            }
             "offer" | "add" | "put" => {
+                // Bounded-capacity contract: a full queue refuses —
+                // offer answers false, add throws IllegalStateException,
+                // put blocks for space. Unbounded queues (no ctor
+                // capacity recorded) never hit the gate.
+                if let Some(V::Ref(h)) = args.first().copied() {
+                    if let Some(V::I32(cap)) = pseudo_get(vm, h, P_QUEUE_CAP) {
+                        let size = match vm.heap.get(h) {
+                            Some(Obj::Host {
+                                state: HostState::List(l),
+                                ..
+                            }) => l.len() as i32,
+                            _ => 0,
+                        };
+                        if size >= cap {
+                            if name == "offer" {
+                                return Ok(Some(Some(V::I32(0))));
+                            }
+                            if name == "add" {
+                                return Err(vm.throw_builtin(
+                                    "Ljava/lang/IllegalStateException;",
+                                    "Queue full",
+                                ));
+                            }
+                            // put — block until a take/poll frees space.
+                            loop {
+                                let size = match vm.heap.get(h) {
+                                    Some(Obj::Host {
+                                        state: HostState::List(l),
+                                        ..
+                                    }) => l.len() as i32,
+                                    _ => 0,
+                                };
+                                if size < cap {
+                                    break;
+                                }
+                                if vm.cur_thread != 0 && vm.cur_thread != vm.main_thread_h
+                                    && crate::jdk::suspend_worker_until(
+                                        vm,
+                                        crate::jdk::now_ms().saturating_add(5) as u64,
+                                    )
+                                {
+                                    continue;
+                                }
+                                match vm.park_drain_within(4) {
+                                    Ok(()) => {}
+                                    Err(crate::E::Vm(e))
+                                        if e.cause().starts_with("ovelo.park") =>
+                                    {
+                                        std::thread::sleep(std::time::Duration::from_millis(1));
+                                    }
+                                    Err(e) => return Err(e),
+                                }
+                            }
+                        }
+                    }
+                }
                 let out = if name == "put" {
                     list_call(vm, "add", sig, args)?
                 } else {
@@ -1527,12 +1596,68 @@ pub(crate) fn call(
             // always empty, making MAX_VALUE the exact answer. Sized
             // queues (ArrayBlockingQueue) report capacity minus size the
             // same way since the list never accumulates.
-            "remainingCapacity" => Some(Some(V::I32(i32::MAX))),
+            "remainingCapacity" => {
+                let rem = match args.first().copied() {
+                    Some(V::Ref(h)) => match pseudo_get(vm, h, P_QUEUE_CAP) {
+                        Some(V::I32(cap)) => {
+                            let size = match vm.heap.get(h) {
+                                Some(Obj::Host {
+                                    state: HostState::List(l),
+                                    ..
+                                }) => l.len() as i32,
+                                _ => 0,
+                            };
+                            cap - size
+                        }
+                        _ => i32::MAX,
+                    },
+                    _ => i32::MAX,
+                };
+                Some(Some(V::I32(rem)))
+            }
             "take" | "poll" => {
                 let h = match args.first().copied() {
                     Some(V::Ref(h)) => h,
                     _ => 0,
                 };
+                // PriorityBlockingQueue extracts the least element per
+                // natural ordering — every other queue is FIFO.
+                let is_pq = class == "Ljava/util/concurrent/PriorityBlockingQueue;"
+                    || vm.assignable_desc(class, "Ljava/util/concurrent/PriorityBlockingQueue;");
+                if is_pq {
+                    let mut best: Option<usize> = None;
+                    let snapshot: Vec<V> = match vm.heap.get(h) {
+                        Some(Obj::Host {
+                            state: HostState::List(items),
+                            ..
+                        }) => items.clone(),
+                        _ => Vec::new(),
+                    };
+                    {
+                        for (i, it) in snapshot.iter().enumerate() {
+                            best = Some(match best {
+                                None => i,
+                                Some(bi) => {
+                                    if key_cmp(vm, *it, snapshot[bi]) == std::cmp::Ordering::Less {
+                                        i
+                                    } else {
+                                        bi
+                                    }
+                                }
+                            });
+                        }
+                    }
+                    if let Some(bi) = best {
+                        if let Some(Obj::Host {
+                            state: HostState::List(items),
+                            ..
+                        }) = vm.heap.get_mut(h)
+                        {
+                            let v = items.remove(bi);
+                            return Ok(Some(Some(v)));
+                        }
+                    }
+                }
                 let pop = |vm: &mut Vm| -> Option<V> {
                     match vm.heap.get_mut(h) {
                         Some(Obj::Host {
@@ -10088,6 +10213,71 @@ mod tests {
         Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
     }
 
+    // Blocking-queue capacity oracle battery — host JDK facts:
+    // ArrayBlockingQueue(2) offer x,y true then offer z FALSE;
+    // remainingCapacity 0; add-on-full throws IllegalStateException;
+    // take frees capacity. LinkedBlockingQueue() unbounded.
+    #[test]
+    fn blocking_queue_capacity_oracle() {
+        let mut vm = mkvm();
+        let qc = "Ljava/util/concurrent/ArrayBlockingQueue;";
+        // construct with capacity 2 — <init>(I)
+        let q = crate::jdk::host(&mut vm, qc, crate::HostState::List(Vec::new()));
+        if let V::Ref(qh) = q {
+            let _ = crate::jdk::call(&mut vm, qc, "<init>", "(I)V", &[q, V::I32(2)]);
+            let x = crate::jdk::jstr(&mut vm, "x");
+            let y = crate::jdk::jstr(&mut vm, "y");
+            let z = crate::jdk::jstr(&mut vm, "z");
+            let r1 = crate::jdk::call(&mut vm, qc, "offer", "", &[q, x]);
+            let r2 = crate::jdk::call(&mut vm, qc, "offer", "", &[q, y]);
+            assert!(matches!(r1, Ok(Some(Some(V::I32(1))))), "offer x true");
+            assert!(matches!(r2, Ok(Some(Some(V::I32(1))))), "offer y true");
+            let r3 = crate::jdk::call(&mut vm, qc, "offer", "", &[q, z]);
+            assert!(matches!(r3, Ok(Some(Some(V::I32(0))))), "oracle: offer on full bounded queue is false");
+            let rc = crate::jdk::call(&mut vm, qc, "remainingCapacity", "", &[q]);
+            assert!(matches!(rc, Ok(Some(Some(V::I32(0))))), "oracle: remainingCapacity 0");
+            // add on full throws IllegalStateException
+            let z2 = crate::jdk::jstr(&mut vm, "z");
+            let ra = crate::jdk::call(&mut vm, qc, "add", "", &[q, z2]);
+            assert!(ra.is_err(), "oracle: add on full bounded queue throws");
+            // take frees capacity
+            let _ = crate::jdk::call(&mut vm, qc, "take", "", &[q]);
+            let rc2 = crate::jdk::call(&mut vm, qc, "remainingCapacity", "", &[q]);
+            assert!(matches!(rc2, Ok(Some(Some(V::I32(1))))), "take frees capacity");
+        } else {
+            panic!("queue alloc failed");
+        }
+        // oracle: PriorityBlockingQueue extracts min-first, not FIFO
+        let pc = "Ljava/util/concurrent/PriorityBlockingQueue;";
+        let pq = crate::jdk::host(&mut vm, pc, crate::HostState::List(Vec::new()));
+        if let V::Ref(ph) = pq {
+            let _ = crate::jdk::call(&mut vm, pc, "<init>", "()V", &[pq]);
+            for n in [5i32, 1, 3] {
+                let iv = crate::jdk::host(&mut vm, "Ljava/lang/Integer;", crate::HostState::Slot(V::I32(n)));
+                let _ = crate::jdk::call(&mut vm, pc, "offer", "", &[pq, iv]);
+            }
+            let mut order = String::new();
+            for _ in 0..3 {
+                if let Ok(Some(Some(v))) = crate::jdk::call(&mut vm, pc, "take", "", &[pq]) {
+                    if let V::Ref(ih) = v {
+                        if let Some(crate::Obj::Host { state: crate::HostState::Slot(V::I32(n)), .. }) = vm.heap.get(ih) {
+                            order.push_str(&n.to_string());
+                        }
+                    }
+                }
+            }
+            assert_eq!(order, "135", "oracle: priority order 1,3,5 not FIFO 5,1,3");
+        }
+        // LinkedBlockingQueue() unbounded — remainingCapacity MAX
+        let lc = "Ljava/util/concurrent/LinkedBlockingQueue;";
+        let lq = crate::jdk::host(&mut vm, lc, crate::HostState::List(Vec::new()));
+        if let V::Ref(lh) = lq {
+            let _ = crate::jdk::call(&mut vm, lc, "<init>", "()V", &[lq]);
+            let rc = crate::jdk::call(&mut vm, lc, "remainingCapacity", "", &[lq]);
+            assert!(matches!(rc, Ok(Some(Some(V::I32(i32::MAX))))), "unbounded LinkedBlockingQueue");
+        }
+    }
+
     // Review regression: BigDecimal keys must order exactly — the f64
     // fast path collapses 1 and 1.0000000000000001 into one key.
     // Properties oracle battery — host JDK facts captured verbatim:
@@ -10561,4 +10751,6 @@ mod properties_store_tests {
             "file-backed store dropped content: {body:?}"
         );
     }
-}
+}const P_QUEUE_CAP: u32 = u32::MAX - 1410;
+
+

@@ -32250,3 +32250,23 @@ com.stoptheballs: LANDSCAPE game renders at high fidelity — island fortress ma
   harness-side (pump events on wall-clock regardless). If dispatch
   is independent, the stall is a genuine runtime freeze — sample
   the frozen process for the host-side stuck frame.
+
+## cont.5829 — privatelock swipe-input chain: ViewPager responds, mid-transition capture
+
+com.wesaphzt.privatelock: swipe input drives the onboarding ViewPager — capture caught the genuine mid-transition state (page 1 sliding off, dark page 2 entering). Coordinate-tap fragility note: window size varies nondeterministically between runs (428x880 vs 472x924), making precomputed capture-space coordinates unreliable — swipe gestures are the robust wizard-advance input.
+
+## cont.5830 — wave378 harvest: Daily Pill COMPLETE WORKFLOW verified
+
+br.com.gualandi.dailypill: VERIFIED COMPLETE CHAIN — prompt "Have you taken your medicine today?" → tapview "YES, I HAVE" → state advances to "(Saturday) Medicine taken before 12:22 PM" with the correct weekday and current time, plus reminder-status hint with ENABLE action. Prompt → record → timestamped confirmation state machine fully alive.
+- v4lpt.vpt.f003.gdp (gesture drawing practice): dark welcome content + big red SELECT IMAGES button high fidelity; deeper flow needs the system file picker (structural).
+
+## cont.5831 — wave377/378 tail harvest: mixed results
+
+- home.wyoming_android_tts.indigane: Material3 control UI high fidelity (START/STOP SERVICE, CLEAR LOGS, Live Logs panel). tapview START SERVICE produced no inputdbg dispatch at all and no exceptions — compose-input depth or silent failure, honestly unresolved.
+- eu.veldsoft.no.thanks: menu renders; tapview SINGLE PLAYER GAME cleared the menu content but the game canvas is blank — same custom-canvas family pattern as brainstonz (veldsoft games).
+- com.farmerbb.secondscreen.free: appbar only, content blank — DisplayManager-dependent app, structural.
+- com.blogspot.developersu.ns_usbloader: red chrome + accurate empty state (no files); deeper flow needs system file picker (structural).
+
+## cont.5832 — SimpleLogin login input chain VERIFIED
+
+io.simplelogin.android.fdroid (v1.22.0): login screen high fidelity (pink brand color, SIGN IN / LOG IN WITH PROTON / API key rows, version string). VERIFIED INPUT CHAIN: tapview Email address + type → "user@example.com" lands in the field; the validation error icon visible at rest disappears reactively once text is present (correct reactive validation behavior). Honest defects: password field's error-icon overlap, FORGOT PASSWORD text wrapping (measure).

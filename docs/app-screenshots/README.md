@@ -1056,3 +1056,7 @@ bisected instead of rediscovered.
 | `com.stoptheballs` | 2026-12-12 | `5e3a7ea5f` | dense 10829 colors (assets/com.stoptheballs-wave376-5e3a7ea5f.png) |
 | `eu.veldsoft.brainstonz` | 2026-12-12 | `5e3a7ea5f` | dense 8580 colors (assets/eu.veldsoft.brainstonz-wave376-5e3a7ea5f.png) |
 | `com.alaskalinuxuser.rilcontrol` | 2026-12-12 | `5e3a7ea5f` | dense 1854 colors (assets/com.alaskalinuxuser.rilcontrol-wave376-5e3a7ea5f.png) |
+| `eu.veldsoft.brainstonz` | 2026-12-12 | `07017d0ae` | dense 8580 colors (assets/eu.veldsoft.brainstonz-wave377-07017d0ae.png) |
+| `org.herrlado.ask.languagepack.czech` | 2026-12-12 | `07017d0ae` | dense 5182 colors (assets/org.herrlado.ask.languagepack.czech-wave377-07017d0ae.png) |
+| `com.raiiware.forcestophelper` | 2026-12-12 | `07017d0ae` | dense 1672 colors (assets/com.raiiware.forcestophelper-wave377-07017d0ae.png) |
+| `org.scoutant.rpn` | 2026-12-12 | `07017d0ae` | REGRESSION SUSPECT: best 570 -> 200 (assets/org.scoutant.rpn-wave377-07017d0ae-regressed.png) |

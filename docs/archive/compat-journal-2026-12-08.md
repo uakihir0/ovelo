@@ -23918,3 +23918,27 @@ stdout-buffering caveat no longer applies to METHDBG):
 This is the same family signature as the multi-day KeePassDX saga
 (cont.461-470: resumption active, specific completion effects missing)
 — a cross-app mega-leaf in the suspend/continuation interpretation.
+
+## cont.1726 — CORRECTION: the insert leaf was a false premise — there is no FAB-time insert at all
+
+Re-reading the full upstream TaskCreator source: `create()` only BUILDS
+the Task object — the insert (`taskDao.createNew`) lives in
+`basicQuickAddTask`, NOT in the FAB creation path. createNewTask →
+addTask → createWithValues → create() constructs the task in memory,
+passes it to the editor via setTask, and the row only persists when
+the user SAVES in the editor. Therefore:
+
+- tasks=0 in firstboot after the FAB tap is CORRECT BEHAVIOR — no
+  insert should happen — the entire "transaction body never executes
+  yet completion fires" framing (cont.1722-1725) chased a phantom.
+  The wal-stagnation evidence is exactly what a correct boot produces.
+- The seeded TaskDao.createNew hits came from the editor SAVE path,
+  not creation.
+- The coroutine/dispatch machinery is probably fine; the real leaf
+  was never split in two. What remains is the ORIGINAL navigation
+  leaf, undiluted: in post-setup first boot, setTask's state update
+  never triggers the scaffold navigation reaction (no Navigating to
+  Primary) — the same emission/collection-reaction family as the
+  KeePassDX completion saga (cont.461-470). One mega-leaf, not two.
+- Process lesson: verify the write-path premise against full upstream
+  source before building mechanism theories on db-absence evidence.
