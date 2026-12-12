@@ -33203,3 +33203,8 @@ Non-lane fix: both shallow-render (mod.rs) and adapter-row (view.rs) object-to-s
 - com.atul.musicplayer: Songs tab enumerates a media file with correct metadata (duration/date/artist-unknown fallback) — media store enumeration working; bottom nav renders.
 - com.app.dailylog: clean welcome screen (CREATE FILE/SELECT FILE).
 - com.arsvechkarev.vault: dark blank.
+
+## cont.5882 — pilltime double-dialog stacking defect
+
+- com.cliambrown.pilltime: modality defect evidence — Disclaimer AND New Features dialog contents render overlapping in the same region simultaneously (only one should be modal-visible at a time); Check Permissions/Close buttons visible mid-stack. Dialog z-order/modality family.
+- com.bytehamster.flowitgame: gray blank. com.codedead.advancedpassgen: appbar only. com.cosmos.candle: blank.
