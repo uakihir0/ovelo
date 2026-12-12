@@ -826,3 +826,6 @@ bisected instead of rediscovered.
 | `de.moooon.acrylicons` | 2026-12-11 | `550aa571a` | dense 19148 colors (assets/de.moooon.acrylicons-wave288-550aa571a.png) |
 | `com.tunefriend.app` | 2026-12-11 | `550aa571a` | dense 2841 colors (assets/com.tunefriend.app-wave288-550aa571a.png) |
 | `com.anysoftkeyboard.theme.classic_pc` | 2026-12-11 | `550aa571a` | dense 2784 colors (assets/com.anysoftkeyboard.theme.classic_pc-wave288-550aa571a.png) |
+| `eu.veldsoft.brainstonz` | 2026-12-11 | `8cc2b14c3` | dense 8580 colors (assets/eu.veldsoft.brainstonz-wave289-8cc2b14c3.png) |
+| `wtf.chihuahua.huallet` | 2026-12-11 | `8cc2b14c3` | dense 1718 colors (assets/wtf.chihuahua.huallet-wave289-8cc2b14c3.png) |
+| `com.dtsykunov.pause` | 2026-12-11 | `8cc2b14c3` | dense 1457 colors (assets/com.dtsykunov.pause-wave289-8cc2b14c3.png) |
