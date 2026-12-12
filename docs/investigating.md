@@ -24799,6 +24799,23 @@ blocking or corrupting state on the nested insertion. NEXT PROBES:
    silently — the interpreter swallowing a host panic would produce
    EXACTLY this silent-freeze signature).
 
+## cont.1687 — anki: FixedTextView DOES dex-override onMeasure/onDraw/setText — Paint-metrics lane is the suspect
+
+- Offline class_data walk of anki classes.dex: Lcom/ichi2/ui/FixedTextView;
+  has dex bytecode overrides for onMeasure (code@0x6f53d8), onDraw,
+  setText, dispatchTouchEvent et al — the dex onMeasure IS the measure
+  lane (the METHDBG absence means the measure dispatch never invoked
+  it, OR methdbg filter missed the virtual dispatch — either way the
+  lane is dex-executed guest code). Anki's upstream FixedTextView
+  computes dimensions with android Paint/FontMetrics guest objects —
+  if ovelo's Paint.measureText / getFontMetrics execution returns
+  zeros or unscaled values, the dex measure yields exactly the kind of
+  wrong 52px seen. NEXT: METHDBG probe on Paint; measureText execution
+  values during the anki measure pass; also verify why onMeasure never
+  appears in the trace (virtual dispatch into dex overrides for
+  framework-driven measure — capture or live dispatch gap).
+
+
 cont.1491 — Field-mirror isAnnotationPresent (2026-12-12): ORM entity
 scans gate columns on `field.isAnnotationPresent(Column.class)`; the
 arm consulted only method mirrors so every field answered false and
