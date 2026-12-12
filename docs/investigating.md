@@ -33596,3 +33596,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - com.supershopaholic: menu fidelity high — rainbow gradient title, styled spans (italic/bold) correct, game HUD visible behind semi-transparent overlay. BUT tapview None and coordinate tap no effect — canvas-overlay input routing blocked (custom canvas hit depth family).
 - com.stypox.mastercom_workbook: login form renders with prefill fields.
 - com.soberdigital.screentimetracker: terms text + dialog text badly overlapping — dialog-inline-render defect severe case.
+
+## cont.5923 — oceannex overlap; abrechnung blank; stoptheballs dup
+
+- com.swatian.oceannex.free: login renders but label/input text overlap defects.
+- com.swim.abrechnung: blank.
+- com.stoptheballs: duplicate probe of already-recorded landscape game (still rendering correctly).
