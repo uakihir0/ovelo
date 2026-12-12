@@ -1539,7 +1539,7 @@ pub(crate) fn call(
         }
         .map(Some)
     } else if class == "Ljava/net/URL;" || class == "Ljava/net/URI;" {
-        url_call(vm, name, args)?
+        url_call(vm, class, name, args)?
     } else if class == "Ljava/net/InetAddress;"
         || class == "Ljava/net/Inet4Address;"
         || class == "Ljava/net/Inet6Address;"
@@ -11327,19 +11327,376 @@ fn url_codec(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
 /// Split an absolute URL text into its JDK `URL` components. Missing
 /// parts come back empty/`-1`, matching the platform's lenient parse
 /// (no validation — `new URL` in the guest accepts anything).
+/// Percent-decode per java.net.URI's non-raw getters: `%XX` octets
+/// are bytes of a UTF-8 sequence — `%C3%A9` decodes to `é`. Lone or
+/// malformed escapes pass through verbatim, matching java's leniency
+/// toward input that is already decoded.
+pub(crate) fn uri_pct_decode(s: &str) -> String {
+    if !s.contains('%') {
+        return s.to_string();
+    }
+    let bytes = s.as_bytes();
+    let mut out: Vec<u8> = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            let h = (bytes[i + 1] as char).to_digit(16);
+            let l = (bytes[i + 2] as char).to_digit(16);
+            if let (Some(h), Some(l)) = (h, l) {
+                out.push((h * 16 + l) as u8);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    // The byte run is UTF-8 where escapes formed valid sequences;
+    // lossy conversion keeps any malformed tail instead of failing.
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+/// java.net.URI dot-segment normalization — oracle-derived, not bare
+/// RFC 3986: empty segments collapse (`/a//b` -> `/a/b`), a trailing
+/// `/.` or popping `/..` leaves a trailing slash, and `..` that has
+/// nothing left to pop is kept as a literal segment.
+pub(crate) fn uri_normalize_path(path: &str) -> String {
+    let absolute = path.starts_with('/');
+    let mut out: Vec<&str> = Vec::new();
+    let segs: Vec<&str> = path.split('/').collect();
+    let n = segs.len();
+    let mut trailing = false;
+    for (i, seg) in segs.iter().enumerate() {
+        let last = i + 1 == n;
+        match *seg {
+            "" => {
+                // The first empty of an absolute path is structural;
+                // every other empty collapses. A trailing empty is the
+                // trailing slash itself.
+                if last && i > 0 {
+                    trailing = true;
+                }
+            }
+            "." => {
+                if last {
+                    trailing = true;
+                }
+            }
+            ".." => {
+                // Pop the nearest real segment; a `..` with nothing to
+                // pop stays literal. Trailing-slash forcing applies only
+                // when the dot segment actually consumed something.
+                if let Some(pos) = out.iter().rposition(|s| *s != "..") {
+                    out.remove(pos);
+                    if last {
+                        trailing = true;
+                    }
+                } else {
+                    out.push("..");
+                }
+            }
+            s => out.push(s),
+        }
+    }
+    let body = out.join("/");
+    let mut res = String::new();
+    if absolute {
+        res.push('/');
+    }
+    res.push_str(&body);
+    if trailing && !res.ends_with('/') {
+        res.push('/');
+    }
+    // Corner: everything collapsed away under an absolute root.
+    if res.is_empty() && absolute {
+        res.push('/');
+    }
+    res
+}
+
+/// `URI.normalize()` — path normalization only; scheme, authority,
+/// query and fragment pass through verbatim.
+pub(crate) fn uri_normalize(spec: &str) -> String {
+    let (scheme, host, port, path, query, frag) = url_parts(spec);
+    uri_rebuild(spec, &scheme, &host, port, &uri_normalize_path(&path), &query, &frag)
+}
+
+/// Reassemble a URI from url_parts-style pieces, preserving the
+/// authority substring of the original spec verbatim (userinfo, host
+/// spelling) and dropping empty query/fragment markers like the
+/// original text did.
+fn uri_rebuild(
+    spec: &str,
+    _scheme: &str,
+    _host: &str,
+    _port: i32,
+    path: &str,
+    query: &str,
+    frag: &str,
+) -> String {
+    // Same authority rule as url_parts: no `//`, no authority — a
+    // relative spec's leading segment is path, not host.
+    let scheme_len = uri_scheme_end(spec).map(|i| i + 1).unwrap_or(0);
+    let rest = &spec[scheme_len..];
+    let (prefix_end, authority) = if let Some(a) = rest.strip_prefix("//") {
+        let aend = a.find(['/', '?', '#']).unwrap_or(a.len());
+        (scheme_len + 2, &a[..aend])
+    } else {
+        (scheme_len, "")
+    };
+    let mut out = String::new();
+    out.push_str(&spec[..prefix_end]);
+    out.push_str(authority);
+    out.push_str(path);
+    if !query.is_empty() {
+        out.push('?');
+        out.push_str(query);
+    }
+    if !frag.is_empty() {
+        out.push('#');
+        out.push_str(frag);
+    }
+    out
+}
+
+/// java.net.URI constructor validation — oracle-derived: spaces,
+/// controls and `"<>^`{|}` reject, malformed `%` escapes reject,
+/// bad scheme syntax rejects. Unicode is legal (RFC 3987-ish leniency)
+/// and relative references are fine. java.net.URL is lenient about all
+/// of these but REQUIRES a scheme — the two must not share a validator.
+pub(crate) fn uri_validate(spec: &str) -> Result<(), &'static str> {
+    for c in spec.chars() {
+        if c.is_ascii_control() || c == ' ' {
+            return Err("illegal character");
+        }
+        if matches!(c, '"' | '<' | '>' | '\\' | '^' | '`' | '{' | '|' | '}') {
+            return Err("illegal character");
+        }
+    }
+    // %-escapes must be two hex digits
+    let bytes = spec.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' {
+            let ok = i + 2 < bytes.len()
+                && (bytes[i + 1] as char).is_ascii_hexdigit()
+                && (bytes[i + 2] as char).is_ascii_hexdigit();
+            if !ok {
+                return Err("malformed escape pair");
+            }
+            i += 3;
+        } else {
+            i += 1;
+        }
+    }
+    // scheme syntax when a colon candidate leads the spec
+    if let Some(colon) = spec.find(':') {
+        let head = &spec[..colon];
+        let looks_structural = head.contains(['/', '?', '#', '@']);
+        if !looks_structural && !head.is_empty() && uri_scheme_end(spec).is_none() {
+            return Err("malformed scheme");
+        }
+    }
+    Ok(())
+}
+
+/// Multi-arg URI constructor encoding — oracle: illegal characters in
+/// path/query/fragment arguments are percent-encoded rather than
+/// rejected (`new URI("https", "h", "/a b", ...)` yields `/a%20b`),
+/// while unicode passes through raw.
+pub(crate) fn uri_encode_component(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for c in s.chars() {
+        let illegal = c.is_ascii_control()
+            || c == ' '
+            || matches!(c, '"' | '<' | '>' | '\\' | '^' | '`' | '{' | '|' | '}');
+        if illegal {
+            let mut buf = [0u8; 4];
+            for b in c.encode_utf8(&mut buf).bytes() {
+                out.push_str(&format!("%{b:02X}"));
+            }
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
+/// Strict URI-scheme detection — a scheme is a leading alpha followed
+/// by alnum/`+`/`-`/`.` terminated by `:` BEFORE any `/`/`?`/`#`.
+/// `?next=https://x` has no scheme; `mailto:a@b` does.
+pub(crate) fn uri_scheme_end(spec: &str) -> Option<usize> {
+    let mut chars = spec.char_indices();
+    let (_, first) = chars.next()?;
+    if !first.is_ascii_alphabetic() {
+        return None;
+    }
+    for (i, c) in chars {
+        match c {
+            ':' => return Some(i),
+            'a'..='z' | 'A'..='Z' | '0'..='9' | '+' | '-' | '.' => {}
+            _ => return None,
+        }
+    }
+    None
+}
+
+/// `URI.resolve(ref)` — RFC 3986 section 5.3 with java's quirks: empty
+/// and query-only references MERGE against the base's parent directory
+/// (the RFC would keep the full base path), while fragment-only
+/// references keep the entire base document.
+pub(crate) fn uri_resolve(base: &str, ref_: &str) -> String {
+    // Absolute reference wins outright (still normalized) — strict
+    // scheme detection so `?next=https://x` stays a query-only ref.
+    if uri_scheme_end(ref_).is_some() {
+        return uri_normalize(ref_);
+    }
+    let (scheme, host, port, bpath, _bq, _bf) = url_parts(base);
+    // Same authority rule as everywhere: authority exists only behind
+    // a `//` prefix — relative bases are pure paths.
+    let scheme_len = uri_scheme_end(base).map(|i| i + 1).unwrap_or(0);
+    let rest = &base[scheme_len..];
+    let (prefix_end, authority) = if let Some(a) = rest.strip_prefix("//") {
+        let aend = a.find(['/', '?', '#']).unwrap_or(a.len());
+        (scheme_len + 2, &a[..aend])
+    } else {
+        (scheme_len, "")
+    };
+    let scheme_pre = &base[..prefix_end];
+    // Oracle: an opaque base (mailto:, urn:) yields the reference
+    // unchanged — hierarchical merge rules don't apply. Opaqueness is
+    // the ssp not starting with `/` — `file:/tmp/x` IS hierarchical.
+    let base_opaque = match uri_scheme_end(base) {
+        Some(i) => !base[i + 1..].starts_with('/'),
+        None => false,
+    };
+    if base_opaque {
+        return ref_.to_string();
+    }
+    // Fragment-only: same document, fragment swapped in.
+    if let Some(frag) = ref_.strip_prefix('#') {
+        let no_frag = base.split('#').next().unwrap_or(base);
+        return format!("{no_frag}#{frag}");
+    }
+    // Scheme-relative //authority/path — the // belongs to the
+    // reference, so it must be synthesized even when the base has no
+    // authority of its own (file:/tmp + //server/share).
+    if let Some(suffix) = ref_.strip_prefix("//") {
+        let scheme_bit = match uri_scheme_end(base) {
+            Some(i) => &base[..=i],
+            None => "",
+        };
+        // Oracle: an empty authority (`///etc/config` — the third slash
+        // starts the path) collapses away entirely in resolution.
+        let full = if suffix.starts_with('/') {
+            format!("{scheme_bit}{suffix}")
+        } else {
+            format!("{scheme_bit}//{suffix}")
+        };
+        return uri_normalize(&full);
+    }
+    // Split ref into path/query/fragment parts.
+    let (rno_frag, rfrag) = match ref_.find('#') {
+        Some(i) => (&ref_[..i], &ref_[i..]),
+        None => (ref_, ""),
+    };
+    let (rpath, rquery) = match rno_frag.find('?') {
+        Some(i) => (&rno_frag[..i], &rno_frag[i..]),
+        None => (rno_frag, ""),
+    };
+    let has_authority = !authority.is_empty() || {
+        // `scheme://` with an empty authority still counts as
+        // authority-bearing for the merge rule.
+        match uri_scheme_end(base) {
+            Some(i) => base[i + 1..].starts_with("//"),
+            None => base.starts_with("//"),
+        }
+    };
+    let merged_path = if rpath.starts_with('/') {
+        rpath.to_string()
+    } else if has_authority && bpath.is_empty() {
+        // RFC 3986 5.3 merge — authority with empty base path takes
+        // the reference under root: https://example.com + docs gives
+        // https://example.com/docs, never ...comdocs.
+        format!("/{rpath}")
+    } else {
+        // Merge against the base's parent directory — java applies
+        // this even when the reference path is empty.
+        let parent = match bpath.rfind('/') {
+            Some(i) => &bpath[..=i],
+            None => "",
+        };
+        format!("{parent}{rpath}")
+    };
+    let npath = uri_normalize_path(&merged_path);
+    let mut out = String::new();
+    out.push_str(scheme_pre);
+    out.push_str(authority);
+    out.push_str(&npath);
+    out.push_str(rquery);
+    out.push_str(rfrag);
+    let _ = (scheme, host, port);
+    out
+}
+
+/// `URI.relativize(target)` — java only strips when scheme+authority
+/// match and the base path is a strict prefix of the target path; no
+/// `..` synthesis. Otherwise the target returns unchanged.
+pub(crate) fn uri_relativize(base: &str, target: &str) -> String {
+    let (bs, bh, bp, bpath, _, _) = url_parts(base);
+    let (ts, th, tp, tpath, tquery, tfrag) = url_parts(target);
+    let same_authority = bs == ts && bh == th && bp == tp;
+    // Oracle: the prefix must land on a segment boundary — `/a/b` does
+    // NOT relativize `/a/bc` (java returns the absolute target), but
+    // `/a/b` against itself strips to empty and `/a/b/` strips `/a/b/c`.
+    if same_authority && !bpath.is_empty() && tpath.starts_with(&bpath) && {
+        // Lazily evaluated — eagerly slicing tpath at bpath.len() panics
+        // when the base path is longer than the target's.
+        tpath.len() == bpath.len()
+            || bpath.ends_with('/')
+            || tpath[bpath.len()..].starts_with('/')
+    } {
+        let mut out = tpath[bpath.len()..].to_string();
+        if out.starts_with('/') {
+            out.remove(0);
+        }
+        if !tquery.is_empty() {
+            out.push('?');
+            out.push_str(&tquery);
+        }
+        if !tfrag.is_empty() {
+            out.push('#');
+            out.push_str(&tfrag);
+        }
+        return out;
+    }
+    target.to_string()
+}
+
 fn url_parts(u: &str) -> (String, String, i32, String, String, String) {
     // scheme — text before "://" or, for opaque URIs, before ':'
     let (scheme, rest) = match u.find("://") {
         Some(i) => (&u[..i], &u[i + 3..]),
-        None => match u.find(':') {
-            Some(i) if i > 0 => (&u[..i], &u[i + 1..]),
+        None => match uri_scheme_end(u) {
+            // strict scheme rules — the colon in `a/b:c` is path text,
+            // not a scheme delimiter, because a `/` precedes it.
+            Some(i) => (&u[..i], &u[i + 1..]),
             _ => ("", u),
         },
     };
-    // authority ends at the first / ? #
-    let aend = rest.find(['/', '?', '#']).unwrap_or(rest.len());
-    let authority = &rest[..aend];
-    let after = &rest[aend..];
+    // authority exists only when introduced by `//` — relative
+    // references (`index.html`) and opaque URIs (`mailto:x`) carry no
+    // authority component at all.
+    let (authority, after) = if let Some(authored) = rest.strip_prefix("//") {
+        let aend = authored.find(['/', '?', '#']).unwrap_or(authored.len());
+        (&authored[..aend], &authored[aend..])
+    } else if u.contains("://") {
+        // scheme:// was consumed by the split above
+        let aend = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+        (&rest[..aend], &rest[aend..])
+    } else {
+        ("", rest)
+    };
     let (_userinfo, hostport) = match authority.rfind('@') {
         Some(i) => (&authority[..i], &authority[i + 1..]),
         None => ("", authority),
@@ -11370,7 +11727,7 @@ fn url_parts(u: &str) -> (String, String, i32, String, String, String) {
     )
 }
 
-fn url_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+fn url_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     // setURLStreamHandlerFactory is a STATIC — args carry no receiver,
     // so it must be intercepted before the receiver-string extraction
     // below. AOSP contract: the factory can be set exactly once per
@@ -11456,6 +11813,12 @@ fn url_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                     let fragment = rest.get(3).cloned().unwrap_or_default();
                     (authority, path, query, fragment)
                 };
+                // Oracle: component arguments encode illegal chars
+                // rather than producing an invalid spec — unicode
+                // passes through raw.
+                let path = uri_encode_component(&path);
+                let query = uri_encode_component(&query);
+                let fragment = uri_encode_component(&fragment);
                 let mut u = String::new();
                 if !scheme.is_empty() {
                     u.push_str(&scheme);
@@ -11495,6 +11858,17 @@ fn url_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                     None => spec,
                 }
             };
+            // Oracle: URI constructors reject illegal characters and
+            // malformed escapes with URISyntaxException; URL is lenient
+            // (its failures are handler-level, not syntactic).
+            if class == "Ljava/net/URI;" {
+                if let Err(why) = uri_validate(&resolved) {
+                    return Err(vm.throw_builtin(
+                        "Ljava/net/URISyntaxException;",
+                        &format!("{why}: {resolved}"),
+                    ));
+                }
+            }
             if let Some(V::Ref(h)) = args.first() {
                 if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(*h) {
                     *state = HostState::StrBuf(resolved);
@@ -11521,13 +11895,18 @@ fn url_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             Some(Some(jstr(vm, &scheme)))
         }
         "create" => {
-            // static URI.create(String)
+            // static URI.create(String) — same validation as the
+            // constructor (oracle: create wraps URISyntaxException in
+            // IllegalArgumentException per the javadoc, but the syntax
+            // check itself is identical).
             let spec = sv(vm, args.first().copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+            if let Err(why) = uri_validate(&spec) {
+                return Err(vm.throw_builtin(
+                    "Ljava/lang/IllegalArgumentException;",
+                    &format!("{why}: {spec}"),
+                ));
+            }
             Some(Some(host(vm, "Ljava/net/URI;", HostState::StrBuf(spec))))
-        }
-        "getFragment" => {
-            let (_, _, _, _, _, frag) = url_parts(&t);
-            Some(Some(jstr(vm, &frag)))
         }
         "getHost" => {
             let (_, host_s, ..) = url_parts(&t);
@@ -11545,7 +11924,9 @@ fn url_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             };
             Some(Some(V::I32(p)))
         }
-        "getAuthority" => {
+        "getAuthority" | "getRawAuthority" => {
+            // Oracle: raw stays encoded, non-raw decodes — same
+            // asymmetry as path/query/fragment.
             let authority = if let Some(i) = t.find("://") {
                 let rest = &t[i + 3..];
                 let e = rest.find(['/', '?', '#']).unwrap_or(rest.len());
@@ -11553,12 +11934,48 @@ fn url_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             } else {
                 String::new()
             };
-            Some(Some(jstr(vm, &authority)))
+            if authority.is_empty() {
+                return Ok(Some(Some(V::Ref(0))));
+            }
+            let out = if name == "getAuthority" && class == "Ljava/net/URI;" {
+                uri_pct_decode(&authority)
+            } else {
+                authority
+            };
+            Some(Some(jstr(vm, &out)))
+        }
+        "normalize" => {
+            // java.net.URI dot-segment normalization — oracle-derived:
+            // empty segments collapse, trailing /. or popping /.. leaves
+            // a slash, un-poppable .. stays literal.
+            Some(Some(host(vm, "Ljava/net/URI;", HostState::StrBuf(uri_normalize(&t)))))
+        }
+        "resolve" => {
+            let reference = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+            Some(Some(host(
+                vm,
+                "Ljava/net/URI;",
+                HostState::StrBuf(uri_resolve(&t, &reference)),
+            )))
+        }
+        "relativize" => {
+            // Argument is a URI object — host strings carry the spec.
+            let target = s(vm, match args.get(1) {
+                Some(V::Ref(h)) => *h,
+                _ => 0,
+            })
+            .unwrap_or_default();
+            Some(Some(host(
+                vm,
+                "Ljava/net/URI;",
+                HostState::StrBuf(uri_relativize(&t, &target)),
+            )))
         }
         "getUserInfo" | "getRawUserInfo" => {
             // AOSP contract: null when the authority carries no userinfo
             // segment — userinfo-less URIs are the common case, and callers
-            // null-check before splitting credentials.
+            // null-check before splitting credentials. Oracle: non-raw
+            // decodes, raw stays encoded.
             let ui = if let Some(i) = t.find("://") {
                 let rest = &t[i + 3..];
                 let e = rest.find(['/', '?', '#']).unwrap_or(rest.len());
@@ -11567,28 +11984,81 @@ fn url_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 None
             };
             match ui {
-                Some(u) => Some(Some(jstr(vm, &u))),
+                Some(u) => {
+                    let out = if name == "getUserInfo" && class == "Ljava/net/URI;" {
+                        uri_pct_decode(&u)
+                    } else {
+                        u
+                    };
+                    Some(Some(jstr(vm, &out)))
+                }
                 None => Some(Some(V::Ref(0))),
             }
         }
-        // Raw getters return the still-encoded component — exactly what
-        // the stored spec carries (the non-raw getters should decode
-        // %-escapes; today they return the same text, documented gap).
-        "getPath" | "getRawPath" => {
+        // Oracle-verified asymmetry: raw getters return the encoded
+        // component verbatim, non-raw getters percent-decode (`%C3%A9`
+        // comes back as `é`). Opaque URIs (mailto:) have no path —
+        // getPath returns null there.
+        "getPath" => {
+            // Oracle: null only for genuinely opaque URIs (ssp not
+            // starting with /) — relative refs and file:/x are
+            // hierarchical and DO carry their path. java.net.URL has
+            // no opaque concept at all — jar: URLs serve everything
+            // after the scheme as the path.
+            if class == "Ljava/net/URI;" {
+                let opaque = match uri_scheme_end(&t) {
+                    Some(i) => !t[i + 1..].starts_with('/'),
+                    None => false,
+                };
+                if opaque {
+                    return Ok(Some(Some(V::Ref(0))));
+                }
+            }
+            let (_, _, _, path, ..) = url_parts(&t);
+            // Oracle: decoding is a URI-only behavior — java.net.URL
+            // getters return the still-encoded text.
+            let out = if class == "Ljava/net/URI;" {
+                uri_pct_decode(&path)
+            } else {
+                path
+            };
+            Some(Some(jstr(vm, &out)))
+        }
+        "getRawPath" => {
             let (_, _, _, path, ..) = url_parts(&t);
             Some(Some(jstr(vm, &path)))
         }
-        "getQuery" | "getRawQuery" => {
+        "getQuery" => {
+            let (_, _, _, _, query, _) = url_parts(&t);
+            if query.is_empty() {
+                return Ok(Some(Some(V::Ref(0))));
+            }
+            let out = if class == "Ljava/net/URI;" {
+                uri_pct_decode(&query)
+            } else {
+                query
+            };
+            Some(Some(jstr(vm, &out)))
+        }
+        "getRawQuery" => {
             let (_, _, _, _, query, _) = url_parts(&t);
             Some(Some(jstr(vm, &query)))
+        }
+        "getFragment" | "getRef" => {
+            let (_, _, _, _, _, frag) = url_parts(&t);
+            if frag.is_empty() {
+                return Ok(Some(Some(V::Ref(0))));
+            }
+            let out = if class == "Ljava/net/URI;" {
+                uri_pct_decode(&frag)
+            } else {
+                frag
+            };
+            Some(Some(jstr(vm, &out)))
         }
         "getRawFragment" => {
             let (_, _, _, _, _, frag) = url_parts(&t);
             Some(Some(jstr(vm, &frag)))
-        }
-        "getRef" => {
-            let (_, _, _, _, _, ref_s) = url_parts(&t);
-            Some(Some(jstr(vm, &ref_s)))
         }
         "getFile" => {
             let (_, _, _, path, query, _) = url_parts(&t);
@@ -11634,15 +12104,136 @@ fn url_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 },
             )
             .unwrap_or_default();
-            Some(Some(V::I32((t == other) as i32)))
+            // Oracle: URL and URI equality differ on both axes — URL
+            // is escape-case-sensitive but userinfo-insensitive, URI
+            // the reverse.
+            let eq = if class == "Ljava/net/URI;" {
+                uri_eq(&t, &other)
+            } else {
+                url_eq(&t, &other)
+            };
+            Some(Some(V::I32(eq as i32)))
         }
-        "hashCode" => {
-            Some(Some(V::I32(t.bytes().fold(0i32, |a, b| {
-                a.wrapping_mul(31).wrapping_add(b as i32)
-            }))))
+        // Oracle: URL hashes exclude userinfo (alice/bob hash equal,
+        // matching their equality) while URI hashes include it.
+        "hashCode" => Some(Some(V::I32(if class == "Ljava/net/URI;" {
+            uri_hash(&t)
+        } else {
+            url_hash(&t)
+        }))),
+        // Opaque URIs (mailto:, urn:) — no //-authority, so the whole
+        // post-scheme text is the scheme-specific part.
+        "isOpaque" => Some(Some(V::I32(
+            (match uri_scheme_end(&t) {
+                Some(i) => !t[i + 1..].starts_with('/'),
+                None => false,
+            }) as i32,
+        ))),
+        "getSchemeSpecificPart" | "getRawSchemeSpecificPart" => {
+            let ssp = match t.find(':') {
+                Some(i) => {
+                    let rest = &t[i + 1..];
+                    let stripped = rest.strip_prefix("//").unwrap_or(rest);
+                    // strip fragment — never part of the ssp
+                    stripped.split('#').next().unwrap_or(stripped).to_string()
+                }
+                None => t.clone(),
+            };
+            Some(Some(jstr(vm, &ssp)))
         }
         _ => None,
     })
+}
+
+/// java.net.URI equality — oracle-verified: scheme and host compare
+/// case-insensitively, path/query/fragment exactly, fragment is
+/// significant.
+pub(crate) fn uri_eq(a: &str, b: &str) -> bool {
+    uri_canonical(a) == uri_canonical(b)
+}
+
+/// Canonical comparison form — oracle-derived: scheme and host fold
+/// case, `%` escape hex digits fold case (`%2f` == `%2F`), and the
+/// userinfo is significant (`alice@h` != `bob@h`).
+fn uri_canonical(u: &str) -> String {
+    let (scheme, host, port, path, query, frag) = url_parts(u);
+    // recover userinfo — url_parts drops it
+    let userinfo = {
+        let scheme_len = uri_scheme_end(u).map(|i| i + 1).unwrap_or(0);
+        let rest = &u[scheme_len..];
+        match rest.strip_prefix("//") {
+            Some(a) => {
+                let aend = a.find(['/', '?', '#']).unwrap_or(a.len());
+                a[..aend].rfind('@').map(|i| a[..i].to_string()).unwrap_or_default()
+            }
+            None => String::new(),
+        }
+    };
+    let fold_hex = |s: &str| -> String {
+        let bytes = s.as_bytes();
+        let mut out = String::with_capacity(s.len());
+        let mut i = 0;
+        while i < bytes.len() {
+            if bytes[i] == b'%' && i + 2 < bytes.len() {
+                out.push('%');
+                out.push((bytes[i + 1] as char).to_ascii_uppercase());
+                out.push((bytes[i + 2] as char).to_ascii_uppercase());
+                i += 3;
+            } else {
+                out.push(bytes[i] as char);
+                i += 1;
+            }
+        }
+        out
+    };
+    format!(
+        "{}://{}@{}:{}{}?{}#{}",
+        scheme.to_ascii_lowercase(),
+        host.to_ascii_lowercase(),
+        userinfo,
+        port,
+        fold_hex(&path),
+        fold_hex(&query),
+        fold_hex(&frag)
+    )
+}
+
+/// java.net.URL equality — oracle-verified opposite axes from URI:
+/// `%2f` and `%2F` compare UNEQUAL (no escape folding), while the
+/// userinfo is not part of the comparison at all (alice == bob).
+pub(crate) fn url_eq(a: &str, b: &str) -> bool {
+    let (asch, ahost, aport, apath, aq, af) = url_parts(a);
+    let (bsch, bhost, bport, bpath, bq, bf) = url_parts(b);
+    asch.eq_ignore_ascii_case(&bsch)
+        && ahost.eq_ignore_ascii_case(&bhost)
+        && aport == bport
+        && apath == bpath
+        && aq == bq
+        && af == bf
+}
+
+/// Consistent with url_eq — the userinfo-free canonical form feeds
+/// the hash so the equals/hashCode contract holds for URLs.
+pub(crate) fn url_hash(u: &str) -> i32 {
+    let (scheme, host, port, path, query, frag) = url_parts(u);
+    let canon = format!(
+        "{}://{}:{}:{}?{}#{}",
+        scheme.to_ascii_lowercase(),
+        host.to_ascii_lowercase(),
+        port,
+        path,
+        query,
+        frag
+    );
+    canon.bytes().fold(0i32, |a, b| a.wrapping_mul(31).wrapping_add(b as i32))
+}
+
+/// Consistent with uri_eq — case-folded scheme/host feed the hash so
+/// equal URIs hash equal.
+pub(crate) fn uri_hash(u: &str) -> i32 {
+    uri_canonical(u)
+        .bytes()
+        .fold(0i32, |a, b| a.wrapping_mul(31).wrapping_add(b as i32))
 }
 
 /// Normalized charset name ("UTF-8", "ISO-8859-1", "US-ASCII").
@@ -21316,6 +21907,142 @@ mod regex_matcher_tests {
         let hit2 = matcher_call(&mut vm, "matches", &[m2])
             .ok().flatten().flatten().unwrap();
         assert_eq!(i32v(hit2), 0, "quoting plumbing is not literal input");
+    }
+
+
+    // Every case oracle-probed against java.net.URI before wiring —
+    // including java's quirks (empty-segment collapse, merge-always
+    // resolution, prefix-only relativize).
+    #[test]
+    fn uri_normalize_matches_java() {
+        let cases = [
+            ("https://h/a/b/../c", "https://h/a/c"),
+            ("https://h/a/./b", "https://h/a/b"),
+            ("https://h/a/../b", "https://h/b"),
+            ("https://h/a/b/../../c", "https://h/c"),
+            ("https://h/a//b", "https://h/a/b"),
+            ("https://h/a///b", "https://h/a/b"),
+            ("https://h/../a", "https://h/../a"),
+            ("https://h/a/b/..", "https://h/a/"),
+            ("https://h/a/b/.", "https://h/a/b/"),
+            ("https://h/a/b/../../..", "https://h/.."),
+            ("https://h//", "https://h/"),
+            ("https://h", "https://h"),
+            ("a/b/../c", "a/c"),
+            ("a//b", "a/b"),
+            ("https://h/a//../b", "https://h/b"),
+            // query and fragment survive verbatim.
+            ("https://h/a/./b?q=1#f", "https://h/a/b?q=1#f"),
+        ];
+        for (input, want) in cases {
+            assert_eq!(uri_normalize(input), want, "normalize {input}");
+        }
+    }
+
+    #[test]
+    fn uri_resolve_matches_java() {
+        let cases = [
+            ("https://h/a/b/c", "d", "https://h/a/b/d"),
+            ("https://h/a/b/c", "../d", "https://h/a/d"),
+            ("https://h/a/b/c", "/d", "https://h/d"),
+            ("https://h/a/b/c", "//other/x", "https://other/x"),
+            ("https://h/a/b/c", "https://abs/x", "https://abs/x"),
+            ("https://h/a/b/c", "?q", "https://h/a/b/?q"),
+            ("https://h/a/b/c", "#f", "https://h/a/b/c#f"),
+            ("https://h/a/b/c", "", "https://h/a/b/"),
+            ("https://h/a/b/c", "d/e/../f", "https://h/a/b/d/f"),
+            ("https://h/a/b", "d", "https://h/a/d"),
+            ("https://h/a/b/", "d", "https://h/a/b/d"),
+        ];
+        for (base, reference, want) in cases {
+            assert_eq!(uri_resolve(base, reference), want, "resolve {base} + {reference}");
+        }
+    }
+
+    #[test]
+    fn uri_relativize_matches_java() {
+        // java only strips when the base path is a strict prefix —
+        // no `../` synthesis, absolute target otherwise.
+        assert_eq!(uri_relativize("https://h/a/b", "https://h/a/c"), "https://h/a/c");
+        assert_eq!(uri_relativize("https://h/a/b/", "https://h/a/b/c"), "c");
+        assert_eq!(uri_relativize("https://h/a", "https://other/b"), "https://other/b");
+        // oracle round two: segment-boundary rule and slash stripping
+        assert_eq!(uri_resolve("file:/tmp/base", "//server/share"), "file://server/share");
+        assert!(url_eq("http://alice@h/a", "http://bob@h/a"));
+        assert!(!url_eq("http://h/%2f", "http://h/%2F"));
+        assert!(uri_eq("http://h/%2f", "http://h/%2F"));
+        // strict scheme detection — a/b:c is a relative path, the
+        // colon after the slash is path text
+        let (sch, _, _, path, _, _) = url_parts("a/b:c");
+        assert_eq!(sch, "");
+        assert_eq!(path, "a/b:c");
+        assert_eq!(uri_relativize("https://h/a/b", "https://h/a/bc"), "https://h/a/bc");
+        assert_eq!(uri_relativize("https://h/a/b", "https://h/a/b/c"), "c");
+        assert_eq!(uri_relativize("https://h/a/", "https://h/a/b/c"), "b/c");
+        assert_eq!(uri_relativize("https://h/", "https://h/x"), "x");
+        assert_eq!(uri_relativize("https://h/a/b", "https://h/a/b"), "");
+    }
+
+    // Oracle: java.net.URI non-raw getters percent-decode, equality is
+    // scheme/host case-insensitive but path case-sensitive.
+    #[test]
+    fn uri_pct_decode_matches_java() {
+        assert_eq!(uri_pct_decode("/a%20b/c%C3%A9"), "/a b/cé");
+        assert_eq!(uri_pct_decode("q=%41"), "q=A");
+        assert_eq!(uri_pct_decode("plain"), "plain");
+        // malformed escapes pass through losslessly
+        assert_eq!(uri_pct_decode("100%"), "100%");
+    }
+
+    #[test]
+    fn uri_equality_matches_java() {
+        assert!(uri_eq("HTTP://h/a", "http://h/a"));
+        assert!(uri_eq("http://H/a", "http://h/a"));
+        assert!(!uri_eq("http://h/A", "http://h/a"));
+        assert!(!uri_eq("http://h/a#x", "http://h/a"));
+        // hash consistency — equal URIs must hash equal
+        assert_eq!(uri_hash("HTTP://H/a"), uri_hash("http://h/a"));
+        // oracle round: userinfo is significant, escape hex-case folds
+        assert!(!uri_eq("http://alice@h/a", "http://bob@h/a"));
+        assert!(uri_eq("http://h/%2f", "http://h/%2F"));
+    }
+
+    // Review-round regressions — all oracle-verified before fixing:
+    // authority-only bases merge under root, relative URIs carry no
+    // authority, and `://` inside a query doesn't make a ref absolute.
+    #[test]
+    fn uri_resolve_review_regressions() {
+        assert_eq!(uri_resolve("https://example.com", "docs"), "https://example.com/docs");
+        assert_eq!(uri_resolve("https://example.com", "/docs"), "https://example.com/docs");
+        assert_eq!(uri_resolve("index.html", "help.html"), "help.html");
+        assert_eq!(uri_resolve("a/b", "c"), "a/c");
+        assert_eq!(
+            uri_resolve("https://h/a", "?next=https://other.example/x"),
+            "https://h/?next=https://other.example/x"
+        );
+        // genuine opaque absolute refs still win outright
+        assert_eq!(uri_resolve("https://h/a", "mailto:x@y"), "mailto:x@y");
+    }
+
+    #[test]
+    fn uri_normalize_relative_no_authority() {
+        assert_eq!(uri_normalize("./docs"), "docs");
+        assert_eq!(uri_normalize("a/./b"), "a/b");
+    }
+
+    // Oracle: java.net.URI constructors reject spaces, '|', braces,
+    // malformed escapes and bad schemes — but accept unicode and
+    // relative references.
+    #[test]
+    fn uri_validation_matches_java() {
+        assert!(uri_validate("http://h/a b").is_err());
+        assert!(uri_validate("http://h/a|b").is_err());
+        assert!(uri_validate("http://h/a%zb").is_err());
+        assert!(uri_validate("ht!tp://x").is_err());
+        assert!(uri_validate("http://h/{x}").is_err());
+        assert!(uri_validate("nosch").is_ok());
+        assert!(uri_validate("http://h/é").is_ok());
+        assert!(uri_validate("http://h/a%20b").is_ok());
     }
 
     #[test]
