@@ -11578,9 +11578,15 @@ pub(crate) fn uri_resolve(base: &str, ref_: &str) -> String {
         let no_frag = base.split('#').next().unwrap_or(base);
         return format!("{no_frag}#{frag}");
     }
-    // Scheme-relative //authority/path
+    // Scheme-relative //authority/path — the // belongs to the
+    // reference, so it must be synthesized even when the base has no
+    // authority of its own (file:/tmp + //server/share).
     if let Some(suffix) = ref_.strip_prefix("//") {
-        let full = format!("{scheme_pre}{suffix}");
+        let scheme_bit = match uri_scheme_end(base) {
+            Some(i) => &base[..=i],
+            None => "",
+        };
+        let full = format!("{scheme_bit}//{suffix}");
         return uri_normalize(&full);
     }
     // Split ref into path/query/fragment parts.
@@ -11665,8 +11671,10 @@ fn url_parts(u: &str) -> (String, String, i32, String, String, String) {
     // scheme — text before "://" or, for opaque URIs, before ':'
     let (scheme, rest) = match u.find("://") {
         Some(i) => (&u[..i], &u[i + 3..]),
-        None => match u.find(':') {
-            Some(i) if i > 0 => (&u[..i], &u[i + 1..]),
+        None => match uri_scheme_end(u) {
+            // strict scheme rules — the colon in `a/b:c` is path text,
+            // not a scheme delimiter, because a `/` precedes it.
+            Some(i) => (&u[..i], &u[i + 1..]),
             _ => ("", u),
         },
     };
@@ -11988,13 +11996,17 @@ fn url_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
         "getPath" => {
             // Oracle: null only for genuinely opaque URIs (ssp not
             // starting with /) — relative refs and file:/x are
-            // hierarchical and DO carry their path.
-            let opaque = match uri_scheme_end(&t) {
-                Some(i) => !t[i + 1..].starts_with('/'),
-                None => false,
-            };
-            if opaque {
-                return Ok(Some(Some(V::Ref(0))));
+            // hierarchical and DO carry their path. java.net.URL has
+            // no opaque concept at all — jar: URLs serve everything
+            // after the scheme as the path.
+            if class == "Ljava/net/URI;" {
+                let opaque = match uri_scheme_end(&t) {
+                    Some(i) => !t[i + 1..].starts_with('/'),
+                    None => false,
+                };
+                if opaque {
+                    return Ok(Some(Some(V::Ref(0))));
+                }
             }
             let (_, _, _, path, ..) = url_parts(&t);
             // Oracle: decoding is a URI-only behavior — java.net.URL
@@ -12086,7 +12098,15 @@ fn url_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
                 },
             )
             .unwrap_or_default();
-            Some(Some(V::I32(uri_eq(&t, &other) as i32)))
+            // Oracle: URL and URI equality differ on both axes — URL
+            // is escape-case-sensitive but userinfo-insensitive, URI
+            // the reverse.
+            let eq = if class == "Ljava/net/URI;" {
+                uri_eq(&t, &other)
+            } else {
+                url_eq(&t, &other)
+            };
+            Some(Some(V::I32(eq as i32)))
         }
         "hashCode" => Some(Some(V::I32(uri_hash(&t)))),
         // Opaque URIs (mailto:, urn:) — no //-authority, so the whole
@@ -12164,6 +12184,20 @@ fn uri_canonical(u: &str) -> String {
         fold_hex(&query),
         fold_hex(&frag)
     )
+}
+
+/// java.net.URL equality — oracle-verified opposite axes from URI:
+/// `%2f` and `%2F` compare UNEQUAL (no escape folding), while the
+/// userinfo is not part of the comparison at all (alice == bob).
+pub(crate) fn url_eq(a: &str, b: &str) -> bool {
+    let (asch, ahost, aport, apath, aq, af) = url_parts(a);
+    let (bsch, bhost, bport, bpath, bq, bf) = url_parts(b);
+    asch.eq_ignore_ascii_case(&bsch)
+        && ahost.eq_ignore_ascii_case(&bhost)
+        && aport == bport
+        && apath == bpath
+        && aq == bq
+        && af == bf
 }
 
 /// Consistent with uri_eq — case-folded scheme/host feed the hash so
@@ -21905,6 +21939,15 @@ mod regex_matcher_tests {
         assert_eq!(uri_relativize("https://h/a/b/", "https://h/a/b/c"), "c");
         assert_eq!(uri_relativize("https://h/a", "https://other/b"), "https://other/b");
         // oracle round two: segment-boundary rule and slash stripping
+        assert_eq!(uri_resolve("file:/tmp/base", "//server/share"), "file://server/share");
+        assert!(url_eq("http://alice@h/a", "http://bob@h/a"));
+        assert!(!url_eq("http://h/%2f", "http://h/%2F"));
+        assert!(uri_eq("http://h/%2f", "http://h/%2F"));
+        // strict scheme detection — a/b:c is a relative path, the
+        // colon after the slash is path text
+        let (sch, _, _, path, _, _) = url_parts("a/b:c");
+        assert_eq!(sch, "");
+        assert_eq!(path, "a/b:c");
         assert_eq!(uri_relativize("https://h/a/b", "https://h/a/bc"), "https://h/a/bc");
         assert_eq!(uri_relativize("https://h/a/b", "https://h/a/b/c"), "c");
         assert_eq!(uri_relativize("https://h/a/", "https://h/a/b/c"), "b/c");
