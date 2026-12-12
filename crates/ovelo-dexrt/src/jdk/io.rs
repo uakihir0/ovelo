@@ -30215,6 +30215,27 @@ mod nio_buffer_oracle_tests {
             assert_eq!(i32v(data[0]), 'x' as i32, "oracle: bulk get reads whole chars");
             assert_eq!(i32v(data[1]), 'y' as i32, "oracle: bulk get second char");
         }
+        // bulk put(char[]) into a byte-backed view writes endian pairs
+        let parent2 = alloc_bb(&mut vm, 16);
+        let view2 = match call(&mut vm, bc, "asCharBuffer", "", &[parent2]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("asCharBuffer unresolved"),
+        };
+        let src = vm.heap.alloc(Obj::Array {
+            elem: "C".into(),
+            data: vec![V::I32('a' as i32), V::I32(0x3042)],
+        });
+        let pr = call(&mut vm, cc, "put", "", &[view2, V::Ref(src)]);
+        assert!(pr.is_ok(), "bulk put resolves");
+        // read back through the parent bytes: 'a' = 00 61 big-endian, U+3042 = 30 42
+        let b0 = call(&mut vm, bc, "get", "", &[parent2, V::I32(0)]);
+        let b1 = call(&mut vm, bc, "get", "", &[parent2, V::I32(1)]);
+        let b2 = call(&mut vm, bc, "get", "", &[parent2, V::I32(2)]);
+        let b3 = call(&mut vm, bc, "get", "", &[parent2, V::I32(3)]);
+        assert!(matches!(b0, Ok(Some(Some(V::I32(0))))), "oracle: be high byte of a");
+        assert!(matches!(b1, Ok(Some(Some(V::I32(0x61))))), "oracle: be low byte of a");
+        assert!(matches!(b2, Ok(Some(Some(V::I32(0x30))))), "oracle: be high byte of U+3042");
+        assert!(matches!(b3, Ok(Some(Some(V::I32(0x42))))), "oracle: be low byte of U+3042");
     }
 }
 
