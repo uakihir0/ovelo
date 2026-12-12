@@ -33336,3 +33336,8 @@ Long-running insertion probe measurement: download completes in ~2min (77MB), JS
 - com.notecryptpro: CREATE tap produces the password-creation dialog — navigation works — but dialog renders inline overlapping the main layout (same modality family as pilltime/journal). Partial.
 - com.nononsenseapps.notepad: main UI (hamburger/+/Next 5 days) renders with loading spinner.
 - com.nazmar.dicegainz, com.maltaisn.notes.sync: blank.
+
+## cont.5894 — tabletoptools dice-config render
+
+- com.github.muellerma.tabletoptools: dice configuration renders — "Number of dice: 1" with seekbar tick marks (seekbar surface from lane merges visible).
+- com.github.ashutoshgngwr.noice: title only. com.github.iamrezamousavi.mafia: blank. com.ghisguth.sun: no window (live-wallpaper family).
