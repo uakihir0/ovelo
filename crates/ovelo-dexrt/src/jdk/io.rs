@@ -1539,7 +1539,7 @@ pub(crate) fn call(
         }
         .map(Some)
     } else if class == "Ljava/net/URL;" || class == "Ljava/net/URI;" {
-        url_call(vm, name, args)?
+        url_call(vm, class, name, args)?
     } else if class == "Ljava/net/InetAddress;"
         || class == "Ljava/net/Inet4Address;"
         || class == "Ljava/net/Inet6Address;"
@@ -11459,6 +11459,47 @@ fn uri_rebuild(
     out
 }
 
+/// java.net.URI constructor validation — oracle-derived: spaces,
+/// controls and `"<>^`{|}` reject, malformed `%` escapes reject,
+/// bad scheme syntax rejects. Unicode is legal (RFC 3987-ish leniency)
+/// and relative references are fine. java.net.URL is lenient about all
+/// of these but REQUIRES a scheme — the two must not share a validator.
+pub(crate) fn uri_validate(spec: &str) -> Result<(), &'static str> {
+    for c in spec.chars() {
+        if c.is_ascii_control() || c == ' ' {
+            return Err("illegal character");
+        }
+        if matches!(c, '"' | '<' | '>' | '\\' | '^' | '`' | '{' | '|' | '}') {
+            return Err("illegal character");
+        }
+    }
+    // %-escapes must be two hex digits
+    let bytes = spec.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' {
+            let ok = i + 2 < bytes.len()
+                && (bytes[i + 1] as char).is_ascii_hexdigit()
+                && (bytes[i + 2] as char).is_ascii_hexdigit();
+            if !ok {
+                return Err("malformed escape pair");
+            }
+            i += 3;
+        } else {
+            i += 1;
+        }
+    }
+    // scheme syntax when a colon candidate leads the spec
+    if let Some(colon) = spec.find(':') {
+        let head = &spec[..colon];
+        let looks_structural = head.contains(['/', '?', '#', '@']);
+        if !looks_structural && !head.is_empty() && uri_scheme_end(spec).is_none() {
+            return Err("malformed scheme");
+        }
+    }
+    Ok(())
+}
+
 /// Strict URI-scheme detection — a scheme is a leading alpha followed
 /// by alnum/`+`/`-`/`.` terminated by `:` BEFORE any `/`/`?`/`#`.
 /// `?next=https://x` has no scheme; `mailto:a@b` does.
@@ -11628,7 +11669,7 @@ fn url_parts(u: &str) -> (String, String, i32, String, String, String) {
     )
 }
 
-fn url_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+fn url_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     // setURLStreamHandlerFactory is a STATIC — args carry no receiver,
     // so it must be intercepted before the receiver-string extraction
     // below. AOSP contract: the factory can be set exactly once per
@@ -11753,6 +11794,17 @@ fn url_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                     None => spec,
                 }
             };
+            // Oracle: URI constructors reject illegal characters and
+            // malformed escapes with URISyntaxException; URL is lenient
+            // (its failures are handler-level, not syntactic).
+            if class == "Ljava/net/URI;" {
+                if let Err(why) = uri_validate(&resolved) {
+                    return Err(vm.throw_builtin(
+                        "Ljava/net/URISyntaxException;",
+                        &format!("{why}: {resolved}"),
+                    ));
+                }
+            }
             if let Some(V::Ref(h)) = args.first() {
                 if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(*h) {
                     *state = HostState::StrBuf(resolved);
@@ -11779,8 +11831,17 @@ fn url_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             Some(Some(jstr(vm, &scheme)))
         }
         "create" => {
-            // static URI.create(String)
+            // static URI.create(String) — same validation as the
+            // constructor (oracle: create wraps URISyntaxException in
+            // IllegalArgumentException per the javadoc, but the syntax
+            // check itself is identical).
             let spec = sv(vm, args.first().copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+            if let Err(why) = uri_validate(&spec) {
+                return Err(vm.throw_builtin(
+                    "Ljava/lang/IllegalArgumentException;",
+                    &format!("{why}: {spec}"),
+                ));
+            }
             Some(Some(host(vm, "Ljava/net/URI;", HostState::StrBuf(spec))))
         }
         "getHost" => {
@@ -21762,6 +21823,21 @@ mod regex_matcher_tests {
     fn uri_normalize_relative_no_authority() {
         assert_eq!(uri_normalize("./docs"), "docs");
         assert_eq!(uri_normalize("a/./b"), "a/b");
+    }
+
+    // Oracle: java.net.URI constructors reject spaces, '|', braces,
+    // malformed escapes and bad schemes — but accept unicode and
+    // relative references.
+    #[test]
+    fn uri_validation_matches_java() {
+        assert!(uri_validate("http://h/a b").is_err());
+        assert!(uri_validate("http://h/a|b").is_err());
+        assert!(uri_validate("http://h/a%zb").is_err());
+        assert!(uri_validate("ht!tp://x").is_err());
+        assert!(uri_validate("http://h/{x}").is_err());
+        assert!(uri_validate("nosch").is_ok());
+        assert!(uri_validate("http://h/é").is_ok());
+        assert!(uri_validate("http://h/a%20b").is_ok());
     }
 
     #[test]
