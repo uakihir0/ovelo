@@ -29019,3 +29019,6 @@ cont.5604 — searchview input blockage confirmed non-conversion (2026-12-12):
 
 cont.5605 — f-droid app-list blockage root-caused (2026-12-12):
 - F-Droid bottom nav (Discover/Search/My apps) renders correctly; repository fetch starts. The app list never appears because a first-run dialog ('New F-Droid changed app hiding') is fully modal: scrim tap, button tap, AND key back all fail to dismiss — dialog-window input routing (lane) is the direct and sole blocker of the user-reported 'app list missing' regression. Dialog rendering itself (card+scrim) is correct.
+
+cont.5605b — metronome notice overlay input blocked (2026-12-12):
+- Metronome renders its full UI (120bpm display, controls) but the embedded first-run notice (checkbox+ACKNOWLEDGED) does not respond — coordinate noise possible, but consistent with overlay input depth issues. Also corrected the coordinate-constancy hypothesis: capture-size variance reflects ACTUAL window-size variance, so logical positions shift between runs — tapview remains the only reliable targeting.
