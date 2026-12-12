@@ -883,3 +883,6 @@ bisected instead of rediscovered.
 | `org.afrikalan.tuxmath` | 2026-12-12 | `b4eb0b3ba` | dense 50666 colors (assets/org.afrikalan.tuxmath-wave322-b4eb0b3ba.png) |
 | `org.wikipedia` | 2026-12-12 | `b4eb0b3ba` | dense 38131 colors (assets/org.wikipedia-wave322-b4eb0b3ba.png) |
 | `org.bitanon.studfinder` | 2026-12-12 | `b4eb0b3ba` | dense 35594 colors (assets/org.bitanon.studfinder-wave322-b4eb0b3ba.png) |
+| `com.bombfork.opensecretsanta` | 2026-12-12 | `04ae7e500` | dense 2330 colors (assets/com.bombfork.opensecretsanta-wave323-04ae7e500.png) |
+| `com.anysoftkeyboard.languagepack.sinhala` | 2026-12-12 | `04ae7e500` | dense 1302 colors (assets/com.anysoftkeyboard.languagepack.sinhala-wave323-04ae7e500.png) |
+| `io.github.zk_haunt.twistcubee` | 2026-12-12 | `04ae7e500` | dense 1090 colors (assets/io.github.zk_haunt.twistcubee-wave323-04ae7e500.png) |
