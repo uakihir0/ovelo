@@ -33086,3 +33086,10 @@ Rebuilt probe from latest lane-landing (Dec 12 13:57). Blitzortung regression ch
 - ac.stresa.uturn: green-on-black monospace helper-app notice renders correctly — correct-by-design behavior for a companion app (no-op UI intentional).
 - agrigolo.chubbyclick: bottom nav (Home/Practice/Setlist) renders, content area white-on-white — same invisible-content family as bibleverse.
 - app.olauncher: black blank — launcher family structural.
+
+## cont.5872 — stoicreading2 four-level deep chain verified; androdns query dispatch partial
+
+- app.reading.stoic.stoicreading2: FULL four-level navigation chain verified — philosophers list (14 entries, correct content but overlapping rows — measure collapse) → tapview MARCUS AURELIUS → works list (THE MEDITATIONS) → 12-book list (correct — Meditations has 12 books) → BOOK 1 → the actual text of Meditations Book 1 rendered cleanly with numbered paragraphs (George Long translation). Reader-level text rendering is high-fidelity; list-level rows overlap. Verified workflow.
+- androdns.android.leetdreams.ch.androdns: rich DNS tool UI renders completely (QNAME/server/protocol/qtype fields, RD/CD/DO/TCP checkboxes, results table) though rows overlap (measure collapse). tapview QUERY fires — status row transitions to "query sent" — but no DNS answer arrives after 12s: UDP/DatagramSocket response path broken or stubbed. Honest partial: UI chain through query dispatch verified; network answer missing. Lane-adjacent evidence: UDP receive path.
+- app.mcevoy.syncrecordapp: waveform visualization + CREATE ARRAY button + configured server URL render (layout clipped at edges).
+- amirz.dngprocessor: blank.
