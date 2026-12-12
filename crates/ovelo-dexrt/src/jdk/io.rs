@@ -2599,6 +2599,259 @@ fn unmatched_braces() -> String {
     "Unmatched braces in the pattern.".to_string()
 }
 
+/// Canonical pattern reconstruction — java's toPattern rebuilds from
+/// the parsed structure, not the original text: literals re-quote
+/// minimally (only `{` needs quoting; `}` never does), apostrophes
+/// double, choice limits gain `.0`, and date/time styles round-trip
+/// through the keyword table with its medium-dropping quirk.
+fn message_format_canonical_pattern(pieces: &[MessageFormatPiece]) -> String {
+    let mut out = String::new();
+    for piece in pieces {
+        match piece {
+            MessageFormatPiece::Literal(text) => {
+                // Run-aware brace quoting — consecutive `{` share one
+                // quote run (`a'{{'b`), never emitting a `''` boundary
+                // that would reparse as a literal apostrophe.
+                let mut quote_open = false;
+                for c in text.chars() {
+                    match c {
+                        '{' => {
+                            if !quote_open {
+                                out.push('\'');
+                                quote_open = true;
+                            }
+                            out.push('{');
+                        }
+                        _ => {
+                            if quote_open {
+                                out.push('\'');
+                                quote_open = false;
+                            }
+                            if c == '\'' {
+                                out.push('\'');
+                                out.push('\'');
+                            } else {
+                                out.push(c);
+                            }
+                        }
+                    }
+                }
+                if quote_open {
+                    out.push('\'');
+                }
+            }
+            MessageFormatPiece::Argument(arg) => {
+                out.push('{');
+                out.push_str(&arg.index.to_string());
+                match &arg.kind {
+                    MessageFormatKind::Auto => {}
+                    MessageFormatKind::Number(style) => {
+                        out.push_str(",number");
+                        if let Some(st) = style {
+                            out.push(',');
+                            out.push_str(st);
+                        }
+                    }
+                    MessageFormatKind::Date(style) => {
+                        out.push_str(",date");
+                        // oracle quirk: short/medium drop to bare
+                        // `date`, long/full round-trip
+                        if let Some(st) = style {
+                            let keep = matches!(st.as_str(), "long" | "full");
+                            if keep {
+                                out.push(',');
+                                out.push_str(st);
+                            } else if !matches!(st.as_str(), "short" | "medium" | "long" | "full") {
+                                // custom SimpleDateFormat pattern
+                                out.push(',');
+                                out.push_str(st);
+                            }
+                        }
+                    }
+                    MessageFormatKind::Time(style) => {
+                        out.push_str(",time");
+                        if let Some(st) = style {
+                            let drop_it = matches!(st.as_str(), "medium");
+                            if !drop_it {
+                                out.push(',');
+                                out.push_str(st);
+                            }
+                        }
+                    }
+                    MessageFormatKind::Choice(raw) => {
+                        out.push_str(",choice");
+                        out.push(',');
+                        out.push_str(&canonical_choice_pattern(raw));
+                    }
+                }
+                out.push('}');
+            }
+        }
+    }
+    out
+}
+
+/// Choice subformat canonicalization — java normalizes boundaries
+/// through the inclusive-start model: `X#` stays when X is integral,
+/// a fractional `#` becomes its double predecessor with `<`, and a
+/// fractional `<` becomes its successor with `#` (oracle battery).
+/// Texts containing `|` are whole-quoted; Infinity prints as `∞`.
+fn canonical_choice_pattern(raw: &str) -> String {
+    // split segments on UNQUOTED pipes
+    let mut segments = Vec::new();
+    let mut cur = String::new();
+    let mut quote = false;
+    let mut chars = raw.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '\'' {
+            if chars.peek() == Some(&'\'') {
+                cur.push('\'');
+                chars.next();
+            } else {
+                quote = !quote;
+            }
+            cur.push(c);
+            if quote && cur.ends_with('\'') {
+                // keep quote state characters in the raw segment
+            }
+            continue;
+        }
+        if c == '|' && !quote {
+            segments.push(std::mem::take(&mut cur));
+        } else {
+            cur.push(c);
+        }
+    }
+    if !cur.is_empty() {
+        segments.push(cur);
+    }
+    let mut out = String::new();
+    for (i, seg) in segments.iter().enumerate() {
+        if i > 0 {
+            out.push('|');
+        }
+        // split at the first unquoted # or <
+        let sc: Vec<char> = seg.chars().collect();
+        let mut sep = None;
+        let mut q2 = false;
+        for (k, &c) in sc.iter().enumerate() {
+            if c == '\'' {
+                q2 = !q2;
+            } else if (c == '#' || c == '<') && !q2 {
+                sep = Some(k);
+                break;
+            }
+        }
+        let Some(sk) = sep else {
+            out.push_str(seg);
+            continue;
+        };
+        let num_text: String = sc[..sk].iter().collect();
+        let sep_ch = sc[sk];
+        let text: String = sc[sk + 1..].iter().collect();
+        let parsed = num_text.trim().parse::<f64>().or_else(|_| {
+            match num_text.trim() {
+                "Infinity" | "∞" => Ok(f64::INFINITY),
+                "-Infinity" | "-∞" => Ok(f64::NEG_INFINITY),
+                _ => Err(()),
+            }
+            .map_err(|_: ()| ())
+        });
+        let Some(boundary) = parsed.ok() else {
+            out.push_str(seg);
+            continue;
+        };
+        let (v, sep_out) = normalize_choice_boundary(boundary, sep_ch);
+        out.push_str(&format_choice_limit(v));
+        out.push(sep_out);
+        // text quoting: wrap in apostrophes when it contains |
+        if text.contains('|') {
+            let stripped: String = text.replace('\'', "");
+            // rebuild from the dequoted text — double the apostrophes
+            let mut deq = String::new();
+            let mut it = text.chars().peekable();
+            let mut inq = false;
+            while let Some(c) = it.next() {
+                if c == '\'' {
+                    if it.peek() == Some(&'\'') {
+                        deq.push('\'');
+                        it.next();
+                    } else {
+                        inq = !inq;
+                    }
+                } else {
+                    deq.push(c);
+                }
+            }
+            let _ = stripped;
+            let _ = inq;
+            out.push('\'');
+            for c in deq.chars() {
+                if c == '\'' {
+                    out.push('\'');
+                    out.push('\'');
+                } else {
+                    out.push(c);
+                }
+            }
+            out.push('\'');
+        } else {
+            out.push_str(&text);
+        }
+    }
+    out
+}
+
+/// java's inclusive/exclusive normalization — oracle:
+/// integral `X#` stays, fractional `X#` -> pred(X)`<`,
+/// integral `X<` stays, fractional `X<` -> succ(X)`#`.
+fn normalize_choice_boundary(x: f64, sep: char) -> (f64, char) {
+    if x.is_infinite() {
+        return (x, '<');
+    }
+    let integral = x == x.trunc();
+    match (sep, integral) {
+        ('#', true) | ('<', true) => (x, sep),
+        ('#', false) => (next_double_down(x), '<'),
+        ('<', false) => (next_double_up(x), '#'),
+        _ => (x, sep),
+    }
+}
+
+fn next_double_up(x: f64) -> f64 {
+    if x >= 0.0 {
+        f64::from_bits(x.to_bits() + 1)
+    } else {
+        f64::from_bits(x.to_bits() - 1)
+    }
+}
+
+fn next_double_down(x: f64) -> f64 {
+    if x > 0.0 {
+        f64::from_bits(x.to_bits() - 1)
+    } else if x < 0.0 {
+        f64::from_bits(x.to_bits() + 1)
+    } else {
+        -f64::MIN_POSITIVE
+    }
+}
+
+fn format_choice_limit(x: f64) -> String {
+    if x == f64::INFINITY {
+        return "∞".to_string();
+    }
+    if x == f64::NEG_INFINITY {
+        return "-∞".to_string();
+    }
+    if x == x.trunc() && x.abs() < 1e15 {
+        format!("{x:.1}")
+    } else {
+        // java prints doubles shortest-round-trip — rust's {}
+        // for f64 matches for these magnitudes
+        format!("{x}")
+    }
+}
+
 fn parse_message_format_pattern(pat: &str) -> Result<Vec<MessageFormatPiece>, String> {
     let chars: Vec<char> = pat.chars().collect();
     let mut pieces = Vec::new();
@@ -8841,32 +9094,45 @@ fn simple_format_impl(vm: &mut Vm, fmt: &str, args: &[V]) -> String {
                 // Java flag semantics for numeric padding: `-`
                 // left-aligns, `+`/space force a sign, `0` zero-pads
                 // after the sign; a bare width space-pads right-aligned.
-                let signed = if conv == 'd' && width_spec.contains('+') && !raw.starts_with('-') {
-                    format!("+{raw}")
-                } else if conv == 'd' && width_spec.contains(' ') && !raw.starts_with('-') {
-                    format!(" {raw}")
+                // `(` negative-parentheses — oracle: %(d -42 -> "(42)",
+                // %(08d -> "(000042)". The open paren takes the sign
+                // position for zero-padding; the close paren is a suffix.
+                let paren = conv == 'd' && width_spec.contains('(');
+                let (signed, paren_suffix) = if paren && raw.starts_with('-') {
+                    (format!("({}", &raw[1..]), true)
                 } else {
-                    raw
+                    (raw.clone(), false)
                 };
-                let digits = if width > signed.len() {
-                    let pad = width - signed.len();
-                    if width_spec.contains('-') {
-                        format!("{signed}{}", " ".repeat(pad))
-                    } else if zero_flag {
-                        if let Some(rest) = signed.strip_prefix('-') {
-                            format!("-{}{rest}", "0".repeat(pad))
-                        } else if let Some(rest) = signed.strip_prefix('+') {
-                            format!("+{}{rest}", "0".repeat(pad))
-                        } else if let Some(rest) = signed.strip_prefix(' ') {
-                            format!(" {}{rest}", "0".repeat(pad))
-                        } else {
-                            format!("{}{signed}", "0".repeat(pad))
-                        }
-                    } else {
-                        format!("{}{signed}", " ".repeat(pad))
-                    }
+                let signed = if conv == 'd' && width_spec.contains('+') && !signed.starts_with('-') && !signed.starts_with('(') {
+                    format!("+{signed}")
+                } else if conv == 'd' && width_spec.contains(' ') && !signed.starts_with('-') && !signed.starts_with('(') {
+                    format!(" {signed}")
                 } else {
                     signed
+                };
+                let close = if paren_suffix { ")" } else { "" };
+                let digits = if width > signed.len() + close.len() {
+                    let pad = width - signed.len() - close.len();
+                    if width_spec.contains('-') {
+                        // left-align: oracle pads AFTER the close paren
+                        format!("{signed}{close}{}", " ".repeat(pad))
+                    } else if zero_flag {
+                        if let Some(rest) = signed.strip_prefix('-') {
+                            format!("-{}{rest}{close}", "0".repeat(pad))
+                        } else if let Some(rest) = signed.strip_prefix('(') {
+                            format!("({}{rest}{close}", "0".repeat(pad))
+                        } else if let Some(rest) = signed.strip_prefix('+') {
+                            format!("+{}{rest}{close}", "0".repeat(pad))
+                        } else if let Some(rest) = signed.strip_prefix(' ') {
+                            format!(" {}{rest}{close}", "0".repeat(pad))
+                        } else {
+                            format!("{}{signed}{close}", "0".repeat(pad))
+                        }
+                    } else {
+                        format!("{}{signed}{close}", " ".repeat(pad))
+                    }
+                } else {
+                    format!("{signed}{close}")
                 };
                 // `%,d` grouping: comma-separated thousands — file sizes
                 // and counters across Android UIs use it. Applied only to
@@ -9019,37 +9285,52 @@ fn simple_format_impl(vm: &mut Vm, fmt: &str, args: &[V]) -> String {
                         _ => break,
                     }
                 }
+                // `(` negative-parentheses — same oracle semantics as
+                // the integer arm: (3.50), (003.50) zero-padded inside.
+                let paren = spec_body.contains('(');
+                let (t, paren_close) = if paren && t.starts_with('-') {
+                    (format!("({}", &t[1..]), true)
+                } else {
+                    (t, false)
+                };
                 // `+`/space sign flags apply to non-negative output.
-                let t = if plus && !t.starts_with('-') {
+                let t = if plus && !t.starts_with('-') && !t.starts_with('(') {
                     format!("+{t}")
-                } else if space_sign && !t.starts_with('-') {
+                } else if space_sign && !t.starts_with('-') && !t.starts_with('(') {
                     format!(" {t}")
                 } else {
                     t
                 };
+                let close = if paren_close { ")" } else { "" };
                 let width: usize = spec_body[fi..]
                     .chars()
                     .take_while(|c| c.is_ascii_digit())
                     .collect::<String>()
                     .parse()
                     .unwrap_or(0);
-                if width > t.len() {
-                    let pad = width - t.len();
+                if width > t.len() + close.len() {
+                    let pad = width - t.len() - close.len();
                     if minus {
-                        // `-` left-aligns within the width.
-                        format!("{t}{}", " ".repeat(pad))
+                        // `-` left-aligns — padding after the close paren
+                        format!("{t}{close}{}", " ".repeat(pad))
                     } else if zero {
                         // sign must lead the zero padding
                         if let Some(rest) = t.strip_prefix('-') {
-                            format!("-{}{rest}", "0".repeat(pad))
+                            format!("-{}{rest}{close}", "0".repeat(pad))
+                        } else if let Some(rest) = t.strip_prefix('(') {
+                            format!("({}{rest}{close}", "0".repeat(pad))
+                        } else if let Some(rest) = t.strip_prefix('+') {
+                            format!("+{}{rest}{close}", "0".repeat(pad))
+                        } else if let Some(rest) = t.strip_prefix(' ') {
+                            format!(" {}{rest}{close}", "0".repeat(pad))
                         } else {
-                            format!("{}{t}", "0".repeat(pad))
+                            format!("{}{t}{close}", "0".repeat(pad))
                         }
                     } else {
-                        format!("{}{t}", " ".repeat(pad))
+                        format!("{}{t}{close}", " ".repeat(pad))
                     }
                 } else {
-                    t
+                    format!("{t}{close}")
                 }
             }
             'c' => char::from_u32(i32v(v) as u32)
@@ -13955,11 +14236,18 @@ fn message_format_call(
             Ok(Some(None))
         }
         "toPattern" => {
-            let text = match args.first().copied() {
+            let stored = match args.first().copied() {
                 Some(V::Ref(this)) => pseudo_get(vm, this, P_MSGFMT_PATTERN)
                     .and_then(|v| sv(vm, v))
                     .unwrap_or_default(),
                 _ => String::new(),
+            };
+            // java canonicalizes — rebuild from the parsed structure,
+            // not the original text (review-evidence battery:
+            // a'{0}'b -> a'{'0}b, choice limits gain .0, medium drops)
+            let text = match parse_message_format_pattern(&stored) {
+                Ok(pieces) => message_format_canonical_pattern(&pieces),
+                Err(_) => stored,
             };
             Ok(Some(Some(jdynstr(vm, &text))))
         }
@@ -21483,6 +21771,149 @@ mod regex_matcher_tests {
     // match result feeds `.map(Some)`, a bare `None` arm collapsed to
     // unhandled — void methods must answer Some(None). File.<init> was the
     // loudest instance (1383 stub hits per Material Files startup).
+    // Differential probe — oracle outputs captured from the host JDK.
+    fn mf_probe_format(pattern: &str, strs: &[&str]) -> String {
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false, class: "LD;", sup: None, ifaces: &[], sfields: &[], ifields: &[], methods: vec![],
+        }]);
+        let mut vm = Vm::new(DexFile::open(bytes).unwrap()).unwrap();
+        let mh = vm.alloc_host("Ljava/text/MessageFormat;", HostState::Empty);
+        let pat = vm.heap.intern_str(pattern);
+        let _ = crate::jdk::call(
+            &mut vm, "Ljava/text/MessageFormat;", "<init>", "(Ljava/lang/String;)V",
+            &[V::Ref(mh), V::Ref(pat)],
+        );
+        let vals: Vec<V> = strs
+            .iter()
+            .map(|t| if t.is_empty() { V::Ref(0) } else { V::Ref(vm.heap.intern_str(t)) })
+            .collect();
+        let arr = match vm.alloc_array("Ljava/lang/Object;", vals) {
+            V::Ref(h) => h,
+            _ => 0,
+        };
+        let r = crate::jdk::call(
+            &mut vm, "Ljava/text/MessageFormat;", "format", "([Ljava/lang/Object;)Ljava/lang/String;",
+            &[V::Ref(mh), V::Ref(arr)],
+        );
+        match r {
+            Ok(Some(Some(V::Ref(sh)))) => sv(&vm, V::Ref(sh)).unwrap_or_default(),
+            _ => "ERR".to_string(),
+        }
+    }
+
+    fn mf_probe_format_num(pattern: &str, nums: &[i32]) -> String {
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false, class: "LD;", sup: None, ifaces: &[], sfields: &[], ifields: &[], methods: vec![],
+        }]);
+        let mut vm = Vm::new(DexFile::open(bytes).unwrap()).unwrap();
+        let mh = vm.alloc_host("Ljava/text/MessageFormat;", HostState::Empty);
+        let pat = vm.heap.intern_str(pattern);
+        let _ = crate::jdk::call(&mut vm, "Ljava/text/MessageFormat;", "<init>", "(Ljava/lang/String;)V", &[V::Ref(mh), V::Ref(pat)]);
+        let vals: Vec<V> = nums.iter().map(|n| {
+            let ih = vm.alloc_host("Ljava/lang/Integer;", HostState::Slot(V::I32(*n)));
+            V::Ref(ih)
+        }).collect();
+        let arr = match vm.alloc_array("Ljava/lang/Object;", vals) {
+            V::Ref(h) => h,
+            _ => 0,
+        };
+        let r = crate::jdk::call(&mut vm, "Ljava/text/MessageFormat;", "format", "([Ljava/lang/Object;)Ljava/lang/String;", &[V::Ref(mh), V::Ref(arr)]);
+        match r {
+            Ok(Some(Some(V::Ref(sh)))) => sv(&vm, V::Ref(sh)).unwrap_or_default(),
+            _ => "ERR".to_string(),
+        }
+    }
+
+    // printf differential — oracle outputs captured from the host JDK.
+    #[test]
+    fn printf_oracle_battery() {
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false, class: "LD;", sup: None, ifaces: &[], sfields: &[], ifields: &[], methods: vec![],
+        }]);
+        let mut vm = Vm::new(DexFile::open(bytes).unwrap()).unwrap();
+        assert_eq!(simple_format(&mut vm, "%(d", &[V::I32(-42)]), "(42)", "paren-neg");
+        assert_eq!(simple_format(&mut vm, "%(d", &[V::I32(42)]), "42", "paren-pos");
+        assert_eq!(simple_format(&mut vm, "%(8d", &[V::I32(-42)]), "    (42)", "paren-width");
+        assert_eq!(simple_format(&mut vm, "%(08d", &[V::I32(-42)]), "(000042)", "paren-zero-pad");
+        let abc = vm.heap.intern_str("abcdef");
+        assert_eq!(simple_format(&mut vm, "%10.3s|", &[V::Ref(abc)]), "       abc|", "prec-then-width");
+        assert_eq!(simple_format(&mut vm, "%,d", &[V::I32(1234567)]), "1,234,567", "comma");
+        assert_eq!(simple_format(&mut vm, "%07.2f", &[V::F64(-3.5)]), "-003.50", "neg-zero-pad");
+        assert_eq!(simple_format(&mut vm, "%(.2f", &[V::F64(-3.5)]), "(3.50)", "float-paren");
+        assert_eq!(simple_format(&mut vm, "%(08.2f", &[V::F64(-3.5)]), "(003.50)", "float-paren-zero");
+        assert_eq!(simple_format(&mut vm, "%(-(10d", &[V::I32(-42)]), "(42)      ", "paren-left-align");
+    }
+
+    #[test]
+    fn messageformat_oracle_battery() {
+        assert_eq!(mf_probe_format("it''s {0}s", &["x"]), "it's xs", "doubled-quote");
+        assert_eq!(mf_probe_format("a'{0}'b", &["x"]), "a{0}b", "quoted-braces");
+        assert_eq!(mf_probe_format("a'''{0}'''b", &["x"]), "a'{0}'b", "triple-quote");
+        assert_eq!(mf_probe_format("{0}", &[""]), "null", "null-arg");
+        // unmatched apostrophe: java drops it and quotes to end —
+        // the {0} never formats
+        assert_eq!(mf_probe_format("don't {0}", &["x"]), "dont {0}", "unmatched-quote");
+        // out-of-bounds index renders literally, no throw
+        assert_eq!(mf_probe_format("{1}", &["a"]), "{1}", "oob-index");
+        // quoted brace runs literal
+        assert_eq!(mf_probe_format("a'}'b", &[]), "a}b", "quoted-close-brace");
+        // toPattern canonicalizes — braces become quoted
+        let tp = {
+            let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+                ext: false, class: "LD;", sup: None, ifaces: &[], sfields: &[], ifields: &[], methods: vec![],
+            }]);
+            let mut vm = Vm::new(DexFile::open(bytes).unwrap()).unwrap();
+            let mh = vm.alloc_host("Ljava/text/MessageFormat;", HostState::Empty);
+            let pat = vm.heap.intern_str("a'{0}'b");
+            let _ = crate::jdk::call(&mut vm, "Ljava/text/MessageFormat;", "<init>", "(Ljava/lang/String;)V", &[V::Ref(mh), V::Ref(pat)]);
+            match crate::jdk::call(&mut vm, "Ljava/text/MessageFormat;", "toPattern", "()Ljava/lang/String;", &[V::Ref(mh)]) {
+                Ok(Some(Some(V::Ref(sh)))) => sv(&vm, V::Ref(sh)).unwrap_or_default(),
+                _ => "ERR".to_string(),
+            }
+        };
+        assert_eq!(tp, "a'{'0}b", "canonical-topattern");
+        // choice nested arg recursion
+        assert_eq!(mf_probe_format_num("{0,choice,0#no files|1#one file|2<{0} files}", &[5]), "5 files", "choice-nested");
+        assert_eq!(mf_probe_format_num("{0,choice,0#no files|1#one file|2<{0} files}", &[0]), "no files", "choice-zero");
+        assert_eq!(mf_probe_format_num("{0,choice,0#no files|1#one file|2<{0} files}", &[1]), "one file", "choice-one");
+        // canonicalization regressions — review findings oracle-verified
+        let tp2 = |pat: &str| -> String {
+            let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+                ext: false, class: "LD;", sup: None, ifaces: &[], sfields: &[], ifields: &[], methods: vec![],
+            }]);
+            let mut vm = Vm::new(DexFile::open(bytes).unwrap()).unwrap();
+            let mh = vm.alloc_host("Ljava/text/MessageFormat;", HostState::Empty);
+            let p = vm.heap.intern_str(pat);
+            let _ = crate::jdk::call(&mut vm, "Ljava/text/MessageFormat;", "<init>", "(Ljava/lang/String;)V", &[V::Ref(mh), V::Ref(p)]);
+            match crate::jdk::call(&mut vm, "Ljava/text/MessageFormat;", "toPattern", "()Ljava/lang/String;", &[V::Ref(mh)]) {
+                Ok(Some(Some(V::Ref(sh)))) => sv(&vm, V::Ref(sh)).unwrap_or_default(),
+                _ => "ERR".to_string(),
+            }
+        };
+        // consecutive braces share one quote run
+        assert_eq!(tp2("a'{{'b"), "a'{{'b", "consec-braces");
+        // quoted pipe inside choice text — whole-text quoting
+        assert_eq!(tp2("{0,choice,0#a'|'b|1#c}"), "{0,choice,0.0#'a|b'|1.0#c}", "choice-quoted-pipe");
+        // fractional inclusive limit becomes predecessor + <
+        assert_eq!(tp2("{0,choice,0#a|2.5#b}"), "{0,choice,0.0#a|2.4999999999999996<b}", "choice-frac-incl");
+        // fractional exclusive becomes successor + #
+        assert_eq!(tp2("{0,choice,1.5<a}"), "{0,choice,1.5000000000000002#a}", "choice-frac-excl");
+        // infinity canonicalizes to the infinity symbol
+        assert_eq!(tp2("{0,choice,Infinity#inf}"), "{0,choice,∞<inf}", "choice-infinity");
+
+        // constructor validation — oracle: these must throw
+        for bad in ["x {0", "{ 0 }", "a{b}c"] {
+            let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+                ext: false, class: "LD;", sup: None, ifaces: &[], sfields: &[], ifields: &[], methods: vec![],
+            }]);
+            let mut vm = Vm::new(DexFile::open(bytes).unwrap()).unwrap();
+            let mh = vm.alloc_host("Ljava/text/MessageFormat;", HostState::Empty);
+            let pat = vm.heap.intern_str(bad);
+            let r = crate::jdk::call(&mut vm, "Ljava/text/MessageFormat;", "<init>", "(Ljava/lang/String;)V", &[V::Ref(mh), V::Ref(pat)]);
+            assert!(r.is_err(), "pattern [{bad}] must throw");
+        }
+    }
+
     #[test]
     fn file_init_is_handled_void() {
         let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
