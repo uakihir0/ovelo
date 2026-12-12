@@ -28077,3 +28077,33 @@ cont.5531 — reddinator live-data + icon-font gap; ulogger pixcmp baseline reco
 - au.com.wallaceit.reddinator: LIVE network data confirmed flowing — reddit alien icons per row, post thumbnails decoded (snake photo), vote counts, subreddit names, post titles. BUT severe layout collapse: rows overlap at scattered positions, no list structure (list-row layout depth = lane). FontAwesome icon-font glyphs render as literal ligature text "{fa-refresh}" — custom typeface from assets either not loading or glyph mapping absent; noted as POSSIBLE non-lane gap but not pursued (overlap dominates; typeface/asset pipeline plausibly lane-adjacent).
 - net.fabiszewski.ulogger pixcmp re-measurement on refreshed binary: mean-abs-diff 22.8/255, significant-diff 12.8% (vs 22.6/12.7% prior — reproducible baseline). Structure matches reference (dark theme, TRACKING section, Synchronized green text); enumerated residual diffs: tab icons absent + tab bg mismatch, Tracking toggle switch absent, Status card icons (walking/heart) and yellow bullets absent — icon rasterization family = renderer lane.
 - org.secuso.privacyfriendly2048: onboarding wizard renders at high fidelity (2048 grid logo, SKIP/NEXT, page dots) but SKIP tap at multiple logical coordinates fails to advance — wizard input resolution depth (lane). Same family as geoperion/wiprober card-tap failures.
+
+## cont.1778 — RE-ANALYSIS: fragment fully wired; invisibility is downstream (2026-12-12)
+
+- Correcting the cont.1777 read: the `onCreateView -> Some(Ref(0))
+  container h0` lines are the ANDROID.RS attach lane which only ever
+  fires for ReportFragment — and a null view is CORRECT for
+  ReportFragment (it is viewless by design). Innocent.
+- The XML-static lane (view.rs inflate_static_fragment) is the real
+  EntryFragment path and it WORKS: FRAGDBG proves
+  `static-inflate EntryFragment: instantiated`, manager/host wiring
+  hit=true, performAttach/performCreate ok, and `EntryFragment
+  onViewCreated ok` — which only runs after performCreateView produced
+  a view AND `attach_at(vm, container, view)` ran (line ~14987 lane:
+  create_args DO carry the container). So: fragment instantiated,
+  view created, attached to the FragmentContainerView, lifecycle ok.
+- Yet the screen still shows GroupActivity. The defect is DOWNSTREAM of
+  fragment wiring — candidates: (a) EntryFragment's content is
+  populated by a coroutine (DatabaseTaskProvider onServiceConnected +
+  kotlinx Job spam in viewdbg — coroutine machinery looping, possibly
+  never completing the entry load), leaving an empty scaffold; (b) the
+  second activity's window never composites in front (z-order/surface
+  handoff); (c) measure/layout of the new tree collapses.
+- ONE REMAINING ANOMALY unexplained: attachController shape-invoke
+  Err(DexUnsupported) — may corrupt manager state downstream.
+- NEXT EXACT STEP — cheap decisive probe exists: `touch
+  /tmp/ovelo-dump-now` mid-run dumps the composed tree once (guest.rs
+  treedump lane). Probe kpedit2.txt, touch the file ~30s after the
+  NestedEntry click, read WHICH tree composes: if EntryFragment views
+  are IN the dump, the defect is compositing/z-order; if absent,
+  content-population. THEN fix. Suite 708+37 green, pushed cont.1777.
