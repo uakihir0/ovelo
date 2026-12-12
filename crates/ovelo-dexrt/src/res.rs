@@ -5507,6 +5507,21 @@ mod tint_style_probe {
     }
 
     #[test]
+    #[test]
+    fn probe_keepass_dialog_color() {
+        let path = "/Users/devin/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59";
+        let Ok(bytes) = std::fs::read(path) else {
+            eprintln!("probe_keepass_dialog_color: fixture absent, skipping");
+            return;
+        };
+        let res = crate::res::ApkResources::open(bytes).expect("arsc");
+        for id in [0x7f06010bu32, 0x7f04011a, 0x7f120146] {
+            let nm = res.entry_name(id).unwrap_or("?");
+            let ev = res.entry_value(id).map(|e| format!("dt={:#x} data={:#x} str={:?}", e.data_type, e.data, e.string));
+            eprintln!("KP {id:#x} name={nm} entry={ev:?}");
+        }
+    }
+
     fn probe_anki_theme_layers() {
         let path = "/Users/devin/.ovelo/store/apks/c7056f611c66fc91a8e290e18268a0d708e813704f51c66e4af1534d468f6790";
         // Probe fixture: skip when the anki blob is absent from this

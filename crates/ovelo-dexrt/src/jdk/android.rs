@@ -9421,6 +9421,10 @@ pub(crate) fn call(
                     let due = (now_ms() as u64).saturating_add(wait_ms);
                     vm.sleep_until.insert(vm.cur_runnable, due);
                     vm.park_waiters.insert(vm.cur_runnable);
+                    if crate::dbg_flag("OVELO_PARKDBG") {
+                        let leaf = vm.stack.last().map(|m| vm.describe_method(*m)).unwrap_or_default();
+                        eprintln!("[parkraise] {leaf}");
+                    }
                     return Err(crate::E::Vm(crate::err("ovelo.park@android")));
                 }
                 Some(Some(V::I32(ready)))

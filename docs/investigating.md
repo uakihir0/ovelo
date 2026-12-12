@@ -27388,3 +27388,62 @@ line, highest priority for the next non-lane work cycle.
   the resolution result of attrs in the 0x7f04xxxx app range (or key on
   0x7f04011a), run the clickview-nested1 unlock chain, read the hop log.
 - Suite 695+37 green; all pushed through cont.1754.
+
+## cont.1756 — color chain resolved to ONE hop: white comes from color 0x7f06010b resolution (2026-12-12)
+
+- Runtime chain probe (themedbg print landed in theme_color_apk, keyed on
+  the attr): `0x7f04011a dt=0x1 data=0x7f06010b theme=0x7f120146` — the
+  attr resolves in ONE TYPE_REFERENCE hop to color resource 0x7f06010b.
+  The white is whatever resolve_ref_color/drawable_flat_color yields for
+  that target — the chase machinery is NOT the hole.
+- Python arsc decoder proved UNRELIABLE for the target's identity (type
+  chunks repeat per config; first-chunk-only reads misname entries —
+  decoded 'notification_template_big_media' which is obviously wrong for
+  a keepass color). Do not trust it; the rust res.rs lane is the correct
+  reader. NEXT EXACT STEP: offline-rust probe (probe_anki_theme_layers
+  pattern) printing res.entry_value(0x7f06010b) — dtype+data — plus what
+  resolve_ref_color yields. If the target is a colorstatelist XML, check
+  drawable_flat_color's state-selection against on-device expectations;
+  if it's a literal white, the defect is surface-side (inversion
+  hypothesis at cont.1754) not text-side.
+- The debug print in theme_color_apk is gated on OVELO_TCOLORDBG +
+  attr==0x7f04011a — harmless to keep, but the attr key is keepass-specific;
+  generalize or drop when the lane closes. Suite 695+37 green.
+
+## cont.1757 — INVERSION CONFIRMED: text is correct colorOnTertiary white; the SURFACE is the defect (2026-12-12)
+
+- Offline-rust probe (probe_keepass_dialog_color, permanent fixture test):
+  attr 0x7f04011a = `colorOnTertiary` (NOT color_dialog_fragment — the
+  python decoder was misaligned; the rust lane is authoritative). Its
+  theme value `forest_theme_light_onTertiary` = literal 0xffffffff WHITE
+  — CORRECT by material3 design: colorOnTertiary text sits ON a
+  tertiary-colored surface.
+- CONCLUSION: the faint-text defect is surface-side. The entry-row
+  background should be the tertiary/dark color but renders the
+  light-green window color — the row's background drawable/color fails
+  to materialize (or resolves to the wrong attr). This closes the
+  text-vs-surface inversion discrimination banked at cont.1754.
+- NEXT EXACT STEP: BGDBG-style probe on the entry rows — which attr the
+  row background uses (likely colorTertiary/colorTertiaryContainer or a
+  statelist drawable) and what it resolves to; compare text-surface
+  pairs. The fix target is the background lane (drawable/ripple/statelist
+  resolution), NOT the text lane. Suite 695+37 green.
+
+## cont.1758 — surface probe: rows DO resolve a bg color but light; pairing inconsistent (2026-12-12)
+
+- BGDBG unlock-chain probe: entry-row ConstraintLayouts DO resolve
+  bg_color=Some(-1706268) — a light surface tone — while their texts bind
+  colorOnTertiary (white, correct-only-on-tertiary). The pair is
+  inconsistent EITHER way: on-device keepass light theme shows dark text
+  on light rows.
+- OPEN DISCRIMINATION (next exact step): determine whether the row
+  background SHOULD be tertiary (surface lane wrong — the bg attr
+  resolution picks a light surface instead of the tertiary container)
+  or the text should be colorOnSurface (text lane mis-binding). The
+  discriminating evidence: read the entry-row layout XML from the apk
+  (res/layout entry rows) and compare which attrs text vs background
+  reference — rust-side xml layout decode exists (layout_paths lane);
+  then compare with on-device rendering of the same apk.
+- Note: many views fire the colorOnTertiary chain (15+ in one probe) —
+  some are legitimate (buttons on tertiary). Only the entry-row labels
+  are visibly wrong. Suite 695+37 green; all pushed through cont.1757.

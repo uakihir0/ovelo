@@ -1341,6 +1341,10 @@ pub(crate) fn call(
                                 if vm.cur_runnable != 0 {
                                     vm.sleep_until.insert(vm.cur_runnable, due.max(0) as u64);
                                     vm.park_waiters.insert(vm.cur_runnable);
+                                    if crate::dbg_flag("OVELO_PARKDBG") {
+                                        let leaf = vm.stack.last().map(|m| vm.describe_method(*m)).unwrap_or_default();
+                                        eprintln!("[parkraise] {leaf}");
+                                    }
                                     return Err(crate::E::Vm(crate::err("ovelo.park@lang")));
                                 }
                             } else {
@@ -1353,6 +1357,10 @@ pub(crate) fn call(
                             vm.sleep_until
                                 .insert(vm.cur_runnable, now.saturating_add(60_000).max(0) as u64);
                             vm.park_waiters.insert(vm.cur_runnable);
+                            if crate::dbg_flag("OVELO_PARKDBG") {
+                                let leaf = vm.stack.last().map(|m| vm.describe_method(*m)).unwrap_or_default();
+                                eprintln!("[parkraise] {leaf}");
+                            }
                             return Err(crate::E::Vm(crate::err("ovelo.park@lang")));
                         }
                     }
@@ -6040,6 +6048,10 @@ fn thread_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opt
                     vm.slept_once.insert(vm.cur_runnable);
                     vm.sleep_until.insert(vm.cur_runnable, due);
                 }
+                if crate::dbg_flag("OVELO_PARKDBG") {
+                    let leaf = vm.stack.last().map(|m| vm.describe_method(*m)).unwrap_or_default();
+                    eprintln!("[parkraise] {leaf}");
+                }
                 return Err(crate::E::Vm(crate::err("ovelo.park@lang")));
             }
             Some(None)
@@ -8013,7 +8025,36 @@ fn unsafe_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             }
             // Parked threads can't resume their Java stack, so run
             // queued work inline (see `park_drain`); past the nesting
-            // cap it falls back to the preempt-and-requeue unwind.
+            // cap it falls back to the preempt-and-requeue unwind. The
+            // unwind is load-bearing for worker requeue-and-restart
+            // (pinned by untimed_park_unwinds_without_blocking_waiter),
+            // but in a runBlocking context it destroys the waiter's Java
+            // stack — mirror the LockSupport arm's discrimination
+            // (collect.rs): drain and return in place for blocking
+            // waiters, unwind otherwise. The drain's ovelo.park error
+            // means "nothing runnable inside one slice", which a blocking
+            // waiter must treat as a spurious wakeup (legal per the
+            // park contract) rather than a fatal unwind.
+            let blocking_waiter = vm.cur_thread != 0
+                && vm
+                    .describe_stack()
+                    .iter()
+                    .rev()
+                    .take(8)
+                    .any(|m| {
+                        m.contains("runBlocking")
+                            || m.contains("BlockingCoroutine;.joinBlocking")
+                    });
+            if blocking_waiter {
+                match vm.park_drain() {
+                    Ok(()) => {}
+                    Err(crate::E::Vm(e)) if e.cause().starts_with("ovelo.park") => {
+                        std::thread::sleep(std::time::Duration::from_millis(1));
+                    }
+                    Err(e) => return Err(e),
+                }
+                return Ok(Some(None));
+            }
             vm.park_drain()?;
             return Ok(Some(None));
         }
