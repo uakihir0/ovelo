@@ -27638,6 +27638,26 @@ colors) but the drop was already present at wave269 on 2026-12-11 — BEFORE
 the ncdfe change landed (wave327+). ncdfe fires zero. Lane-suspect bisect
 material; window wave126..wave269.
 
+## cont.1764 — TREEDBG lane mismatch documented; constructor-cascade textAppearance hypothesis queued (2026-12-12)
+
+- OVELO_TREEDBG output is the content-resolve lane (20866 lines of
+  root/keys mapping), NOT a per-subtree color/handle dump — it cannot
+  correlate entry-row label handles with their color lane. Do not burn
+  probes on it for this defect.
+- REFINED HYPOTHESIS (strongest remaining): entry-label TextViews get
+  color through the textAppearance lane in the constructor cascade —
+  the SAME machinery fixed in cont.1743 (TYPE_ATTRIBUTE chase). The
+  lane-3 fix may resolve textAppearance styles whose textColor is
+  colorOnTertiary for a style variant that should not apply, or the
+  chase now over-resolves. NEXT EXACT STEP: offline-rust probe dumping
+  the textAppearance chain for the keepass entry-row layout's title
+  style — read the row layout XML (res/layout decode exists in the
+  loader lane) for the exact style/textAppearance refs, then evaluate
+  the chain offline. Compare with what on-device material resolution
+  yields (textAppearanceBody1/ListItem styles bind colorOnSurface
+  variants, not tertiary).
+- Suite 695+37 green; all pushed through cont.1763.
+
 ## cont.5522 — quantitative pixel-diff pipeline + fossify-math baseline
 
 First quantitative fidelity evidence (tools/pixcmp/compare.py): normalizes a

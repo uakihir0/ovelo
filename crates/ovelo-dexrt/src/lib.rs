@@ -7648,9 +7648,21 @@ impl Vm {
     /// Known supers of builtin throwable descriptors.
     pub(crate) fn builtin_supers(d: &str) -> &'static [&'static str] {
         match d {
+            "Ljava/lang/ArrayIndexOutOfBoundsException;"
+            | "Ljava/lang/StringIndexOutOfBoundsException;" => &[
+                "Ljava/lang/IndexOutOfBoundsException;",
+                "Ljava/lang/RuntimeException;",
+                "Ljava/lang/Exception;",
+                "Ljava/lang/Throwable;",
+                "Ljava/lang/Object;",
+            ],
+            "Ljava/lang/IndexOutOfBoundsException;" => &[
+                "Ljava/lang/RuntimeException;",
+                "Ljava/lang/Exception;",
+                "Ljava/lang/Throwable;",
+                "Ljava/lang/Object;",
+            ],
             "Ljava/lang/NullPointerException;"
-            | "Ljava/lang/ArrayIndexOutOfBoundsException;"
-            | "Ljava/lang/IndexOutOfBoundsException;"
             | "Ljava/lang/ArithmeticException;"
             | "Ljava/lang/ClassCastException;"
             | "Ljava/lang/NegativeArraySizeException;"
@@ -7669,7 +7681,6 @@ impl Vm {
             | "Ljava/lang/NumberFormatException;"
             | "Ljava/lang/IllegalCallerException;"
             | "Ljava/lang/SecurityException;"
-            | "Ljava/lang/StringIndexOutOfBoundsException;"
             | "Ljava/lang/TypeNotPresentException;"
             | "Ljava/lang/EnumConstantNotPresentException;"
             | "Ljava/lang/reflect/UndeclaredThrowableException;"

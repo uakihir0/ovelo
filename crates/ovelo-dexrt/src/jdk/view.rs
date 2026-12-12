@@ -13466,29 +13466,86 @@ pub(crate) fn clock_pattern(pat: &str, ms: i64) -> String {
 /// only drives the zone letters, which previously rendered literal
 /// "UTC"/"Z" even when the zone was not UTC.
 pub(crate) fn clock_pattern_zoned(pat: &str, ms: i64, off_ms: i64) -> String {
-    const MONTHS: [&str; 12] = [
-        "January",
-        "February",
-        "March",
-        "April",
-        "May",
-        "June",
-        "July",
-        "August",
-        "September",
-        "October",
-        "November",
-        "December",
-    ];
-    const DAYS: [&str; 7] = [
-        "Sunday",
-        "Monday",
-        "Tuesday",
-        "Wednesday",
-        "Thursday",
-        "Friday",
-        "Saturday",
-    ];
+    clock_pattern_zoned_locale(pat, ms, off_ms, "en-US")
+}
+
+fn locale_week_rules(locale_tag: &str) -> (i64, i64) {
+    let (lang, _, region, _) = crate::jdk::io::locale_components(locale_tag);
+    // 0 is Sunday in this arithmetic.  CLDR/ICU mostly uses Monday as
+    // the world default, with Sunday or Saturday as regional overrides;
+    // ISO-style week numbering requires four days in the first week,
+    // while most other territories require only one.
+    let first_dow = if matches!(
+        region.as_str(),
+        "AE" | "AF" | "BH" | "DJ" | "DZ" | "EG" | "IQ" | "IR" | "JO" | "KW" | "LY"
+            | "OM" | "QA" | "SD" | "SY"
+    ) {
+        6
+    } else if matches!(
+        region.as_str(),
+        "US" | "CA" | "JP" | "KR" | "TW" | "HK" | "MO" | "MX" | "BR" | "PR" | "PH"
+            | "SG" | "TH" | "IN" | "IL" | "PT" | "ZA"
+    ) || (region.is_empty() && matches!(lang.as_str(), "en" | "ja" | "ko"))
+    {
+        0
+    } else {
+        1
+    };
+    let minimal_days = if matches!(
+        region.as_str(),
+        "GB" | "FR" | "DE" | "ES" | "IT" | "NL" | "BE" | "AT" | "IE" | "FI" | "PT" | "CH"
+            | "SE" | "NO" | "DK" | "PL" | "CZ" | "SK" | "HU" | "GR"
+    ) || (region.is_empty() && matches!(lang.as_str(), "fr" | "de" | "it" | "nl"))
+    {
+        4
+    } else {
+        1
+    };
+    (first_dow, minimal_days)
+}
+
+fn week1_start(year: i64, first_dow: i64, minimal_days: i64) -> i64 {
+    let jan1 = time::days_from_civil(year, 1, 1);
+    let jan1_dow = (jan1 + 4).rem_euclid(7); // epoch day 0 was Thursday; 0=Sun
+    let offset = (jan1_dow - first_dow).rem_euclid(7);
+    let in_first_partial_week = 7 - offset;
+    jan1
+        + if in_first_partial_week >= minimal_days {
+            -offset
+        } else {
+            in_first_partial_week
+        }
+}
+
+fn week_year_and_week(day: i64, y: i64, locale_tag: &str) -> (i64, i64) {
+    let (first_dow, minimal_days) = locale_week_rules(locale_tag);
+    let week_year = if day < week1_start(y, first_dow, minimal_days) {
+        y - 1
+    } else if day >= week1_start(y + 1, first_dow, minimal_days) {
+        y + 1
+    } else {
+        y
+    };
+    let week = (day - week1_start(week_year, first_dow, minimal_days)).div_euclid(7) + 1;
+    (week_year, week)
+}
+
+fn week_of_month(y: i64, mo: i64, d: i64, locale_tag: &str) -> i64 {
+    let (first_dow, minimal_days) = locale_week_rules(locale_tag);
+    let first = time::days_from_civil(y, mo, 1);
+    let first_dow_of_month = (first + 4).rem_euclid(7);
+    let offset = (first_dow_of_month - first_dow).rem_euclid(7);
+    let in_first_partial_week = 7 - offset;
+    let week1_start_day = if in_first_partial_week >= minimal_days {
+        1 - offset
+    } else {
+        8 - offset
+    };
+    (d - week1_start_day).div_euclid(7) + 1
+}
+
+pub(crate) fn clock_pattern_zoned_locale(pat: &str, ms: i64, off_ms: i64, locale_tag: &str) -> String {
+    let names = crate::jdk::text::date_names_for_locale(locale_tag);
     let (y, mo, d, h24, mi, s, msf) = time::ms_fields(ms);
     let dow = ((ms.div_euclid(86_400_000) + 4).rem_euclid(7)) as usize; // 0=Sun
     let chars: Vec<char> = pat.chars().collect();
@@ -13527,6 +13584,7 @@ pub(crate) fn clock_pattern_zoned(pat: &str, ms: i64, off_ms: i64) -> String {
                 v.to_string()
             }
         };
+        let num_width = |v: i64| format!("{:0width$}", v, width = n);
         out.push_str(&match c {
             'y' => {
                 if n == 2 {
@@ -13535,13 +13593,29 @@ pub(crate) fn clock_pattern_zoned(pat: &str, ms: i64, off_ms: i64) -> String {
                     y.to_string()
                 }
             }
+            'Y' => {
+                let (week_year, _) = week_year_and_week(ms.div_euclid(86_400_000), y, locale_tag);
+                if n == 2 {
+                    format!("{:02}", week_year % 100)
+                } else {
+                    num_width(week_year)
+                }
+            }
+            'G' => names.eras[usize::from(y > 0)].to_string(),
+            'u' => num_width(((dow + 6) % 7 + 1) as i64),
+            'w' => {
+                let (_, week) = week_year_and_week(ms.div_euclid(86_400_000), y, locale_tag);
+                num_width(week)
+            }
+            'W' => num_width(week_of_month(y, mo, d, locale_tag)),
+            'F' => num_width((d - 1) / 7 + 1),
             // Java distinguishes context-sensitive month names (M)
             // from standalone month names (L); English renders both
             // the same, and Applications Info uses `LLL` in detail dates.
             'M' | 'L' => match n {
                 1 | 2 => num(mo),
-                3 => MONTHS[(mo - 1) as usize][..3].to_string(),
-                _ => MONTHS[(mo - 1) as usize].to_string(),
+                3 => names.short_months[(mo - 1) as usize].to_string(),
+                _ => names.months[(mo - 1) as usize].to_string(),
             },
             'd' => num(d),
             'D' => {
@@ -13553,20 +13627,13 @@ pub(crate) fn clock_pattern_zoned(pat: &str, ms: i64, off_ms: i64) -> String {
                 }
             }
             'E' => {
-                let full = DAYS[dow];
                 if n >= 4 {
-                    full.to_string()
+                    names.weekdays[dow + 1].to_string()
                 } else {
-                    full[..3].to_string()
+                    names.short_weekdays[dow + 1].to_string()
                 }
             }
-            'a' => {
-                if h24 < 12 {
-                    "AM".into()
-                } else {
-                    "PM".into()
-                }
-            }
+            'a' => names.ampm[usize::from(h24 >= 12)].to_string(),
             'H' => num(h24),
             'h' => num(if h24 % 12 == 0 { 12 } else { h24 % 12 }),
             'K' => num(h24 % 12),
