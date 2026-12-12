@@ -25985,3 +25985,46 @@ OVELO_TRACE_THROW probe to pin the exact invocation.
   than layout/measure/draw EVER fires — structural per-class invoke census
   keyed by receiver handle class (extend MOVEDBG to count all invokes on
   Lt1/v2 receivers regardless of proto).
+
+
+## cont.1718 — DECISIVE: layer views ARE the content carriers (model A); creation-time move never fires either
+
+- New in-tree probe OVELO_HIDECLS=<substring> (guest.rs pump) — skips capture
+  for matching view classes. Experiment: OVELO_HIDECLS=t1/v2 on flashlight →
+  window goes BLANK except the small residual pile at origin
+  (evidence: docs/evidence/flashlight-hidev2-blank-cont1717.png).
+  Capture-materialization theory (cont.1713 open question) is DEAD: layer
+  content does NOT ride the root expansion — the v2 layer views are the sole
+  carriers of the real UI content and MUST be correctly positioned.
+- Upstream decode (compose ui-android 1.7.5 sources): NodeCoordinator.
+  updateLayer/placeSelf — move() fires (a) UNCONDITIONALLY at layer creation
+  inside `.apply { resize(measuredSize); move(position) }` and (b) on every
+  position change (`if (this.position != position)`). Since creation-time
+  move is unconditional, the observed ZERO wide-arg invokes means the apply
+  block never executes: either createLayer throws before returning (but the
+  view exists — it must be constructed and added inside createLayer, so a
+  throw inside createLayer after construction is consistent with all
+  evidence) or the layered-coordinator path is never taken at all.
+- resize corroboration: the layout(0,0,w,h) calls with correct sizes match
+  resize()'s `layout(left, top, left+width, top+height)` with zeroed current
+  positions — OR the host measure pass; indistinguishable, but if resize
+  truly ran, the very next statement move() must have invoked — absence of
+  ANY wide invoke therefore suggests resize never ran either and the layout
+  calls come from the HOST pass. Model: createLayer throws or never returns
+  normally → layer created+added (view exists, constructor/init ran —
+  setPivot/setOutline/setClipBounds x25 prove init-ish activity) but
+  resize/move/updateLayerProperties-completion never happen.
+- TRACE_THROW shows no fatal exceptions — so if createLayer throws it is
+  caught upstream silently (compose catches in composition apply observers?)
+  or the throw hypothesis is wrong and the layered path simply never runs.
+- NEXT ENTRY POINTS in order: (1) probe createLayer/updateLayer structurally
+  — AndroidComposeView.createLayer is dex-renamed; find the k1-family method
+  whose body constructs v2 instances (new-instance of the v2 type) and probe
+  its completion + the statements after construction; (2) read the
+  exceptions hypothesis directly: OVELO_TRACE_THROW catches only propagated
+  throws — add printing for caught-and-handled throws inside
+  createLayer-region methods if needed; (3) the alternative branch: verify
+  whether the layer path is taken at all — probe reads of the coordinator
+  `layer` field (null forever = layered path never activates = the layers
+  exist for a different reason — e.g. material3 elevation/ripple forcing
+  explicit graphicsLayer usage).
