@@ -31184,6 +31184,38 @@ cont.5791 — wave371/372 batch (2026-12-12):
 
 cont.5792 — wave372 batch 2 (2026-12-12): blackbox PIN keypad renders (ghost duplication defect) but digit taps ineffective (compose custom input class); dozenalclock computes dozenal time live (10;5760) but layout collapsed; uclock Tap me ineffective. Negatives honestly recorded.
 
+## cont.1833 — THE CHAIN IS CLOSED: onItemsChanged presenter-notification churn, NOT invalidation (2026-12-12)
+
+- kpdrive decisive counters: invalidateOptionsMenu fires exactly ONCE
+  (the whole invalidation-cycle theory is DEAD). The churn is
+  MenuBuilder.onItemsChanged 40225x / dispatchPresenterUpdate 8050x /
+  populateOptionsMenu 8043x. First-sequence: single invalidate, then
+  onItemsChanged/dispatchPresenterUpdate pairs repeating endlessly —
+  a self-perpetuating presenter-notification loop inside dex code.
+- Revised mechanism: one initial invalidate → populate → inflate →
+  items-changed fires → presenter update → and SOMETHING in the
+  presenter update path (or host mutation notification) re-fires
+  onItemsChanged forever. In AOSP this converges immediately because
+  items-changed fires only on REAL content change and presenter
+  rebuilds are stable. In ovelo either (a) host menu lanes
+  (menu_push / menu_clear_items in view.rs) fire EXTRA onItemsChanged
+  notifications into dex beyond dex logic's own — check for
+  host→dex onItemsChanged invocations in view.rs; or (b) presenter
+  updateMenuView reads misreported menu state and mutates, re-firing.
+- NEXT EXACT STEPS: (1) grep+audit view.rs for host-side invocations
+  of onItemsChanged/dispatchPresenterUpdate/onItemsChanged-adjacent
+  notifications — double-notification during host mutation would be
+  a structural defect with a clean fix+test; (2) if lanes are clean,
+  instrument the host→dex call sites to print which lane fires them
+  and with what frequency vs dex-internal ones; (3) check
+  startDispatchingItemsChanged/stop batching counter behavior —
+  batching fields are dex-managed but menu inflation may bypass
+  batching in the host lane. Menu object identity per churn event
+  matters too (one menu or several).
+- PANELDBG instrumentation (commit-worthy as debug tooling) lives in
+  android.rs onCreatePanelMenu lane behind OVELO_PANELDBG.
+- Suite green 789+37 last full run; pushed through cont.1832.
+
 cont.5793 — wave372 batch 3 (2026-12-12):
 - stratum0 VALIDATED live data: hackerspace status API real fetch — "Opened by duvio / Dec 12, 2026, 1:38 AM" correct-current-date, door control buttons. Layout rough but data chain live.
 - ausgaben setup wizard renders structured form (color picker, profile, sync URL fields) — partial collapse.
