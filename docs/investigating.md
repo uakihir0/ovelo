@@ -28885,3 +28885,39 @@ cont.5590 — proxy composition fixed; endoscope unblocked (2026-12-12):
 
 cont.5591 — endoscope onboarding navigates (2026-12-12):
 - tapview SKIP advances endoscope onboarding to the final page (HypeApp credit, DONE, contact). Regression check: Lantern Sudoku menu intact, zero uncaught.
+
+## cont.1793 — stall root cause narrowed to a spinning guest execution inside drain_runnables; comparator/compareTo hot (2026-12-12)
+
+- The sample(1) capture of the stalled process (kpprobe10 +
+  `sample $PID` at +330s, evidence /tmp/kpsample.txt — RECAPTURE if
+  needed, it is not committed) is decisive on the main thread:
+  main -> run_app -> event loop tick -> drain_runnables_impl ->
+  run_on_worker -> call_virtual -> exec/invoke nesting spinning
+  forever INSIDE ONE guest execution. NOT a lock deadlock, NOT a
+  runnable flood — one runnable's dex execution never terminates.
+  Hot leaf frames: collect::natural_cmp (12/20 deep samples) +
+  comparator_dispatch + class_of/desc_is_a — the spin is dominated by
+  COMPARATOR/Comparable compareTo work (TreeMap/TreeSet/sort family),
+  not the runnable queue itself (drain is already capped at 64/tick,
+  main.rs:3560 — the cap is irrelevant when a single exec never ends).
+- Working theory: a coroutine continuation that should SUSPEND
+  (flow collect awaiting emissions) instead busy-loops, or a guest
+  compareTo whose result is inconsistent enough that a sorted-
+  structure operation never terminates. Fits all evidence: worker
+  threads keep saving (they are independent), main loop never
+  finishes the tick, everything starts exactly at the transition —
+  the first time the entry-screen coroutine machinery collects.
+- NEXT EXACT PROBE: rerun kpprobe10 with
+  OVELO_METHDBG='compareTo,suspend,collect,TreeMap,emit' (substring
+  filter, comma-separated) — the spinning method names repeat
+  millions of times in the tail; the LAST repeating method signature
+  before death identifies the loop. NOTE METHDBG is stdout
+  block-buffered — rely on the per-second flush (dex_frame%60) —
+  frames are stalled, so the flush may never fire post-stall: if the
+  log shows nothing, add a one-off eprintln-based METHDBG mirror or
+  sample again and correlate. Cheap alternative first look: the
+  sample already shows run_on_worker — inspect which runnable handles
+  are queued (draindbg pass lines) — but the decisive evidence is the
+  method-level spin identity.
+- Suite green 731+37; all pushed. The attachController fix stands
+  verified regardless — fragments complete their chain now.
