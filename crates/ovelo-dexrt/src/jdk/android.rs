@@ -5677,6 +5677,47 @@ pub(crate) fn call(
             "isBoundKeyAlgorithm" => Some(Some(V::I32(0))),
             _ => None,
         }
+    } else if class == "Landroid/hardware/input/InputManager;" {
+        // Input device listener registration and polls: the host input
+        // devices are static for the session, so listeners simply never
+        // fire — queries answer the honest fixed set.
+        match name {
+            "registerInputDeviceListener" | "unregisterInputDeviceListener" => Some(None),
+            "getInputDevice" | "getInputDeviceIds" => {
+                if name == "getInputDeviceIds" {
+                    Some(Some(vm.alloc_array("I", Vec::new())))
+                } else {
+                    Some(Some(V::Ref(0)))
+                }
+            }
+            _ => None,
+        }
+    } else if class == "Landroid/hardware/biometrics/BiometricPrompt$Builder;" {
+        // Pure configuration store — AOSP builders return `this` from
+        // every setter and assemble in build().
+        match name {
+            "<init>" => Some(None),
+            "setTitle" | "setSubtitle" | "setDescription" | "setNegativeButtonText"
+            | "setConfirmationRequired" | "setDeviceCredentialAllowed"
+            | "setAllowedAuthenticators" => Some(Some(args[0])),
+            "build" => Some(Some(host(
+                vm,
+                "Landroid/hardware/biometrics/BiometricPrompt;",
+                HostState::Empty,
+            ))),
+            _ => None,
+        }
+    } else if class == "Landroid/hardware/biometrics/BiometricPrompt;"
+        || class == "Landroid/hardware/biometrics/BiometricPrompt$Builder2;"
+    {
+        // No biometric hardware exists on this host — authenticate never
+        // fires a prompt (the cancellation/error callback path a real
+        // device without enrolled biometrics takes is the guest's own
+        // error handling, which a no-op leaves quiescent).
+        match name {
+            "authenticate" | "cancel" => Some(None),
+            _ => None,
+        }
     } else if class == "Landroid/app/KeyguardManager;" {
         match name {
             // Unlocked interactive session — no keyguard is up, and a
@@ -5684,6 +5725,10 @@ pub(crate) fn call(
             // secure: false is the exact answer for both families.
             "inKeyguardRestrictedInputMode" | "isKeyguardLocked" | "isDeviceLocked"
             | "isKeyguardSecure" | "isDeviceSecure" => Some(Some(V::I32(0))),
+            // No keyguard is ever up in this session — dismissing it is a
+            // no-op success (the callback simply never fires, the same as
+            // dismissing an already-unlocked device).
+            "requestDismissKeyguard" => Some(None),
             _ => None,
         }
     } else if class == "Landroid/content/pm/InstallSourceInfo;" {
@@ -9570,6 +9615,9 @@ pub(crate) fn call(
         }
     } else if class == "Landroid/content/pm/PackageInstaller;" {
         match name {
+            // Session progress callbacks are observer registration —
+            // absorbing is the correct no-progress contract.
+            "registerSessionCallback" | "unregisterSessionCallback" => Some(None),
             "createSession" => {
                 static NEXT: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(1);
                 let id = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
