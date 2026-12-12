@@ -644,26 +644,75 @@ pub(crate) fn package_icon_drawable(vm: &mut Vm, pkg: &str) -> Option<V> {
 /// but the lookup no longer answers null (flashlight apps crash on the
 /// honest null because real Android always finds their layers).
 fn record_layer_items(vm: &mut Vm, dh: u32, res_id: u32, pkg: Option<&str>) {
-    let ids: Vec<i32> = {
-        let doc = match rctx_pkg(vm, pkg).and_then(|rv| rv.res.document(res_id)) {
-            Some(d) => d,
-            None => return,
-        };
-        doc.iter()
-            .filter(|e| e.depth == 1 && e.name == "item")
-            .map(|item| match item.android("id") {
-                Some(Value::Reference(r)) => *r as i32,
-                Some(Value::Int(i)) => *i as i32,
-                _ => 0,
-            })
-            .collect()
+    let els = match rctx_pkg(vm, pkg).and_then(|rv| rv.res.document(res_id)) {
+        Some(d) => d,
+        None => return,
     };
+    // Item entries with their inline child drawables resolved: each layer is
+    // typed by its content so consumer casts succeed — fossify's breadcrumb
+    // unwraps `(GradientDrawable) ripple.getDrawable(0)` to restyle the shape;
+    // a bare placeholder fails the cast and kills the whole list-adapter
+    // attach path with it.
+    struct ItemSpec {
+        id: i32,
+        drawable_ref: Option<u32>,
+        inline_child: Option<String>,
+    }
+    let mut specs: Vec<ItemSpec> = Vec::new();
+    for (i, e) in els.iter().enumerate() {
+        if e.depth != 1 || e.name != "item" {
+            continue;
+        }
+        let id = match e.android("id") {
+            Some(Value::Reference(r)) => *r as i32,
+            Some(Value::Int(v)) => *v as i32,
+            _ => 0,
+        };
+        let drawable_ref = match e.android("drawable") {
+            Some(Value::Reference(r)) => Some(*r),
+            _ => None,
+        };
+        let end = els[i + 1..]
+            .iter()
+            .position(|x| x.depth <= 1)
+            .map(|pp| i + 1 + pp)
+            .unwrap_or(els.len());
+        let inline_child = els[i + 1..end]
+            .iter()
+            .find(|x| x.depth == 2)
+            .map(|x| x.name.clone());
+        specs.push(ItemSpec {
+            id,
+            drawable_ref,
+            inline_child,
+        });
+    }
+    let ids: Vec<i32> = specs.iter().map(|sp| sp.id).collect();
+    if crate::dbg_flag("OVELO_LAYERDBG") {
+        eprintln!("[layerdbg] record_layer_items res={res_id:#x} nitems={} dh=h{dh}", ids.len());
+    }
     let mut layer_vs: Vec<V> = Vec::new();
-    for id in ids {
-        let ld = host(vm, "Landroid/graphics/drawable/Drawable;", HostState::Empty);
-        if let V::Ref(lh) = ld {
-            if id != 0 {
-                pseudo_set(vm, lh, crate::jdk::view::P_VIEW_ID, V::I32(id));
+    for sp in &specs {
+        let ld = if let Some(dr) = sp.drawable_ref {
+            drawable_for_res_pkg(vm, dr, pkg)
+        } else {
+            let desc = match sp.inline_child.as_deref() {
+                Some("shape") => "Landroid/graphics/drawable/GradientDrawable;",
+                Some("bitmap") | Some("nine-patch") => "Landroid/graphics/drawable/BitmapDrawable;",
+                Some("color") => "Landroid/graphics/drawable/ColorDrawable;",
+                Some("vector") => "Landroid/graphics/drawable/VectorDrawable;",
+                Some("ripple") => "Landroid/graphics/drawable/RippleDrawable;",
+                Some("selector") => "Landroid/graphics/drawable/StateListDrawable;",
+                Some("inset") => "Landroid/graphics/drawable/InsetDrawable;",
+                _ => "Landroid/graphics/drawable/Drawable;",
+            };
+            host(vm, desc, HostState::Empty)
+        };
+        if !matches!(ld, V::Ref(0)) {
+            if let V::Ref(lh) = ld {
+                if sp.id != 0 {
+                    pseudo_set(vm, lh, crate::jdk::view::P_VIEW_ID, V::I32(sp.id));
+                }
             }
         }
         layer_vs.push(ld);
