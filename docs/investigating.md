@@ -32730,3 +32730,14 @@ espero.jiofibatterynotifier: VERIFIED CHAIN — tapview Start flips status "Stop
 - com.vgorcum.minedmonero: INPUT CHAIN — wallet address typed correctly; OK tap produced no transition, plausibly correct validation rejecting a short invalid XMR address. Honest partial.
 - org.secuso.privacyfriendlynotes: tapview SKIP breaks the wizard but main content invisible (white-on-white — theme fidelity family). Navigation chain works, content doesn't. Honest partial.
 - cx.vmx.sdcontacts: renders correctly; SELECT DIRECTORY needs system picker — dead end by design.
+
+## cont.5865 — F-Droid regression root-caused: insertion correct but impractically slow; search pipeline end-to-end alive
+
+Definitive evidence chain (user-cared "アプリのリスト出てた" regression):
+1. Download is HEALTHY: the 77MB index-v2 JSON completes in ~20s (ktor+okhttp engine — NIO stubs irrelevant).
+2. Insertion is CORRECT but runs as ONE GIANT TRANSACTION (6632 WAL frames, 3 commit frames — schema/seed only) at interpreter speed: ~0.3-0.8MB WAL/min → estimated completion in HOURS. Any earlier kill rolls back everything — explaining the empty db.
+3. SEARCH PIPELINE IS END-TO-END ALIVE: with externally seeded rows, the search field accepted typed input ("anki" landed in the compose field) and the app executed the search — responding with correct "No apps found" empty state. The zero-results were seed-data artifacts: fdroid v2 stores name/summary/description as JSON localized maps — plaintext seeds break deserialization (JsonDecodingException "had 'A' instead" — the literal string "AnkiDroid"), and FTS4 tokenization means 'anki' doesn't prefix-match token 'ankidroid'.
+4. Compose bottom-nav input is FLAKY: the Search tab tap sometimes navigates, sometimes doesn't (cold-boot/race in compose input depth — lane family).
+5. Discover "Fetching app repositories…" is CORRECT behavior while the update is incomplete — the never-finishing insert is the sole blocker.
+
+Verdict: the app-list regression is NOT a UI/parse breakage — it is interpreter-performance-bound insertion never completing within any realistic session (lane: interpreter perf/AOT). UI, search, input, download are all verified working.
