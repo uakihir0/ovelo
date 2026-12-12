@@ -8125,8 +8125,10 @@ fn pattern_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
             // regex — the flag prefix and LITERAL quoting are compile
             // plumbing, not the pattern the caller wrote.
             if let V::Ref(ph) = obj {
-                let orig = jstr(vm, &orig_pat);
-                pseudo_set(vm, ph, P_RX_ORIG, orig);
+                // Store the caller's own pattern string object — making
+                // a fresh interned copy per compile would leak VM heap
+                // in apps that compile dynamic patterns in a loop.
+                pseudo_set(vm, ph, P_RX_ORIG, args[0]);
             }
             Some(Some(obj))
         }
