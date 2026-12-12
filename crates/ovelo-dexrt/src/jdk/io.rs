@@ -13866,6 +13866,15 @@ fn b64_decode_java(s: &str, flavor: &str) -> Result<Vec<u8>, String> {
     if sig.len() % 4 == 1 {
         return Err("Illegal base64 tail length".into());
     }
+    // oracle: padding, when present, must be canonical — sig%4==2
+    // takes exactly `==`, sig%4==3 takes exactly `=`; `Zg=` throws.
+    if pads > 0 && sig.len() % 4 != (4 - pads) % 4 {
+        return Err("non-canonical padding".into());
+    }
+    // an all-padding input has no content at all
+    if sig.is_empty() && pads > 0 {
+        return Err("padding without content".into());
+    }
     // decode the significant chars
     let mut out = Vec::new();
     let mut buf = 0u32;
@@ -14013,21 +14022,28 @@ fn base64_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
             // flavor discrimination — instance-method decoders carry
             // their strictness class; the static android variant is
             // lenient like mime by contract.
+            // flavor discrimination — java.util instance decoders are
+            // strict per flavor; the static android.util.Base64 path
+            // keeps its historical dual-alphabet leniency (android's
+            // own decoder accepts both alphabets under every flag set).
             let flavor = match args.first() {
                 Some(V::Ref(h)) => match vm.heap.get(*h) {
                     Some(Obj::Host { desc, state: HostState::StrBuf(f), .. })
-                        if desc.starts_with("Ljava/util/Base64$") => f.clone(),
-                    _ => "mime".into(),
+                        if desc.starts_with("Ljava/util/Base64$") => Some(f.clone()),
+                    _ => None,
                 },
-                _ => "mime".into(),
+                _ => None,
             };
-            let dec = match b64_decode_java(&t, &flavor) {
-                Ok(d) => d,
-                Err(msg) => {
-                    // oracle: strict decoders throw IllegalArgumentException
-                    vm.host_throw_builtin("Ljava/lang/IllegalArgumentException;", &msg);
-                    return Some(Some(V::Ref(0)));
-                }
+            let dec = match flavor.as_deref() {
+                Some(f) => match b64_decode_java(&t, f) {
+                    Ok(d) => d,
+                    Err(msg) => {
+                        // oracle: strict decoders throw IllegalArgumentException
+                        vm.host_throw_builtin("Ljava/lang/IllegalArgumentException;", &msg);
+                        return Some(Some(V::Ref(0)));
+                    }
+                },
+                None => b64_decode(&t),
             };
             let vs: Vec<V> = dec.iter().map(|b| V::I32(*b as i8 as i32)).collect();
             Some(Some(arr(vm, "B", vs)))
@@ -22090,6 +22106,16 @@ mod regex_matcher_tests {
         for alien in ["aGV sbG8=", "aGV\tsbG8=", "aGV\rsbG8=", "aGV\nsbG8=", "aGV@sbG8="] {
             assert!(b64_decode_java(alien, "mime").is_ok(), "mime skips {alien:?}");
         }
+        // padding-correlation matrix — oracle verbatim
+        assert!(b64_decode_java("Zg==", "basic").is_ok(), "canonical double pad");
+        assert!(b64_decode_java("Zg=", "basic").is_err(), "single pad with 2-sig throws");
+        assert!(b64_decode_java("Zg", "basic").is_ok(), "unpadded fine");
+        assert!(b64_decode_java("Zm8=", "basic").is_ok(), "canonical single pad");
+        assert!(b64_decode_java("====", "basic").is_err(), "all padding throws");
+        assert!(b64_decode_java("Zg==Zg==", "basic").is_err(), "concatenated segments throw");
+        // android dual-alphabet leniency — review regression: the
+        // static path must accept url-safe output
+        assert_eq!(b64_decode("-w=="), vec![0xfb], "android lenient decodes url chars");
     }
 
     // mime encode wrapping — oracle: 76-char lines CRLF-separated,
