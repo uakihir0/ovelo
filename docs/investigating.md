@@ -28678,3 +28678,88 @@ cont.5583 — wave349 batch: tonuino/sgaod/locationshare (2026-12-12):
 - LocationShare: TURN ON GPS + SHARE/COPY/VIEW correct for GPS-less environment.
 - endoscope re-probe post-monitor-merge: STILL crashes at thirtyinch wrap layer ("the interface extending View could not be found") — open thread unchanged; assignable/isAssignableFrom infrastructure reads as thorough, contradiction unresolved.
 - vatcalculator: form renders but text input doesn't land in Base field (tapview hits floating label — inconclusive).
+## cont.5566 — dialog compound labels: OBJECT IDENTITY SPLIT isolated —
+## the bound checkbox is never the displayed checkbox
+
+Fossify contacts filter dialog (tap the toolbar filter icon): rows
+render as bare checkboxes with NO labels. Multi-tracer correlation in
+a SINGLE boot (TEXTDBG+TREEDBG together — handle ids are per-boot, so
+cross-boot comparison is meaningless) isolates the exact defect:
+
+```
+[textdbg] setText h26786 MyAppCompatCheckbox = "Phone storage (not visib..."
+[treedbg]         h29059 MyAppCompatCheckbox text=None frame=(0,4,256,32)
+```
+
+- h26786 receives the correct setText — then NEVER appears in the
+  tree dump (zero treedbg mentions)
+- h29059 IS the displayed row checkbox — and NEVER receives setText
+- measurement is NOT the defect: the row frames are correct
+  (256x32) — the label text simply never reaches the displayed object
+- exactly ONE filter row exists in this environment (phone storage
+  only) so this is not a multi-row binding-order artifact
+
+This kills the extraction hypothesis (set_text_value stores P_TEXT
+correctly — the tracer print is inside that function) and reframes
+the lane: the object the adapter binds is NOT the object attached to
+the display tree. Prime suspect families, in order:
+
+1. RecyclerView row re-inflation/clone in a host-side measure or
+   scrap lane — a second generation inflated for display while the
+   dex-bound first generation is orphaned
+2. attach-time replacement — the attach lane substituting a host
+   instance for the dex instance
+3. fossify FilterDialog creating rows twice (once in a measure pass,
+   once in the visible pass) — app-side behavior the runtime must
+   still order correctly
+
+NEXT EXACT PROBE: add a one-line eprintln in the view-attach lane
+(addView interception) printing child handle+class+parent for
+MyRecyclerView descendants, plus one in the inflation lane printing
+inflated checkbox handles — a single boot then shows whether h29059
+was ever inflated-and-bound (generation split) or never bound
+(binding miss). Banked with #916 merged in the same session; the
+lavender EditText fill is dead (cont.5565).
+
+## cont.5567 — dialog compound labels: DOUBLE-GENERATION inflation is
+## the anomaly — generation 1 binds, generation 2 displays unbound
+
+Single-boot three-tracer correlation (VIEWDBG+TREEDBG+POSDBG) replaces
+the cont.5566 first approximation with exact mechanics:
+
+```
+gen1: row h21911 + checkbox h21916 — attach_at fired, textdbg setText
+      fired, viewdbg node walk reads text=Some("PHONE STORAGE...")
+gen2: row h24455 + checkbox h24459 — attach_at fired, NO setText ever,
+      treedbg text=None, displayed frame (0,4,256,32)
+paint: posdbg has ZERO lines for the label — consistent with the
+      displayed generation genuinely carrying no text
+```
+
+Both generations inflate the same row xml (exactly 2 inflation events
+per boot) and both attach — yet only generation 1 is ever bound. The
+displayed generation is the UNBOUND one. In real Android one visible
+row means exactly one inflation; the double inflation itself is the
+runtime anomaly — something in the RecyclerView measure/scrap lane or
+the dialog content-creation lane instantiates rows twice, and binding
+only reaches the first.
+
+NEXT EXACT PROBES, in cost order:
+1. Inflate-caller attribution: the two inflation events sit ~5k log
+   lines apart; grep the host inflate entry print (add one if absent)
+   with the calling dex method — measure-pass inflation vs
+   layout-pass inflation will show DIFFERENT callers if the RV scrap
+   measure lane is the second source
+2. Verify whether the whole DIALOG content inflates twice (not just
+   the row) — if the dialog itself is double-created, the binding
+   miss is a side effect of whichever creation ordering bug
+3. fossify FilterDialog source check (static, offline): how rows are
+   bound — if binding is delegated to adapter onBind, the question
+   stays why onBind never fires for gen2 — likely because the RV
+   believes position 0 is already laid out/bound from gen1's pass
+   (state keyed by position rather than by holder identity?)
+
+The fix shape depends on which probe lands: if (1) shows the scrap
+measure lane inflates, the correct behavior is REUSING the measured
+row for display (Android's scrap semantics) rather than inflating
+fresh; if (2), the dialog creation ordering is the target.
