@@ -1986,31 +1986,49 @@ fn tree_cmp(vm: &mut Vm, set: u32, a: V, b: V) -> Rt<i32> {
     natural_cmp_rt(vm, a, b)
 }
 
-/// Insert in sorted order using TreeSet comparison equality. Scan the
-/// whole backing store so duplicates are found even if an older unsorted
-/// store is encountered.
+/// Insert in sorted order using TreeSet comparison equality. Binary
+/// search over the backing store: every insertion lane routes through
+/// here, so the store is sorted by construction and lookup position
+/// plus duplicate detection both fall out of the search. cont.1796:
+/// the earlier linear scan made dictionary-scale TreeSet construction
+/// quadratic — KeePassDX's Nbvcxz entropy-dictionary build (~100k
+/// words) needed billions of comparisons and stalled the cooperative
+/// main loop for minutes at entry-open time.
 fn tree_insert_value(vm: &mut Vm, set: u32, v: V) -> Rt<bool> {
     let items = list_snapshot(vm, set).unwrap_or_default();
-    let mut at = items.len();
-    for (i, e) in items.iter().enumerate() {
-        let cmp = tree_cmp(vm, set, *e, v)?;
+    let mut lo = 0usize;
+    let mut hi = items.len();
+    while lo < hi {
+        let mid = (lo + hi) / 2;
+        let cmp = tree_cmp(vm, set, items[mid], v)?;
         if cmp == 0 {
             return Ok(false);
-        }
-        if cmp > 0 && at == items.len() {
-            at = i;
+        } else if cmp < 0 {
+            lo = mid + 1;
+        } else {
+            hi = mid;
         }
     }
     if let Some(l) = list_mut(vm, set) {
-        l.insert(at, v);
+        l.insert(lo, v);
     }
     Ok(true)
 }
 
 fn tree_contains_value(vm: &mut Vm, set: u32, needle: V) -> Rt<bool> {
-    for e in list_snapshot(vm, set).unwrap_or_default() {
-        if tree_cmp(vm, set, e, needle)? == 0 {
+    // Same sortedness invariant as tree_insert_value — binary search.
+    let items = list_snapshot(vm, set).unwrap_or_default();
+    let mut lo = 0usize;
+    let mut hi = items.len();
+    while lo < hi {
+        let mid = (lo + hi) / 2;
+        let cmp = tree_cmp(vm, set, items[mid], needle)?;
+        if cmp == 0 {
             return Ok(true);
+        } else if cmp < 0 {
+            lo = mid + 1;
+        } else {
+            hi = mid;
         }
     }
     Ok(false)
