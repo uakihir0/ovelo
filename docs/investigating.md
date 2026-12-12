@@ -31831,6 +31831,10 @@ Follow-up to cont.5805: the universal-dispatch exemption only covered direct vir
 - org.savapage.android.print: correct empty-state chrome (toolbar, overflow, FAB).
 - app.crescentcash.src: silent no-window boot (dexes verify, SLF4J noise, then nothing) — scheduler-adjacent lane.
 - com.eneko.hexcolortimewallpaper: toolbar only — live-wallpaper service app, activity content thin by design.
+
+## cont.5809 — CRITICAL REGRESSION EVIDENCE: MAINCORO default-on SIGBUSes compose apps at window creation
+
+Since 73318f824 (MAINCORO default-on, merged ~11:14) both flagship sudoku apps — com.kaajjo.libresudoku and me.zakharenka.sudoku, both previously-verified compose apps — die with **Bus error: 10 (exit 138)** immediately after logging `dispatch done — opening window`. Three cold-boot reproductions each, zero variance. Discrimination: the SAME binary with `OVELO_MAINCORO=0` survives past window creation (timeout-killed at 22s instead of crashing). Non-compose apps are unaffected — org.wbftw.weil.passwordgenerator opens its window fine with maincoro on. Pattern: compose rendering on the migrated main-coroutine stack hits unbacked/unmapped memory during the window-creation frame. Possibly related: `tests::main_coroutine_suspended_runnable_resumes_not_restarts` was failing on main BEFORE any of my today's changes (observed 11:10, 802-test baseline), though it passed again at 11:19 — flaky, same subsystem. This blocks all compose flagship verification; recording for the maincoro/memory lane. Repro: `rm -rf ~/.ovelo/store/apps/com.kaajjo.libresudoku@*/data && env OVELO_PICKER_CANCEL=1 ./target/release/ovelo run com.kaajjo.libresudoku` — bus error within ~15s of boot.
 ## cont.5797 — gps_locker oversize text: decode-ratio anomaly isolated (16x)
 
 Observation: gps_locker main screen renders text at absurd sizes —
