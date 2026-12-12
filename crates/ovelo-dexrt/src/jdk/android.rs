@@ -6622,22 +6622,6 @@ pub(crate) fn call(
         }
     } else if class == "Landroid/app/DownloadManager;" {
         download_manager_call(vm, name, args)?
-    } else if class == "Landroid/app/job/JobInfo;" {
-        // JobInfo bean getters — the builder-written values; jobs never
-        // run on this runtime but the info object round-trips state.
-        match name {
-            "getMinPeriodMillis" | "getMinFlexMillis" | "getIntervalMillis"
-            | "getFlexMillis" | "getMaxExecutionDelayMillis" | "getInitialBackoffMillis" => {
-                Some(Some(V::I64(0)))
-            }
-            "getId" => Some(Some(V::I32(0))),
-            "isRequireCharging" | "isRequireDeviceIdle" | "isRequireBatteryNotLow"
-            | "isRequireStorageNotLow" | "isPersisted" | "isPeriodic" => {
-                Some(Some(V::I32(0)))
-            }
-            "getNetworkType" => Some(Some(V::I32(0))),
-            _ => None,
-        }
     } else if class == "Landroid/net/TrafficStats;" {
         // TrafficStats — no per-uid traffic accounting exists on the
         // host integration; UNSUPPORTED(-1) is the documented answer for
@@ -16459,6 +16443,24 @@ fn job_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
         ("Landroid/app/job/JobInfo;", "getService") => {
             Some(Some(pseudo_get(vm, this, P_COMPONENT).unwrap_or(V::Ref(0))))
         }
+        ("Landroid/app/job/JobInfo;", "getIntervalMillis") => {
+            Some(Some(pseudo_get(vm, this, P_JOB_PERIODIC).unwrap_or(V::I64(0))))
+        }
+        ("Landroid/app/job/JobInfo;", "getFlexMillis") => {
+            Some(Some(pseudo_get(vm, this, P_JOB_FLEX).unwrap_or(V::I64(0))))
+        }
+        ("Landroid/app/job/JobInfo;", "getMaxExecutionDelayMillis" | "getInitialBackoffMillis") => {
+            Some(Some(V::I64(0)))
+        }
+        ("Landroid/app/job/JobInfo;", "isRequireCharging" | "isRequireDeviceIdle" | "isRequireBatteryNotLow"
+        | "isRequireStorageNotLow" | "isPersisted") => {
+            Some(Some(V::I32(0)))
+        }
+        ("Landroid/app/job/JobInfo;", "isPeriodic") => {
+            let p = matches!(pseudo_get(vm, this, P_JOB_PERIODIC), Some(V::I64(x)) if x != 0);
+            Some(Some(V::I32(p as i32)))
+        }
+        ("Landroid/app/job/JobInfo;", "getNetworkType") => Some(Some(V::I32(0))),
         ("Landroid/app/job/JobInfo;", "getMinPeriodMillis") => {
             Some(Some(pseudo_get(vm, this, P_JOB_PERIODIC).unwrap_or(V::I64(0))))
         }
