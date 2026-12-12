@@ -24686,3 +24686,26 @@ ALSO: the pctrace evidence shows each individual element inflating
 in microseconds-worth of instructions — the entries-per-second rate
 in the window bounds whether 36 entries could be legitimate progress
 rate or must be a tight loop. Compute from timestamps next turn.
+
+## cont.1703 — wedge re-scoped again: inflation PROGRESSS fully — the freeze is downstream of element construction
+
+VIEWDBG evidence (42k lines — host machinery churning): the slide
+inflation progresses through real elements in order — TextViews, then
+CheckBox "SHOW PASSWORD" (the security slide content) — each
+attaching to parent h10771 correctly. The trace ends cleanly
+mid-stream only because of the kill. Combined with the volume
+argument (36 factory entries in 10.5s is far below loop rates — even
+1000 dex-instr/sec would yield 10k+ lines), the tight-loop framing
+is DEAD: dex-side inflation completes. The freeze is downstream —
+post-inflation: addViewToContainer at createView+0xfb, the
+FragmentStateAdapter completion paths, or a host-side block inside
+one specific view operation. The interpreter is stuck inside a HOST
+call that produces no pctrace lines (host code never emits them).
+NEXT: the discriminators converge on host-side blocking —
+1. correlate the LAST dex evidence (any method entry/pctrace) with
+   the last host evidence (viewdbg) in one combined run — whatever
+   comes immediately after the final line pair is the wedge site;
+2. prime suspect refreshed: re-entrant host view operations — the
+   insertion of the inflated slide view back into the very container
+   hierarchy mid-scroll-measure that triggered the whole chain —
+   host reentrancy guard or lock.
