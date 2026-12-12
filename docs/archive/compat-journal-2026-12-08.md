@@ -23120,3 +23120,40 @@ coroutine-driven apps.
 Gate-suite note: the previous run was restarted cleanly at 02:31 after
 an editing-during-gates slip contaminated the binary lineage of run 4
 (correct response: kill, rebuild, restart — 696/696 green first).
+
+## cont.1701 — AnkiDroid hang root-caused to the apk ABI, not the scheduler: x86_64-only build; arm64 parallel apk loads librsdroid.so natively and the intro fully works
+
+The cont.1700 "re-drive leaf" theory died to ground truth: frame capture
+at the absorb-park site (instrumentation added this entry) showed
+`DeckPicker.onCreate → if5.Z → r71.e() Lnet/ankiweb/rsdroid/a` —
+onCreate blocks in runBlocking on the **Rust backend** initialization.
+The store's apk (`c7056f61…`) is the **x86_64-only build** — its only
+libs are `lib/x86_64/*.so`, so `loadLibrary rsdroid` found no arm64
+slice and the backend could never finish initializing; runBlocking
+waited forever, correctly. Not a coroutine re-drive defect.
+
+The fix is operational, not code: `AnkiDroid-2.25.3.parallel.A.apk`
+(111MB universal, ships `lib/arm64-v8a/librsdroid.so` — 26MB of real
+Rust) installed as `com.ichi2.anki.a`. Verified end-to-end:
+`[jni] loaded lib/arm64-v8a/librsdroid.so exports=4` — the backend
+natively executes; intro renders perfectly (gradient, logo, buttons);
+tapview GET STARTED fires; IntroductionActivity pauses; DeckPicker
+starts; isLegacyStorage completes in seconds; zero absorb-spins in the
+good runs. First real native-backend app on ovelo.
+
+New bounded leaves this exposed:
+- **intro-teardown iterator-remove UOE** (flaky): uncaught
+  `UnsupportedOperationException: iterator remove` from
+  `Ln81;.z0(List, lb3)` — kotlin stdlib `filterInPlace`/`removeAll`
+  iterator path — inside `onActivityPreDestroyed`. When it fires, the
+  intro window never tears down and visually blocks DeckPicker.
+  ITERDBG instrumentation added at the throw (prints source desc +
+  frames) but the crash did NOT reproduce in the instrumented run —
+  ordering-dependent. Source desc still unknown — prime suspects are
+  the fixed-desc list (Arrays$ArrayList/COW) or a missing P_ITER_SOURCE.
+- **second-boot quiet stall** (flaky): direct DeckPicker boot sometimes
+  idles after ProfileInstaller with sub-1% cpu and no park spins —
+  intermittent scheduler-state race, not yet frame-captured.
+
+Lesson reinforced: check the apk variant BEFORE deep runtime surgery —
+an abi-mismatched apk masquerades exactly like a scheduler deadlock.
