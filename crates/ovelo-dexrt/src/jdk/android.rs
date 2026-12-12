@@ -5651,7 +5651,7 @@ pub(crate) fn call(
             // for adb-sideloaded apps. getPackageSource reads as
             // INSTALL_SOURCE_OTHER on real devices for such installs.
             "getInstallingPackageName" | "getInitiatingPackageName"
-            | "getOriginatingPackageName" => Some(Some(V::Ref(0))),
+            | "getOriginatingPackageName" | "getUpdateOwnerPackageName" => Some(Some(V::Ref(0))),
             "getPackageSource" => Some(Some(V::I32(2))),
             _ => None,
         }
