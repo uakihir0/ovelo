@@ -26559,3 +26559,32 @@ or the objects iterated are host shells from the constructor-death fallback
 (shared fossil/commons view library). Next probe: NEWINST trace for
 ConverterView allocation + pseudo field readback, or direct assignable
 unit probe on a multi-level dex view hierarchy.
+
+cont.1733 — ACRA annotationType hole FIXED (cross-app reflection fix).
+Root: dex invoke-interface sites name the CONCRETE annotation interface
+as the owner (ReportsCrashes;.annotationType()Ljava/lang/Class;), but
+the universal() arm only fired when the owner was the base interface
+Ljava/lang/annotation/Annotation; — invoke.unresolved killed ACRA's
+ConfigurationBuilder.<init> in attachBaseContext, taking down the whole
+application init chain. Fix: the arm now fires on name+sig for any host
+receiver regardless of owner class — annotationType only exists on
+annotations, so the contract is unambiguous. Regression test
+annotation_type_resolves_through_annotation_interface_owner added.
+Verified: zero vmerr/throw in the decredwidget run, ACRA initializes
+("ACRA is enabled ... initializing"), log deepens 290->479 lines;
+the WidgetConfigurator activity finishing is app-intended widget-only
+behavior (evidence docs/evidence/decredwidget-acra-fixed-cont1733.log).
+Suite 680+37 green.
+
+cont.1734 — Anki DeckPicker clean-render evidence (no CNFE anywhere).
+Post-cont.1733 probe: zero classnotfound/protobuf/leakcanary traces in
+the log — the earlier protobuf CNFE leaf no longer fires (the intro
+breakthrough chain reaches DeckPicker without it). Visual: toolbar
+with logo+title, centered star icon, "Collection is empty / Start
+adding cards using the + icon." body text, ADD fab bottom-right —
+all correctly positioned and legible (evidence
+docs/evidence/anki-deckpicker-clean-cont1734.png). The empty-collection
+state is genuine (no decks imported), not a rendering defect.
+Contradiction-scan sweep (multi-file constant-return arms) produced
+only receiver-class-dependent noise — no isHardwareAccelerated-class
+contradictions remain among constant arms.
