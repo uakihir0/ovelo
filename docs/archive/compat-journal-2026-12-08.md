@@ -22783,3 +22783,28 @@ multi-week tasks.org navigation/transition leaf family: the same
 mechanism plausibly underlies other mid-transition freezes (bottom-sheet
 fragments, AnkiDroid navigation) since all compose/scaffold transitions
 run through AndroidUiDispatcher. Full gate validation follows.
+
+## cont.949 — in-suite caret failure root-caused: harness timing race, not a runtime regression
+
+The recurring in-suite caret FAIL (two consecutive suite runs, empty
+failure message) reproduced live during the cont.948 validation run and
+was sampled in-flight. Evidence chain: (1) the typed end state visible in
+the capture is `hello wXorld` — X at offset 7, not the asserted offset-8
+`hello woXld`; (2) a full process sample shows the CPU cost concentrated
+in the frame render path (materialize_dex 1179/2003 samples,
+theme_color_apk invoking the interpreter per frame, replay_guest_ops) —
+the focused email field's compose caret blink invalidates continuously,
+so after script completion the app never goes idle and waitidle never
+completes (the wait-input-done 400s timeout, not a crash, is what
+consumes the in-suite wall time); (3) the offset-7 misplacement is a
+timing race in the gate script itself: the tap at x=100 assumes the
+post-first-keystroke relayout (cont.718, -91px shift) has rendered, but
+under in-suite render lag the tap is computed against the stale
+pre-relayout geometry. Standalone runs are fast enough for the relayout
+to land in time, hence the pass/fail split. Net: no caret-placement
+runtime defect — the runtime inserted X exactly where the tap resolved;
+the harness tap is state-blind. Proper fix is tapview-style state-driven
+targeting in the caret gate or idle-tolerant waitidle; deferred as a
+harness improvement, evidence here. The perpetual-blink CPU cost itself
+is the known whole-tree materialization-per-frame architecture cost, not
+a regression.
