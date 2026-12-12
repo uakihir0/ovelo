@@ -23826,3 +23826,25 @@ cont.1489 note: net.pgaskin.batterytile regression suspect (215->0) —
 re-probe dispatches cleanly with uncaught=0. Tile-service apps render
 minimal activity UI legitimately; the 215 best was marginal content.
 Not a crash regression; cold-window variance. Cleared.
+## cont.1673 — anki illustration: SET ON THE WRONG INSTANCE — re-inflation divergence
+
+- Same-run triple-probe correlation (IMGDBG+IMGDBG2+TREEDBG): the
+  200x140 illustration vector IS set via setImageDrawable — on
+  ImageView h14150 — but the final tree's ImageViews are
+  h17677/h17713, DIFFERENT INSTANCES whose P_IMAGE reads `none`
+  consistently. The dex never calls setImageDrawable on the displayed
+  instances. So the intro layout inflates AT LEAST TWICE: the first
+  inflation receives the image (whether through srcCompat internal
+  routing or programmatically), the displayed re-inflation does not —
+  the second inflation path bypasses whatever lane set it the first
+  time. NEXT: count inflations of the intro layout (VIEWDBG attach
+  lines per ImageView instance) and identify which inflation path the
+  second one takes (dex LayoutInflater.inflate vs ovelo's lane — the
+  srcCompat resolution at view.rs 20346 only fires on ovelo's
+  inflation path). If the second inflation is dex-side, the fix is to
+  route dex inflation attr resolution through the same src/image
+  pseudo population. Cross-app: every view-bound srcCompat image in
+  re-inflating fragment hierarchies (viewpager onboarding flows are
+  exactly this shape).
+- Pie launcher stays fully verified; suite 670+36 green.
+
