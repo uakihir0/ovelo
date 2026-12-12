@@ -24709,3 +24709,24 @@ NEXT: the discriminators converge on host-side blocking —
    insertion of the inflated slide view back into the very container
    hierarchy mid-scroll-measure that triggered the whole chain —
    host reentrancy guard or lock.
+
+## cont.1704 — freeze frontier captured; boot-vs-tap timing discriminator queued
+
+The correlated final-line probe: the log ends with the SecuritySetupSlide
+elements inflating cleanly in sequence — ProgressBar, TextView,
+CheckBox "SHOW PASSWORD" — each attaching correctly to the slide's
+LinearLayout h10771. CRITICAL UNRESOLVED QUESTION: ViewPager2
+pre-inflates adjacent pages (offscreenPageLimit) — the slide
+inflation in the capture could be BOOT-time pre-inflation rather
+than tap-triggered. Two sharply different worlds:
+(a) if boot-time — the boot inflation itself never completes and the
+    entire freeze exists BEFORE the tap — the tap merely revealed it;
+    consistent with the static pager but NOT with earlier evidence
+    that pre-tap the app was interactive (1500 fill-lines/2.5s);
+(b) if tap-time — inflation completes fine and the wedge is strictly
+    downstream (addViewToContainer/transaction completion).
+DISCRIMINATOR QUEUED: input-script tap at 2500ms — split viewdbg
+volume by boot-phase completion markers; or probe with no tap at all
+— if the freeze frontier still appears, it is boot-time inflation
+reality and the entire investigation reframes to boot pre-inflation.
+This is now the single most valuable probe in the lane.
