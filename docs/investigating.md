@@ -32013,3 +32013,23 @@ siblings. Verified: readout now "62.1GB" matching df truth.
 - Width-chain check (item 2) still blocked on the editor surviving
   long enough to render text — record: NOT a logic blocker, purely
   entropy-build cost. The throughput work is the fix path.
+
+## cont.5815 — wave374 harvest: nyaapantsu character-click chain VERIFIED + exercisereminders consent
+
+- cat.pantsu.nyaapantsu: VERIFIED CHAIN — welcome gate (Megumin character art + Japanese logo text ニャーパンツ decoded perfectly, 6406 colors) instructs "(click) Megumin to have full access"; coordinate tap on the character image ADVANCES to the main screen — lavender toolbar, hamburger/refresh/overflow, loading spinner for the torrent list. Image-button hit testing works here (view-system ImageView click), contrasting with spacetraderclassic's dead canvas hit — the discrimination is view-backed vs canvas-drawn hit targets.
+- nodo.crogers.exercisereminders: consent chain partial — tapview I AGREE dismisses the liability disclaimer, revealing main screen with correct empty state. Deeper chain blocked: ADD EXERCISE button is half-clipped off-screen left (measure collapse) and its tap does not navigate.
+
+## cont.5816 — wave374 probes: train_manager correct discovery-empty, meteroid setup screen
+
+- cz.mendelu.xmarik.train_manager: server-select screen correct — green chrome, Discovered/Saved tabs, active network scan spinner, correct empty state (no hscale servers on this network), refresh FAB.
+- de.chaosdorf.meteroid: dark-themed setup screen with pre-filled default server URL; text clipped at field edge (measure defect) but content present.
+
+## cont.5817 — wave374 harvest: gtfsrealtimemap high-fidelity welcome, flyingcarpet renders, yatoo input-blocked
+
+- com.jakubhlavacek.gtfsrealtimemap (FindMyBus): HIGH-FIDELITY welcome — wave emoji and inline heart emoji render correctly, card typography clean, language radio buttons with correct selected/unselected states (English/Čeština). Emoji rendering pipeline confirmed working in production apps.
+- dev.spiegl.flyingcarpet: logo vector decoded, Send/Receive segmented control with active-tab indicator, SELECT FILES button, status line — renders correct sparse layout.
+- com.paultirk.yatoo: clean main chrome (hamburger/filter-field/+ button) correct empty state, BUT + tap produced no navigation at correct logical coords — input blocked (compose-depth suspect), honest negative.
+
+## cont.5818 — NON-LANE FIX: UTF-32 charset family — okhttp clinit crash killed catalog-wide
+
+nyaapantsu's log exposed `UnsupportedCharsetException: UTF-32BE` thrown in `okhttp3.internal.Util.<clinit>` — okhttp statically probes the UTF-32BE/LE charsets at class-init, so EVERY app on affected okhttp versions had its OkHttpClient.Builder constructor crash the moment the upload/network stack initialized. The charset table simply lacked the UTF-32 family. Implemented faithfully: canonical names (utf32/be/le, alias-normalized), encode (BE/LE unit emission, UTF-32 emitting the big-endian BOM per java), decode (BOM sniffing both endiannesses, non-scalar codepoints — surrogates and beyond-U+10FFFF — leniently replaced per java's default CodingErrorAction). Oracle-verified unit test battery added (byte-exact: "A" UTF-32BE = [0,0,0,65], BOM forms, astral U+1F600). Tests 813/813 green. Live verification: nyaapantsu's `Initializer onCreate failed` uncaught is GONE (0 occurrences vs the crashing baseline). Impact reaches every okhttp-carrier with the probing Util version — one of the widest-reaching single-line gaps closed this session.

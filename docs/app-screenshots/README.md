@@ -1047,3 +1047,6 @@ bisected instead of rediscovered.
 | `io.github.lunchwine.spacetraderclassic` | 2026-12-12 | `e30a706fb` | dense 48791 colors (assets/io.github.lunchwine.spacetraderclassic-wave373-e30a706fb.png) |
 | `io.github.digitalvalut.logos` | 2026-12-12 | `e30a706fb` | dense 16785 colors (assets/io.github.digitalvalut.logos-wave373-e30a706fb.png) |
 | `com.theforeveriris.simplevoicetool` | 2026-12-12 | `e30a706fb` | dense 2072 colors (assets/com.theforeveriris.simplevoicetool-wave373-e30a706fb.png) |
+| `cat.pantsu.nyaapantsu` | 2026-12-12 | `8666e6cd6` | dense 6406 colors (assets/cat.pantsu.nyaapantsu-wave374-8666e6cd6.png) |
+| `com.destructo.botox` | 2026-12-12 | `8666e6cd6` | dense 2101 colors (assets/com.destructo.botox-wave374-8666e6cd6.png) |
+| `com.jakubhlavacek.gtfsrealtimemap` | 2026-12-12 | `8666e6cd6` | dense 1816 colors (assets/com.jakubhlavacek.gtfsrealtimemap-wave374-8666e6cd6.png) |
