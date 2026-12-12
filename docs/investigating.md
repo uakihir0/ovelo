@@ -32124,3 +32124,7 @@ content (forest.png is a synthetic stripe pattern), NOT a stride defect.
 One cosmetic candidate noted: gallery "Search folders" hint text appears
 to overflow the search bar's top edge where contacts' shorter "Search"
 fits — unverified against upstream, unscoped.
+
+## cont.5820 — factory-contract fix impact confirmed: dandelior (gsantner fork) also zero-crash
+
+net.gsantner.dandelior: previously crashed with the same ButterKnife cast chain — now boots zero-crash, dark-themed CUSTOM POD screen renders, and tapview OK dismisses the license dialog cleanly (view-system dialog buttons DO hit here — contrasting with silinote's dead dialog buttons; the difference is which window hosts the dialog). Honest gap: the pod list area is empty black — content population unverified (network fetch or list-adapter depth).
