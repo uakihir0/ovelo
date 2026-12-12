@@ -278,3 +278,4 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - com.anysoftkeyboard.theme.classic_pc wave288: diff=0.443 ref_cov=0.583 cap_cov=0.638
 - com.tunefriend.app wave288: diff=0.237 ref_cov=0.379 cap_cov=0.173
 - com.dtsykunov.pause wave289: diff=0.637 ref_cov=0.174 cap_cov=0.424
+- org.billthefarmer.melodeon wave290: diff=0.191 ref_cov=0.360 cap_cov=0.722
