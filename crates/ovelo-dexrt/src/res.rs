@@ -571,6 +571,10 @@ impl ApkResources {
     }
 
     /// res_id → entry key name.
+    pub fn entry_names_iter(&self) -> impl Iterator<Item = (u32, &str)> {
+        self.entry_names.iter().map(|(k, v)| (*k, v.as_str()))
+    }
+
     pub fn entry_name(&self, res_id: u32) -> Option<&str> {
         self.entry_names.get(&res_id).map(|s| s.as_str())
     }
@@ -5511,6 +5515,11 @@ mod tint_style_probe {
             eprintln!("probe_anki_theme_layers: fixture blob absent, skipping");
             return;
         };
+        let bytes = std::fs::read(path).unwrap();
+        let Ok(bytes) = std::fs::read(path) else {
+            // machine-local diagnostic fixture — skip silently elsewhere
+            return;
+        };
         let res = crate::res::ApkResources::open(bytes).expect("arsc");
         for id in [0x7f130475u32, 0x7f130478, 0x7f130479] {
             let nm = res.entry_name(id).unwrap_or("?");
@@ -5521,6 +5530,43 @@ mod tint_style_probe {
                 let nm2 = res.entry_name(p).unwrap_or("?");
                 eprintln!("  parent-name {p:#x} {nm2}");
             }
+        }
+        // does the resolved bottom-nav style chain (0x7f1304ea) define
+        // the enforcement attrs?
+        for aid in [0x7f040366u32, 0x7f040368, 0x7f040367, 0x7f04031b, 0x7f04031c] {
+            let hit = res.style_item(0x7f1304ea, aid).map(|ev| format!("dt={:#x} data={:#x}", ev.data_type, ev.data));
+            eprintln!("BNS {aid:#x} hit={hit:?}");
+        }
+        eprintln!("BNS style 0x7f1304ea = {:?}", res.entry_name(0x7f1304ea).unwrap_or("?"));
+        // does bottomNavigationStyle (or material3 variant) resolve in
+        // the Theme_Dark chain, and to what?
+        for (id, nm) in res.entry_names_iter() {
+            if nm.contains("bottomNavigationStyle") || nm.contains("navigationRailStyle") {
+                let hit = res.style_item(0x7f130476, id).map(|ev| format!("dt={:#x} data={:#x}", ev.data_type, ev.data));
+                eprintln!("NAVATTR {id:#x} {nm} chain-hit={hit:?}");
+            }
+        }
+        for sid in [0x7f1305bfu32, 0x7f1305e4, 0x7f130581, 0x7f13064b, 0x7f130584, 0x7f13064d] {
+            eprintln!("WSTYLE {sid:#x} {:?} parent={:?}", res.entry_name(sid).unwrap_or("?"), res.style_parent(sid).map(|p| format!("{p:#x}")));
+        }
+        // scan all attrs named like itemTextAppearance*, then find which
+        // styles define them anywhere in the table
+        let mut ta_attrs: Vec<(u32, String)> = Vec::new();
+        for (id, nm) in res.entry_names_iter() {
+            if nm.contains("extAppearance") && (nm.starts_with("item") || nm.contains("Item")) {
+                ta_attrs.push((id, nm.to_string()));
+            }
+        }
+        for (id, nm) in &ta_attrs {
+            let mut owners = Vec::new();
+            for (sid, _snm) in res.entry_names_iter() {
+                if (sid >> 16) & 0xff != 0x13 { continue; }
+                if res.style_item(sid, *id).is_some() {
+                    owners.push(format!("{sid:#x}"));
+                    if owners.len() > 2 { break; }
+                }
+            }
+            eprintln!("TAATTR {id:#x} {nm} defined-in={owners:?}");
         }
         // walk Theme_Dark chain, count items, look for the target attrs
         let targets = [0x7f04031bu32, 0x7f04031c, 0x7f040367];
