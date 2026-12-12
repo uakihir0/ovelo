@@ -25408,3 +25408,36 @@ same clone-out-of-memo disease in sibling machinery; the Rc pattern
 generalizes there if they ever climb the profile. The discipline
 holds: measure, convert the measured-hot subset, verify, iterate —
 never big-bang.
+
+## cont.1719 — BySigCache hash swapped to fxhash-style chunked mixing:
+## hash_key leaf 32 -> 11 (-66%) — and the alloc lane is now unambiguous
+
+The by-signature resolution cache re-hashes class+name+params on every
+lookup — the results are memoized in buckets but the probe hash itself
+is per-lookup cost. The FNV-1a byte loop (one multiply per byte) was
+the top interpreter leaf at 32 samples in the post-#899 profile. The
+struct comment only requires determinism across calls (collision
+handling is the bucket Vec's full-key re-verification — hash VALUES
+are semantically irrelevant), so the swap to 8-bytes-per-multiply
+fxhash-style mixing with field-length prefixing is trivially correct.
+Measured on the identical harness: 32 -> 11 samples, 5.6% -> 2.1%.
+
+THE LANDSCAPE AFTER FIVE PERF PRs — the leaf profile is now dominated
+by machinery that has no remaining cheap memoization answer:
+```
+xzm malloc_tiny + free_zone   ~49 combined   <- THE alloc lane
+src_over                       27            <- rendering, inherent
+memmove                        24            <- softbuffer blit 9 is
+                                                inherent; Vec<String>
+                                                clone 6 is unscoped
+HostWindow machinery           21            <- per-frame host cost
+hash_key                       11            <- residual, diminishing
+```
+The allocation lane is now THE measured target — but unlike the last
+five fixes it has no single-owner design: allocation is diffuse by
+nature. Entry candidates by expected value: (a) per-invoke args Vec —
+fixed-rate, perfectly understood lifetime, a smallvec-style inline
+buffer for the common arity<=4 case eliminates the malloc entirely;
+(b) string building in resolution/descriptors — much already Rc'd;
+(c) Vec<String> cloning in lp_field_t/ctor_list_flags — the same
+clone-out-of-memo disease as type_desc had, same Rc conversion cure.
