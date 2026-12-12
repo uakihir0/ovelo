@@ -4364,19 +4364,13 @@ fn bg_image_pixels(vm: &Vm, v: V) -> Option<(u32, u32, std::rc::Rc<Vec<u8>>)> {
         // channel — adopting them as bitmaps double-paints the artifact
         // silhouettes (cont.1028: white squares behind row icons).
         V::I32(res) if res > 0 => {
-            let is_bitmap_file = vm
-                .apk_res
-                .as_ref()
-                .and_then(|r| r.file_path(res as u32))
-                .is_some_and(|p| {
-                    let q = p.to_ascii_lowercase();
-                    q.ends_with(".png") || q.ends_with(".webp") || q.ends_with(".jpg") || q.ends_with(".jpeg") || q.ends_with(".gif")
-                });
-            if is_bitmap_file {
-                image_pixels(vm, v)
-            } else {
-                None
-            }
+            // Rasterize through the full drawable lane — xml drawables
+            // (shape gradients, layer-lists, vectors) are legitimate
+            // background content; restricting to bitmap files left every
+            // xml-defined background invisible (Anki's intro hero is a
+            // gradient shape). The vector lane's DRAW_CACHE keeps repeat
+            // resolution cheap.
+            image_pixels(vm, v)
         }
         V::Ref(h) if h != 0 => {
             let bitmap_family = matches!(

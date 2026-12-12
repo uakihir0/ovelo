@@ -23900,3 +23900,23 @@ Not a crash regression; cold-window variance. Cleared.
   the 20346 lane should have fired — debug why not (gate, attr parse,
   or the lane not running for this inflation path at all).
 
+## cont.1677 — anki intro FIXED: shape/gradient renderer + xml-background lane
+
+- TWO cross-app fixes landed:
+  (a) render_shape — standalone xml `<shape>` drawables (solid fill,
+      linear gradients with center color, oval/rect masking, uniform
+      corner radius) now rasterize; wired first in the drawable_bitmap
+      chain. Unit test: shape_gradient_renders_nonuniform_pixels
+      (anki intro_gradient rasterizes non-empty with color variance).
+  (b) bg_image_pixels no longer restricts backgrounds to bitmap files —
+      xml drawables (shapes/layer-lists/vectors) rasterize through the
+      full lane. THE ROOT CAUSE of the missing illustration: the intro
+      hero images are `background=Reference` attrs (intro_gradient
+      shape + intro_ankidroid_logo layer-list), NOT srcCompat — the
+      instance-split investigation was a red herring for these views.
+- VERIFIED end-to-end: blue gradient hero + ankidroid logo badge both
+  render (evidence anki-intro-fixed-cont1677.png vs
+  anki-intro-before-cont1677.png). Remaining anki defect: body text
+  clipped one line short (measure lane — separate item).
+- 671+36 green.
+

@@ -137,7 +137,8 @@ fn drawable_bitmap_impl(
     if crate::dbg_flag("OVELO_RASTERDBG") {
         eprintln!("[rasterdbg] rasterize res={res_id:#x} theme={:#x}", rv.theme);
     }
-    let out = render_vector(rv, res_id)
+    let out = render_shape(rv, res_id)
+        .or_else(|| render_vector(rv, res_id))
         .or_else(|| render_animated_vector(rv, res_id, exif_orientation))
         .or_else(|| render_adaptive(rv, res_id, exif_orientation))
         .or_else(|| render_layer_list(rv, res_id, exif_orientation))
@@ -1351,6 +1352,116 @@ fn render_layer_list(
         any = true;
     }
     any.then_some((cw as u32, ch as u32, Rc::new(canvas)))
+}
+
+/// Standalone xml `<shape>` drawables (GradientDrawable): solid fill,
+/// linear gradient, oval/rectangle masking and uniform corner radius.
+/// These are ubiquitous background drawables — Anki's intro hero area
+/// is a gradient shape — and without a renderer every gradient/shape
+/// background paints nothing.
+fn render_shape(rv: RCtx<'_>, res_id: u32) -> Option<(u32, u32, Rc<Vec<u8>>)> {
+    let els = rv.res.document(res_id)?;
+    let root = els.iter().find(|e| e.depth == 0 && e.name == "shape")?;
+    let span = |name: &str| els.iter().find(|e| e.name == name);
+    let oval = matches!(root.android("shape"), Some(Value::Int(1)));
+    let size_el = span("size");
+    let w = size_el
+        .and_then(|e| xml_dimen_attr(rv, e, "width"))
+        .unwrap_or(96.0)
+        .round()
+        .clamp(1.0, 1024.0) as usize;
+    let h = size_el
+        .and_then(|e| xml_dimen_attr(rv, e, "height"))
+        .unwrap_or(96.0)
+        .round()
+        .clamp(1.0, 1024.0) as usize;
+    let solid = span("solid").and_then(|e| color_attr(rv, e, "color"));
+    let grad = span("gradient");
+    let (gc_start, gc_end, gc_center, gangle) = match grad {
+        Some(g) => (
+            color_attr(rv, g, "startColor"),
+            color_attr(rv, g, "endColor"),
+            color_attr(rv, g, "centerColor"),
+            match g.android("angle") {
+                Some(Value::Float(f)) => *f,
+                Some(Value::Int(i)) => *i as f32,
+                _ => 0.0,
+            },
+        ),
+        None => (None, None, None, 0.0),
+    };
+    if solid.is_none() && gc_start.is_none() && gc_end.is_none() {
+        return None;
+    }
+    let radius = span("corners")
+        .and_then(|e| xml_dimen_attr(rv, e, "radius"))
+        .unwrap_or(0.0)
+        .max(0.0);
+    let mut px = vec![0u8; w * h * 4];
+    let rad = (gangle.to_radians()).sin_cos();
+    let (sn, cs) = rad;
+    // Project onto the gradient axis: android angle 0 = left-to-right,
+    // positive angles rotate counter-clockwise in degrees.
+    let color_at = |nx: f32, ny: f32| -> u32 {
+        if let (Some(sc), Some(ec)) = (gc_start, gc_end) {
+            // axis direction (cos, -sin); normalize projection to 0..1
+            let proj = nx * cs - ny * sn;
+            let lo = -0.5f32 * (cs.abs() + sn.abs());
+            let hi = 0.5f32 * (cs.abs() + sn.abs());
+            let mut t = if hi > lo { (proj - lo) / (hi - lo) } else { 0.0 };
+            t = t.clamp(0.0, 1.0);
+            let lerp = |a: u32, b: u32, t: f32| -> u32 {
+                let ca = a.to_be_bytes();
+                let cb = b.to_be_bytes();
+                let mut out = [0u8; 4];
+                for i in 0..4 {
+                    out[i] = (ca[i] as f32 + (cb[i] as f32 - ca[i] as f32) * t) as u8;
+                }
+                u32::from_be_bytes(out)
+            };
+            if let Some(cc) = gc_center {
+                if t < 0.5 {
+                    lerp(sc, cc, t * 2.0)
+                } else {
+                    lerp(cc, ec, (t - 0.5) * 2.0)
+                }
+            } else {
+                lerp(sc, ec, t)
+            }
+        } else {
+            solid.unwrap_or(0)
+        }
+    };
+    let (wf, hf) = (w as f32, h as f32);
+    for y in 0..h {
+        for x in 0..w {
+            let fx = x as f32 + 0.5;
+            let fy = y as f32 + 0.5;
+            let inside = if oval {
+                let nx = fx - wf / 2.0;
+                let ny = fy - hf / 2.0;
+                let rx = wf / 2.0;
+                let ry = hf / 2.0;
+                rx > 0.0 && ry > 0.0 && (nx * nx) / (rx * rx) + (ny * ny) / (ry * ry) <= 1.0
+            } else if radius > 0.0 {
+                // Rounded-rect signed distance: inside when the
+                // straight skeleton or the corner circle contains us.
+                let qx = (fx - wf / 2.0).abs() - (wf / 2.0 - radius).max(0.0);
+                let qy = (fy - hf / 2.0).abs() - (hf / 2.0 - radius).max(0.0);
+                let ax = qx.max(0.0);
+                let ay = qy.max(0.0);
+                let corner_d = (ax * ax + ay * ay).sqrt();
+                (qx < 0.0 || qy < 0.0) || corner_d <= radius
+            } else {
+                true
+            };
+            if inside {
+                let argb = color_at(fx / wf - 0.5, fy / hf - 0.5);
+                blend_px(&mut px, x, y, w, argb);
+            }
+        }
+    }
+    Some((w as u32, h as u32, Rc::new(px)))
 }
 
 fn root_is(rv: RCtx<'_>, res_id: u32, name: &str) -> bool {
@@ -2975,6 +3086,36 @@ mod intrinsic_tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn shape_gradient_renders_nonuniform_pixels() {
+        // Anki's intro hero is a standalone xml shape with a linear
+        // gradient (intro_gradient 0x7f080237 in the anki apk). Before
+        // the shape renderer the resource lane produced nothing and
+        // every gradient/shape background painted invisible.
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/c7056f611c66fc91a8e290e18268a0d708e813704f51c66e4af1534d468f6790");
+        let Ok(bytes) = std::fs::read(&path) else {
+            eprintln!("anki apk not present — skipping");
+            return;
+        };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        let rv = super::RCtx { res: &res, theme: 0x7f120146, depth: 0 };
+        let (w, h, px) = super::drawable_bitmap(rv, 0x7f080237)
+            .expect("intro_gradient must rasterize");
+        assert!(w > 0 && h > 0, "nonzero raster extent");
+        let nzalpha = px.chunks(4).filter(|c| c[3] != 0).count();
+        assert!(nzalpha > 0, "gradient must produce opaque pixels");
+        // A gradient is not a uniform fill: at least two distinct
+        // colors must appear.
+        let mut colors = std::collections::HashSet::new();
+        for c in px.chunks(4).take(4000) {
+            if c[3] != 0 {
+                colors.insert((c[0], c[1], c[2]));
+            }
+        }
+        assert!(colors.len() >= 2, "gradient must vary in color, got {:?}", colors.len());
     }
 
     #[test]
