@@ -24,8 +24,8 @@ const P_LALIGN: u64 = u32::MAX as u64 - 5311;
 /// ParsePosition index/error state. These are pseudo keys rather than
 /// dex field ids because framework method handles (not direct field
 /// references) are what desugared java.time bytecode uses.
-const P_PARSE_INDEX: u32 = u32::MAX - 1076;
-const P_PARSE_ERROR: u32 = u32::MAX - 1077;
+pub(crate) const P_PARSE_INDEX: u32 = u32::MAX - 1076;
+pub(crate) const P_PARSE_ERROR: u32 = u32::MAX - 1077;
 
 fn bi_len(vm: &Vm, this: u32) -> i64 {
     // BreakIterator positions are UTF-16 code units per the Java
@@ -53,9 +53,12 @@ fn bi_pos(vm: &Vm, this: u32) -> i64 {
 const P_DF_MINFRAC: u64 = 0xFFFD_FF10;
 const P_DF_MAXFRAC: u64 = 0xFFFD_FF11;
 const P_DF_MININT: u64 = 0xFFFD_FF12;
-const P_DF_GROUPING: u64 = 0xFFFD_FF13;
-const P_DFS_SYM: u64 = 0xFFFD_FF14;
+pub(crate) const P_DF_GROUPING: u64 = 0xFFFD_FF13;
+pub(crate) const P_DFS_SYM: u64 = 0xFFFD_FF14;
+pub(crate) const P_DFS_DECIMAL_SEP: u64 = 0xFFFD_FF20;
+pub(crate) const P_DFS_GROUPING_SEP: u64 = 0xFFFD_FF21;
 const P_DF_SEP_ALWAYS: u64 = 0xFFFD_FF15;
+pub(crate) const P_DF_INT_ONLY: u64 = 0xFFFD_FF16;
 const P_DFS_MONTHS: u32 = u32::MAX - 1106;
 const P_DFS_SHORT_MONTHS: u32 = u32::MAX - 1107;
 const P_DFS_WEEKDAYS: u32 = u32::MAX - 1108;
@@ -338,27 +341,69 @@ fn dfs_sep(vm: &Vm, h: u32, key: u64, default: i64) -> i64 {
 }
 
 fn df_format(vm: &Vm, this: u32, val: f64) -> String {
+    use crate::jdk::io::{
+        decimal_affix_compare_key, decimal_affix_locale, decimal_core_parts,
+        decimal_pattern_multiplier, split_decimal_subpatterns,
+    };
     let pat = pseudo_get(vm, this, P_DATA)
         .and_then(|v| sv(vm, v))
         .unwrap_or_else(|| "#,##0.###".to_string());
     if val.is_nan() {
         return "NaN".to_string();
     }
+    // Affixes come from the same pattern machinery the parse engine
+    // compiles, so a formatter can read its own output back. The digit
+    // logic below is unchanged — only the literal wrapping is new.
+    let (pos_sub, neg_sub) = split_decimal_subpatterns(&pat);
+    let positive_parts = decimal_core_parts(pos_sub);
+    let neg_val = val.is_sign_negative();
+    let negative_parts = if neg_val {
+        neg_sub
+            .and_then(decimal_core_parts)
+            .filter(|parts| {
+                positive_parts.as_ref().is_some_and(|pp| {
+                    decimal_affix_compare_key(&parts.prefix) != decimal_affix_compare_key(&pp.prefix)
+                        || decimal_affix_compare_key(&parts.suffix) != decimal_affix_compare_key(&pp.suffix)
+                })
+            })
+    } else {
+        None
+    };
+    let affix_parts = negative_parts.as_ref().or(positive_parts.as_ref());
+    let (prefix_owned, suffix_owned) = match affix_parts {
+        Some(parts) => (
+            decimal_affix_locale(&parts.prefix, "USD", "$"),
+            decimal_affix_locale(&parts.suffix, "USD", "$"),
+        ),
+        None => (String::new(), String::new()),
+    };
     if val.is_infinite() {
-        return if val > 0.0 { "\u{221e}".to_string() } else { "-\u{221e}".to_string() };
+        // Infinity renders inside the affixes; the default negative
+        // format prepends its minus ahead of the positive prefix.
+        let sign = if neg_val && negative_parts.is_none() { "-" } else { "" };
+        return format!("{sign}{prefix_owned}\u{221e}{suffix_owned}");
     }
     let syms = match pseudo_get(vm, this, P_DFS_SYM) {
         Some(V::Ref(h)) => h,
         _ => 0,
     };
-    let dec = char::from_u32(dfs_sep(vm, syms, 0xFFFD_FF20u64, b'.' as i64) as u32).unwrap_or('.');
-    let grp = char::from_u32(dfs_sep(vm, syms, 0xFFFD_FF21u64, b',' as i64) as u32).unwrap_or(',');
-    let pct = pat.contains('%');
-    let v = if pct { val * 100.0 } else { val };
-    let mantissa = pat.trim_start_matches(|c: char| c != '0' && c != '#' && c != '.' && c != ',');
-    let mantissa = mantissa.trim_end_matches(|c: char| c != '0' && c != '#');
-    let grouping_pat = mantissa.contains(',');
+    let dec = char::from_u32(dfs_sep(vm, syms, P_DFS_DECIMAL_SEP, b'.' as i64) as u32).unwrap_or('.');
+    let grp = char::from_u32(dfs_sep(vm, syms, P_DFS_GROUPING_SEP, b',' as i64) as u32).unwrap_or(',');
+    let scale = decimal_pattern_multiplier(pos_sub) as f64;
+    let v = val * scale;
+    // Digit structure comes from the POSITIVE subpattern alone — the
+    // negative subpattern contributes only replacement affixes, so its
+    // grouping commas must not enable grouping (oracle-verified).
+    let core_fallback;
+    let mantissa = match positive_parts.as_ref() {
+        Some(parts) => parts.core.as_str(),
+        None => {
+            core_fallback = "#,##0.###".to_string();
+            &core_fallback
+        }
+    };
     let intpart = mantissa.split('.').next().unwrap_or("0");
+    let grouping_pat = intpart.contains(',');
     let fracpart = mantissa.split('.').nth(1).unwrap_or("");
     let pat_minfrac = fracpart.chars().take_while(|c| *c == '0').count() as i64;
     let pat_maxfrac = fracpart.chars().filter(|c| *c == '0' || *c == '#').count() as i64;
@@ -397,25 +442,22 @@ fn df_format(vm: &Vm, this: u32, val: f64) -> String {
     while (fs.len() as i64) < minfrac {
         fs.push('0');
     }
-    let mut out = String::new();
-    if neg {
-        out.push('-');
-    }
-    out.push_str(&is);
+    let mut digits = String::new();
+    digits.push_str(&is);
     if !fs.is_empty() {
-        out.push(dec);
-        out.push_str(&fs);
+        digits.push(dec);
+        digits.push_str(&fs);
     } else if pseudo_get(vm, this, P_DF_SEP_ALWAYS).map(i64v).unwrap_or(0) != 0
         && pat.contains('.')
     {
         // AOSP: with the always-shown flag a pattern carrying a decimal
         // point emits the separator even for integral values ("1.").
-        out.push(dec);
+        digits.push(dec);
     }
-    if pct {
-        out.push('%');
-    }
-    out
+    // Percent/permille signs live inside the affix literals — the
+    // suffix expansion already carries them, so no manual emission.
+    let sign = if neg && negative_parts.is_none() { "-" } else { "" };
+    format!("{sign}{prefix_owned}{digits}{suffix_owned}")
 }
 
 fn decfmt_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V>> {
@@ -435,6 +477,22 @@ fn decfmt_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Optio
             };
             let ph = vm.heap.intern_str(&pat);
             pseudo_set(vm, this, P_DATA, V::Ref(ph));
+            // DecimalFormat(String, DecimalFormatSymbols): the custom
+            // symbols travel with the instance so both format and parse
+            // honor the overridden separators.
+            if let Some(V::Ref(syms)) = args.get(2).copied() {
+                pseudo_set(vm, this, P_DFS_SYM, V::Ref(syms));
+            }
+            // The grouping flag is sticky instance state seeded from the
+            // initial pattern — an empty applyPattern never re-derives
+            // it, so it must exist as explicit state from construction.
+            if !pat.is_empty() {
+                let (pos_sub, _) = crate::jdk::io::split_decimal_subpatterns(&pat);
+                let grouping = crate::jdk::io::decimal_core_parts(pos_sub)
+                    .map(|parts| parts.core.split('.').next().unwrap_or("").contains(','))
+                    .unwrap_or(false);
+                pseudo_set(vm, this, P_DF_GROUPING, V::I64(grouping as i64));
+            }
             Some(None)
         }
         "getInstance" | "getNumberInstance" | "getIntegerInstance" => {
@@ -474,7 +532,67 @@ fn decfmt_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Optio
         }
         "applyPattern" | "applyLocalizedPattern" => {
             if let Some(V::Ref(p)) = args.get(1).copied() {
-                pseudo_set(vm, this, P_DATA, V::Ref(p));
+                let raw = sv(vm, V::Ref(p)).unwrap_or_default();
+                // applyLocalizedPattern reads the symbols' separators as
+                // the structural characters: with decimal ',' grouping
+                // '.', the localized `#.###` is the canonical `#,###`
+                // (oracle-verified). Quoted literals are not translated.
+                let canonical = if name == "applyLocalizedPattern" {
+                    let syms = match pseudo_get(vm, this, P_DFS_SYM) {
+                        Some(V::Ref(h)) => h,
+                        _ => 0,
+                    };
+                    let dec = char::from_u32(dfs_sep(vm, syms, P_DFS_DECIMAL_SEP, b'.' as i64) as u32).unwrap_or('.');
+                    let grp = char::from_u32(dfs_sep(vm, syms, P_DFS_GROUPING_SEP, b',' as i64) as u32).unwrap_or(',');
+                    let mut out = String::with_capacity(raw.len());
+                    let mut quote = false;
+                    let mut chars = raw.chars().peekable();
+                    while let Some(c) = chars.next() {
+                        if c == '\'' {
+                            if chars.peek() == Some(&'\'') {
+                                chars.next();
+                                out.push('\'');
+                                out.push('\'');
+                            } else {
+                                quote = !quote;
+                                out.push(c);
+                            }
+                            continue;
+                        }
+                        if !quote && c == grp {
+                            out.push(',');
+                        } else if !quote && c == dec {
+                            out.push('.');
+                        } else {
+                            out.push(c);
+                        }
+                    }
+                    out
+                } else {
+                    raw
+                };
+                // Grouping re-derivation happens inside the subpattern
+                // scan loop — which never runs for an empty pattern, so
+                // the flag stays sticky from before (oracle: `#,##0` +
+                // applyPattern("") keeps grouping on, `0` + empty keeps
+                // it off). Non-empty patterns re-derive in both
+                // directions regardless of any setGroupingUsed override.
+                if !canonical.is_empty() {
+                    let (pos_sub, _) = crate::jdk::io::split_decimal_subpatterns(&canonical);
+                    let grouping = crate::jdk::io::decimal_core_parts(pos_sub)
+                        .map(|parts| {
+                            parts
+                                .core
+                                .split('.')
+                                .next()
+                                .unwrap_or("")
+                                .contains(',')
+                        })
+                        .unwrap_or(false);
+                    pseudo_set(vm, this, P_DF_GROUPING, V::I64(grouping as i64));
+                }
+                let ph = vm.heap.intern_str(&canonical);
+                pseudo_set(vm, this, P_DATA, V::Ref(ph));
             }
             Some(None)
         }
@@ -517,7 +635,13 @@ fn decfmt_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Optio
         "isDecimalSeparatorAlwaysShown" => Some(Some(V::I32(
             (pseudo_get(vm, this, P_DF_SEP_ALWAYS).map(i64v).unwrap_or(0) != 0) as i32,
         ))),
-        "setGroupingSize" | "setRoundingMode" | "setParseIntegerOnly" | "setParseBigDecimal"
+        "setParseIntegerOnly" => {
+            if let Some(v) = args.get(1).copied() {
+                pseudo_set(vm, this, P_DF_INT_ONLY, V::I64(i64v(v)));
+            }
+            Some(None)
+        }
+        "setGroupingSize" | "setRoundingMode" | "setParseBigDecimal"
         | "setCurrency" | "setPositivePrefix" | "setNegativePrefix" | "setPositiveSuffix"
         | "setNegativeSuffix" | "setMultiplier" => Some(None),
         // The format's currency is the default locale's — the same
@@ -550,26 +674,26 @@ fn decfmt_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Optio
         }
         "setDecimalSeparator" => {
             if let Some(v) = args.get(1).copied() {
-                pseudo_set(vm, this, 0xFFFD_FF20u64, V::I64(i64v(v)));
+                pseudo_set(vm, this, P_DFS_DECIMAL_SEP, V::I64(i64v(v)));
             }
             Some(None)
         }
         "setGroupingSeparator" => {
             if let Some(v) = args.get(1).copied() {
-                pseudo_set(vm, this, 0xFFFD_FF21u64, V::I64(i64v(v)));
+                pseudo_set(vm, this, P_DFS_GROUPING_SEP, V::I64(i64v(v)));
             }
             Some(None)
         }
         "getDecimalSeparator" => Some(Some(V::I32(
-            dfs_sep(vm, this, 0xFFFD_FF20u64, b'.' as i64) as i32,
+            dfs_sep(vm, this, P_DFS_DECIMAL_SEP, b'.' as i64) as i32,
         ))),
         "getGroupingSeparator" => Some(Some(V::I32(
-            dfs_sep(vm, this, 0xFFFD_FF21u64, b',' as i64) as i32,
+            dfs_sep(vm, this, P_DFS_GROUPING_SEP, b',' as i64) as i32,
         ))),
         // Monetary decimal separator — en-US shares the plain decimal
         // separator ('.'); AOSP reads it from the same locale data.
         "getMonetaryDecimalSeparator" => Some(Some(V::I32(
-            dfs_sep(vm, this, 0xFFFD_FF20u64, b'.' as i64) as i32,
+            dfs_sep(vm, this, P_DFS_DECIMAL_SEP, b'.' as i64) as i32,
         ))),
         "getPercent" => Some(Some(V::I32(b'%' as i32))),
         "getMinusSign" => Some(Some(V::I32(b'-' as i32))),
