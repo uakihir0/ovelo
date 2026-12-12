@@ -30770,3 +30770,5 @@ cont.5769 — ConnectFour Studio FULL GAME LOOP validated (2026-12-12): dialog d
   kpmenu4-shape evidence (add count bounded, populate count ~1 per
   activity), and both hogs should die — unblocking entry-open.
 - Everything else unchanged; all pushed through cont.1825.
+
+cont.5770 — socialdeductiongame retest (2026-12-12): stunning watercolor artwork + correct enabled/disabled button states, but tapview New game still None — compose input breakthrough remains app-specific (attendance works; tally/socialdeduction don't).
