@@ -32925,3 +32925,7 @@ messages/calendar regression clean; 820+1 tests green.
   LockFreeTaskQueue head/tail arithmetic in mind FIRST next context.
   Binary bisect still available as the decisive fallback once disk
   allows (compress logs first — target needs ~2.2G).
+
+## cont.5867 — flagship probe sweep: Flutter/Gecko blanks confirmed
+
+org.fsociety.vernet, com.tombursch.kitchenowl, org.mozilla.fennec_fdroid: all blank first renders — Flutter (vernet/kitchenowl) and GeckoView-native (fennec) lane families. Honest negatives.
