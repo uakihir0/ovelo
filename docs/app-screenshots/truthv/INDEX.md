@@ -358,3 +358,4 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - me.hackerchick.sharetoinputstick wave362: diff=0.517 ref_cov=0.347 cap_cov=0.437
 - net.gitsaibot.af wave363: diff=0.539 ref_cov=0.599 cap_cov=0.358
 - org.fossify.filemanager wave363: diff=0.317 ref_cov=0.656 cap_cov=0.426
+- org.fossify.gallery wave364: diff=0.436 ref_cov=0.722 cap_cov=0.484
