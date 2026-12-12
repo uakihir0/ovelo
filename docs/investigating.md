@@ -24053,7 +24053,7 @@ equipment following the MEASWHO pattern.
 - NOTE the first throw: isAutoStorageOptedIn PackageManager exception
   is upstream-benign (appcompat catches it), not the defect.
 
-## cont.1678 — sweep batch 2: wikipedia/redreader/2048/tasks all boot clean; ViewPager2 onboarding is a MULTI-APP lane
+## cont.1690 — sweep batch 2: wikipedia/redreader/2048/tasks all boot clean; ViewPager2 onboarding is a MULTI-APP lane
 
 Four-app boot sweep, all four render first-run correctly:
 
@@ -24094,4 +24094,71 @@ the intended chain; (2) trace whether RecyclerView.onLayout /
 LayoutManager.onLayoutChildren execute AT ALL for the pager
 (positive/negative both decisive); (3) compare against a WORKING
 vertical RecyclerView's trace profile in foxydroid as the control.
+
+
+## cont.1691 — ViewPager2 scroll lane PINPOINTED: scrollBy$1 entered, offsetChildren never, animation dies after ONE frame
+
+Specimen correction first: wikipedia onboarding is COMPOSE (measure
+passes are LayoutModifierNodeCoordinator/InnerNodeCoordinator/
+MeasurePassDelegate dominated — the compose cascade is alive); its
+ViewPager2 instances measure zero times and are dormant/legacy. aegis
+is the true ViewPager2 specimen. Shell-evidence hygiene note: a
+semicolon inside an OVELO_METHDBG filter comma-list corrupts the
+invoking shell command — one earlier "zero count" probe was garbage
+and had to be re-run; re-verified numbers below are clean.
+
+aegis structural health (all clean probes):
+- ViewPager2$LinearLayoutManagerImpl.<init>, setLayoutManager (4x),
+  setAdapter (8x, both ViewPager2 and inner RecyclerView) all complete
+- The layout cascade is HEALTHY: dispatchLayout 104, onLayoutChildren
+  26, RecyclerView.onMeasure firing — pages ARE dex-laid-out
+  (foxydroid control: dispatchLayout 432 on its WORKING pager)
+- BUT attachFragment/placeFragmentInViewHolder: ZERO — fragments never
+  get placed by FragmentStateAdapter even though binding should occur
+
+The scroll break, pinpointed on a precise FAB tap (305,737):
+```
+onAnimation 1            ← the smooth-scroll animation runs ONE frame only
+computeScrollVector 2
+scrollBy (RecyclerView) 1
+scrollHorizontallyBy 1   ← the mOrientation gate PASSES (horizontal correct)
+scrollBy$1 1             ← the real scroll implementation ENTERED
+scrollByInternal 0       ← RecyclerView.scrollByInternal never fires?!
+offsetChildren* 0        ← children are NEVER offset, even once
+updateLayoutState 53 / ensureLayoutState 52  ← layout machinery hot
+suppressLayout 2         ← pairing unknown — FragmentStateAdapter uses
+                           suppression during fragment transactions
+```
+
+Disassembly facts (aegis classes.dex):
+- RecyclerView.scrollBy gates: mLayout null / mLayoutSuppressed /
+  canScrollHorizontally||canScrollVertically, then scrollByInternal —
+  scrollByInternal exists in the dex yet never traced though scrollBy
+  traced once — the suppression or canScroll gate eats it OR the one
+  traced scrollBy is a different invoke site.
+- LinearLayoutManager.scrollHorizontallyBy: orientation gate correct
+  (horizontal passes), delegates to scrollBy$1 — entered once.
+- scrollBy$1 internal gates: getChildCount()==0 or dx==0 immediate
+  return; consumed<0 return before offset — one of these fires.
+
+Two coherent theories, in order of suspicion:
+A. **Animation pump death** — the smooth scroll needs dozens of
+   ViewFlinger frames; it ran exactly one. If ovelo's view-system
+   postOnAnimation/choreographer pump doesn't re-arm for dex-posted
+   animation runnables, every RecyclerView smooth scroll dies after
+   frame one regardless of scroll math. Also explains manual-swipe
+   failure less directly (fling is scroller-driven too).
+B. **Stuck suppression** — FragmentStateAdapter suppresses layout
+   during fragment transactions; transactions never completing
+   (attachFragment zero) leaves mLayoutSuppressed=true, scrollBy
+   early-returns, consumed=0 — but suppression alone does not explain
+   the animation dying (the scroller would keep animating), so A is
+   the primary suspect with B possibly compounding.
+
+NEXT PROBES: (1) METHDBG ViewFlinger/postOnAnimation/run frame pump —
+count animation-frame re-arms after the tap; (2) disassemble
+LinearSmoothScroller.onAnimation + the ViewFlinger.run chain in
+classes.dex and compare against what fired; (3) read suppress arg
+values (suppressLayout true/false pairing) with an args-printing
+trace — the current METHDBG output does not show argument values.
 
