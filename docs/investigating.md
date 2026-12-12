@@ -26507,3 +26507,17 @@ of virtual equals/hashCode for keys — the same family as the long-standing
 K-9 Koin Module.equals x4199 census anomaly (memory, confidence high).
 Parked as a deep-dispatch investigation: verify whether host map lookup
 dispatches virtual hashCode/equals on dex-defined or host keys correctly.
+
+cont.1731 — OVELO_MEAS_QUIESCENT lane implemented (experiment, A/B).
+Gate in drive_dex_layout_pass: skip the pass entirely while
+pending_runnables is non-empty — approximating the AOSP ordering where
+measure runs synchronously inside the UI frame callback, never
+mid-bind. pending_runnables is the right quiescence signal because
+every bind continuation funnels through it (coroutine_ready is
+private and secondary — continuations land in runnables when drained).
+Flashlight A/B: rendering identical to baseline (correct compose
+positioning preserved) — the gate costs nothing on quiescent apps.
+Decisive probe running: keepass + dampen-off + quiescent —
+if rows render correctly the ordering theory is CONFIRMED and the
+damper can die; if rows still collapse the theory is refuted and the
+next leaf is the rebind-intrinsic lane (cont.1729).

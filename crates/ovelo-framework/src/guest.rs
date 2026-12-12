@@ -3531,6 +3531,22 @@ fn compose_redrive_enabled() -> bool {
 /// buffer and clips the right/bottom columns offscreen.
 /// Run one measure/layout pass over the dex view tree for `activity`.
 pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32, win_h: i32) {
+    // OVELO_MEAS_QUIESCENT (experiment, cont.1730): AOSP measure+layout runs
+    // synchronously inside the UI-thread frame callback — it never observes
+    // a half-bound child because bind and measure are one sequence. ovelo's
+    // frame-scheduled sweep has no such ordering, so passes fire mid-bind
+    // and adopt small intrinsic measurements (the oscillation the damper
+    // compensates). This lane skips the pass while dex work is in flight,
+    // approximating the AOSP ordering: measurement only happens at
+    // quiescence, when every queued bind continuation has completed.
+    if std::env::var_os("OVELO_MEAS_QUIESCENT").is_some()
+        && !vm.pending_runnables.is_empty()
+    {
+        if dbg_flag("OVELO_MEASDBG") {
+            eprintln!("[measdbg] pass deferred — dex work in flight (runnables={} coro={})", vm.pending_runnables.len(), 0);
+        }
+        return;
+    }
     // Rate-limit measure passes: the RV/NestedScrollView measure feedback
     // loop never reaches a fixpoint on some content, and every pass
     // re-invalidates the chain — flooding the main queue so coroutine
