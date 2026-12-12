@@ -28371,3 +28371,6 @@ cont.5555 — resumebuilder form input validated (2026-12-12, non-lane verificat
 cont.5556 — qralarm/pin partial states (2026-12-12, non-lane verification):
 - com.qralarm.app: renders with HONEST permission degradation ("Full-screen display is not allowed" banner — correct for macOS host) but permission dialog texts overlap badly (z-order family, lane).
 - org.secuso.privacyfriendlypin: wizard SKIP works (3rd secuso-app validation of tapview-SKIP chain), keypad renders but digit tapview taps don't register in the PIN field — custom keypad input depth (lane-adjacent; keys may be disabled pending focus or hit-depth issue).
+
+cont.5557 — suntimescalendars raw-%s templates are NOT a formatting defect (2026-12-12, non-lane investigation, negative result):
+- Symptom: preference summaries show literal "%s"/"%1$s" templates. OVELO_FMTDBG trace: simple_format NEVER fires in the whole run — the app never even calls getString(id, args). The summary-composition chain (listeners/data providers) never runs upstream — app-logic depth (lane-adjacent), not a dexrt formatting defect. Positional-arg formatting itself is implemented (simple_format handles %<n>$) and exercised elsewhere (monocles "Detected language: English").
