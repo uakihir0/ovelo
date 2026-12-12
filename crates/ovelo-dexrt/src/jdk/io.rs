@@ -2817,6 +2817,12 @@ fn canonical_choice_pattern(raw: &str) -> String {
 /// integral `X#` stays, fractional `X#` -> pred(X)`<`,
 /// integral `X<` stays, fractional `X<` -> succ(X)`#`.
 fn normalize_choice_boundary(x: f64, sep: char) -> (f64, char) {
+    // oracle: NaN bounds emit `NaN<` verbatim — NaN is not integral,
+    // so without this guard the `#` arm shifted it to a garbage finite
+    // predecessor and the round trip re-sorted the whole choice list.
+    if x.is_nan() {
+        return (x, '<');
+    }
     if x.is_infinite() {
         return (x, '<');
     }
@@ -9159,21 +9165,25 @@ fn simple_format_impl(vm: &mut Vm, fmt: &str, args: &[V]) -> String {
                 // and counters across Android UIs use it. Applied only to
                 // decimal output; hex/octal grouping is not a Java form.
                 if width_spec.contains(',') && conv == 'd' {
-                    let neg = digits.starts_with('-');
-                    let body = digits.trim_start_matches('-');
+                    // Grouping counts DIGIT positions only — oracle:
+                    // `%(,d` of -12345 is `(12,345)`, so the parens,
+                    // sign, and padding must not shift the thousands
+                    // arithmetic. (The old char-index walk treated `(`
+                    // as a digit-position and emitted `(,123,45)`.)
+                    let ndigits = digits.chars().filter(|c| c.is_ascii_digit()).count();
                     let mut grouped = String::new();
-                    for (k, ch) in body.chars().enumerate() {
-                        let remaining = body.len() - k;
-                        if k > 0 && remaining % 3 == 0 && ch.is_ascii_digit() {
-                            grouped.push(',');
+                    let mut seen = 0usize;
+                    for ch in digits.chars() {
+                        if ch.is_ascii_digit() {
+                            let remaining = ndigits - seen;
+                            if seen > 0 && remaining % 3 == 0 {
+                                grouped.push(',');
+                            }
+                            seen += 1;
                         }
                         grouped.push(ch);
                     }
-                    if neg {
-                        format!("-{grouped}")
-                    } else {
-                        grouped
-                    }
+                    grouped
                 } else {
                     digits
                 }
@@ -11856,7 +11866,6 @@ pub(crate) fn uri_resolve(base: &str, ref_: &str) -> String {
     if uri_scheme_end(ref_).is_some() {
         return uri_normalize(ref_);
     }
-    let (scheme, host, port, bpath, _bq, _bf) = url_parts(base);
     // Same authority rule as everywhere: authority exists only behind
     // a `//` prefix — relative bases are pure paths.
     let scheme_len = uri_scheme_end(base).map(|i| i + 1).unwrap_or(0);
@@ -11868,6 +11877,16 @@ pub(crate) fn uri_resolve(base: &str, ref_: &str) -> String {
         (scheme_len, "")
     };
     let scheme_pre = &base[..prefix_end];
+    // The base path must be sliced structurally — url_parts scans the
+    // whole string for `://` and a query like `?next=https://x`
+    // misleads it into treating the query tail as the path (oracle:
+    // `//example.com/page?next=https://o` resolve("?q") merges against
+    // `/page`'s parent, not some query fragment).
+    let after_auth = &base[prefix_end + authority.len()..];
+    let path_end = after_auth
+        .find(['?', '#'])
+        .unwrap_or(after_auth.len());
+    let bpath = &after_auth[..path_end];
     // Oracle: an opaque base (mailto:, urn:) yields the reference
     // unchanged — hierarchical merge rules don't apply. Opaqueness is
     // the ssp not starting with `/` — `file:/tmp/x` IS hierarchical.
@@ -11909,20 +11928,16 @@ pub(crate) fn uri_resolve(base: &str, ref_: &str) -> String {
         Some(i) => (&rno_frag[..i], &rno_frag[i..]),
         None => (rno_frag, ""),
     };
-    let has_authority = !authority.is_empty() || {
-        // `scheme://` with an empty authority still counts as
-        // authority-bearing for the merge rule.
-        match uri_scheme_end(base) {
-            Some(i) => base[i + 1..].starts_with("//"),
-            None => base.starts_with("//"),
-        }
-    };
     let merged_path = if rpath.starts_with('/') {
         rpath.to_string()
-    } else if has_authority && bpath.is_empty() {
-        // RFC 3986 5.3 merge — authority with empty base path takes
-        // the reference under root: https://example.com + docs gives
-        // https://example.com/docs, never ...comdocs.
+    } else if !authority.is_empty() && bpath.is_empty() && !rpath.is_empty() {
+        // RFC 3986 5.3 merge — a NON-EMPTY authority with empty base
+        // path takes the reference under root: https://example.com +
+        // docs gives https://example.com/docs, never ...comdocs. A
+        // query-only reference carries no path at all — oracle:
+        // resolve("?q") yields https://example.com?q with no synthetic
+        // slash. An EMPTY authority (`//?old`) protects nothing —
+        // oracle: resolve("x") yields bare `x`.
         format!("/{rpath}")
     } else {
         // Merge against the base's parent directory — java applies
@@ -11935,12 +11950,90 @@ pub(crate) fn uri_resolve(base: &str, ref_: &str) -> String {
     };
     let npath = uri_normalize_path(&merged_path);
     let mut out = String::new();
-    out.push_str(scheme_pre);
+    // oracle: the `//` authority prefix survives only behind a
+    // NON-EMPTY authority — file:///tmp resolve x yields file:/x and
+    // `//?old` resolve x yields bare `x`; an empty authority drops the
+    // slashes entirely.
+    if authority.is_empty() {
+        out.push_str(scheme_pre.strip_suffix("//").unwrap_or(scheme_pre));
+    } else {
+        out.push_str(scheme_pre);
+    }
     out.push_str(authority);
     out.push_str(&npath);
     out.push_str(rquery);
     out.push_str(rfrag);
-    let _ = (scheme, host, port);
+    out
+}
+
+/// Structural URI slicing — scheme/authority/path extracted by
+/// position rather than url_parts' whole-string `://` scan, which a
+/// scheme-like text inside the query (`?next=https://x`) confuses.
+/// Returns (scheme_prefix_with_slashes, authority, path).
+fn uri_structure(u: &str) -> (String, String, String, String, String) {
+    let scheme_len = uri_scheme_end(u).map(|i| i + 1).unwrap_or(0);
+    let rest = &u[scheme_len..];
+    let (prefix_end, authority) = if let Some(a) = rest.strip_prefix("//") {
+        let aend = a.find(['/', '?', '#']).unwrap_or(a.len());
+        (scheme_len + 2, &a[..aend])
+    } else {
+        (scheme_len, "")
+    };
+    let after = &u[prefix_end + authority.len()..];
+    let pend = after.find(['?', '#']).unwrap_or(after.len());
+    // query/fragment slice off the tail by position — the fragment
+    // always wins over the query when both markers appear.
+    let tail = &after[pend..];
+    let (query, frag) = if let Some(qs) = tail.strip_prefix('?') {
+        match qs.find('#') {
+            Some(fi) => (qs[..fi].to_string(), qs[fi + 1..].to_string()),
+            None => (qs.to_string(), String::new()),
+        }
+    } else if let Some(fs) = tail.strip_prefix('#') {
+        (String::new(), fs.to_string())
+    } else {
+        (String::new(), String::new())
+    };
+    (
+        u[..prefix_end].to_string(),
+        authority.to_string(),
+        after[..pend].to_string(),
+        query,
+        frag,
+    )
+}
+
+/// True when the scheme prefix denotes a real scheme — the opaque
+/// test needs it because relative references have empty prefixes too.
+fn uri_schemeish(pre: &str) -> bool {
+    pre.strip_suffix("//")
+        .unwrap_or(pre)
+        .strip_suffix(':')
+        .map(|s| !s.is_empty() && s.chars().next().is_some_and(|c| c.is_ascii_alphabetic()))
+        .unwrap_or(false)
+}
+
+/// Authority comparison key — percent-escape hex digits fold to
+/// uppercase so `%2f` and `%2F` compare equal, exactly like java's
+/// authority equality. Other bytes pass through untouched — java does
+/// NOT decode the escapes for comparison.
+fn normalize_authority_escapes(auth: &str) -> String {
+    let bytes = auth.as_bytes();
+    let mut out = String::with_capacity(auth.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            let hex = &auth[i + 1..i + 3];
+            if hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+                out.push('%');
+                out.push_str(&hex.to_uppercase());
+                i += 3;
+                continue;
+            }
+        }
+        out.push(bytes[i] as char);
+        i += 1;
+    }
     out
 }
 
@@ -11948,9 +12041,26 @@ pub(crate) fn uri_resolve(base: &str, ref_: &str) -> String {
 /// match and the base path is a strict prefix of the target path; no
 /// `..` synthesis. Otherwise the target returns unchanged.
 pub(crate) fn uri_relativize(base: &str, target: &str) -> String {
-    let (bs, bh, bp, bpath, _, _) = url_parts(base);
-    let (ts, th, tp, tpath, tquery, tfrag) = url_parts(target);
-    let same_authority = bs == ts && bh == th && bp == tp;
+    let (bpre, bauth, bpath, _, _) = uri_structure(base);
+    let (tpre, tawt, tpath, tquery, tfrag) = uri_structure(target);
+    // Oracle: opaque URIs (mailto:, urn:) never relativize — the
+    // target returns unchanged no matter how the textual parts line up.
+    let opaque = |pre: &str, path: &str| {
+        !pre.is_empty() && !path.starts_with('/') && uri_schemeish(pre)
+    };
+    if opaque(&bpre, &bpath) || opaque(&tpre, &tpath) {
+        return target.to_string();
+    }
+    // scheme+authority equality — compared SEMANTICALLY: the `//`
+    // authority introducer is not part of the scheme (oracle: file:///
+    // and file:/ both carry empty authority and must not differ), and
+    // percent-escape hex case is insignificant inside the authority
+    // (oracle: team%2fbot and team%2Fbot are the same userinfo).
+    fn scheme_of(pre: &str) -> &str {
+        pre.strip_suffix("//").unwrap_or(pre)
+    }
+    let same_authority = scheme_of(&bpre) == scheme_of(&tpre)
+        && normalize_authority_escapes(&bauth) == normalize_authority_escapes(&tawt);
     // Oracle: the prefix must land on a segment boundary — `/a/b` does
     // NOT relativize `/a/bc` (java returns the absolute target), but
     // `/a/b` against itself strips to empty and `/a/b/` strips `/a/b/c`.
@@ -11979,26 +12089,28 @@ pub(crate) fn uri_relativize(base: &str, target: &str) -> String {
 }
 
 fn url_parts(u: &str) -> (String, String, i32, String, String, String) {
-    // scheme — text before "://" or, for opaque URIs, before ':'
-    let (scheme, rest) = match u.find("://") {
-        Some(i) => (&u[..i], &u[i + 3..]),
-        None => match uri_scheme_end(u) {
-            // strict scheme rules — the colon in `a/b:c` is path text,
-            // not a scheme delimiter, because a `/` precedes it.
-            Some(i) => (&u[..i], &u[i + 1..]),
-            _ => ("", u),
-        },
+    // scheme detection is STRICTLY POSITIONAL — a whole-string scan for
+    // `://` finds scheme-like text inside the query of URLs like
+    // `file:/tmp?next=https://x` and mislabels everything downstream
+    // (oracle: getScheme() there is `file`, getPath `/tmp`). The `//`
+    // authority prefix stays in `rest` for the uniform extraction below.
+    let (scheme, rest) = match uri_scheme_end(u) {
+        Some(i) => (&u[..i], &u[i + 1..]),
+        None => ("", u),
     };
     // authority exists only when introduced by `//` — relative
     // references (`index.html`) and opaque URIs (`mailto:x`) carry no
     // authority component at all.
+    // Authority exists ONLY behind a genuine `//` introducer — with
+    // strictly positional scheme extraction `rest` can never lose its
+    // slashes any other way. A whole-string contains() probe would
+    // find `://` inside the query of relative URIs and mislabel the
+    // first path segment as the host (oracle: in
+    // docs/index.html?next=https://x the path is the whole
+    // docs/index.html, with no authority at all).
     let (authority, after) = if let Some(authored) = rest.strip_prefix("//") {
         let aend = authored.find(['/', '?', '#']).unwrap_or(authored.len());
         (&authored[..aend], &authored[aend..])
-    } else if u.contains("://") {
-        // scheme:// was consumed by the split above
-        let aend = rest.find(['/', '?', '#']).unwrap_or(rest.len());
-        (&rest[..aend], &rest[aend..])
     } else {
         ("", rest)
     };
@@ -22660,6 +22772,97 @@ mod regex_matcher_tests {
         for (input, want) in cases {
             assert_eq!(uri_normalize(input), want, "normalize {input}");
         }
+    }
+
+    #[test]
+    fn uri_relativize_semantic_authority_oracle() {
+        // oracle: opaque bases never relativize
+        assert_eq!(
+            uri_relativize("mailto:help@example.org", "mailto:help@example.org?body=https://example.org"),
+            "mailto:help@example.org?body=https://example.org");
+        // oracle: file:/// and file:/ share empty authority
+        assert_eq!(
+            uri_relativize("file:///tmp/", "file:/tmp/report.txt"),
+            "report.txt");
+        // oracle: percent-escape hex case insignificant in authority
+        assert_eq!(
+            uri_relativize("https://team%2fbot@example.org/docs/", "https://team%2Fbot@example.org/docs/readme"),
+            "readme");
+        // different escape DIGITS stay distinct
+        assert_eq!(
+            uri_relativize("https://team%2fbot@example.org/docs/", "https://team%20bot@example.org/docs/readme"),
+            "https://team%20bot@example.org/docs/readme");
+    }
+
+    #[test]
+    fn url_parts_scheme_detection_ignores_query_text() {
+        // oracle: file:/tmp/x?next=https://o/home parses scheme=file,
+        // path=/tmp/x — the query's scheme-like text must not leak.
+        let (scheme, _h, _p, path, query, _f) =
+            url_parts("file:/tmp/details.html?next=https://example.org/home");
+        assert_eq!(scheme, "file");
+        assert_eq!(path, "/tmp/details.html");
+        assert_eq!(query, "next=https://example.org/home");
+        // scheme-relative base with confusing query
+        let (s2, _h2, _p2, path2, _q2, _f2) =
+            url_parts("//example.com/page?next=https://other.example");
+        assert_eq!(s2, "");
+        assert_eq!(path2, "/page");
+        // oracle: RELATIVE uri with a url-bearing query keeps its whole
+        // path and carries no authority — the first segment is not a host
+        let (_s3, host3, _p3, path3, _q3, _f3) =
+            url_parts("docs/index.html?next=https://example.org/home");
+        assert_eq!(host3, "", "no authority without a // introducer");
+        assert_eq!(path3, "docs/index.html");
+    }
+
+    #[test]
+    fn choice_nan_boundary_canonicalizes_oracle() {
+        // oracle: NaN bounds emit `NaN<` verbatim — never a shifted
+        // finite predecessor that would re-sort the round trip.
+        let (v, sep) = normalize_choice_boundary(f64::NAN, '#');
+        assert!(v.is_nan() && sep == '<', "NaN# canonicalizes to NaN<");
+        let (v2, sep2) = normalize_choice_boundary(f64::NAN, '<');
+        assert!(v2.is_nan() && sep2 == '<', "NaN< stays");
+    }
+
+    #[test]
+    fn printf_paren_grouping_counts_digits_only() {
+        // oracle: %(,d of -12345 is (12,345) — the parens must not
+        // shift the thousands grouping.
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false, class: "LD;", sup: None, ifaces: &[], sfields: &[], ifields: &[], methods: vec![],
+        }]);
+        let mut vm = Vm::new(DexFile::open(bytes).unwrap()).unwrap();
+        assert_eq!(simple_format(&mut vm, "%(,d", &[V::I32(-12345)]), "(12,345)");
+        // positive and plain-comma forms unaffected
+        assert_eq!(simple_format(&mut vm, "%(,d", &[V::I32(12345)]), "12,345");
+        assert_eq!(simple_format(&mut vm, "%,d", &[V::I32(-12345)]), "-12,345");
+    }
+
+    #[test]
+    fn uri_resolve_query_only_adds_no_slash() {
+        // oracle: resolve("?q") against an authority base with an
+        // empty path yields https://example.com?q — no synthetic
+        // slash; a non-empty reference path DOES take the root slash.
+        assert_eq!(uri_resolve("https://example.com", "?q"), "https://example.com?q");
+        assert_eq!(uri_resolve("https://example.com", "docs"), "https://example.com/docs");
+        // oracle: query-only refs merge against the base path's parent
+        // directory (RFC 2396), never inherit the base path itself.
+        assert_eq!(uri_resolve("https://example.com/page", "?q"), "https://example.com/?q");
+        // a scheme-like text inside the base query must not confuse the
+        // path extraction — /page is the path, not the query tail.
+        assert_eq!(
+            uri_resolve("//example.com/page?next=https://other.example", "?q"),
+            "//example.com/?q");
+        // oracle: empty authority drops its // in resolution output.
+        assert_eq!(uri_resolve("//?old", ""), "");
+        assert_eq!(uri_resolve("//?old", "?q"), "?q");
+        assert_eq!(uri_resolve("//?old", "x"), "x");
+        assert_eq!(uri_resolve("file:///tmp", "x"), "file:/x");
+        // non-empty authority keeps the prefix.
+        assert_eq!(uri_resolve("//h/p", ""), "//h/");
+        assert_eq!(uri_resolve("https://h", ""), "https://h");
     }
 
     #[test]
