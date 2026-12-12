@@ -27379,3 +27379,22 @@ line, highest priority for the next non-lane work cycle.
 - The debug print in theme_color_apk is gated on OVELO_TCOLORDBG +
   attr==0x7f04011a — harmless to keep, but the attr key is keepass-specific;
   generalize or drop when the lane closes. Suite 695+37 green.
+
+## cont.1757 — INVERSION CONFIRMED: text is correct colorOnTertiary white; the SURFACE is the defect (2026-12-12)
+
+- Offline-rust probe (probe_keepass_dialog_color, permanent fixture test):
+  attr 0x7f04011a = `colorOnTertiary` (NOT color_dialog_fragment — the
+  python decoder was misaligned; the rust lane is authoritative). Its
+  theme value `forest_theme_light_onTertiary` = literal 0xffffffff WHITE
+  — CORRECT by material3 design: colorOnTertiary text sits ON a
+  tertiary-colored surface.
+- CONCLUSION: the faint-text defect is surface-side. The entry-row
+  background should be the tertiary/dark color but renders the
+  light-green window color — the row's background drawable/color fails
+  to materialize (or resolves to the wrong attr). This closes the
+  text-vs-surface inversion discrimination banked at cont.1754.
+- NEXT EXACT STEP: BGDBG-style probe on the entry rows — which attr the
+  row background uses (likely colorTertiary/colorTertiaryContainer or a
+  statelist drawable) and what it resolves to; compare text-surface
+  pairs. The fix target is the background lane (drawable/ripple/statelist
+  resolution), NOT the text lane. Suite 695+37 green.
