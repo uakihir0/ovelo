@@ -18019,6 +18019,13 @@ fn prefs_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                     }
                     (_, v) => v.unwrap_or(V::Ref(0)),
                 };
+                if std::env::var("OVELO_PREFDBG").is_ok() {
+                    eprintln!(
+                        "prefdbg editor {name} key={:?} parent-link={}",
+                        crate::jdk::sv(vm, args[1]),
+                        pseudo_get(vm, h, P_EDIT_PARENT).is_some()
+                    );
+                }
                 map_put(vm, h, args[1], value);
                 Some(Some(args[0]))
             }
@@ -18039,6 +18046,12 @@ fn prefs_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 Some(Some(args[0]))
             }
             "commit" | "apply" => {
+                if std::env::var("OVELO_PREFDBG").is_ok() {
+                    eprintln!(
+                        "prefdbg editor {name} flush parent={:?}",
+                        pseudo_get(vm, h, P_EDIT_PARENT)
+                    );
+                }
                 let pending = match vm.heap.get(h) {
                     Some(Obj::Host {
                         state: HostState::Map(m),
