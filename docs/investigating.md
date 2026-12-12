@@ -26645,3 +26645,23 @@ the DeckPicker deck-list RecyclerView never gets its adapter attached
 attached even for an empty collection. Whether the empty-state render
 is genuinely app-intended or a symptom of a setAdapter hole is the
 next discriminator — check setAdapter dispatch + attach timing.
+
+cont.1738 — adapter-leaf analysis: "No adapter attached" persists with
+ZERO adapterdbg lanes firing — dex setAdapter never reaches the host
+tracking arm, so the adapter is never attached at all (not dropped).
+Upstream leaf: the anki collection database never opens — no sqlite/
+collection.anki2 activity anywhere in the log; the per-app store shows
+no databases directory at all. Two hypotheses: (a) collection creation
+dies silently inside coroutine execution (consistent with the empty-
+state fallback rendering), or (b) fresh-install empty state is
+genuinely correct but a real install should still create the Default
+deck — either way the collection-open chain is the next discriminator.
+Side finding: WorkManager no_backup migration — sqlite opened the bare
+path /data/local/ovelo/no_backup as a database, indicating a rename
+target that lost the final segment in some earlier run (state persists
+across runs; the renameTo extraction fix is already in tree — stale
+corruption may be baked into the store; a fresh-store repro is the
+cheap discriminator). Keepass credential: deferred — the scripted
+test1234 unlock chain remains the validated workaround; only a
+human-created real-credential database would exercise the biometric/
+strongbox paths, not needed for current work.
