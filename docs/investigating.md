@@ -27169,3 +27169,16 @@ cont.1494 reflective-ViewBinding family (lane-adjacent, still parked).
   wrong package name). OPEN non-lane thread: verify what getPackageName
   returns on library-held contexts. The kotlin-reflect CNFE in z.<clinit>
   is noise — kotlin catches it internally by design.
+
+## cont.1517 — interaction-depth triage: tapview resolution vs input depth
+
+TuxMath/wikipedia tap failures decomposed: (1) tapview "Additions"
+resolves to None — the menu labels are baked into image assets, not
+rasterized text runs, so NO tap is even dispatched in semantic mode.
+Semantic-tap failure evidence must not be read as input-chain failure
+without checking the resolution line first — the inputdbg output
+`tapview X -> None` is the tell. (2) Coordinate taps on the same menu
+also do not navigate — a genuine input hit-depth gap for custom-drawn
+menu surfaces (lane: hit-frame/input depth). Working-input families
+(fossify widgets, F-Droid compose nav, TimeTable dialogs) remain
+verified; the failing shape is canvas/image-menu apps.
