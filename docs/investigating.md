@@ -28671,3 +28671,45 @@ cont.5582 — post-merge validation batch (2026-12-12):
 - fossify calc pixcmp: 33.1/27.3% post-merge — statistically identical to baseline (saturated at lane boundary, no regression).
 - pianoli: landscape rainbow piano renders beautifully — colored keys + black keys overlapping correctly, landscape respected, settings gear. Custom-hit input untested (lane class).
 - tasks.org compose FAB still blocked post-monitor-merge (coordinate + tapview + both fail) — compose clickable depth unchanged (lane).
+## cont.5566 — dialog compound labels: OBJECT IDENTITY SPLIT isolated —
+## the bound checkbox is never the displayed checkbox
+
+Fossify contacts filter dialog (tap the toolbar filter icon): rows
+render as bare checkboxes with NO labels. Multi-tracer correlation in
+a SINGLE boot (TEXTDBG+TREEDBG together — handle ids are per-boot, so
+cross-boot comparison is meaningless) isolates the exact defect:
+
+```
+[textdbg] setText h26786 MyAppCompatCheckbox = "Phone storage (not visib..."
+[treedbg]         h29059 MyAppCompatCheckbox text=None frame=(0,4,256,32)
+```
+
+- h26786 receives the correct setText — then NEVER appears in the
+  tree dump (zero treedbg mentions)
+- h29059 IS the displayed row checkbox — and NEVER receives setText
+- measurement is NOT the defect: the row frames are correct
+  (256x32) — the label text simply never reaches the displayed object
+- exactly ONE filter row exists in this environment (phone storage
+  only) so this is not a multi-row binding-order artifact
+
+This kills the extraction hypothesis (set_text_value stores P_TEXT
+correctly — the tracer print is inside that function) and reframes
+the lane: the object the adapter binds is NOT the object attached to
+the display tree. Prime suspect families, in order:
+
+1. RecyclerView row re-inflation/clone in a host-side measure or
+   scrap lane — a second generation inflated for display while the
+   dex-bound first generation is orphaned
+2. attach-time replacement — the attach lane substituting a host
+   instance for the dex instance
+3. fossify FilterDialog creating rows twice (once in a measure pass,
+   once in the visible pass) — app-side behavior the runtime must
+   still order correctly
+
+NEXT EXACT PROBE: add a one-line eprintln in the view-attach lane
+(addView interception) printing child handle+class+parent for
+MyRecyclerView descendants, plus one in the inflation lane printing
+inflated checkbox handles — a single boot then shows whether h29059
+was ever inflated-and-bound (generation split) or never bound
+(binding miss). Banked with #916 merged in the same session; the
+lavender EditText fill is dead (cont.5565).
