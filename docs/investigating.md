@@ -28198,6 +28198,36 @@ cont.5536 — getInterfaces dex fix: endoscope crash advances one layer (2026-12
 - VERIFIED PROGRESS: endoscope's uncaught moved from provideView (interface discovery) to DistinctUntilChangedInterceptor.wrap ("the interface extending View could not be found") — the same utility now succeeds in provideView but the wrap path still fails; inputs appear identical, needs deeper tracing (possibly proxy-chaining or annotation reflection in hasObjectMethodWithAnnotation). Splash still blocks at that layer.
 - Bonus evidence this window: KING PONG landscape game menu renders beautifully (neon glow, gold frame, landscape orientation respected); spoolmaker NFC app at near-perfect form fidelity with honest empty state.
 
+## cont.1781 — color-crash chain resolved to null-vs-empty string semantics (2026-12-12)
+
+- Full throw chain decoded: the crash input is `index 0, length 0` —
+  the method indexes a LENGTH-ZERO string at index 0. Called from
+  `Database.getCustomColor()` inside `DatabaseViewModel$5$1.invokeSuspend`
+  — a mapLatest coroutine — which dies with it, killing the database-
+  color pipeline (and plausibly the whole content-population chain that
+  leaves EntryActivity blank). Same pattern for Entry background/
+  foreground colors.
+- METHDBG proves the inputs are EMPTY STRINGS (`a1s=""`, two distinct
+  handles — one repeated h1035 singleton-ish). Since default keepass
+  entries/databases have NO custom color and the app works on real
+  android, the method is never called with "" there — the caller guards
+  on null or the data itself is null. THE STRUCTURAL HYPOTHESIS:
+  ovelo's xml/string lanes materialize ABSENT kdbx fields as EMPTY
+  STRINGS where real android yields NULL (XmlPullParser getText/
+  getAttributeValue null-vs-empty semantics, or the guest kdbx model
+  defaulting). The null-vs-empty confusion bypasses the null guard and
+  reaches the unguarded indexer.
+- NEXT EXACT STEP (static, cheap): audit ovelo's XmlPullParser host
+  implementation — getText/getAttributeValue for absent values must
+  return null (dex null) not "" — grep the xmlpull lane in jdk/. If
+  correct there, the next suspect is the guest kdbx string-field
+  extraction (keepass Database/Entry model fields) — probe with METHDBG
+  on getCustomColor printing the field source. THEN fix + failing-first
+  test + rerun edit-flow probe: the note editor should finally render.
+- Kicker item 3 CLOSED: regression tests for cs_arg height fix,
+  damper deletion and statelist rest-state all exist and pass
+  (verified green this segment). Suite 708+37 green; pushed cont.1780.
+
 cont.5537 — endoscope wrap-layer forensics: precise evidence state (2026-12-12, non-lane):
 - Runtime tracing (OVELO_IFACEDBG + OVELO_ISASSIGN, both new/existing debug flags — IFACEDBG added this fix) proves the getInterfaces fix WORKS: getInterfaces(SplashScreenActivity) correctly returns [SplashScreenView], and TiView.isAssignableFrom resolves true for BOTH the activity and the interface (interface-extends-interface walk works).
 - Puzzle: the util getInterfaceOfClassExtendingGivenInterface succeeds TWICE (provideView + first interceptor wrap) with correct traces, yet DistinctUntilChangedInterceptor.wrap still throws "interface could not be found". The trace shows NO third isassign(activity) — the third getInterfaces(activity) call is inside hasObjectMethodWithAnnotation (the annotation scan phase of the SECOND interceptor), meaning the first interceptor PASSED the null check and either returned a proxy or raw view. The DUC.wrap invocation then crashes BEFORE reaching any traced reflection call — impossible per static reading (the throw requires the util to run and return null). Leading suspects: (1) the proxy object identity/getClass semantics diverge for chained proxies, (2) annotation-scan reflection (getMethods on interface class objects) returns wrong shape and corrupts control flow, (3) an interpreter-level move-result/invoke-interface edge in chained interceptor dispatch. Needs targeted tracing of getClass results on proxy objects — left as the open thread.
