@@ -30857,3 +30857,109 @@ cont.5786 — NON-LANE FIX: databases-dir path normalization inconsistency (2026
 - ROOT CAUSE: mkdirs on `/data/data/<pkg>/databases/` (trailing slash) stripped to empty rest → normalization skipped → un-normalized subtree created, while file OPEN of `/data/data/<pkg>/databases/x.db` rewrote to `/data/local/ovelo/databases/x.db` — copy failed ENOENT for want of the parent. Every asset-database-copy app affected.
 - FIX (io.rs fspath): the databases directory itself (with/without trailing slash) now rewrites onto the normalized location, keeping mkdir/open/delete consistent.
 - VALIDATED: esperantajvortaroj — previously died on loading splash forever ("could not open database"); now "successfully opened database vortaro.db" → SearchActivity starts → search field accepts typed input ("hundo" + clear-X). Esperanto diacritics correct.
+## cont.5715 fossify does NOT write the dialog background — material owns the surface
+
+From the fossify-commons source (Activity.kt `setupDialogStuff`, fetched
+upstream): in the MaterialAlertDialogBuilder branch fossify only colors
+the BUTTONS and text views — it never sets the dialog window background.
+The observed BitmapDrawable-inside-InsetDrawable window write is the
+DEFAULT material panel construction, not a fossify override. The white
+surface is therefore fully owned by the material dialog-background
+creation chain: MaterialAlertDialogBuilder's createMaterialShapeDrawable
+lane (theme-driven, elevation-overlay composited).
+
+Unifies with the draw-time compositing decode (cont.5714): the panel
+shape is created with a theme-resolved fill and colorized at draw time.
+Ovelo's rasterization flattening of the shape reads the stored fill
+(which is absent/husk) — producing the white surface regardless of the
+correct upstream theme resolution. The repair target is the
+rasterize/flatten lane for MaterialShapeDrawable: it must reproduce
+what the draw path computes — the fill CSL resting color composited
+with the elevation overlay — or, when the stored fill is absent,
+fall back to the dialog theme's colorSurface resolution.
+
+Also note: `mtrl_alert_dialog_background`-family drawables do not
+exist as XML in this apk's res/ — the panel is programmatic. The
+minified dialog package means MaterialAlertDialogBuilder itself is
+under an R8-renamed class; the construction lane can be found by
+scanning for `Lz3/h` news in classes referencing Dialog/Builder
+strings if needed.
+
+## cont.5716 field-map reversal — c0=setFillColor, k0=setStrokeColor; Lp3/b = MaterialAlertDialogBuilder
+
+CRITICAL CORRECTION to cont.5710/5713: writer-scan of all four CSL
+state fields proves `Lz3/h$c.e` is the FILL (written by `c0` = the real
+setFillColor), `f` is the stroke (k0 = setStrokeColor — consistent with
+the j0/i0 stroke-width wrappers calling it), `h` = tintList (written by
+setTintList). The earlier "k0=fill never called externally" puzzle
+dissolves — it was never the fill setter.
+
+`Lp3/b` = the R8-renamed MaterialAlertDialogBuilder. Its constructor
+chain fully decoded:
+1. `Lo3/a.c(context, f3/b.f-hmm, canonicalName)` — resolveOrThrow of
+   the surface color attr — the default input.
+2. `obtainStyledAttributes(context, null, Lf3/l.c2, defAttr, defRes)`
+   — the MaterialAlertDialog styleable.
+3. `bgcolor = ta.getColor(index=h2, default=step-1)` — h2 is
+   MaterialAlertDialog_backgroundTint.
+4. `new Lz3/h(context, null, defAttr, defRes)` + `Q` (elevation init)
+   + `c0(ColorStateList.valueOf(bgcolor))` — THE FILL WRITE, matching
+   upstream material source exactly.
+
+The host TA lane reads correctly-shaped: absent lookup → returns def
+(the correctly-resolved colorSurface). REMAINING FAILURE CANDIDATES,
+final form: (a) the styleable index mapping h2→attr is wrong so the
+lookup reads a different attr entirely; (b) the default input itself
+is 0 because `l`'s resourceId/data selection misreads the TypedValue
+(res_id is 0 for the colorSurface resolution — the data lane must be
+taken); (c) c0/valueOf execute correctly but the mining/rasterize lane
+loses it downstream. Probe inserted: OVELO_TADBG prints
+getColor(idx,def,found)+stack — one dialog boot decides.
+
+## cont.5717 dialog white surface — ROOT CAUSE CORNERED: Light-theme branch walk
+
+COMPLETE resolution chain decoded via arsc ground truth (arscprobe.rs
+example — untracked in ovelo-dexrt/examples):
+
+1. fossify writes NO dialog background in the Material branch — material
+   theming owns it entirely (cont.5715).
+2. `Lp3/b` (MaterialAlertDialogBuilder) reads
+   `ta.getColor(index=4, default=resolveOrThrow(colorSurface))` —
+   RUNTIME-VERIFIED: idx 4 = backgroundTint (nattrs=5, matches upstream
+   styleable), default = correct dark 0xff2a3042. Both index mapping
+   AND the default chain are CORRECT.
+3. The lookup FINDS backgroundTint defined — `MaterialAlertDialog.Material3`
+   style carries `backgroundTint = ?attr/colorSurfaceContainerHigh`
+   (type=0x2 TYPE_ATTRIBUTE, macro-expanded at compile time).
+4. arsc ground truth for colorSurfaceContainerHigh:
+   - Dark themes: `@color/m3_sys_color_dark_surface_container_high` →
+     `m3_ref_palette_neutral17` = **0xff2b2930** (correct dark)
+   - Light themes: `m3_ref_palette_neutral92` = **0xffece6f0** (light)
+5. RUNTIME RESOLVES TO 0xffece6f0 — EXACTLY the LIGHT branch value.
+   **ovelo's theme resolution walks a LIGHT theme branch for the dialog.**
+
+Why colorSurface is simultaneously correct-dark: fossify overrides it to
+`@color/you_dialog_background_color` which is a type-0x1 reference to
+FRAMEWORK resource 0x0106004e (material-you system color) — resolved
+through ovelo's hardcoded framework_color table, completely independent
+of the theme walk. fossify does NOT override colorSurfaceContainerHigh,
+so it falls through to the material3 theme chain — and THAT walk goes
+light.
+
+OPEN QUESTIONS for next probe (scoped):
+- The lookup happens against the DIALOG theme (materialAlertDialogTheme
+  overlay = ThemeOverlay.Material3.MaterialAlertDialog over the app
+  theme). Does ovelo's overlay application preserve the base theme chain
+  (overlay-first-then-base ordering) or replace it?
+- Does the walk reach Theme.Material3.Dark's items at all — print the
+  walked style chain when resolving colorSurfaceContainerHigh in the
+  dialog builder lane.
+- Candidate mechanisms: (a) overlay replaces base chain and some default
+  Light fallback fills the gap; (b) parent-chain walk falls off the Dark
+  chain midway; (c) dialog theme ends up as a Light.Dialog variant.
+
+Theme facts: AppTheme.Base parent=Theme.Material3.Dark.NoActionBar
+(0x7f120365); materialAlertDialogTheme=ThemeOverlay.Material3.
+MaterialAlertDialog (0x7f1203e7 — NOTE: the fossify custom overlay
+ThemeOverlay.App.MaterialAlertDialog exists in source but the compiled
+AppTheme.Base item points at the material one — hmm, verify which).
