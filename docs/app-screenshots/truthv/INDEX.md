@@ -318,3 +318,4 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - de.varengold.activeTAN wave333: diff=0.508 ref_cov=0.399 cap_cov=0.500
 - ua.com.radiokot.lnaddr2invoice wave335: diff=0.351 ref_cov=0.496 cap_cov=0.518
 - com.vulnerabbity.geoperion wave336: diff=0.372 ref_cov=0.582 cap_cov=0.454
+- de.HS_Aalen.don wave337: diff=0.248 ref_cov=0.291 cap_cov=0.522
