@@ -27868,3 +27868,20 @@ been seeded by dependency injection / app initialization. No missing
 method surface is involved — the property simply never gets set,
 consistent with initializer/Hilt sequencing depth (lifecycle
 lane-adjacent). Classified lane-adjacent; non-lane surface clean.
+
+## cont.5528 notally NPE = fragment-attach lane (signature confirmed)
+
+`com.omgodse.notally` `MainActivity.onCreate` crashes with the
+kotlin-null-contract signature "null receiver calling
+Object.getClass()". Disassembly pins it exactly: at +030c the code
+loads const `2131296311` (the nav-host view id), calls
+`FragmentManager.findFragmentById` (`c0.y`), and immediately invokes
+`getClass` on the result preparatory to `check-cast
+Landroidx/navigation/fragment/...` — the classic
+`findFragmentById(R.id.nav_host) as NavHostFragment` kotlin idiom.
+The NPE fires because the nav-host fragment never materializes in the
+fragment manager (layout-inflated `<fragment>`/FragmentContainerView
+attach depth) — the fragment-lifecycle lane, not a null-contract
+runtime defect. The kotlin-reflect ClassNotFoundException and
+appcompat makeOptionalFitsSystemWindows probes in the same log are
+normal catch-and-fallback probes. Lane-classified.
