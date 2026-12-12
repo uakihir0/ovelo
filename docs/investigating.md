@@ -29213,3 +29213,6 @@ cont.5616 — wave356 batch 3 (2026-12-12):
 cont.5617 — VLC onboarding navigation verified (2026-12-12):
 - VLC: onboarding renders correctly (cone logo, SKIP/NEXT). tapview SKIP bypasses the wizard into the main screen — correct bottom navigation labels (Video/Audio/Browse/Playlists/More). Honest degradation: nav icons missing (text-only), content empty (no media, native libvlc excluded). Wizard navigation in a major mainstream app proven.
 - STUBDBG sweep across 6 high-color catalog apps (mhgendatabase, voyagerfiles, arity, tinyweatherforecast, livetempo, logos): ZERO stubs — non-lane framework surface is clean for well-rendering mainstream apps.
+
+cont.5618 — localcrop map+welcome (2026-12-12):
+- LocalCrop: real OSM map renders behind the welcome sheet (correct North American geography), Material bottom sheet high fidelity — but "Got it!" tap does not dismiss (compose bottom-sheet clickable blockage, lane).
