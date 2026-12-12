@@ -27638,15 +27638,17 @@ pub(crate) fn vincenty_inverse(lat1: f64, lon1: f64, lat2: f64, lon2: f64) -> (f
     let mut sin_alpha: f64;
     let mut cos2_alpha: f64;
     let mut cos2sigmam: f64;
+    let mut sin_lambda: f64;
+    let mut cos_lambda: f64;
     loop {
-        let (sin_l, cos_l) = lambda.sin_cos();
-        sin_sigma = ((cos_u2 * sin_l).powi(2) + (cos_u1 * sin_u2 - sin_u1 * cos_u2 * cos_l).powi(2)).sqrt();
+        (sin_lambda, cos_lambda) = lambda.sin_cos();
+        sin_sigma = ((cos_u2 * sin_lambda).powi(2) + (cos_u1 * sin_u2 - sin_u1 * cos_u2 * cos_lambda).powi(2)).sqrt();
         if sin_sigma == 0.0 {
             return (0.0, 0.0, 0.0);
         }
-        cos_sigma = sin_u1 * sin_u2 + cos_u1 * cos_u2 * cos_l;
+        cos_sigma = sin_u1 * sin_u2 + cos_u1 * cos_u2 * cos_lambda;
         sigma = sin_sigma.atan2(cos_sigma);
-        sin_alpha = cos_u1 * cos_u2 * sin_l / sin_sigma;
+        sin_alpha = cos_u1 * cos_u2 * sin_lambda / sin_sigma;
         cos2_alpha = 1.0 - sin_alpha * sin_alpha;
         cos2sigmam = if cos2_alpha != 0.0 {
             cos_sigma - 2.0 * sin_u1 * sin_u2 / cos2_alpha
@@ -27679,7 +27681,6 @@ pub(crate) fn vincenty_inverse(lat1: f64, lon1: f64, lat2: f64, lon2: f64) -> (f
                         * (-3.0 + 4.0 * cos2sigmam * cos2sigmam)));
     let dist = B * big_a * (sigma - delta);
     let deg = 180.0 / std::f64::consts::PI;
-    let (sin_lambda, cos_lambda) = lambda.sin_cos();
     let init_b = (cos_u2 * sin_lambda).atan2(cos_u1 * sin_u2 - sin_u1 * cos_u2 * cos_lambda) * deg;
     let final_b = (cos_u1 * sin_lambda).atan2(-(sin_u1 * cos_u2) + cos_u1 * sin_u2 * cos_lambda) * deg;
     (dist, init_b, final_b)
@@ -27770,6 +27771,14 @@ mod vincenty_tests {
         );
         assert!((f(data[1]) - 54.726097).abs() < 0.0001, "initial slot: {:?}", data);
         assert!((f(data[2]) - 125.2739).abs() < 0.0001, "final slot: {:?}", data);
+    }
+
+    #[test]
+    fn nonconverged_antipodal_bearings_use_the_final_iteration_lambda() {
+        let (dist, initial, final_bearing) = vincenty_inverse(0.0, 0.0, 0.1, 179.9);
+        assert_close(dist, 19_915_618.7483, 0.2, "near-antipodal distance");
+        assert_close(initial, -78.615563618, 0.000001, "near-antipodal initial bearing");
+        assert_close(final_bearing, -101.384005874, 0.000001, "near-antipodal final bearing");
     }
 
     #[test]
