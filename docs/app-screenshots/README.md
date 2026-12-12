@@ -940,3 +940,6 @@ bisected instead of rediscovered.
 | `au.com.wallaceit.reddinator` | 2026-12-12 | `bbe8be283` | dense 2770 colors (assets/au.com.wallaceit.reddinator-wave339-bbe8be283.png) |
 | `au.com.wallaceit.reddinator` | 2026-12-12 | `bbe8be283` | REGRESSION SUSPECT: best 9254 -> 2770 (assets/au.com.wallaceit.reddinator-wave339-bbe8be283-regressed.png) |
 | `net.xtlive.EDL.Dashboard` | 2026-12-12 | `bbe8be283` | REGRESSION SUSPECT: best 1459 -> 265 (assets/net.xtlive.EDL.Dashboard-wave339-bbe8be283-regressed.png) |
+| `art.tessell.editor` | 2026-12-12 | `d95545335` | dense 1898 colors (assets/art.tessell.editor-wave340-d95545335.png) |
+| `com.k2040.geojoystick` | 2026-12-12 | `d95545335` | dense 1878 colors (assets/com.k2040.geojoystick-wave340-d95545335.png) |
+| `org.secuso.privacyfriendlydame` | 2026-12-12 | `d95545335` | dense 1028 colors (assets/org.secuso.privacyfriendlydame-wave340-d95545335.png) |
