@@ -24402,3 +24402,28 @@ recordReadOf fires ×4182 pre-setTask in firstboot (reads ARE richly
 recorded); performRecompose fires up to 85 lines before setTask (the
 engine is alive right up to the write); the failure is exclusively in
 the observation-match step.
+
+## cont.1748 — refined hypothesis: drop-at-record-time, not post-hoc removal
+
+Elimination pass over fb-read evidence: the scope reading h50385291 was
+NOT invalidated pre-setTask (invalid scopes cannot skip recomposition,
+yet no re-read of h50385291 appears in the 6688 recompose burst — so it
+was never in the invalid set, so the drain-end removeScopeIf could not
+have stripped it). Therefore the observation entry was very likely
+NEVER recorded: recordReadOf firing does NOT imply observations.add —
+the add is gated on `!areChildrenComposing && derivedStateDepth == 0 &&
+composer.currentRecomposeScope != null`. Note the reads of h50385291
+fire paired across TWO compositions (h16845163+h16784953) in immediate
+succession and a DerivedState object (h16831897) is in the read set —
+the nav-state read is plausibly inside a derivedStateOf/child-composition
+context in firstboot's setup→home transition path, taking the
+indirectStates or silent-drop branch instead of the direct
+observations.add branch. The seeded path composes home fresh at boot
+in a clean context — direct recording — match works. This is consistent
+with ALL evidence including multi-tap persistence (the initial
+composition context never re-runs, so the drop is permanent).
+VERIFICATION PATH (needs dexrt work): trace RecomposeScopeImpl.recordRead
+/ the observations.add effect — or empirically: force recomposition of
+the reading scope through an UNRELATED invalidation and observe whether
+h50385291 gets re-read with recording (if the re-read in a clean context
+then revives the match, the initial-context-drop theory is confirmed).
