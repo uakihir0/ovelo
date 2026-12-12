@@ -33437,6 +33437,28 @@ Long-running insertion probe measurement: download completes in ~2min (77MB), JS
 - Harness finding: parallel probe batches intermittently lose windows because a later-opening window steals focus and the earlier app receives onStop/onDestroy — explaining flaky empty captures. Solo probing is reliable.
 - com.icesu.kinnaid: food randomizer renders functionally — RANDOM/ELIMINATE mode buttons, food input + ADD FOOD, START RANDOM. Text-contrast defect on the title (white on light gray).
 
+## cont.1881 — freeze fix VALIDATED end-to-end; type EDITED gap is key-event delivery (2026-12-13)
+
+- probe33 (clinit-suspension default-on): THE FREEZE IS FIXED —
+  123k log lines and counting (vs probe32's frozen 23k), drain
+  passes iterate throughout the entropy build, CPU ~12% instead of
+  a 100% pin, EntryFragment + EntryHistoryFragment onViewCreated
+  both reached, boot chain fully healthy. Evidence archived:
+  docs/evidence/keepass-editor-chain-cont1880.log.gz.
+- REMAINING GAP pinpointed: the input script completes (pos=42 —
+  all events dispatched including the type-generated key events)
+  but ZERO KeyEvent/commitText evidence in the guest — the harness
+  key-event path dispatches into the void: taps work (they hit the
+  view tree directly) but key events never reach the focused field.
+  The type EDITED validation is blocked on harness key delivery,
+  not app behavior. NEXT EXACT STEP: read the key-event dispatch
+  path in ovelo-cli/main.rs (the (kt,1,kc,uni,a0/a1,0) tuple
+  consumer) — find where key events are injected vs where taps go;
+  the injection target for keys probably needs the focused view or
+  the IME input connection, neither of which the current path
+  consults. Nbvcxz wall-clock still unmeasured — measure from the
+  probe33 entropy-line timestamps (gzipped log).
+
 ## cont.5900 — jellodog stunning login fidelity; ukweather/indigenous/hmdm renders
 
 - com.jellodog.chat: high-fidelity dark login screen — live server connection indicator ("Connected to http://127.0.0.1:51497"), Email/Password fields with correct borders, password visibility toggle, Remember-me checkbox, full button stack with correct icons. Compose/Material3 rendering at its best.
@@ -33511,3 +33533,4 @@ Long-running insertion probe measurement: download completes in ~2min (77MB), JS
 - com.pixelarry.itinerary_planner: correct time-aware greeting ("Good Afternoon!" at 16h) — live-clock conditional logic working; empty-state + FAB render.
 - com.piotv.keytab: settings with correct green ON toggle switches (overlap defects).
 - com.pdb82.flashlighttiramisu: blank.
+cont.5885 — XML layer-item typing + background materialize through the real pipeline (fossify files list). fossify filemanager's files tab never attached its adapter: `ItemsFragment.addItems` died with an NPE inside `Breadcrumbs.setBreadcrumb` before reaching `ItemsAdapter` construction. dxdis of `setupStickyBreadcrumbBackground` (+0012) showed the exact failure — `ripple.getDrawable(0)` feeding a kotlin null-check intrinsic — with two stacked host defects: (1) `View.getBackground`'s inflate-materialize fallback minted a bare `Drawable` placeholder instead of resolving the attr's resource reference through the real drawable pipeline, so the ripple was untyped and layerless; (2) `record_layer_items` padded every layer with a bare `Drawable` placeholder regardless of the item's XML content, so even a properly-typed ripple failed the guest's `(GradientDrawable) getDrawable(0)` cast. Fix: the materialize fallback resolves references through `drawable_for_res_pkg` (same as `setBackgroundResource`), and layer items are now typed/inflated by their content — `android:drawable` references recurse, inline `<shape>`/`<bitmap>`/`<color>`/`<vector>` children mint correctly-typed hosts. Verification: filemanager renders the full internal-storage listing with icons/counts/dates for the first time; contacts/musicplayer unchanged-or-better (search hints render full text); 834+1 tests green; anki's iterator-remove crash confirmed pre-existing on main.
