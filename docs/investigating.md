@@ -26419,6 +26419,35 @@ when the returned object is a fully-constructed dex instance.
   unlock works (test1234), so once the real oscillation chain is fixed the
   before/after verification is a two-probe exercise.
 
+
+## cont.1729 — measure oscillation root cause localized: constraint is STABLE, dex measure output is not
+
+- MEASDBG probe (dampen-off, keepass): COLLAPSE traces with full spec
+  context — ConstraintLayout h3113 measured with spec
+  EXACTLY 360 x AT_MOST 780 (full, NOT tightened) still returns 360x48
+  after having been 780 — the constraint-feedback theory is DEAD for this
+  chain: the spec never degrades, the dex measure OUTPUT oscillates at the
+  same spec. MaterialToolbar collapses 141 -> 56 similarly.
+- ROOT CAUSE STATEMENT: the instability is INSIDE the dex measurement
+  execution, not the constraint lane. Children measured before their bind
+  content lands report small intrinsic sizes; parents (solver-driven
+  ConstraintLayout) adopt those; the composite result depends on WHEN in
+  the bind/measure interleaving the pass ran — bind-timing noise exactly as
+  the damper comment says, now with spec-level proof. Architectural root:
+  ovelo runs host measure sweeps on its own frame schedule, interleaved
+  with chunked dex execution — in real Android measure+bind are one
+  synchronous sequence on the UI thread, so a measurement NEVER observes a
+  half-bound child. The damper compensates precisely this ordering gap.
+- STRUCTURAL FIX DIRECTION (multi-session): measure passes must observe
+  bind-complete children — either (a) drive the measure sweep only at dex
+  execution quiescence points (after the current drain completes — the
+  sweep already runs at drain boundaries but bind can span MULTIPLE drains
+  when the adapter chain yields), or (b) treat measurement of a child
+  whose bind chain is mid-flight as pending and defer the parent pass.
+  Cheap probe to nail (a)-vs-(b): correlate rowsmall/COLLAPSE events with
+  the drain index — if collapses cluster in sweeps that fire mid-drain
+  (bind chain incomplete), ordering is confirmed as THE root.
+
 ## cont.1497: ColorStateListInflaterCompat NotFoundException — material-widget constructor-death cascade (resource-lane)
 
 zaelio evidence chain: `ColorStateListInflaterCompat.inflate` throws
@@ -26446,3 +26475,23 @@ looper; Looper.getThread reads the record first, main thread fallback as
 before. Dispatch is unaffected (keys off handlers, not looper identity).
 Verified: adbungfu uncaught 0 + 446 colors (was onCreate crash); tarnhelm
 and F-Droid regression-clean.
+
+
+## cont.1730 — measure driver analysis: frame-scheduled sweeps at 30/s regardless of dex execution state
+
+- drive_dex_layout_pass (guest.rs:3533) runs rate-limited (30/s) on the
+  frame schedule with NO coupling to dex execution progress — confirming
+  the architectural ordering gap: sweeps fire mid-bind-chain whenever the
+  frame clock says so. Additional oscillation fuel identified: RecyclerView
+  row RECYCLING rebinds the same view objects to different entries —
+  heights legitimately vary per entry — and recycled rows re-measure
+  pre-rebind in intermediate passes, so even correct invalidation cannot
+  stabilize the sequence. The 8/56/156/204 values are consistent with
+  bind/rebind interleavings, not a single monotonic convergence.
+- Fix directions refined: (a) gate sweeps on dex quiescence is necessary
+  but insufficient (rebind noise survives); (b) the AOSP-faithful model
+  is measure ONLY inside the dex-driven layout pass (the dex Choreographer
+  frame callback), never on a host schedule — the host sweep should only
+  measure what dex never drives. That is the real structural direction but
+  requires the dex traversal lane to cover the whole tree — multi-session
+  work, banked for the next segment. Damper stays load-bearing until then.
