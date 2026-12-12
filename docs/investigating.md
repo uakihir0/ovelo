@@ -32546,3 +32546,26 @@ lldb/sample unavailable on this machine — in-process probing only.
 - theakki.synctool: VERIFIED CHAIN — tapview NEW JOB → job creation wizard (General Settings, Name of Job field, JOB IS ACTIVE green toggle correct, CANCEL/NEXT).
 - org.anothermonitor: rich render — process list with expandable rows, memory section, overflow popup menu visible (Reading values in the background/Record/Close), red settings panel with interval sliders. Heavy text overlap defects; memory reads 0kB (Android /proc paths don't exist on macOS — correct-ish degradation).
 - xyz.apiote.bimba.czwek: structure present (search box, bottom nav) but heavy measure collapse with scattered icon fragments — partial.
+## cont.5812 — emoji2 RW-lock identity fix + the downstream iterator spin
+
+fossify contacts boot regression chain: strict ReentrantLock ownership
+(#944) exposed that ReentrantReadWriteLock.writeLock()/readLock() minted
+a FRESH STATELESS host object per call — lock() acquired one object's
+state while unlock() released another's, throwing
+unlock-without-ownership inside the androidx emoji2 initializer and
+killing the startup provider chain. JDK views are final,
+identity-stable, and delegate to the shared sync state. Fix: views are
+cached on the owner (P_LOCK_RVIEW/WVIEW pseudo slots), carry a
+back-reference (P_LOCK_PARENT) and kind (P_LOCK_KIND), and all state
+(owner/holds/readers) lives on the shared lock object. Write side is
+exclusive-owner strict; read side is a shared count that excludes
+writers (per-thread read holds documented as an approximation).
+Verdict evidence: emoji2 mon exception gone, startup provider chain
+completes, calculator/messages unaffected, 818+1 tests green with a new
+RW-view oracle test.
+DOWNSTREAM-OPEN (next lane): boot then spins at 99% cpu inside
+Lf/f;.i()I — an iterator whose hasNext never goes false (r4/i.h source
+— kotlin collections family). Pre-existing/masked defect, unrelated to
+the lock fix: the spin frame sits in Iterator.next/hasNext, not in any
+lock op. fossify contacts remains non-booting until the iterator lane
+lands.
