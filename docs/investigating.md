@@ -26363,3 +26363,17 @@ type contract either. On real devices this app crashes the same way
 (bitrot: the class only exists in androidx.preference 1.1+, and the
 framework class is in the wrong type hierarchy for androidx inflation).
 Removed from runtime-bug suspects.
+
+## cont.1496: privateFactory hook regression — causally proven and removed
+
+The mPrivateFactory fallback (cont.1494 chain) routed inflation through the
+activity's own onCreateView when registered factories declined. Controlled
+experiment (tarnhelm): with the hook enabled, MaterialToolbar arrived as a
+host shell whose dex constructor never ran — null mHiddenViews → NPE in
+MainActivity.onCreate (uncaught=1, colors 1190). Hook disabled: uncaught=0,
+colors 816 (matches pre-hook baseline). Hypothesis: the dex hook re-enters
+ovelo's inflation machinery and inner requests mint constructor-less host
+shells. Solar Orrery IMPROVED without the hook (3487→3959 on first probe,
+3056 on cold-boot repeat), so the removal is a strict win. Reinstating
+requires reentrancy-safe construction: factory results must only be trusted
+when the returned object is a fully-constructed dex instance.
