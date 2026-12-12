@@ -2668,6 +2668,26 @@ fn validate_decimal_format_pattern(pattern: &str) -> Result<(), String> {
     if quote {
         return Err(malformed());
     }
+    let mut quote = false;
+    let mut semicolons = 0usize;
+    let mut i = 0;
+    while i < chars.len() {
+        if chars[i] == '\'' {
+            if chars.get(i + 1) == Some(&'\'') {
+                i += 2;
+                continue;
+            }
+            quote = !quote;
+        } else if chars[i] == ';' && !quote {
+            semicolons += 1;
+        }
+        i += 1;
+    }
+    if semicolons > 1 {
+        return Err(format!(
+            "Unquoted special character ';' in pattern \"{pattern}\""
+        ));
+    }
     if positive.iter().filter(|c| **c == '.').count() > 1 {
         return Err(format!(
             "Multiple decimal separators in pattern \"{pattern}\""
@@ -3503,23 +3523,75 @@ fn decimal_affix_locale(
     out
 }
 
+fn decimal_affix_compare_key(raw: &str) -> String {
+    let chars: Vec<char> = raw.chars().collect();
+    let mut out = String::new();
+    let mut quote = false;
+    let mut i = 0;
+    while i < chars.len() {
+        let c = chars[i];
+        if c == '\'' {
+            if chars.get(i + 1) == Some(&'\'') {
+                out.push('\'');
+                i += 2;
+            } else {
+                quote = !quote;
+                i += 1;
+            }
+            continue;
+        }
+        // Quoting is insignificant for ordinary affix text, but a quoted
+        // percent/per-mille/currency sign is a literal rather than the
+        // corresponding pattern semantic.  Keep that role difference in
+        // the equality key while erasing purely syntactic quotes.
+        if quote && matches!(c, '%' | '‰' | '¤') {
+            out.push('\u{1}');
+        }
+        out.push(c);
+        i += 1;
+    }
+    out
+}
+
+fn split_decimal_subpatterns(pat: &str) -> (&str, Option<&str>) {
+    let mut quote = false;
+    let mut iter = pat.char_indices().peekable();
+    while let Some((idx, c)) = iter.next() {
+        if c == '\'' {
+            if iter.peek().is_some_and(|(_, next)| *next == '\'') {
+                iter.next();
+            } else {
+                quote = !quote;
+            }
+        } else if c == ';' && !quote {
+            return (&pat[..idx], Some(&pat[idx + 1..]));
+        }
+    }
+    (pat, None)
+}
+
 fn decimal_format(pat: &str, v: f64) -> Option<String> {
     decimal_format_locale(pat, v, "en-US")
 }
 
 fn decimal_format_locale(pat: &str, v: f64, locale_tag: &str) -> Option<String> {
     let loc = message_number_locale(locale_tag);
-    let (pos, neg) = match pat.split_once(';') {
-        Some((p, n)) => (p, Some(n)),
-        None => (pat, None),
-    };
+    let (pos, neg) = split_decimal_subpatterns(pat);
     let neg_val = v.is_sign_negative();
     // DecimalFormat's negative subpattern supplies only replacement
     // affixes; digit counts, grouping, multipliers, and the exponent
     // always come from the positive subpattern.
     let positive_parts = decimal_core_parts(pos)?;
-    let negative_parts = if neg_val && neg.is_some() {
-        Some(decimal_core_parts(neg.unwrap_or(pos))?)
+    // Digit tokens in a negative subpattern are ignored, so it only
+    // counts as an explicit negative format when its extracted affixes
+    // differ from the positive affixes.  Otherwise DecimalFormat uses
+    // the positive affixes with its default leading minus sign.
+    let negative_parts = if neg_val {
+        neg.and_then(decimal_core_parts).filter(|parts| {
+            decimal_affix_compare_key(&parts.prefix) != decimal_affix_compare_key(&positive_parts.prefix)
+                    || decimal_affix_compare_key(&parts.suffix)
+                        != decimal_affix_compare_key(&positive_parts.suffix)
+        })
     } else {
         None
     };
@@ -3532,7 +3604,7 @@ fn decimal_format_locale(pat: &str, v: f64, locale_tag: &str) -> Option<String> 
         return Some("NaN".into());
     }
     if v.is_infinite() {
-        let sign = if neg_val && neg.is_none() { "-" } else { "" };
+        let sign = if neg_val && negative_parts.is_none() { "-" } else { "" };
         return Some(format!("{sign}{prefix}∞{suffix}"));
     }
     let (int_part, frac_part) = match core.split_once('.') {
@@ -3562,7 +3634,7 @@ fn decimal_format_locale(pat: &str, v: f64, locale_tag: &str) -> Option<String> 
     if let Some(spec) = scientific_spec(core) {
         let (digits, first_exponent) = float_decimal_components(mag);
         let mantissa = format_scientific_decimal(digits.as_str(), first_exponent, &spec, loc.decimal);
-        let sign = if neg_val && neg.is_none() { "-" } else { "" };
+        let sign = if neg_val && negative_parts.is_none() { "-" } else { "" };
         return Some(format!("{sign}{prefix}{mantissa}{suffix}"));
     }
     let mut text = format!("{mag:.max_frac$}");
@@ -3600,7 +3672,7 @@ fn decimal_format_locale(pat: &str, v: f64, locale_tag: &str) -> Option<String> 
         }
         int_digits = out;
     }
-    let sign = if neg_val && neg.is_none() { "-" } else { "" };
+    let sign = if neg_val && negative_parts.is_none() { "-" } else { "" };
     Some(format!("{sign}{prefix}{int_digits}{frac_digits}{suffix}"))
 }
 
@@ -3608,13 +3680,14 @@ fn decimal_format_integer_locale(pat: &str, value: &str, locale_tag: &str) -> Op
     let loc = message_number_locale(locale_tag);
     let negative = value.starts_with('-');
     let magnitude = value.trim_start_matches('-');
-    let (pos, neg) = match pat.split_once(';') {
-        Some((p, n)) => (p, Some(n)),
-        None => (pat, None),
-    };
+    let (pos, neg) = split_decimal_subpatterns(pat);
     let positive_parts = decimal_core_parts(pos)?;
-    let negative_parts = if negative && neg.is_some() {
-        Some(decimal_core_parts(neg.unwrap_or(pos))?)
+    let negative_parts = if negative {
+        neg.and_then(decimal_core_parts).filter(|parts| {
+            decimal_affix_compare_key(&parts.prefix) != decimal_affix_compare_key(&positive_parts.prefix)
+                    || decimal_affix_compare_key(&parts.suffix)
+                        != decimal_affix_compare_key(&positive_parts.suffix)
+        })
     } else {
         None
     };
@@ -3655,7 +3728,7 @@ fn decimal_format_integer_locale(pat: &str, value: &str, locale_tag: &str) -> Op
     if let Some(spec) = scientific_spec(core) {
         let (digits, first_exponent) = integer_decimal_components(&int_digits);
         let mantissa = format_scientific_decimal(digits.as_str(), first_exponent, &spec, loc.decimal);
-        let sign = if negative && neg.is_none() { "-" } else { "" };
+        let sign = if negative && negative_parts.is_none() { "-" } else { "" };
         return Some(format!("{sign}{prefix}{mantissa}{suffix}"));
     }
     while int_digits.len() < min_int {
@@ -3680,14 +3753,14 @@ fn decimal_format_integer_locale(pat: &str, value: &str, locale_tag: &str) -> Op
     } else {
         String::new()
     };
-    let sign = if negative && neg.is_none() { "-" } else { "" };
+    let sign = if negative && negative_parts.is_none() { "-" } else { "" };
     Some(format!("{sign}{prefix}{int_digits}{frac_digits}{suffix}"))
 }
 
 fn message_number_pattern(style: Option<&str>, locale_tag: &str) -> String {
     let loc = message_number_locale(locale_tag);
-    let raw = style.unwrap_or("").trim();
-    let key = raw.to_ascii_lowercase();
+    let raw = style.unwrap_or("");
+    let key = raw.trim().to_ascii_lowercase();
     match key.as_str() {
         "" => "#,##0.###".into(),
         "integer" => "#,##0".into(),
@@ -21859,12 +21932,44 @@ mod sdf_tests {
             "%1234"
         );
         assert_eq!(
+            fmt(&mut vm, "{0,number,0';'}", vec![V::I32(1)]),
+            "1;"
+        );
+        assert_eq!(
+            fmt(&mut vm, "{0,number,0'a;b'}", vec![V::I32(-1)]),
+            "-1a;b"
+        );
+        assert_eq!(
+            fmt(&mut vm, "{0,number, 0.00 }", vec![V::F64(1234.5)]),
+            " 1234.50 "
+        );
+        assert_eq!(
             fmt(&mut vm, "{0,number,0.##;(0)}", vec![V::F64(-0.0)]),
             "(0)"
         );
         assert_eq!(
             fmt(&mut vm, "{0,number,0.##;(0)}", vec![V::F64(-0.004)]),
             "(0)"
+        );
+        assert_eq!(
+            fmt(&mut vm, "{0,number,0;0}", vec![V::I32(-1)]),
+            "-1"
+        );
+        assert_eq!(
+            fmt(&mut vm, "{0,number,00;0}", vec![V::I32(-1)]),
+            "-01"
+        );
+        assert_eq!(
+            fmt(&mut vm, "{0,number,x0;x0}", vec![V::I32(-1)]),
+            "-x1"
+        );
+        assert_eq!(
+            fmt(&mut vm, "{0,number,x0;'x'0}", vec![V::I32(-1)]),
+            "-x1"
+        );
+        assert_eq!(
+            fmt(&mut vm, "{0,number,0;0%}", vec![V::I32(-1)]),
+            "1%"
         );
         assert_eq!(
             fmt(&mut vm, "{0,number,x0y}", vec![V::F64(f64::INFINITY)]),
@@ -21978,6 +22083,7 @@ mod sdf_tests {
             ("{0,number,0#}", "Malformed pattern \"0#\""),
             ("{0,number,#0#}", "Malformed pattern \"#0#\""),
             ("{0,number,0.#0}", "Unexpected '0' in pattern \"0.#0\""),
+            ("{0,number,0;;0}", "Unquoted special character ';' in pattern \"0;;0\""),
             ("{0,date,yyyy-QQ}", "Illegal pattern character 'Q'"),
         ] {
             let bad = jstr(&mut vm, text);
