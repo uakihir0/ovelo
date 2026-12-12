@@ -2550,7 +2550,7 @@ pub(crate) fn call(
         }
         charset_call(vm, class, name, args)
     } else if vm.assignable_desc(class, "Ljava/nio/Buffer;") || class.starts_with("Ljava/nio/") {
-        nio_call(vm, class, name, args)
+        return nio_call(vm, class, name, args);
     } else if class == "Ljava/util/Base64;"
         || class == "Ljava/util/Base64$Encoder;"
         || class == "Ljava/util/Base64$Decoder;"
@@ -13165,7 +13165,7 @@ fn charset_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Opti
     }
 }
 
-pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V>> {
+pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     let this = match args.first() {
         Some(&V::Ref(h)) => h,
         _ => 0,
@@ -13231,7 +13231,7 @@ pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Opti
             _ => None,
         }
     };
-    match name {
+    Ok(match name {
         "load" if class.contains("MappedByteBuffer") => Some(Some(args[0])),
         "toString" if class.contains("CharBuffer") => {
             // CharBuffer.toString() yields the remaining chars, not an
@@ -13414,7 +13414,15 @@ pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Opti
         }
         "limit" => {
             if args.len() > 1 {
+                // java: lowering the limit below the position clamps the
+                // position down to it — a following get() must never read
+                // past the new limit.
                 pseudo_set(vm, this, P_BBUF_LIM, args[1]);
+                let nl = i32v(args[1]).max(0);
+                let pos = bpos(vm) as i32;
+                if pos > nl {
+                    pseudo_set(vm, this, P_BBUF_POS, V::I32(nl));
+                }
                 Some(Some(args[0]))
             } else {
                 Some(Some(V::I32(blim(vm) as i32)))
@@ -13839,7 +13847,7 @@ pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Opti
                     }
                     pseudo_set(vm, this, P_BBUF_POS, V::I32((pos / es + n / es) as i32));
                 }
-                return Some(Some(args[0]));
+                return Ok(Some(Some(args[0])));
             }
             // A `get()`/`get(index)` on a typed view reads one element.
             let size = if es > 1 && (name == "get" || name == "getByte") {
@@ -13851,7 +13859,21 @@ pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Opti
                 vm.heap.get(this),
                 Some(Obj::Host { desc, .. }) if desc.contains("Float")
             );
-            let mut bytes = read_at(vm, pos, size).unwrap_or_else(|| vec![0; size]);
+            // java: reading past the limit throws — BufferUnderflowException
+            // for the position form, IndexOutOfBounds for indexed access.
+            // Zero-fill silently swallowed malformed parser arithmetic.
+            let Some(bytes0) = read_at(vm, pos, size) else {
+                let indexed = args.len() > 1 && matches!(args[1], V::I32(_) | V::I64(_));
+                return Err(vm.throw_builtin(
+                    if indexed {
+                        "Ljava/lang/IndexOutOfBoundsException;"
+                    } else {
+                        "Ljava/nio/BufferUnderflowException;"
+                    },
+                    "buffer read out of bounds",
+                ));
+            };
+            let mut bytes = bytes0;
             if little(vm) {
                 bytes.reverse();
             }
@@ -13892,7 +13914,7 @@ pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Opti
             Some(Some(v))
         }
         _ => None,
-    }
+    })
 }
 
 const B64: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -26357,7 +26379,7 @@ mod sdf_tests {
         let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
         // allocate(38), put(12 iv bytes), put(26 ct bytes), array() — Tink wire.
         let buf = match nio_call(&mut vm, "Ljava/nio/ByteBuffer;", "allocate", &[V::Ref(0), V::I32(38)]) {
-            Some(Some(v)) => v,
+            Ok(Some(Some(v))) => v,
             _ => panic!("allocate unresolved"),
         };
         let iv: Vec<V> = (0u8..12).map(|b| V::I32(b as i8 as i32)).collect();
@@ -26367,7 +26389,7 @@ mod sdf_tests {
         let _ = nio_call(&mut vm, "Ljava/nio/ByteBuffer;", "put", &[buf, V::Ref(iva)]);
         let _ = nio_call(&mut vm, "Ljava/nio/ByteBuffer;", "put", &[buf, V::Ref(cta)]);
         let wire = match nio_call(&mut vm, "Ljava/nio/ByteBuffer;", "array", &[buf]) {
-            Some(Some(v)) => v,
+            Ok(Some(Some(v))) => v,
             _ => panic!("array unresolved"),
         };
         let got = array_bytes(&vm, wire, 0, None);
@@ -26402,7 +26424,7 @@ mod sdf_tests {
             data: src,
         });
         let buf = match nio_call(&mut vm, "Ljava/nio/ByteBuffer;", "wrap", &[V::Ref(arr)]) {
-            Some(Some(v)) => v,
+            Ok(Some(Some(v))) => v,
             _ => panic!("wrap unresolved"),
         };
         let dst = vm.heap.alloc(Obj::Array {
@@ -26410,7 +26432,7 @@ mod sdf_tests {
             data: vec![V::I32(0); 8],
         });
         match nio_call(&mut vm, "Ljava/nio/ByteBuffer;", "get", &[buf, V::Ref(dst)]) {
-            Some(Some(_)) => {}
+            Ok(Some(Some(_))) => {}
             _ => panic!("bulk get unresolved"),
         }
         match vm.heap.get(dst) {
@@ -26497,7 +26519,7 @@ mod sdf_tests {
             data: chars,
         });
         let wrapped = match nio_call(&mut vm, "Ljava/nio/CharBuffer;", "wrap", &[V::Ref(arr)]) {
-            Some(Some(v)) => v,
+            Ok(Some(Some(v))) => v,
             _ => panic!("wrap unresolved"),
         };
         let V::Ref(wh) = wrapped else { panic!("wrap must return a ref") };
@@ -28049,6 +28071,87 @@ mod network_interface_tests {
         };
         let iface = netif_call(&mut vm, "getByInetAddress", &[addr]);
         assert!(!matches!(iface, V::Ref(0)), "loopback must remain part of the interface model");
+    }
+}
+
+#[cfg(test)]
+mod nio_buffer_oracle_tests {
+    use super::*;
+
+    fn test_vm() -> Vm {
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    fn alloc_bb(vm: &mut Vm, n: i32) -> V {
+        match call(vm, "Ljava/nio/ByteBuffer;", "allocate", "", &[V::I32(n)]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("allocate unresolved"),
+        }
+    }
+
+    // oracle battery — host JDK facts captured verbatim:
+    // limit below position clamps position down; typed views are
+    // region-limited; endianness governs primitive reads; underflow throws.
+    #[test]
+    fn buffer_oracle_semantics() {
+        let mut vm = test_vm();
+        let bc = "Ljava/nio/ByteBuffer;";
+        // limit(2) with position 6 — position clamps to 2
+        let b = alloc_bb(&mut vm, 8);
+        let _ = call(&mut vm, bc, "position", "", &[b, V::I32(6)]);
+        let _ = call(&mut vm, bc, "limit", "", &[b, V::I32(2)]);
+        let pos = call(&mut vm, bc, "position", "", &[b]);
+        assert!(matches!(pos, Ok(Some(Some(V::I32(2))))), "oracle: limit clamps position down");
+        // big-endian long read: bytes 0..1 -> 1
+        let be = alloc_bb(&mut vm, 8);
+        if let V::Ref(beh) = be {
+            if let Some(Obj::Host { state: HostState::Slot(V::Ref(arrh)), .. }) = vm.heap.get(beh) {
+                if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(*arrh) {
+                    for (i, v) in data.iter_mut().enumerate() {
+                        *v = V::I32(if i == 7 { 1 } else { 0 });
+                    }
+                }
+            }
+        }
+        let _ = call(&mut vm, bc, "position", "", &[be, V::I32(0)]);
+        let lv = call(&mut vm, bc, "getLong", "", &[be]);
+        assert!(matches!(lv, Ok(Some(Some(V::I64(1))))), "oracle: big-endian long is 1");
+        // little-endian: byte0=1 -> long 1
+        let le = alloc_bb(&mut vm, 8);
+        if let V::Ref(leh) = le {
+            if let Some(Obj::Host { state: HostState::Slot(V::Ref(arrh)), .. }) = vm.heap.get(leh) {
+                if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(*arrh) {
+                    data[0] = V::I32(1);
+                }
+            }
+            pseudo_set(&mut vm, leh, crate::jdk::P_BBUF_ORD, V::I32(1));
+        }
+        let lv2 = call(&mut vm, bc, "getLong", "", &[le]);
+        assert!(matches!(lv2, Ok(Some(Some(V::I64(1))))), "oracle: little-endian long is 1");
+        // underflow: getInt on 2-byte buffer throws
+        let small = alloc_bb(&mut vm, 2);
+        let r = call(&mut vm, bc, "getInt", "", &[small]);
+        assert!(r.is_err(), "oracle: getInt underflow throws BufferUnderflowException");
+        // typed view region: parent pos 8 of 16 -> view capacity 1
+        let parent = alloc_bb(&mut vm, 16);
+        let _ = call(&mut vm, bc, "position", "", &[parent, V::I32(8)]);
+        let view = call(&mut vm, bc, "asLongBuffer", "", &[parent]);
+        if let Ok(Some(Some(lb))) = view {
+            let cap = call(&mut vm, "Ljava/nio/LongBuffer;", "capacity", "", &[lb]);
+            assert!(matches!(cap, Ok(Some(Some(V::I32(1))))), "oracle: view capacity region-limited");
+            // reading past region must not see parent bytes beyond index 16
+        } else {
+            panic!("asLongBuffer unresolved");
+        }
     }
 }
 
