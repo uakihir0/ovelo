@@ -827,7 +827,7 @@ pub struct Vm {
     assignable_cache: std::cell::RefCell<HashMap<(GIdx, GIdx), bool>>,
     /// `GIdx` → descriptor — `type_desc_of` re-decoded the MUTF-8 string
     /// table on every call; assignability/super walks issue it per hop.
-    type_desc_cache: std::cell::RefCell<HashMap<GIdx, Option<String>>>,
+    type_desc_cache: std::cell::RefCell<HashMap<GIdx, Option<std::rc::Rc<str>>>>,
     /// descriptor → superclass descriptor — `super_desc` resolved the
     /// dex class_def + its super string on every hop of every
     /// `assignable_desc` walk.
@@ -2140,7 +2140,7 @@ impl Vm {
     /// that names it). `classes` runtime state and object `class_idx`
     /// keys must agree regardless of which dex referenced the class.
     fn canon(&self, g: GIdx) -> GIdx {
-        match self.type_desc_of(g) {
+        match self.type_desc_rc(g) {
             Ok(desc) => self.type_index_of(&desc).unwrap_or(g),
             Err(_) => g,
         }
@@ -2237,7 +2237,7 @@ impl Vm {
     /// DEFINING dex, whose index is `gd(canon_g)`.
     pub(crate) fn def_loc_of(&self, class_idx: GIdx) -> Option<(GIdx, &ClassDef)> {
         let dbg = crate::dbg_flag("OVELO_OPSDBG");
-        let desc = match self.type_desc_of(class_idx) {
+        let desc = match self.type_desc_rc(class_idx) {
             Ok(d) => d,
             Err(_) => {
                 // GX_NONE is the alloc_host sentinel for host-materialized
@@ -2254,7 +2254,7 @@ impl Vm {
         // `android.support.*` is bundled library code (legacy support
         // lib ships inside the app, not the platform) — never shadow it.
         if crate::dbg_flag("OVELO_IMGDBG2") && desc.contains("MaterialShape") {
-            eprintln!("[defloc-dbg] ci={class_idx:#x} desc={desc} hit={}", self.defs.contains_key(&desc));
+            eprintln!("[defloc-dbg] ci={class_idx:#x} desc={desc} hit={}", self.defs.contains_key(desc.as_ref()));
         }
         if desc.starts_with("Landroid/")
             && !desc.starts_with("Landroid/support/")
@@ -2262,7 +2262,7 @@ impl Vm {
         {
             return None;
         }
-        let hit = self.defs.get(&desc).copied();
+        let hit = self.defs.get(desc.as_ref()).copied();
         if crate::dbg_flag("OVELO_ANNDBG")
             && (desc.contains("Navigator$Name") || desc.contains("ComposeNavigator"))
         {
@@ -2691,6 +2691,19 @@ impl Vm {
     }
 
     pub(crate) fn type_desc_of(&self, g: GIdx) -> Result<String> {
+        // Owned-string compatibility wrapper over the Rc cache: cold
+        // callers keep the copy, hot callers use `type_desc_rc` where a
+        // hit is a refcount bump instead of a string memcpy — the copy
+        // measured as the top memmove source in inflation profiles
+        // (cont.1717) because it fired even on cache hits.
+        self.type_desc_rc(g).map(|rc| rc.to_string())
+    }
+
+    /// Shared-cache variant returning a reference-counted descriptor.
+    /// The memoized hit path no longer copies the string — callers that
+    /// only compare/lookup through the descriptor (the vast majority)
+    /// should prefer this over `type_desc_of`.
+    pub(crate) fn type_desc_rc(&self, g: GIdx) -> Result<std::rc::Rc<str>> {
         // Clone out of the borrow in the same statement: the shared
         // borrow must never outlive this line — the resolution below can
         // re-enter this function through arbitrarily deep interpreter
@@ -2704,7 +2717,10 @@ impl Vm {
         if let Some(hit) = cached {
             return hit.ok_or_else(|| err("dexrt.dex.idx"));
         }
-        let out = self.dex_of(g).and_then(|d| d.type_descriptor(gl(g)).ok());
+        let out = self
+            .dex_of(g)
+            .and_then(|d| d.type_descriptor(gl(g)).ok())
+            .map(std::rc::Rc::from);
         if out.is_none() && crate::dbg_flag("OVELO_OPSDBG") {
             let di = gd(g);
             let li = gl(g);
@@ -6787,7 +6803,7 @@ impl Vm {
                     break;
                 };
                 let sup = def.superclass_idx;
-                let desc = self.type_desc_of(cg)?;
+                let desc = self.type_desc_rc(cg)?;
                 let hit = if exact_pass {
                     self.find_method_by_name_mode(&desc, name, nslots, args, true)?
                 } else {
@@ -7116,7 +7132,7 @@ impl Vm {
             if def.access_flags & 0x200 == 0 {
                 continue;
             }
-            let desc = self.type_desc_of(cg)?;
+            let desc = self.type_desc_rc(cg)?;
             if let Some(hit) = self.find_method_by_sig(&desc, name, params)? {
                 if let Some((flags, owner, ret)) = self.interface_method_info(hit) {
                     if flags & 0x1 != 0 && flags & 0x8 == 0 {
@@ -7185,7 +7201,7 @@ impl Vm {
                 break;
             };
             let sup = def.superclass_idx;
-            let desc = self.type_desc_of(cg)?;
+            let desc = self.type_desc_rc(cg)?;
             if let Some(m) = self.find_method_by_sig(&desc, name, params)? {
                 return Ok(Some(m));
             }
