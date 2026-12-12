@@ -346,3 +346,5 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - com.otpextractor.secureotp wave353: diff=0.523 ref_cov=0.269 cap_cov=0.488
 - io.github.zk_haunt.twistcubee wave354: diff=0.251 ref_cov=0.395 cap_cov=0.601
 - io.github.digitalvalut.logos wave355: diff=0.369 ref_cov=0.384 cap_cov=0.531
+- com.anysoftkeyboard.languagepack.greek wave356: diff=0.272 ref_cov=0.593 cap_cov=0.614
+- de.kaffeemitkoffein.tinyweatherforecastgermany wave356: diff=0.272 ref_cov=0.132 cap_cov=0.397

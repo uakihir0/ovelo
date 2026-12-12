@@ -990,3 +990,7 @@ bisected instead of rediscovered.
 | `nl.devluuk.sleepywifi` | 2026-12-12 | `518813aa9` | dense 3433 colors (assets/nl.devluuk.sleepywifi-wave355-518813aa9.png) |
 | `com.ghstudios.android.mhgendatabase` | 2026-12-12 | `518813aa9` | dense 1737 colors (assets/com.ghstudios.android.mhgendatabase-wave355-518813aa9.png) |
 | `com.prhlt.aemus.Read4SpeechExperiments` | 2026-12-12 | `518813aa9` | REGRESSION SUSPECT: best 1161 -> 342 (assets/com.prhlt.aemus.Read4SpeechExperiments-wave355-518813aa9-regressed.png) |
+| `com.voyagerfiles` | 2026-12-12 | `bde14e3d7` | dense 1547 colors (assets/com.voyagerfiles-wave356-bde14e3d7.png) |
+| `com.anysoftkeyboard.languagepack.greek` | 2026-12-12 | `bde14e3d7` | dense 1343 colors (assets/com.anysoftkeyboard.languagepack.greek-wave356-bde14e3d7.png) |
+| `de.kaffeemitkoffein.tinyweatherforecastgermany` | 2026-12-12 | `bde14e3d7` | dense 942 colors (assets/de.kaffeemitkoffein.tinyweatherforecastgermany-wave356-bde14e3d7.png) |
+| `org.stendhalgame.client` | 2026-12-12 | `bde14e3d7` | REGRESSION SUSPECT: best 53010 -> 205 (assets/org.stendhalgame.client-wave356-bde14e3d7-regressed.png) |

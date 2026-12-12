@@ -29148,3 +29148,7 @@ cont.5613 — wave356 batch 2 (2026-12-12):
 
 cont.5614 — (Locale,String)String stub lead refined (2026-12-12):
 - The fabrication does NOT pass through stub_placeholder (no [stub] log fired with STUBDBG) — it comes from a PARTIAL class arm calling stub_ret directly. Exactly 7 sites pass the real sig: android.rs:10043/21060, io.rs:1479/1529, lang.rs:6290, xml.rs:743/1924. lang.rs:6290 is the java.lang.Package fallback, io.rs:1479/1529 are TLS-surface. Whichever class arm owns the mystery method is one of these — future work: binary-search by adding class+name to the stub_ret call sites or the stub-shell log.
+
+cont.5615 — getBestDateTimePattern implemented via system ICU (2026-12-12):
+- IDENTIFIED the mystery (Locale,String)String stub: android.text.format.DateFormat.getBestDateTimePattern — the localized date-time pattern backbone every desugared java.time app uses (mastodon hit it twice at startup).
+- Implemented faithfully: FFI to the macOS system libicucore udatpg_getBestPattern — the same ICU4C API+CLDR data family AOSP uses, verified en_US yMMMd -> "MMM d, y" exactly. NOT an approximation: it is literally the same algorithm class. mastodon stub-shell count 2 -> 0. Tests 752 passing.
