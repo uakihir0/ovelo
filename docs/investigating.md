@@ -25168,3 +25168,18 @@ radios, page indicator advanced, back arrow) FULLY RENDERED at
 capture t=8s — init+inflation inside ~5s, down from 60-90s+
 (>10x end-to-end; per-map-op speedup far larger). Before: never.
 Tests 674+1 green; calculator boot regression-clean.
+
+## cont.1712 — ViewPager2 lane CLOSED: continuous multi-page navigation validated end-to-end
+
+Input script tapping the onboarding FAB three times (2.5s/11.5s/19.5s):
+t=24s capture shows PAGE 3 of 3 — indicator fully advanced, FAB now a
+checkmark (finish action), full slide content rendered. The complete
+chain works: scrollBy fill -> fragment placement -> lifecycle machine
+-> slide inflation (zxcvbn init inside) -> interactive page -> repeat.
+Three sessions of descent ended in a single data-structure fix —
+the interpreter was never wedged, just million-fold starved by
+O(n^2) host map scans. Lane lessons banked: (1) finite-vs-infinite
+must be discriminated with LONG runs before wedging theories;
+(2) pc-level descent finds the frame but host-side algorithmic
+complexity can be the real cost; (3) instruction-rate anomalies
+(3M instr in 40s) mean time is inside host calls, not dex.
