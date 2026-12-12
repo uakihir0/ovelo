@@ -28809,3 +28809,8 @@ cont.5587 — wave351 batch: cryptomator wizard nav validated (2026-12-12):
 - Cryptomator Lite: tapview NEXT advances wizard to page 2 — feature checklist, trial/license options, BACK/NEXT buttons. Wizard progression input chain works.
 - Cointrend: dark compose UI with correct bottom nav + error snackbar (network degradation) — input untested (compose class).
 - spaRSS DecSync: purple onboarding high fidelity.
+
+cont.5588 — wave351 batch continued (2026-12-12):
+- DartChecker: game-config form renders with dartboard canvas (segment colors correct); START tap fires and lifecycle transitions to the game activity (onStop observed) but the game screen renders black — custom canvas/game rendering depth (lane).
+- Poet Assistant: Rhymer/Thesaurus/Dictionary tab bar + search chrome render; SearchView input expansion blocked — tap/tapview on the search field never focuses (action-view expansion depth, lane-adjacent).
+- Amarok/DNSToggle/exa/sinhala keyboard in wave queue.
