@@ -811,3 +811,6 @@ bisected instead of rediscovered.
 | `com.alexcantini.blockstv` | 2026-12-11 | `d8882ef12` | dense 88209 colors (assets/com.alexcantini.blockstv-wave283-d8882ef12.png) |
 | `com.anysoftkeyboard.languagepack.indonesian` | 2026-12-11 | `d8882ef12` | dense 3990 colors (assets/com.anysoftkeyboard.languagepack.indonesian-wave283-d8882ef12.png) |
 | `org.schabi.newpipe.localserver` | 2026-12-11 | `d8882ef12` | dense 1151 colors (assets/org.schabi.newpipe.localserver-wave283-d8882ef12.png) |
+| `com.destructo.botox` | 2026-12-11 | `cd62c9e81` | dense 2101 colors (assets/com.destructo.botox-wave284-cd62c9e81.png) |
+| `com.ghstudios.android.mhgendatabase` | 2026-12-11 | `cd62c9e81` | dense 1737 colors (assets/com.ghstudios.android.mhgendatabase-wave284-cd62c9e81.png) |
+| `io.github.kennethchoinfosec.haven` | 2026-12-11 | `cd62c9e81` | dense 1515 colors (assets/io.github.kennethchoinfosec.haven-wave284-cd62c9e81.png) |
