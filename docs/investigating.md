@@ -32546,3 +32546,67 @@ lldb/sample unavailable on this machine — in-process probing only.
   gate ON + CLINITDBG and finding the first class whose init
   ordering diverges; the entropy-freeze question is separable —
   alternatively attack entropy cost directly (throughput work).
+
+## cont.5847 — wave379/380 tail: minos maze generation beautiful
+
+- de.tcrass.minos: BEAUTIFUL — procedurally generated orange maze on black, blue player ball + X goal marker, correct chrome. Maze generation algorithm alive; ball control is likely tilt-based (untestable without sensors).
+- danielmeek32.compass: accurate sensor-less degradation — static 270° bearing display, correct icons.
+- io.github.munzzyy.puzzlepress: blank cream canvas — negative.
+
+## cont.5848 — wave tail: ipfsdroid structural, rosary cordova pattern, viewcarousel font defect
+
+- org.ligi.ipfsdroid: correct UI but core function needs a native node binary download — structural exclusion.
+- org.example.rosary: cordova file:///android_asset serve failure — the known cordova pattern (deep-WebView lane).
+- io.github.wandomium.viewcarousel: carousel demo renders green cards but glyphs show as replacement diamonds — custom-font pipeline defect family visible.
+
+## cont.5849 — wave tail: synctool newjob chain, anothermonitor rich render
+
+- theakki.synctool: VERIFIED CHAIN — tapview NEW JOB → job creation wizard (General Settings, Name of Job field, JOB IS ACTIVE green toggle correct, CANCEL/NEXT).
+- org.anothermonitor: rich render — process list with expandable rows, memory section, overflow popup menu visible (Reading values in the background/Record/Close), red settings panel with interval sliders. Heavy text overlap defects; memory reads 0kB (Android /proc paths don't exist on macOS — correct-ish degradation).
+- xyz.apiote.bimba.czwek: structure present (search box, bottom nav) but heavy measure collapse with scattered icon fragments — partial.
+## cont.5812 — emoji2 RW-lock identity fix + the downstream iterator spin
+
+fossify contacts boot regression chain: strict ReentrantLock ownership
+(#944) exposed that ReentrantReadWriteLock.writeLock()/readLock() minted
+a FRESH STATELESS host object per call — lock() acquired one object's
+state while unlock() released another's, throwing
+unlock-without-ownership inside the androidx emoji2 initializer and
+killing the startup provider chain. JDK views are final,
+identity-stable, and delegate to the shared sync state. Fix: views are
+cached on the owner (P_LOCK_RVIEW/WVIEW pseudo slots), carry a
+back-reference (P_LOCK_PARENT) and kind (P_LOCK_KIND), and all state
+(owner/holds/readers) lives on the shared lock object. Write side is
+exclusive-owner strict; read side is a shared count that excludes
+writers (per-thread read holds documented as an approximation).
+Verdict evidence: emoji2 mon exception gone, startup provider chain
+completes, calculator/messages unaffected, 818+1 tests green with a new
+RW-view oracle test.
+DOWNSTREAM-OPEN (next lane): boot then spins at 99% cpu inside
+Lf/f;.i()I — an iterator whose hasNext never goes false (r4/i.h source
+— kotlin collections family). Pre-existing/masked defect, unrelated to
+the lock fix: the spin frame sits in Iterator.next/hasNext, not in any
+lock op. fossify contacts remains non-booting until the iterator lane
+lands.
+
+## cont.5850 — tasks.org REGRESSION HEALED + full chain verified
+
+org.tasks: the previously-reported white-blank regression is gone — onboarding renders (logo, Add account / Continue without sync / Import backup). VERIFIED CHAIN: tapview "Continue without sync" → main screen high fidelity: My Tasks title, correct empty-state inbox vector + "There are no tasks here.", settings gear, bottom bar with search/sort icons + blue FAB. Major-app verification.
+- org.billthefarmer.shorty: radio shortcut form functional structure (PLAY/STOP/PAUSE/RESUME radios, station fields) with heavy overlap defects.
+- org.eagsoftware.rowmate: faint/mostly blank — negative.
+
+## cont.5851 — Blitzortung LIVE lightning data — top-tier verification
+
+org.blitzortung.android.app: VERIFIED CHAIN — tapview GOT IT! dismisses the intro dialog revealing the full live map: real OSM Europe/Africa tiles with correct multi-script country labels (Arabic correct), "3449 strikes/60 minutes" counter UPDATED between probes (3445→3449 — live data flowing), strike-rate histogram live (75.6→76.6/min) with time-decay color coding, legend, scale bar. Real-time geospatial data chain fully alive.
+- truewatcher.tower: splash/logo render only — partial.
+- de.kaffeemitkoffein.tinyweatherforecastgermany: splash with correct GPLv3 art — wizard probe pending.
+
+## cont.5852 — wave381 harvest: trollslate reactive input, asteroidos accurate degradation
+
+- org.scotthamilton.trollslate: VERIFIED REACTIVE INPUT — typing "hello" lands auto-uppercased as "HELLO" (app's reactive transformation) and a confirm checkmark appears top-right. Honest partial: the stylized troll-alphabet slate doesn't update until confirm — deeper chain unverified.
+- org.asteroidos.sync: ACCURATE DEGRADATION — "This device does not support Bluetooth Low Energy." with correct large bluetooth logo. Hardware-absence handling correct.
+
+## cont.5853 — xmppadmin 2-field input chain; ttleditor/luke.launcher honest negatives
+
+- de.jugendhacker.xmppadmin: VERIFIED INPUT CHAIN — tapview JID + type admin@example.com + tapview Password + type secret: both fields filled with correct focus transition. Honest: layout severely vertically stretched (measure-collapse family).
+- org.segin.ttleditor: severe overlapping text runs (stacked dialog texts collide) — correct root-absence detection visible. measure-collapse family.
+- luke.launcher: cordova file:///android_asset delivery failure (deep WebView lane family, same as schulrechner/rosary).
