@@ -13819,17 +13819,24 @@ fn seed_compound_drawables_from_attrs(vm: &mut Vm, h: u32, desc: &str, attrs: V)
     if pseudo_get(vm, h, P_COMPOUND_DRAWABLES).is_some() {
         return;
     }
+    // appcompat's AppCompatTextHelper reads its own attribute family
+    // FIRST (drawableStartCompat &c — the vector-drawable-compat
+    // spellings in the app namespace), then the compat left/right set,
+    // then the platform attrs — layered fallback mirrors that order
+    // (ulogger's tracking cards declare drawableStartCompat).
     let slots = [
-        ("drawableStart", "drawableLeft"),
-        ("drawableTop", "drawableTop"),
-        ("drawableEnd", "drawableRight"),
-        ("drawableBottom", "drawableBottom"),
+        ("drawableStartCompat", "drawableLeftCompat", "drawableStart", "drawableLeft"),
+        ("drawableTopCompat", "drawableTopCompat", "drawableTop", "drawableTop"),
+        ("drawableEndCompat", "drawableRightCompat", "drawableEnd", "drawableRight"),
+        ("drawableBottomCompat", "drawableBottomCompat", "drawableBottom", "drawableBottom"),
     ];
     let mut vals: Vec<V> = Vec::new();
     let mut any = false;
-    for (primary, fallback) in slots {
-        let dv = attrset_value(vm, attrs, primary)
-            .or_else(|| attrset_value(vm, attrs, fallback))
+    for (c1, c2, p1, p2) in slots {
+        let dv = attrset_value(vm, attrs, c1)
+            .or_else(|| attrset_value(vm, attrs, c2))
+            .or_else(|| attrset_value(vm, attrs, p1))
+            .or_else(|| attrset_value(vm, attrs, p2))
             .and_then(|v| {
                 let id = i32v(v);
                 if id > 0 {
