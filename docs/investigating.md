@@ -29383,3 +29383,8 @@ cont.5630 — wave359 interaction harvest (2026-12-12):
 - freemaps.datum: stunning satellite basemap (Leaflet WebView) renders at 24443 colors with correct attribution text; the "Got it" overlay button is unreachable — WebView-content input forwarding (excluded lane).
 - subster: beautiful dark compose UI renders pixel-clean but "Connect your server" compose clickable blocked (lane).
 - Census stub mine post-ShortcutQuery: top remaining hits are RenderNode setters (6/wave, single-app) and ThreadGroup.enumerate (single-app) — no catalog-wide non-lane leverage left at the stub level; framework surface effectively clean.
+
+cont.5631 — wave359 batch 3 (2026-12-12):
+- wattz VALIDATED: live battery stats chain — plausible real values (-20W charging, 100%, ac, 5.0V, 30°C) plus a live toast; host battery integration works end-to-end.
+- scid chess: board renders but pieces are raw letters (P/R/Q/S...) — the app uses Typeface.createFromAsset with bundled ChessCases.ttf; the custom-font pipeline gap (cont.1369, gfx-lane-adjacent) confirmed as the cause, not pursued per lane boundary.
+- concertdiary: main screen renders with bottom nav + FAB (icon missing); coordinate-tap evidence ambiguous, no workflow validated.

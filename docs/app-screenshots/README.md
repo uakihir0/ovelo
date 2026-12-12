@@ -1001,3 +1001,6 @@ bisected instead of rediscovered.
 | `de.reimardoeffinger.quickdic` | 2026-12-12 | `d0993e74c` | dense 2352 colors (assets/de.reimardoeffinger.quickdic-wave358-d0993e74c.png) |
 | `org.mhatta.rakkyo` | 2026-12-12 | `d0993e74c` | dense 1526 colors (assets/org.mhatta.rakkyo-wave358-d0993e74c.png) |
 | `barilyuk.mobilosignal` | 2026-12-12 | `d0993e74c` | REGRESSION SUSPECT: best 2356 -> 428 (assets/barilyuk.mobilosignal-wave358-d0993e74c-regressed.png) |
+| `org.freemaps.datum` | 2026-12-12 | `6e65a6e15` | dense 24443 colors (assets/org.freemaps.datum-wave359-6e65a6e15.png) |
+| `com.santiagorodriguez.countaway` | 2026-12-12 | `6e65a6e15` | dense 6897 colors (assets/com.santiagorodriguez.countaway-wave359-6e65a6e15.png) |
+| `ua.com.radiokot.lnaddr2invoice` | 2026-12-12 | `6e65a6e15` | dense 2328 colors (assets/ua.com.radiokot.lnaddr2invoice-wave359-6e65a6e15.png) |
