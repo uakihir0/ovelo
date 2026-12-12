@@ -30273,3 +30273,38 @@ cont.5683 — methodology correction validated across retests (2026-12-12):
 - markor: with correct small-delta swipes the showcase paginates MULTIPLE pages deep (reached Share->Markor import-options page vs previously stuck at page 2) — confirms the delta-timing artifact diagnosis. Layout overlapping in deep pages noted honestly.
 - cryptopass: coordinate taps in collapsed form land but focus never moves between rows (measure-collapse compresses rows into one region — lane); slider DID respond to a tap (25→15). Input delivery confirmed, targeting blocked by layout collapse.
 - fourthtools: keypad digits unresolvable both by tapview (canvas-drawn, no view text/desc) — genuinely coordinate-only.
+
+## cont.1817 — SMOKING GUN: dex MenuBuilder add/size incoherence drives the re-inflation (2026-12-12)
+
+- kped14 repeat-guard lines: `[menu_inflate] res 0x7f0e000f repeat
+  in dex menu 6389 size=0` — the dex menu's size() returns ZERO even
+  though `dex add result: ok` fired thousands of times for the same
+  menu. The repeat-inflation guard (view.rs menu_inflate: skip when
+  dex size>0) therefore never engages and inflation repeats forever.
+  menu 4746 inflated exactly twice (healthy control — the machinery
+  works when the driver behaves). Interleaving detail: res
+  0x7f0e0000 reads size=1 (guard engages) while 0x7f0e000f reads
+  size=0 — size() itself is inconsistent, so the items land in a
+  store the size lane does not read (dual-lane incoherence), or
+  add() targets a different backing than size() reads.
+- ROOT-CAUSE TARGET: the dex MenuBuilder.add lane vs size() lane.
+  Android MenuBuilder.add(int,int,int,CharSequence) inserts into
+  mItems (ArrayList); size() returns mItems.size(). If ovelo
+  host-backs either lane (menu_push / pseudo mirrors / guest_list
+  backing adoption), the two must share one backing store — audit
+  menu_push (view.rs) and any MenuBuilder host arms in android.rs
+  for which store each touches. A dex-level cross-check test:
+  build a tiny dex harness calling add then size on a MenuBuilder —
+  but MenuBuilder is androidx (not in testdex) — better: probe-level
+  discrimination first, then fix lane coherence, then the menu churn
+  stops and BOTH hogs (ToolbarActionBar$1 stuck + education flood)
+  should collapse.
+- The H1/H2/H3 ladder from cont.1816 collapses into this single
+  mechanism: inflation churn is not driven by re-calls from dex but
+  by the guard never engaging because size() lies. Whatever re-fires
+  onCreateOptionsMenu (normal invalidations from education posts
+  etc.) hits the guard — so fixing coherence fixes the flood even
+  if invalidations keep happening at a normal rate.
+- kpmenu probe (METHDBG onCreateOptionsMenu/onPrepare) in flight —
+  read /tmp/kpmenu.log next context for the re-call rate evidence.
+- Suite green 761+37; pushed through cont.1816.
