@@ -20600,6 +20600,38 @@ fn build_tree(vm: &mut Vm, elems: &[Element], ctx: V) -> V {
             .map(|(_, h)| *h)
             .unwrap_or(0);
         let v = factory_create_view(vm, &name, attrs, ctx, parent_v)
+            .or_else(|| {
+                // AOSP falls through to mPrivateFactory — which for
+                // activity-owned inflaters is the Activity itself
+                // (Activity implements LayoutInflater.Factory2, and
+                // AppCompatActivity overrides onCreateView to route
+                // through the appcompat delegate). Without this hook the
+                // substitution dies whenever a FragmentManager is the
+                // registered factory and legitimately declines widget
+                // tags (cont.1494b — diaspora fragment layouts).
+                if let V::Ref(ch) = ctx {
+                    if ch == 0 {
+                        return None;
+                    }
+                    let nm = jstr(vm, name.split('\u{0}').next().unwrap_or(&name));
+                    let args3 = [nm, ctx, attrs];
+                    vm.call_virtual_sig(
+                        ch,
+                        "onCreateView",
+                        &[
+                            "Ljava/lang/String;",
+                            "Landroid/content/Context;",
+                            "Landroid/util/AttributeSet;",
+                        ],
+                        &args3,
+                    )
+                    .ok()
+                    .flatten()
+                    .filter(|v| matches!(v, V::Ref(r) if *r != 0))
+                } else {
+                    None
+                }
+            })
             .unwrap_or_else(|| make_view_named(vm, &name, attrs, ctx));
         if crate::dbg_flag("OVELO_VIEWDBG") {
             eprintln!(
