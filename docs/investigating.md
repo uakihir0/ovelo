@@ -30720,3 +30720,5 @@ NEXT TURN — two probe candidates in priority order:
   'already populated' (presenter binding / mIsCreated flag lanes).
 - All probes/scripts/logs preserved in /tmp (kpmenu2-4 logs).
   Suite green 761+37; pushed through cont.1823.
+
+cont.5766 — krassesSpiel game-entry validated (2026-12-12): split-screen MOTION/TOUCH mode select renders correctly; coordinate tap on TOUCH half enters the game canvas (black game element on white field). Custom-game input chain working. Screenshot docs/app-screenshots/com.autismprime.krassesSpiel-touch-game-entered-ec3c98bd6.png.
