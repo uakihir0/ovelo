@@ -817,3 +817,6 @@ bisected instead of rediscovered.
 | `org.freemaps.datum` | 2026-12-11 | `4ce2643c6` | dense 24439 colors (assets/org.freemaps.datum-wave285-4ce2643c6.png) |
 | `com.fm619.paperphoneplus` | 2026-12-11 | `4ce2643c6` | dense 8607 colors (assets/com.fm619.paperphoneplus-wave285-4ce2643c6.png) |
 | `io.github.nyxar77.pulse` | 2026-12-11 | `4ce2643c6` | dense 1499 colors (assets/io.github.nyxar77.pulse-wave285-4ce2643c6.png) |
+| `com.StudyDesk.app` | 2026-12-11 | `e436782fe` | dense 3473 colors (assets/com.StudyDesk.app-wave286-e436782fe.png) |
+| `com.anysoftkeyboard.languagepack.norwegian` | 2026-12-11 | `e436782fe` | dense 1348 colors (assets/com.anysoftkeyboard.languagepack.norwegian-wave286-e436782fe.png) |
+| `com.vulnerabbity.geoperion` | 2026-12-11 | `e436782fe` | dense 1228 colors (assets/com.vulnerabbity.geoperion-wave286-e436782fe.png) |

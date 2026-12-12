@@ -2972,6 +2972,9 @@ pub(crate) fn call(
             // No providers exist, so there is no "best" one — null is
             // the contract answer and callers branch on it.
             "getBestProvider" => Some(Some(V::Ref(0))),
+            // AOSP: null when the named provider does not exist — with no
+            // location hardware every name misses, same as getBestProvider.
+            "getProvider" => Some(Some(V::Ref(0))),
             "addGpsStatusListener" | "addNmeaListener" => Some(Some(V::I32(0))),
             // No GNSS hardware exists on this host — null is the
             // contract answer for devices without a GNSS chipset.
@@ -4936,6 +4939,16 @@ pub(crate) fn call(
         // behavior rather than an unresolved-framework stub.
         match name {
             "<init>" | "dataChanged" => Some(None),
+            _ => None,
+        }
+    } else if class == "Landroid/net/http/HttpResponseCache;" {
+        // Response caching is an optional optimization and AOSP explicitly
+        // tolerates installation failure (install returns null when the
+        // cache dir is unusable). ovelo keeps no shared response cache,
+        // so queries answer null and lifecycle calls absorb.
+        match name {
+            "install" | "getInstalled" => Some(Some(V::Ref(0))),
+            "close" | "flush" | "delete" => Some(None),
             _ => None,
         }
     } else if class == "Landroid/media/MediaScannerConnection;" {
