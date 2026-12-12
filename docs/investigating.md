@@ -23862,3 +23862,22 @@ Not a crash regression; cold-window variance. Cleared.
   one-line-short measure defect (h17879) remains as the second anki
   item.
 
+## cont.1675 — anki refined theory: lifecycle not rerun on recreation (not attrs)
+
+- Namespace handling in the srcCompat lane exists (view.rs 20382
+  comment) and the lane is sound in principle. Sharper reading of the
+  instance-split evidence: the 200x140 vector was set by a
+  PROGRAMMATIC setImageDrawable — i.e. dex lifecycle code (fragment
+  onViewCreated or binding init), not xml inflation. The displayed
+  re-inflated hierarchy has correct xml-driven content (text/frames)
+  but the programmatic set never fired on it — pointing at a FRAGMENT
+  RECREATION defect: the view hierarchy is re-created (re-inflated)
+  without re-running the fragment's lifecycle methods that populate
+  programmatic content. NEXT: verify by METHDBG-tracing the intro
+  fragment's onViewCreated/onCreateView call count vs inflation count
+  — if lifecycle runs once but inflation happens twice, confirmed;
+  the fix lives in the fragment recreation/attach lane
+  (ovelo-framework guest.rs), ensuring lifecycle re-dispatch on view
+  re-creation. Cross-app: every fragment-recreated programmatic
+  content (very common in modern androidx apps).
+
