@@ -28319,3 +28319,6 @@ cont.5549 — heimdall/onespend high-fidelity empty states; colors.overflow coll
 - com.heimdall.app: SMS-interceptor empty state near-perfect (dark theme, logo, search field, UNREAD chip, "// NO MESSAGES DETECTED") — correct for no-SMS host.
 - com.dowardev.onespend: budget tracker at HIGH fidelity — Spanish locale date formatting ("12 DE DICIEMBRE DE 2026"), Accounts card, Income/Expense legend, dev banner with close X. uncaught 0.
 - eu.veldsoft.colors.overflow: board fails to render (only EXIT strip) — measure-collapse family (lane).
+
+cont.5550 — voyager compose-multiplatform input blocked; rendering/input split (2026-12-12, non-lane verification):
+- voyager re-verified on refreshed probe (82 lane merges): feed re-renders perfectly with fresh live data but NEITHER post-body tapview NOR bottom-nav "Search" tapview navigates. Distinction for the compose-input lane: voyager is compose-MULTIPLATFORM (CMP) while fossify.math digits (working) are androidx-compose — CMP input path is fully unhooked. Rendering is spectacularly ahead of input here.
