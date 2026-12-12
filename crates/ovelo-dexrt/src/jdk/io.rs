@@ -11327,6 +11327,35 @@ fn url_codec(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
 /// Split an absolute URL text into its JDK `URL` components. Missing
 /// parts come back empty/`-1`, matching the platform's lenient parse
 /// (no validation — `new URL` in the guest accepts anything).
+/// Percent-decode per java.net.URI's non-raw getters: `%XX` octets
+/// are bytes of a UTF-8 sequence — `%C3%A9` decodes to `é`. Lone or
+/// malformed escapes pass through verbatim, matching java's leniency
+/// toward input that is already decoded.
+pub(crate) fn uri_pct_decode(s: &str) -> String {
+    if !s.contains('%') {
+        return s.to_string();
+    }
+    let bytes = s.as_bytes();
+    let mut out: Vec<u8> = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            let h = (bytes[i + 1] as char).to_digit(16);
+            let l = (bytes[i + 2] as char).to_digit(16);
+            if let (Some(h), Some(l)) = (h, l) {
+                out.push((h * 16 + l) as u8);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    // The byte run is UTF-8 where escapes formed valid sequences;
+    // lossy conversion keeps any malformed tail instead of failing.
+    String::from_utf8_lossy(&out).into_owned()
+}
+
 /// java.net.URI dot-segment normalization — oracle-derived, not bare
 /// RFC 3986: empty segments collapse (`/a//b` -> `/a/b`), a trailing
 /// `/.` or popping `/..` leaves a trailing slash, and `..` that has
@@ -11405,19 +11434,18 @@ fn uri_rebuild(
     query: &str,
     frag: &str,
 ) -> String {
-    let (scheme_pre, rest) = match spec.find("://") {
-        Some(i) => (&spec[..i + 3], &spec[i + 3..]),
-        None => match spec.find(':') {
-            Some(i) if i > 0 && !spec[..i].contains(['/', '?', '#']) => {
-                (&spec[..=i], &spec[i + 1..])
-            }
-            _ => ("", spec),
-        },
+    // Same authority rule as url_parts: no `//`, no authority — a
+    // relative spec's leading segment is path, not host.
+    let scheme_len = uri_scheme_end(spec).map(|i| i + 1).unwrap_or(0);
+    let rest = &spec[scheme_len..];
+    let (prefix_end, authority) = if let Some(a) = rest.strip_prefix("//") {
+        let aend = a.find(['/', '?', '#']).unwrap_or(a.len());
+        (scheme_len + 2, &a[..aend])
+    } else {
+        (scheme_len, "")
     };
-    let aend = rest.find(['/', '?', '#']).unwrap_or(rest.len());
-    let authority = &rest[..aend];
     let mut out = String::new();
-    out.push_str(scheme_pre);
+    out.push_str(&spec[..prefix_end]);
     out.push_str(authority);
     out.push_str(path);
     if !query.is_empty() {
@@ -11431,22 +11459,47 @@ fn uri_rebuild(
     out
 }
 
+/// Strict URI-scheme detection — a scheme is a leading alpha followed
+/// by alnum/`+`/`-`/`.` terminated by `:` BEFORE any `/`/`?`/`#`.
+/// `?next=https://x` has no scheme; `mailto:a@b` does.
+pub(crate) fn uri_scheme_end(spec: &str) -> Option<usize> {
+    let mut chars = spec.char_indices();
+    let (_, first) = chars.next()?;
+    if !first.is_ascii_alphabetic() {
+        return None;
+    }
+    for (i, c) in chars {
+        match c {
+            ':' => return Some(i),
+            'a'..='z' | 'A'..='Z' | '0'..='9' | '+' | '-' | '.' => {}
+            _ => return None,
+        }
+    }
+    None
+}
+
 /// `URI.resolve(ref)` — RFC 3986 section 5.3 with java's quirks: empty
 /// and query-only references MERGE against the base's parent directory
 /// (the RFC would keep the full base path), while fragment-only
 /// references keep the entire base document.
 pub(crate) fn uri_resolve(base: &str, ref_: &str) -> String {
-    // Absolute reference wins outright (still normalized).
-    if ref_.contains("://") || ref_.split(['/', '?', '#']).next().is_some_and(|h| h.contains(':') && !h.is_empty() && h.chars().next().is_some_and(|c| c.is_ascii_alphabetic())) {
+    // Absolute reference wins outright (still normalized) — strict
+    // scheme detection so `?next=https://x` stays a query-only ref.
+    if uri_scheme_end(ref_).is_some() {
         return uri_normalize(ref_);
     }
     let (scheme, host, port, bpath, _bq, _bf) = url_parts(base);
-    let (scheme_pre, rest) = match base.find("://") {
-        Some(i) => (&base[..i + 3], &base[i + 3..]),
-        None => ("", &base[..]),
+    // Same authority rule as everywhere: authority exists only behind
+    // a `//` prefix — relative bases are pure paths.
+    let scheme_len = uri_scheme_end(base).map(|i| i + 1).unwrap_or(0);
+    let rest = &base[scheme_len..];
+    let (prefix_end, authority) = if let Some(a) = rest.strip_prefix("//") {
+        let aend = a.find(['/', '?', '#']).unwrap_or(a.len());
+        (scheme_len + 2, &a[..aend])
+    } else {
+        (scheme_len, "")
     };
-    let aend = rest.find(['/', '?', '#']).unwrap_or(rest.len());
-    let authority = &rest[..aend];
+    let scheme_pre = &base[..prefix_end];
     // Fragment-only: same document, fragment swapped in.
     if let Some(frag) = ref_.strip_prefix('#') {
         let no_frag = base.split('#').next().unwrap_or(base);
@@ -11466,8 +11519,21 @@ pub(crate) fn uri_resolve(base: &str, ref_: &str) -> String {
         Some(i) => (&rno_frag[..i], &rno_frag[i..]),
         None => (rno_frag, ""),
     };
+    let has_authority = !authority.is_empty() || {
+        // `scheme://` with an empty authority still counts as
+        // authority-bearing for the merge rule.
+        match uri_scheme_end(base) {
+            Some(i) => base[i + 1..].starts_with("//"),
+            None => base.starts_with("//"),
+        }
+    };
     let merged_path = if rpath.starts_with('/') {
         rpath.to_string()
+    } else if has_authority && bpath.is_empty() {
+        // RFC 3986 5.3 merge — authority with empty base path takes
+        // the reference under root: https://example.com + docs gives
+        // https://example.com/docs, never ...comdocs.
+        format!("/{rpath}")
     } else {
         // Merge against the base's parent directory — java applies
         // this even when the reference path is empty.
@@ -11519,10 +11585,19 @@ fn url_parts(u: &str) -> (String, String, i32, String, String, String) {
             _ => ("", u),
         },
     };
-    // authority ends at the first / ? #
-    let aend = rest.find(['/', '?', '#']).unwrap_or(rest.len());
-    let authority = &rest[..aend];
-    let after = &rest[aend..];
+    // authority exists only when introduced by `//` — relative
+    // references (`index.html`) and opaque URIs (`mailto:x`) carry no
+    // authority component at all.
+    let (authority, after) = if let Some(authored) = rest.strip_prefix("//") {
+        let aend = authored.find(['/', '?', '#']).unwrap_or(authored.len());
+        (&authored[..aend], &authored[aend..])
+    } else if u.contains("://") {
+        // scheme:// was consumed by the split above
+        let aend = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+        (&rest[..aend], &rest[aend..])
+    } else {
+        ("", rest)
+    };
     let (_userinfo, hostport) = match authority.rfind('@') {
         Some(i) => (&authority[..i], &authority[i + 1..]),
         None => ("", authority),
@@ -11708,10 +11783,6 @@ fn url_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             let spec = sv(vm, args.first().copied().unwrap_or(V::Ref(0))).unwrap_or_default();
             Some(Some(host(vm, "Ljava/net/URI;", HostState::StrBuf(spec))))
         }
-        "getFragment" => {
-            let (_, _, _, _, _, frag) = url_parts(&t);
-            Some(Some(jstr(vm, &frag)))
-        }
         "getHost" => {
             let (_, host_s, ..) = url_parts(&t);
             Some(Some(jstr(vm, &host_s)))
@@ -11781,24 +11852,43 @@ fn url_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 None => Some(Some(V::Ref(0))),
             }
         }
-        // Raw getters return the still-encoded component — exactly what
-        // the stored spec carries (the non-raw getters should decode
-        // %-escapes; today they return the same text, documented gap).
-        "getPath" | "getRawPath" => {
+        // Oracle-verified asymmetry: raw getters return the encoded
+        // component verbatim, non-raw getters percent-decode (`%C3%A9`
+        // comes back as `é`). Opaque URIs (mailto:) have no path —
+        // getPath returns null there.
+        "getPath" => {
+            if !t.contains("://") && !t.starts_with('/') {
+                // opaque — no hierarchical path component
+                return Ok(Some(Some(V::Ref(0))));
+            }
+            let (_, _, _, path, ..) = url_parts(&t);
+            Some(Some(jstr(vm, &uri_pct_decode(&path))))
+        }
+        "getRawPath" => {
             let (_, _, _, path, ..) = url_parts(&t);
             Some(Some(jstr(vm, &path)))
         }
-        "getQuery" | "getRawQuery" => {
+        "getQuery" => {
+            let (_, _, _, _, query, _) = url_parts(&t);
+            if query.is_empty() {
+                return Ok(Some(Some(V::Ref(0))));
+            }
+            Some(Some(jstr(vm, &uri_pct_decode(&query))))
+        }
+        "getRawQuery" => {
             let (_, _, _, _, query, _) = url_parts(&t);
             Some(Some(jstr(vm, &query)))
+        }
+        "getFragment" | "getRef" => {
+            let (_, _, _, _, _, frag) = url_parts(&t);
+            if frag.is_empty() {
+                return Ok(Some(Some(V::Ref(0))));
+            }
+            Some(Some(jstr(vm, &uri_pct_decode(&frag))))
         }
         "getRawFragment" => {
             let (_, _, _, _, _, frag) = url_parts(&t);
             Some(Some(jstr(vm, &frag)))
-        }
-        "getRef" => {
-            let (_, _, _, _, _, ref_s) = url_parts(&t);
-            Some(Some(jstr(vm, &ref_s)))
         }
         "getFile" => {
             let (_, _, _, path, query, _) = url_parts(&t);
@@ -11844,15 +11934,58 @@ fn url_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 },
             )
             .unwrap_or_default();
-            Some(Some(V::I32((t == other) as i32)))
+            Some(Some(V::I32(uri_eq(&t, &other) as i32)))
         }
-        "hashCode" => {
-            Some(Some(V::I32(t.bytes().fold(0i32, |a, b| {
-                a.wrapping_mul(31).wrapping_add(b as i32)
-            }))))
+        "hashCode" => Some(Some(V::I32(uri_hash(&t)))),
+        // Opaque URIs (mailto:, urn:) — no //-authority, so the whole
+        // post-scheme text is the scheme-specific part.
+        "isOpaque" => Some(Some(V::I32(
+            (!t.contains("://") && t.contains(':') && !t.starts_with('/')) as i32,
+        ))),
+        "getSchemeSpecificPart" | "getRawSchemeSpecificPart" => {
+            let ssp = match t.find(':') {
+                Some(i) => {
+                    let rest = &t[i + 1..];
+                    let stripped = rest.strip_prefix("//").unwrap_or(rest);
+                    // strip fragment — never part of the ssp
+                    stripped.split('#').next().unwrap_or(stripped).to_string()
+                }
+                None => t.clone(),
+            };
+            Some(Some(jstr(vm, &ssp)))
         }
         _ => None,
     })
+}
+
+/// java.net.URI equality — oracle-verified: scheme and host compare
+/// case-insensitively, path/query/fragment exactly, fragment is
+/// significant.
+pub(crate) fn uri_eq(a: &str, b: &str) -> bool {
+    let (asch, ahost, aport, apath, aq, af) = url_parts(a);
+    let (bsch, bhost, bport, bpath, bq, bf) = url_parts(b);
+    asch.eq_ignore_ascii_case(&bsch)
+        && ahost.eq_ignore_ascii_case(&bhost)
+        && aport == bport
+        && apath == bpath
+        && aq == bq
+        && af == bf
+}
+
+/// Consistent with uri_eq — case-folded scheme/host feed the hash so
+/// equal URIs hash equal.
+pub(crate) fn uri_hash(u: &str) -> i32 {
+    let (scheme, host, port, path, query, frag) = url_parts(u);
+    let canon = format!(
+        "{}://{}:{}:{}?{}#{}",
+        scheme.to_ascii_lowercase(),
+        host.to_ascii_lowercase(),
+        port,
+        path,
+        query,
+        frag
+    );
+    canon.bytes().fold(0i32, |a, b| a.wrapping_mul(31).wrapping_add(b as i32))
 }
 
 /// Normalized charset name ("UTF-8", "ISO-8859-1", "US-ASCII").
@@ -21585,6 +21718,50 @@ mod regex_matcher_tests {
         assert_eq!(uri_relativize("https://h/a/b", "https://h/a/c"), "https://h/a/c");
         assert_eq!(uri_relativize("https://h/a/b/", "https://h/a/b/c"), "c");
         assert_eq!(uri_relativize("https://h/a", "https://other/b"), "https://other/b");
+    }
+
+    // Oracle: java.net.URI non-raw getters percent-decode, equality is
+    // scheme/host case-insensitive but path case-sensitive.
+    #[test]
+    fn uri_pct_decode_matches_java() {
+        assert_eq!(uri_pct_decode("/a%20b/c%C3%A9"), "/a b/cé");
+        assert_eq!(uri_pct_decode("q=%41"), "q=A");
+        assert_eq!(uri_pct_decode("plain"), "plain");
+        // malformed escapes pass through losslessly
+        assert_eq!(uri_pct_decode("100%"), "100%");
+    }
+
+    #[test]
+    fn uri_equality_matches_java() {
+        assert!(uri_eq("HTTP://h/a", "http://h/a"));
+        assert!(uri_eq("http://H/a", "http://h/a"));
+        assert!(!uri_eq("http://h/A", "http://h/a"));
+        assert!(!uri_eq("http://h/a#x", "http://h/a"));
+        // hash consistency — equal URIs must hash equal
+        assert_eq!(uri_hash("HTTP://H/a"), uri_hash("http://h/a"));
+    }
+
+    // Review-round regressions — all oracle-verified before fixing:
+    // authority-only bases merge under root, relative URIs carry no
+    // authority, and `://` inside a query doesn't make a ref absolute.
+    #[test]
+    fn uri_resolve_review_regressions() {
+        assert_eq!(uri_resolve("https://example.com", "docs"), "https://example.com/docs");
+        assert_eq!(uri_resolve("https://example.com", "/docs"), "https://example.com/docs");
+        assert_eq!(uri_resolve("index.html", "help.html"), "help.html");
+        assert_eq!(uri_resolve("a/b", "c"), "a/c");
+        assert_eq!(
+            uri_resolve("https://h/a", "?next=https://other.example/x"),
+            "https://h/?next=https://other.example/x"
+        );
+        // genuine opaque absolute refs still win outright
+        assert_eq!(uri_resolve("https://h/a", "mailto:x@y"), "mailto:x@y");
+    }
+
+    #[test]
+    fn uri_normalize_relative_no_authority() {
+        assert_eq!(uri_normalize("./docs"), "docs");
+        assert_eq!(uri_normalize("a/./b"), "a/b");
     }
 
     #[test]
