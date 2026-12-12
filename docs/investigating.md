@@ -30435,3 +30435,6 @@ dialog script needs the toolbar filter icon on the MAIN screen
 (roughly logical (230,90) — unverified this turn; tap landed pre-
 settle or the window was stale). Next turn: verify main-screen settle
 with waitidle before the tap, or use the overflow menu path.
+
+cont.5690 — wave366 batch 5 (2026-12-12):
+- vatcalculator: Base field tap at correct logical coords did not focus/input — EditText focus depth unclear; form renders correctly otherwise.
