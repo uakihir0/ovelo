@@ -27050,3 +27050,23 @@ fragment/view-tree materialization depth (lane territory). The 786
 historical best was likely captured in a pre-materialization-strictness
 era. Not a runtime regression in the crash sense; recorded so the
 stable-239 pattern stops re-flagging as a fresh suspect.
+
+## cont.1514 — WindowManager.LayoutParams.copyFrom exact (AOSP source-verified)
+
+The last non-lane stub of waves 321/322. Implementation derived from
+the actual AOSP frameworks/base WindowManager.java (fetched from
+android.googlesource.com, not memory): per-field compare-copy with the
+exact change bitmask (LAYOUT 1<<0 through PREFERRED_REFRESH_RATE
+1<<21), the flags translucent-diff special case (bit 19 on top of
+FLAGS_CHANGED), copy-if-absent semantics for token/packageName, and
+title copying only when the source set one. Java-field exactness
+detail: never-written fields normalize to the type default before
+comparison, so an explicitly stored zero does not false-positive the
+change bit. Owner gating is LEGITIMATE here — the first exception to
+the cont.1509 rule — because ViewGroup.LayoutParams.copyFrom is a
+genuinely different (protected, void) contract; the gate discriminates
+two real methods rather than rejecting valid receivers. Verified:
+atm.nasaimages (the wave consumer) zero copyFrom hits, zero stubs,
+uncaught 0, rendering. This closes the entire non-lane stub surface
+of the current catalog — the only remaining stub-shell entries are
+WebView.getWebViewClassLoader (lane) itself.
