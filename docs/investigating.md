@@ -32540,3 +32540,9 @@ lldb/sample unavailable on this machine — in-process probing only.
 - org.ligi.ipfsdroid: correct UI but core function needs a native node binary download — structural exclusion.
 - org.example.rosary: cordova file:///android_asset serve failure — the known cordova pattern (deep-WebView lane).
 - io.github.wandomium.viewcarousel: carousel demo renders green cards but glyphs show as replacement diamonds — custom-font pipeline defect family visible.
+
+## cont.5849 — wave tail: synctool newjob chain, anothermonitor rich render
+
+- theakki.synctool: VERIFIED CHAIN — tapview NEW JOB → job creation wizard (General Settings, Name of Job field, JOB IS ACTIVE green toggle correct, CANCEL/NEXT).
+- org.anothermonitor: rich render — process list with expandable rows, memory section, overflow popup menu visible (Reading values in the background/Record/Close), red settings panel with interval sliders. Heavy text overlap defects; memory reads 0kB (Android /proc paths don't exist on macOS — correct-ish degradation).
+- xyz.apiote.bimba.czwek: structure present (search box, bottom nav) but heavy measure collapse with scattered icon fragments — partial.
