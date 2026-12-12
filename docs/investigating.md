@@ -25311,3 +25311,100 @@ LESSON x3: measurement keeps overriding theory — vm_lock was the
 reasoned next target and does not appear ANYWHERE in the leaf
 profile. Profile-guided target selection is now 4-for-4 this lane
 (map index, has_kind memo, getenv sweep, resource index).
+
+## cont.1716 — style_item memoized via position-caching: theme-chain
+## walk eliminated from the leaf profile WITHOUT touching the
+## borrowed-reference signature (6 callsites)
+
+Followup to cont.1715: `style_item` (7.5-8% of active leaf time) walks
+the style inheritance chain — up to 32 hops, linearly scanning each
+style's items at every hop — per attribute per view during inflation.
+A naive memo of resolved VALUES would force Option<EntryValue> owned
+returns across six callsites; instead the memo caches only the
+resolution POSITION `(owner_style_id, item_pos)` (and None for chain
+misses), so the returned reference still borrows from the immutable
+`styles` map and the signature is untouched. Caching outcomes (not
+derivations) reproduces even the original's early-termination on a
+missing mid-chain style exactly — behavioral equivalence is by
+construction, not by argument. `try_borrow_mut` degrades to
+recomputation under hypothetical re-entrancy; no callbacks exist in
+the walk so it never triggers in practice.
+
+MEASURED (same aegis harness): style_item leaf 40 -> 0 samples.
+Resource-resolution cost is now fully indexed end-to-end (typed_id +
+attr + style chains). The post-fix leaf landscape reorders to:
+memmove 41 (unattributed — queued), malloc/free zone machinery ~65
+combined (the allocation lane, still unscoped), src_over 27 (rendering,
+inherent), BySigCache::hash_key 25 (per-invoke signature hashing —
+NEW QUEUED TARGET: if the sig cache re-hashes the key on every
+invoke instead of once per method, that is another pure-overhead fix
+of the getenv/has_kind class).
+
+## cont.1717 — type_desc_of memmove anatomy: the memo EXISTS but the
+## hit path clones the whole String per call — Rc<str> conversion is
+## the scoped fix lane
+
+memmove attribution (zero-cost, from the cont.1716 after-profile):
+type_desc_of 21 of 41 — the top memmove source BY FAR (softbuffer's
+inherent rendering blit is only 8). But the function is already
+memoized — the cost is `c.get(&g).cloned()` on the hit path: the cache
+stores `Result<String>` and every hit deep-copies the descriptor
+string to satisfy the owned return type. Type descriptors are long
+(`Lcom/example/foo/Bar;`) and the function fires constantly (type
+machinery underlies check-cast, instance-of, resolution, collection
+dispatch). Companion leaves extends_named/field_keys_named/
+resolve_defined are the same cluster — the whole type-resolution
+machinery is ~5-6% of active leaf time even AFTER memoization.
+
+FIX LANE (scoped, next turn): convert the cache + return type to
+Rc<str> — hit cost becomes a refcount bump. Cascade: callers of
+type_desc_of (many, but mostly compare-or-forward uses that auto-deref);
+the sibling memoized descriptors in the same file likely share the
+disease — audit `Result<String>`-returning memos crate-wide in one
+pass. Alternatively where callers only compare, a `GIdx -> interned
+u32` interning table would make comparisons integer-fast — larger
+design, bigger payoff, more invasive.
+
+QUEUE in measured order:
+1. type-desc Rc conversion (21+ samples memmove + alloc churn)
+2. allocation machinery lanes: xzm malloc/free ~65 combined samples —
+   the alloc fast path itself is now a top cost; per-invoke args Vec
+   and string building are the suspects but unscoped
+3. BySigCache::hash_key 25 — byte-wise FNV per resolution lookup
+4. dbg_flag residual 28 — per-callsite OnceLock conversion (mechanical
+   but broad; see cont.1714 lesson)
+
+## cont.1718 — SHIPPED: type_desc_rc — the Rc conversion captured
+## 95% of type-desc copy cost by converting only FIVE hot callers
+
+The cont.1717-scoped lane executed as designed — with a twist that
+made it small: instead of converting all 117 type_desc_of callers,
+caller-attribution showed def_loc_of alone drove 73% of the cost
+(14 of 21 memmove samples; find_method_on_chain_sig + class_of the
+rest). The conversion: cache now stores Option<Rc<str>>; new
+`type_desc_rc` returns refcounted hits; `type_desc_of` stays as the
+owned-compat wrapper (cold callers unchanged); FIVE hot sites
+converted — def_loc_of, canon, and the three chain-walk resolution
+sites (they only ever starts_with/contains/hash-lookup through the
+descriptor — pure borrow usage). class_of deliberately NOT converted:
+it materializes owned Strings for every answer regardless, so the Rc
+would die at its own boundary — its fix is a separate owned-API
+redesign, if ever.
+
+MEASURED (identical aegis harness):
+```
+memmove total          42 -> 26
+type_desc-attributed   21 -> 1   (-95%)
+def_loc_of memmove     14 -> 0   (eliminated from profile)
+```
+New top leaf: BySigCache::hash_key at 32 samples — byte-wise FNV
+over class+name+params on every by-signature resolution. Unlike the
+desc cache this one RE-HASHES the probe key on every lookup — the
+hash is a pure function of interned inputs; either cache (midx ->
+hash) or precompute at resolution time. NEXT TARGET.
+
+Extends/ctor_list_flags/lp_field_t each hold 2-3 memmove samples —
+same clone-out-of-memo disease in sibling machinery; the Rc pattern
+generalizes there if they ever climb the profile. The discipline
+holds: measure, convert the measured-hot subset, verify, iterate —
+never big-bang.
