@@ -31194,3 +31194,5 @@ cont.5793 — wave372 batch 3 (2026-12-12):
 cont.5794 — net.stargw.fat VALIDATED (2026-12-12): tap dismisses help overlay → weight-entry UI: giant 70.0 KG, correct current date Sat 12 Dec 2026, drum picker lines. Overlay-dismissal input chain works. Workflow catalog 56+.
 
 cont.5795 — headi VALIDATED 2-step chain (2026-12-12): tapview START fires real validation logic — dialog "No pain present / Please add at least one new type of pain in the menu Pains" appears; tapview OK dismisses it, main UI restored. Alert-dialog input routing works here (nuance vs dialog-blockage rule). Workflow catalog 57+.
+
+cont.5796 — stress VALIDATED 3-level deep chain (2026-12-12): MEASURE YOUR STRESS LEVEL → instructions page → START → PSS questionnaire page 1/10 with real question text + 5 radio options + NEXT + progress. Caveat: radio labels cramped. Workflow catalog 58+.
