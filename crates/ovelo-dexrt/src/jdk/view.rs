@@ -3735,8 +3735,17 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
     if bgdbg && tint_probe.is_some() {
         eprintln!("[bgdbg] h{h} {desc} tint={:?} base={:?}", tint_probe.map(|t| format!("{t:#x}")), bg_color.map(|b| format!("{b:#x}")));
     }
+    // The multiply-over-opaque-white fallback models stock BUTTON
+    // backgrounds, whose fill area is near-white (gmdice: cont.815).
+    // Stock edit-text backgrounds are the opposite shape — transparent
+    // everywhere but the underline strip — so for EditText-family
+    // widgets the fallback manufactures a full-area fill Android never
+    // paints (fossify's lavender editing surfaces). With no resolved
+    // base, an EditText tint contributes nothing.
+    let edittext_transparent_bg =
+        bg_color.is_none() && tint_probe.is_some() && desc.contains("EditText");
     let bg_color = match (bg_color, tint_probe) {
-        (base, Some(tint)) => {
+        (base, Some(tint)) if !edittext_transparent_bg => {
             // Android's stock button/background drawables are near-white
             // in their fill area, so a MULTIPLY tint over them yields
             // essentially the tint color itself — multiplying over opaque
