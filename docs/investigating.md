@@ -33500,3 +33500,8 @@ Long-running insertion probe measurement: download completes in ~2min (77MB), JS
 
 - com.pep1lo.bakerspercentagecalculator: VERIFIED workflow — FAB tap opens recipe creation form (Recipe Name field, unit selector with overlap defect). Navigation chain complete.
 - com.peaceray.codeword: appbar with QR icons. com.palliser.nztides: blank.
+
+## cont.5910 — unitconverterultimate VERIFIED live reactive conversion (flagship)
+
+- com.physphil.android.unitconverterultimate: VERIFIED workflow — tapview GOT IT dismisses help dialog, digit input appends to the field (1.0 → 1.05), and the conversion updates LIVE and mathematically correctly: 1.05 sq km = 1,050,000 sq m exactly. Full radio unit list (HECTARE/ACRE/SQ MILE…) with correct selection states. Input→reactive-recompute→render chain complete with numeric correctness.
+- com.page.bizzle: minimalist writing app renders (dark editor). com.parishod.watomatic: appbar only.
