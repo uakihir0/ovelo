@@ -28473,6 +28473,37 @@ cont.5567b — lift/cleantimer preseeded-data evidence (2026-12-12, non-lane ver
 cont.5568 — My Kanji quiz loop validated (2026-12-12, non-lane verification):
 - io.github.hathibelagal.mykanji: kanji quiz renders beautifully (furigana typography 雨(あめ) correct, cat mascot, streak card). tapview "Rain" (correct answer) PROGRESSES the quiz — next question 二人(ふたり) with fresh options. Answer-validation→question-generation chain works (2nd validated quiz app after KanaQuiz). Honest note: "0/106 seen"/"Streak: 0" counters didn't increment after one answer — stats-update depth gap or requires more answers; unverified.
 
+## cont.1787 — save-loop lane elimination + starvation mechanism confirmed (2026-12-12)
+
+- Density comparison: kped3 (healthy) 17 saves over 7062 lines vs
+  kped9 (anomalous) 17 saves in 254 lines — the loop exists in ALL
+  runs but goes ultra-dense post-transition in the broken ones. The
+  post-transition log tail in kped9 (start line 228/254) is pure
+  save-spam: frames run but the dex coroutine loop consumes all steps,
+  so refresh_dex_tree never reaches root resolution — explaining why
+  ZERO no-content AND zero content-resolve prints appear even with the
+  new instrumentation: the frame pipeline is starved upstream of
+  refresh, not merely mis-keyed. THE SAVE LOOP IS THE PRIMARY BLOCKER;
+  the keying question is unanswerable until it is fixed.
+- ELIMINATED: host file-watcher mediation — ovelo's FileObserver is an
+  honest never-fires stub (android.rs 12828) — the loop is internal to
+  the dex/coroutine lanes.
+- NEXT EXACT STEPS: (1) identify the save trigger — the tight pair is
+  UriUtil.CheckUriPermission+save; METHDBG filter 'saveDatabase|
+  checkUriPermission|takePersistableUriPermission' one probe shows the
+  re-fire caller chain; the RepeatOnLifecycle/mapLatest throw spam from
+  probe5 is the same loop — a flow re-collecting after every cancellation
+  (JobCancellationException→relaunch cycle), each collection triggering
+  a save. KOTLIN FLOW/COROUTINE re-collect semantics are the prime
+  structural suspect (a completed/closed channel or SharedFlow replay
+  lane re-emitting indefinitely). (2) the toFormattedColorInt crash
+  inside the same coroutine chain may be exactly what re-triggers the
+  collection: crash → flow error → repeatOnLifecycle restarts → collect
+  → crash — A SELF-SUSTAINING CRASH LOOP. If so, fixing the empty-string
+  color lane fixes the save loop AND the starvation in one move —
+  making item order: color-crash FIRST. (3) THEN the keying ACTDBG
+  probe becomes meaningful. Suite 708+37 green; pushed cont.1786.
+
 cont.5569 — MindfulScale multi-stage wizard validated (2026-12-12, non-lane verification):
 - biz.binarysolutions.mindfulscale: tapview chains through intro → instructions → QUESTIONNAIRE question 1/15 with 6-point radio scale and NEXT button — multi-stage form wizard fully navigable. Progress counter "1/15" correct. Honest note: scale labels truncate ("ALMO/VER/SOMEW…") — measurement depth in dense radio rows (lane-adjacent).
 
