@@ -321,3 +321,5 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - de.HS_Aalen.don wave337: diff=0.248 ref_cov=0.291 cap_cov=0.522
 - net.opendsp.x4x4 wave338: diff=0.165 ref_cov=0.264 cap_cov=0.363
 - org.billthefarmer.buses wave338: diff=0.213 ref_cov=0.513 cap_cov=0.710
+- net.xtlive.EDL.Dashboard wave339: diff=0.684 ref_cov=0.154 cap_cov=0.412
+- org.malinux.lectureFrancais.actLecture wave339: diff=0.438 ref_cov=0.712 cap_cov=0.438

@@ -28107,3 +28107,14 @@ cont.5531 — reddinator live-data + icon-font gap; ulogger pixcmp baseline reco
   NestedEntry click, read WHICH tree composes: if EntryFragment views
   are IN the dump, the defect is compositing/z-order; if absent,
   content-population. THEN fix. Suite 708+37 green, pushed cont.1777.
+
+cont.5532 — tapview semantic taps unlock wizard/quiz chains; input-depth conclusions revised (2026-12-12, non-lane verification):
+- METHODOLOGY CORRECTION: coordinate-scripted taps fail because capture pixel sizes vary per run (428x880 vs 472x924) and fixed logical conversions land in empty space. tapview resolves visible text at fire time and taps the actual center — kanaquiz and 2048 both advanced with tapview where coordinate taps had failed. Prior "input depth (lane)" conclusions for wizard/button taps are SUSPECT and need re-verification with tapview before lane attribution.
+- com.noprestige.kanaquiz: PLAYABLE QUIZ — tapview "u" hit the answer button for う, answer validated correct, quiz advanced to next kana お, Score label appeared. Full loop: tap → validation → score → next question.
+- org.secuso.privacyfriendly2048: tapview SKIP dismissed onboarding wizard → menu with preview grid → tapview START NEW GAME → game screen initialized with correct initial tiles (Points/Record counters, undo button, back arrow). Swipe move verification inconclusive (random initial layouts confound).
+- de.moroway.oc: honest degradation — Cordova WebView app correctly rendering its own error page ("connection to server unsuccessful"); landscape orientation respected. WebView depth is excluded lane.
+
+cont.5533 — dialog-window input blocked confirmed across apps; tessella high-fidelity modal (2026-12-12, non-lane verification):
+- INPUT ROUTING PATTERN CONFIRMED: tapview/clickview succeed in MAIN-window content (kanaquiz answers, 2048 SKIP/START) but fail in DIALOG-window content across three independent apps: NewPipe "Keep Android Open" OK button, tessella welcome cards (tapview AND clickview both fail). Dialog windows render (tessella's modal is high-fidelity: correct scrim dimming, rounded corners, centered cards) but input never reaches them — window-hierarchy input routing depth, lane-owned. This is now the single most impactful interaction blocker catalog-wide: many apps gate their main workflow behind a first-run dialog.
+- art.tessell.editor: modal dialog rendering is CORRECT here (scrim + z-order + rounded card) — proves the dialog rendering path can work; contrast with NewPipe where the dialog overlaps the list without scrim. Difference worth lane investigation: tessella dialog is a proper window, NewPipe's may be a composed in-window overlay.
+- com.nishantboro.splititeasy: renders main screen with correct purple theme and card structure but cards paint black (background drawable/color-state issue) and title text overlaps.
