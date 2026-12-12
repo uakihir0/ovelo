@@ -280,3 +280,5 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - com.dtsykunov.pause wave289: diff=0.637 ref_cov=0.174 cap_cov=0.424
 - org.billthefarmer.melodeon wave290: diff=0.191 ref_cov=0.360 cap_cov=0.722
 - com.kingalex.kingpong wave291: diff=0.264 ref_cov=0.160 cap_cov=0.277
+- info.guardianproject.ripple wave310: diff=0.349 ref_cov=0.020 cap_cov=0.114
+- org.secuso.privacyfriendlydame wave310: diff=0.371 ref_cov=0.529 cap_cov=0.435

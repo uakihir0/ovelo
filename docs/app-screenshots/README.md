@@ -835,3 +835,7 @@ bisected instead of rediscovered.
 | `com.kingalex.kingpong` | 2026-12-11 | `e56739359` | dense 4512 colors (assets/com.kingalex.kingpong-wave291-e56739359.png) |
 | `de.reimardoeffinger.quickdic` | 2026-12-11 | `e56739359` | dense 2448 colors (assets/de.reimardoeffinger.quickdic-wave291-e56739359.png) |
 | `de.felixnuesse.timedsilence` | 2026-12-11 | `e56739359` | dense 1472 colors (assets/de.felixnuesse.timedsilence-wave291-e56739359.png) |
+| `org.thosp.yourlocalweather` | 2026-12-11 | `dd0672eb5` | dense 1119 colors (assets/org.thosp.yourlocalweather-wave310-dd0672eb5.png) |
+| `info.guardianproject.ripple` | 2026-12-11 | `dd0672eb5` | dense 999 colors (assets/info.guardianproject.ripple-wave310-dd0672eb5.png) |
+| `org.secuso.privacyfriendlydame` | 2026-12-11 | `dd0672eb5` | dense 867 colors (assets/org.secuso.privacyfriendlydame-wave310-dd0672eb5.png) |
+| `za.co.lukestonehm.logicaldefence` | 2026-12-11 | `dd0672eb5` | REGRESSION SUSPECT: best 215 -> 33 (assets/za.co.lukestonehm.logicaldefence-wave310-dd0672eb5-regressed.png) |
