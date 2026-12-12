@@ -32517,3 +32517,9 @@ lldb/sample unavailable on this machine — in-process probing only.
 - de.georgsieber.ballbreak: black game canvas with only the button bar — game-canvas family negative.
 - com.nicue.onetwo: appbar only, content blank — negative.
 - tn.creativeteam.newyoutubelistingapp: correct error degradation ("Please check your internet connection" + RETRY) — YouTube API needs keys/services, honest structural error state.
+
+## cont.5847 — wave379/380 tail: minos maze generation beautiful
+
+- de.tcrass.minos: BEAUTIFUL — procedurally generated orange maze on black, blue player ball + X goal marker, correct chrome. Maze generation algorithm alive; ball control is likely tilt-based (untestable without sensors).
+- danielmeek32.compass: accurate sensor-less degradation — static 270° bearing display, correct icons.
+- io.github.munzzyy.puzzlepress: blank cream canvas — negative.
