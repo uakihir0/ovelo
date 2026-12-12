@@ -23506,6 +23506,120 @@ mod sdf_tests {
         }
     }
 
+    #[test]
+    fn decimal_format_grouping_follows_positive_subpattern_and_apply_pattern() {
+        let c = ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        };
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[c]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        // Oracle: grouping is derived from the POSITIVE subpattern only.
+        // `0;(#,##0)` formats 1234 without separators even though the
+        // negative subpattern carries commas.
+        let fmt_v = host(&mut vm, "Ljava/text/DecimalFormat;", HostState::Empty);
+        let V::Ref(fmt) = fmt_v else { panic!() };
+        let pat = jstr(&mut vm, "0;(#,##0)");
+        let _ = crate::jdk::call(
+            &mut vm,
+            "Ljava/text/DecimalFormat;",
+            "<init>",
+            "(Ljava/lang/String;)V",
+            &[V::Ref(fmt), pat],
+        );
+        let formatted = crate::jdk::call(
+            &mut vm,
+            "Ljava/text/DecimalFormat;",
+            "format",
+            "(D)Ljava/lang/String;",
+            &[V::Ref(fmt), V::F64(1234.0)],
+        );
+        match formatted {
+            Ok(Some(Some(v))) => {
+                let text = crate::jdk::sv(&vm, v).unwrap_or_default();
+                assert_eq!(text, "1234", "negative-subpattern commas must not group: {text}");
+            }
+            _ => panic!("format unresolved"),
+        }
+        // And parsing `1,234` stops at the comma since grouping is off.
+        let t = jstr(&mut vm, "1,234");
+        let pv = host(&mut vm, "Ljava/text/ParsePosition;", HostState::Empty);
+        let V::Ref(pos) = pv else { panic!() };
+        let _ = crate::jdk::call(
+            &mut vm,
+            "Ljava/text/ParsePosition;",
+            "<init>",
+            "(I)V",
+            &[V::Ref(pos), V::I32(0)],
+        );
+        let r = format_call(&mut vm, "parse", &[V::Ref(fmt), t, V::Ref(pos)]);
+        let Ok(Some(Some(v))) = r else { panic!("parse unresolved") };
+        let inner = match v {
+            V::Ref(h) => crate::jdk::slot_of(&vm, h),
+            _ => None,
+        };
+        assert!(matches!(inner, Some(V::I64(1))), "grouping-off parse must yield 1, got {inner:?}");
+        // Oracle: applyPattern re-derives grouping usage in BOTH
+        // directions, discarding any setGroupingUsed override.
+        let fmt2_v = host(&mut vm, "Ljava/text/DecimalFormat;", HostState::Empty);
+        let V::Ref(fmt2) = fmt2_v else { panic!() };
+        let pat0 = jstr(&mut vm, "0");
+        let _ = crate::jdk::call(
+            &mut vm,
+            "Ljava/text/DecimalFormat;",
+            "<init>",
+            "(Ljava/lang/String;)V",
+            &[V::Ref(fmt2), pat0],
+        );
+        let _ = crate::jdk::call(
+            &mut vm,
+            "Ljava/text/DecimalFormat;",
+            "setGroupingUsed",
+            "(Z)V",
+            &[V::Ref(fmt2), V::I32(0)],
+        );
+        let grouped = jstr(&mut vm, "#,##0.00");
+        let _ = crate::jdk::call(
+            &mut vm,
+            "Ljava/text/DecimalFormat;",
+            "applyPattern",
+            "(Ljava/lang/String;)V",
+            &[V::Ref(fmt2), grouped],
+        );
+        let t2 = jstr(&mut vm, "1,234.56");
+        let r = format_call(&mut vm, "parseObject", &[V::Ref(fmt2), t2]);
+        let Ok(Some(Some(v))) = r else { panic!("post-applyPattern parse unresolved") };
+        let inner = match v {
+            V::Ref(h) => crate::jdk::slot_of(&vm, h),
+            _ => None,
+        };
+        match inner {
+            Some(V::F64(d)) => assert!((d - 1234.56).abs() < 1e-9, "grouping must be re-enabled, got {d}"),
+            other => panic!("grouping must be re-enabled, got {other:?}"),
+        }
+        let ungrouped = jstr(&mut vm, "0");
+        let _ = crate::jdk::call(
+            &mut vm,
+            "Ljava/text/DecimalFormat;",
+            "applyPattern",
+            "(Ljava/lang/String;)V",
+            &[V::Ref(fmt2), ungrouped],
+        );
+        let t3 = jstr(&mut vm, "1,234");
+        let r = format_call(&mut vm, "parseObject", &[V::Ref(fmt2), t3]);
+        let Ok(Some(Some(v))) = r else { panic!("second applyPattern parse unresolved") };
+        let inner = match v {
+            V::Ref(h) => crate::jdk::slot_of(&vm, h),
+            _ => None,
+        };
+        assert!(matches!(inner, Some(V::I64(1))), "grouping must be disabled again, got {inner:?}");
+    }
+
     // Scanner was an inert stub — every scan saw empty input.
     #[test]
     fn scanner_tokenizes_the_source() {

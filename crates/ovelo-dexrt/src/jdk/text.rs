@@ -389,10 +389,19 @@ fn df_format(vm: &Vm, this: u32, val: f64) -> String {
     let grp = char::from_u32(dfs_sep(vm, syms, 0xFFFD_FF21u64, b',' as i64) as u32).unwrap_or(',');
     let scale = decimal_pattern_multiplier(pos_sub) as f64;
     let v = val * scale;
-    let mantissa = pat.trim_start_matches(|c: char| c != '0' && c != '#' && c != '.' && c != ',');
-    let mantissa = mantissa.trim_end_matches(|c: char| c != '0' && c != '#');
-    let grouping_pat = mantissa.contains(',');
+    // Digit structure comes from the POSITIVE subpattern alone — the
+    // negative subpattern contributes only replacement affixes, so its
+    // grouping commas must not enable grouping (oracle-verified).
+    let core_fallback;
+    let mantissa = match positive_parts.as_ref() {
+        Some(parts) => parts.core.as_str(),
+        None => {
+            core_fallback = "#,##0.###".to_string();
+            &core_fallback
+        }
+    };
     let intpart = mantissa.split('.').next().unwrap_or("0");
+    let grouping_pat = intpart.contains(',');
     let fracpart = mantissa.split('.').nth(1).unwrap_or("");
     let pat_minfrac = fracpart.chars().take_while(|c| *c == '0').count() as i64;
     let pat_maxfrac = fracpart.chars().filter(|c| *c == '0' || *c == '#').count() as i64;
@@ -505,6 +514,26 @@ fn decfmt_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Optio
         }
         "applyPattern" | "applyLocalizedPattern" => {
             if let Some(V::Ref(p)) = args.get(1).copied() {
+                // Java's applyPattern re-derives grouping usage from the
+                // new pattern in both directions — a stale
+                // setGroupingUsed override never survives it (oracle:
+                // false+#,##0.00 re-enables, true+0 disables).
+                let grouping = sv(vm, V::Ref(p)).map(|text| {
+                    let (pos_sub, _) = crate::jdk::io::split_decimal_subpatterns(&text);
+                    crate::jdk::io::decimal_core_parts(pos_sub)
+                        .map(|parts| {
+                            parts
+                                .core
+                                .split('.')
+                                .next()
+                                .unwrap_or("")
+                                .contains(',')
+                        })
+                        .unwrap_or(false)
+                });
+                if let Some(g) = grouping {
+                    pseudo_set(vm, this, P_DF_GROUPING, V::I64(g as i64));
+                }
                 pseudo_set(vm, this, P_DATA, V::Ref(p));
             }
             Some(None)
