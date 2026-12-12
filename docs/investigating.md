@@ -30545,3 +30545,5 @@ cont.5758 — CORRECTION to cont.5756 caveat (2026-12-12): the conversations pas
 cont.5759 — King Post caption live-counter chain validated (2026-12-12): tapview hint matched caption field, typed "Hello world test", character counter updated live 0→16 (exactly correct) — TextWatcher reactive chain complete. Dark gold theme renders at high fidelity. Screenshot docs/app-screenshots/com.kingalexgilbert.kingpost-caption-live-counter-f7c82aa62.png.
 
 cont.5760 — wave367 batch 4 (2026-12-12): bikesharinghub welcome dialog OK tap did NOT dismiss — consistent with real-dialog-window input blockage (lane). conversations password focus retest inconclusive (measure collapse displaces logical frames from visual positions).
+
+cont.5761 — randomlydie (2026-12-12): exceptional Material3 fidelity (die-type chips, stepper, FAB 2d6) but roll tap does not trigger — compose input blocked. Visual-only.
