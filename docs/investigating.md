@@ -31159,3 +31159,10 @@ cont.5791 — wave371/372 batch (2026-12-12):
 - disk crisis mitigated: purged fdref/fdidx/compares + stale caches, 116Mi→1.2Gi free.
 
 cont.5792 — wave372 batch 2 (2026-12-12): blackbox PIN keypad renders (ghost duplication defect) but digit taps ineffective (compose custom input class); dozenalclock computes dozenal time live (10;5760) but layout collapsed; uclock Tap me ineffective. Negatives honestly recorded.
+
+cont.5793 — wave372 batch 3 (2026-12-12):
+- stratum0 VALIDATED live data: hackerspace status API real fetch — "Opened by duvio / Dec 12, 2026, 1:38 AM" correct-current-date, door control buttons. Layout rough but data chain live.
+- ausgaben setup wizard renders structured form (color picker, profile, sync URL fields) — partial collapse.
+- hexcolortimewallpaper blank content (wallpaper-service structural).
+- openpetfoodfacts SKIP both tapview-None and coordinate-ineffective — compose blocked class.
+- census independently confirms esperantajvortaroj wizard-unlocked after databases fix (342 colors).
