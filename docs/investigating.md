@@ -33647,3 +33647,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
   field's class + visibility + scan-root membership directly.
   probe34 final log gzipping at /tmp/kped34.log.gz — archive-worthy
   for the test1234 delivery validation chain.
+
+## cont.5925 — syslog form render; numericriddle digits + dialog-inline again
+
+- com.tortel.syslog: full settings form — checkboxes correct checked states, TAKE LOG button, text fields.
+- com.trianguloy.numericriddlegenerator: digit-input UI visible but readme dialog inline-overlaps content — dialog-inline-render family again.
+- com.tughi.aggregator: dark theme with blue bottom bar, content empty.
