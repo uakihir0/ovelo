@@ -25505,3 +25505,39 @@ pairs, tap2-up demonstrably deferred past its down's pass (fired 41ms
 after a down that fell 2ms after the previous up). Regression-free by
 construction: the break only triggers when collapse would have
 happened, and costs at most one frame otherwise.
+
+
+## cont.1707 — ROOT CAUSE of the x.t chain: compensating heuristics poisoned real dex attach; chain fully fixed (0 NPEs)
+
+- DECISIVE PROBE RESULT: removing the structural child-manager mHost write
+  (cont.1703's compensating lane) fixed everything. The write made the child
+  manager look "already attached", so the REAL dex attachController inside
+  performAttach threw `IllegalStateException: Already attached` at its guard
+  BEFORE creating the nonconfig/FragmentManagerViewModel — the x.t
+  NullPointerException chain was self-inflicted by the compensation.
+- VERIFIED: x.t NPEs 0, total NPEs 0 per run (was 25+). GET STARTED tap →
+  "Launching DeckPicker" → DeckPicker activity started, intro interaction
+  fully end-to-end with zero exceptions. Evidence
+  docs/evidence/anki-intro-clean-lifecycle-cont1707.png.
+- The shape-invoke of attachController on the activity-level manager now
+  harmlessly errors "Already attached" — proof the DEX ITSELF attaches the
+  parent manager through the real activity chain once compensations stop
+  interfering. Kept as a fallback for host-driven activities in other apps
+  (invoke only fires when shape matches; Already-attached is benign).
+- MAJOR METHODOLOGY LESSON (cross-cutting): compensating structural writes
+  can sabotage the real dex machinery they substitute for — when a structural
+  completion of the real chain lands, DELETE the compensation it replaces and
+  re-verify. Same pattern class as the damper deletion queue item.
+- REMAINING LEAF (prefs loop, unchanged): DeckPicker reads
+  IntroductionSlidesShown=0 → "Displaying app intro" → loop. Zero
+  putBoolean("IntroductionSlidesShown") prints anywhere despite startDeckPicker
+  executing through startActivity — the `sharedPrefs().edit{}` chain silently
+  never runs its putBoolean. Other keys' writes DO print (acra.disable), so
+  the lane works generally. Suspects: (a) Kotlin `edit{}` inline extension
+  lambda class fails silently in dex; (b) write goes to a different prefs
+  file/object than the read. NEXT PROBE: TRACE_THROW run filtering the window
+  between "Launching DeckPicker" and activity start + dex-disassemble
+  startDeckPicker in 2.25.3 to confirm exact write order and the lambda class.
+- x.t note: nonconfig structural scan on the parent still reads h0 — the
+  parent's own nonconfig may genuinely be absent while the CHILD's exists
+  (enough for the noteStateNotSaved chain). Unverified; currently harmless.

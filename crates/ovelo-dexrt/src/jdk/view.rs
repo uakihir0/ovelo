@@ -14422,21 +14422,9 @@ fn inflate_static_fragment(
         // onCreate chain (anki cont.1702). Structural wiring: the child
         // manager is the fragment instance field whose class matches the
         // manager's own type family; write the host into it too.
-        if host != 0 {
-            let mdesc = class_of(vm, V::Ref(manager));
-            for r in instance_refs(vm, frag) {
-                if r == manager || r == 0 {
-                    continue;
-                }
-                let rd = class_of(vm, V::Ref(r));
-                if rd == mdesc || vm.assignable_desc(&rd, &mdesc) {
-                    let hit = set_instance_field_typed_named(vm, r, host, "mHost");
-                    if std::env::var_os("OVELO_FRAGDBG").is_some() {
-                        eprintln!("[fragdbg] child-mgr host write h{r} hit={hit}");
-                    }
-                }
-            }
-        }
+        // cont.1707: the structural child-mgr mHost write was REMOVED —
+        // it poisoned the real dex attachController ("Already attached" guard
+        // trips before the nonconfig is created). The real chain wires mHost.
         backfill_manager_nonconfig(vm, manager);
         let pushed = register_static_fragment(vm, manager, frag);
         if std::env::var_os("OVELO_FRAGDBG").is_some() {
@@ -14489,6 +14477,20 @@ fn inflate_static_fragment(
                     }
                     break;
                 }
+            }
+            // cont.1707 probe: does a nonconfig (FragmentManagerViewModel)
+            // instance exist on the manager post-invoke? Structural scan —
+            // the field is R8-renamed so match by assignability to the
+            // declared mNonConfig type.
+            if std::env::var_os("OVELO_FRAGDBG").is_some() {
+                let nct = nonconfig_type(vm);
+                let mut hit = 0u32;
+                for r in instance_refs(vm, manager) {
+                    if r != 0 && vm.assignable_desc(&class_of(vm, V::Ref(r)), &nct) {
+                        hit = r;
+                    }
+                }
+                eprintln!("[fragdbg] mgr h{manager} nonconfig-scan type={nct} hit=h{hit} mhost=h{host}");
             }
         }
     }
