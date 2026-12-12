@@ -33192,3 +33192,36 @@ Non-lane fix: both shallow-render (mod.rs) and adapter-row (view.rs) object-to-s
   chain cleanly since they are sequential commits.
 - Bisect infrastructure warm in /tmp/ovelo-bisect; each lane costs
   ~10min build+probe. probe30 verdict at /tmp/kped30.log ~6-10min.
+
+## cont.5878 — hourglass beautiful vector render, alarmclock faithful empty state; fdroid insertion stall evidence
+
+- com.alaskalinuxuser.hourglass: beautiful high-fidelity render — full hourglass vector art (blue sand, glass shading, shaded caps), 00:00 timer, instructions, ABOUT/BELL buttons. Input negative: tapview "manual entry" -> None (instruction TextViews not indexed/clickable in tree).
+- com.angrydoughnuts.android.alarmclock (Alarm Klock): clean dark faithful empty state — appbar, "No Alarms", gray FAB+. FAB coordinate tap missed effect.
+- com.alaskalinuxuser.justchess: tan appbar renders, board area blank — custom canvas board not drawing.
+- com.ahorcado: blank.
+- F-Droid insertion measurement: after 3+ minutes post-launch the fdroid_db WAL is frozen at 193KB with zero writes since creation while the probe burns 86% CPU — the JSON parse phase itself (before any insertion) is interpreter-bound at this scale, or stalled. WorkManager foreground service is active and the integrity check passed, so the worker lifecycle is correct; the parse/insert pipeline is the bottleneck. Probe left running for long-horizon measurement.
+- Regression checks PASSED on latest build: com.chess.clock (both clocks 10:00 correct), org.baitmooth.snow (full Home layout with nebula banner + cards — improved vs earlier).
+
+## cont.5879 — alarmclock FAB hit-depth negative, amaze partial
+
+- com.angrydoughnuts.android.alarmclock: FAB visually centered coordinate tap (174,686 logical) produces no effect — custom FAB hit-depth family.
+- com.amaze.filemanager: appbar renders; content blank (permission-dependent), odd magenta check FAB visible.
+- com.akylas.aard2: no window.
+
+## cont.5880 — thud onboarding fidelity, quandointv chain partial
+
+- com.aerotoad.thud: high-fidelity onboarding — screenshot carousel with decoded news-app preview images, "Streamline your feeds" headline, Skip/Next page dots. Compose input blocked (tapview Skip -> None).
+- com.agatamessina.quandointv: rough but correct content — indigo appbar, "Programmi da cercare", blue Aggiungi programma cards. tapview hit lands (back arrow appears = navigation state change) but behavior ambiguous — partial.
+- com.aidinhut.simpletextcrypt: blank. com.alxgnon.postwriter: bare "Write" label.
+
+## cont.5881 — diceware password generator VERIFIED reactive chain
+
+- com.aptasystems.dicewarepasswordgenerator: VERIFIED workflow — initial render shows generated diceware password "hondo st graze ready franca wi"; tapview NEW PASSWORD fires regeneration producing completely different words "offer don 41st magi xd picky" — rng+wordlist+render chain fully working. Wordlist/random-source radio groups render with correct selection states. Honest defect: NEW PASSWORD/USE THIS PASSWORD buttons cramped into one overlapping row (measure defect).
+- com.atul.musicplayer: Songs tab enumerates a media file with correct metadata (duration/date/artist-unknown fallback) — media store enumeration working; bottom nav renders.
+- com.app.dailylog: clean welcome screen (CREATE FILE/SELECT FILE).
+- com.arsvechkarev.vault: dark blank.
+
+## cont.5882 — pilltime double-dialog stacking defect
+
+- com.cliambrown.pilltime: modality defect evidence — Disclaimer AND New Features dialog contents render overlapping in the same region simultaneously (only one should be modal-visible at a time); Check Permissions/Close buttons visible mid-stack. Dialog z-order/modality family.
+- com.bytehamster.flowitgame: gray blank. com.codedead.advancedpassgen: appbar only. com.cosmos.candle: blank.
