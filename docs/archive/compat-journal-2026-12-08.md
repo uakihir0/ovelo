@@ -23157,3 +23157,36 @@ New bounded leaves this exposed:
 
 Lesson reinforced: check the apk variant BEFORE deep runtime surgery —
 an abi-mismatched apk masquerades exactly like a scheduler deadlock.
+
+## cont.1702 — backend-init deadlock narrowing: quantum-insensitive, no main-thread unpark ever attempted, IO-completion chain never starts
+
+Systematic elimination on the post-arm64 stall (runBlocking parked in
+DeckPicker.onCreate's backend lazy-init, openBackend never called):
+- invariant across OVELO_WORKER_QUANTUM=1 and =100000000 — not an
+  interleaving race; deterministic logic defect
+- zero unpark attempts target the main thread all boot (3 total, all to
+  Lam1 workers, all resolved) — the completion resumption never even
+  reaches the unpark; the break is upstream in dispatch or pickup
+- the main-thread permit consumption hole (cur_thread==0 attribution)
+  was real and is fixed (7fd25de8f) but is NOT this leaf — stall
+  unchanged with the fix
+- METHDBG on the obfuscated backend path (r71/q71/wk0/nb0/ca0) shows
+  13 runBlocking entries and heavy coroutine machinery activity during
+  boot, then TOTAL silence after the wedge — nothing in the init path
+  executes afterward
+- runBlocking's context is EmptyCoroutineContext (qm2.n decoded —
+  toString "EmptyCoroutineContext"), so the init lambda starts on the
+  main thread with no initial dispatch hop
+
+The remaining candidate space, in plausibility order: (a) the init
+lambda's first suspension — likely withContext(Dispatchers.IO) — submits
+to the kotlinx CoroutineScheduler but the submission state machine
+(atomicfu on AtomicLongFieldUpdater) mis-updates, so workers wake to
+empty queues — matches the observed wake-scan-repark cycling with no
+work; (b) the lambda never starts because kotlinx's undispatched-start
+machinery hits a broken primitive; (c) an exception in the lambda is
+swallowed into a never-completing Job. All three are pure-dex kotlinx
+internals — the decisive instrument is a minimal reproducer (kotlin +
+d8 toolchain needed — deferred as a setup task) or AtomicXxxFieldUpdater
+correctness auditing. This is THE boss leaf: same family as tasks.org
+first-boot (cont.966) and probably most remaining coroutine-app hangs.

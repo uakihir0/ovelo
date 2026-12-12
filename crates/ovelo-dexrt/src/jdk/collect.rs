@@ -1316,7 +1316,20 @@ pub(crate) fn call(
                 if name == "parkNanos" && args.last().map(|v| i64v(*v)) == Some(0) {
                     return Ok(Some(None));
                 }
-                if vm.cur_thread != 0 && vm.unpark_permits.remove(&vm.cur_thread) {
+                // The main thread executes activity callbacks outside
+                // the runnable tracker with cur_thread == 0, so keying
+                // the permit check on cur_thread alone dropped every
+                // unpark targeted at it: the permit was stored under the
+                // main thread object but checked under 0. Attribute a
+                // threadless parker on the host main context to the main
+                // thread object so runBlocking's completion unpark can
+                // actually land (AnkiDroid backend init deadlock).
+                let parker_thread = if vm.cur_thread != 0 {
+                    vm.cur_thread
+                } else {
+                    vm.main_thread_h
+                };
+                if parker_thread != 0 && vm.unpark_permits.remove(&parker_thread) {
                     // LockSupport unparks are permits, not just wakeups
                     // of an already-parked thread. A permit arriving
                     // before this park lets the first subsequent park
