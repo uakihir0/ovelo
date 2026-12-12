@@ -1113,7 +1113,14 @@ fn format_time_pattern(pattern: &str, ms: i64) -> String {
                 }
             }
             'M' | 'L' => {
-                if n >= 3 {
+                // oracle: MMM is abbreviated, MMMM+ is the full name.
+                if n >= 4 {
+                    let full = [
+                        "January", "February", "March", "April", "May", "June", "July",
+                        "August", "September", "October", "November", "December",
+                    ];
+                    out.push_str(full[(mo - 1).clamp(0, 11) as usize]);
+                } else if n == 3 {
                     out.push_str(months[(mo - 1).clamp(0, 11) as usize]);
                 } else if n == 2 {
                     out.push_str(&format!("{mo:02}"));
@@ -1144,8 +1151,28 @@ fn format_time_pattern(pattern: &str, ms: i64) -> String {
                 out.push_str(&format!("{hh:0width$}", width = n.max(1)));
             }
             'E' => {
-                let dow = (ms.div_euclid(86_400_000) + 3).rem_euclid(7);
-                out.push_str(["Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed"][dow as usize]);
+                let dow = ms.div_euclid(86_400_000).rem_euclid(7);
+                if n >= 4 {
+                    out.push_str(
+                        ["Thursday", "Friday", "Saturday", "Sunday", "Monday", "Tuesday", "Wednesday"]
+                            [dow as usize],
+                    );
+                } else {
+                    out.push_str(["Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed"][dow as usize]);
+                }
+            }
+            'S' => {
+                // fraction-of-second — width-many leading digits
+                let frac = ms.rem_euclid(1000);
+                let digits = format!("{:03}", frac);
+                if n <= 3 {
+                    out.push_str(&digits[..n.max(1).min(3)]);
+                } else {
+                    out.push_str(&digits);
+                    for _ in 3..n {
+                        out.push('0');
+                    }
+                }
             }
             _ => out.extend(std::iter::repeat_n(c, n)),
         }
@@ -3171,6 +3198,22 @@ mod tests {
             Ok(Some(Some(V::Ref(h)))) => s(vm, h).unwrap_or_default(),
             _ => String::new()
         }
+    }
+
+    // oracle: pattern formatting — MMMM full month, EEEE full day,
+    // S fraction digits, 12-hour h with a marker.
+    #[test]
+    fn javatime_format_pattern_oracle() {
+        let ms = civil_ms(2024, 3, 5) + 9 * 3_600_000 + 5 * 60_000 + 3 * 1000 + 123;
+        assert_eq!(format_time_pattern("yyyy-MM-dd HH:mm:ss", ms), "2024-03-05 09:05:03");
+        assert_eq!(format_time_pattern("yyyy/MM/dd", ms), "2024/03/05");
+        assert_eq!(format_time_pattern("MMMM d, yyyy", ms), "March 5, 2024");
+        assert_eq!(format_time_pattern("MMM d", ms), "Mar 5");
+        assert_eq!(format_time_pattern("M/d/yy", ms), "3/5/24");
+        assert_eq!(format_time_pattern("h:mm a", ms), "9:05 AM");
+        assert_eq!(format_time_pattern("EEEE", ms), "Tuesday");
+        assert_eq!(format_time_pattern("EEE", ms), "Tue");
+        assert_eq!(format_time_pattern("HH:mm:ss.SSS", ms), "09:05:03.123");
     }
 
     // oracle: negative duration rendering — magnitude decomposition
