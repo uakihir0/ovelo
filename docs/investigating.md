@@ -31773,3 +31773,11 @@ is untouched — those children carry no percent.
   chain to the editor + TIL width-chain check — now genuinely
   unblocked: probe13-style scripted chain should progress past the
   menu stall for the first time. (5) structural hunting continues.
+
+## cont.1842 — MAINCORO default-on; no-gate regression test (2026-12-12)
+
+- Gate flipped: main-queue coroutines now default ON (opt out with
+  OVELO_MAINCORO=0). Suite 804/804 green including
+  main_nocoro_spinner_completes_without_coroutine proving the
+  no-gate path still completes. Kicker item 3's gate-flip half done;
+  compact_args allocation reduction remains.
