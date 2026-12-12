@@ -149,8 +149,9 @@ pub(crate) fn pattern_parse_temporal(
     if h == 24 && (mi != 0 || sec != 0 || nano != 0) {
         return None;
     }
-    // SMART mode: exactly-24:00 normalizes to midnight.
-    let h = if h == 24 { 0 } else { h };
+    // SMART mode leaves h=24 un-normalized — each consumer applies
+    // its type's rule (oracle: LocalTime wraps to 00:00; LocalDateTime
+    // carries the hour overflow into the next calendar day).
     Some((y, mo, d, h, mi, sec, nano))
 }
 
@@ -455,6 +456,15 @@ pub(crate) fn strict_iso_local_date(t: &str) -> Option<(i64, i64, i64)> {
 /// exactly-two-digit hour, optional `:ss` and 1-9 fractional digits;
 /// hour 25, minute/second 60, single-digit hours, and 10+ fraction
 /// digits all throw.
+/// Strict ISO local-datetime — `T`-joined date and time, both halves
+/// strict. Returns the seven civil components.
+pub(crate) fn strict_iso_local_datetime(t: &str) -> Option<(i64, i64, i64, i64, i64, i64, i64)> {
+    let (dpart, tpart) = t.split_once('T')?;
+    let (yy, mm, dd) = strict_iso_local_date(dpart)?;
+    let (h, mi, sec, nano) = strict_iso_local_time(tpart)?;
+    Some((yy, mm, dd, h, mi, sec, nano))
+}
+
 pub(crate) fn strict_iso_local_time(t: &str) -> Option<(i64, i64, i64, i64)> {
     let b = t.as_bytes();
     if b.len() < 5 || !b[0].is_ascii_digit() || !b[1].is_ascii_digit() || b[2] != b':' {
@@ -1093,6 +1103,40 @@ fn timezone_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
 /// "pattern" is meaningless — detect them so parse/format route to the
 /// strict ISO implementation instead of misreading the constant name
 /// as a pattern string.
+/// ISO formatter family resolution — oracle: ISO_OFFSET_* requires
+/// an offset suffix and ISO_LOCAL_* forbids one. Returns the local
+/// text with any offset stripped, or None when the text violates the
+/// formatter family's offset contract.
+pub(crate) fn iso_family_local_text(vm: &Vm, fmt: V, text: &str) -> Option<String> {
+    let name = crate::jdk::gfx::enum_name(vm, fmt).unwrap_or_default();
+    let needs_offset = name.contains("OFFSET") || name.contains("ZONED") || name == "ISO_INSTANT";
+    // detect a trailing offset: Z or ±hh:mm / ±hhmm / ±hh
+    let mut local_end = text.len();
+    let mut has_offset = false;
+    if text.ends_with('Z') {
+        local_end = text.len() - 1;
+        has_offset = true;
+    } else if text.len() > 10 {
+        let tail = &text[10..];
+        if let Some(p) = tail.rfind(['+', '-'].as_ref()) {
+            let off = &tail[p..];
+            let digits: String = off[1..].chars().filter(|c| c.is_ascii_digit()).collect();
+            let wellformed = matches!(digits.len(), 2 | 4) && off.len() >= 3;
+            if wellformed {
+                local_end = 10 + p;
+                has_offset = true;
+            }
+        }
+    }
+    if needs_offset && !has_offset {
+        return None; // ISO_OFFSET family requires the suffix
+    }
+    if !needs_offset && has_offset {
+        return None; // ISO_LOCAL family forbids it
+    }
+    Some(text[..local_end].to_string())
+}
+
 pub(crate) fn formatter_is_iso(vm: &Vm, v: V) -> bool {
     crate::jdk::gfx::enum_name(vm, v)
         .map(|n| n.starts_with("ISO_") || n == "RFC_1123_DATE_TIME")
@@ -1455,6 +1499,61 @@ fn zoneddatetime_call_as(vm: &mut Vm, zclass: &str, name: &str, args: &[V]) -> R
 
 fn jtime_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     Ok(match (class, name) {
+        ("Ljava/time/Instant;", "parse") => {
+            // oracle: strict ISO with REQUIRED zone — `Z` or ±hh:mm
+            // offset. Zone-less text throws DateTimeParseException.
+            let t = sv(vm, args.first().copied().unwrap_or(V::I32(0))).unwrap_or_default();
+            let (dt_part, off_ms, ok) = if let Some(stripped) = t.strip_suffix('Z') {
+                (stripped, 0i64, true)
+            } else {
+                // ±hh:mm or ±hhmm suffix — find the sign after the T
+                let tail = &t[t.len().min(10)..];
+                let sign_pos = tail.rfind(['+', '-'].as_ref());
+                match sign_pos {
+                    Some(p) => {
+                        let off_str = &tail[p..];
+                        let digits: String = off_str[1..].chars().filter(|c| c.is_ascii_digit()).collect();
+                        let (oh, om) = if off_str.contains(':') && digits.len() == 4 {
+                            (digits[..2].parse::<i64>().unwrap_or(-1), digits[2..].parse::<i64>().unwrap_or(-1))
+                        } else if digits.len() == 4 {
+                            (digits[..2].parse::<i64>().unwrap_or(-1), digits[2..].parse::<i64>().unwrap_or(-1))
+                        } else if digits.len() == 2 {
+                            (digits.parse::<i64>().unwrap_or(-1), 0)
+                        } else {
+                            (-1, -1)
+                        };
+                        if oh < 0 || oh > 18 || om < 0 || om > 59 {
+                            (t.as_str(), 0, false)
+                        } else {
+                            let sign = if off_str.starts_with('-') { -1 } else { 1 };
+                            let cut = t.len() - off_str.len();
+                            (&t[..cut], sign * (oh * 3_600_000 + om * 60_000), true)
+                        }
+                    }
+                    None => (t.as_str(), 0, false),
+                }
+            };
+            let parsed = if ok { strict_iso_local_datetime(dt_part) } else { None };
+            match parsed {
+                Some((yy, mm, dd, h, mi, sec, nano)) => {
+                    if let Some(msg) = date_field_error(yy, mm, dd) {
+                        return Err(vm.throw_builtin("Ljava/time/DateTimeException;", msg));
+                    }
+                    let local = civil_ms(yy, mm, dd)
+                        .saturating_add(h * 3_600_000 + mi * 60_000 + sec * 1000 + nano / 1_000_000);
+                    // instant = wall time minus the zone offset
+                    Some(Some(host(
+                        vm,
+                        "Ljava/time/Instant;",
+                        HostState::Millis(local.saturating_sub(off_ms)),
+                    )))
+                }
+                None => Err(vm.throw_builtin(
+                    "Ljava/time/format/DateTimeParseException;",
+                    &format!("Text '{t}' could not be parsed"),
+                ))?,
+            }
+        }
         ("Ljava/time/Instant;", "now") => Some(Some(host(vm, class, HostState::Millis(now_ms())))),
         // YearMonth — stored as millis at the first day of the month
         // (UTC-neutral civil math; the type carries no zone).
@@ -2546,7 +2645,24 @@ fn localdate_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
                 // oracle: strict ISO validation — invalid fields and
                 // malformed text throw DateTimeParseException rather
                 // than silently normalizing into a wrong date.
-                let strict = strict_iso_local_date(t.trim());
+                // ISO formatter families resolve first — OFFSET needs
+                // the suffix, LOCAL forbids it — before strict parsing.
+                let fmt_v = args.get(1).copied();
+                let family_text = match fmt_v {
+                    Some(V::Ref(f)) if f != 0 && formatter_is_iso(vm, V::Ref(f)) => {
+                        match iso_family_local_text(vm, V::Ref(f), t.trim()) {
+                            Some(x) => x,
+                            None => {
+                                return Err(vm.throw_builtin(
+                                    "Ljava/time/format/DateTimeParseException;",
+                                    &format!("Text '{t}' could not be parsed"),
+                                ));
+                            }
+                        }
+                    }
+                    _ => t.trim().to_string(),
+                };
+                let strict = strict_iso_local_date(&family_text);
                 match (strict, args.get(1)) {
                     // a formatter argument governs completely — ISO
                     // strictness only applies without one.
@@ -2836,7 +2952,22 @@ fn localtime_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
                 let t = sv(vm, args.first().copied().unwrap_or(V::Ref(0))).unwrap_or_default();
                 // oracle: strict ISO time — single-digit hours, invalid
                 // fields, and malformed text throw DateTimeParseException.
-                match (strict_iso_local_time(t.trim()), args.get(1)) {
+                let fmt_v = args.get(1).copied();
+                let family_text = match fmt_v {
+                    Some(V::Ref(f)) if f != 0 && formatter_is_iso(vm, V::Ref(f)) => {
+                        match iso_family_local_text(vm, V::Ref(f), t.trim()) {
+                            Some(x) => x,
+                            None => {
+                                return Err(vm.throw_builtin(
+                                    "Ljava/time/format/DateTimeParseException;",
+                                    &format!("Text '{t}' could not be parsed"),
+                                ));
+                            }
+                        }
+                    }
+                    _ => t.trim().to_string(),
+                };
+                match (strict_iso_local_time(&family_text), args.get(1)) {
                     // formatter overload — the pattern governs
                     // completely, even for text that would be valid ISO.
                     (_, Some(V::Ref(f))) if *f != 0 && !formatter_is_iso(vm, V::Ref(*f)) => {
@@ -2846,7 +2977,10 @@ fn localtime_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
                                 vm,
                                 "Ljava/time/LocalTime;",
                                 HostState::Millis(
-                                    h * 3_600_000 + mi * 60_000 + sec * 1000 + nano / 1_000_000,
+                                    // oracle: SMART 24:00 wraps to
+                                    // 00:00 for the time-only type.
+                                    (h * 3_600_000 + mi * 60_000 + sec * 1000 + nano / 1_000_000)
+                                        .rem_euclid(86_400_000),
                                 ),
                             ))),
                             None => {
@@ -2993,7 +3127,22 @@ fn localdatetime_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
                 let t = sv(vm, args.first().copied().unwrap_or(V::Ref(0))).unwrap_or_default();
                 // oracle: strict ISO datetime — `T` separator mandatory
                 // (a space throws), both halves field-validated.
-                let tt = t.trim();
+                let fmt_v = args.get(1).copied();
+                let family_text = match fmt_v {
+                    Some(V::Ref(f)) if f != 0 && formatter_is_iso(vm, V::Ref(f)) => {
+                        match iso_family_local_text(vm, V::Ref(f), t.trim()) {
+                            Some(x) => x,
+                            None => {
+                                return Err(vm.throw_builtin(
+                                    "Ljava/time/format/DateTimeParseException;",
+                                    &format!("Text '{t}' could not be parsed"),
+                                ));
+                            }
+                        }
+                    }
+                    _ => t.trim().to_string(),
+                };
+                let tt = family_text.as_str();
                 let parsed = tt.split_once('T').and_then(|(dp, tp)| {
                     let (yy, mm, dd) = strict_iso_local_date(dp)?;
                     let (h, mi, sec, nano) = strict_iso_local_time(tp)?;
@@ -3234,6 +3383,51 @@ mod tests {
         }
     }
 
+    // oracle: SMART 24:00 — LocalTime wraps to 00:00,
+    // LocalDateTime carries into the next calendar day.
+    #[test]
+    fn javatime_midnight_carry_oracle() {
+        // LocalTime: 24:00 wraps within the day
+        let (_, _, _, h, mi, _, _) = pattern_parse_temporal("HH:mm", "24:00").unwrap_or((0,0,0,0,0,0,0));
+        assert_eq!(h, 24, "parser keeps raw 24 for consumer semantics");
+        let mut vm = tvm();
+        let pat = crate::jdk::jstr(&mut vm, "HH:mm");
+        let fmt = call1(&mut vm, "Ljava/time/format/DateTimeFormatter;", "ofPattern", &[pat]).unwrap_or(V::Ref(0));
+        let txt = crate::jdk::jstr(&mut vm, "24:00");
+        if let Ok(Some(Some(v))) = crate::jdk::call(&mut vm, "Ljava/time/LocalTime;", "parse", "", &[txt, fmt]) {
+            assert_eq!(sv_of(&mut vm, v), "00:00", "LocalTime 24:00 wraps");
+        }
+        // LocalDateTime: 2024-12-31 24:00 rolls to 2025-01-01
+        let pat2 = crate::jdk::jstr(&mut vm, "uuuu-MM-dd HH:mm");
+        let fmt2 = call1(&mut vm, "Ljava/time/format/DateTimeFormatter;", "ofPattern", &[pat2]).unwrap_or(V::Ref(0));
+        let txt2 = crate::jdk::jstr(&mut vm, "2024-12-31 24:00");
+        if let Ok(Some(Some(v))) = crate::jdk::call(&mut vm, "Ljava/time/LocalDateTime;", "parse", "", &[txt2, fmt2]) {
+            assert!(sv_of(&mut vm, v).starts_with("2025-01-01T00:00"), "LDT 24:00 rolls to next day");
+        }
+    }
+
+    // oracle: Instant.parse requires a zone — Z or offset —
+    // zone-less text throws; offset shifts the epoch reading.
+    #[test]
+    fn javatime_instant_parse_oracle() {
+        let mut vm = tvm();
+        let z = crate::jdk::jstr(&mut vm, "2024-03-05T09:05:03Z");
+        let r = crate::jdk::call(&mut vm, "Ljava/time/Instant;", "parse", "", &[z]);
+        assert!(r.is_ok(), "Z-terminated parses");
+        let nz = crate::jdk::jstr(&mut vm, "2024-03-05T09:05:03");
+        let r2 = crate::jdk::call(&mut vm, "Ljava/time/Instant;", "parse", "", &[nz]);
+        assert!(r2.is_err(), "zone-less text throws per oracle");
+        // offset shifts: +09:00 means the UTC instant is 9h earlier
+        let zo = crate::jdk::jstr(&mut vm, "2024-03-05T09:00:00+09:00");
+        let zz = crate::jdk::jstr(&mut vm, "2024-03-05T00:00:00Z");
+        if let (Ok(Some(Some(a))), Ok(Some(Some(b)))) = (
+            crate::jdk::call(&mut vm, "Ljava/time/Instant;", "parse", "", &[zo]),
+            crate::jdk::call(&mut vm, "Ljava/time/Instant;", "parse", "", &[zz]),
+        ) {
+            assert_eq!(millis_of(&vm, a), millis_of(&vm, b), "09:00+09:00 == 00:00Z");
+        }
+    }
+
     // review regressions — ISO formatter constants route to strict
     // ISO, pattern fields validate ranges, 2-digit years window.
     #[test]
@@ -3245,7 +3439,7 @@ mod tests {
         assert!(pattern_parse_temporal("HH:mm", "09:60").is_none(), "minute 60 throws");
         assert!(pattern_parse_temporal("HH:mm", "24:01").is_none(), "24:01 throws");
         let (_, _, _, h, mi, _, _) = pattern_parse_temporal("HH:mm", "24:00").unwrap_or((0,0,0,99,99,0,0));
-        assert_eq!((h, mi), (0, 0), "24:00 SMART-normalizes to midnight");
+        assert_eq!((h, mi), (24, 0), "raw 24 survives for consumer-level semantics");
         // literals must match
         assert!(pattern_parse_temporal("HH-mm", "09:05").is_none(), "wrong separator throws");
         assert!(pattern_parse_temporal("H:mm", "9:05").is_some(), "lenient width parses");
