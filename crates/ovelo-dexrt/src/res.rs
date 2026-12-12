@@ -66,6 +66,17 @@ pub struct ApkResources {
     /// invalidation. `or_insert` keeps the iteration's first match for
     /// the (already order-unstable) duplicate case.
     name_index: RefCell<Option<HashMap<Box<str>, u32>>>,
+    /// `(style_id, attr_id)` → resolution outcome memo for
+    /// `style_item`: `Some((owner_style, item_pos))` when the
+    /// attribute resolves, `None` when the chain walk misses. Only
+    /// positions are cached — the returned reference still borrows
+    /// from `styles`, so the `Option<&EntryValue>` signature (and its
+    /// six callers) is untouched. Styles are immutable after `open`,
+    /// and caching the *outcome* reproduces even the early-termination
+    /// behavior of a missing mid-chain style exactly. The walk is per
+    /// attribute per view during inflation — measured at ~8% of active
+    /// leaf time — while repeated lookups dominate heavily.
+    style_memo: RefCell<HashMap<(u32, u32), Option<(u32, usize)>>>,
 }
 
 impl ApkResources {
@@ -113,6 +124,7 @@ impl ApkResources {
             plurals: HashMap::new(),
             documents: RefCell::new(HashMap::new()),
             name_index: RefCell::new(None),
+            style_memo: RefCell::new(HashMap::new()),
         };
         let arsc = res.read("resources.arsc")?;
         // Non-default config buckets accumulate in pending maps and are
@@ -656,11 +668,23 @@ impl ApkResources {
     /// A style whose parent isn't a complex entry stops the walk rather
     /// than dropping everything found so far.
     pub fn style_item(&self, style_id: u32, attr_id: u32) -> Option<&EntryValue> {
+        let key = (style_id, attr_id);
+        if let Some(hit) = self.style_memo.borrow().get(&key).copied() {
+            let (owner, pos) = hit?;
+            return self
+                .styles
+                .get(&owner)
+                .and_then(|s| s.items.get(pos))
+                .map(|(_, v)| v);
+        }
         let mut cur = style_id;
+        let mut resolved = None;
         for _ in 0..32 {
-            let s = self.styles.get(&cur)?;
-            if let Some((_, v)) = s.items.iter().find(|(k, _)| *k == attr_id) {
-                return Some(v);
+            let s = self.styles.get(&cur);
+            let Some(s) = s else { break };
+            if let Some(pos) = s.items.iter().position(|(k, _)| *k == attr_id) {
+                resolved = Some((cur, pos));
+                break;
             }
             let mut p = s.parent;
             if p == 0 {
@@ -678,11 +702,18 @@ impl ApkResources {
                 }
             }
             match p {
-                0 => return None,
+                0 => break,
                 p => cur = p,
             }
         }
-        None
+        if let Ok(mut g) = self.style_memo.try_borrow_mut() {
+            g.insert(key, resolved);
+        }
+        let (owner, pos) = resolved?;
+        self.styles
+            .get(&owner)
+            .and_then(|s| s.items.get(pos))
+            .map(|(_, v)| v)
     }
 
     /// Parent style res_id, for debugging resolution chains.
@@ -899,6 +930,7 @@ impl ApkResources {
             plurals: HashMap::new(),
             documents: RefCell::new(HashMap::new()),
             name_index: RefCell::new(None),
+            style_memo: RefCell::new(HashMap::new()),
         }
     }
 
