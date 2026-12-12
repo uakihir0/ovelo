@@ -30824,3 +30824,7 @@ cont.5781 — privacyfriendlytodolist deep chain validated (2026-12-12): tapview
 
 cont.5782 — spotco.maps WebView fidelity top-tier (2026-12-12): full Google Maps rendering in WebView — correct Seattle geography, live traffic alert card, category chips, layers widget, attribution. Live tiles+data. Input to web content lane-blocked (known). Screenshot docs/app-screenshots/us.spotco.maps-google-maps-webview-live-c26ea2624.png.
 - mindustry: black screen with faint artifacts — libGDX/GL lane. Honest negative despite wizard-unlocked flag.
+
+cont.5783 — wave370 batch (2026-12-12):
+- ecwt: menu card tap enters MorseTrainer screen (pink appbar, AUTO SEND checkbox correctly checked) — navigation validated, sparse content.
+- OPMT: custom wave-art menu renders but tapview matched zero-frame button (0,0,0,0) — measure-collapse artifact; input negative.
