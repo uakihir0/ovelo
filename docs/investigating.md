@@ -27618,3 +27618,25 @@ stendhal (53010 → 105): regression REPRODUCES with the current binary (116
 colors) but the drop was already present at wave269 on 2026-12-11 — BEFORE
 the ncdfe change landed (wave327+). ncdfe fires zero. Lane-suspect bisect
 material; window wave126..wave269.
+
+## cont.5522 — quantitative pixel-diff pipeline + fossify-math baseline
+
+First quantitative fidelity evidence (tools/pixcmp/compare.py): normalizes a
+fastlane reference screenshot and an ovelo capture to 360x800, reports
+mean-abs-diff/255 and significant-diff percent, writes a side-by-side.
+Fossify Calculator vs its fastlane reference, both showing input 123x456:
+mean-abs-diff 33.9, significant-diff 27.8%. Functional input chain correct
+(expression displays); the dominant fidelity defects are (1) button pill
+backgrounds entirely absent — the Material3 Button/Surface shapes never emit
+drawRoundRect ops (zero rrop lines in a PAINTDBG probe), which places the
+gap in the compose graphics-layer/RenderNode recording family = gfx-pipeline
+lane, not duplicated here; (2) result line missing (calc engine chain);
+(3) app-bar color mismatch. Grid layout positions are accurate.
+
+org.billthefarmer.currency vs reference: 91% diff but dominated by STATE
+mismatch — the currency ListView rows never materialize (silent, zero stubs,
+zero throws) so the reference's data rows have no counterpart. View-based
+adapter row materialization depth — lane-adjacent (cf. closed PR #161).
+Lesson: the diff metric is only meaningful when app STATE matches; the
+pipeline must drive the app to the reference's state first (as done for the
+calculator via scripted taps).
