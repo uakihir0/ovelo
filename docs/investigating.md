@@ -30785,3 +30785,5 @@ cont.5775 — wave369 uncaught scan (2026-12-12): keystoneradio null-receiver Im
 - all_in_gold: archery target face renders correctly + FIELD 60 controls, but stepper tap no-effect — visual only.
 
 cont.5776 — metadataremover (2026-12-12): wizard-unlocked main screen correct (empty state, Open-a-picture bar) — file-picker dependent, structural ceiling in single-app model.
+
+cont.5777 — fossify clock tab input negative (2026-12-12): clock ticks correctly (17:47:01→26 across probes), bottom nav renders with icons, but coordinate tap on Timer tab does not switch — tab-input depth (lane-adjacent). tapview mis-targeted an off-screen FAB at x=1396 — measure-collapse coordinate artifact documented.
