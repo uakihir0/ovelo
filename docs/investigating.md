@@ -24929,3 +24929,22 @@ or the virtual fallback is taken — or simpler: check whether the
 InputStreamReader object for #50246 is Host-Chars or still Instance
 at loop time (one-shot diagnostic print). If Instance — candidate 1
 confirmed and the fix is the materialization coverage.
+
+## cont.1689 — anki: dex onMeasure DOES dispatch — guest Paint-metrics execution isolated as the suspect
+
+- skipcheck probe (MEASDBG_ALL): FixedTextView has_dex=true, no
+  cache/memo hits, measuring=false → the dex onMeasure dispatch lane
+  FIRES (cl_simple/text_simple are env-gated off — red herrings
+  excluded; the earlier METHDBG onMeasure absence was a trace-lane
+  false negative, since virtual dispatch into dex doesn't print).
+  No NO-SETDIM and no measure-err lines → the dex measure completes
+  and calls setMeasuredDimension. So the 52px height is produced BY
+  the guest execution itself: anki's FixedTextView.onMeasure computes
+  with android Paint/FontMetrics/StaticLayout guest objects — ovelo's
+  Paint metrics execution (measureText/getFontMetrics/StaticLayout
+  line math) returns values yielding 3x~17px instead of 4 lines.
+  NEXT: METHDBG probe filtering "Paint;" and "StaticLayout" during the
+  anki measure pass + read anki's upstream FixedTextView source
+  (github ankidroid) to pin which exact measurement calls drive the
+  height; then replicate in a dex-level unit test.
+
