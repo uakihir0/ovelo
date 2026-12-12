@@ -31751,3 +31751,25 @@ is untouched — those children carry no percent.
   (worker_waiters push for !on_main) may want the same treatment
   review for main coroutines re-entering while suspended — no defect
   observed yet, audit deferred.
+
+## cont.1841 — HOGS COLLAPSED: real-device validation of the cont.1840 fix (2026-12-12)
+
+- Post-fix kpmenu6 counters vs baseline: onCreateOptionsMenu
+  14646 -> 13 (99.9% collapse), onCreatePanelMenu 14644 -> 12,
+  clear 7323 -> 9, size 28422 -> 504, total log lines 56347 -> 724.
+  The menu-populate churn is DEAD on real keepass: exactly as
+  predicted, once main-coroutine activations resume instead of
+  restarting, populateOptionsMenu completes, menu state stabilizes,
+  and the re-invalidation storm never happens. Evidence archived:
+  docs/evidence/keepass-menu-counters-postfix-cont1840.log.
+- Kicker queue items (1) and (2) are now satisfied: root cause
+  pinned with failing-first test + fixed + regression-locked
+  (spinner tests), both hogs verified collapsed on-device.
+- REMAINING QUEUE: (3) compact_args allocation reduction + flip
+  OVELO_MAINCORO to default-on with a no-gate regression test —
+  note the gate is now a per-Vm field, so the flip means defaulting
+  the constructor init to true unless OVELO_MAINCORO=0-style opt
+  out; the no-gate path test sets the field false. (4) entry-open
+  chain to the editor + TIL width-chain check — now genuinely
+  unblocked: probe13-style scripted chain should progress past the
+  menu stall for the first time. (5) structural hunting continues.
