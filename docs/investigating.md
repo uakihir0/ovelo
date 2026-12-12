@@ -24211,3 +24211,23 @@ MATCHING layer over the event stream (namespace handling, event
 ordering, or attribute shape), not the parser shell. Next probe: dump
 the exact event sequence (types+names+attrs) for res 7f140003 and
 diff against the xmlobjects descriptor expectations.
+
+## cont.1682 — sweep probes: signboard confirmed; state for next segment
+
+- Signboard cold-boot probe: "Long-press to edit" initial display
+  correct, zero crashes — matches existing compat row (already 🟢).
+  TextPad / littlemusicplayer already 🟢 per compat; sweep coverage of
+  locally-installed simple apps is effectively complete.
+- KISS fix (cont.1681) also landed env-gated probes worth reusing:
+  OVELO_MAPDBG2 (non-string-key map get hit/miss + nkeys, Hct-filtered)
+  and OVELO_CCTORDBG (collection copy-ctor src class/len/dst-backed) —
+  both permanent instrumentation committed in the tree.
+- OPEN QUEUE for next segment, ordered: (1) anki body-clip HMEAS probe
+  (cont.1679 isolates three suspects — fonts line pitch / ConstraintLayout
+  height cap / paddingBottom Other(2049) misdecode — one probe decides);
+  (2) Compose/RenderNode lane — probe + one app end-to-end
+  (ShaderEditor/Flashlight); (3) damper deletion after TIL input-form
+  chain verification (cont.1656); (4) KISS follow-through: verify the
+  post-onboarding main launcher UI (search results, app list) renders —
+  onboarding verified only so far.
+
