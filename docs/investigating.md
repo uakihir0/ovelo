@@ -28608,3 +28608,8 @@ cont.5577 — tasks.org: setup → main screen navigation (2026-12-12):
 - Setup screen HIGH FIDELITY: checkmark logo, Add account filled pill / Continue without sync + Import backup outlined pills — accurate layout.
 - tapview "Continue without sync" → MAIN SCREEN reached: My Tasks title, settings gear, correct empty state ("There are no tasks here." + inbox icon), bottom bar search/sort/FAB. Zero uncaught. Major real-world compose app reaches main screen.
 - FAB tap (coordinate 180,715) does NOT open task creation — compose clickable blockage (lane). ukweather: appbar + single "London" label partial render.
+
+cont.5578 — kotlinquiz CORRECTION: root cause is androidx Navigation, not Gson (2026-12-12):
+- OVELO_TRACE_THROW decisive: QuizActivity.onCreate dies at `findFragmentById(nav_host) as NavHostFragment` — null-cast NPE (identical to notally cont.5528 pattern). FragmentManager.attachController also throws "Already attached". The click DOES fire (startQuiz logic runs) but navigation cannot work because the NavHostFragment never attaches.
+- The aget idx0 len0 failures are downstream app-level degradation, NOT a Gson/array defect — RETRACTING the cont.5575 serialization lead as primary attribution; Gson may still have independent depth but kotlinquiz is not evidence of it.
+- coordinatejoker: SKIP tapview does not fire (intro-library wizard input depth) despite census wizard-unlocked — retry-resistant, input-depth data point.
