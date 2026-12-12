@@ -25373,3 +25373,38 @@ QUEUE in measured order:
 3. BySigCache::hash_key 25 — byte-wise FNV per resolution lookup
 4. dbg_flag residual 28 — per-callsite OnceLock conversion (mechanical
    but broad; see cont.1714 lesson)
+
+## cont.1718 — SHIPPED: type_desc_rc — the Rc conversion captured
+## 95% of type-desc copy cost by converting only FIVE hot callers
+
+The cont.1717-scoped lane executed as designed — with a twist that
+made it small: instead of converting all 117 type_desc_of callers,
+caller-attribution showed def_loc_of alone drove 73% of the cost
+(14 of 21 memmove samples; find_method_on_chain_sig + class_of the
+rest). The conversion: cache now stores Option<Rc<str>>; new
+`type_desc_rc` returns refcounted hits; `type_desc_of` stays as the
+owned-compat wrapper (cold callers unchanged); FIVE hot sites
+converted — def_loc_of, canon, and the three chain-walk resolution
+sites (they only ever starts_with/contains/hash-lookup through the
+descriptor — pure borrow usage). class_of deliberately NOT converted:
+it materializes owned Strings for every answer regardless, so the Rc
+would die at its own boundary — its fix is a separate owned-API
+redesign, if ever.
+
+MEASURED (identical aegis harness):
+```
+memmove total          42 -> 26
+type_desc-attributed   21 -> 1   (-95%)
+def_loc_of memmove     14 -> 0   (eliminated from profile)
+```
+New top leaf: BySigCache::hash_key at 32 samples — byte-wise FNV
+over class+name+params on every by-signature resolution. Unlike the
+desc cache this one RE-HASHES the probe key on every lookup — the
+hash is a pure function of interned inputs; either cache (midx ->
+hash) or precompute at resolution time. NEXT TARGET.
+
+Extends/ctor_list_flags/lp_field_t each hold 2-3 memmove samples —
+same clone-out-of-memo disease in sibling machinery; the Rc pattern
+generalizes there if they ever climb the profile. The discipline
+holds: measure, convert the measured-hot subset, verify, iterate —
+never big-bang.
