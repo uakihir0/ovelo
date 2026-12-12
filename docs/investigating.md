@@ -30819,3 +30819,23 @@ cont.5778 — Cofi COMPOSE navigation validated — second compose-input app (20
 cont.5779 — iceout live-map validation (2026-12-12): dark OSM tiles + REAL facility markers clustered along I-25 corridor, legend, bottom nav — live data + map rendering top-tier. FEED tab compose-blocked. Visual/data validation. Screenshot docs/app-screenshots/com.iceout.app-live-map-data-01c94c155.png.
 
 cont.5780 — omninotes wizard negative (2026-12-12): welcome wizard renders beautifully but arrow-button taps don't advance — wizard pager depth.
+
+## cont.1828 — handoff: LISTWATCH probe died at boot (24 lines), retry needed (2026-12-12)
+
+- IMPORTANT process note: the blocked ArrayList unit control test was
+  removed (its testdex harness can't instantiate host-only JDK
+  classes); the charAt regression lock's #[test] attribute was
+  accidentally consumed in the removal and restored — suite verified
+  green at 788+37 before pushing. When merging lib.rs with the
+  concurrent session, ALWAYS re-run the suite before pushing.
+- kplw probe (OVELO_LISTWATCH=1) died at boot with a 24-line log —
+  cold-boot flake or early crash; zero MenuBuilder lines. RETRY the
+  probe (repeat before trusting negatives per AGENTS.md). The
+  discriminating question stands: are MenuBuilder mItems adds
+  instance-backed (split-store smoking gun) or host-backed (then the
+  incoherence is inside list_mut/backing resolution).
+- Alternative cheaper discriminator if probes keep flaking: add a
+  temporary eprintln in list_call's add arm printing receiver kind +
+  post-insert len for menu-ish receivers — but probes are the only
+  way to observe either way.
+- Suite green 788+37; pushed through cont.1827.
