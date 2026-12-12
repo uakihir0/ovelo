@@ -33370,6 +33370,34 @@ Long-running insertion probe measurement: download completes in ~2min (77MB), JS
 - com.github.gotify: gopher mascot illustration decoded, URL form with CHECK URL button (overlap defect on button).
 - com.geovnn.vapetools: blank.
 
+## cont.1879 — post-editor stall is REAL and now measurable: never-yielding entropy activation (2026-12-13)
+
+- probe32 (healthy boot): EntryFragment + EntryHistoryFragment
+  onViewCreated BOTH reached — then the stall reproduces exactly:
+  process pinned at 100% CPU for 10+ minutes, log frozen, drain
+  passes stop (last pass#19120 with minwake=-39 — an overdue
+  sleeper the drain never services), input events never fire.
+  The frozen tail is PasswordEntropy continuation cycling
+  invokeSuspend/resumeWith — the entropy build activation NEVER
+  yields back to the event loop. probe18 comparison: entropy lines
+  coexisted with UI progress there because the entropy build had
+  not yet monopolized — the build starts when the editor password
+  field initializes. DISCRIMINATOR SETTLED: it is a single long
+  activation, not harness clock stalling — quantum preemption is
+  failing to interrupt this activation.
+- NEXT EXACT STEP: determine WHY quantum doesn't fire — the
+  entropy continuation runs through kotlinx worker machinery; check
+  whether the interpreter's step accounting resets or the suspend
+  attempt inside this particular coroutine shape fails (e.g.
+  suspend_worker_until returns false because the yielder isn't
+  registered for this runnable — the susdiag instrumentation from
+  cont.1838 covers exactly these bail paths: rerun probe with the
+  diag build and read the bail reason). ALSO record the Nbvcxz
+  wall-clock: measure entropy-build duration in a probe where it
+  completes — if minutes-scale even when correct, throughput work
+  on the interpreter inner loop is the real fix and the freeze
+  question dissolves into performance.
+
 ## cont.5896 — HashDroid input verified, fragment duplication blocks end-to-end
 
 - com.hobbyone.HashDroid: text input chain verified ("hello" typed into the hash field) — but the window-size nondeterminism exposes a fragment duplication defect: in the large-window layout the entire form renders twice (fragment duplication family) and tapview CALCULATE hits the first copy while input landed in the second — end-to-end hash verification blocked by the duplication, not by input or crypto. Defect signature recorded.
