@@ -29205,6 +29205,16 @@ cont.5615 — getBestDateTimePattern implemented via system ICU (2026-12-12):
   extraction fidelity is the single highest-leverage throughput fix.
 - Suite green 731+37; all pushed.
 
+## cont.1799 — string-compare hot fast path in natural_cmp_rt (2026-12-12)
+
+- Both-plain-string comparisons now resolve without any class_of
+  allocation — the generic lane allocated two owned descriptor Strings
+  per comparison, a dominant cost in dictionary-scale compare storms.
+  16/16 tree tests green. Long-render verification probe running in
+  parallel (capture +560s — determines whether the binsearch+fastpath
+  combination lets the Nbvcxz build complete and the entry screen
+  paint within minutes).
+
 cont.5616 — wave356 batch 3 (2026-12-12):
 - motionEye: correct dark empty state + blue FAB — high fidelity. FAB coordinate tap inconclusive (coordinate lottery, tapview n/a for icon-only FAB).
 - VES Image Compare: sparse empty layout, placeholder glyphs (no images loaded — expected without user content).
