@@ -1188,6 +1188,12 @@ pub struct Vm {
     /// so animation-gated machinery (RecyclerView item animator alpha)
     /// completes instead of leaving views permanently invisible.
     pub(crate) animators: HashMap<u32, crate::jdk::android::AnimState>,
+    /// Host-side StateListAnimator state specs keyed by animator
+    /// handle: (state-on mask, state-off mask, property end values).
+    /// Evaluation applies the first matching item's end values —
+    /// animations are end-driven here, and the resting-state spec is
+    /// what keeps fast-scroll thumbs invisible until touched.
+    pub(crate) state_animators: HashMap<u32, Vec<crate::jdk::android::StateAnimItem>>,
     /// Last enqueue-time thread attribution per runnable handle. A
     /// coroutine continuation is the same object across suspensions, so
     /// this survives park/wake cycles: a continuation dispatched to the
@@ -2056,6 +2062,7 @@ impl Vm {
                 .map(|v| v != "0")
                 .unwrap_or(true),
             animators: HashMap::new(),
+            state_animators: HashMap::new(),
             runnable_main: HashMap::new(),
             worker_waiters: HashMap::new(),
             queue_waiters: HashMap::new(),

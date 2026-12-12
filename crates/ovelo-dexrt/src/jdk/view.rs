@@ -684,6 +684,7 @@ const P_FOCUSABLE_TOUCH: u32 = u32::MAX - 5052;
 const P_SELECTED: u32 = u32::MAX - 625;
 const P_ACTIVATED: u32 = u32::MAX - 626;
 const P_PRESSED: u32 = u32::MAX - 627;
+const P_STATE_ANIM: u32 = u32::MAX - 652;
 const P_HOVERED: u32 = u32::MAX - 628;
 /// Cached int[] returned by final `View.getDrawableState` while clean.
 const P_DRAWABLE_STATE_CACHE: u32 = u32::MAX - 629;
@@ -1660,6 +1661,74 @@ fn set_view_focused_state(vm: &mut Vm, view: u32, focused: bool) {
     }
 }
 
+/// Apply the matching StateListAnimator item's end values for the
+/// view's current state bits. Animations are end-driven, so state
+/// evaluation is just property assignment — the resting spec is what
+/// keeps fast-scroll thumbs scaled-to-zero until touched.
+pub(crate) fn eval_state_animator(vm: &mut Vm, view: u32) {
+    // Lazy inflation-attr materialization: AOSP applies
+    // `android:stateListAnimator` inside View's constructor, which is
+    // host-simulated here — no dex setter call ever happens for
+    // XML-inflated views (the reddit fast-scroll thumb). Materialize on
+    // first evaluation instead.
+    if pseudo_get(vm, view, P_STATE_ANIM).is_none() {
+        let res_id = match attr_find(vm, view, "stateListAnimator") {
+            Some(V::I32(id)) if id != 0 => Some(id as u32),
+            Some(V::Ref(id)) if id != 0 => Some(id),
+            _ => None,
+        };
+        if let Some(id) = res_id {
+            let anim = crate::jdk::android::inflate_state_animator(vm, id);
+            pseudo_set(vm, view, P_STATE_ANIM, anim);
+        }
+    }
+    let anim = match pseudo_get(vm, view, P_STATE_ANIM) {
+        Some(V::Ref(h)) if h != 0 => h,
+        _ => return,
+    };
+    let mut bits = 0u32;
+    if pint(vm, view, P_ACTIVATED) != 0 {
+        bits |= 1;
+    }
+    if pint(vm, view, P_PRESSED) != 0 {
+        bits |= 2;
+    }
+    if pint(vm, view, P_SELECTED) != 0 {
+        bits |= 4;
+    }
+    let items = match vm.state_animators.get(&anim) {
+        Some(i) => i
+            .iter()
+            .map(|it| (it.on, it.off, it.props.clone()))
+            .collect::<Vec<_>>(),
+        None => return,
+    };
+    for (on, off, props) in items {
+        if bits & on == on && (!bits) & off == off {
+            for (prop, val) in props {
+                let key = match prop.as_str() {
+                    "scaleX" => P_SCALEX,
+                    "scaleY" => P_SCALEY,
+                    "translationX" => P_TRANSX,
+                    "translationY" => P_TRANSY,
+                    "translationZ" => P_TRANSZ,
+                    "rotation" => P_ROT,
+                    "rotationX" => P_ROTX,
+                    "rotationY" => P_ROTY,
+                    _ => 0,
+                };
+                if key != 0 {
+                    pseudo_set(vm, view, key, V::F32(val));
+                } else if prop == "alpha" {
+                    pseudo_set(vm, view, P_ALPHA, V::F32(val));
+                }
+            }
+            bump_invalid_seq(vm, view);
+            break;
+        }
+    }
+}
+
 fn propagate_view_state_flag(vm: &mut Vm, view: u32, key: u32, on: bool, depth: usize) {
     if view == 0 || depth > 64 {
         return;
@@ -1667,6 +1736,7 @@ fn propagate_view_state_flag(vm: &mut Vm, view: u32, key: u32, on: bool, depth: 
     if (pint(vm, view, key) != 0) != on {
         pseudo_set(vm, view, key, V::I32(on as i32));
         invalidate_view_drawable_state(vm, view);
+        eval_state_animator(vm, view);
     }
     for child in children(vm, view) {
         if let V::Ref(ch) = child {
@@ -10926,7 +10996,26 @@ pub(crate) fn call(
             vm.view_gen = vm.view_gen.wrapping_add(1);
             Some(None)
         }
-        "getStateListAnimator" => Some(Some(V::Ref(0))),
+        "getStateListAnimator" => {
+            // Reading the animator is the reddit fast-scroll lane's
+            // post-inflation touch point (applyStyle null-checks it) —
+            // materialize + evaluate the inflation attr here too, since
+            // no dex constructor setter call exists in this runtime.
+            eval_state_animator(vm, this);
+            Some(Some(
+                pseudo_get(vm, this, P_STATE_ANIM).unwrap_or(V::Ref(0)),
+            ))
+        }
+        // Record + evaluate immediately: upstream runs the current
+        // state's animation as soon as the animator attaches. The
+        // end-driven semantic here means the resting spec's final
+        // values (fast-scroll thumbs: scaleX/Y=0, alpha=0) apply at
+        // once — this is what hides the reddit thumb until touched.
+        "setStateListAnimator" => {
+            pseudo_set(vm, this, P_STATE_ANIM, args.get(1).copied().unwrap_or(V::Ref(0)));
+            eval_state_animator(vm, this);
+            Some(None)
+        }
         // pseudo-backed when set through the host setter; otherwise lazily
         // materialize the inflation-time `android:background` attr into a
         // real memoized drawable — real Android inflates backgrounds into
