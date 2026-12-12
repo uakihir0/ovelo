@@ -23842,3 +23842,17 @@ subtitle overlap (measurement lane).
   exactly this shape).
 - Pie launcher stays fully verified; suite 670+36 green.
 
+## cont.1674 — anki inflation-path clue: fragment inflater declines host lane
+
+- VIEWDBG probe: `[viewdbg] fragment inflater host=Ok(false)` — the
+  fragment's layout inflation is NOT handled by ovelo's host inflation
+  lane and falls to the dex path, where the srcCompat pseudo
+  population (view.rs 20346) never runs. Consistent with the instance
+  split: whichever instance got the image went through a lane that
+  resolves srcCompat; the displayed one is dex-inflated. NEXT: read
+  why the host inflater declines (which element/attr defeats it) —
+  either extend coverage or hook the dex inflation completion to
+  populate image/src pseudos from the same attrs. Then the body-text
+  one-line-short measure defect (h17879) remains as the second anki
+  item.
+
