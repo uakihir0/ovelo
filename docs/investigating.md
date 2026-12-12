@@ -28908,3 +28908,7 @@ cont.5596 — mastodon onboarding renders; io leads (2026-12-12):
 
 cont.5597 — darknetcrawler rich-text fidelity (2026-12-12):
 - Darknet Crawler consent screen: inline bold emphasis spans within paragraphs render accurately, monospace amber labels — high text-layout fidelity evidence.
+
+cont.5598 — wave353 zero-color triage (2026-12-12):
+- textselectionwebsearch: root activity finishes immediately by design (transient text-selection tool, no main UI) — benign zero-color.
+- rbv: kotlin-reflect clinit ClassNotFoundException is normal/caught on real Android; process goes quiet after WorkManager init with no window — pre-lifecycle hang pattern (scheduler lane-adjacent), no regression evidence (no prior nonzero baseline).
