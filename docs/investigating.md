@@ -27417,3 +27417,24 @@ line, highest priority for the next non-lane work cycle.
 - Note: many views fire the colorOnTertiary chain (15+ in one probe) —
   some are legitimate (buttons on tertiary). Only the entry-row labels
   are visibly wrong. Suite 695+37 green; all pushed through cont.1757.
+
+## cont.1759 — critical counter-evidence: dex setTextColor delivers correct dark for some views (2026-12-12)
+
+- TCOLORDBG tail: h2360 AppCompatTextView P_TCOLOR direct=-12828102
+  (0xff3c423a — the correct dark) — dex itself calls setTextColor with
+  CORRECT colors in some paths, so dex-side color statelist resolution
+  is not wholesale broken. The white (colorOnTertiary) resolutions are
+  the HOST attr-chain lane firing for views whose XML textColor=?attr/
+  colorOnTertiary.
+- REFINED QUESTION: in the entry rows, which views use which lane? If
+  the visible labels are the direct-dark ones, the faint rendering is
+  NOT a color-resolution defect at all but an alpha/paint/render-lane
+  artifact (faint != wrong color — check render alpha or overlapping
+  paint). If they're the host-chain white ones, the pairing inversion
+  stands. NEXT EXACT STEP: TREEDBG capture correlating the entry-row
+  label view ids with their lane (h2360-family vs h3889-family), then
+  either fix the pairing or redirect to the render-alpha lane. Cheap
+  discriminator first: zoom the existing entry-list screenshot —
+  faint-gray vs pure-white glyph pixels discriminate alpha-fade from
+  white-on-light.
+- Suite 695+37 green; all pushed through cont.1758.
