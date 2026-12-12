@@ -30486,6 +30486,40 @@ cont.5750 — KanaQuiz answer-loop validated with corrected delta timing (2026-1
   end the invalidation storm, and let entry-open proceed unimpeded.
 - Suite green 761+37; all pushed through cont.1820.
 
+## cont.1822 — exception-escape lane ruled out; completion-state non-commit is the mechanism (2026-12-12)
+
+- kpmenu3 (TRACE_THROW + populate filter) decisive: 10261
+  populateOptionsMenu entries, only 16 followed by any throw within
+  30 lines — and those throws are the ambient boot noise (kotlin
+  Reflection clinit, NameNotFound, fitsSystemWindows) plus a
+  separate coroutine family (DispatchedTask.run resumeWith throws,
+  FileDatabaseHistoryAction). Lane (a) exception-escape is RULED
+  OUT for the populate cycle: populate completes without throwing,
+  yet re-fires — so the completion state never sticks. Since
+  appcompat's populate/created flags live in pure dex objects, the
+  non-commit must be either (i) an interpreter-level field
+  write/read incoherence in the exact objects involved
+  (ToolbarActionBar/MenuBuilder/ActionMenuPresenter), or (ii) a
+  host-intercepted call inside the populate chain returning values
+  that make dex logic believe the menu is unpopulated — prime
+  candidate family: the dex-visible menu item count/iteration
+  (size() returned 0 in cont.1817 despite successful adds!).
+- UNIFYING INSIGHT: cont.1817's size()=0-while-adds-succeed anomaly
+  may BE the non-commit mechanism — populate completes, but when
+  dex later checks the menu state (size/presenter binding), the
+  state reads as unpopulated, triggering repopulation. FIX TARGET
+  narrows to the MenuBuilder backing-store coherence: dex add must
+  land items in the SAME store size()/iteration read. Audit: where
+  call_virtual_sig 'add' on MenuBuilder executes (dex method vs
+  host intercept) and which backing store mItems actually is
+  (guest_list backing adoption lane — collect.rs).
+- NEXT EXACT STEP: METHDBG='MenuBuilder;.add,MenuBuilder;.size'
+  short probe correlating add-returns with size-readbacks on the
+  same receiver handle; if size stays 0 after successful adds on
+  the same handle, coherence break is proven with exact handles,
+  then fix the backing lane with a failing-first test.
+- Suite green 761+37; pushed through cont.1821.
+
 cont.5751 — REGRESSION evidence for lanes (2026-12-12): org.tasks rendered high-fidelity setup + main-screen navigation pre-rebuild (probe Dec 12 08:42); after rebuild with latest lane merges (incl. husk-CSL minting, setBackgroundTintList), blank screen across two cold boots, zero uncaught, WorkManager churning in log. Compose/hybrid lane territory — recorded not fixed.
 
 cont.5752 — wave367 (2026-12-12):
