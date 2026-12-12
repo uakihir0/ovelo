@@ -30207,3 +30207,8 @@ cont.5681 — METHODOLOGY CORRECTION + fossify calc full re-validation (2026-12-
 
 cont.5682 — intervaltimer VALIDATED + coordinate conversion fixed (2026-12-12):
 - Coordinate tap with CORRECT logical-space conversion (capture-proportion → 360x780) hit the play button: timer entered ACTIVE running state — SET 1/ACTIVE/counting display with pause+stop controls appearing. Timer state machine validated live. Countdown exactness unverified (capture timing) but the transition chain is proven. Methodology: logical coords = proportion of content region × 360x780 — past coordinate failures were partly scale artifacts on top of the delta-timing bug.
+
+cont.5683 — methodology correction validated across retests (2026-12-12):
+- markor: with correct small-delta swipes the showcase paginates MULTIPLE pages deep (reached Share->Markor import-options page vs previously stuck at page 2) — confirms the delta-timing artifact diagnosis. Layout overlapping in deep pages noted honestly.
+- cryptopass: coordinate taps in collapsed form land but focus never moves between rows (measure-collapse compresses rows into one region — lane); slider DID respond to a tap (25→15). Input delivery confirmed, targeting blocked by layout collapse.
+- fourthtools: keypad digits unresolvable both by tapview (canvas-drawn, no view text/desc) — genuinely coordinate-only.
