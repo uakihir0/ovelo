@@ -30798,3 +30798,22 @@ cont.5770 — socialdeductiongame retest (2026-12-12): stunning watercolor artwo
   builder panics) — parked with exact state; the probe-level
   LISTWATCH evidence is the cheaper discriminator anyway.
 - Suite green 761+37; pushed through cont.1826.
+
+cont.5771 — wave369 batch (2026-12-12): contactevents onboarding renders (cake vector, page dots) but SKIP tap no-transition — negative. NOTE: push chain needed manual repair this round (merge commit raced); verified synced.
+
+cont.5772 — wave369 batch 2 (2026-12-12): mensaguthaben correctly degrades with "NFC is off" (hardware-dependent); cpuspy renders structure but no /sys cpu data (host-integration gap). Both marginal.
+
+cont.5773 — noirgym visual fidelity top-tier but input blocked (2026-12-12): near-perfect compose rendering (stat cards, muscle-group chips with correct selection states, bottom nav icons) — but tapview finds no text nodes, compose input blocked. Visual-only validation. Screenshot docs/app-screenshots/com.noirgym.app-high-fidelity-compose-172b78b57.png.
+
+cont.5774 — ethiccompass instrument rendering validated (2026-12-12): compass dial with correct degree marks/cardinals, needle at 0° North (correct no-magnetometer degradation), offline status accurate. Custom canvas instrument high fidelity. Sensor-dependent, visual validation. Screenshot docs/app-screenshots/org.jpi59.ethiccompass-compass-instrument-1e1fa2c05.png.
+
+cont.5775 — wave369 uncaught scan (2026-12-12): keystoneradio null-receiver ImageButton.setImageResource in updateVolumeIcon (findViewById null or onCreate partial — inflate depth, lane-adjacent); forgetmenot NavController lane pattern. No non-lane leads.
+- all_in_gold: archery target face renders correctly + FIELD 60 controls, but stepper tap no-effect — visual only.
+
+cont.5776 — metadataremover (2026-12-12): wizard-unlocked main screen correct (empty state, Open-a-picture bar) — file-picker dependent, structural ceiling in single-app model.
+
+cont.5777 — fossify clock tab input negative (2026-12-12): clock ticks correctly (17:47:01→26 across probes), bottom nav renders with icons, but coordinate tap on Timer tab does not switch — tab-input depth (lane-adjacent). tapview mis-targeted an off-screen FAB at x=1396 — measure-collapse coordinate artifact documented.
+
+cont.5778 — Cofi COMPOSE navigation validated — second compose-input app (2026-12-12): tapview "Ultimate V60" (compose text IS in view tree here) navigated to recipe detail: circular timer track, ratios 30g/500g/1:55, brew steps with correct icons/times. Compose input breakthrough is NOT attendance-only — pattern: apps with proper compose semantics work. Honest caveat: center-circle tap did not start the brew timer (play-button depth or miss). Screenshot docs/app-screenshots/com.omelan.cofi-compose-recipe-navigation-03bc17912.png.
+
+cont.5779 — iceout live-map validation (2026-12-12): dark OSM tiles + REAL facility markers clustered along I-25 corridor, legend, bottom nav — live data + map rendering top-tier. FEED tab compose-blocked. Visual/data validation. Screenshot docs/app-screenshots/com.iceout.app-live-map-data-01c94c155.png.

@@ -23618,3 +23618,55 @@ all); (b) the resumption of a continuation parked inside
 withFrameNanos racing the frame loop's idle-sleep decision — the loop
 goes idle because it doesn't count the pending frame callback as work;
 (c) quantum/interleaving loss in the worker-coroutine scheduler.
+
+## cont.1717 — frame-chain kill mechanism proven; removal suppression necessary but NOT sufficient (first-boot blank is deeper)
+
+DRAINDBG cold-boot probes on tasks.org with removal logging added to
+`remove_runnable` produced the definitive kill evidence and its verdict:
+
+- **The kill is real**: `Choreographer.removeFrameCallback` fires on the
+  pending AndroidUiDispatcher frame twin 10 times in a single boot —
+  always in the window where the handler-runnable twin runs first
+  (runnables drain before frame callbacks and the twin is due at +0ms
+  while the frame twin waits out its 16ms floor, so the twin ALWAYS
+  wins the race in the cooperative VM) and observes an empty
+  `toRunOnFrame` — compose's self-cancellation path executing exactly
+  as bytecode analysis predicted (run(): trampoline, then
+  `if toRunOnFrame.isEmpty -> removeFrameCallback + clear flag`).
+- **The re-post cycle cannot escape**: after each kill the next
+  dispatch re-posts the frame twin (33 pushes in one boot) but every
+  re-post is killed by the already-queued twin before its 16ms due
+  time ever arrives — the pushed callback NEVER fires again. Once all
+  coroutines park on frame awaits, no new dispatches happen, so no new
+  re-posts — the system drains to permanent idle (q=0 fcb=0 forever).
+- **Tombstone re-arm implemented and firing**: unfired frame-callback
+  removals are tombstoned; at full idle they are re-posted once per
+  death. Fires correctly (10 re-arms in the probe) but the re-armed
+  pulse is largely inert: the kill cleared the dispatcher's
+  `scheduledFrameDispatch` flag dex-side, and `doFrame` skips
+  `toRunOnFrame` processing when the flag is false — the pulse runs
+  the trampoline but not the frame work. (First implementation bug:
+  the tombstone condition skipped callbacks in `fired_frame_cbs` —
+  wrong for the singleton dispatchCallback which is re-pumped every
+  frame; fixed to tombstone any pending removal.)
+- **NEGATIVE RESULT — removal suppression does not fix the first-boot
+  blank**: with `OVELO_NO_FCB_REMOVE=1` (frame callbacks unremovable)
+  the chain never dies by removal — every pushed callback fires
+  (31 pushes / 42 fires incl. re-arms) — yet the cold boot STILL ends
+  blank (ComposeView tree with sole 1x1 child) and the system still
+  drains to idle: the pulses fire but frame work never re-registers.
+  The frame-chain kill is therefore a real defect that explains the
+  transition stalls (editor-enter byte-identical freeze family) but is
+  NOT the root of the first-boot blank — the coroutines park somewhere
+  the surviving pulses never reach. The next probe must trace where
+  the frame-await registrations actually land (toRunOnFrame vs
+  BroadcastFrameClock latch queues) and why pulses fire empty even
+  with an unkillable chain — i.e. the recompose driver loop's own
+  await/re-registration path.
+
+Verification state: dexrt 780/780+1 green. The tombstone re-arm is
+always-on but only fires at full idle (zero cost in healthy runs);
+`OVELO_NO_FCB_REMOVE` is opt-in experimental pending transition-stall
+validation — the create-verify harness boot-flaked twice before a
+verdict could be reached (deferred: re-run editor-enter probe with the
+flag, then decide whether suppression graduates to default).

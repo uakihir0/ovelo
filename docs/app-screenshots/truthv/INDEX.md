@@ -363,3 +363,4 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - de.schliweb.sambalite wave366: diff=0.692 ref_cov=0.126 cap_cov=0.444
 - com.kingalexgilbert.kingpost wave367: diff=0.294 ref_cov=0.455 cap_cov=0.247
 - eu.siacs.conversations wave367: diff=0.574 ref_cov=0.232 cap_cov=0.547
+- com.noirgym.app wave369: diff=0.385 ref_cov=0.234 cap_cov=0.331
