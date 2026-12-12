@@ -23695,3 +23695,11 @@ FRAMEWORK ids (0x0102xxxx) diverges — either inflation stores the id
 attr under a resolved/different key or findViewById matching treats the
 framework range specially. Next probe: trace the id value the inflation
 assigns to the ListView node vs the id the dex looks up.
+
+
+Update to cont.1488: evidence sharpens — the ListView IS inflated with
+the correct app id (Ref(340) id=0x7f07008b, attrs parsed fine) and
+attached to parent h147. The crash therefore means the parent chain of
+h147 does not reach the window content root that findViewById traverses
+— view-tree attach/intermediate-container family, NOT id resolution.
+Lane-adjacent (view inflation); recorded for the tree lane.
