@@ -29611,3 +29611,6 @@ cont.5650 — wave361 final batch (2026-12-12):
 cont.5651 — NewPipe regression check (2026-12-12):
 - Live feed healthy: real current streams with decoded thumbnails, LIVE badges, watcher counts (UFC 335: 24069 watching) — row layout now properly structured (thumbnail-left/text-right), improved vs earlier overlapping-text state.
 - The "Keep Android Open" custom overlay still renders as transparent text-over-feed (app-specific overlay, documented) with washed OK/Details — input still blocked (lane).
+
+cont.5652 — launcher probes post-ShortcutQuery-fix (2026-12-12):
+- IonLauncher: ZERO stub hits (the ShortcutQuery storm source is quiet) but renders blank — launchers structurally have nothing to enumerate in ovelo's single-app model; the fix is still correct for chain integrity. clauncher: only ContextThemeWrapper.applyOverrideConfiguration (void-method benign noise; faithful resource-override depth is lane-adjacent).
