@@ -31565,3 +31565,51 @@ back to the parent-imposed EXACTLY-window-width measure from the
 host-side fallback measure pass. NEXT: trace what frame the dex
 layout() assigns to this view (layout_l/t/r/b pseudo fields vs the
 measured width overwrite order) — one probe at the pinning site.
+
+## cont.5793 text-wrap lane — dex frame itself is wrong; corruption is INSIDE dex ConstraintLayout layout
+
+DECISIVE: `[viewdbg] frame h7734 = (47, 645, 407, 673)` — the dex
+`layout()` call on the intro text view assigns right=407 — width 360.
+The host pinning lane is FAITHFUL (it copies whatever frame dex
+assigns). But MEASDBG showed the measure pass computing EXACTLY 266
+correctly. CONTRADICTION inside the dex flow: measure correct, layout
+wrong. Hypotheses in order: (a) the ConstraintLayout measure pass
+never reaches a real resolution — the EXACTLY-266 spec seen in the
+trace came from the HOST fallback measure, not the dex pass, and the
+dex ConstraintLayout measure actually fails/skips (then its layout
+spreads children at unconstrained widths — 0dp-width child gets the
+full constraint width without percent resolution); (b) dex measure
+runs but ConstraintLayout re-resolves at layout time using a stale
+solver state; (c) the width_percent attr (0x9) never reaches the dex
+solver — the XML attr `layout_constraintWidth_percent` parsing drops
+it, so the child falls back to wrap/match behavior. NOTE for next
+probe: the sibling frames look sane — titleText (32,62,328,93) width
+296 = parent-padded match_parent CORRECT — so the constraint engine
+partially works; the 0dp+percent combination is the specific failure.
+Probe plan: disassemble androidx ConstraintLayout measure lane for
+width_percent handling vs check host XML attr extraction of
+constraintWidth_percent (0dp match-constraint lane in
+ConstraintLayout.LayoutParams construction).
+
+## cont.5794 width_percent lane — attr extraction facts
+
+Facts established via VIEWDBG on aegis: (1) the txtDetails attribute
+set (set=7733) DOES carry `layout_constraintWidth_percent` in its keys
+alongside the constraint attrs — XML attr extraction is intact.
+(2) width_percent lookups fire ONLY against other children's sets
+(5733/5815/5972/6385 — correct misses); NO direct ta_lookup for
+width_percent ever targets set 7733. (3) Zero ta_hit/ta_map_hit lines
+appear for set 7733 at all — yet the constraints obviously resolve
+(x=47 correct) — meaning the ConstraintLayout LayoutParams extraction
+does NOT go through the per-name ta_lookup path for this set. STRONG
+HYPOTHESIS: androidx ConstraintLayout.LayoutParams extracts attrs by
+INDEX ITERATION (`getIndexCount`/`getIndex` loop) rather than direct
+attr lookups, and width_percent resolution inside that iteration reads
+the styleable-index → attr mapping. If the index iteration maps
+indices wrong (or getIndexCount answers 0/the wrong count), percent
+silently never applies while start/end constraints resolve through a
+DIFFERENT lane (perhaps direct-resource-id defaults or the solver's
+own attrs). NEXT PROBE: instrument getIndexCount/getIndex/getFloat
+arms for a run — check count and index mapping for the Constraint
+LayoutParams TA; disassemble androidx LayoutParams ctor to confirm the
+extraction lane.
