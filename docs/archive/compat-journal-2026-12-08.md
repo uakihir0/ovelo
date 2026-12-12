@@ -23377,3 +23377,37 @@ live probes, all on the backing-fix binary:
   trace hits even when executing. Only framework overrides
   (onStart etc.) and string literals are traceable. Name-based
   negative evidence is void in this app.
+
+## cont.1709 — boss leaf: lifecycle-chain forensics, negative results that matter
+
+Full decode of the renamed androidx lifecycle machinery in anki's dex
+(Lip6;=ReportFragment, Lgp6;=dispatch statics, Lip6$a;=API29 ALC callback):
+
+* API 29+ path: injectIfNeededIn registers a per-activity ALC callback
+  (registerActivityLifecycleCallbacks) whose PostCreated/PostStarted/
+  PostResumed forward ON_CREATE/ON_START/ON_RESUME into the registry.
+  Pre-29 path: ReportFragment dispatches from its own lifecycle.
+* ovelo dispatches the FULL ALC cascade including PostStarted/PostResumed
+  (16 callbacks each, verified). registerActivityLifecycleCallbacks is
+  host-implemented into the shared dispatch list. Every host-side input
+  the chain needs is present.
+* SDK_INT experiment (new OVELO_SDK_INT override): booting anki with
+  SDK_INT=28 activates the pre-29 fragment dispatch path — deck list
+  STILL blank. The leaf is therefore NOT specific to the 29+ ALC chain.
+* The activity constructor chain must complete (window exists, onCreate
+  runs, injection fires), so mLifecycleRegistry exists in the object —
+  yet the structural field scan finds NOTHING and getSupportFragmentManager
+  answers null. Either the scan mechanics are broken or dex-init state
+  is partial — undetermined.
+* StateFlow emission→collector-resumption across dispatchers is PROVEN
+  (currentDeckId fires inside combine; viewModelScope is Main.immediate).
+* REMAINING CANDIDATES in order: (a) registry-advance dex internals
+  (LifecycleRegistry sync loop) silently dying, (b) repeatOnLifecycle
+  observer/launch mechanics, (c) collection works fine and the leaf is
+  actually downstream — adapter/DiffUtil/RecyclerView layout — never
+  re-verified since the backing fix. The blank screenshot cannot
+  discriminate; the stale 'RecyclerView child count 0' evidence predates
+  the org.json backing fix.
+* New tooling landed: OVELO_SDK_INT override, structural registry scan
+  in advance_activity_lifecycle (fragdbg), flush_fragment_lifecycle
+  outcome tracing.

@@ -5463,7 +5463,7 @@ pub(crate) fn sfield(vm: &mut Vm, owner: &str, name: &str, ftype: &str) -> Optio
             "TRANSPARENT" => 0,
             _ => 0xFF000000u32 as i32,
         }),
-        ("Landroid/os/Build$VERSION;", "SDK_INT") => V::I32(35),
+        ("Landroid/os/Build$VERSION;", "SDK_INT") => V::I32(crate::sdk_int()),
         // Deprecated string mirror pre-dating SDK_INT — legacy dex
         // (compiled against API<4) still reads it and parses the int;
         // an empty/missing value kills old apps with a
@@ -5515,7 +5515,7 @@ pub(crate) fn sfield(vm: &mut Vm, owner: &str, name: &str, ftype: &str) -> Optio
             "VANILLA_ICE_CREAM" => 35,
             _ => 35,
         }),
-        (o, "SDK_INT") if o.starts_with("Landroid/os/Build") => V::I32(35),
+        (o, "SDK_INT") if o.starts_with("Landroid/os/Build") => V::I32(crate::sdk_int()),
         ("Landroid/content/Context;", n) => return Some(jstr(vm, context_service_name(n))),
         ("Landroid/content/Intent;", n) if n.starts_with("ACTION_") => {
             let a = n

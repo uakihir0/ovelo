@@ -170,6 +170,15 @@ pub(crate) fn dbg_filter(name: &'static str) -> Option<String> {
     val
 }
 
+/// Guest-visible `Build.VERSION.SDK_INT` — 35 by default, overridable
+/// with `OVELO_SDK_INT` for probing API-gated behavior paths.
+pub fn sdk_int() -> i32 {
+    std::env::var("OVELO_SDK_INT")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(35)
+}
+
 pub(crate) fn dbg_flag(name: &'static str) -> bool {
     // Hot interpreter paths ask this every invocation — the previous
     // fixed 96-slot linear-scan atomic registry overflowed badly in

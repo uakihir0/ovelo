@@ -15162,6 +15162,39 @@ fn advance_activity_lifecycle(vm: &mut Vm, activity: u32) {
             }
         }
     }
+    // R8-renamed androidx: the OWNER class descriptors above do not exist
+    // in the dex at all, but the FIELD NAME mLifecycleRegistry survives
+    // (verified in anki's dex strings). Scan every field carrying that
+    // name regardless of declaring owner and read it off the activity.
+    for (_owner, g) in vm
+        .field_keys_named("mLifecycleRegistry", "Landroidx/lifecycle/LifecycleRegistry;")
+        .iter()
+    {
+        if let Some(V::Ref(registry)) = vm.get_object_field_gidx(activity, *g) {
+            if registry != 0 {
+                if crate::dbg_flag("OVELO_FRAGDBG") {
+                    eprintln!(
+                        "[fragdbg] structural registry hit h{registry} class={} on activity h{activity}",
+                        crate::jdk::class_of(vm, V::Ref(registry))
+                    );
+                    // Diagnostic: inventory the registry's fields so the
+                    // current lifecycle state is visible even though every
+                    // method on it is renamed. The state slot holds the
+                    // lifecycle State enum instance.
+                    let mut inv = Vec::new();
+                    for r in instance_refs(vm, registry) {
+                        inv.push(format!(
+                            "h{r}:{}",
+                            crate::jdk::class_of(vm, V::Ref(r))
+                        ));
+                    }
+                    eprintln!("[fragdbg]   registry refs: {}", inv.join(" "));
+                }
+                send_lifecycle_events(vm, registry, activity);
+                return;
+            }
+        }
+    }
 }
 
 /// Drive dynamically-added fragments through their lifecycle for the
