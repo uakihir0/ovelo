@@ -32317,3 +32317,8 @@ v4lpt.vpt.pwg: VERIFIED — tapview GENERATE → password field shows "bulme-sir
 ## cont.5838 — tichu counter COMPLETE reactive-validation chain verified
 
 ch.tichu.counter: VERIFIED FULL CHAIN — high-fidelity Material3 main (cards, correct icons, bottom nav) → tapview CREATE → Create group screen with correctly DISABLED grey "Create & continue" (empty-field state accurate) → type "Friends" into Group name → text lands with cursor and correct floating-label collapse, and the button transitions to blue ENABLED — reactive validation across navigation + input + state machine all alive end-to-end.
+
+## cont.5839 — wave379 harvest: paintroid skip-chain, freeotp partial
+
+- org.catrobat.paintroid (Pocket Paint): VERIFIED NAV CHAIN — onboarding → tapview SKIP → main drawing interface: correct bottom bar (Tools/Brush/Color/Layers icons accurate), brush-size slider, color preview widgets. HONEST PARTIAL: swipe stroke on the canvas left no visible mark — drawing input does not reach the custom canvas (same family as other custom-canvas input gaps); also grey canvas background and misplaced black/teal fragments indicate measure defects.
+- org.fedorahosted.freeotp: FreeOTP 2.0 welcome with accurate logo vector; bottom button is a measure-collapsed grey box without visible label text — partial.
