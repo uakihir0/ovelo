@@ -284,3 +284,6 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - org.secuso.privacyfriendlydame wave310: diff=0.371 ref_cov=0.529 cap_cov=0.435
 - eu.veldsoft.svarka.odds.calculator wave311: diff=0.328 ref_cov=0.308 cap_cov=0.529
 - ro.bucharest.transit wave311: diff=0.148 ref_cov=0.230 cap_cov=0.722
+- com.example.booklistingapk wave312: diff=0.255 ref_cov=0.375 cap_cov=0.722
+- com.imi.smartedge.sidebar.panel wave312: diff=0.348 ref_cov=0.243 cap_cov=0.417
+- de.chadenas.cpudefense wave312: diff=0.209 ref_cov=0.274 cap_cov=0.241
