@@ -33527,3 +33527,21 @@ Long-running insertion probe measurement: download completes in ~2min (77MB), JS
 
 - com.physphil.android.unitconverterultimate: VERIFIED workflow — tapview GOT IT dismisses help dialog, digit input appends to the field (1.0 → 1.05), and the conversion updates LIVE and mathematically correctly: 1.05 sq km = 1,050,000 sq m exactly. Full radio unit list (HECTARE/ACRE/SQ MILE…) with correct selection states. Input→reactive-recompute→render chain complete with numeric correctness.
 - com.page.bizzle: minimalist writing app renders (dark editor). com.parishod.watomatic: appbar only.
+
+## cont.1882 — KEY DELIVERY WORKS: test1234 lands in the database field (2026-12-13)
+
+- probe34 (OVELO_KEYDBG=1) settles the type-input question: key
+  delivery is FUNCTIONAL — `[keydbg] scan a0 code48 focused_edit=
+  Some(29575)` TextInputEditText receives every key, len
+  progression 1→8 matches "test1234" exactly, final getText reads
+  "test1234". The earlier zero-evidence was missing instrumentation,
+  not missing delivery. REMAINING GAP narrowed precisely: in the
+  editor phase the scans report focused_edit=None — the entry
+  editor's password field never holds focus (the tap at x=330/180
+  either misses the field or focus doesn't stick), so EDITED keys
+  have no target. NEXT EXACT STEP: probe with TOUCHDBG+KEYDBG both
+  on — check whether the editor-field tap dispatches onTouchEvent
+  action=0 to the EditText (the focus-on-touch path exists in the
+  base implementation but is skipped when the view carries a
+  listener — inspect whether the editor field has P_LISTENER).
+  probe34 continues; final log at /tmp/kped34.log.
