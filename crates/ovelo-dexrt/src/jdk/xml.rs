@@ -740,7 +740,7 @@ fn text_pull_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<O
         }
         _ => Some(match ret(sig) {
             "V" => None,
-            _ => Some(stub_ret(vm, sig)),
+            _ => { if crate::dbg_flag("OVELO_STUBDBG") { eprintln!("[stub-arm] xmlpull.{name}{sig}"); } Some(stub_ret(vm, sig)) }
         }),
     })
 }
@@ -1921,7 +1921,7 @@ pub(crate) fn pull_call(
         | "require" => Some(None),
         _ => Some(match ret(sig) {
             "V" => None,
-            _ => Some(stub_ret(vm, sig)),
+            _ => { if crate::dbg_flag("OVELO_STUBDBG") { eprintln!("[stub-arm] xmlpull.{name}{sig}"); } Some(stub_ret(vm, sig)) }
         }),
     })
 }

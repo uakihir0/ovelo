@@ -29177,6 +29177,10 @@ cont.5613 — wave356 batch 2 (2026-12-12):
 cont.5614 — (Locale,String)String stub lead refined (2026-12-12):
 - The fabrication does NOT pass through stub_placeholder (no [stub] log fired with STUBDBG) — it comes from a PARTIAL class arm calling stub_ret directly. Exactly 7 sites pass the real sig: android.rs:10043/21060, io.rs:1479/1529, lang.rs:6290, xml.rs:743/1924. lang.rs:6290 is the java.lang.Package fallback, io.rs:1479/1529 are TLS-surface. Whichever class arm owns the mystery method is one of these — future work: binary-search by adding class+name to the stub_ret call sites or the stub-shell log.
 
+cont.5615 — getBestDateTimePattern implemented via system ICU (2026-12-12):
+- IDENTIFIED the mystery (Locale,String)String stub: android.text.format.DateFormat.getBestDateTimePattern — the localized date-time pattern backbone every desugared java.time app uses (mastodon hit it twice at startup).
+- Implemented faithfully: FFI to the macOS system libicucore udatpg_getBestPattern — the same ICU4C API+CLDR data family AOSP uses, verified en_US yMMMd -> "MMM d, y" exactly. NOT an approximation: it is literally the same algorithm class. mastodon stub-shell count 2 -> 0. Tests 752 passing.
+
 ## cont.1798 — fast-lane miss refined: dex-constructed strings bypass Obj::Str extraction (2026-12-12)
 
 - Obj layout: strings are `Obj::Str` variants; the methdbg `?` kind
@@ -29210,3 +29214,18 @@ cont.5614 — (Locale,String)String stub lead refined (2026-12-12):
   parallel (capture +560s — determines whether the binsearch+fastpath
   combination lets the Nbvcxz build complete and the entry screen
   paint within minutes).
+
+cont.5616 — wave356 batch 3 (2026-12-12):
+- motionEye: correct dark empty state + blue FAB — high fidelity. FAB coordinate tap inconclusive (coordinate lottery, tapview n/a for icon-only FAB).
+- VES Image Compare: sparse empty layout, placeholder glyphs (no images loaded — expected without user content).
+- STUBDBG sweep on voyager/antennapod: ZERO stubs — clean. F-Droid hits org.xmlpull.v1.sax2.Driver stubs (excluded SAX lane).
+
+cont.5617 — VLC onboarding navigation verified (2026-12-12):
+- VLC: onboarding renders correctly (cone logo, SKIP/NEXT). tapview SKIP bypasses the wizard into the main screen — correct bottom navigation labels (Video/Audio/Browse/Playlists/More). Honest degradation: nav icons missing (text-only), content empty (no media, native libvlc excluded). Wizard navigation in a major mainstream app proven.
+- STUBDBG sweep across 6 high-color catalog apps (mhgendatabase, voyagerfiles, arity, tinyweatherforecast, livetempo, logos): ZERO stubs — non-lane framework surface is clean for well-rendering mainstream apps.
+
+cont.5618 — localcrop map+welcome (2026-12-12):
+- LocalCrop: real OSM map renders behind the welcome sheet (correct North American geography), Material bottom sheet high fidelity — but "Got it!" tap does not dismiss (compose bottom-sheet clickable blockage, lane).
+
+cont.5619 — recknoningskills (2026-12-12):
+- secuso Reckoning Skills: wizard SKIP + setup screen high fidelity (NEW GAME active vs CONTINUE disabled states correct). NEW GAME tap FIRED — transition happened (back arrow, appbar changed) but the game screen renders broken/empty (custom game-view content depth, lane-adjacent). 5th secuso wizard-chain confirmation.
