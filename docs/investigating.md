@@ -24929,3 +24929,50 @@ or the virtual fallback is taken — or simpler: check whether the
 InputStreamReader object for #50246 is Host-Chars or still Instance
 at loop time (one-shot diagnostic print). If Instance — candidate 1
 confirmed and the fix is the materialization coverage.
+
+## cont.1709 — VERDICT: not a wedge — finite but extreme slowness, ~60-90s for zxcvbn init, AOT does not rescue
+
+DECISIVE LONG-RUN EXPERIMENT (100s budget, NO_AOT):
+- readLine delegations stop at 93,889 — almost exactly the 93,856
+  lines across the six zxcvbn dictionaries (english_wikipedia 30k,
+  passwords 30k, us_tv_and_film 19.2k, surnames 10k, female 3.7k,
+  male 984) plus keyboard files. THE LOADING COMPLETES.
+- Zxcvbn.<init> reaches pc=0xc op=0x0e — return-void — THE
+  CONSTRUCTOR RETURNS. Context.<init> likewise completes.
+- OVELO_DUMP_READER shows perfect materialization — full dictionary
+  content, correct lines. No data corruption anywhere.
+
+AOT-ENABLED CONTROL: at 32s still inside TimeEstimates.build
+readline loop (937k pctrace lines) — AOT does not rescue the
+workload; either these methods are not AOT-compiled or the cost is
+in the host-crossing machinery rather than raw dex execution.
+
+COST MODEL: ~94k readLine invokes, each a dex->host boundary
+crossing plus host-side per-char assembly loop, plus per-line dex
+interpretation (ArrayList.add + loop bookkeeping + downstream map
+building) — tens of millions of interpreted instructions for what
+takes 200-500ms on real Android. The pager "freeze" is the main
+thread parked inside this init for over a minute.
+
+FIX DIRECTIONS (ranked):
+1. Bulk host-side fast path: the readLine-per-char pattern could
+   assemble lines without re-entering the heap per char — but the
+   per-char loop is already host-side Rust; the real cost is the
+   BOUNDARY CROSSING per line plus the dex loop itself. A
+   read-all-lines-at-once primitive cannot help — zxcvbn controls
+   the loop in dex.
+2. Interpreter/AOT performance for hot loops — the generic large
+   lever. If dex interpretation ran even 10x faster the init drops
+   to ~6-9s (still bad but survivable); 100x makes it real-time.
+3. Domain shortcut: recognize zxcvbn-class resource loaders?
+   Unprincipled; last resort.
+4. Verify first whether the post-load processing (map building in
+   dex) or the loading dominates — pctrace volume inside build's
+   tail loop vs the reader lines.
+
+NEXT: measure the split between readLine time and post-load dex
+processing, then decide between interpreter-perf investment vs a
+targeted fast path. ALSO re-test end-to-end: after the constructor
+returns, does the slide finish inflating and the pager advance?
+The lane may already be "fixed" for patient users — the remaining
+work is purely making it fast.
