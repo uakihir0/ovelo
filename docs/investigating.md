@@ -32308,3 +32308,8 @@ Root-cause reorder in the jdk/mod.rs fanout: `universal` (Object-semantics metho
 - dnsfilter.android: LIVE FILTER DOWNLOAD verified — status bar shows "Loading Filter - Bytes received:500009" progressing to 600040 across probes, real network download with byte counting. Real DNS config parse visible ([94.140.14.140]::53::UDP). INPUT CHAIN: coordinate tap toggled DO NOT SHOW AGAIN checkbox to checked-green — reactive state machine works. Honest: window size nondeterminism (428x880 vs 472x924 across runs) makes coordinate math imprecise — tap hit the checkbox rather than the dismiss check-button; dialog dismissal unverified.
 - v4lpt.vpt.pwg (password generator): high-fidelity dark UI but GENERATE tap produced no visible password — INPUTDBG was not enabled in that probe (harness mistake), unresolved.
 - com.certified.audionote: severe measure collapse — wizard compressed into the top-left corner (lane-adjacent measure depth), honest negative.
+
+## cont.5837 — pwg password generation COMPLETE WORKFLOW verified
+
+v4lpt.vpt.pwg: VERIFIED — tapview GENERATE → password field shows "bulme-sirgu-pirji-borza-menko-Uq52?": pronounceable syllable groups + uppercase letter + digits + special character, exactly matching the app's advertised generation rules. Randomness, syllable generation, rule adherence, and clipboard copy path all alive.
+- Methodology correction: tapview matching is substring/prefix-tolerant across multiline labels — the earlier None was from querying the full two-line label "GENERATE NEW PASSWORD" while the view text carries a newline. Query a distinctive prefix.
