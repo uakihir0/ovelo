@@ -30011,6 +30011,25 @@ host arm outputs in the dialog window for the 0xff2a3042 payload.
   isolated constant-factor win compounding toward editor reachability.
 - Suite green 761+37; pushed through cont.1810.
 
+## cont.1812 — is_init memoization landed; probe13 mid-flight at handoff (2026-12-12)
+
+- Second constant-factor fix: the per-invoke `<init>` check in
+  call_builtin ran raw dex lookups on every successful host invoke;
+  now uses memoized describe_method. 761 lib tests green. Both
+  cont.1811 perf fixes are in the kpprobe13 binary.
+- kpprobe13 state at handoff: click fired at log line 73356, probe
+  still running with ~4000 post-click lines — editor not yet
+  reached (timeshared Nbvcxz build still dominates). IMPORTANT:
+  probe timing shifted — passes interleave now, so the script clock
+  vs wall clock differs from earlier runs; extend post-click windows
+  further (or accept multi-probe evidence). READ /tmp/kped13.log
+  FIRST next context: if EntryEditActivity appears anywhere, capture
+  is validation-complete and the TIL width chain check is unblocked.
+- Remaining throughput queue (compounding): compact_args per-invoke
+  Vec allocation + proto-descriptor walk (memoize conversion plan
+  per midx); rustzone small-alloc pressure; invoke_inner arg Vec.
+- Suite green 761+37; pushed through cont.1811 incl both perf commits.
+
 cont.5669 — wave364 batch 1 (2026-12-12):
 - qqnotifyevo: near-flawless settings rendering — correct CJK typography, pink warning card, sectioned rows with icons/subtitles. Notification-listener dependent, functionally unverifiable.
 - pilfershushjammer: app bar + tabs render, content empty dark; microphone-dependent.
