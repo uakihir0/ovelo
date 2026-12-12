@@ -323,3 +323,5 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - org.billthefarmer.buses wave338: diff=0.213 ref_cov=0.513 cap_cov=0.710
 - net.xtlive.EDL.Dashboard wave339: diff=0.684 ref_cov=0.154 cap_cov=0.412
 - org.malinux.lectureFrancais.actLecture wave339: diff=0.438 ref_cov=0.712 cap_cov=0.438
+- art.tessell.editor wave340: diff=0.333 ref_cov=0.349 cap_cov=0.588
+- org.secuso.privacyfriendlydame wave340: diff=0.371 ref_cov=0.529 cap_cov=0.435
