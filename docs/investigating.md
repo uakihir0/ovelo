@@ -32505,3 +32505,14 @@ lldb/sample unavailable on this machine — in-process probing only.
 - com.micoyc.speakthat: VERIFIED WIZARD SWIPE CHAIN — swipes advance the onboarding pager (Language page → Welcome page with correct speaker-bell logo art and explainer cards).
 - de.neuwirthinformatik.alexander.archerystats: input reaches the numeric keypad — tapping 10 fires the app's reactive "Start New Session?" confirmation dialog. HONEST DEFECT: the dialog's positive (YES) button is missing/collapsed — only NO renders, so the session-creation chain cannot complete (dialog-button measure depth, lane-adjacent).
 - de.dennisguse.opentracks.playstore: onboarding text correct but the next-FAB is a measure-collapsed orange box without icon/label; coordinate-tap advance unverified due to window-size nondeterminism.
+
+## cont.1857 — clinit ownership lane: cross-activation readers park-and-retry (2026-12-12)
+
+- The probe19 boot-failure mechanism confirmed in the guard itself:
+  `clinit==1 => Ok` treated every access as recursive — valid only
+  when clinit was uninterruptible. With suspension, other
+  activations read half-initialized statics. FIX: clinit_owner map
+  (class -> owning runnable); the owner proceeds, any other runnable
+  suspends-and-retries (park@clinit) instead of observing partial
+  state. Suite 817/817 green. Validation probe next — boot must
+  reach the entry list AND the freeze must stay gone.
