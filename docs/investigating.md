@@ -31974,3 +31974,8 @@ macOS statfs buffer layout (bsize@0 u32, blocks/bfree/bavail u64 at
 8/16/24) cross-checked correct via python ctypes — the read was never
 the problem. Fix: block-count getters divide by 4096 like their int
 siblings. Verified: readout now "62.1GB" matching df truth.
+
+## cont.5815 — wave374 harvest: nyaapantsu character-click chain VERIFIED + exercisereminders consent
+
+- cat.pantsu.nyaapantsu: VERIFIED CHAIN — welcome gate (Megumin character art + Japanese logo text ニャーパンツ decoded perfectly, 6406 colors) instructs "(click) Megumin to have full access"; coordinate tap on the character image ADVANCES to the main screen — lavender toolbar, hamburger/refresh/overflow, loading spinner for the torrent list. Image-button hit testing works here (view-system ImageView click), contrasting with spacetraderclassic's dead canvas hit — the discrimination is view-backed vs canvas-drawn hit targets.
+- nodo.crogers.exercisereminders: consent chain partial — tapview I AGREE dismisses the liability disclaimer, revealing main screen with correct empty state. Deeper chain blocked: ADD EXERCISE button is half-clipped off-screen left (measure collapse) and its tap does not navigate.
