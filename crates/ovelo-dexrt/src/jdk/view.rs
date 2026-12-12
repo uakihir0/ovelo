@@ -12996,7 +12996,6 @@ pub(crate) fn call(
         | "startNestedScroll"
         | "stopNestedScroll"
         | "setSaveEnabled"
-        | "setLayerType"
         | "setKeepScreenOn"
         | "setForegroundGravity"
         | "setHorizontalGravity"
@@ -13005,7 +13004,6 @@ pub(crate) fn call(
         | "setClipBounds"
         | "setOutlineAmbientShadowColor"
         | "setOverScrollMode"
-        | "setTooltipText"
         | "setTransitionName"
         | "setImportantForAccessibility"
         | "setAccessibilityLiveRegion"
@@ -26930,11 +26928,7 @@ pub(crate) fn popup_window_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<O
             }
             Some(None)
         }
-        "update"
-        | "setOutsideTouchable" | "setFocusable" | "setElevation" | "setInputMethodMode" | "setAttachedInDecor"
-        | "setWidth" | "setHeight" | "setBackgroundDrawable" | "setTouchable"
-        | "setAnimationStyle" | "setClippingEnabled" | "setSplitTouchEnabled"
-        | "setIgnoreCheekPress" | "setOnDismissListener" | "setTouchInterceptor" => Some(None),
+        "setOnDismissListener" | "setTouchInterceptor" => Some(None),
         _ => None,
     }
 }
