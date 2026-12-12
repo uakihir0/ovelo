@@ -35,11 +35,11 @@ pub(crate) struct Dec {
 
 #[allow(dead_code)]
 impl Dec {
-    /// f64 approximation for numeric-coercion consumers — java's own
-    /// doubleValue semantics, exactness deliberately lost.
+    /// f64 conversion — java's doubleValue parses the decimal text,
+    /// which rounds correctly to nearest; dividing a pre-parsed
+    /// mantissa loses a digit before scaling.
     pub(crate) fn to_f64(&self) -> f64 {
-        let base: f64 = self.unscaled.to_string().parse().unwrap_or(0.0);
-        base / 10f64.powi(self.scale)
+        self.to_java_string().parse().unwrap_or(0.0)
     }
 
     pub(crate) fn zero() -> Self {
