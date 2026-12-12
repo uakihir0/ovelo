@@ -28905,3 +28905,6 @@ cont.5595 — wave353 batch (2026-12-12):
 cont.5596 — mastodon onboarding renders; io leads (2026-12-12):
 - Official Mastodon app renders onboarding (mascot illustration, server-choice CTAs) — major Retrofit-based production app post-proxy-fix. PICK ANOTHER SERVER tap unfired (input depth).
 - Non-lane leads from trace: (1) android/net/http/X509TrustManagerExtensions missing (conscrypt surface, DEX_UNSUPPORTED) — cert-pinning customizations die; (2) OkHttp DiskLruCache journal rename fails (journal.tmp -> journal) degrading HTTP caching. Both non-fatal here.
+
+cont.5597 — darknetcrawler rich-text fidelity (2026-12-12):
+- Darknet Crawler consent screen: inline bold emphasis spans within paragraphs render accurately, monospace amber labels — high text-layout fidelity evidence.
