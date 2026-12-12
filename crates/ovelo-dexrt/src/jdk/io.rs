@@ -13621,6 +13621,12 @@ pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                 if pseudo_get(vm, this, P_BBUF_DIRECT).is_some() {
                     pseudo_set(vm, h, P_BBUF_DIRECT, V::I32(1));
                 }
+                if pseudo_get(vm, this, P_BBUF_NOARRAY).is_some() {
+                    pseudo_set(vm, h, P_BBUF_NOARRAY, V::I32(1));
+                }
+                if pseudo_get(vm, this, P_BBUF_NOARRAY).is_some() {
+                    pseudo_set(vm, h, P_BBUF_NOARRAY, V::I32(1));
+                }
                 if base0 != 0 {
                     pseudo_set(vm, h, P_BBUF_BASE, V::I32(base0 as i32));
                 }
@@ -13716,6 +13722,7 @@ pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                 // detail, not a guest-visible array.
                 if materialized {
                     pseudo_set(vm, h, P_BBUF_RO, V::I32(1));
+                    pseudo_set(vm, h, P_BBUF_NOARRAY, V::I32(1));
                 }
             }
             Some(Some(v))
@@ -13783,10 +13790,12 @@ pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
             // java: array() on a direct buffer throws UnsupportedOperation,
             // on a read-only buffer ReadOnlyBufferException — handing out the
             // backing either way breaks the access contract.
-            if pseudo_get(vm, this, P_BBUF_DIRECT).is_some() {
+            if pseudo_get(vm, this, P_BBUF_DIRECT).is_some()
+                || pseudo_get(vm, this, P_BBUF_NOARRAY).is_some()
+            {
                 return Err(vm.throw_builtin(
                     "Ljava/lang/UnsupportedOperationException;",
-                    "direct buffer has no array",
+                    "buffer has no accessible array",
                 ));
             }
             if pseudo_get(vm, this, P_BBUF_RO).is_some() {
@@ -13810,6 +13819,7 @@ pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
             // is false).
             Some(Some(V::I32(
                 (pseudo_get(vm, this, P_BBUF_DIRECT).is_none()
+                    && pseudo_get(vm, this, P_BBUF_NOARRAY).is_none()
                     && pseudo_get(vm, this, P_BBUF_RO).is_none()) as i32,
             )))
         }
@@ -14036,6 +14046,16 @@ pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
             }
         }
         "arrayOffset" => {
+            // java: buffers with no accessible array throw Unsupported —
+            // distinct from the read-only-with-array contract.
+            if pseudo_get(vm, this, P_BBUF_DIRECT).is_some()
+                || pseudo_get(vm, this, P_BBUF_NOARRAY).is_some()
+            {
+                return Err(vm.throw_builtin(
+                    "Ljava/lang/UnsupportedOperationException;",
+                    "buffer has no accessible array",
+                ));
+            }
             // java: read-only buffers throw — the offset is useless without
             // array access.
             if pseudo_get(vm, this, P_BBUF_RO).is_some() {
@@ -14230,6 +14250,9 @@ pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                 }
                 if pseudo_get(vm, this, P_BBUF_DIRECT).is_some() {
                     pseudo_set(vm, h, P_BBUF_DIRECT, V::I32(1));
+                }
+                if pseudo_get(vm, this, P_BBUF_NOARRAY).is_some() {
+                    pseudo_set(vm, h, P_BBUF_NOARRAY, V::I32(1));
                 }
                 if base_new != 0 {
                     pseudo_set(vm, h, P_BBUF_BASE, V::I32(base_new as i32));
@@ -30454,6 +30477,24 @@ mod nio_buffer_oracle_tests {
         assert!(wp.is_err(), "oracle: sequence-backed buffers are read-only");
         let ha = call(&mut vm, cc, "hasArray", "", &[ro]);
         assert!(matches!(ha, Ok(Some(Some(V::I32(0))))), "oracle: no accessible array");
+        // oracle (OpenJDK 17): array() on a sequence-backed buffer throws
+        let txt3 = crate::jdk::jstr(&mut vm, "abc");
+        let sb = match call(&mut vm, cc, "wrap", "", &[txt3]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("wrap unresolved"),
+        };
+        let ae = call(&mut vm, cc, "array", "", &[sb]);
+        assert!(ae.is_err(), "oracle: array() on sequence-backed buffer throws");
+    }
+
+    // twenty-third battery — escape-scheme roundtrip fidelity
+    #[test]
+    fn string_plane15_roundtrip() {
+        // oracle: UTF-8 F3 B0 80 80 (U+F0000) roundtrips byte-exact
+        let decoded = super::lang::charset_decode(&[0xF3, 0xB0, 0x80, 0x80], "UTF-8");
+        assert!(!decoded.is_empty(), "decodes");
+        let re = super::lang::charset_encode(&decoded, "UTF-8");
+        assert_eq!(re, vec![0xF3u8, 0xB0, 0x80, 0x80], "oracle: UTF-8 roundtrip byte-exact");
     }
 
     // probe — little-endian byte-backed view extraction
@@ -30479,6 +30520,19 @@ mod nio_buffer_oracle_tests {
             Ok(Some(Some(v))) => v,
             _ => panic!("asCharBuffer unresolved"),
         };
+        // append into a byte-backed view destination writes endian pairs
+        let parent3 = alloc_bb(&mut vm, 16);
+        let vdst = match call(&mut vm, bc, "asCharBuffer", "", &[parent3]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("asCharBuffer unresolved"),
+        };
+        let hi = crate::jdk::jstr(&mut vm, "ab");
+        let ar = call(&mut vm, cc, "append", "", &[vdst, hi]);
+        assert!(ar.is_ok(), "view append resolves");
+        let pb0 = call(&mut vm, bc, "get", "", &[parent3, V::I32(0)]);
+        let pb1 = call(&mut vm, bc, "get", "", &[parent3, V::I32(1)]);
+        assert!(matches!(pb0, Ok(Some(Some(V::I32(0))))), "oracle: view append be high byte");
+        assert!(matches!(pb1, Ok(Some(Some(V::I32(0x61))))), "oracle: view append be low byte");
         let g = call(&mut vm, cc, "get", "", &[view, V::I32(0)]);
         assert!(matches!(g, Ok(Some(Some(V::I32(0x3042))))), "oracle: LE pair assembles U+3042");
         if let V::Ref(vh) = view {

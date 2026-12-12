@@ -2585,16 +2585,90 @@ pub(crate) fn charset_encode(t: &str, cs: &str) -> Vec<u8> {
             out.extend(ovelo_dex::utf16_units(t).into_iter().flat_map(|u| u.to_be_bytes()));
             out
         }
-        "utf32be" => t.chars().flat_map(|c| (c as u32).to_be_bytes()).collect(),
-        "utf32le" => t.chars().flat_map(|c| (c as u32).to_le_bytes()).collect(),
+        "utf32be" => utf32_units(t, false),
+        "utf32le" => utf32_units(t, true),
         "utf32" => {
             // java's UTF-32 emits a big-endian BOM then BE units.
             let mut out = vec![0x00, 0x00, 0xFE, 0xFF];
-            out.extend(t.chars().flat_map(|c| (c as u32).to_be_bytes()));
+            out.extend(utf32_units(t, false));
             out
         }
-        _ => t.as_bytes().to_vec(),
+        // UTF-8 default: encode from the restored UTF-16 units — the
+        // internal escape representation must never leak onto the wire.
+        // Valid pairs combine; isolated surrogates take java's lenient
+        // replacement byte, matching CodingErrorAction.REPLACE.
+        _ => {
+            let units = ovelo_dex::utf16_units(t);
+            let mut out = Vec::with_capacity(units.len());
+            let mut i = 0;
+            while i < units.len() {
+                let u = units[i] as u32;
+                if (0xD800..0xDC00).contains(&u) {
+                    if let Some(&lo) = units.get(i + 1) {
+                        if (0xDC00..0xE000).contains(&(lo as u32)) {
+                            let c = 0x10000 + ((u - 0xD800) << 10) + (lo as u32 - 0xDC00);
+                            let mut buf = [0u8; 4];
+                            out.extend_from_slice(
+                                char::from_u32(c).unwrap_or('\u{FFFD}').encode_utf8(&mut buf).as_bytes(),
+                            );
+                            i += 2;
+                            continue;
+                        }
+                    }
+                    out.push(b'?');
+                    i += 1;
+                } else if (0xDC00..0xE000).contains(&u) {
+                    out.push(b'?');
+                    i += 1;
+                } else {
+                    let mut buf = [0u8; 4];
+                    out.extend_from_slice(
+                        char::from_u32(u).unwrap_or('\u{FFFD}').encode_utf8(&mut buf).as_bytes(),
+                    );
+                    i += 1;
+                }
+            }
+            out
+        }
     }
+}
+
+// UTF-32 encode from restored units: valid pairs combine into their
+// scalar, isolated surrogates encode as the replacement codepoint —
+// the internal escape representation is not a wire format.
+fn utf32_units(t: &str, little: bool) -> Vec<u8> {
+    let units = ovelo_dex::utf16_units(t);
+    let mut out = Vec::new();
+    let pack = |c: u32| {
+        if little {
+            c.to_le_bytes()
+        } else {
+            c.to_be_bytes()
+        }
+    };
+    let mut i = 0;
+    while i < units.len() {
+        let u = units[i] as u32;
+        if (0xD800..0xDC00).contains(&u) {
+            if let Some(&lo) = units.get(i + 1) {
+                if (0xDC00..0xE000).contains(&(lo as u32)) {
+                    let c = 0x10000 + ((u - 0xD800) << 10) + (lo as u32 - 0xDC00);
+                    out.extend(pack(c));
+                    i += 2;
+                    continue;
+                }
+            }
+            out.extend(pack(0x3F));
+            i += 1;
+        } else if (0xDC00..0xE000).contains(&u) {
+            out.extend(pack(0x3F));
+            i += 1;
+        } else {
+            out.extend(pack(u));
+            i += 1;
+        }
+    }
+    out
 }
 
 pub(crate) fn charset_decode(bytes: &[u8], cs: &str) -> String {

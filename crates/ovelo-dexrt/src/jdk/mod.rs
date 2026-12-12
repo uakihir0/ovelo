@@ -276,6 +276,11 @@ pub(crate) const P_BBUF_CAP: u64 = 0xFFFD_FF04;
 pub(crate) const P_BBUF_RO: u64 = 0xFFFD_FF05;
 /// Direct-buffer marker — direct buffers have no accessible backing array.
 pub(crate) const P_BBUF_DIRECT: u64 = 0xFFFD_FF06;
+// Buffer backing exists but is NOT guest-accessible (CharSequence-backed
+// wraps): array()/arrayOffset() throw UnsupportedOperationException rather
+// than the read-only variant — a distinct contract from read-only heap
+// buffers, which DO have arrays.
+pub(crate) const P_BBUF_NOARRAY: u64 = 0xFFFD_FF24;
 /// `Message` routing: target `Handler`, payload `obj`, `callback`
 /// `Runnable` — and a `Handler`'s own `Handler.Callback` — so
 /// `obtainMessage(...).sendToTarget()`/`sendMessage` actually deliver
