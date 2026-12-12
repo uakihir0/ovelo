@@ -6020,14 +6020,26 @@ fn file_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
             Some(jstr(vm, &n))
         }
         "getParent" | "getParentFile" => {
+            // AOSP contract: null when the path has no parent — root and
+            // single-component relative paths alike. Returning an
+            // empty-path File instead made parent-chain walks never
+            // terminate (AnkiDroid's isLegacyStorage looped 400M+
+            // instructions climbing an endless chain, hanging the
+            // DeckPicker first-run init). Rust's parent of "foo" is the
+            // empty path, which Java also reports as null.
             let p = std::path::Path::new(&path)
                 .parent()
                 .map(|p| p.to_string_lossy().to_string())
-                .unwrap_or_default();
-            if name == "getParent" {
-                Some(jstr(vm, &p))
-            } else {
-                Some(host(vm, "Ljava/io/File;", HostState::Path(p)))
+                .filter(|p| !p.is_empty());
+            match p {
+                None => Some(V::Ref(0)),
+                Some(p) => {
+                    if name == "getParent" {
+                        Some(jstr(vm, &p))
+                    } else {
+                        Some(host(vm, "Ljava/io/File;", HostState::Path(p)))
+                    }
+                }
             }
         }
         "exists" => Some(V::I32(std_path.exists() as i32)),
