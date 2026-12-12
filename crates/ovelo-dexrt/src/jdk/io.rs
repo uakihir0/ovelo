@@ -9108,10 +9108,29 @@ fn simple_format_impl(vm: &mut Vm, fmt: &str, args: &[V]) -> String {
     out
 }
 
-fn parse_date_pattern_lenient(pat: &str, text: &str, lenient: bool) -> Option<(i64, bool)> {
+/// SimpleDateFormat positional pattern parse — oracle-derived contract
+/// (OpenJDK 21, lenient default):
+/// * parsing starts exactly at the requested char position; leading
+///   garbage fails with the error AT the start index, never skipped;
+/// * whitespace IS skipped immediately before numeric fields
+///   (`2024- 01-15` parses with the skipped space counted in the end
+///   index), but not before literals or letter fields;
+/// * trailing garbage after the last pattern element is fine — the end
+///   index simply stops at the last consumed char;
+/// * numeric widths are lenient (`20241` is a valid year); adjacent
+///   numeric fields cap the scan at the pattern width;
+/// * strict mode validates ranges AFTER the scan and reports the error
+///   at the END of the consumed input.
+/// Returns Ok((wall-clock millis, had explicit zone, end char index))
+/// or Err(error char index).
+fn parse_date_pattern_lenient(
+    pat: &str,
+    t: &[char],
+    start_pos: usize,
+    lenient: bool,
+) -> Result<(i64, bool, usize), usize> {
     let p: Vec<char> = pat.chars().collect();
-    let t: Vec<char> = text.trim().chars().collect();
-    let (mut pi, mut ti) = (0, 0);
+    let (mut pi, mut ti) = (0, start_pos);
     let (mut y, mut mo, mut d, mut h, mut mi, mut sec, mut milli) = (1970, 1, 1, 0, 0, 0, 0);
     let (mut h12, mut pm, mut tzoff) = (false, false, 0i64);
     let mut had_zone = false;
@@ -9121,7 +9140,7 @@ fn parse_date_pattern_lenient(pat: &str, text: &str, lenient: bool) -> Option<(i
             pi += 1;
             while pi < p.len() && p[pi] != '\'' {
                 if t.get(ti) != Some(&p[pi]) {
-                    return None;
+                    return Err(ti);
                 }
                 pi += 1;
                 ti += 1;
@@ -9131,7 +9150,7 @@ fn parse_date_pattern_lenient(pat: &str, text: &str, lenient: bool) -> Option<(i
         }
         if !c.is_ascii_alphabetic() {
             if t.get(ti) != Some(&c) {
-                return None;
+                return Err(ti);
             }
             pi += 1;
             ti += 1;
@@ -9156,7 +9175,7 @@ fn parse_date_pattern_lenient(pat: &str, text: &str, lenient: bool) -> Option<(i
                 pi += n;
                 continue;
             }
-            return None;
+            return Err(ti);
         }
         if c == 'E' {
             // Day-of-week text: java parse ignores the value but must
@@ -9167,7 +9186,7 @@ fn parse_date_pattern_lenient(pat: &str, text: &str, lenient: bool) -> Option<(i
                 ti += 1;
             }
             if ti == start {
-                return None;
+                return Err(ti);
             }
             pi += n;
             continue;
@@ -9188,13 +9207,18 @@ fn parse_date_pattern_lenient(pat: &str, text: &str, lenient: bool) -> Option<(i
                     .take(4)
                     .collect();
                 if digits.len() < 2 {
-                    return None;
+                    return Err(ti);
                 }
-                let hh: i64 = digits[..2].parse().ok()?;
-                let mm: i64 = if digits.len() >= 4 {
-                    digits[2..4].parse().ok()?
-                } else {
-                    0
+                let (hh, mm) = match (
+                    digits[..2].parse::<i64>().ok(),
+                    if digits.len() >= 4 {
+                        digits[2..4].parse::<i64>().ok()
+                    } else {
+                        Some(0)
+                    },
+                ) {
+                    (Some(hh), Some(mm)) => (hh, mm),
+                    _ => return Err(ti),
                 };
                 tzoff = sign * (hh * 3_600_000 + mm * 60_000);
                 had_zone = true;
@@ -9203,7 +9227,7 @@ fn parse_date_pattern_lenient(pat: &str, text: &str, lenient: bool) -> Option<(i
                     .take_while(|c| c.is_ascii_digit() || *c == ':')
                     .count();
             } else {
-                return None;
+                return Err(ti);
             }
             pi += n;
             continue;
@@ -9216,11 +9240,20 @@ fn parse_date_pattern_lenient(pat: &str, text: &str, lenient: bool) -> Option<(i
             let names = [
                 "jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec",
             ];
-            let idx = names.iter().position(|m| *m == word)?;
+            let Some(idx) = names.iter().position(|m| *m == word) else {
+                return Err(ti);
+            };
             mo = idx as i64 + 1;
             ti += 3;
             pi += n;
             continue;
+        }
+        // Whitespace immediately before a numeric field is skipped (and
+        // counted in the consumed length) — oracle: `2024- 01-15`
+        // parses with end index 11. Garbage that is not whitespace is
+        // never skipped.
+        while t.get(ti).is_some_and(|c| c.is_whitespace()) {
+            ti += 1;
         }
         let start = ti;
         let limit = if next_numeric { n } else { usize::MAX };
@@ -9228,9 +9261,12 @@ fn parse_date_pattern_lenient(pat: &str, text: &str, lenient: bool) -> Option<(i
             ti += 1;
         }
         if ti == start {
-            return None;
+            return Err(ti);
         }
-        let v: i64 = t[start..ti].iter().collect::<String>().parse().ok()?;
+        let v: i64 = match t[start..ti].iter().collect::<String>().parse() {
+            Ok(v) => v,
+            Err(_) => return Err(start),
+        };
         match c {
             'y' => {
                 y = if n == 2 && v < 100 {
@@ -9269,7 +9305,9 @@ fn parse_date_pattern_lenient(pat: &str, text: &str, lenient: bool) -> Option<(i
     // semantics: the civil-day formula is linear in the day argument (so
     // day 45 flows into the next month on its own), but the month must
     // be normalized into 1..=12 first, carrying into the year. Strict
-    // mode validates every field range instead.
+    // mode validates every field range instead — and reports the error
+    // at the END of the consumed input (oracle: strict `2024-13-45`
+    // fails with error index 10, not at the offending field).
     let (y, mo, ranges_ok) = if lenient {
         let m0 = mo - 1;
         (y + m0.div_euclid(12), m0.rem_euclid(12) + 1, true)
@@ -9281,23 +9319,25 @@ fn parse_date_pattern_lenient(pat: &str, text: &str, lenient: bool) -> Option<(i
             && (0..=59).contains(&sec);
         (y, mo, ok)
     };
-    ranges_ok.then(|| {
-        if h12 {
-            h %= 12;
-            if pm {
-                h += 12;
-            }
+    if !ranges_ok {
+        return Err(ti);
+    }
+    if h12 {
+        h %= 12;
+        if pm {
+            h += 12;
         }
-        (
-            crate::jdk::time::days_from_civil(y, mo, d) * 86_400_000
-                + h * 3_600_000
-                + mi * 60_000
-                + sec * 1000
-                + milli
-                - tzoff,
-            tzoff != 0 || had_zone,
-        )
-    })
+    }
+    Ok((
+        crate::jdk::time::days_from_civil(y, mo, d) * 86_400_000
+            + h * 3_600_000
+            + mi * 60_000
+            + sec * 1000
+            + milli
+            - tzoff,
+        tzoff != 0 || had_zone,
+        ti,
+    ))
 }
 
 // ---------------------------------------------------------------------
@@ -9720,13 +9760,26 @@ fn decimal_format_parse(
                 pseudo_set(vm, h, crate::jdk::text::P_PARSE_ERROR, V::I32(u16err));
                 Ok(Some(V::Ref(0)))
             } else {
-                Err(vm.throw_builtin(
-                    "Ljava/text/ParseException;",
-                    &format!("Unparseable number: \"{text}\""),
-                ))
+                let u16err = utf16_index_for_chars(text, err) as i32;
+                Err(throw_parse_exception_msg(vm, &format!("Unparseable number: \"{text}\""), u16err))
             }
         }
     }
+}
+
+/// Mint a guest-catchable ParseException whose error offset survives on
+/// the throwable handle — java guests read it back through
+/// `getErrorOffset()` to point at the failing input character.
+fn throw_parse_exception_msg(vm: &mut Vm, detail: &str, err_utf16: i32) -> crate::E {
+    let e = vm.throw_builtin("Ljava/text/ParseException;", detail);
+    if let crate::E::Throw(h) = e {
+        vm.set_parse_error_offset(h, err_utf16);
+    }
+    e
+}
+
+fn throw_parse_exception(vm: &mut Vm, text: &str, err_utf16: i32) -> crate::E {
+    throw_parse_exception_msg(vm, &format!("Unparseable date: \"{text}\""), err_utf16)
 }
 
 /// DecimalFormat number formatting — the positive/negative subpattern
@@ -9990,9 +10043,26 @@ fn format_call(vm: &mut Vm, name: &str, args: &[V]) -> Result<Option<Option<V>>,
                 _ => (None, true),
             };
             let pat = this.and_then(|h| pattern_of(vm, h));
-            let parsed = match &pat {
-                Some(p) => parse_date_pattern_lenient(p, &t, lenient),
-                None => Some((crate::jdk::time::parse_date(&t), false)),
+            // parse(String, ParsePosition) starts exactly at the
+            // position's index: leading garbage there fails with the
+            // error AT the start, never skipped; trailing garbage after
+            // the pattern is fine and the index simply stops. Failure
+            // sets the error index and returns null while the position
+            // index itself stays put; the 1-arg overload throws a
+            // ParseException carrying the error offset instead.
+            let pos_h = match args.get(2) {
+                Some(V::Ref(h)) if *h != 0 => Some(*h),
+                _ => None,
+            };
+            let chars: Vec<char> = t.chars().collect();
+            let start_u16 = pos_h
+                .and_then(|h| pseudo_get(vm, h, crate::jdk::text::P_PARSE_INDEX))
+                .map(|v| i32v(v).max(0) as usize)
+                .unwrap_or(0);
+            let start = char_index_for_utf16(&t, start_u16);
+            let parsed: Result<(i64, bool, usize), usize> = match &pat {
+                Some(p) => parse_date_pattern_lenient(p, &chars, start, lenient),
+                None => Ok((crate::jdk::time::parse_date(&t), false, chars.len())),
             };
             // The parsed wall time is zone-local: convert to UTC ms by
             // subtracting the zone offset in effect at that instant —
@@ -10000,28 +10070,33 @@ fn format_call(vm: &mut Vm, name: &str, args: &[V]) -> Result<Option<Option<V>>,
             // explicit offset already localizes the instant, and a
             // second subtraction double-corrects (RFC-822 mail/RSS
             // timestamps land hours off).
-            let parsed = parsed.map(|(wall, had_zone)| {
-                if had_zone {
+            let parsed = parsed.map(|(wall, had_zone, end)| {
+                let ms = if had_zone {
                     wall
                 } else {
                     let off = this
                         .map(|h| crate::jdk::time::tz_offset_for(vm, h, wall))
                         .unwrap_or(0);
                     wall - off
-                }
+                };
+                (ms, end)
             });
             match parsed {
-                Some(ms) => Some(Some(host(vm, "Ljava/util/Date;", HostState::Millis(ms)))),
-                None => {
-                    // parse(String, ParsePosition) reports failure as null;
-                    // the 1-arg overload throws ParseException.
-                    if args.len() > 2 {
+                Ok((ms, end)) => {
+                    if let Some(h) = pos_h {
+                        let u16end = utf16_index_for_chars(&t, end) as i32;
+                        pseudo_set(vm, h, crate::jdk::text::P_PARSE_INDEX, V::I32(u16end));
+                    }
+                    Some(Some(host(vm, "Ljava/util/Date;", HostState::Millis(ms))))
+                }
+                Err(errchar) => {
+                    if let Some(h) = pos_h {
+                        let u16err = utf16_index_for_chars(&t, errchar) as i32;
+                        pseudo_set(vm, h, crate::jdk::text::P_PARSE_ERROR, V::I32(u16err));
                         Some(Some(V::Ref(0)))
                     } else {
-                        return Err(vm.throw_builtin(
-                            "Ljava/text/ParseException;",
-                            &format!("Unparseable date: \"{t}\""),
-                        ));
+                        let u16err = utf16_index_for_chars(&t, errchar) as i32;
+                        return Err(throw_parse_exception(vm, &t, u16err));
                     }
                 }
             }
@@ -13218,6 +13293,15 @@ fn message_format_call(
 }
 
 fn misc_fmt(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V>> {
+    if class == "Ljava/text/ParseException;" && name == "getErrorOffset" {
+        // Thrown ParseExceptions carry the error offset in a pseudo
+        // field minted at the throw site; a guest-constructed exception
+        // defaults to -1 like the JDK no-arg state.
+        return Some(Some(match args.first() {
+            Some(V::Ref(h)) => V::I32(vm.parse_error_offset(*h).unwrap_or(-1)),
+            _ => V::I32(-1),
+        }));
+    }
     if class == "Ljava/util/Locale$Builder;" {
         // Fluent builder over the same tag strings the Locale host object
         // carries — build() joins language[-region] verbatim (BCP-47
@@ -21800,11 +21884,124 @@ mod sdf_tests {
         let bad = jstr(&mut vm, "not a date");
         let r = format_call(&mut vm, "parse", &[V::Ref(h), bad]);
         assert!(r.is_err(), "1-arg parse must throw ParseException on mismatch");
-        // ParsePosition overload reports null instead of throwing.
-        let r2 = format_call(&mut vm, "parse", &[V::Ref(h), bad, V::Ref(0)]);
+        // ParsePosition overload reports null instead of throwing, and
+        // records the failure in the error index.
+        let pv = host(&mut vm, "Ljava/text/ParsePosition;", HostState::Empty);
+        let V::Ref(pos) = pv else { panic!() };
+        let _ = crate::jdk::call(
+            &mut vm,
+            "Ljava/text/ParsePosition;",
+            "<init>",
+            "(I)V",
+            &[V::Ref(pos), V::I32(0)],
+        );
+        let r2 = format_call(&mut vm, "parse", &[V::Ref(h), bad, V::Ref(pos)]);
         match r2 {
             Ok(Some(Some(V::Ref(0)))) => {}
             _ => panic!("ParsePosition overload must yield null on failure"),
+        }
+        let err = crate::jdk::pseudo_get(&vm, pos, crate::jdk::text::P_PARSE_ERROR).map(i32v);
+        assert_eq!(err, Some(0), "leading garbage fails at the start index, got {err:?}");
+    }
+
+    #[test]
+    fn parse_positional_semantics_match_the_jdk() {
+        let (mut vm, h) = vm_with_sdf();
+        let parse_at = |vm: &mut Vm, text: &str, start: i32| -> (Option<i64>, i32, i32) {
+            let t = jstr(vm, text);
+            let pv = host(vm, "Ljava/text/ParsePosition;", HostState::Empty);
+            let V::Ref(pos) = pv else { panic!() };
+            let _ = crate::jdk::call(
+                vm,
+                "Ljava/text/ParsePosition;",
+                "<init>",
+                "(I)V",
+                &[V::Ref(pos), V::I32(start)],
+            );
+            let r = format_call(vm, "parse", &[V::Ref(h), t, V::Ref(pos)]);
+            let idx = crate::jdk::pseudo_get(vm, pos, crate::jdk::text::P_PARSE_INDEX).map(i32v);
+            let err = crate::jdk::pseudo_get(vm, pos, crate::jdk::text::P_PARSE_ERROR).map(i32v);
+            let ms = match r {
+                Ok(Some(Some(V::Ref(dh)))) if dh != 0 => match vm.heap.get(dh) {
+                    Some(Obj::Host {
+                        state: HostState::Millis(ms),
+                        ..
+                    }) => Some(*ms),
+                    _ => None,
+                },
+                _ => None,
+            };
+            (ms, idx.unwrap_or(-99), err.unwrap_or(-99))
+        };
+        // Oracle baseline: a clean parse ends the index at the pattern end.
+        let (ms, idx, err) = parse_at(&mut vm, "2024-01-15", 0);
+        assert!(ms.is_some() && idx == 10 && err == -1, "baseline idx=10: {ms:?} idx={idx} err={err}");
+        // An offset start parses from there — the index counts the skip.
+        let (ms, idx, _err) = parse_at(&mut vm, "xx2024-01-15", 2);
+        assert!(ms.is_some() && idx == 12, "offset start idx=12: {ms:?} idx={idx}");
+        // Leading garbage at the start position fails right there.
+        let (ms, idx, err) = parse_at(&mut vm, "xx2024-01-15", 0);
+        assert!(ms.is_none() && idx == 0 && err == 0, "leading garbage err=0: {ms:?} idx={idx} err={err}");
+        // A literal mismatch reports the mismatch position.
+        let (ms, _idx, err) = parse_at(&mut vm, "2024/01-15", 0);
+        assert!(ms.is_none() && err == 4, "literal mismatch err=4: {ms:?} err={err}");
+        // Truncated input reports the position where the next literal
+        // was expected.
+        let (ms, _idx, err) = parse_at(&mut vm, "2024-01", 0);
+        assert!(ms.is_none() && err == 7, "truncated err=7: {ms:?} err={err}");
+        // Trailing garbage is fine — the index stops at the pattern end.
+        let (ms, idx, _err) = parse_at(&mut vm, "2024-01-15xyz", 0);
+        assert!(ms.is_some() && idx == 10, "trailing garbage idx=10: {ms:?} idx={idx}");
+        // Whitespace before a numeric field is skipped and counted.
+        let (ms, idx, _err) = parse_at(&mut vm, "2024- 01-15", 0);
+        assert!(ms.is_some() && idx == 11, "whitespace skip idx=11: {ms:?} idx={idx}");
+        // Lenient widths: single-digit month/day parse.
+        let (ms, idx, _err) = parse_at(&mut vm, "2024-1-5", 0);
+        assert!(ms.is_some() && idx == 8, "lenient width idx=8: {ms:?} idx={idx}");
+    }
+
+    #[test]
+    fn parse_strict_failure_reports_end_and_throwable_carries_offset() {
+        let (mut vm, h) = vm_with_sdf();
+        // Strict mode rejects out-of-range fields with the error at the
+        // END of the consumed input (oracle: err=10 for `2024-13-45`).
+        let _ = crate::jdk::call(
+            &mut vm,
+            "Ljava/text/SimpleDateFormat;",
+            "setLenient",
+            "(Z)V",
+            &[V::Ref(h), V::I32(0)],
+        );
+        let t = jstr(&mut vm, "2024-13-45");
+        let pv = host(&mut vm, "Ljava/text/ParsePosition;", HostState::Empty);
+        let V::Ref(pos) = pv else { panic!() };
+        let _ = crate::jdk::call(
+            &mut vm,
+            "Ljava/text/ParsePosition;",
+            "<init>",
+            "(I)V",
+            &[V::Ref(pos), V::I32(0)],
+        );
+        let r = format_call(&mut vm, "parse", &[V::Ref(h), t, V::Ref(pos)]);
+        assert!(matches!(r, Ok(Some(Some(V::Ref(0))))), "strict out-of-range must fail");
+        let err = crate::jdk::pseudo_get(&vm, pos, crate::jdk::text::P_PARSE_ERROR).map(i32v);
+        assert_eq!(err, Some(10), "strict validation error at end, got {err:?}");
+        // The 1-arg overload throws a ParseException whose error offset
+        // reads back through getErrorOffset.
+        let bad = jstr(&mut vm, "2024/01-15");
+        let r = format_call(&mut vm, "parse", &[V::Ref(h), bad]);
+        let Err(crate::E::Throw(th)) = r else { panic!("1-arg must throw") };
+        let off = crate::jdk::call(
+            &mut vm,
+            "Ljava/text/ParseException;",
+            "getErrorOffset",
+            "()I",
+            &[V::Ref(th)],
+        );
+        match off {
+            Ok(Some(Some(V::I32(4)))) => {}
+            Ok(other) => panic!("getErrorOffset must read back 4, got {other:?}"),
+            Err(_) => panic!("getErrorOffset unresolved"),
         }
     }
 
