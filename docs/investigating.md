@@ -33225,3 +33225,24 @@ Non-lane fix: both shallow-render (mod.rs) and adapter-row (view.rs) object-to-s
 
 - com.cliambrown.pilltime: modality defect evidence — Disclaimer AND New Features dialog contents render overlapping in the same region simultaneously (only one should be modal-visible at a time); Check Permissions/Close buttons visible mid-stack. Dialog z-order/modality family.
 - com.bytehamster.flowitgame: gray blank. com.codedead.advancedpassgen: appbar only. com.cosmos.candle: blank.
+
+## cont.1878 — RESOLUTION: the boot "regression" was disk-full, not code (2026-12-13)
+
+- probe32 (current HEAD, unmodified): boot FULLY works — hit=true
+  4/0, database saved 17, MainCredentialActivity chain live. Combined
+  with probe26-31 (every individual lane passing), the verdict: NO
+  code regression ever existed. probes 19-25 all ran while the disk
+  was at 100% (ENOSPC confirmed during the first bisect attempt —
+  the store/runtime writes silently fail and boot stalls exactly as
+  observed: cursor data reads fine but dependent writes/allocs
+  degrade). Timeline coincidence is exact: the failure window
+  opened and closed with the disk-full episode. Bisect lanes
+  exonerated: #951, #947-949 trio, #954, NIO lane, clinit trio —
+  all now known-good, no reverts needed. LESSON banked: check
+  `df -h` FIRST when probe behavior changes shape; ENOSPC failures
+  are silent in this stack.
+- probe32 continues toward the editor chain — its log is the first
+  healthy post-maincoro full boot. ORIGINAL QUEUE RESUMES: watch
+  probe32 for EntryFragment/EntryHistoryFragment + type EDITED, the
+  Nbvcxz wall-clock number, then the TIL width-chain check. The
+  entropy-freeze question is open again in healthy-boot form.
