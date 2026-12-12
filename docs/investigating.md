@@ -32879,3 +32879,24 @@ messages/calendar regression clean; 820+1 tests green.
   LockFreeTaskQueue + atomicfu — a queue regression there drops
   tasks silently). #949's "queue review fixes" is now the PRIME
   SUSPECT — read its diff on the queue path specifically.
+
+## cont.1867 — probe24 final + #949 audit notes (2026-12-13)
+
+- #949 partial audit: universal() carve-outs give BitSet its own
+  value semantics (toString/hashCode/equals) — correct-looking;
+  endianness-aware long decode + valueOf buffer-range clamping are
+  the risky data-path changes. Nothing yet ties them to the
+  kotlinx dispatch stall; audit inconclusive, queue-path diff of
+  #948/#949 still unread (collect.rs 563 lines — read next).
+- probe24 closed out with zero hits; log gzipped at
+  /tmp/kped24.log.gz. All discriminator gates in tree:
+  OVELO_CLINIT_SUSPEND (default off), OVELO_CLINIT_OWNER (default
+  on, =0 bypasses) — both exonerated, both lanes currently
+  default-configured to legacy+owner-on and suite green at 817+37.
+- Open alternative hypothesis to test cheaply: machine contention
+  from the concurrent session — but the stall is STRUCTURAL (no
+  continuation after cursor), not slow; contention deprioritized.
+  NEXT remains: read the #948/#949 queue diff in collect.rs with
+  kotlinx LockFreeTaskQueue semantics in mind (embedded queue
+  head/tail index arithmetic), and/or the continuation-dispatch
+  METHDBG probe comparing dispatch sites between probe18/probe24.
