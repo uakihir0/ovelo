@@ -25265,3 +25265,49 @@ as raw env::var because that is the idiomatic spelling. When a hot
 primitive has a memoized wrapper, the lint-level fix is periodic
 crate-wide sweeps for the raw pattern; the long-term fix would be a
 clippy-style deny or making the wrapper the only convenient spelling.
+
+## cont.1715 — resource-name resolution indexed: typed_id_named was
+## a full-table scan per lookup — 20% of active inflation leaf time,
+## measured to ZERO after the fix; total active samples -33%
+
+Sample-profiling the aegis scroll-inflation workload (same harness as
+the zxcvbn lane, post-#896 main) with proper leaf attribution exposed
+the true top cost — NOT the theorized vm_lock/invoke crossing, which
+does not even register in the leaf distribution:
+
+```
+typed_id_named   18.1%   <- LINEAR SCAN of every resource entry per
+style_item        7.5%      lookup, with a per-entry type_name hash
+attr_id_named     2.2%      lookup inside the loop
+```
+
+`typed_id_named`/`attr_id_named` fire per attribute resolution during
+inflation and theme evaluation — thousands of entries scanned per
+call, hundreds of calls per screen. The memcmp leaf (2.8%) was the
+scan's string comparisons.
+
+FIX: lazy `name_index` — `type/name` -> res_id hash map built once on
+first lookup, stored in a RefCell slot on ApkResources (the struct
+already used RefCell for document caching). Entries are immutable
+after `open()` — verified: the only post-construction mutators are
+test fixtures, and they populate before first lookup. `or_insert`
+preserves first-match-wins for the duplicate case (already order-
+unstable in the original since it iterated a HashMap). attr_id_named
+now delegates to the typed path — same scan semantics, same index.
+Key allocation is one small string per lookup instead of scanning.
+
+MEASURED (identical workload+harness, 10s sample):
+```
+              BEFORE        AFTER
+typed+attr    159 (20%)     0  (0%)    <- eliminated entirely
+active total  783           524        <- -33% active samples
+```
+The whole-workload active-sample drop confirms real end-to-end
+savings, not cost displacement. style_item (theme-chain walk) is now
+the top application leaf at ~8% and is the queued followup — its
+memo needs owned-value returns across 6+ callsites, hence separate.
+
+LESSON x3: measurement keeps overriding theory — vm_lock was the
+reasoned next target and does not appear ANYWHERE in the leaf
+profile. Profile-guided target selection is now 4-for-4 this lane
+(map index, has_kind memo, getenv sweep, resource index).
