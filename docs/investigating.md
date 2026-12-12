@@ -31158,6 +31158,30 @@ cont.5791 — wave371/372 batch (2026-12-12):
 - tvremote: correct TV-aspect landscape window honored, faithful dark UI (warning banner, server status card "Stopped") — correct degradation for TV-server app.
 - disk crisis mitigated: purged fdref/fdidx/compares + stale caches, 116Mi→1.2Gi free.
 
+## cont.1832 — prepare-zero may be NORMAL; pivot recommendation (2026-12-12)
+
+- Panel delegation audit: android.rs onCreatePanelMenu lane correctly
+  clears + delegates to onCreateOptionsMenu; onPreparePanel delegates
+  to onPrepareOptionsMenu. The chain is statically correct — and
+  keepass does not even override onPrepareOptionsMenu (upstream grep
+  empty). onPreparePanel in AOSP fires when the menu is ABOUT TO BE
+  SHOWN — with no overflow-menu interaction in the probe, prepare
+  never firing may be entirely NORMAL, not a defect. Do not chase it.
+- Menu-churn investigation status honestly assessed: backing coherent,
+  store per-instance, delegation correct, exceptions absent — the
+  residual driver (what re-fires invalidate) needs caller-side
+  instrumentation the current probes cannot see. RECOMMENDED PIVOT
+  for next context: (1) the concrete deliverables with clear paths —
+  OVELO_MAINCORO default flip + regression test, compact_args
+  allocation reduction, remaining invoke constant factors; these
+  compound toward editor reachability regardless of the menu churn;
+  (2) the menu question needs ONE new instrument: log the caller
+  frame (self.stack top) whenever onCreatePanelMenu's host lane
+  re-fires — a 5-line temporary eprintln printing the invoking
+  method context identifies the invalidation driver directly rather
+  than by inference. Implement that first if returning to the menu.
+- Suite green 789+37; pushed through cont.1831.
+
 cont.5792 — wave372 batch 2 (2026-12-12): blackbox PIN keypad renders (ghost duplication defect) but digit taps ineffective (compose custom input class); dozenalclock computes dozenal time live (10;5760) but layout collapsed; uclock Tap me ineffective. Negatives honestly recorded.
 
 cont.5793 — wave372 batch 3 (2026-12-12):
