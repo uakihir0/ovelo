@@ -23974,3 +23974,20 @@ equipment following the MEASWHO pattern.
   clipped one line short (measure lane — separate item).
 - 671+36 green.
 
+## cont.1678 — anki body-clip: measure chain verified correct, suspicion on layout engine internals
+
+- Measure lane walk: TextView measure (widget.rs 687) caps wrap width
+  at spec minus padding correctly; measure_text wraps via
+  ovelo_ui::layout with the same engine the draw lane uses; height
+  comes from t.height (or line_h*maxLines when capped). The body
+  FixedTextView measures EXACTLY-360 x AT_MOST-780 — wrap input
+  correct. Frame height 69 fits ~3.8 lines at 18px — the visible
+  partial 4th line means layout height is one line short of the
+  render's line count OR ascent+descent underestimates the real line
+  pitch for this font. NEXT: replicate offline — call ovelo_ui::layout
+  with the exact string at width 328 (360-32 padding) and size ~15 and
+  compare height vs the drawn line count; check whether the draw lane
+  adds inter-line spacing the measure lane omits (draw-line pitch vs
+  layout height mismatch is the prime suspect — count lines×pitch in
+  the text draw ops).
+
