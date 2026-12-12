@@ -32586,3 +32586,9 @@ org.blitzortung.android.app: VERIFIED CHAIN — tapview GOT IT! dismisses the in
 
 - org.scotthamilton.trollslate: VERIFIED REACTIVE INPUT — typing "hello" lands auto-uppercased as "HELLO" (app's reactive transformation) and a confirm checkmark appears top-right. Honest partial: the stylized troll-alphabet slate doesn't update until confirm — deeper chain unverified.
 - org.asteroidos.sync: ACCURATE DEGRADATION — "This device does not support Bluetooth Low Energy." with correct large bluetooth logo. Hardware-absence handling correct.
+
+## cont.5853 — xmppadmin 2-field input chain; ttleditor/luke.launcher honest negatives
+
+- de.jugendhacker.xmppadmin: VERIFIED INPUT CHAIN — tapview JID + type admin@example.com + tapview Password + type secret: both fields filled with correct focus transition. Honest: layout severely vertically stretched (measure-collapse family).
+- org.segin.ttleditor: severe overlapping text runs (stacked dialog texts collide) — correct root-absence detection visible. measure-collapse family.
+- luke.launcher: cordova file:///android_asset delivery failure (deep WebView lane family, same as schulrechner/rosary).
