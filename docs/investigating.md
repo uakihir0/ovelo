@@ -32506,6 +32506,17 @@ lldb/sample unavailable on this machine — in-process probing only.
 - de.neuwirthinformatik.alexander.archerystats: input reaches the numeric keypad — tapping 10 fires the app's reactive "Start New Session?" confirmation dialog. HONEST DEFECT: the dialog's positive (YES) button is missing/collapsed — only NO renders, so the session-creation chain cannot complete (dialog-button measure depth, lane-adjacent).
 - de.dennisguse.opentracks.playstore: onboarding text correct but the next-FAB is a measure-collapsed orange box without icon/label; coordinate-tap advance unverified due to window-size nondeterminism.
 
+## cont.1857 — clinit ownership lane: cross-activation readers park-and-retry (2026-12-12)
+
+- The probe19 boot-failure mechanism confirmed in the guard itself:
+  `clinit==1 => Ok` treated every access as recursive — valid only
+  when clinit was uninterruptible. With suspension, other
+  activations read half-initialized statics. FIX: clinit_owner map
+  (class -> owning runnable); the owner proceeds, any other runnable
+  suspends-and-retries (park@clinit) instead of observing partial
+  state. Suite 817/817 green. Validation probe next — boot must
+  reach the entry list AND the freeze must stay gone.
+
 ## cont.5845 — wave380 harvest: lift deep chain with epoch-date defect, shelter wizard verified
 
 - ca.momi.lift: VERIFIED DEEP CHAIN — main (real default program data: Bench Press/Barbell Row progression with correct checkbox states) → tapview RECORD WORKOUT → full recording form: per-exercise weight entries (Squat 45.0 / Bench Press 45.0 / Bent-over Row 65.0 — real program progression values), Sets Done steppers, Reps Done sliders at 5, Done Set buttons. DEFECT FOUND: the session date renders "1969-12-31" — epoch-zero degradation instead of today; date-source fidelity bug signature recorded for investigation (potential multi-app impact).

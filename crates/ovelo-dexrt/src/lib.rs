@@ -1149,6 +1149,9 @@ pub struct Vm {
     /// as a transient null-map NPE storm). While nonzero the quantum
     /// branch must not suspend.
     pub(crate) clinit_depth: u32,
+    /// cont.1857: which runnable owns each in-progress clinit —
+    /// needed now that clinit execution can quantum-suspend.
+    pub(crate) clinit_owner: HashMap<GIdx, u32>,
     /// Runnables whose delayed queue slot is their coroutine sleep wake.
     pub(crate) coroutine_sleepers: HashMap<u32, u64>,
     /// Sleeping coroutine runnables whose wake slot reached the front of
@@ -2051,6 +2054,7 @@ impl Vm {
             worker_scan_cache: HashMap::new(),
             worker_yielders: HashMap::new(),
             clinit_depth: 0,
+            clinit_owner: HashMap::new(),
             coroutine_sleepers: HashMap::new(),
             coroutine_ready: hashbrown::HashSet::new(),
             quantum_anchor: 0,
@@ -8852,7 +8856,21 @@ impl Vm {
         let rt = self.classes.entry(class_idx).or_default();
         match rt.clinit {
             2 => return Ok(()),
-            1 => return Ok(()), // recursive init: in progress
+            1 => {
+                // cont.1857: clinit execution can now quantum-suspend, so an
+                // in-progress init is no longer proof of recursive access.
+                // The owning activation proceeds (recursive init); any OTHER
+                // runnable must wait — park-and-retry rather than observing
+                // half-initialized statics (the probe19 boot regression).
+                let owner = self.clinit_owner.get(&class_idx).copied().unwrap_or(0);
+                if owner == self.cur_runnable || owner == 0 {
+                    return Ok(());
+                }
+                if crate::jdk::suspend_worker_until(self, crate::jdk::now_ms() as u64 + 5) {
+                    return Err(E::Vm(crate::err("ovelo.park@clinit")));
+                }
+                return Ok(());
+            }
             3 => {
                 return Err(self.throw_builtin(
                     "Ljava/lang/NoClassDefFoundError;",
@@ -8862,6 +8880,7 @@ impl Vm {
             _ => {}
         }
         self.classes.get_mut(&class_idx).unwrap().clinit = 1;
+        self.clinit_owner.insert(class_idx, self.cur_runnable);
         let fail = |this: &mut Self, e: E| -> Rt<()> {
             this.classes.get_mut(&class_idx).unwrap().clinit = 3;
             if crate::dbg_flag("OVELO_CLINITDBG") {
@@ -8894,6 +8913,8 @@ impl Vm {
             Ok(cd) => cd,
             Err(_) => {
                 self.classes.get_mut(&class_idx).unwrap().clinit = 2;
+        self.clinit_owner.remove(&class_idx);
+                self.clinit_owner.remove(&class_idx);
                 return Ok(());
             }
         };
