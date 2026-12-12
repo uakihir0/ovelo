@@ -29457,3 +29457,7 @@ cont.5636 — wave360 batch 4 (2026-12-12):
 
 cont.5637 — wave360 batch 5: nightdream live clock (2026-12-12):
 - nightdream validated visually: huge blue clock digits with correct current time and date — live-time rendering near-flawless for the clock use case.
+
+cont.5638 — wave360 batch 6: de1984 validated (2026-12-12):
+- de1984 firewall VALIDATED: tapview LATER dismisses the welcome dialog revealing main screen with bottom nav — dialog-input chain works for this app's overlay. Main content empty as expected (VPN-service-dependent, out of scope).
+- midandpad: correct graceful degradation — "device does not support MIDI, exiting" honest capability signal (MIDI unimplemented, correct behavior).
