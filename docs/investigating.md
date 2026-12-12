@@ -26162,3 +26162,101 @@ a clone that missed the appcompat install), and whether cloneInContext
 propagates factories the way AOSP does. setContentView now routes
 through the interned inflater's factory (AOSP-correct regardless —
 previously bypassed entirely).
+
+
+## cont.1722 — placement RUNS but computes zero positions; lambda-dead theory refuted
+
+- Resize census across all 13 flashlight layers: correct varied sizes —
+  360x780 fullscreen x3, 360x716 content x2, 360x64 top bars x2, 56x33 (SOS),
+  40x40 icons x3, one 0x0 — MEASURE PASS IS FULLY HEALTHY. All c1.d (move)
+  values are exactly 0 — no layer ever gets a nonzero position.
+- Theory refinement: creation-time c1.d fires from inside the coordinator
+  placement path (updateLayer is only reached during placeSelf/placement) —
+  the fact that it fires 13 times means the placement pass DOES run and
+  place() IS reached. Therefore the placement-lambda-dead theory is
+  REFUTED: placement executes, but positions arrive as zero — the zero is
+  computed in the measure-policy/placement coordinate arithmetic itself.
+- What survives as explanation: either (a) the x/y ints computed in measure
+  policies are zeroed by a dex arithmetic/state defect in the specific
+  arithmetic shapes those policies use (while height accumulation for
+  measure uses different shapes that work), or (b) positions depend on
+  reading layout-node state (measured width/height of siblings/parent
+  constraints) that reads back as zero/defaults in the placement scope even
+  though it was correct during measure — a STATE VISIBILITY defect class
+  (snapshot-scoped reads!). Compose positions are often computed from
+  alignment lines / measuredSize reads — if those reads in the placement
+  lambda hit snapshot-state visibility defects, zeros result while the
+  measure pass (writing scope) saw correct values. STRONGEST LEAF for next
+  segment: probe alignment-line/measure-result state reads during placement
+  — compare values read in measure scope vs placement scope for the same
+  node. The compose snapshot system runs pure-dex in ovelo — multiversion
+  visibility defects there would produce exactly this measure-ok/place-zero
+  asymmetry.
+- ovelo-ui 37 tests still green after probe instrumentation additions.
+
+
+## cont.1723 — isHardwareAccelerated is double-implemented with CONFLICTING answers; ViewLayer "treated as RenderNodes"
+
+- view.rs:10877 answers isHardwareAccelerated=0 (false) while gfx.rs:1463
+  answers 1 (true) — receiver-class dependent. The flashlight layer factory
+  invokes View.isHardwareAccelerated right in its construction path
+  (disassembly +0x6b) — whichever answer it gets shapes the layer's drawing
+  mode (shouldUseDispatchDraw, updateDisplayList, clipping).
+- Upstream 1.7.5 key facts: ViewLayer.onLayout is EMPTY (deliberate no-op —
+  "These Views are treated as RenderNodes"); positions matter only through
+  move()/offset lanes; updateDisplayList only records when
+  `isInvalidated && !shouldUseDispatchDraw`.
+- Refined freeze model: every observed c1.d (move) is a CREATION-time call
+  (13 layers ≈ 13 calls, all zero). The update path
+  (`if (this.position != position) layer.move(position)`) NEVER fires —
+  positions never evolve after the first placement. invalidate() fires x98
+  (the system wants redraws) but nothing re-runs placement with settled
+  values. The live question: does measureAndLayout re-run at all after the
+  first pass? Probe entry: count re-layouts of the coordinator layer commit
+  over time (c1.f resize re-fires per layer per re-measure — currently each
+  layer resizes exactly once, corroborating a single-pass freeze).
+- Cheap discriminating experiment for next segment: force periodic
+  re-measure from the host (there may already be an invalidation lane —
+  check what dex invalidate() on a v2 view does host-side and whether it
+  propagates to requestLayout on the compose root; if the invalidation
+  chain dies at the layer boundary, placement never re-runs and positions
+  freeze at their first-pass zeros — the missing link may simply be
+  ViewLayer.invalidate→parent invalidation propagation).
+
+
+## cont.1724 — paradox resolution candidate: positions are LEGITIMATELY near-zero; the compositing model is the defect
+
+- Interaction probe (taps on the torch button): 14 move calls, 13 zero —
+  but ONE nonzero: h15607 moved to approximately (-29,-30) (packed
+  negative). The lane CAN carry nonzero positions — machinery works when
+  positions are nonzero. No convergence after interaction though — the
+  other 12 layers stay zero.
+- RESOLUTION CANDIDATE for the zero-position paradox: in real Android,
+  hardware-accelerated compose layers are "treated as RenderNodes"
+  (upstream comment) — they composite through the PARENT'S render-node
+  display-list nesting, where positions are baked as in-list translates.
+  Layer VIEW positions barely matter in that model: each layer wraps
+  content at the same origin as its parent node, while the DISTRIBUTED
+  offsets live in intermediate non-layered nodes (exactly the correct
+  baked translates ovelo already records!). Under this model the zero
+  moves are mostly LEGITIMATE — the defect is that ovelo's compositor
+  draws every view at its frame (a fundamentally different compositing
+  model) instead of compositing through the display-list nesting.
+- Consistent with HIDECLS: hiding v2 leaves blank because ovelo's capture
+  expansion does NOT currently splice layer content into the root capture
+  — so the frames are the ONLY thing drawing content today. The correct
+  structural fix direction is therefore NOT forcing positions into frames
+  but making the root capture's nested expansion carry layer content with
+  its baked positions (the data is already correct in the recordings!) —
+  then suppressing or reconciling the per-view direct draws.
+- NEXT ENTRY POINTS: (1) verify whether the root compose capture contains
+  Nested ops referencing child layer nodes at all (raw ops dump —
+  guest_draw_ops_raw pre-expansion — count Nested variants per view);
+  if absent, find why the layer display lists never become Nested
+  references in the parent recording (the capture lane may flatten or
+  drop them); (2) check how expand_nested positions splices — currently
+  "at its setPosition origin" (never set → zero!) — if splices ignore the
+  recording-context translate, even present Nested content lands wrong.
+  THE REAL QUESTION: in AOSP the nested node's position comes from the
+  display-list structure itself, not setPosition — compare ovelo's
+  expansion semantics against that.
