@@ -54,7 +54,9 @@ const P_DF_MINFRAC: u64 = 0xFFFD_FF10;
 const P_DF_MAXFRAC: u64 = 0xFFFD_FF11;
 const P_DF_MININT: u64 = 0xFFFD_FF12;
 pub(crate) const P_DF_GROUPING: u64 = 0xFFFD_FF13;
-const P_DFS_SYM: u64 = 0xFFFD_FF14;
+pub(crate) const P_DFS_SYM: u64 = 0xFFFD_FF14;
+pub(crate) const P_DFS_DECIMAL_SEP: u64 = 0xFFFD_FF20;
+pub(crate) const P_DFS_GROUPING_SEP: u64 = 0xFFFD_FF21;
 const P_DF_SEP_ALWAYS: u64 = 0xFFFD_FF15;
 pub(crate) const P_DF_INT_ONLY: u64 = 0xFFFD_FF16;
 const P_DFS_MONTHS: u32 = u32::MAX - 1106;
@@ -385,8 +387,8 @@ fn df_format(vm: &Vm, this: u32, val: f64) -> String {
         Some(V::Ref(h)) => h,
         _ => 0,
     };
-    let dec = char::from_u32(dfs_sep(vm, syms, 0xFFFD_FF20u64, b'.' as i64) as u32).unwrap_or('.');
-    let grp = char::from_u32(dfs_sep(vm, syms, 0xFFFD_FF21u64, b',' as i64) as u32).unwrap_or(',');
+    let dec = char::from_u32(dfs_sep(vm, syms, P_DFS_DECIMAL_SEP, b'.' as i64) as u32).unwrap_or('.');
+    let grp = char::from_u32(dfs_sep(vm, syms, P_DFS_GROUPING_SEP, b',' as i64) as u32).unwrap_or(',');
     let scale = decimal_pattern_multiplier(pos_sub) as f64;
     let v = val * scale;
     // Digit structure comes from the POSITIVE subpattern alone — the
@@ -475,6 +477,12 @@ fn decfmt_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Optio
             };
             let ph = vm.heap.intern_str(&pat);
             pseudo_set(vm, this, P_DATA, V::Ref(ph));
+            // DecimalFormat(String, DecimalFormatSymbols): the custom
+            // symbols travel with the instance so both format and parse
+            // honor the overridden separators.
+            if let Some(V::Ref(syms)) = args.get(2).copied() {
+                pseudo_set(vm, this, P_DFS_SYM, V::Ref(syms));
+            }
             Some(None)
         }
         "getInstance" | "getNumberInstance" | "getIntegerInstance" => {
@@ -616,26 +624,26 @@ fn decfmt_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Optio
         }
         "setDecimalSeparator" => {
             if let Some(v) = args.get(1).copied() {
-                pseudo_set(vm, this, 0xFFFD_FF20u64, V::I64(i64v(v)));
+                pseudo_set(vm, this, P_DFS_DECIMAL_SEP, V::I64(i64v(v)));
             }
             Some(None)
         }
         "setGroupingSeparator" => {
             if let Some(v) = args.get(1).copied() {
-                pseudo_set(vm, this, 0xFFFD_FF21u64, V::I64(i64v(v)));
+                pseudo_set(vm, this, P_DFS_GROUPING_SEP, V::I64(i64v(v)));
             }
             Some(None)
         }
         "getDecimalSeparator" => Some(Some(V::I32(
-            dfs_sep(vm, this, 0xFFFD_FF20u64, b'.' as i64) as i32,
+            dfs_sep(vm, this, P_DFS_DECIMAL_SEP, b'.' as i64) as i32,
         ))),
         "getGroupingSeparator" => Some(Some(V::I32(
-            dfs_sep(vm, this, 0xFFFD_FF21u64, b',' as i64) as i32,
+            dfs_sep(vm, this, P_DFS_GROUPING_SEP, b',' as i64) as i32,
         ))),
         // Monetary decimal separator — en-US shares the plain decimal
         // separator ('.'); AOSP reads it from the same locale data.
         "getMonetaryDecimalSeparator" => Some(Some(V::I32(
-            dfs_sep(vm, this, 0xFFFD_FF20u64, b'.' as i64) as i32,
+            dfs_sep(vm, this, P_DFS_DECIMAL_SEP, b'.' as i64) as i32,
         ))),
         "getPercent" => Some(Some(V::I32(b'%' as i32))),
         "getMinusSign" => Some(Some(V::I32(b'-' as i32))),
