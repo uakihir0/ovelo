@@ -10808,7 +10808,7 @@ fn json_obj(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
                     eprintln!(
                         "[jsondbg] JSONObject init len={} head={:?}",
                         src.chars().count(),
-                        src.chars().take(80).collect::<String>()
+                        src.chars().collect::<String>()
                     );
                 }
                 let b: Vec<char> = src.chars().collect();
@@ -10962,26 +10962,23 @@ fn json_obj(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
             Some(V::I32(map_len(vm, h) as i32))
         }
         "keys" => {
-            let ks: Vec<V> = match vm.heap.get(h) {
-                Some(Obj::Host {
-                    state: HostState::Map(m),
-                    ..
-                }) => m.iter().map(|(k, _)| *k).collect(),
-                _ => vec![],
-            };
+            // Backing-aware: dex subclasses of JSONObject keep their
+            // pairs on the lazily created backing host object, not on
+            // the instance itself.
+            let ks: Vec<V> = crate::jdk::map_pairs_for_lookup(vm, h)
+                .iter()
+                .map(|(k, _)| *k)
+                .collect();
             Some(V::Ref(vm.alloc_host(
                 "Ljava/util/Iterator;",
                 HostState::Iter(std::rc::Rc::new(ks), 0),
             )))
         }
         "names" => {
-            let ks: Vec<V> = match vm.heap.get(h) {
-                Some(Obj::Host {
-                    state: HostState::Map(m),
-                    ..
-                }) => m.iter().map(|(k, _)| *k).collect(),
-                _ => vec![],
-            };
+            let ks: Vec<V> = crate::jdk::map_pairs_for_lookup(vm, h)
+                .iter()
+                .map(|(k, _)| *k)
+                .collect();
             Some(V::Ref(
                 vm.alloc_host("Lorg/json/JSONArray;", HostState::List(ks)),
             ))
@@ -25022,6 +25019,25 @@ mod json_escape_tests {
             methods: vec![],
         }]);
         Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn json_anki_deck_legacy_parse() {
+        let mut vm = test_vm();
+        let src = jstr(&mut vm, "{\"id\":1,\"mod\":0,\"name\":\"Default\",\"usn\":0,\"lrnToday\":[0,0],\"revToday\":[0,0],\"newToday\":[0,0],\"timeToday\":[0,0],\"collapsed\":true,\"browserCollapsed\":true,\"desc\":\"\",\"dyn\":0,\"conf\":1,\"extendNew\":0,\"extendRev\":0,\"reviewLimit\":null,\"newLimit\":null,\"reviewLimitToday\":null,\"newLimitToday\":null,\"desiredRetention\":null}");
+        let obj = host(&mut vm, "Lorg/json/JSONObject;", HostState::Map(vec![]));
+        let _ = crate::jdk::call(&mut vm, "Lorg/json/JSONObject;", "<init>", "", &[obj, src]);
+        // The exact payload AnkiDroid's backend returns for the legacy
+        // deck query — nulls, booleans, nested arrays and all twenty
+        // keys must survive the parse (the deck list read "id" back out).
+        let V::Ref(oh) = obj else { panic!("not ref") };
+        let Some(Obj::Host { state: HostState::Map(m), .. }) = vm.heap.get(oh) else {
+            panic!("not a map");
+        };
+        let keys: Vec<String> = m.iter().map(|(k, _)| sv(&vm, *k).unwrap_or_default()).collect();
+        assert_eq!(keys.len(), 20);
+        assert!(keys.iter().any(|k| k == "id"));
+        assert!(keys.iter().any(|k| k == "desiredRetention"));
     }
 
     #[test]
