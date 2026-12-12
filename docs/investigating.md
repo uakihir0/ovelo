@@ -30106,3 +30106,6 @@ cont.5674 — wave364 batch 6 (2026-12-12):
 - mirror: correct empty-state with hint card and + action.
 - hourly: app bar renders, settings content empty.
 - wave364 uncaught scan: heartbeat = colorSurface theme attr (lane), whatsappwebtogo + ir_remote = null receiver on view lookups (view-tree lane). No non-lane leads this wave.
+
+cont.5675 — fossify clock re-verification (2026-12-12):
+- Clock ticking correctly with real time (16:44:23 JST) and correct date; bottom nav now renders tab ICONS (improvement). tapview "Timer" still does NOT switch tabs — tab input depth persists (lane-adjacent). Stopwatch label clipped. Honest: live-clock rendering strong, tab navigation unvalidated.
