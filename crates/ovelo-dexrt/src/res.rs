@@ -2220,44 +2220,26 @@ mod chain_probe {
                 let mname = dex.string(mid.name_idx).unwrap_or_default();
                 eprintln!("[abdd] {}.{}{}", cname, mname, if m.code_off == 0 { " (no code)" } else { "" });
                 if mname != "draw" || m.code_off == 0 { continue; }
-                // Decode invoke-* opcodes: 0x6e..0x72 (invoke-kind, 3 units,
-                // method ref in 2nd unit) and 0x74..0x78 (range variant).
+                // Decode with the shared DEX instruction decoder: the
+                // hand-written width table drifted from the format (compare
+                // opcodes are two units, switch/goto-wide are three) and
+                // payload pseudo-instructions need variable lengths.
                 if let Ok(Some(code)) = dex.code_item(m.code_off) {
                     let mut pc = 0usize;
                     while pc < code.insns.len() {
-                        let op = (code.insns[pc] & 0xff) as u8;
-                        let width = match op {
-                            0x6e..=0x72 => 3,
-                            0x74..=0x78 => 3,
-                            _ => match op {
-                                0x00 => 1,
-                                _ => 1,
-                            },
+                        let Ok((insn, consumed)) = ovelo_dex::insn::decode(&code.insns, pc) else {
+                            break;
                         };
-                        if matches!(op, 0x6e..=0x72 | 0x74..=0x78) && pc + 1 < code.insns.len() {
-                            let refi = code.insns[pc + 1] as u32;
-                            if let Ok(mm) = dex.method(refi) {
-                                let owner = dex.type_descriptor(mm.class_idx.into()).unwrap_or_default();
-                                let nm = dex.string(mm.name_idx).unwrap_or_default();
-                                eprintln!("[abdd]   invoke {owner}.{nm} op={op:#x}");
+                        if matches!(insn.opcode, 0x6e..=0x72 | 0x74..=0x78) {
+                            if let Some(refi) = insn.idx {
+                                if let Ok(mm) = dex.method(refi) {
+                                    let owner = dex.type_descriptor(mm.class_idx.into()).unwrap_or_default();
+                                    let nm = dex.string(mm.name_idx).unwrap_or_default();
+                                    eprintln!("[abdd]   invoke {owner}.{nm} op={:#x}", insn.opcode);
+                                }
                             }
                         }
-                        // crude width table: enough for control flow inside small methods
-                        pc += match op {
-                            0x6e..=0x72 | 0x74..=0x78 => 3,
-                            0x01 | 0x04 | 0x07 | 0x0a | 0x0c | 0x0f | 0x11 | 0x12 | 0x1d | 0x1e | 0x21 | 0x27 | 0x28 => 1,
-                            0x13 | 0x15 | 0x16 | 0x19 | 0x1a | 0x1c | 0x1f | 0x22 | 0x29 | 0x2b | 0x2c | 0x31..=0x3d => 2,
-                            0x02 | 0x05 | 0x08 | 0x14 | 0x17 | 0x1b | 0x23..=0x26 | 0x2d..=0x31 => 3,
-                            0x44..=0x51 => 2,
-                            0x52..=0x5f => 2,
-                            0x60..=0x6d => 2,
-                            0x7b..=0x8f => 2,
-                            0x90..=0xaf => 2,
-                            0xb0..=0xcf => 1,
-                            0xd0..=0xd7 => 2,
-                            0xd8..=0xe2 => 2,
-                            _ => 1,
-                        };
+                        pc += consumed.max(1);
                     }
                 }
             }
