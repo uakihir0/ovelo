@@ -10658,6 +10658,53 @@ mod tests {
     }
 
     #[test]
+    fn view_like_instance_object_methods_keep_identity() {
+        // dex class extending a framework boundary (fossify's MySearchMenu
+        // pattern): Object.equals/hashCode must answer IDENTITY, not the
+        // view-family return-type stub — androidx.collection's indexOf
+        // scans hash buckets with key.equals(stored), and a reflexive-false
+        // equals died CoordinatorLayout's dependency-graph build in
+        // onMeasure ("All nodes must be present in the graph..."), zero-
+        // heighting every fossify content view.
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LMySearchMenu;",
+            sup: Some("Landroid/view/View;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let h = vm.alloc_instance_raw("LMySearchMenu;").unwrap();
+        // opcode-path equivalents — what call_builtin's receiver-first
+        // retry consults for equals/hashCode on the dex-class descriptor.
+        let hc = crate::jdk::call(&mut vm, "LMySearchMenu;", "hashCode", "()I", &[V::Ref(h)]);
+        assert!(
+            matches!(hc, Ok(Some(Some(V::I32(v)))) if v == h as i32),
+            "identity hashCode must be the handle"
+        );
+        let eq_self = crate::jdk::call(&mut vm, "LMySearchMenu;", "equals", "(Ljava/lang/Object;)Z", &[V::Ref(h), V::Ref(h)]);
+        assert!(
+            matches!(eq_self, Ok(Some(Some(V::I32(1))))),
+            "reflexive equals must be true"
+        );
+        let other = vm.alloc_instance_raw("LMySearchMenu;").unwrap();
+        let eq_other = crate::jdk::call(&mut vm, "LMySearchMenu;", "equals", "(Ljava/lang/Object;)Z", &[V::Ref(h), V::Ref(other)]);
+        assert!(
+            matches!(eq_other, Ok(Some(Some(V::I32(0))))),
+            "distinct handles must be unequal"
+        );
+        // ordinary stubs still answer by return type (unimplemented view
+        // surface stays benign)
+        let vis = crate::jdk::call(&mut vm, "LMySearchMenu;", "getVisibility", "()I", &[V::Ref(h)]);
+        assert!(
+            matches!(vis, Ok(Some(Some(V::I32(_))))) || matches!(vis, Ok(Some(None))) || matches!(vis, Ok(None)),
+            "unimplemented getters keep their stub answers"
+        );
+    }
+
+    #[test]
     fn bitset_multiword_oracle() {
         let mut vm = mkvm();
         let bc = "Ljava/util/BitSet;";
