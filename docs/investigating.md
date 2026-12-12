@@ -25736,3 +25736,32 @@ lanes have better expected value per unit effort.
 - The NODEDUMP lane needs obfuscation-resilient owner resolution (it reads the
   "root" field by unobfuscated owner name) — same pattern class as the
   fragment fixes: resolve by structure, not name.
+
+
+## cont.1711 — compose frame chain: doFrame FIRES, measureAndLayout NEVER fires — scheduling starvation isolated
+
+- METHDBG probe on flashlight: `t1/y0;.doFrame` (obfuscated compose frame
+  clock) fires repeatedly with monotonically increasing frame times — the
+  choreographer/vsync lane is healthy. `measureAndLayout` count = 0 across
+  the whole run. Compose internals ARE R8-flattened in flashlight dex
+  (LayoutNode/AndroidComposeView class strings absent) but method names
+  partially survive (measureAndLayout x3 in string table).
+- CONCLUSION: the break is INSIDE the compose frame callback — it runs but
+  never dispatches measureAndLayout, meaning either (a) nothing ever
+  schedules a measure/layout request (the initial composition's request
+  silently fails — composition itself may never complete), or (b) the
+  callback's work-check reads state that never becomes dirty. METHDBG caveat:
+  virtual dispatch into dex sometimes doesn't print, but doFrame prints prove
+  the lane sees this visibility class, so the zero is meaningful-ish.
+- NEXT PROBE: does the initial COMPOSITION even run? The content lambda
+  (setContent) execution evidence — look for compose runtime errors in the
+  plain log (fl4/fl5 had none visible — the window renders SOME content:
+  text rasterizes! so composition partially works — contradiction unless the
+  visible text comes from the view-system splash/layouts rather than compose).
+  CHECK FIRST: is the visible "SOS" text from the view system (non-compose
+  layouts) rather than compose content? Flashlight's layout XML is view-based;
+  the compose usage may be limited to parts of the UI. VERIFY by TREEDBG:
+  if the text is in android widget views, then compose may render NOTHING at
+  all and the entire question changes — the visible collapse would be a
+  VIEW-LAYOUT issue, not compose placement! Priority probe.
+- Everything banked; RNPOSDBG instrumentation committed in-tree.
