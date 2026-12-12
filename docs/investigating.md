@@ -30544,6 +30544,33 @@ cont.5758 — CORRECTION to cont.5756 caveat (2026-12-12): the conversations pas
 
 cont.5759 — King Post caption live-counter chain validated (2026-12-12): tapview hint matched caption field, typed "Hello world test", character counter updated live 0→16 (exactly correct) — TextWatcher reactive chain complete. Dark gold theme renders at high fidelity. Screenshot docs/app-screenshots/com.kingalexgilbert.kingpost-caption-live-counter-f7c82aa62.png.
 
+## cont.1823 — add/size correlation quantified: 19394 adds vs size() never reflecting them (2026-12-12)
+
+- kpmenu4 decisive numbers on the hottest menu h6392: 19394 dex add
+  invocations vs 37647 size() invocations — size is polled twice as
+  often as add, the classic populate-check loop signature. Combined
+  with cont.1817's size=0 readbacks: items never become visible to
+  the size lane despite successful adds. Since MenuBuilder.add/size
+  are PURE DEX operating on mItems (dex ArrayList), the incoherence
+  must be in one of: (a) ArrayList backing semantics itself — but
+  ArrayList is ubiquitous, a general break would collapse everything,
+  so more likely (b) add's internal conditional insertion lane —
+  real MenuBuilder.add delegates to addInternal which inserts at a
+  computed ordering position; if the ordering-comparison lane (host
+  backed or dex) misfires, insertion is skipped while add still
+  constructs+returns the item object — consistent with 'add result:
+  ok' + empty menu, or (c) mItems field resolution reading a wrong
+  pseudo/backing in one lane only.
+- NEXT EXACT STEP (no probe needed first): read the dex
+  MenuBuilder.add/addInternal bytecode from the keepass classes.dex
+  (upstream appcompat source is public — match version) and map
+  every conditional branch in the insertion path; test each branch
+  condition's lane in ovelo. The cheap discriminator probe if
+  needed: OVELO_TRACE_FIELD on mItems handle writes/reads.
+- Once coherent: populate's completion reads populated state, the
+  cycle breaks, both hogs collapse, entry-open unblocks.
+- Suite green 761+37; pushed through cont.1822.
+
 cont.5760 — wave367 batch 4 (2026-12-12): bikesharinghub welcome dialog OK tap did NOT dismiss — consistent with real-dialog-window input blockage (lane). conversations password focus retest inconclusive (measure collapse displaces logical frames from visual positions).
 
 cont.5761 — randomlydie (2026-12-12): exceptional Material3 fidelity (die-type chips, stepper, FAB 2d6) but roll tap does not trigger — compose input blocked. Visual-only.
@@ -30558,3 +30585,138 @@ cont.5764 — wave368 batch (2026-12-12): mebis login dialog renders with measur
 
 cont.5765 — barcodegen full generation chain validated (2026-12-12): typed "678" appended to default "12345" → CODE_128 barcode rendered live with correct bar patterns — input→generation→canvas chain complete. Note: initial state renders no barcode (generation triggers on text-change only) — matches Android behavior. Screenshot docs/app-screenshots/de.cryptobitch.muelli.barcodegen-live-barcode-generation-941400c33.png.
 - PROBE INFRASTRUCTURE NOTE: system load avg 44 (CoreSimulator runtimes) is starving probes — windows need 15-20s to appear vs 5s before. Census unaffected (longer timeouts).
+## cont.5712 dialog opened — husk lanes captured live in dialog construction
+
+Filter-dialog opening mechanics SOLVED: the filter icon is the SECOND
+slider icon (menu order: sort then filter) at logical ~(291,30) — the
+logical y is small because the 780-tall logical space starts below the
+macOS chrome; earlier taps at y=85-140 hit the contact row and opened
+the detail instead (that's why detail kept appearing).
+
+With the dialog open, OVELO_CSLDBG captures the MaterialButton chains
+(CANCEL/OK inflated via MaterialComponentsViewInflater):
+
+```
+Lz3/h;.setTint(0) / i0(F,0)
+  <- material/button/e.a()  (background factory)
+  <- e.M()  <- e.t(TypedArray)  <- MaterialButton.<init>
+```
+
+Static decode of `e.a()` (MaterialButtonHelper.createBackground):
+- `setTint(0)` on the stroke shape is a LITERAL const/4 0 — benign by
+  design (transparent stroke fill, matches AOSP).
+- `i0(width,color)` — color = `q==0 ? Lo3/a.d(button, Lf3/b.f) : 0`.
+  The hits prove `Lo3/a.d(view, Lf3/b.f)` returns 0 AT RUNTIME — the
+  attr resolution failure is now empirically captured in the dialog
+  construction path, not just probe-inferred.
+- third shape `setTint(-1)` — ripple mask, literal white, benign.
+
+`Lf3/b` is a library R\$attr class (non-final statics, no clinit
+visible in the dex scan — values presumably in the encoded static
+array, tooling gap). f/d remain unidentified by name but are consumed
+as surface/elevation-overlay colors in fossify's material-you paths.
+
+CONVERGENT ROOT-CAUSE HYPOTHESIS (all husk lanes): theme attr
+resolution for secondary/library attrs yields 0 or entry=None — the
+resolution lane itself is the single defect behind (a) dialog white
+surface, (b) toolbar overlay husk, (c) appbar lift husk. The
+resolution of colorSurface is correct in isolation (banked proof), so
+the failure is attr-specific: either these attrs' ids are absent from
+the theme chain ovelo walks, or their values are TYPE_REFERENCE chains
+the resolver fails to follow. Next probe: instrument the attr lookup
+for the EXACT ids consumed by Lo3/a.d at runtime (print attr id +
+resolution outcome in the d() lane) — one boot, no statics needed.
+
+## cont.5713 elevation-overlay lane fully decoded — fill-never-written theory
+
+Cascade of reversals from the COLDBG MISS probe (now in main):
+
+1. colorSurface/elevationOverlayColor/elevationOverlayEnabled all
+   resolve CORRECTLY (0xff2a3042 / 0xff7a90c8 / true). The failure is
+   attr-SPECIFIC: `elevationOverlayAccentColor` (0x7f0401c5) MISSes —
+   and the arsc ground truth shows NO style in the apk carries it
+   (whohas scan: zero hits while elevationOverlayColor is carried by
+   Base.V14.Theme.Material3.*). The miss is faithful-to-AOSP: the attr
+   genuinely isn't in this material version's themes.
+2. `Lf3/b` = the MATERIAL library's own R$attr in this dex (not
+   fossify commons): k=elevationOverlayEnabled, j=elevationOverlayColor,
+   f=elevationOverlayAccentColor, i=the surface-input attr.
+3. `q3/a` = ElevationOverlayProvider. Its composite `b(color,elev)`:
+   overlay = field-b color composited at elevation-alpha over the
+   input; the accent step is `if accent==0 skip` — the missing accent
+   attr is BENIGN BY DESIGN (AOSP skip logic decoded in the dex).
+4. ALL dialog-button csldbg hits (setTint(0), i0(F,0)) are benign:
+   literal-const transparent stroke fills and stroke lanes, matching
+   AOSP exactly. The probe needs husk-vs-design discrimination.
+5. DECISIVE STRUCTURAL FACT: `Lz3/h.k0` (the fill-CSL writer) is
+   invoked from exactly two places in the ENTIRE dex — `i0` and `j0`
+   internal wrappers — never from any dialog/surface construction
+   path. The dialog surface's fill is NEVER SET at runtime: in real
+   material the elevation-overlay compositing happens at DRAW time
+   (the fillPaint color computation composites overlay over the fill
+   per-state), not by rewriting the stored fill.
+
+NEXT PROBE (scoped): disassemble Lz3/h's draw/paint path — the methods
+reading state.f + the elevation composite (q3/a.b callers) — and check
+what ovelo's flattened rendering does with a fill-less shape. The
+white surface is then explainable without any husk: the fill is
+legitimately absent/null in the state and REAL colorization happens
+in the draw-path tint/composite arithmetic that ovelo's flattening
+doesn't model. Candidate fix shape: mine the fill through the same
+composite the draw path would apply (surface × overlay × elevation),
+or resolve the dialog panel fill from the theme colorSurface directly.
+
+## cont.5714 draw-time compositing decoded — dialog fill mechanism complete
+
+The MaterialShapeDrawable paint chain, fully disassembled:
+
+- `o(csl, mode)`: `color = csl.getColorForState(state, 0)` then
+  `q(color)` — the elevation composite — then cached into field `I`
+  and wrapped in a PorterDuffColorFilter.
+- `q(color)`: `elev = M()+D()` (elevation + translationZ); if the
+  state's provider field `c` (ElevationOverlayProvider, initialized
+  in `Q` = initializeElevationOverlay) is non-null, returns
+  `provider.c(color, elev)` — compositeOverlayIfNeeded.
+- `p` dispatches between the CSL lane (`o`) and the paint-color lane
+  (`j`, which reads the fill Paint's current color and applies the
+  same composite). Both lanes converge on the draw-time composite.
+- IMPLICATION: real material colorizes shape drawables at DRAW time.
+  The stored fill being absent/husked is NOT itself the defect — the
+  flattening renderer must reproduce the composite, or the fill input
+  must arrive through another lane entirely.
+
+CONVERGENT CANDIDATE (high priority): the dialog surface is an XML
+`<inset>` drawable whose child carries the colored shape — the
+known-incomplete XML inset child-inflation lane (the #920 gap: inset
+XML inflates without populating P_WRAPPED_DRAWABLE because the child
+never materializes). If the child never inflates, there is no colored
+shape at all — white surface regardless of compositing. This unifies
+the inset-mint mystery (inner InsetDrawable with no ctor/no-xml lane)
+with the fill absence: the mining chain walks to a shape that legitimately
+carries no fill because its colorization is XML-side.
+
+NEXT TURN — two probe candidates in priority order:
+1. XML inset child lane: trace whether the dialog panel's `<inset>`
+   XML references a child drawable and whether inflation materializes
+   it (completes the #920 work — the most mechanical fix).
+2. If the child is a plain shape with a theme-attr fill, the fill
+   resolution inside XML inflation is the final link.
+
+## cont.1824 — critical reinterpretation: size fluctuation may be clear-timing, not incoherence (2026-12-12)
+
+- Re-examining cont.1817/1823: size() read 1 once for res
+  0x7f0e0000 on menu 6389 — size DOES sometimes reflect items.
+  Fluctuating size on a handle with 19394 adds cannot be a broken
+  size lane alone (size can't drop unless items are removed) —
+  MenuBuilder.clear() must be firing in the cycle (AOSP re-inflation
+  legitimately clears first). If so, size=0 readbacks are mid-
+  repopulation timing artifacts and the backing store may be
+  COHERENT — the driver question returns to what re-triggers
+  populate/invalidate, with the interlocked pair already proven
+  (cont.1821). Discriminator: METHDBG='MenuBuilder;.clear' — if
+  clear fires per populate, the store is fine and lane (ii) of
+  cont.1822 (a host call inside populate misreporting state) is the
+  remaining suspect — specifically whatever populate uses to decide
+  'already populated' (presenter binding / mIsCreated flag lanes).
+- All probes/scripts/logs preserved in /tmp (kpmenu2-4 logs).
+  Suite green 761+37; pushed through cont.1823.
