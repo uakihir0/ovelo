@@ -30438,3 +30438,5 @@ with waitidle before the tap, or use the overflow menu path.
 
 cont.5690 — wave366 batch 5 (2026-12-12):
 - vatcalculator: Base field tap at correct logical coords did not focus/input — EditText focus depth unclear; form renders correctly otherwise.
+
+cont.5691 — attendance compose breakthrough (2026-12-12): FIRST validated compose form-input chain — tapview FAB navigated to creation form, typed "Math 101" into compose TextField (cursor/clear-X/focus ring all correct), Save tap produced app-level validation snackbar "Add at least one class for this course". Compose clickable/text-input depth has broken through via lane merges. Honest caveat: Add Class chip tap did not visibly open its picker (transient or deeper depth). Screenshot docs/app-screenshots/com.github.rahul_gill.attendance-compose-form-input-snackbar-baa88de7a.png.

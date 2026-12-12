@@ -1025,3 +1025,6 @@ bisected instead of rediscovered.
 | `at.h4x.awhip` | 2026-12-12 | `0bc6def53` | dense 3343 colors (assets/at.h4x.awhip-wave365-0bc6def53.png) |
 | `com.meshkachoutility` | 2026-12-12 | `0bc6def53` | dense 1854 colors (assets/com.meshkachoutility-wave365-0bc6def53.png) |
 | `com.tengu.sharetoclipboard` | 2026-12-12 | `0bc6def53` | dense 1773 colors (assets/com.tengu.sharetoclipboard-wave365-0bc6def53.png) |
+| `com.anysoftkeyboard.theme.classic_pc` | 2026-12-12 | `baa88de7a` | dense 2720 colors (assets/com.anysoftkeyboard.theme.classic_pc-wave366-baa88de7a.png) |
+| `dev.develsinthedetails.eatpoopyoucat` | 2026-12-12 | `baa88de7a` | dense 1305 colors (assets/dev.develsinthedetails.eatpoopyoucat-wave366-baa88de7a.png) |
+| `de.schliweb.sambalite` | 2026-12-12 | `baa88de7a` | dense 1177 colors (assets/de.schliweb.sambalite-wave366-baa88de7a.png) |
