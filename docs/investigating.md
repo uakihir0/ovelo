@@ -33620,3 +33620,24 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - com.swatian.oceannex.free: login renders but label/input text overlap defects.
 - com.swim.abrechnung: blank.
 - com.stoptheballs: duplicate probe of already-recorded landscape game (still rendering correctly).
+
+## cont.1883 — EDITED keys fire, but ZERO EditText exists in editor scan roots (2026-12-13)
+
+- probe34 scan anatomy: 14 key scans total — first 8 (test1234)
+  all focused=Some, last 6 (keycodes 33,32,37,48,33,32 = E,D,I,T,E,D
+  exactly) all focused_edit=None. CRITICAL: the scan fallback
+  first_edit_text ALSO found nothing — the fallback focuses ANY
+  first EditText in the key scan roots regardless of focus state —
+  so the editor screen has NO visible EditText in the scan roots at
+  all, a stronger fact than focus-lost. Either (a) the editor
+  fragment's view tree isn't among key_scan_roots, (b) is_edit_text
+  fails for the editor's password field class (a custom KeePassDX
+  class — check its ancestry against the is_edit_text chain), or
+  (c) the field is P_VIS-invisible at scan time (layout visibility
+  propagation). The database screen's TextInputEditText scans fine,
+  so the machinery itself works. NEXT EXACT STEP: dump the editor
+  screen's view tree at the type-EDITED moment (the probe harness
+  tree dump or a TREEDBG timed trigger) and check the password
+  field's class + visibility + scan-root membership directly.
+  probe34 final log gzipping at /tmp/kped34.log.gz — archive-worthy
+  for the test1234 delivery validation chain.
