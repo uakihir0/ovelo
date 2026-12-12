@@ -30724,3 +30724,5 @@ NEXT TURN — two probe candidates in priority order:
 cont.5766 — krassesSpiel game-entry validated (2026-12-12): split-screen MOTION/TOUCH mode select renders correctly; coordinate tap on TOUCH half enters the game canvas (black game element on white field). Custom-game input chain working. Screenshot docs/app-screenshots/com.autismprime.krassesSpiel-touch-game-entered-ec3c98bd6.png.
 
 cont.5767 — wave368 batch 2 (2026-12-12): g2l overlay-permission dependent (clipped dialog, marginal). Probes now need 15-20s boot waits under system load.
+
+cont.5768 — tri.peaks game entry validated (2026-12-12): tapview NEW GAME enters the card table — green felt, Ace-of-clubs card art decoded correctly, live ad banner loaded over network (ad framework working). Honest caveat: tableau cards obscured/measure-collapsed behind ad; score text overlaps at bottom. Screenshot docs/app-screenshots/eu.veldsoft.tri.peaks-new-game-entered-e1e36bdd9.png.
