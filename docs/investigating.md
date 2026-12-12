@@ -26727,3 +26727,14 @@ the exact attribute id at the failing obtainStyledAttributes site
 (4) TypeCastException null-Handler x3 traces to
 leakcanary MainProcessAppWatcherInstaller chain — leakcanary is
 debug-only noise, deprioritized.
+
+## cont.1501b — AsynchronousFileChannel (libgdx asset chain)
+
+game2048 (libgdx) loads assets through AsynchronousFileChannel.open +
+size + positional read with CompletionHandler. Implemented honestly in
+nio_file_call: real host file, positional read/write into the guest
+ByteBuffer (P_BBUF_BASE/POS/LIM-aware), handler.completed invoked inline
+— the spec permits the initiating thread to complete. Routing fix:
+nio_file_call was gated on `Ljava/nio/file/` prefix only, so channels/
+classes never reached it. Post-fix probe: zero stubs, zero exceptions,
+dispatch complete (previously 3 stubs + NPE storm per frame).
