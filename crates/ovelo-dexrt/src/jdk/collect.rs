@@ -1429,6 +1429,10 @@ pub(crate) fn call(
                         vm.parked_thread_runnable
                             .insert(vm.cur_thread, vm.cur_runnable);
                     }
+                    if crate::dbg_flag("OVELO_PARKDBG") {
+                        let leaf = vm.stack.last().map(|m| vm.describe_method(*m)).unwrap_or_default();
+                        eprintln!("[parkraise] {leaf}");
+                    }
                     return Err(crate::E::Vm(crate::err("ovelo.park@collect")));
                 }
                 vm.park_drain()?;
@@ -6664,6 +6668,10 @@ fn latch_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                         "[latch] park h{this} r{r} count={} due={deadline}",
                         count(vm, this)
                     );
+                }
+                if crate::dbg_flag("OVELO_PARKDBG") {
+                    let leaf = vm.stack.last().map(|m| vm.describe_method(*m)).unwrap_or_default();
+                    eprintln!("[parkraise] {leaf}");
                 }
                 return Err(crate::E::Vm(crate::err("ovelo.park@collect")));
             }

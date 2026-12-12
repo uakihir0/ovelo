@@ -1341,6 +1341,10 @@ pub(crate) fn call(
                                 if vm.cur_runnable != 0 {
                                     vm.sleep_until.insert(vm.cur_runnable, due.max(0) as u64);
                                     vm.park_waiters.insert(vm.cur_runnable);
+                                    if crate::dbg_flag("OVELO_PARKDBG") {
+                                        let leaf = vm.stack.last().map(|m| vm.describe_method(*m)).unwrap_or_default();
+                                        eprintln!("[parkraise] {leaf}");
+                                    }
                                     return Err(crate::E::Vm(crate::err("ovelo.park@lang")));
                                 }
                             } else {
@@ -1353,6 +1357,10 @@ pub(crate) fn call(
                             vm.sleep_until
                                 .insert(vm.cur_runnable, now.saturating_add(60_000).max(0) as u64);
                             vm.park_waiters.insert(vm.cur_runnable);
+                            if crate::dbg_flag("OVELO_PARKDBG") {
+                                let leaf = vm.stack.last().map(|m| vm.describe_method(*m)).unwrap_or_default();
+                                eprintln!("[parkraise] {leaf}");
+                            }
                             return Err(crate::E::Vm(crate::err("ovelo.park@lang")));
                         }
                     }
@@ -6039,6 +6047,10 @@ fn thread_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opt
                     }
                     vm.slept_once.insert(vm.cur_runnable);
                     vm.sleep_until.insert(vm.cur_runnable, due);
+                }
+                if crate::dbg_flag("OVELO_PARKDBG") {
+                    let leaf = vm.stack.last().map(|m| vm.describe_method(*m)).unwrap_or_default();
+                    eprintln!("[parkraise] {leaf}");
                 }
                 return Err(crate::E::Vm(crate::err("ovelo.park@lang")));
             }
