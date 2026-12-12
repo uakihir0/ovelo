@@ -33005,3 +33005,7 @@ org.wikipedia: wizard advances reliably through 4+ pages (language detection cor
   cont.1840 drain branch interaction with the merge-window changes
   to run_on_main/jdk/mod.rs (the OnceLock removal etc). probe
   scripts in /tmp/kpprobe2*.sh; input /tmp/kpedit3.txt; logs gzipped.
+
+## cont.5869 — latest lane merges: 823 tests, no regression, compose input unchanged for custom apps
+
+Rebuilt probe from latest lane-landing (Dec 12 13:57). Blitzortung regression check passes identically (live strikes 2830/60min, rate histogram live). DigitalValut Logos and apiflow compose input retested — still blocked (name field placeholder unchanged, Send request no-op) — compose input depth fix is app-family-specific: attendance/cofi/noter/CPR Beat/tichu class (semantics-based compose) works, custom-drawn compose still intercepted upstream. Lane family recorded. apiflow request builder now renders completely (tabs/headers/add-row) — fidelity improving.
