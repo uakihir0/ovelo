@@ -73,7 +73,13 @@ pub(crate) fn pattern_parse_temporal(
             // fields take 1-2 digits, years up to the pattern width
             // (min 4 for uuuu), fractions up to width.
             let maxd = match c {
-                'u' | 'y' => w.max(4),
+                'u' | 'y' => {
+                    if w == 2 {
+                        2
+                    } else {
+                        w.max(4)
+                    }
+                }
                 'S' => w.min(9).max(1),
                 _ => 2,
             };
@@ -88,7 +94,11 @@ pub(crate) fn pattern_parse_temporal(
                 return None; // field present in pattern but no digits
             }
             match c {
-                'u' | 'y' => y = val,
+                'u' | 'y' => {
+                    // oracle: exactly-two-digit years window into the
+                    // 2000s — 3/5/24 parses as 2024, not year 24.
+                    y = if w == 2 { 2000 + val } else { val };
+                }
                 'M' | 'L' => mo = val,
                 'd' => d = val,
                 'H' => h = val,
@@ -127,6 +137,20 @@ pub(crate) fn pattern_parse_temporal(
     if ti != tb.len() {
         return None; // trailing unconsumed text
     }
+    // oracle: out-of-range fields throw even when the digits parse —
+    // HH:mm rejects 09:60 and 24:01. The single SMART exception is
+    // exactly-24:00(:00) midnight, which the consumers normalize.
+    if !(1..=12).contains(&mo) || !(1..=31).contains(&d) {
+        return None;
+    }
+    if !(0..=24).contains(&h) || !(0..60).contains(&mi) || !(0..60).contains(&sec) {
+        return None;
+    }
+    if h == 24 && (mi != 0 || sec != 0 || nano != 0) {
+        return None;
+    }
+    // SMART mode: exactly-24:00 normalizes to midnight.
+    let h = if h == 24 { 0 } else { h };
     Some((y, mo, d, h, mi, sec, nano))
 }
 
@@ -1064,6 +1088,16 @@ fn timezone_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
 
 // ---------------------------------------------------------------------
 // java.time
+
+/// Built-in ISO formatter constants materialize as enum objects whose
+/// "pattern" is meaningless — detect them so parse/format route to the
+/// strict ISO implementation instead of misreading the constant name
+/// as a pattern string.
+pub(crate) fn formatter_is_iso(vm: &Vm, v: V) -> bool {
+    crate::jdk::gfx::enum_name(vm, v)
+        .map(|n| n.starts_with("ISO_") || n == "RFC_1123_DATE_TIME")
+        .unwrap_or(false)
+}
 
 fn formatter_pattern(vm: &Vm, v: V) -> String {
     match v {
@@ -2516,7 +2550,7 @@ fn localdate_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
                 match (strict, args.get(1)) {
                     // a formatter argument governs completely — ISO
                     // strictness only applies without one.
-                    (_, Some(V::Ref(f))) if *f != 0 => {
+                    (_, Some(V::Ref(f))) if *f != 0 && !formatter_is_iso(vm, V::Ref(*f)) => {
                         let pat = formatter_pattern(vm, V::Ref(*f));
                         match pattern_parse_temporal(&pat, &t) {
                             Some((yy, mm, dd, _, _, _, _)) => {
@@ -2805,7 +2839,7 @@ fn localtime_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
                 match (strict_iso_local_time(t.trim()), args.get(1)) {
                     // formatter overload — the pattern governs
                     // completely, even for text that would be valid ISO.
-                    (_, Some(V::Ref(f))) if *f != 0 => {
+                    (_, Some(V::Ref(f))) if *f != 0 && !formatter_is_iso(vm, V::Ref(*f)) => {
                         let pat = formatter_pattern(vm, V::Ref(*f));
                         match pattern_parse_temporal(&pat, &t) {
                             Some((_, _, _, h, mi, sec, nano)) => Some(Some(host(
@@ -2968,7 +3002,7 @@ fn localdatetime_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
                 match (parsed, args.get(1)) {
                     // formatter overload — the pattern governs
                     // completely, even for text that would be valid ISO.
-                    (_, Some(V::Ref(f))) if *f != 0 => {
+                    (_, Some(V::Ref(f))) if *f != 0 && !formatter_is_iso(vm, V::Ref(*f)) => {
                         let pat = formatter_pattern(vm, V::Ref(*f));
                         match pattern_parse_temporal(&pat, &t) {
                             Some((yy, mm, dd, h, mi, sec, nano)) => Some(Some(host(
@@ -3198,6 +3232,23 @@ mod tests {
             Ok(Some(Some(V::Ref(h)))) => s(vm, h).unwrap_or_default(),
             _ => String::new()
         }
+    }
+
+    // review regressions — ISO formatter constants route to strict
+    // ISO, pattern fields validate ranges, 2-digit years window.
+    #[test]
+    fn javatime_review3_regressions() {
+        // two-digit year windows to 2024 (oracle)
+        let (y, ..) = pattern_parse_temporal("M/d/yy", "3/5/24").unwrap_or((0,0,0,0,0,0,0));
+        assert_eq!(y, 2024, "yy windows to 2000s");
+        // range validation — 09:60 and 24:01 throw, 24:00 normalizes
+        assert!(pattern_parse_temporal("HH:mm", "09:60").is_none(), "minute 60 throws");
+        assert!(pattern_parse_temporal("HH:mm", "24:01").is_none(), "24:01 throws");
+        let (_, _, _, h, mi, _, _) = pattern_parse_temporal("HH:mm", "24:00").unwrap_or((0,0,0,99,99,0,0));
+        assert_eq!((h, mi), (0, 0), "24:00 SMART-normalizes to midnight");
+        // literals must match
+        assert!(pattern_parse_temporal("HH-mm", "09:05").is_none(), "wrong separator throws");
+        assert!(pattern_parse_temporal("H:mm", "9:05").is_some(), "lenient width parses");
     }
 
     // oracle: pattern formatting — MMMM full month, EEEE full day,
