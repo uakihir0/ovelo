@@ -28665,3 +28665,9 @@ cont.5581 — post-monitor-merge regression sweep (2026-12-12):
 - KanaQuiz: regression-free on rebuilt probe (quiz screen + answer buttons intact).
 - uhabits: STILL hangs pre-clinit (3-line log, no window) — monitor semantics merge did not unblock it; scheduler-depth lane attribution stands.
 - wave348 uncaught triage: scrumchatter = android.databinding lane, pomfshare = view-tree attach lane (known cont.5526). Non-lane surface clean.
+
+cont.5582 — post-merge validation batch (2026-12-12):
+- Sudoku FULL LOOP post-tutorial: tapview Skip dismisses coach marks → cell tap selects (header "Row 6, column 2 selected") → digit 1 placed with selection highlight + row/column highlight. Gameplay intact on monitor-semantics build.
+- fossify calc pixcmp: 33.1/27.3% post-merge — statistically identical to baseline (saturated at lane boundary, no regression).
+- pianoli: landscape rainbow piano renders beautifully — colored keys + black keys overlapping correctly, landscape respected, settings gear. Custom-hit input untested (lane class).
+- tasks.org compose FAB still blocked post-monitor-merge (coordinate + tapview + both fail) — compose clickable depth unchanged (lane).
