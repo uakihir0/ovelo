@@ -13010,10 +13010,24 @@ fn audio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
         | "addCustomAction" => Some(Some(args[0])),
         "getMinBufferSize" => {
             // Static overload: (sampleRate, channelMask, encoding).
-            let rate = args.first().map(|v| i64v(*v)).unwrap_or(8000).max(1);
+            // AOSP answers with the audio HAL's minimum buffer in BYTES
+            // — on real devices a small multiple of the native frame
+            // quantum (1024 frames matches the common 4096-byte answer
+            // for 44.1kHz stereo 16-bit). Scaling by the sample rate
+            // overstates it 40x and breaks apps that size their DSP
+            // pipeline off `max(desired, min)` (TarsosDSP tuners threw
+            // "buffer size too small" for any sane FFT window).
             let mask = args.get(1).map(|v| i64v(*v)).unwrap_or(4);
+            let enc = args.get(2).map(|v| i64v(*v)).unwrap_or(2);
             let channels = mask.count_ones().max(1) as i64;
-            Some(Some(V::I32((rate * channels).max(2048) as i32)))
+            let bytes_per_sample = match enc {
+                2 => 2,          // ENCODING_PCM_16BIT
+                3 => 1,          // ENCODING_PCM_8BIT
+                4 => 4,          // ENCODING_PCM_FLOAT
+                21 | 22 => 2,    // ENCODING_PCM_24/32BIT_PACKED → floor
+                _ => 2,
+            };
+            Some(Some(V::I32((1024 * channels * bytes_per_sample) as i32)))
         }
         "getState" if class == "Landroid/media/AudioTrack;" => Some(Some(V::I32(1))),
         // Playback-rate bean: AOSP applies it to the resampler and
