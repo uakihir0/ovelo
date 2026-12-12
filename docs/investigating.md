@@ -32673,3 +32673,23 @@ info.altimeter.variometer: VERIFIED CHAIN — tapview Enter transitions from the
 
 pl.nkg.geokrety: VERIFIED CHAIN — tapview GEOKRETY.ORG checkbox toggles green-checked, latitude 35.68 + longitude 139.69 typed into correct fields with focus transition. Checkbox+multi-field input chain alive in a classic view-based setup form.
 - io.github.digitalvalut.logos: improved render (welcome form over the colorful grid) but compose input blocked — "Your name" never receives typed text (compose-depth app-dependent family). Honest negative.
+### cont.5849 — fossify contacts 99% boot spin: Random state never advances on unseeded receivers
+
+fossify contacts boot hung at 99% cpu with no window (masked earlier by the
+emoji2 RWLock crash fixed in #951). Frame chain: the spin ran inside kotlin
+`generateSequence` during fragment inflation — `Lf/f;.q(String)` misses its
+cache map and walks a sequence of random ints, taking the first one not in
+the used-id map. The sequence never ends because `java.util.Random.nextInt`
+returned the SAME value every call: the receiver object was a host shell in
+`HostState::Empty` (constructor never ran through host dispatch), so the
+48-bit state load fell back to a constant and the writeback's
+`HostState::Slot` match silently failed — the generator collapsed to a
+frozen constant and the id-walk spun forever.
+
+Fix: Random stepping state now round-trips through a handle-keyed pseudo
+slot whenever the object lacks `HostState::Slot` — load seeds per-object on
+first use (handle-mixed), store always persists. Oracle sequences for
+properly-seeded receivers are unchanged (slot path wins). Regression test:
+unseeded receiver yields bound-respecting advancing sequences. Verified:
+fossify contacts boot now completes the full activity lifecycle instead of
+hanging; messages boot unaffected; 819+1 tests green.
