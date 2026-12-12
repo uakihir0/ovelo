@@ -30820,6 +30820,26 @@ cont.5779 — iceout live-map validation (2026-12-12): dark OSM tiles + REAL fac
 
 cont.5780 — omninotes wizard negative (2026-12-12): welcome wizard renders beautifully but arrow-button taps don't advance — wizard pager depth.
 
+## cont.1828 — handoff: LISTWATCH probe died at boot (24 lines), retry needed (2026-12-12)
+
+- IMPORTANT process note: the blocked ArrayList unit control test was
+  removed (its testdex harness can't instantiate host-only JDK
+  classes); the charAt regression lock's #[test] attribute was
+  accidentally consumed in the removal and restored — suite verified
+  green at 788+37 before pushing. When merging lib.rs with the
+  concurrent session, ALWAYS re-run the suite before pushing.
+- kplw probe (OVELO_LISTWATCH=1) died at boot with a 24-line log —
+  cold-boot flake or early crash; zero MenuBuilder lines. RETRY the
+  probe (repeat before trusting negatives per AGENTS.md). The
+  discriminating question stands: are MenuBuilder mItems adds
+  instance-backed (split-store smoking gun) or host-backed (then the
+  incoherence is inside list_mut/backing resolution).
+- Alternative cheaper discriminator if probes keep flaking: add a
+  temporary eprintln in list_call's add arm printing receiver kind +
+  post-insert len for menu-ish receivers — but probes are the only
+  way to observe either way.
+- Suite green 788+37; pushed through cont.1827.
+
 cont.5781 — privacyfriendlytodolist deep chain validated (2026-12-12): tapview SKIP dismisses wizard → main screen (correct empty state) → tapview ADD NEW TASK opens creation form (Name/Description/Deadline/Reminder/Recurrence/Progress) → typed "Buy milk" into Name. 4-deep chain. Honest caveat: save completion unverified (BACK exits app in probe; save mechanism unclear). Screenshot docs/app-screenshots/org.secuso.privacyfriendlytodolist-create-task-input-dddec5324.png.
 
 cont.5782 — spotco.maps WebView fidelity top-tier (2026-12-12): full Google Maps rendering in WebView — correct Seattle geography, live traffic alert card, category chips, layers widget, attribution. Live tiles+data. Input to web content lane-blocked (known). Screenshot docs/app-screenshots/us.spotco.maps-google-maps-webview-live-c26ea2624.png.
