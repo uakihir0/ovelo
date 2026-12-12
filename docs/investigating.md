@@ -29216,3 +29216,6 @@ cont.5617 — VLC onboarding navigation verified (2026-12-12):
 
 cont.5618 — localcrop map+welcome (2026-12-12):
 - LocalCrop: real OSM map renders behind the welcome sheet (correct North American geography), Material bottom sheet high fidelity — but "Got it!" tap does not dismiss (compose bottom-sheet clickable blockage, lane).
+
+cont.5619 — recknoningskills (2026-12-12):
+- secuso Reckoning Skills: wizard SKIP + setup screen high fidelity (NEW GAME active vs CONTINUE disabled states correct). NEW GAME tap FIRED — transition happened (back arrow, appbar changed) but the game screen renders broken/empty (custom game-view content depth, lane-adjacent). 5th secuso wizard-chain confirmation.
