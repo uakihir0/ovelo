@@ -2817,6 +2817,12 @@ fn canonical_choice_pattern(raw: &str) -> String {
 /// integral `X#` stays, fractional `X#` -> pred(X)`<`,
 /// integral `X<` stays, fractional `X<` -> succ(X)`#`.
 fn normalize_choice_boundary(x: f64, sep: char) -> (f64, char) {
+    // oracle: NaN bounds emit `NaN<` verbatim — NaN is not integral,
+    // so without this guard the `#` arm shifted it to a garbage finite
+    // predecessor and the round trip re-sorted the whole choice list.
+    if x.is_nan() {
+        return (x, '<');
+    }
     if x.is_infinite() {
         return (x, '<');
     }
@@ -9149,21 +9155,25 @@ fn simple_format_impl(vm: &mut Vm, fmt: &str, args: &[V]) -> String {
                 // and counters across Android UIs use it. Applied only to
                 // decimal output; hex/octal grouping is not a Java form.
                 if width_spec.contains(',') && conv == 'd' {
-                    let neg = digits.starts_with('-');
-                    let body = digits.trim_start_matches('-');
+                    // Grouping counts DIGIT positions only — oracle:
+                    // `%(,d` of -12345 is `(12,345)`, so the parens,
+                    // sign, and padding must not shift the thousands
+                    // arithmetic. (The old char-index walk treated `(`
+                    // as a digit-position and emitted `(,123,45)`.)
+                    let ndigits = digits.chars().filter(|c| c.is_ascii_digit()).count();
                     let mut grouped = String::new();
-                    for (k, ch) in body.chars().enumerate() {
-                        let remaining = body.len() - k;
-                        if k > 0 && remaining % 3 == 0 && ch.is_ascii_digit() {
-                            grouped.push(',');
+                    let mut seen = 0usize;
+                    for ch in digits.chars() {
+                        if ch.is_ascii_digit() {
+                            let remaining = ndigits - seen;
+                            if seen > 0 && remaining % 3 == 0 {
+                                grouped.push(',');
+                            }
+                            seen += 1;
                         }
                         grouped.push(ch);
                     }
-                    if neg {
-                        format!("-{grouped}")
-                    } else {
-                        grouped
-                    }
+                    grouped
                 } else {
                     digits
                 }
@@ -11909,10 +11919,12 @@ pub(crate) fn uri_resolve(base: &str, ref_: &str) -> String {
     };
     let merged_path = if rpath.starts_with('/') {
         rpath.to_string()
-    } else if has_authority && bpath.is_empty() {
+    } else if has_authority && bpath.is_empty() && !rpath.is_empty() {
         // RFC 3986 5.3 merge — authority with empty base path takes
         // the reference under root: https://example.com + docs gives
-        // https://example.com/docs, never ...comdocs.
+        // https://example.com/docs, never ...comdocs. A query-only
+        // reference carries no path at all — oracle: resolve("?q")
+        // yields https://example.com?q with no synthetic slash.
         format!("/{rpath}")
     } else {
         // Merge against the base's parent directory — java applies
@@ -22650,6 +22662,39 @@ mod regex_matcher_tests {
         for (input, want) in cases {
             assert_eq!(uri_normalize(input), want, "normalize {input}");
         }
+    }
+
+    #[test]
+    fn choice_nan_boundary_canonicalizes_oracle() {
+        // oracle: NaN bounds emit `NaN<` verbatim — never a shifted
+        // finite predecessor that would re-sort the round trip.
+        let (v, sep) = normalize_choice_boundary(f64::NAN, '#');
+        assert!(v.is_nan() && sep == '<', "NaN# canonicalizes to NaN<");
+        let (v2, sep2) = normalize_choice_boundary(f64::NAN, '<');
+        assert!(v2.is_nan() && sep2 == '<', "NaN< stays");
+    }
+
+    #[test]
+    fn printf_paren_grouping_counts_digits_only() {
+        // oracle: %(,d of -12345 is (12,345) — the parens must not
+        // shift the thousands grouping.
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false, class: "LD;", sup: None, ifaces: &[], sfields: &[], ifields: &[], methods: vec![],
+        }]);
+        let mut vm = Vm::new(DexFile::open(bytes).unwrap()).unwrap();
+        assert_eq!(simple_format(&mut vm, "%(,d", &[V::I32(-12345)]), "(12,345)");
+        // positive and plain-comma forms unaffected
+        assert_eq!(simple_format(&mut vm, "%(,d", &[V::I32(12345)]), "12,345");
+        assert_eq!(simple_format(&mut vm, "%,d", &[V::I32(-12345)]), "-12,345");
+    }
+
+    #[test]
+    fn uri_resolve_query_only_adds_no_slash() {
+        // oracle: resolve("?q") against an authority base with an
+        // empty path yields https://example.com?q — no synthetic
+        // slash; a non-empty reference path DOES take the root slash.
+        assert_eq!(uri_resolve("https://example.com", "?q"), "https://example.com?q");
+        assert_eq!(uri_resolve("https://example.com", "docs"), "https://example.com/docs");
     }
 
     #[test]
