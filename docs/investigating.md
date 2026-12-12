@@ -26762,3 +26762,28 @@ method's shape. Repro note: post-InputDevice/AsyncFileChannel probes
 of org.fossify.math no longer crash within 22s — the crash is late in
 the lifecycle; window open is slow-boot-bound. Census waves should
 watch org.fossify.* for recurrence.
+
+## cont.1500e — fossify getContext SOLVED: the unmarked-receiver gap
+
+wave316 surfaced the smoking gun: `[stub-shell-named]
+Landroid/view/View;.getContext` — some getContext calls never reached
+any implementation arm at all. Root cause in view.rs: the three
+getContext arms covered (a) ctxdbg-instrumented unmarked receivers,
+(b) marked/inflater/window receivers, (c) adapters — but with the
+debug flag off, an UNMARKED view receiver matched nothing and fell to
+the generic stub shell, fabricating null. That is the fossify crash:
+`ConverterView.o()` reads `this.getContext().getClass()` — a null
+context NPEs as the kotlin checkNotNull-intrinsic getClass call.
+
+Fix: contract-exact catch-all — any receiver typed as View at the call
+site is a constructed view, for which AOSP getContext is never null;
+answer the shared context exactly as the marked arm already does for
+unwired views. Placement matters: the catch-all must sit AFTER the
+adapter arm or it shadows adapter context semantics (arm ordering is
+significant — the three-dimensional shadowing rule).
+
+Verified: messagefinder converted from stub-shell spam to **10840
+colors** (uncaught 0); dandelior's getContext storm gone (its
+remaining uncaught is a pre-existing unrelated PodSelectionFragment
+InstantiationException, same in census). Regression sweep: F-Droid
+585, tarnhelm 814 — both uncaught 0.

@@ -8105,6 +8105,19 @@ pub(crate) fn call(
                 None => stub_ctx(vm),
             }))
         }
+        // Catch-all: every receiver reaching here is typed as a View at
+        // the call site — hence a constructed view, for which AOSP's
+        // getContext contract is never-null. Unmarked receivers (wiring
+        // missed upstream — dex-programmatic construction paths) used to
+        // fall through to the stub shell, which both fabricated null and
+        // spammed stub-shell-named logs (wave316). Answer the shared
+        // context exactly like the marked arm's fallback does.
+        "getContext" => {
+            if crate::dbg_flag("OVELO_CTXDBG") {
+                eprintln!("[ctxdbg] getContext catch-all receiver class={class}");
+            }
+            Some(Some(stub_ctx(vm)))
+        }
         "setFactory" => {
             if let (Some(v), V::Ref(this)) = (args.get(1).copied(), args[0]) {
                 pseudo_set(vm, this, u32::MAX - 980, v);
