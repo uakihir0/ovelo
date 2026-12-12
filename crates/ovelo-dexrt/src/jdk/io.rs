@@ -13428,8 +13428,14 @@ pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
             }))
         }
         "hasArray" => {
-            // java: direct buffers expose no backing array.
-            Some(Some(V::I32(pseudo_get(vm, this, P_BBUF_DIRECT).is_none() as i32)))
+            // java: direct buffers expose no backing array, and read-only
+            // heap buffers answer false too — the array is inaccessible
+            // either way (oracle: allocate(4).asReadOnlyBuffer().hasArray()
+            // is false).
+            Some(Some(V::I32(
+                (pseudo_get(vm, this, P_BBUF_DIRECT).is_none()
+                    && pseudo_get(vm, this, P_BBUF_RO).is_none()) as i32,
+            )))
         }
         "hasRemaining" => Some(Some(V::I32((blim(vm) > bpos(vm)) as i32))),
         // Every buffer we mint is array-backed but behaves direct —
@@ -13440,7 +13446,143 @@ pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
             (class.contains("MappedByteBuffer")
                 || pseudo_get(vm, this, P_BBUF_RO).is_some()) as i32,
         ))),
+        // java: equality, hashing, and ordering are content-based over the
+        // REMAINING elements — never consume positions, never match across
+        // element types. hashCode: h = 1; for i = limit-1 downTo position:
+        // h = 31*h + element (oracle-verified: [1,2,3] -> 32737).
+        "equals" | "hashCode" | "compareTo" => {
+            // endianness-aware element extraction as i64
+            let elem_at = |vm: &Vm, h: u32, idx: usize| -> Option<i64> {
+                let es = i32v(pseudo_get(vm, h, P_BBUF_ESZ).unwrap_or(V::I32(1)))
+                    .clamp(1, 8) as usize;
+                let base = i32v(pseudo_get(vm, h, P_BBUF_BASE).unwrap_or(V::I32(0)))
+                    .max(0) as usize;
+                let bh = match vm.heap.get(h) {
+                    Some(Obj::Host {
+                        state: HostState::Slot(V::Ref(b)),
+                        ..
+                    }) => *b,
+                    _ => return None,
+                };
+                let Some(Obj::Array { data, .. }) = vm.heap.get(bh) else {
+                    return None;
+                };
+                let at = base + idx * es;
+                if at + es > data.len() {
+                    return None;
+                }
+                let mut e: Vec<u8> = data[at..at + es]
+                    .iter()
+                    .map(|v| i32v(*v) as u8)
+                    .collect();
+                if pseudo_get(vm, h, P_BBUF_ORD).is_some() {
+                    e.reverse();
+                }
+                Some(match es {
+                    8 => i64::from_be_bytes(e[..8].try_into().unwrap_or([0; 8])),
+                    4 => i32::from_be_bytes(e[..4].try_into().unwrap_or([0; 4])) as i64,
+                    2 => i16::from_be_bytes(e[..2].try_into().unwrap_or([0; 2])) as i64,
+                    _ => e[0] as i8 as i64,
+                })
+            };
+            let window = |vm: &Vm, h: u32| -> (usize, usize, usize) {
+                let es = i32v(pseudo_get(vm, h, P_BBUF_ESZ).unwrap_or(V::I32(1)))
+                    .clamp(1, 8) as usize;
+                let pos = i32v(pseudo_get(vm, h, P_BBUF_POS).unwrap_or(V::I32(0)))
+                    .max(0) as usize;
+                let lim = pseudo_get(vm, h, P_BBUF_LIM)
+                    .or_else(|| pseudo_get(vm, h, P_BBUF_CAP))
+                    .map(|v| i32v(v).max(0) as usize)
+                    .unwrap_or_else(|| match vm.heap.get(h) {
+                        Some(Obj::Host {
+                            state: HostState::Slot(V::Ref(b)),
+                            ..
+                        }) => match vm.heap.get(*b) {
+                            Some(Obj::Array { data, .. }) => data.len(),
+                            _ => 0,
+                        },
+                        _ => 0,
+                    });
+                (es, pos, lim)
+            };
+            match name {
+                "hashCode" => {
+                    let (_es, pos, lim) = window(vm, this);
+                    let mut h: i64 = 1;
+                    let mut i = lim;
+                    while i > pos {
+                        i -= 1;
+                        let e = elem_at(vm, this, i).unwrap_or(0);
+                        h = h.wrapping_mul(31).wrapping_add(e);
+                        h = h as i32 as i64;
+                    }
+                    Some(Some(V::I32(h as i32)))
+                }
+                _ => {
+                    // equals / compareTo need the other buffer
+                    let V::Ref(oh) = args.get(1).copied().unwrap_or(V::Ref(0)) else {
+                        return Ok(Some(Some(V::I32(if name == "equals" { 0 } else { 1 }))));
+                    };
+                    if oh == 0 {
+                        return Ok(Some(Some(V::I32(if name == "equals" { 0 } else { 1 }))));
+                    }
+                    let this_es = esz(vm);
+                    let other_es = i32v(pseudo_get(vm, oh, P_BBUF_ESZ).unwrap_or(V::I32(1)))
+                        .clamp(1, 8) as usize;
+                    let is_buf = matches!(
+                        vm.heap.get(oh),
+                        Some(Obj::Host { desc, .. }) if desc.contains("Buffer;")
+                    );
+                    if !is_buf {
+                        return Ok(Some(Some(V::I32(if name == "equals" { 0 } else { 1 }))));
+                    }
+                    if name == "equals" && this_es != other_es {
+                        return Ok(Some(Some(V::I32(0))));
+                    }
+                    let (_, ap, al) = window(vm, this);
+                    let (_, bp, bl) = window(vm, oh);
+                    let an = al.saturating_sub(ap);
+                    let bn = bl.saturating_sub(bp);
+                    if name == "equals" {
+                        if an != bn {
+                            return Ok(Some(Some(V::I32(0))));
+                        }
+                        for k in 0..an {
+                            if elem_at(vm, this, ap + k) != elem_at(vm, oh, bp + k) {
+                                return Ok(Some(Some(V::I32(0))));
+                            }
+                        }
+                        return Ok(Some(Some(V::I32(1))));
+                    }
+                    // compareTo — lexicographic over remaining, shorter prefix is less
+                    let n = an.min(bn);
+                    for k in 0..n {
+                        let av = elem_at(vm, this, ap + k).unwrap_or(0);
+                        let bv = elem_at(vm, oh, bp + k).unwrap_or(0);
+                        if av != bv {
+                            return Ok(Some(Some(V::I32(if av < bv { -1 } else { 1 }))));
+                        }
+                    }
+                    let c = if an == bn {
+                        0
+                    } else if an < bn {
+                        -1
+                    } else {
+                        1
+                    };
+                    return Ok(Some(Some(V::I32(c))));
+                }
+            }
+        }
         "arrayOffset" => {
+            // java: read-only buffers throw — the offset is useless without
+            // array access.
+            if pseudo_get(vm, this, P_BBUF_RO).is_some() {
+                return Err(vm.throw_builtin(
+                    "Ljava/nio/ReadOnlyBufferException;",
+                    "read-only buffer",
+                ));
+            }
             // The slice window's first element sits at base/esz inside the
             // backing array — a constant 0 misaligns array()+arrayOffset()
             // access patterns.
@@ -13785,6 +13927,8 @@ pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                         // positions stay untouched — so the source cursor only
                         // advances after the write lands.
                         let mut src_adv: Option<(u32, usize, usize, usize)> = None;
+                        let mut src_little = false;
+                        let mut src_es = 1usize;
                         let bytes: Vec<u8> = match args.get(1).copied() {
                             Some(V::Ref(sh)) => match vm.heap.get(sh) {
                                 Some(Obj::Array { data, .. }) => {
@@ -13813,6 +13957,7 @@ pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                                         )
                                         .clamp(1, 8)
                                             as usize;
+                                        src_es = ses;
                                         let sp = i32v(
                                             pseudo_get(vm, sh, P_BBUF_POS).unwrap_or(V::I32(0)),
                                         )
@@ -13857,12 +14002,24 @@ pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                                         }
                                         let n = v.len();
                                         src_adv = Some((sh, sp, ses, n));
+                                        src_little = pseudo_get(vm, sh, P_BBUF_ORD).is_some();
                                     }
                                     v
                                 }
                             },
                             v => elem_bytes(vm, v.unwrap_or(V::I32(0))),
                         };
+                        // java: buffer copies preserve VALUES not byte patterns —
+                        // when source and destination orders differ, each
+                        // element's bytes must be rearranged (oracle: copying
+                        // a big-endian 0x01020304 into a little-endian view
+                        // reads back as 0x01020304).
+                        let mut bytes = bytes;
+                        if src_es > 1 && src_es == es && little(vm) != src_little {
+                            for chunk in bytes.chunks_mut(es) {
+                                chunk.reverse();
+                            }
+                        }
                         let len = bytes.len();
                         // java: writing past the limit throws before any
                         // byte lands — partial writes corrupt framed data.
@@ -28664,6 +28821,88 @@ mod nio_buffer_oracle_tests {
         assert!(matches!(spos, Ok(Some(Some(V::I32(0))))), "oracle: src position untouched on overflow");
         let dpos = call(&mut vm, ic, "position", "", &[small]);
         assert!(matches!(dpos, Ok(Some(Some(V::I32(0))))), "oracle: dst position untouched on overflow");
+    }
+
+    // eighth battery — content equality, hashing, ordering
+    #[test]
+    fn buffer_content_equality() {
+        let mut vm = test_vm();
+        let bc = "Ljava/nio/ByteBuffer;";
+        let mk = |vm: &mut Vm, bytes: &[u8]| -> V {
+            let arr = vm.heap.alloc(Obj::Array {
+                elem: "B".into(),
+                data: bytes.iter().map(|b| V::I32(*b as i8 as i32)).collect(),
+            });
+            match call(vm, bc, "wrap", "", &[V::Ref(arr)]) {
+                Ok(Some(Some(v))) => v,
+                _ => panic!("wrap unresolved"),
+            }
+        };
+        let x = mk(&mut vm, &[1, 2, 3]);
+        let y = mk(&mut vm, &[1, 2, 3]);
+        let eq = call(&mut vm, bc, "equals", "", &[x, y]);
+        assert!(matches!(eq, Ok(Some(Some(V::I32(1))))), "oracle: equal content is equal");
+        // remaining-window equality
+        let z = mk(&mut vm, &[9, 1, 2, 3]);
+        let _ = call(&mut vm, bc, "position", "", &[z, V::I32(1)]);
+        let eq2 = call(&mut vm, bc, "equals", "", &[x, z]);
+        assert!(matches!(eq2, Ok(Some(Some(V::I32(1))))), "oracle: remaining-window equality");
+        // different remaining length -> false
+        let w = mk(&mut vm, &[1, 2, 3, 4]);
+        let eq3 = call(&mut vm, bc, "equals", "", &[x, w]);
+        assert!(matches!(eq3, Ok(Some(Some(V::I32(0))))), "oracle: different length unequal");
+        // exact java hash: [1,2,3] -> 32737
+        let h = call(&mut vm, bc, "hashCode", "", &[x]);
+        assert!(matches!(h, Ok(Some(Some(V::I32(32737))))), "oracle: java-exact hash 32737");
+        // compareTo: lexicographic
+        let c1 = mk(&mut vm, &[1, 2, 3]);
+        let c2 = mk(&mut vm, &[1, 2, 4]);
+        let cmp = call(&mut vm, bc, "compareTo", "", &[c1, c2]);
+        assert!(matches!(cmp, Ok(Some(Some(V::I32(v)))) if v < 0), "oracle: lexicographic negative");
+        // shorter prefix compares less
+        let c3 = mk(&mut vm, &[1, 2]);
+        let cmp2 = call(&mut vm, bc, "compareTo", "", &[c3, c1]);
+        assert!(matches!(cmp2, Ok(Some(Some(V::I32(v)))) if v < 0), "oracle: shorter prefix less");
+        // compareTo consumes nothing
+        let _ = call(&mut vm, bc, "compareTo", "", &[c1, c2]);
+        let pos = call(&mut vm, bc, "position", "", &[c1]);
+        assert!(matches!(pos, Ok(Some(Some(V::I32(0))))), "oracle: compareTo consumes nothing");
+    }
+
+    // ninth battery — endianness-preserving copies and array-access truth
+    #[test]
+    fn buffer_endian_copy_fidelity() {
+        let mut vm = test_vm();
+        let bc = "Ljava/nio/ByteBuffer;";
+        let ic = "Ljava/nio/IntBuffer;";
+        // cross-endian copy preserves VALUES: BE 0x01020304 into LE view
+        let be = alloc_bb(&mut vm, 16);
+        let _ = call(&mut vm, bc, "putInt", "", &[be, V::I32(0x01020304)]);
+        let _ = call(&mut vm, bc, "flip", "", &[be]);
+        let src = match call(&mut vm, bc, "asIntBuffer", "", &[be]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("asIntBuffer unresolved"),
+        };
+        let lep = alloc_bb(&mut vm, 16);
+        if let V::Ref(leh) = lep {
+            pseudo_set(&mut vm, leh, crate::jdk::P_BBUF_ORD, V::I32(1));
+        }
+        let dst = match call(&mut vm, bc, "asIntBuffer", "", &[lep]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("asIntBuffer unresolved"),
+        };
+        let r = call(&mut vm, ic, "put", "", &[dst, src]);
+        assert!(r.is_ok(), "copy must succeed");
+        let got = call(&mut vm, ic, "get", "", &[dst, V::I32(0)]);
+        assert!(matches!(got, Ok(Some(Some(V::I32(0x01020304))))), "oracle: cross-endian copy preserves the value");
+        // read-only heap buffer: hasArray false, arrayOffset throws
+        let rw = alloc_bb(&mut vm, 4);
+        if let Ok(Some(Some(ro))) = call(&mut vm, bc, "asReadOnlyBuffer", "", &[rw]) {
+            let ha = call(&mut vm, bc, "hasArray", "", &[ro]);
+            assert!(matches!(ha, Ok(Some(Some(V::I32(0))))), "oracle: read-only hasArray false");
+            let ao = call(&mut vm, bc, "arrayOffset", "", &[ro]);
+            assert!(ao.is_err(), "oracle: read-only arrayOffset throws");
+        }
     }
 }
 

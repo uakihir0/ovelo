@@ -4307,6 +4307,14 @@ pub(crate) fn universal(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &
     if class.contains("CharBuffer") && name == "toString" {
         return Ok(None);
     }
+    // java.nio buffers compare and hash by remaining content — identity
+    // equality breaks map keys, dedup logic, and test assertions.
+    if class.starts_with("Ljava/nio/")
+        && class.contains("Buffer;")
+        && matches!(name, "equals" | "hashCode" | "compareTo")
+    {
+        return Ok(None);
+    }
     if class == "Ljava/math/BigInteger;" && name == "toString" {
         return Ok(None);
     }
