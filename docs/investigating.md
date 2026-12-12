@@ -33306,3 +33306,7 @@ a load-bearing invariant for EVERY dex hash container.
 - com.example.dozencalc: dozenal calculator grid renders correctly (X/E dozenal digits); coordinate digit taps partially land (a "4" appeared in display) — input chain alive but imprecise.
 - com.example.journal: live guide entry renders with real timestamp BUT overlapping permission dialog (Allow/Deny) — same double-render modality family as pilltime.
 - com.etb.filemanager: live storage stats (119GB used/122GB total — matches host reality) + category icons; overlap defects.
+
+## cont.5889 — fdroid insertion dies to vm_lock abort (lane evidence)
+
+Long-running insertion probe measurement: download completes in ~2min (77MB), JSON parse phase ~7min with zero WAL writes, then insertion begins and accelerates (193KB→3.4MB→6.9MB WAL over ~7min, ~1MB/min at peak). At 14:36 the probe dies to SIGABRT: pthread_mutex_lock fails inside vm_lock (jni.rs:305 deliberate abort) — mutex-state corruption under sustained worker load, same family as the MAINCORO SIGBUS memory-healing lane. Verdict refinement: F-Droid's empty list has TWO independent blockers — (1) interpreter-perf-bound parse+insert (hours even without crashes), (2) vm_lock mutex corruption killing the process mid-transaction long before completion. Even a perfect-performance interpreter cannot complete insertion until the memory-healing lane lands. Full backtrace at /tmp/fdlong.log line 36.
