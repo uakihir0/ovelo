@@ -28851,6 +28851,33 @@ cont.5589 — amarok wizard nav works + corruption lead (2026-12-12):
 - Fidelity lead: main-screen rows are overlaid with jagged black horizontal bands (diagonal tearing pattern, resembles stride-mismatch bitmap corruption). Wolf illustration decodes correctly, so not all bitmap paths affected. Uncaught zero. Unattributed — possible bitmap-decode stride issue (cf. music-player striped artwork, fixed) or compose surface corruption (lane).
 - DNSToggle in queue.
 
+## cont.1792 — stall isolated to in-tick hang during/after the transition cascade; next: sample(1) thread stacks (2026-12-12)
+
+- FRAMEDBG probe decisive: frame ticks run to frame=22020 and STOP
+  exactly at the transition — zero frame= lines after the NestedEntry
+  click line, for the remaining ~120s of the probe. The frame loop
+  stalls INSIDE one tick, not in refresh: the transition lifecycle
+  cascade itself progresses correctly (onResume -> performStop ->
+  onStop in AOSP order) and save spam continues to the very end of
+  the log (worker threads alive) while the main loop never finishes
+  another tick. The post-transition refreshlessness from cont.1791 is
+  therefore a symptom of the in-tick hang, not a keying defect.
+- Candidate stall sites inside the tick, in order: (a) a lifecycle
+  dispatch in drain_pending_activity that never returns (guest code
+  infinite loop — e.g. coroutine resubmission cycle inside a
+  supervised but non-preemptible call); (b) lock_vm() deadlock — main
+  thread waiting on the global VM lock held by a guest pthread that
+  itself waits for main-thread work (classic priority inversion — the
+  keepsaving worker threads prove dex threads still run, but those
+  may not need the contended lock); (c) the drain re-queueing
+  pending_activity in a cycle (bounded at 4 iterations — would
+  terminate, so unlikely).
+- DECISIVE NEXT PROBE: `sample <pid> 5` on the stalled ovelo-safe
+  process ~60s after the click — the main-thread stack shows the
+  exact hang site (which guest dispatch / lock / ipc). Probe script
+  must background-run sample at +330s before killing.
+- Everything pushed; suite green 731+37.
+
 cont.5590 — proxy composition fixed; endoscope unblocked (2026-12-12):
 - Root-caused the thirtyinch chained-interceptor failure end to end: (1) proxies were typed as the first interface, so proxy.getClass() scanned the interface itself; (2) getClass — final in Object — was routed into the InvocationHandler like every proxy invoke; (3) the synthetic proxy class failed the scan's TiView.isAssignableFrom gate.
 - Fixes: newProxyInstance mints a synthetic `$Proxy<hash>` Class mirror carrying the full proxied interface set (P_PROXY_IFACES) and pins it on the instance (P_PROXY_CLASS); Object.getClass answers the mirror; proxy invokes of non-equals/hashCode/toString Object methods bypass the handler, with getClass answered directly; isAssignableFrom on a proxy-mirror argument tests each proxied interface.
