@@ -33072,3 +33072,10 @@ Rebuilt probe from latest lane-landing (Dec 12 13:57). Blitzortung regression ch
   ctor shapes (args[1] capacity, i32::MAX default harmless) — not
   the suspect. Remaining unread: #948 queue-ctor/interrupt fidelity
   diff — read after probe25 verdict.
+
+## cont.5870 — harvest wave: lightning input positive, rapidsplit compose dialog blocked, pachli/acrylic blank
+
+- acr.browser.lightning: URL bar VIEW input fully works — tapview Search focuses, type example.com lands verbatim. Content area blank — WebView content lane. Input chain positive.
+- app.rapidsplit: high-fidelity compose onboarding dialog (blur backdrop over content, Sprache/Language selection, Deutsch/English radio rows, Step 1/3, Next) — but input fully blocked: tapview "Next" -> None (compose text NOT in index — indexing gap distinct from hit-routing) and coordinate taps also dead. Lane evidence: compose dialog semantics indexing missing.
+- agrigolo.opendrummer: teal appbar+logo renders, bottom banner text "SELECT A STYLE FROM THE MENU" clips leading glyph — text draw/measure defect family.
+- app.pachli (mastodon), anupam.acrylic: blank.
