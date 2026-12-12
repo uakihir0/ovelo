@@ -29860,3 +29860,7 @@ cont.5662 — wave363 batch 2 (2026-12-12):
 
 cont.5663 — fossify filemanager VALIDATED navigation + live storage stats (2026-12-12):
 - tapview "Storage" switches bottom-nav selection correctly and the Storage tab shows REAL host disk statistics (34.4 GB free / total 68.7 GB) with per-category breakdown rows (Images 119.3 kB, Audio 26.7 MB) — statfs data flows end-to-end. Navigation chain validated on a major practical app. Honest notes: Files tab content empty (scoped-storage model — structurally expected), FAB renders as square not rounded, one red rectangle artifact mid-list.
+
+cont.5664 — wave363 batch 3 (2026-12-12):
+- fourthtools: colorful calculator keypad renders near-faithfully (blue digits/green operators/orange functions) but tapview digit chain did NOT land in the display (stayed 0) — keypad click depth unvalidated; toolbar icons shifted suggesting taps hit wrong targets.
+- smither: PIN-login setup renders with scattered text placement — measure collapse, marginal.
