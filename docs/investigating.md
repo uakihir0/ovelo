@@ -26930,6 +26930,19 @@ a zero-throw result. Next: trace which exact value the enforcement's
 getResourceId receives for 0x7f040366 inside y00's caller — extend
 lane4/lane-chase probing there.
 
+cont.1746 — TextAppearance fix VERIFIED at DeckPicker (cont.1745
+methodology applied): with the input script actually reaching
+DeckPicker (confirmed: "Launching DeckPicker" + activity started in
+every run), throws are ZERO across 3 consecutive runs — versus 4x/run
+pre-fix at the same checkpoint. The lane-3 TYPE_ATTRIBUTE chase is
+therefore confirmed as the root fix; the earlier 4x residual was the
+flaky-timing tail of the same defect (the crash is timing-dependent
+because inflate order races with theme layer application). Lane-4
+discriminator data: the horizontalItem*/ActiveBoldEnabled misses are
+confirmed benign (present pre- and post-fix, no crash correlation).
+Evidence docs/evidence/anki-intro-post-fix-cont1746.png. Test gap
+unchanged (arsc-fixture-bound), runtime throw-count is the verifier.
+
 ## cont.1506 — sudoq kotlin-null chain narrowed (parked, lane-adjacent)
 
 `Lv3/a;.d()` reads `profiles.xml` through an XML deserializer wrapper
