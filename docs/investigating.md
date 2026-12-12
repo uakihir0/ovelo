@@ -30491,3 +30491,5 @@ cont.5751 — REGRESSION evidence for lanes (2026-12-12): org.tasks rendered hig
 cont.5752 — wave367 (2026-12-12):
 - blooddonation: MULTI-FIELD form input validated — Jean/Paris/75001 typed into Nom/Ville/Code Postal via coordinate tap+type chains. Plain EditText input pipeline solid. Honest caveat: heavy measure collapse (labels overlap values, spinner exploded into vertical letters); VALIDER outcome unconfirmed.
 - sensors2.osc: renders sensor list + embedded Google-verify notice card, but OK tap did not dismiss — negative.
+
+cont.5753 — tally expenses honest negative (2026-12-12): pixel-clean compose onboarding renders, but tapview finds no text node AND direct coordinate tap on Add first account does not navigate — compose input breakthrough is app-specific (attendance works, tally doesn't). Likely interop-vs-pure-compose difference; recorded for lanes.
