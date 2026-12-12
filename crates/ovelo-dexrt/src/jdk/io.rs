@@ -30050,6 +30050,11 @@ mod nio_buffer_oracle_tests {
         };
         let eq1 = call(&mut vm, "Ljava/nio/IntBuffer;", "equals", "", &[ib1, iview]);
         assert!(matches!(eq1, Ok(Some(Some(V::I32(1))))), "oracle: equal content across representations");
+        // s() on a byte-backed view assembles pairs through the hot path
+        if let V::Ref(vh) = view {
+            let txt = crate::jdk::s(&vm, vh).unwrap_or_default();
+            assert_eq!(txt, "A", "oracle: s() on byte-backed view assembles pairs");
+        }
     }
 }
 

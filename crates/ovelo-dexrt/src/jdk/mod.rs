@@ -565,12 +565,35 @@ fn s_d(vm: &Vm, h: u32, depth: u8) -> Option<String> {
                     // intermediate Vec<u32> doubles the allocation churn on
                     // the lexer hot path (every CharBuffer string read).
                     let start = base + pos;
+                    // Representation-aware: byte-backed views (asCharBuffer
+                    // and their subSequences) store chars as endian-ordered
+                    // byte pairs, so positions scale by the element size and
+                    // each unit assembles from two slots. Wrapped arrays and
+                    // allocated CharBuffers keep whole units per slot.
+                    let esz = i32v(pseudo_get(vm, h, P_BBUF_ESZ).unwrap_or(V::I32(1))).clamp(1, 8) as usize;
+                    let little = i32v(pseudo_get(vm, h, P_BBUF_ORD).unwrap_or(V::I32(0))) != 0;
                     // Bounded by the backing store exactly like the original
                     // skip/take iterator was — a bogus limit must not read
                     // past the data end.
-                    let count = lim.saturating_sub(pos).min(data.len().saturating_sub(start));
+                    let count = if esz == 1 {
+                        lim.saturating_sub(pos).min(data.len().saturating_sub(start))
+                    } else {
+                        let avail = data.len().saturating_sub(base) / esz;
+                        lim.saturating_sub(pos).min(avail.saturating_sub(pos))
+                    };
                     let unit = |k: usize| -> u32 {
-                        data.get(start + k).map(|v| i32v(*v) as u32).unwrap_or(0)
+                        if esz == 1 {
+                            data.get(start + k).map(|v| i32v(*v) as u32).unwrap_or(0)
+                        } else {
+                            let at = base + (pos + k) * esz;
+                            let lo = data.get(at).map(|v| i32v(*v) as u8).unwrap_or(0);
+                            let hi = data.get(at + 1).map(|v| i32v(*v) as u8).unwrap_or(0);
+                            (if little {
+                                u16::from_le_bytes([lo, hi])
+                            } else {
+                                u16::from_be_bytes([lo, hi])
+                            }) as u32
+                        }
                     };
                     // Cap the preallocation: limit/position pseudo values can
                     // be garbage on half-initialized buffers, and a bogus
