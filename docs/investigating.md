@@ -26738,3 +26738,23 @@ ByteBuffer (P_BBUF_BASE/POS/LIM-aware), handler.completed invoked inline
 nio_file_call was gated on `Ljava/nio/file/` prefix only, so channels/
 classes never reached it. Post-fix probe: zero stubs, zero exceptions,
 dispatch complete (previously 3 stubs + NPE storm per frame).
+
+cont.1740 — TextAppearance hole localized to theme-layer composition.
+THEMEDBG/chaindump decisive evidence: the resolving theme is
+ThemeOverlay.Xiaomi (0x7f130475) with parent=0 and exactly 1 item —
+a theme OVERLAY being treated as the resolution root. style_item
+correctly walks parent chains + dot-notation inference, and
+theme_style_item correctly iterates the layer stack — BUT the layers
+are [0x7f130478, 0x7f130479, 0x7f130475], all close-range ids likely
+ALL overlays (miui/xiaomi variants); the app's real base theme (the
+material-descendant manifest theme that would define
+horizontalItemTextAppearance* / itemTextAppearance* for
+BottomNavigationView) is nowhere in the stack. Some material attrs
+DO hit (titleTextAppearance 0x7f1302f0) so the overlay carries a few
+items, but the bottom-nav enforcement attrs miss with parent0=Some(0).
+Structural defect candidate: theme-layer composition drops or never
+selects the real base theme — next step: identify how vm.theme_id /
+theme_layers are seeded for the activity (manifest theme resolution)
+and verify against the manifest's actual theme + the arsc parent
+chain of that theme. Entries hit far less often on framework attrs
+(0x10100xx padding/orientation misses are benign — not theme attrs).
