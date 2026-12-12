@@ -30698,3 +30698,22 @@ NEXT TURN — two probe candidates in priority order:
    it (completes the #920 work — the most mechanical fix).
 2. If the child is a plain shape with a theme-attr fill, the fill
    resolution inside XML inflation is the final link.
+
+## cont.1824 — critical reinterpretation: size fluctuation may be clear-timing, not incoherence (2026-12-12)
+
+- Re-examining cont.1817/1823: size() read 1 once for res
+  0x7f0e0000 on menu 6389 — size DOES sometimes reflect items.
+  Fluctuating size on a handle with 19394 adds cannot be a broken
+  size lane alone (size can't drop unless items are removed) —
+  MenuBuilder.clear() must be firing in the cycle (AOSP re-inflation
+  legitimately clears first). If so, size=0 readbacks are mid-
+  repopulation timing artifacts and the backing store may be
+  COHERENT — the driver question returns to what re-triggers
+  populate/invalidate, with the interlocked pair already proven
+  (cont.1821). Discriminator: METHDBG='MenuBuilder;.clear' — if
+  clear fires per populate, the store is fine and lane (ii) of
+  cont.1822 (a host call inside populate misreporting state) is the
+  remaining suspect — specifically whatever populate uses to decide
+  'already populated' (presenter binding / mIsCreated flag lanes).
+- All probes/scripts/logs preserved in /tmp (kpmenu2-4 logs).
+  Suite green 761+37; pushed through cont.1823.
