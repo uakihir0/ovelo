@@ -808,3 +808,6 @@ bisected instead of rediscovered.
 | `eu.quelltext.memory` | 2026-12-11 | `3372c1ed1` | dense 8303 colors (assets/eu.quelltext.memory-wave282-3372c1ed1.png) |
 | `com.blogspot.e_kanivets.moneytracker` | 2026-12-11 | `3372c1ed1` | dense 920 colors (assets/com.blogspot.e_kanivets.moneytracker-wave282-3372c1ed1.png) |
 | `eu.veldsoft.colors.overflow` | 2026-12-11 | `3372c1ed1` | REGRESSION SUSPECT: best 1277 -> 292 (assets/eu.veldsoft.colors.overflow-wave282-3372c1ed1-regressed.png) |
+| `com.alexcantini.blockstv` | 2026-12-11 | `d8882ef12` | dense 88209 colors (assets/com.alexcantini.blockstv-wave283-d8882ef12.png) |
+| `com.anysoftkeyboard.languagepack.indonesian` | 2026-12-11 | `d8882ef12` | dense 3990 colors (assets/com.anysoftkeyboard.languagepack.indonesian-wave283-d8882ef12.png) |
+| `org.schabi.newpipe.localserver` | 2026-12-11 | `d8882ef12` | dense 1151 colors (assets/org.schabi.newpipe.localserver-wave283-d8882ef12.png) |
