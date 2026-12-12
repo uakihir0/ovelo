@@ -33107,3 +33107,25 @@ Rebuilt probe from latest lane-landing (Dec 12 13:57). Blitzortung regression ch
 - ac.stresa.uturn: green-on-black monospace helper-app notice renders correctly — correct-by-design behavior for a companion app (no-op UI intentional).
 - agrigolo.chubbyclick: bottom nav (Home/Practice/Setlist) renders, content area white-on-white — same invisible-content family as bibleverse.
 - app.olauncher: black blank — launcher family structural.
+
+## cont.1876 — bisect verdicts: #951 and trio exonerated; #952-#956 discovered in window (2026-12-13)
+
+- probe26 (fedc1a443 bisect binary): boot FULLY recovered (hit=true
+  4/0, database saved 17, MainCredentialActivity started) — the
+  regression is in the merge window, all external causes dead.
+- probe27 (fedc+#951): boot works — #951 RWLock views EXONERATED.
+- probe28 (fedc+#947+#948+#949): boot works (hit=true 2,
+  MainCred started, probe mid-run) — the trio EXONERATED.
+- WINDOW EXPANSION: the concurrent session merged MORE PRs during
+  the probe series — #952 Random state fallback, #953/#955/#956 NIO
+  buffer semantics (limit clamping, underflow throws, mark
+  invalidation, put region fidelity) and **#954 LayoutInflater.
+  setFactory2 mirrors into mFactory slot** — a layout-inflation
+  change matching the symptom EXACTLY (views build vis=1 but row
+  content never materializes). probe19-25 binaries included these.
+  NEXT EXACT STEP: test fedc+#954 alone (cherry-pick onto the
+  bisect worktree, build, probe) — if broken, #954 is the culprit;
+  then read its diff for the exact mechanism and write the
+  failing-first inflation test. If clean, test #953+#955+#956 as
+  the NIO lane. Bisect infrastructure warm: /tmp/ovelo-bisect
+  worktree + CARGO_TARGET_DIR sharing + kpprobe2N.sh pattern.
