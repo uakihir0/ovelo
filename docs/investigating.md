@@ -28789,3 +28789,34 @@ The fix shape depends on which probe lands: if (1) shows the scrap
 measure lane inflates, the correct behavior is REUSING the measured
 row for display (Android's scrap semantics) rather than inflating
 fresh; if (2), the dialog creation ordering is the target.
+
+## cont.1791 — attachController fix VERIFIED at fragment level; new defect isolated: post-transition frame-loop stall (2026-12-12)
+
+- Verification probe (kpprobe10, extended timeline — capture 350s,
+  dump 350s+, kill ~390s): ZERO "Already attached" uncaught throws,
+  gate fired exactly twice ("shape-invoke skipped — already attached"),
+  and BOTH EntryFragment + EntryHistoryFragment reach `onViewCreated
+  ok` — the population chain now completes where onCreate previously
+  died inside setContentView. Fragment-level fix confirmed.
+- REMAINING DEFECT (newly isolated): the entry screen still does not
+  paint — capture at 350s (82s after the NestedEntry click) shows the
+  group list. Decisive clue: NO actdbg output of either kind after the
+  transition (no content-resolve, no no-content) although refresh
+  prints on either branch — and the treedump trigger touched at 350s
+  is never consumed. `refresh_dex_tree` runs per frame with `*this`
+  (drain updates the guest tuple's activity handle at main.rs:1677 —
+  verified), so the frame loop itself must not be reaching refresh
+  post-transition. The dex is not dead but quiet: 5 saves in the
+  post-transition 110s (worker-thread driven, not the main loop).
+  Main suspect: the main loop blocks inside a guest call during the
+  stop/saveInstanceState cascade OR the per-frame tick never completes
+  after the transition (hang in a cascade dispatch). Next probe:
+  OVELO_FRAMEDBG=1 — frame numbers in the tail discriminate
+  loop-alive-but-refreshless vs loop-stalled, plus METHDBG on the
+  stop-cascade methods if stalled inside one.
+- Probe harness lessons banked: env vars need the OVELO_ prefix
+  (unprefixed INPUTDBG/ACTDBG silently no-op); probe lifetime must
+  cover the cumulative script clock — NestedEntry clicks at ~268s in
+  kpedit2.txt; byte-identical capture sizes across runs mean identical
+  screen content.
+- Suite green (731+3 new attach_gate tests); fix + evidence pushed.
