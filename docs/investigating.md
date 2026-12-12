@@ -30717,3 +30717,32 @@ NEXT TURN — two probe candidates in priority order:
   'already populated' (presenter binding / mIsCreated flag lanes).
 - All probes/scripts/logs preserved in /tmp (kpmenu2-4 logs).
   Suite green 761+37; pushed through cont.1823.
+
+## cont.1825 — clear never fires: backing incoherence PROVEN, reinterpretation eliminated (2026-12-12)
+
+- kpmenu5 decisive: ZERO MenuBuilder.clear invocations across the
+  probe — while addInternal fires 9602x and size() 38541x on h6389.
+  The cont.1824 clear-timing reinterpretation is ELIMINATED: items
+  are never cleared, yet size() keeps reading 0/1-ish values. The
+  incoherence is real and structural: addInternal executes pure dex
+  insertion into mItems but the items never become visible to size().
+  Since both are pure dex methods on the same object reading the same
+  final mItems field, the break must be inside: (a) mItems field
+  resolution incoherence — the add lane and read lane resolving the
+  field through different pseudo/backing mappings (field_keys_named
+  fallback lane!), so each writes/reads a DIFFERENT store; or
+  (b) the ArrayList backing adoption lane (guest_list_backing_*)
+  replacing the insertion target with a host-adopted list whose
+  mutations don't persist; or (c) insertion position computation
+  making every insert land in a dead slot (ordering comparison lane).
+- NEXT EXACT STEP (no probe): disassemble MenuBuilder.<init> and
+  check how mItems is constructed, then grep ovelo for special
+  handling of ArrayList construction lanes used there; the
+  field_keys_named fallback (type-miss → name-only key) is the prime
+  suspect — if mItems resolves under name-only in one lane and
+  typed in the other, writes and reads split into two stores.
+  Confirm with a targeted unit test: construct dex ArrayList, add,
+  read size — if green (it must be, ArrayList is ubiquitous), the
+  break is specific to MenuBuilder's construction path.
+- All probe scripts+logs in /tmp (kpmenu2-5). Suite green 761+37;
+  pushed through cont.1824.
