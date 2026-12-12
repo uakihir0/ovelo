@@ -11888,7 +11888,9 @@ fn url_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
             };
             Some(Some(V::I32(p)))
         }
-        "getAuthority" => {
+        "getAuthority" | "getRawAuthority" => {
+            // Oracle: raw stays encoded, non-raw decodes — same
+            // asymmetry as path/query/fragment.
             let authority = if let Some(i) = t.find("://") {
                 let rest = &t[i + 3..];
                 let e = rest.find(['/', '?', '#']).unwrap_or(rest.len());
@@ -11896,7 +11898,15 @@ fn url_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
             } else {
                 String::new()
             };
-            Some(Some(jstr(vm, &authority)))
+            if authority.is_empty() {
+                return Ok(Some(Some(V::Ref(0))));
+            }
+            let out = if name == "getAuthority" {
+                uri_pct_decode(&authority)
+            } else {
+                authority
+            };
+            Some(Some(jstr(vm, &out)))
         }
         "normalize" => {
             // java.net.URI dot-segment normalization — oracle-derived:
@@ -11928,7 +11938,8 @@ fn url_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
         "getUserInfo" | "getRawUserInfo" => {
             // AOSP contract: null when the authority carries no userinfo
             // segment — userinfo-less URIs are the common case, and callers
-            // null-check before splitting credentials.
+            // null-check before splitting credentials. Oracle: non-raw
+            // decodes, raw stays encoded.
             let ui = if let Some(i) = t.find("://") {
                 let rest = &t[i + 3..];
                 let e = rest.find(['/', '?', '#']).unwrap_or(rest.len());
@@ -11937,7 +11948,14 @@ fn url_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
                 None
             };
             match ui {
-                Some(u) => Some(Some(jstr(vm, &u))),
+                Some(u) => {
+                    let out = if name == "getUserInfo" {
+                        uri_pct_decode(&u)
+                    } else {
+                        u
+                    };
+                    Some(Some(jstr(vm, &out)))
+                }
                 None => Some(Some(V::Ref(0))),
             }
         }
