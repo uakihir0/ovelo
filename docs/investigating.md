@@ -31450,3 +31450,17 @@ Verified by drdbg trace: buffers now reset cleanly per title (`buf="2026"` then 
   fix whichever lane is broken (likely: route park@main through the
   coroutine-preserving first branch by dropping the !on_main
   condition, or fix suspend_worker_until's yielder lookup for main).
+## cont.5787 post-fix baseline notes (unverified hypotheses)
+
+After #935: fossify main screen is consistently dark-themed. Remaining
+visual questions for next investigation: (1) the top search bar renders
+light lavender — fossify material-you may genuinely use a light accent
+surface for the search pill in dark mode, OR the toolbar/appbar
+elevation-overlay husk lanes (cont.5710-5712) have an independent
+residual — the boot-time csldbg hits were MaterialToolbar.U /
+drawable/d.g / x3 ripple paths whose attr consumption predated the
+theme fix; re-run CSLDBG on current main to see whether those husk
+minting lanes still fire now that the dark theme is active. (2) the
+fastscroll thumb is correctly lavender-tinted post-#926 but renders
+oversized — the track/thumb width measure lane may feed it wrong
+dimensions. Both unverified.
