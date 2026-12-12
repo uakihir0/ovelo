@@ -25087,3 +25087,84 @@ no jar implementation version), so the stall is elsewhere: boot never
 proceeds past slf4j init, no uncaught, no dispatch. Bitcoin-wallet
 heavy init vs silent wedge undetermined — needs STALLDBG bisect.
 Parked as deep.
+
+cont.1697 — CONSTRUCTOR-CHAIN-HOLE THEORY CORRECTED (cont.1695 partially wrong). VIEWDBG probe on anki intro: com.ichi2.ui.FixedTextView is NOT among host-stub classes — inflation already runs dex constructors via try_construct_view (make_view_named -> instantiate_ctor, ctor chain executes including androidx supers; only true framework classes like LinearLayout/FrameLayout fall to host stubs, which is correct-by-design since they are not in dex). The anki measure degeneration was therefore NOT a broken ctor chain but the host TextView measure lane's multi-line deficiency — the (b) up-floor is in fact THE semantic fix, not a degraded-case compensation. Framework-side AOSP internals (mLayout/makeNewLayout/BoringLayout) can NEVER exist in ovelo since TextView is a host class — their absence is architectural, not a defect. Item (a) "full constructor-chain execution" is therefore moot for the anki case; remaining value would be only edge cases where try_construct_view fails and falls back silently (grep "ctor .* failed" probes per app). NEXT: Compose/RenderNode lane probe + flashlight/shadereditor end-to-end; sweep remainder; damper deletion (TIL cont.1656 verify first); detached-fragment ViewModelStore exception.
+
+## cont.1710 — ROOT CAUSE of zxcvbn-scale slowness: host maps are O(n^2) — Vec<(V,V)> linear scan per op, plus full-vec clone per lookup
+
+MEASUREMENT CHAIN:
+- STALLDBG: ~3M instructions in 40s — looked interpreter-slow, but
+  the instruction count is low because the time is INSIDE host calls
+- psample pinned the hot frame: zxcvbn/matchers/Dictionary.<init> —
+  per-entry loop of Iterator.hasNext/next + Integer.valueOf +
+  HashMap.put — 4 host crossings/entry x 94k entries
+- Dictionary.<init> inserts every word into a host HashMap
+- host HashMap backing = HostState::Map(Vec<(V,V)>):
+  * map_key_pos linear-scans ALL entries per put/get — O(n) per op
+  * worse: map_pairs_for_lookup CLONES THE ENTIRE PAIRS VEC per scan
+    (reentrancy safety vs dex hashCode/equals callbacks)
+  * per scan step: key_hash cache lookup + compare
+- arithmetic: english_wikipedia+passwords 30k each, us_tv 19.2k,
+  surnames 10k: scan steps ~ (2x30000^2 + 19160^2 + 10000^2)/2 ~=
+  1.1 BILLION, each with clone-copy of the full vec amortized O(n)
+  per lookup as well. Matches the observed 60-90s almost exactly.
+  THIS is the entire freeze — the interpreter is nearly innocent.
+
+CONSTRAINTS for the fix (design validated):
+- Guest keys can override hashCode/equals in dex — eq machinery
+  must stay; bucketing only chooses WHICH positions to scan
+- Mutated-prototype-key pattern must keep working: lookup keys
+  re-hash fresh, entry keys frozen-at-insert — bucket by frozen
+  hash is exactly equivalent (cont.1460 semantics preserved)
+- Entries with hash=None must always be scanned (side list);
+  lookups with None hash scan everything (pathological, rare)
+- Iteration order must stay insertion order (LinkedHashMap) —
+  Vec<(V,V)> storage stays canonical, index is a pure cache
+- 213 read sites use HostState::Map shape — changing the payload
+  type is too invasive. Mutations however are fully centralized:
+  every mutation path funnels through map_mut (9 callsites) —
+  map_put/map_remove included.
+
+CHOSEN DESIGN (banked for implementation):
+1. New HostState variant MapIndex holding HashMap<i32hash, Vec<pos>>
+   + generation + none_entries side list. Adding a variant is
+   compile-safe (matches are non-exhaustive per-variant).
+2. Index object referenced from the map's own pseudo field
+   (P_MAP_INDEX) as V::Ref — dies with the map, no handle-recycle
+   hazard, no Vm-side leak.
+3. Mutation detection: increment P_MAP_MUTGEN inside map_mut
+   itself (conservative: false positives cost rebuilds only,
+   never correctness). Lookup compares generations; stale = rebuild.
+4. Rebuild O(n) with frozen-hash per key — amortized fine.
+   Scan candidates only within bucket, insertion-order preserved
+   (first-match-wins), same hash+eq verification per candidate.
+5. Expected win: 20-100x on map-heavy init paths — zxcvbn 75s ->
+   low seconds; joda-time, f-droid index, gson factories all benefit.
+   This is the biggest single performance lever short of compilation.
+
+## cont.1711 — SHIPPED: hash-indexed map acceleration — aegis onboarding freeze 60-90s -> ~5s, end-to-end page-2 advance CONFIRMED VISUALLY
+
+Implementation of the cont.1710 design:
+- HostState::MapIndex variant: by_hash buckets + none_positions +
+  generation + pairs_len — pure cache, positions not handles
+- Index object hangs off the map owner's pseudo field (P_MAP_INDEX)
+  — exact shared lifetime, no Vm-side table, no handle-recycle risk
+- Mutation generation (P_MAP_MUTGEN) bumped inside map_mut — every
+  mutation path funnels through it (audited: 9 external sites plus
+  map_put/map_remove internals)
+- map_key_pos: candidate keys captured piecewise (no more full-vec
+  clone per lookup — the second O(n) multiplier), scan only bucket
+  candidates + none-positions, ascending order preserves
+  first-match-wins, same hash+eq verification per candidate —
+  semantics unchanged, index only chooses WHICH positions scan
+- map_put: incremental maintenance after fresh inserts (push never
+  moves positions) — insert-heavy workloads never rebuild at all
+- Rebuild validation: generation captured before the build and
+  re-verified at publish — mutation-during-build discards safely
+- Threshold 16 entries: small maps keep the plain scan (zero overhead)
+
+MEASURED: aegis onboarding FAB tap at 2.5s — page 2 (Security slide,
+radios, page indicator advanced, back arrow) FULLY RENDERED at
+capture t=8s — init+inflation inside ~5s, down from 60-90s+
+(>10x end-to-end; per-map-op speedup far larger). Before: never.
+Tests 674+1 green; calculator boot regression-clean.
