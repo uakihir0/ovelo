@@ -11509,7 +11509,7 @@ pub(crate) fn uri_encode_component(s: &str) -> String {
     for c in s.chars() {
         let illegal = c.is_ascii_control()
             || c == ' '
-            || matches!(c, '"' | '<' | '>' | '\' | '^' | '`' | '{' | '|' | '}');
+            || matches!(c, '"' | '<' | '>' | '\\' | '^' | '`' | '{' | '|' | '}');
         if illegal {
             let mut buf = [0u8; 4];
             for b in c.encode_utf8(&mut buf).bytes() {
@@ -11563,6 +11563,13 @@ pub(crate) fn uri_resolve(base: &str, ref_: &str) -> String {
         (scheme_len, "")
     };
     let scheme_pre = &base[..prefix_end];
+    // Oracle: an opaque base (mailto:, urn:) yields the reference
+    // unchanged — hierarchical merge rules don't apply.
+    let base_opaque = uri_scheme_end(base).is_some()
+        && !base[uri_scheme_end(base).unwrap() + 1..].starts_with("//");
+    if base_opaque {
+        return ref_.to_string();
+    }
     // Fragment-only: same document, fragment swapped in.
     if let Some(frag) = ref_.strip_prefix('#') {
         let no_frag = base.split('#').next().unwrap_or(base);
@@ -11624,8 +11631,17 @@ pub(crate) fn uri_relativize(base: &str, target: &str) -> String {
     let (bs, bh, bp, bpath, _, _) = url_parts(base);
     let (ts, th, tp, tpath, tquery, tfrag) = url_parts(target);
     let same_authority = bs == ts && bh == th && bp == tp;
-    if same_authority && !bpath.is_empty() && tpath.starts_with(&bpath) {
+    // Oracle: the prefix must land on a segment boundary — `/a/b` does
+    // NOT relativize `/a/bc` (java returns the absolute target), but
+    // `/a/b` against itself strips to empty and `/a/b/` strips `/a/b/c`.
+    let boundary = tpath.len() == bpath.len()
+        || bpath.ends_with('/')
+        || tpath[bpath.len()..].starts_with('/');
+    if same_authority && !bpath.is_empty() && tpath.starts_with(&bpath) && boundary {
         let mut out = tpath[bpath.len()..].to_string();
+        if out.starts_with('/') {
+            out.remove(0);
+        }
         if !tquery.is_empty() {
             out.push('?');
             out.push_str(&tquery);
@@ -21825,6 +21841,12 @@ mod regex_matcher_tests {
         assert_eq!(uri_relativize("https://h/a/b", "https://h/a/c"), "https://h/a/c");
         assert_eq!(uri_relativize("https://h/a/b/", "https://h/a/b/c"), "c");
         assert_eq!(uri_relativize("https://h/a", "https://other/b"), "https://other/b");
+        // oracle round two: segment-boundary rule and slash stripping
+        assert_eq!(uri_relativize("https://h/a/b", "https://h/a/bc"), "https://h/a/bc");
+        assert_eq!(uri_relativize("https://h/a/b", "https://h/a/b/c"), "c");
+        assert_eq!(uri_relativize("https://h/a/", "https://h/a/b/c"), "b/c");
+        assert_eq!(uri_relativize("https://h/", "https://h/x"), "x");
+        assert_eq!(uri_relativize("https://h/a/b", "https://h/a/b"), "");
     }
 
     // Oracle: java.net.URI non-raw getters percent-decode, equality is
