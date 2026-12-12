@@ -33114,3 +33114,10 @@ Rebuilt probe from latest lane-landing (Dec 12 13:57). Blitzortung regression ch
 - androdns.android.leetdreams.ch.androdns: rich DNS tool UI renders completely (QNAME/server/protocol/qtype fields, RD/CD/DO/TCP checkboxes, results table) though rows overlap (measure collapse). tapview QUERY fires — status row transitions to "query sent" — but no DNS answer arrives after 12s: UDP/DatagramSocket response path broken or stubbed. Honest partial: UI chain through query dispatch verified; network answer missing. Lane-adjacent evidence: UDP receive path.
 - app.mcevoy.syncrecordapp: waveform visualization + CREATE ARRAY button + configured server URL render (layout clipped at edges).
 - amirz.dngprocessor: blank.
+
+## cont.5873 — harvest wave: tomtasche high fidelity, farebot correct degradation, poetassistant toolbar search measure collapse
+
+- at.tomtasche.reader (OpenDocument Reader): high-fidelity empty state — logo, OPEN A FILE pill button, expanded "What you can do" section with correct feature text, Settings collapsed section, FAB. Faithful rendering.
+- au.id.micolous.farebot: correct-by-design hardware degradation — "Please enable NFC to read card info / NFC off" dialog with Cancel/NFC settings on dark scrim. NFC absence correctly detected.
+- ca.rmen.android.poetassistant: RHYMER/THESAURUS tab chrome renders with icons; honest defects — (1) inline ImageSpan missing in hint text ("Tap on  to look up a word" has a gap where the magnifier icon belongs), (2) toolbar SearchView has zero-size frame (0,0,0,0) in the view tree — measure collapse makes the search input unreachable by both tapview and coordinates. Input blocked.
+- be.digitalia.fosdem: "No data available" empty state — correct rendering, data download unverified.
