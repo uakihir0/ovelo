@@ -33723,3 +33723,10 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - com.guillaumepayet.remotenumpad: numpad grid layout correct, Disconnected state accurate.
 - de.k3b.android.intentintercept: settings list renders (clipped text defects).
 - ooo.akito.webmon: blank.
+
+## cont.5935 — HTML4 entity decoding fix VERIFIED in BatteryIndicator
+
+- FIX (non-lane): html entity decoding only covered the XML core five + numeric; added the HTML4 named-entity table (mdash/ndash/hellip/quotes/symbols/Latin-1/arrows — android.rs html_named_entity). VERIFIED end-to-end: BatteryIndicator's literal "&mdash;" now renders as "—". Broad reach — any app passing entity-containing text through Html.fromHtml.
+- com.darshancomputing.BatteryIndicator: battery telemetry chain alive — 100%, Charging (AC), 30.0°C/5.0V/Good Health from synthesized battery intents.
+- freemap.hikar: landscape AR telemetry bar renders (correct camera-less degradation).
+- de.markusfisch.android.wavelines: dark screen with FAB.
