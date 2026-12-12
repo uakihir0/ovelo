@@ -22808,3 +22808,26 @@ targeting in the caret gate or idle-tolerant waitidle; deferred as a
 harness improvement, evidence here. The perpetual-blink CPU cost itself
 is the known whole-tree materialization-per-frame architecture cost, not
 a regression.
+
+## cont.950 — save-path truth retest: boundary sharpened, fresh-install FAB leaf found
+
+Post-drain-fix retest of the task-creation save flow with truth-driven
+targeting. Established: (1) the editor-enter transition now completes and
+typing lands (drain fix holding across 4+ runs); (2) tapview semantic
+targeting works through compose — "Continue without sync" resolved and
+dismissed the setup screen; (3) the fresh-boot setup screen renders
+byte-close to the Revyl truth (Add account / Continue without sync /
+Import Tasks.org backup) — truth item 3 resolved: not broken, merely
+suppressed by install state; (4) the Save icon tap — delivered correctly
+into compose per TOUCHDBG (hit chain reaches AndroidViewsHandler at the
+tapped logical position over the rendered glyph) — does NOT close the
+editor, and nothing ever persists: tasks table stays 0 rows including
+WAL. The save chain breaks somewhere inside compose hit-testing/click or
+the save action itself, not in input delivery. (5) NEW LEAF: in the
+fresh-install state (post Continue-without-sync), the FAB tap NEVER opens
+the editor across repeated runs and tap positions, while in the
+seeded-install state it opens reliably — the empty-list composition
+either consumes or misroutes the tap, or the create chain no-ops without
+seeded data. The save-flow investigation is now bounded to compose-
+internal click resolution on two fronts (editor top-bar IconButton,
+empty-state FAB).
