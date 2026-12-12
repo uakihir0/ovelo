@@ -33436,3 +33436,25 @@ Long-running insertion probe measurement: download completes in ~2min (77MB), JS
 
 - Harness finding: parallel probe batches intermittently lose windows because a later-opening window steals focus and the earlier app receives onStop/onDestroy — explaining flaky empty captures. Solo probing is reliable.
 - com.icesu.kinnaid: food randomizer renders functionally — RANDOM/ELIMINATE mode buttons, food input + ADD FOOD, START RANDOM. Text-contrast defect on the title (white on light gray).
+
+## cont.1881 — freeze fix VALIDATED end-to-end; type EDITED gap is key-event delivery (2026-12-13)
+
+- probe33 (clinit-suspension default-on): THE FREEZE IS FIXED —
+  123k log lines and counting (vs probe32's frozen 23k), drain
+  passes iterate throughout the entropy build, CPU ~12% instead of
+  a 100% pin, EntryFragment + EntryHistoryFragment onViewCreated
+  both reached, boot chain fully healthy. Evidence archived:
+  docs/evidence/keepass-editor-chain-cont1880.log.gz.
+- REMAINING GAP pinpointed: the input script completes (pos=42 —
+  all events dispatched including the type-generated key events)
+  but ZERO KeyEvent/commitText evidence in the guest — the harness
+  key-event path dispatches into the void: taps work (they hit the
+  view tree directly) but key events never reach the focused field.
+  The type EDITED validation is blocked on harness key delivery,
+  not app behavior. NEXT EXACT STEP: read the key-event dispatch
+  path in ovelo-cli/main.rs (the (kt,1,kc,uni,a0/a1,0) tuple
+  consumer) — find where key events are injected vs where taps go;
+  the injection target for keys probably needs the focused view or
+  the IME input connection, neither of which the current path
+  consults. Nbvcxz wall-clock still unmeasured — measure from the
+  probe33 entropy-line timestamps (gzipped log).
