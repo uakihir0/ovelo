@@ -2537,6 +2537,17 @@ pub(crate) fn call(
         || class == "Ljava/nio/charset/CoderResult;"
         || class == "Ljava/nio/charset/CodingErrorAction;"
     {
+        // forName of an unknown charset throws — oracle-verified; the
+        // canonical fast paths don't reach this for known names.
+        if name == "forName" {
+            let n = sv(vm, args[0]).unwrap_or_default();
+            if crate::jdk::lang::canonical_charset_name(&n).is_none() {
+                return Err(vm.throw_builtin(
+                    "Ljava/nio/charset/UnsupportedCharsetException;",
+                    &n,
+                ));
+            }
+        }
         charset_call(vm, class, name, args)
     } else if vm.assignable_desc(class, "Ljava/nio/Buffer;") || class.starts_with("Ljava/nio/") {
         nio_call(vm, class, name, args)
@@ -12601,6 +12612,14 @@ fn charbuf_string(vm: &Vm, h: u32) -> Option<String> {
 /// Decode `bytes` under `cs`; when `eoi` is false an incomplete UTF-8
 /// tail stays unconsumed — returns (text, consumed_byte_count).
 fn cs_decode(cs: &str, bytes: &[u8], eoi: bool) -> (String, usize) {
+    // legacy CJK/Windows encodings share lang.rs's encoding_rs-backed
+    // decoder — streaming chunk boundaries are byte-exact for the
+    // stateless encodings this covers (iso-2022-jp state trailing is
+    // a documented approximation).
+    if crate::jdk::lang::legacy_encoding_of(cs).is_some() {
+        let text = crate::jdk::lang::charset_decode(bytes, cs);
+        return (text, bytes.len());
+    }
     if cs.contains("88591") || cs.contains("LATIN1") {
         return (bytes.iter().map(|b| *b as char).collect(), bytes.len());
     }
@@ -12900,11 +12919,17 @@ fn charset_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Opti
     match name {
         "forName" => {
             let n = sv(vm, args[0]).unwrap_or_else(|| "UTF-8".into());
-            Some(Some(host(
-                vm,
-                "Ljava/nio/charset/Charset;",
-                HostState::StrBuf(n),
-            )))
+            // oracle: aliases canonicalize (latin1 -> ISO-8859-1). The
+            // unknown-name throw is intercepted in the outer dispatcher
+            // where the Result channel exists.
+            match crate::jdk::lang::canonical_charset_name(&n) {
+                Some(canon) => Some(Some(host(
+                    vm,
+                    "Ljava/nio/charset/Charset;",
+                    HostState::StrBuf(canon),
+                ))),
+                None => None,
+            }
         }
         "name" | "displayName" | "toString" => {
             let n = s(
@@ -12990,7 +13015,13 @@ fn charset_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Opti
             )))
         }
         "aliases" | "availableCharsets" | "isSupported" | "contains" | "canEncode" => {
-            if name == "isSupported" || name == "canEncode" || name == "contains" {
+            if name == "isSupported" {
+                // honest support check — oracle throws for genuinely
+                // unknown names rather than claiming universal support
+                let n = args.first().and_then(|v| sv(vm, *v)).unwrap_or_default();
+                let supported = crate::jdk::lang::canonical_charset_name(&n).is_some() as i32;
+                Some(Some(V::I32(supported)))
+            } else if name == "canEncode" || name == "contains" {
                 Some(Some(V::I32(1)))
             } else if name == "availableCharsets" {
                 Some(Some(host(vm, "Ljava/util/Map;", HostState::Map(vec![]))))

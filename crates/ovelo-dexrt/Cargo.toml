@@ -41,6 +41,7 @@ x509-parser = "0.16"
 quick-xml = "0.41"
 base64 = "0.22"
 flate2 = "1"
+encoding_rs = "0.8.35"
 
 [dev-dependencies]
 ovelo-dex = { path = "../ovelo-dex", features = ["testkit"] }
