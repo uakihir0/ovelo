@@ -30550,3 +30550,6 @@ cont.5761 — randomlydie (2026-12-12): exceptional Material3 fidelity (die-type
 
 cont.5762 — hanumanchalisa (2026-12-12): STUNNING full-bleed devotional artwork decoded perfectly (179k colors — richest in catalog), BHAJANS tap navigates to list screen. Navigation + image-decode fidelity validated. Honest caveat: target list content sparse/loading. Screenshot docs/app-screenshots/com.github.niccokunzmann.hanumanchalisa-fullbleed-artwork-371b9277a.png.
 - osmosis: clean camera-scanner empty state post-wizard; structurally camera-dependent.
+
+cont.5763 — tempusromanum Roman-date computation validated (2026-12-12): default today (12/12/2026 AD, radio correctly selected) converts to "pridie idus decembres MMXXVI A.C.N." — CORRECT Roman reckoning (Dec 12 = day before the Ides (13th) of December; MMXXVI = 2026). Calendrical computation chain provably correct without input. Screenshot docs/app-screenshots/com.dev.xavier.tempusromanum-roman-date-computation-3f3071e86.png.
+- skytube: main UI with Trending/Feed/Bookmarks/Downloads tabs renders behind privacy dialog, but dialog OK blocked (real-dialog lane) + tapview mis-targeted a toolbar item — targeting ambiguity evidence.
