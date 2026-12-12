@@ -5185,6 +5185,49 @@ pub(crate) fn call(
                 };
                 Some(Some(V::I32(v)))
             }
+            "getTime" => {
+                let ms = crate::jdk::time::millis_of(vm, args.first().copied().unwrap_or(V::I64(0)));
+                Some(Some(host(vm, "Ljava/util/Date;", HostState::Millis(ms))))
+            }
+            "add" => {
+                // Same civil date arithmetic as java.util.Calendar (time.rs),
+                // in the GMT canonical zone this icu mirror resolves in.
+                if let Some(&V::Ref(h)) = args.first() {
+                    let ms = crate::jdk::time::millis_of(vm, args.first().copied().unwrap_or(V::I64(0)));
+                    let f = args.get(1).copied().map(i32v).unwrap_or(0);
+                    let n = args.get(2).copied().map(i64v).unwrap_or(0);
+                    let mut days = ms.div_euclid(86_400_000);
+                    let mut extra = ms.rem_euclid(86_400_000);
+                    match f {
+                        3 | 4 | 8 => days += n * 7,
+                        5..=7 => days += n,
+                        10 | 11 => extra += n * 3_600_000,
+                        12 => extra += n * 60_000,
+                        13 => extra += n * 1000,
+                        14 => extra += n,
+                        1 | 2 => {
+                            // Same pinning as java.util.Calendar: the
+                            // day-of-month clips to the TARGET period's
+                            // length only when it overflows.
+                            let (y, m, d) = crate::jdk::time::civil_from_days(days);
+                            let (y2, m2) = if f == 1 {
+                                (y + n, m)
+                            } else {
+                                let total = y * 12 + (m - 1) + n;
+                                (total.div_euclid(12), total.rem_euclid(12) + 1)
+                            };
+                            days = crate::jdk::time::days_from_civil(
+                                y2,
+                                m2,
+                                d.min(crate::jdk::time::dim(y2, m2)),
+                            );
+                        }
+                        _ => {}
+                    }
+                    crate::jdk::time::set_millis(vm, h, days * 86_400_000 + extra);
+                }
+                Some(None)
+            }
             "getTimeInMillis" => Some(Some(V::I64(crate::jdk::time::millis_of(vm, args.first().copied().unwrap_or(V::I64(0)))))),
             "getTimeZone" | "setTimeZone" | "set" | "clear" => {
                 if name == "getTimeZone" {
@@ -5614,6 +5657,7 @@ pub(crate) fn call(
         match name {
             // Ordinary interactive users are unlocked; WorkManager
             // distinguishes direct-boot from normal startup with this.
+            "isProfile" => Some(Some(V::I32(0))),
             "isUserUnlocked" => Some(Some(V::I32(1))),
             "isSystemUser" | "isPrimaryUser" => Some(Some(V::I32(1))),
             // Stable per-user serial — Android never recycles these
