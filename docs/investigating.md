@@ -33387,3 +33387,8 @@ Long-running insertion probe measurement: download completes in ~2min (77MB), JS
 - com.gurkenwerfer.calyx: near-perfect dark compose render — day picker with today (Sat 12) correctly highlighted green, Environment Metrics section, correct empty-state agenda, Plan Event button, full bottom nav with correct icons. Compose raster text + theming all landing.
 - Capture-timing note: windows can open as late as ~10s+ under batch load; capture loops at fixed 15-17s sometimes miss. Retry loop needed in batch harness.
 - com.jens.automation2 reached "opening window" but capture missed it — likely alive.
+
+## cont.5899 — parallel-probe focus-loss discovery; kinnaid render
+
+- Harness finding: parallel probe batches intermittently lose windows because a later-opening window steals focus and the earlier app receives onStop/onDestroy — explaining flaky empty captures. Solo probing is reliable.
+- com.icesu.kinnaid: food randomizer renders functionally — RANDOM/ELIMINATE mode buttons, food input + ADD FOOD, START RANDOM. Text-contrast defect on the title (white on light gray).
