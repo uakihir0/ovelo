@@ -16951,16 +16951,16 @@ mod tests {
         // The real MenuItems carries SEVERAL sibling host collections —
         // none is the element store. (A single lone host field is the
         // delegate-wrapper shape instead, which IS a backing.)
-        if let Some(Obj::Instance { fields, .. }) = vm.heap.get_mut(h) {
-            for name in ["storedOrder", "unavailable", "visibleSlots"] {
-                let sibling = crate::jdk::host(&mut vm, "Ljava/util/ArrayList;", HostState::List(vec![V::I32(99)]));
-                let V::Ref(sib) = sibling else { panic!("sibling ref") };
-                let keys = vm.field_keys_named(name, "Ljava/util/List;");
-                assert_eq!(keys.len(), 1, "fixture field resolves");
+        for name in ["storedOrder", "unavailable", "visibleSlots"] {
+            let sibling = crate::jdk::host(&mut vm, "Ljava/util/ArrayList;", HostState::List(vec![V::I32(99)]));
+            let V::Ref(sib) = sibling else { panic!("sibling ref") };
+            let keys = vm.field_keys_named(name, "Ljava/util/List;");
+            assert_eq!(keys.len(), 1, "fixture field resolves");
+            if let Some(Obj::Instance { fields, .. }) = vm.heap.get_mut(h) {
                 fields.insert(keys[0].1, V::Ref(sib));
+            } else {
+                panic!("instance object");
             }
-        } else {
-            panic!("instance object");
         }
         assert!(
             crate::jdk::guest_list_backing(&vm, h, 8).is_none(),

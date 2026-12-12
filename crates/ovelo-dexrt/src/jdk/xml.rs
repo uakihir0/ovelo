@@ -1704,9 +1704,33 @@ pub(crate) fn pull_call(
         "getEventType" => Some(Some(V::I32(
             cur(vm, h).map(|(_, e)| code_of(e)).unwrap_or(END_DOCUMENT),
         ))),
-        "next" | "nextToken" => Some(Some(V::I32(
-            advance(vm, h).map(code_of).unwrap_or(END_DOCUMENT),
-        ))),
+        "next" | "nextToken" => {
+            let ev = advance(vm, h);
+            if crate::dbg_flag("OVELO_XMLDUMP") {
+                let desc = match &ev {
+                    Some(XmlEvent::Start(i)) => {
+                        let nm = cur(vm, h)
+                            .and_then(|(els, _)| els.get(*i).map(|el| el.name.clone()))
+                            .unwrap_or_default();
+                        format!("Start({nm})")
+                    }
+                    Some(XmlEvent::End(i)) => {
+                        let nm = cur(vm, h)
+                            .and_then(|(els, _)| els.get(*i).map(|el| el.name.clone()))
+                            .unwrap_or_default();
+                        format!("End({nm})")
+                    }
+                    Some(XmlEvent::Text(t)) => format!("Text({:?})", &t.chars().take(20).collect::<String>()),
+                    Some(XmlEvent::StartDocument) => "StartDoc".to_string(),
+                    Some(XmlEvent::EndDocument) => "EndDoc".to_string(),
+                    None => "EOF".to_string(),
+                };
+                eprintln!("[xmldump] next -> {desc}");
+            }
+            Some(Some(V::I32(
+                ev.map(code_of).unwrap_or(END_DOCUMENT),
+            )))
+        }
         "nextText" => {
             // KXmlParser contract, same as the text-xml path: END_TAG
             // answers "" unmoved; START_TAG consumes text events and lands

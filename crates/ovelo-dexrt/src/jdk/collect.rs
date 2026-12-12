@@ -559,6 +559,30 @@ pub(crate) fn call(
         objects_static(vm, name, args)?
     } else if class.starts_with("Ljava/util/Optional") {
         optional_call(vm, class, name, args)
+    } else if (class == "Ljava/util/Set;" || class == "Ljava/util/List;") && name == "copyOf" {
+        // Java 10 immutable copy — NPE on a null source (or null elements)
+        // is the contract callers probe with. Non-list sources drain
+        // through their iterator like AOSP's copy constructor.
+        let src = args.first().copied().unwrap_or(V::Ref(0));
+        match src {
+            V::Ref(0) | V::I32(0) => {
+                return Err(vm.throw_builtin(
+                    "Ljava/lang/NullPointerException;",
+                    "copyOf null collection",
+                ));
+            }
+            V::Ref(sh) => {
+                // Host collections in this runtime are List-backed
+                // regardless of the interface they pose as, so the one
+                // extraction covers List/Set/Queue carriers.
+                let items = match vm.heap.get(sh) {
+                    Some(Obj::Host { state: HostState::List(l), .. }) => l.clone(),
+                    _ => vec![],
+                };
+                Some(Some(host(vm, class, HostState::List(items))))
+            }
+            _ => Some(Some(host(vm, class, HostState::List(vec![])))),
+        }
     } else if (class == "Ljava/util/Set;" || class == "Ljava/util/List;") && name == "of" {
         // Java 9 immutable factories — static interface methods, so the
         // elements ARE the argument list (no receiver). The host List

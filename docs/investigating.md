@@ -24211,6 +24211,15 @@ MATCHING layer over the event stream (namespace handling, event
 ordering, or attribute shape), not the parser shell. Next probe: dump
 the exact event sequence (types+names+attrs) for res 7f140003 and
 diff against the xmlobjects descriptor expectations.
+xmldump evidence: the binary pull event stream for res/xml/listview_tabs.xml
+is PERFECT — Start(tabconfig), 6x(Start(tab), End(tab)), End(tabconfig),
+EndDoc, exactly KXmlParser-shaped, and attribute NAMES/values parse correctly
+(xmlscan: icon/id/title/visible all present). dxdis of XmlObjectPull.pullInternal
+shows the null return path fires in END_TAG handling when the object-stack/path
+state diverges — a dex-internal state machine divergence, not the parser
+interface. Suspect remaining interface subtleties: getDepth values, or the
+initial-position semantics the stack bookkeeping depends on. OVELO_XMLDUMP=1
+event trace instrumentation added to the binary parser (kept in tree).
 
 ## cont.1682 — sweep probes: signboard confirmed; state for next segment
 
