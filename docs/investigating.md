@@ -31121,3 +31121,5 @@ cont.5789 — wave372 batch (2026-12-12):
   bug — then disassemble appcompat's create-flag logic to find the
   exact misreporting read.
 - Suite green 789+37; pushed through cont.1829.
+
+cont.5790 — K-9 Mail root-cause evidence (2026-12-12): the "Upgrading databases" stall is NOT sql — migration SQL (accounts/folders/messages) never even starts; only preferences_storage traffic runs. Massive throw storm (393) is ktor CIO failing: the entire java.nio.channels layer is stubbed (SocketChannel connect/configureBlocking/setOption/keyFor, SelectionKey interestOps, SelectorProvider openSocketChannel) — ktor's CIO engine is NIO-selector-based, so EVERY ktor-CIO app in the Kotlin ecosystem cannot network. Major non-lane framework surface gap recorded (implementation is lane-scale: non-blocking connect + selector integration). Whether the migration stall itself also roots in coroutine/threading depth unproven.
