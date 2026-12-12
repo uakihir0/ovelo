@@ -27003,3 +27003,17 @@ subclasses; dex overrides resolve in dex and never reach the host arm,
 so the host answer true is exact, not an approximation. Same shape as
 CookieSyncManager no-ops (cont.1503): when the framework contract IS
 the trivial answer, the honest implementation is the trivial answer.
+
+## cont.1511 — activeTAN MainActivity death is fragment-resolution (lane)
+
+dxdis trace of the onCreate+0074 kotlin-null crash: the flow is
+`this.q()` (support fragment manager) `.z(layoutId)` — an obfuscated
+FragmentManager fragment lookup — returning null because the layout's
+fragment was never registered after setContentView. The follow-on
+`result.getClass()` (kotlin checkNotNull intrinsic) then throws. This
+is the fragment-in-layout / NavHostFragment resolution family —
+explicitly lane-owned. POSITIVE evidence regardless: tapping
+AKTIVIERUNG STARTEN via tapview navigated WelcomeActivity to the
+activation screen ("Bitte Aktivierungs-E-Mail scannen") — the
+interaction chain works end-to-end; the sparse screen content is
+partly honest (no camera exists for the QR scanner preview).
