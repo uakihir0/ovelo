@@ -23075,3 +23075,48 @@ Parkraise instrumentation (6 raise sites in android/collect/lang now print the g
 ## cont.972 — unbounded LockSupport.park now absorbs the drain error (spurious wakeup is legal); the AnkiDroid crash persists — propagation is therefore NOT through LockSupport, next suspect is the coroutine-yield unwind path
 
 The bounded-wait park path already absorbed drain errors (compose-resources precedent); the unbounded path propagated them fatally. LockSupport.park's javadoc explicitly permits spurious return, so the absorb is contract-correct regardless — applied. AnkiDroid re-probe: crash cascade unchanged (1 deadlock-error, onCreate still dies, lateinit cascades unchanged) and zero parkraise hits across all six blocking-primitive raise sites — so the suspending unwind must travel the NORMAL coroutine-yield path (mod.rs, deliberately uninstrumented as it fires for every coroutine park): onCreate's inline coroutine machinery suspends as a coroutine, the completing work sits in delayed_runnables seconds out, the drain errors before the deadline promotes it, and the error escapes the coroutine machinery instead of being rescheduled. The leaf is thereby re-scoped: not "a blocking primitive escapes" but "coroutine-yield suspension on the main thread is not re-driven when the drain hits its empty-queue error path" — adjacent to the first-boot collection leaf's shape (posted work never re-driven), raising the possibility both are the same scheduler-depth leaf.
+
+## cont.1700 — untimed LockSupport.park absorb: crash converted to contract-correct wait, exposing the re-drive leaf
+
+Follow-up to cont.971/972. The AnkiDroid `ovelo.park` cascade mechanism
+was pinned down exactly: `runBlocking`'s event loop calls **untimed**
+`LockSupport.park()` on the main thread, and the untimed path
+(`due_ms = 0`) bypassed the entire discrimination block in collect.rs —
+blocking-waiter absorb, inplace-park fallback, and the coroutine
+raise-unwind — falling straight to `vm.park_drain()?`, so the drain
+deadlock-error unwound fatally through `DeckPicker.onCreate`.
+
+Fix (954eeb586): non-coroutine parkers reaching the tail now drain what
+is runnable and return in place as a spurious wakeup — explicitly legal
+per the LockSupport.park contract — while coroutine workers keep the
+requeue-and-restart unwind. dexrt 696/696 + 1 integration green.
+
+Verification results, honestly mixed:
+- Zero `onCreate crashed` and zero `lateinit` cascade — the fatal
+  unwind is gone. Boot now progresses further than ever observed:
+  `isLegacyStorage()` completes in seconds (cont.970), DeckPicker
+  starts, full debug-info dump prints, ProfileInstaller runs.
+- BUT the app then enters a true idle-deadlock: main thread absorbed-
+  parked inside runBlocking, `park_waiters=6`, `sleepers=6` with one
+  coroutine sleeper at effectively-infinite due (+2^63-ish ms, h7014),
+  and a healthy short delayed runnable cycling (h2780, ~240ms period —
+  proof the drain itself promotes and pumps). No window ever appears;
+  the process does not spin (0.6% cpu) — it waits correctly, forever.
+
+Verdict: the absorb is semantically right (real Android park also just
+waits) but it converts a loud crash into a silent hang, and thereby
+exposes the TRUE leaf, now bounded precisely: **the coroutine that
+runBlocking awaits is never re-driven**. It is not in any queue —
+not pending, not ready, not a timed sleeper; the infinite sleeper
+h7014 waits for a wakeup that never arrives. wake_runnable/unpark
+machinery exists end-to-end (lib.rs:4388, lang.rs unpark arm), so the
+failure is upstream: whatever party should resume it never runs.
+This is the same family as the tasks.org first-boot leaf (cont.966:
+written StateFlow never collected) — a coroutine scheduled but never
+re-driven. That leaf is now the single highest-value target: it blocks
+AnkiDroid startup, tasks.org first-boot navigation, and probably other
+coroutine-driven apps.
+
+Gate-suite note: the previous run was restarted cleanly at 02:31 after
+an editing-during-gates slip contaminated the binary lineage of run 4
+(correct response: kill, rebuild, restart — 696/696 green first).
