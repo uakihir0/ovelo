@@ -29850,3 +29850,16 @@ cont.5660 — wave363 batch 1 (2026-12-12):
 - tinykeepass: correct locked-state UI with proper enabled/disabled button states (RESET CONFIGURE correctly grayed).
 - spider (kknickkk): SSH-connection app not solitaire — network-dependent form, marginal.
 - retromusic: bottom nav barely renders, content white-on-white/empty — content depth failure.
+
+## cont.1809 — charAt empty-string regression lock landed (kicker item 3 closed) (2026-12-12)
+
+- New test `empty_string_char_at_throws_index_out_of_bounds` (dexrt
+  lib): dex method invokes String.charAt(0) on a const-string "" and
+  asserts the uncaught StringIndexOutOfBounds path — locking the
+  exact Java semantics KeePassDX's toFormattedColorInt caller relies
+  on (upstream try/catch is correct-by-design ONLY because the throw
+  is guaranteed). GREEN on first correct construction — ovelo's
+  charAt has the right semantics in every representation lane, so
+  the guard item is test-locked rather than defect-bearing.
+- kpprobe12 (560s window) still in flight for editor-reachability.
+- Suite green 754+37; pushed through cont.1808.

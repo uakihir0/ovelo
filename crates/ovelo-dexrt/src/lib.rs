@@ -19721,6 +19721,68 @@ mod tests {
     }
 
     #[test]
+    #[test]
+    fn empty_string_char_at_throws_index_out_of_bounds() {
+        // cont.1809 regression lock: KeePassDX's StringUtil.toFormattedColorInt
+        // does an unguarded `this[0]` (upstream relies on the standard Java
+        // semantics — charAt(0) on "" must throw StringIndexOutOfBoundsException
+        // which their caller catches). If ovelo's String.charAt ever stops
+        // throwing for the empty string, the catch lane never engages and the
+        // parse falls through to corrupted colors. Before the fast-lane
+        // extraction work this MUST hold in every string representation lane.
+        let strcls = C {
+            ext: true,
+            class: "Ljava/lang/String;",
+            methods: vec![virt("charAt", vec![0x000e])],
+            ..cls("Ljava/lang/String;", vec![])
+        };
+        let entry = cls(
+            "LT;",
+            vec![M {
+                name: "f",
+                ret: "V",
+                params: &[],
+                is_virtual: false,
+                regs: 3,
+                ins: 0,
+                outs: 3,
+                insns: vec![
+                    0x001a, 0x0000, // const-string v0,"" (patched)
+                    0x1212, // const/4 v1,1 -> overwritten below to 0
+                    0x206e, 0x0000, 0x0010, // invoke-virtual {v0,v1},String.charAt
+                    0x000e, // return-void
+                ],
+                tries: vec![],
+                lits: &[""],
+            }],
+        );
+        let (mut b, ix) = build(&[strcls, entry]);
+        let si = ix.s_idx("");
+        let mc = ix.m("Ljava/lang/String;", "charAt");
+        for i in (0..b.len() - 4).step_by(2) {
+            let w = u16::from_le_bytes([b[i], b[i + 1]]);
+            if w == 0x001a {
+                b[i + 2..i + 4].copy_from_slice(&(si as u16).to_le_bytes());
+            }
+            if w == 0x206e {
+                b[i + 2..i + 4].copy_from_slice(&(mc as u16).to_le_bytes());
+            }
+        }
+        // const/4 v1,1 -> v1 must be 0 (charAt index 0): 0x1212 encodes
+        // const/4 v1,#+1; rewrite to 0x1012 (v1,#+0).
+        let mut done = false;
+        for i in (0..b.len() - 2).step_by(2) {
+            if u16::from_le_bytes([b[i], b[i + 1]]) == 0x1212 {
+                b[i + 1] = 0x10; // high byte: reg=v1 lit=0 (was +2)
+                done = true;
+            }
+        }
+        assert!(done, "const/4 rewrite applied");
+        let mut v = vm(b);
+        let e = v.run("LT;", "f", &[]).unwrap_err();
+        assert_eq!(e.cause(), "dexrt.exception.uncaught");
+    }
+
     fn assignable_walks_missing_intermediate() {
         // LCustomBtn subclasses Button, but the DEX never names the
         // intermediate TextView — the framework chain must still reach
