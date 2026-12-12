@@ -17712,6 +17712,9 @@ fn resolve_pkg_color(vm: &mut Vm, args: &[V], res_id: u32) -> Option<u32> {
 enum SelColor {
     Lit(u32),
     Ref(u32),
+    /// `?attr/x` item color — TYPE_ATTRIBUTE in the compiled xml. Needs
+    /// theme resolution at the caller, never raw-resource chase.
+    Attr(u32),
 }
 fn selector_xml_color_pick(res: &crate::res::ApkResources, res_id: u32) -> Option<SelColor> {
     use ovelo_apk::manifest::Value as MV;
@@ -17723,6 +17726,12 @@ fn selector_xml_color_pick(res: &crate::res::ApkResources, res_id: u32) -> Optio
             Some(MV::Reference(r)) => Some(SelColor::Ref(*r)),
             Some(MV::Int(i)) => Some(SelColor::Lit(*i as u32)),
             Some(MV::Str(s)) => vector::parse_color(s).map(SelColor::Lit),
+            // cont.1769: `?attr/x` item colors compile to TYPE_ATTRIBUTE —
+            // dropping them (the old `_` arm) erased every statelist whose
+            // items reference theme attrs, the exact material3 pattern
+            // (keepass text_primary_color.xml: state-selected/default rows
+            // both attr-bound -> pick=None -> white-fallback labels).
+            Some(MV::Other { data_type: 0x02, data }) => Some(SelColor::Attr(*data)),
             _ => None,
         };
         let Some(pick) = pick else { continue };
@@ -17730,6 +17739,7 @@ fn selector_xml_color_pick(res: &crate::res::ApkResources, res_id: u32) -> Optio
             first = Some(match pick {
                 SelColor::Lit(c) => SelColor::Lit(c),
                 SelColor::Ref(r) => SelColor::Ref(r),
+                SelColor::Attr(r) => SelColor::Attr(r),
             });
         }
         if !e.attrs.iter().any(|a| a.name.starts_with("state_")) {
@@ -17839,6 +17849,52 @@ fn resolve_color_id(vm: &mut Vm, res_id: u32) -> u32 {
                     }
                     Some(SelColor::Lit(c)) => {
                         data = c;
+                        break;
+                    }
+                    Some(SelColor::Attr(a)) => {
+                        // Theme-resolve the attr to a color or a further
+                        // resource reference, mirroring the dtype-0x02
+                        // branch of this loop.
+                        let mut attr = a;
+                        let mut resolved = false;
+                        for _ in 0..8 {
+                            match view::theme_attr_entry(vm, attr) {
+                                Some(next) => match next.data_type {
+                                    0x01 => {
+                                        id = next.data;
+                                        resolved = true;
+                                        break;
+                                    }
+                                    0x02 => attr = next.data,
+                                    0x1c..=0x1f => {
+                                        data = decode_color_data(next.data_type, next.data);
+                                        resolved = true;
+                                        break;
+                                    }
+                                    0x03 => {
+                                        if let Some(c) = next.string.as_deref().and_then(vector::parse_color) {
+                                            data = c;
+                                            resolved = true;
+                                        }
+                                        break;
+                                    }
+                                    0x10 | 0x11 | 0x12 => {
+                                        data = 0xFF00_0000 | (next.data & 0x00FF_FFFF);
+                                        resolved = true;
+                                        break;
+                                    }
+                                    _ => break,
+                                },
+                                None => break,
+                            }
+                        }
+                        if resolved && id != res_id {
+                            continue;
+                        }
+                        if resolved {
+                            break;
+                        }
+                        data = 0xFF00_0000;
                         break;
                     }
                     None => {}

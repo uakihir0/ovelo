@@ -2371,31 +2371,60 @@ fn color_v(vm: &Vm, v: V) -> Option<i32> {
                                     let mut positive: Option<V> = None;
                                     for el in doc.iter().filter(|e| e.depth == 1 && e.name == "item") {
                                         let mut colorv: Option<V> = None;
-                                        let mut disabled = false;
+                                        let mut statematch = true;
                                         let mut has_state = false;
                                         for at in &el.attrs {
                                             if at.name == "color" {
+                                                // cont.1770: item colors may be
+                                                // literal ints, @color refs or
+                                                // ?attr refs — accept every
+                                                // numeric/reference form, not
+                                                // just Other. Literals decode as
+                                                // Int in axml; refs as Reference.
                                                 colorv = match &at.value {
                                                     ovelo_apk::manifest::Value::Other { data, .. } => {
                                                         Some(V::I32(*data as i32))
+                                                    }
+                                                    ovelo_apk::manifest::Value::Reference(r) => {
+                                                        Some(V::I32(*r as i32))
+                                                    }
+                                                    ovelo_apk::manifest::Value::Int(i) => {
+                                                        Some(V::I32(*i as i32))
                                                     }
                                                     _ => None,
                                                 };
                                             } else if at.name.starts_with("state_") {
                                                 has_state = true;
-                                                if matches!(at.value, ovelo_apk::manifest::Value::Bool(false)) {
-                                                    disabled = true;
+                                                // cont.1770: AOSP StateSet
+                                                // semantics — a spec bit must
+                                                // AGREE with the view's state.
+                                                // The resting view is enabled
+                                                // and nothing else: a positive
+                                                // state_selected/pressed/checked
+                                                // bit must NOT match at rest
+                                                // (the old lane matched ANY
+                                                // positive state and broke out
+                                                // on the first row, so the
+                                                // selected-state color — white
+                                                // in material3 lists — won over
+                                                // the default row: the keepass
+                                                // entry-label light-color root
+                                                // cause). Negative bits match
+                                                // only when the view truly
+                                                // lacks the state.
+                                                let want = matches!(at.value, ovelo_apk::manifest::Value::Bool(true));
+                                                let has = at.name == "state_enabled";
+                                                if want != has {
+                                                    statematch = false;
                                                 }
                                             }
                                         }
                                         let Some(cv) = colorv else { continue };
-                                        if disabled { continue; }
+                                        if !statematch { continue; }
                                         if !has_state {
                                             fallback = fallback.or(Some(cv));
                                             continue;
                                         }
-                                        // state_enabled=true (or any positive
-                                        // state) matches the rest state.
                                         positive = Some(cv);
                                         break;
                                     }
