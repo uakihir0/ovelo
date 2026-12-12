@@ -32486,3 +32486,9 @@ lldb/sample unavailable on this machine — in-process probing only.
 - com.micoyc.speakthat: VERIFIED WIZARD SWIPE CHAIN — swipes advance the onboarding pager (Language page → Welcome page with correct speaker-bell logo art and explainer cards).
 - de.neuwirthinformatik.alexander.archerystats: input reaches the numeric keypad — tapping 10 fires the app's reactive "Start New Session?" confirmation dialog. HONEST DEFECT: the dialog's positive (YES) button is missing/collapsed — only NO renders, so the session-creation chain cannot complete (dialog-button measure depth, lane-adjacent).
 - de.dennisguse.opentracks.playstore: onboarding text correct but the next-FAB is a measure-collapsed orange box without icon/label; coordinate-tap advance unverified due to window-size nondeterminism.
+
+## cont.5845 — wave380 harvest: lift deep chain with epoch-date defect, shelter wizard verified
+
+- ca.momi.lift: VERIFIED DEEP CHAIN — main (real default program data: Bench Press/Barbell Row progression with correct checkbox states) → tapview RECORD WORKOUT → full recording form: per-exercise weight entries (Squat 45.0 / Bench Press 45.0 / Bent-over Row 65.0 — real program progression values), Sets Done steppers, Reps Done sliders at 5, Done Set buttons. DEFECT FOUND: the session date renders "1969-12-31" — epoch-zero degradation instead of today; date-source fidelity bug signature recorded for investigation (potential multi-app impact).
+- net.typeblog.shelter: VERIFIED WIZARD CHAIN — tapview NEXT advances onboarding to the permissions explanation page (text correct, right-edge clipping is a measure defect).
+- de.chaosdorf.meteroid: dark URL-entry form with correct default API endpoint prefill; minor label clipping.

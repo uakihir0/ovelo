@@ -1066,3 +1066,6 @@ bisected instead of rediscovered.
 | `org.afrikalan.tuxmath` | 2026-12-12 | `9a994a19e` | dense 50772 colors (assets/org.afrikalan.tuxmath-wave379-9a994a19e.png) |
 | `com.hos_dvk.easyphone.full` | 2026-12-12 | `9a994a19e` | dense 25285 colors (assets/com.hos_dvk.easyphone.full-wave379-9a994a19e.png) |
 | `com.appmindlab.nano` | 2026-12-12 | `9a994a19e` | dense 938 colors (assets/com.appmindlab.nano-wave379-9a994a19e.png) |
+| `org.anothermonitor` | 2026-12-12 | `faa40d170` | dense 1891 colors (assets/org.anothermonitor-wave380-faa40d170.png) |
+| `cc.chenhe.qqnotifyevo` | 2026-12-12 | `faa40d170` | dense 1323 colors (assets/cc.chenhe.qqnotifyevo-wave380-faa40d170.png) |
+| `com.blueapps.egyptianwriter` | 2026-12-12 | `faa40d170` | dense 1076 colors (assets/com.blueapps.egyptianwriter-wave380-faa40d170.png) |
