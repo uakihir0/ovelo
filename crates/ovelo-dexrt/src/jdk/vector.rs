@@ -1091,6 +1091,33 @@ fn drawable_for_res_pkg_inner(vm: &mut Vm, res_id: u32, pkg: Option<&str>) -> V 
                             record_layer_items(vm, dh, res_id, pkg);
                         }
                     }
+                    // `<inset>`/wrapper roots: record the wrapped child so
+                    // fill mining can descend into it — the wrapper itself
+                    // never carries a fill (fossify material dialog window
+                    // surfaces: the colorSurface fill lives in the wrapped
+                    // shape, cont.5585). Both the `android:drawable`
+                    // reference form and the single inline child form.
+                    if desc == "Landroid/graphics/drawable/InsetDrawable;"
+                        || desc == "Landroid/graphics/drawable/DrawableWrapper;"
+                        || desc == "Landroid/graphics/drawable/ScaleDrawable;"
+                        || desc == "Landroid/graphics/drawable/ClipDrawable;"
+                        || desc == "Landroid/graphics/drawable/RotateDrawable;"
+                    {
+                        if let V::Ref(dh) = d {
+                            let child_ref: Option<u32> = rctx_pkg(vm, pkg).and_then(|rv| {
+                                let els = rv.res.document(res_id)?;
+                                let root = els.iter().find(|e| e.depth == 0)?;
+                                match root.android("drawable") {
+                                    Some(Value::Reference(r)) => Some(*r),
+                                    _ => None,
+                                }
+                            });
+                            if let Some(cr) = child_ref {
+                                let inner = drawable_for_res_pkg(vm, cr, pkg);
+                                pseudo_set(vm, dh, super::P_WRAPPED_DRAWABLE, inner);
+                            }
+                        }
+                    }
                     return d;
                 }
             }

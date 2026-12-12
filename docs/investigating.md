@@ -29388,3 +29388,24 @@ cont.5631 — wave359 batch 3 (2026-12-12):
 - wattz VALIDATED: live battery stats chain — plausible real values (-20W charging, 100%, ac, 5.0V, 30°C) plus a live toast; host battery integration works end-to-end.
 - scid chess: board renders but pieces are raw letters (P/R/Q/S...) — the app uses Typeface.createFromAsset with bundled ChessCases.ttf; the custom-font pipeline gap (cont.1369, gfx-lane-adjacent) confirmed as the cause, not pursued per lane boundary.
 - concertdiary: main screen renders with bottom nav + FAB (icon missing); coordinate-tap evidence ambiguous, no workflow validated.
+## cont.5586 — dialog window-bg chain: incremental fixes + remaining gap
+
+Shipped incrementally correct pieces (this branch):
+1. window→decor bg propagation: setBackground on a Window object mirrors
+   the drawable onto the decor — required because the window host object
+   never joins the composited tree
+2. mine_dex_fill_color: DrawableWrapper descent — pseudo P_WRAPPED_DRAWABLE
+   first, dex getDrawable() invoke fallback — depth-capped with the layer
+   descent
+3. XML `<inset>`/wrapper inflation records the android:drawable child
+   reference as P_WRAPPED_DRAWABLE
+
+REMAINING GAP (why the fossify dialog is STILL white post-patch):
+the dialog surface InsetDrawable objects are HOST objects whose
+P_WRAPPED_DRAWABLE is never populated — via-wrapper fires zero times.
+The material dialog bg chain does not flow through the constructor arm
+nor the XML-inset branch as written. Next: trace the exact creation
+site of the window-bg InsetDrawable (fillmine-try shows them as host
+objects — find which host() call site mints them: material lib dex path
+vs framework inflation) — likely the MaterialShapeDrawable/edge-treatment
+lane in material components, which builds the inset programmatically.
