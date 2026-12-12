@@ -29267,3 +29267,104 @@ cont.5619 — recknoningskills (2026-12-12):
   (cont.1656) depends on the note editor — blocked by the same
   deferral (recorded).
 - Suite green 736+37 (concurrent session adds); all pushed.
+
+cont.5620 — bikalo random-generation verified (2026-12-12):
+- bikalo (German Bible chapter picker): tapview "Drück mich" fired — random chapter generated and displayed ("Lese im Buch 1. Thessalonicher das Kapitel 2"). Tap->randomize->display chain proven; embedded photo decodes correctly.
+- oversec: accessibility-service-dependent, dialog layout broken — platform-service app, permanently degraded class.
+
+cont.5621 — calllimiter onboarding chain (2026-12-12):
+- Call Limiter: tapview chain advanced onboarding multiple pages (welcome -> terms acknowledgment -> App Permissions page) — wizard navigation chain proven. Honest fidelity note: permission-row labels overlap their descriptions (two-line overlap defect). App is telephony-dependent beyond onboarding.
+
+cont.5622 — wave357 zero-triage (2026-12-12):
+- aard2: process alive (lookup adapter logging) but window never materializes — zero colors because literally no window (windowing depth, lane).
+- parkendd: reaches onPostResume but blank — data-fetch or render depth, untriaged further.
+- neatlauncher: home/launcher app class — cannot function as a normal windowed app, benign.
+- wave357 otherwise healthy: VLC/localcrop/bikalo/calllimiter/recknoningskills/keepnc all render.
+
+cont.5623 — wave357 batch final (2026-12-12):
+- KeepNotes for Nextcloud: clean login screen (account-gated, no deeper validation possible).
+- PlayDeals: correct appbar+error degradation ("Something went wrong"/Try Again) — silent network failure, no TLS/socket errors in log; untriaged.
+
+cont.5624 — metronome notice dismissal RE-VERIFIED (2026-12-12):
+- tapview ACKNOWLEDGED dismisses the metronome notice overlay cleanly — full UI revealed. This CORRECTS the past coordinate-tap attribution ("input unfired, overlay blockage") — it was coordinate methodology noise, not input depth. Custom embedded overlays accept input broadly (Snow CLOSE, metronome ACKNOWLEDGED). Honest rendering note: the gauge/arc custom canvas renders corrupted (black smears — lane).
+
+cont.5625 — wave358 batch 1 (2026-12-12):
+- DNS Toggle: structured settings render (sections, +/- buttons, descriptions) but toggle switches corrupt (broken arcs/dashes — vector clipping) and row labels missing. Mixed fidelity.
+- Rakkyo: overlapping collapsed dialog text layers (dialog stacking class, lane).
+
+cont.5626 — flagship regression check + tip calculator (2026-12-12):
+- Lantern Sudoku home: NO regression after 43+ lane merges — renders beautifully with live date (Tue 12 Dec · Hard), difficulty dots, bottom nav icons. Flagship healthy.
+- Tip Calculator: plain EditText accepts typed input (100 entered) but tap landed in the Tax field not Subtotal (label/field overlap confuses coordinates); CALCULATE outcome unverified.
+
+cont.5627 — object@N identity-leak investigation (2026-12-12):
+- noisecancel shows object@1277 in its Configured Headphones row — the identity-leak class. Root-caused: adapter-row stringification (view.rs) calls virtual toString on the item; for dex instances with NO override the chain-walk misses host Object entirely and silent-nulls into the bare fallback.
+- FIXED the plain-Object-subclass case: call_virtual now answers the AOSP-contract ClassName@hexhash identity directly. Honest residual: noisecancel's row is UNCHANGED because its item is not a plain Object subclass (framework/dex-chain parent) — and per AOSP the correct rendering for such an object is still an identity string, i.e. the visible row is near-faithful debris of the no-headphones-configured state. The fix is semantic correctness, not cosmetics, for this app; it does fix other plain-object stringifications catalog-wide.
+## cont.5584 — filter-dialog white-surface lane: forensics at the write/paint fork
+
+Post-#917 state: checkbox label writes land + paint ops emit, but text is
+near-white (tc=0xFFFEFBFF — exactly `system_neutral1_10` from the
+material-you palette in res.rs) on a WHITE dialog surface — invisible.
+
+**Mechanism chain established (fossify source, master)**:
+- `FilterContactSourcesDialog` — adapter double-set explains the double
+  generation (two async loaders each call processDataIfReady → runOnUiThread
+  → new adapter instance; real Android behavior, not an ovelo anomaly)
+- theming: isDynamicTheme() = isSPlus() && isSystemThemeEnabled, and
+  isSystemThemeEnabled DEFAULTS TO isSPlus() — true on ovelo — so the
+  MATERIAL branch runs: no programmatic window bg; colors resolve through
+  `you_*` resources = material-you system palette refs
+  (values-night-v31 vs values-v31)
+- night resolution works: day_mode() reads macOS appearance (Dark on this
+  machine); bucket_rank honors `night` +16. OVELO_NIGHTMODE=1 forced probe:
+  dialog STILL white — night-mismatch theory DEAD.
+- fossify theme maps `colorSurface` → `you_dialog_background_color` →
+  night `@android:color/system_accent2_800` (dark). The system color table
+  IS implemented in res.rs (0x0106001d+). Text resolution chain works —
+  proof: exact match fffefbff.
+
+**The fork (unresolved)**: window bg WRITE fires —
+`[bgwrite] setBackground h25490 Landroid/view/Window; drawable=BitmapDrawable`
+then `InsetDrawable` — but nothing confirms the overlay compositing pass
+reads the window's P_BACKGROUND_DRAWABLE. Two candidates:
+(a) overlay paint never consults the window bg → white base shows through
+(b) the InsetDrawable/BitmapDrawable color mining yields white/transparent
+
+**Next probes**:
+1. grep overlay compositing for window-bg reads (guest.rs:2471-2560 pass
+   materializes popup VIEW roots — the Window object is not a view)
+2. extend bgwrite probe: mined color for window writes
+3. compare: material alert dialogs in OTHER apps (keepass etc) — do their
+   surfaces paint dark? discriminates infra-gap vs fossify-specific path
+
+## cont.5585 — white-dialog implementation plan (frozen mid-investigation)
+
+Root cause NARROWED to one of two paint-path gaps. Facts:
+- AlertDialogLayout h22259 + FitWindowsFrameLayout h22225 (the dialog
+  panel chain, 288x132): bg=None — no view in the dialog carries white
+- bgsync probe: ZERO white (r:255,g:255,b:255) view backgrounds anywhere
+  → the white is NOT painted by any view — it is the window base surface
+  showing through (the "white window base" concept from cont.955)
+- window object h25490 received P_BACKGROUND_DRAWABLE via the generic
+  view setBackground arm (BitmapDrawable → then InsetDrawable — the
+  material alert dialog's inset-wrapped panel drawable)
+- NOTHING reads the window handle's P_BACKGROUND_DRAWABLE for compositing:
+  the bgsync loops cover only `views`/`dex_views` entries; the Window
+  host object is in neither. In real Android the PhoneWindow background
+  draws behind the decor — here it never draws at all.
+
+IMPLEMENTATION PLAN (next turn — do not re-deliberate):
+1. In the view.rs:12576 setBackground arm (or the Window-specific
+   dispatch point — verify which fires first), detect receiver class
+   Landroid/view/Window; and propagate the same drawable value onto the
+   decor view (decor_of / P_DECOR) P_BACKGROUND_DRAWABLE. The existing
+   bg-sync machinery then paints it naturally.
+2. Alternative cleaner site: wherever Dialog window decor attaches —
+   copy window bg → decor bg at attach time + at write time.
+3. Validate: fossify filter dialog surface turns dark
+   (system_accent2_800-ish), label text becomes visible.
+4. Watch regression surface: popups/menus that intentionally have
+   transparent window bg — propagation must mine the drawable color
+   (mine_dex_fill_color) the same way the view arm does.
+
+Also in tree: uncommitted examples/resdump.rs + classlist.rs (dex
+investigation tools from prior thread — decide keep/drop at commit).
