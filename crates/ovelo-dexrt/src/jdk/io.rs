@@ -13247,6 +13247,14 @@ fn charbuf_raw_units(vm: &Vm, h: u32) -> Option<Vec<i32>> {
     }
 }
 
+// Escape-aware unit encoding: dex strings carry lone surrogates in the
+// plane-15/16 escape scheme, which a plain encode_utf16 re-expands into
+// two units — breaking java length arithmetic. utf16_units restores the
+// original single-unit values.
+fn utf16_i32(t: &str) -> Vec<i32> {
+    ovelo_dex::utf16_units(t).iter().map(|u| *u as i32).collect()
+}
+
 fn charseq_units(vm: &mut Vm, h: u32) -> Rt<Vec<i32>> {
     // Buffer sources first — unit fidelity beats the string roundtrip.
     if let Some(units) = charbuf_raw_units(vm, h) {
@@ -13254,28 +13262,21 @@ fn charseq_units(vm: &mut Vm, h: u32) -> Rt<Vec<i32>> {
     }
     if let Some(t) = crate::jdk::s(vm, h) {
         if !t.is_empty() {
-            return Ok(t.encode_utf16().map(|u| u as i32).collect());
+            return Ok(utf16_i32(&t));
         }
     }
     let is_guest = matches!(vm.heap.get(h), Some(Obj::Instance { .. }));
     if is_guest {
-        // Guest toString exceptions PROPAGATE — append must throw what the
-        // sequence threw, not silently append nothing.
-        match vm.call_virtual(h, "toString", &[]) {
-            Ok(Some(r)) => {
-                if let Some(t) = crate::jdk::sv(vm, r) {
-                    return Ok(t.encode_utf16().map(|u| u as i32).collect());
-                }
+        // Guest toString exceptions propagate as E::Throw so the guest's
+        // own catch handlers receive them — the VM-error conversion would
+        // bypass exception handling entirely.
+        if let Some(r) = vm.call_virtual_rt(h, "toString", &[])? {
+            if let Some(t) = crate::jdk::sv(vm, r) {
+                return Ok(utf16_i32(&t));
             }
-            Err(e) => return Err(crate::E::Vm(e)),
-            _ => {}
         }
     }
-    Ok(crate::jdk::s(vm, h)
-        .unwrap_or_default()
-        .encode_utf16()
-        .map(|u| u as i32)
-        .collect())
+    Ok(utf16_i32(&crate::jdk::s(vm, h).unwrap_or_default()))
 }
 
 pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
@@ -13406,7 +13407,7 @@ pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
             let units: Vec<i32> = if args.len() > 2 {
                 // append(csq, start, end)
                 let whole: Vec<i32> = match args[1] {
-                    V::Ref(0) => "null".encode_utf16().map(|u| u as i32).collect(),
+                    V::Ref(0) => utf16_i32("null"),
                     V::Ref(h) => charseq_units(vm, h)?,
                     _ => Vec::new(),
                 };
@@ -13424,7 +13425,7 @@ pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                 whole[raw_st as usize..raw_en as usize].to_vec()
             } else {
                 match args.get(1).copied().unwrap_or(V::I32(0)) {
-                    V::Ref(0) => "null".encode_utf16().map(|u| u as i32).collect(),
+                    V::Ref(0) => utf16_i32("null"),
                     V::Ref(h) => charseq_units(vm, h)?,
                     v => {
                         // append(char) — a raw UTF-16 unit, never a scalar
@@ -13665,6 +13666,27 @@ pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                 "Ljava/nio/ShortBuffer;"
             } else {
                 "Ljava/nio/ByteBuffer;"
+            };
+            // wrap(CharSequence) — java's other factory overload: the
+            // sequence's text becomes the content. Strings and guest
+            // implementations are not arrays, so materialize their units
+            // into a fresh backing rather than wrapping nothing.
+            let b = if desc == "Ljava/nio/CharBuffer;"
+                && matches!(b, V::Ref(rh) if rh != 0)
+                && !matches!(vm.heap.get(if let V::Ref(rh) = b { rh } else { 0 }), Some(Obj::Array { .. }))
+            {
+                if let V::Ref(rh) = b {
+                    let units = charseq_units(vm, rh)?;
+                    let arr = vm.heap.alloc(Obj::Array {
+                        elem: "C".into(),
+                        data: units.iter().map(|u| V::I32(*u)).collect(),
+                    });
+                    V::Ref(arr)
+                } else {
+                    b
+                }
+            } else {
+                b
             };
             let v = host(vm, desc, HostState::Slot(b));
             if let V::Ref(h) = v {
@@ -30331,6 +30353,68 @@ mod nio_buffer_oracle_tests {
         assert!(matches!(b1, Ok(Some(Some(V::I32(0x61))))), "oracle: be low byte of a");
         assert!(matches!(b2, Ok(Some(Some(V::I32(0x30))))), "oracle: be high byte of U+3042");
         assert!(matches!(b3, Ok(Some(Some(V::I32(0x42))))), "oracle: be low byte of U+3042");
+    }
+
+    // probe — wrap(arr, off, len) window semantics for typed arrays
+    #[test]
+    fn typed_wrap_offset_windows() {
+        let mut vm = test_vm();
+        let cc = "Ljava/nio/CharBuffer;";
+        // oracle: wrap(chars, 1, 2) — position = offset, limit = off+len, capacity = array len
+        let arr = vm.heap.alloc(Obj::Array {
+            elem: "C".into(),
+            data: vec![
+                V::I32('a' as i32),
+                V::I32('b' as i32),
+                V::I32('c' as i32),
+                V::I32('d' as i32),
+            ],
+        });
+        let w = match call(&mut vm, cc, "wrap", "", &[V::Ref(arr), V::I32(1), V::I32(2)]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("wrap/3 unresolved"),
+        };
+        let pos = call(&mut vm, cc, "position", "", &[w]);
+        let lim = call(&mut vm, cc, "limit", "", &[w]);
+        let cap = call(&mut vm, cc, "capacity", "", &[w]);
+        // oracle: wrap(chars, 1, 2) — position 1, limit 3, capacity 4,
+        // first relative read answers chars[1]
+        assert!(matches!(pos, Ok(Some(Some(V::I32(1))))), "oracle: position starts at offset");
+        assert!(matches!(lim, Ok(Some(Some(V::I32(3))))), "oracle: limit is off+len");
+        assert!(matches!(cap, Ok(Some(Some(V::I32(4))))), "oracle: capacity is array length");
+        let g = call(&mut vm, cc, "get", "", &[w]);
+        assert!(matches!(g, Ok(Some(Some(V::I32(v)))) if v == 'b' as i32), "oracle: read from offset position");
+    }
+
+    // twenty-second battery — wrap(CharSequence) materialization
+    #[test]
+    fn charbuffer_wrap_charsequence() {
+        let mut vm = test_vm();
+        let cc = "Ljava/nio/CharBuffer;";
+        // oracle: wrap("abc") — a buffer over the sequence text
+        let txt = crate::jdk::jstr(&mut vm, "abc");
+        let w = match call(&mut vm, cc, "wrap", "", &[txt]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("wrap(CharSequence) unresolved"),
+        };
+        let g0 = call(&mut vm, cc, "get", "", &[w, V::I32(0)]);
+        assert!(matches!(g0, Ok(Some(Some(V::I32(v)))) if v == 'a' as i32), "oracle: sequence content readable");
+        let len = call(&mut vm, cc, "length", "", &[w]);
+        assert!(matches!(len, Ok(Some(Some(V::I32(3))))), "oracle: sequence length");
+        // append(CharBuffer.wrap("abc"), 1, 3) copies "bc"
+        let dst = match call(&mut vm, cc, "allocate", "", &[V::I32(4)]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("allocate unresolved"),
+        };
+        let txt2 = crate::jdk::jstr(&mut vm, "abc");
+        let src = match call(&mut vm, cc, "wrap", "", &[txt2]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("wrap unresolved"),
+        };
+        let r = call(&mut vm, cc, "append", "", &[dst, src, V::I32(1), V::I32(3)]);
+        assert!(r.is_ok(), "oracle: ranged append over wrapped sequence resolves");
+        let d0 = call(&mut vm, cc, "get", "", &[dst, V::I32(0)]);
+        assert!(matches!(d0, Ok(Some(Some(V::I32(v)))) if v == 'b' as i32), "oracle: bc copied");
     }
 }
 
