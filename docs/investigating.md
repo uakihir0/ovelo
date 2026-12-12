@@ -31993,3 +31993,23 @@ macOS statfs buffer layout (bsize@0 u32, blocks/bfree/bavail u64 at
 8/16/24) cross-checked correct via python ctypes — the read was never
 the problem. Fix: block-count getters divide by 4096 like their int
 siblings. Verified: readout now "62.1GB" matching df truth.
+
+## cont.1847 — probe15 final: fragments complete, process died to entropy cost before type events (2026-12-12)
+
+- probe15 archived gzipped in docs/evidence. Final state: both editor
+  fragments onViewCreated ok, all script clicks hit=true, but the
+  probe process DIED before the post-NestedEntry tap/type events
+  fired — the log tail stops mid-entropy-churn. The Nbvcxz
+  dictionary build (worker coroutine, no longer blocking main) is
+  now the dominant cost and appears to kill the process — likely
+  memory (64MB coroutine stacks x many workers) or sheer wall
+  clock. NEXT exact step: measure entropy-build completion — add a
+  one-time eprintln when Nbvcxz build finishes (or count
+  PasswordEntropy resumeWith rate over time); if memory, cap
+  coroutine stack size or worker count; ALSO give the input script
+  longer post-NestedEntry padding so the tap/type events land
+  before any death — the events themselves are wall-clock timed,
+  independent of app state.
+- Width-chain check (item 2) still blocked on the editor surviving
+  long enough to render text — record: NOT a logic blocker, purely
+  entropy-build cost. The throughput work is the fix path.
