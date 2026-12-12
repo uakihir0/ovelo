@@ -27260,3 +27260,24 @@ line, highest priority for the next non-lane work cycle.
   Suite 695+37 green. TIL width-chain re-verification (cont.1656) remains
   as the last damper-adjacent followup — the width ratchet it compensated
   may need the same real-chain treatment if it still reproduces.
+
+## cont.1753 — light-text root chase: TCOLORDBG ledger banked, attr 0x7f04011a resolves white (2026-12-12)
+
+- TCOLORDBG unlock-chain probe: entry-label MaterialTextViews carry XML
+  `textColor=?attr/0x7f04011a` and resolve to ffffffff (WHITE) — invisible
+  on the light-green list background, matching the faint-text defect.
+  Container/default text color resolves ff3c423a (dark, correct) so the
+  theme base resolution is healthy; the failure is specific to this attr.
+- color_v already chases TYPE_ATTRIBUTE through theme_color_apk (the
+  cont.1743 lane) — so white is what the chase LANDS ON, not a chase
+  failure. Hypotheses in order: (a) the attr's theme value is a color
+  state list XML reference and resolve_ref_color/drawable_flat_color
+  picks the wrong/default state or white; (b) a second-order attr alias
+  chain (colorOnSurface-style) resolves through a style lane the chase
+  doesn't cover; (c) white is genuinely correct in the apk but a dark
+  surface variant should apply (dynamic contrast quantize lanes).
+- NEXT EXACT STEP: offline-decode attr 0x7f04011a in the keepass arsc
+  (apk sha256 8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd,
+  store apks dir) — name, theme value in the applied theme, and whether
+  the value is a colorstatelist XML. probe_anki_theme_layers is the
+  fixture pattern. Suite 695+37 green; damper deletion landed (cont.1752).
