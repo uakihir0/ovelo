@@ -31720,3 +31720,13 @@ width exactly 266 — and the intro help text visually wraps inside the
 margins instead of clipping mid-word at the window edge. The
 degenerate-collapse rescue (kp880-882: widths 100/12 in a 360 parent)
 is untouched — those children carry no percent.
+
+## cont.5805 — ByteArrayOutputStream.toString universal-shadowing fixed (LoanPro What's New changelog renders)
+
+LoanPro's What's-New dialog body rendered `java/io/ByteArrayOutputStream@62a` instead of the changelog. Root cause chain, fully traced with RSLVDBG: virtual resolution misses on the host class (no dex def) and falls back to builtin dispatch — correct so far — but `jdk::universal` claims `toString` for EVERY owner class before any module runs, producing the identity representation. The exemption list (UUID/BigDecimal/Point/Insets/Uri/CharBuffer/BigInteger/java.time/JSON) did not include ByteArrayOutputStream, so io.rs's content serialization never fired. **This is the same shadow shape as the Formatter defect in cont.5802 — any JDK class whose toString is a content override rather than identity risks the same hijack; the exemption list is whack-a-mole and a general resolution-order fix (modules before universal for classes with a real override) remains open.** Exempted BAOS; the dialog now renders the full rich-text changelog (version header, date chip, bulleted entries with inline bold). Honest residual: dialog title overlapping the first content line (measure, lane).
+
+Also verified along the way: host-side `jdk::call` dispatch for BAOS init→write→toString was always correct in isolation — added unit test `baos_init_write_tostring_full_dispatch` pinning the sequence. Note: `tests::main_coroutine_suspended_runnable_resumes_not_restarts` fails on current main WITHOUT my changes — pre-existing lane regression, recorded for the coroutine lane.
+
+## cont.5806 — wave372 tail: dozenalclock live dozenal time, learndigits/uclock thin
+
+com.example.dozenalclock renders a live dozenal time display (`11;1975` at ~11:05 JST — the semicolon-separated dozenal digit format is the app's real calculation, not a stub). net.kaltner.LoanPro besides the dialog: the calculator body is a solid purple field with 0.00 display — content behind the modal unverified. learndigits chrome-only. io.github.z3r0c00l_2k.aquadroid wizard chain verified in cont.5804.

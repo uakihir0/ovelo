@@ -5492,6 +5492,13 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
         Some(&V::Ref(h)) => h,
         _ => 0,
     };
+    if std::env::var("OVELO_BAOSDBG").is_ok() && name == "toString" {
+        let d = match vm.heap.get(this) {
+            Some(Obj::Host { desc, state, .. }) => format!("{desc} state={}", matches!(state, HostState::Bytes(..))),
+            _ => "nonhost".into(),
+        };
+        eprintln!("[baosdbg] stream_call entered this={this} {d}");
+    }
     // `BufferedWriter.newLine` writes the platform line separator through
     // the writer's own write path — delegating here keeps every subclass
     // override and wrapper chain exact instead of reimplementing the
@@ -5901,6 +5908,9 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                     _ => std::rc::Rc::new(Vec::new()),
                 };
                 let t = String::from_utf8_lossy(&bytes).into_owned();
+                if std::env::var("OVELO_BAOSDBG").is_ok() {
+                    eprintln!("[baosdbg] toString this={this} len={} out={t:?}", bytes.len());
+                }
                 return Ok(Some(Some(jstr(vm, &t))));
             }
             "writeTo" | "flush" | "close" => return Ok(Some(None)),
@@ -21606,6 +21616,51 @@ mod stream_forward_tests {
     // owner-keyed io dispatch: gzip buffers plaintext, close compresses
     // into the inner sink.
     #[test]
+    #[test]
+    fn baos_init_write_tostring_full_dispatch() {
+        // Replicates the guest sequence: allocation starts Empty (BAOS is
+        // not in the host-state seeding map), <init> must install Bytes.
+        let mut vm = bare_vm();
+        let h = vm.alloc_host("Ljava/io/ByteArrayOutputStream;", HostState::Empty);
+        let _ = crate::jdk::call(
+            &mut vm,
+            "Ljava/io/ByteArrayOutputStream;",
+            "<init>",
+            "",
+            &[V::Ref(h)],
+        );
+        let state_is_bytes = matches!(
+            vm.heap.get(h),
+            Some(Obj::Host {
+                state: HostState::Bytes(..),
+                ..
+            })
+        );
+        eprintln!("after init state_is_bytes={state_is_bytes}");
+        let data: Vec<V> = b"hello".iter().map(|b| V::I32(*b as i8 as i32)).collect();
+        let arrv = arr(&mut vm, "B", data);
+        let _ = crate::jdk::call(
+            &mut vm,
+            "Ljava/io/ByteArrayOutputStream;",
+            "write",
+            "",
+            &[V::Ref(h), arrv, V::I32(0), V::I32(5)],
+        );
+        let r = crate::jdk::call(
+            &mut vm,
+            "Ljava/io/ByteArrayOutputStream;",
+            "toString",
+            "",
+            &[V::Ref(h)],
+        );
+        let out = match r {
+            Ok(Some(Some(v))) => sv(&vm, v).unwrap_or_else(|| "NONE".into()),
+            _other => "BAD".into(),
+        };
+        eprintln!("baos toString out={out:?}");
+        assert_eq!(out, "hello");
+    }
+
     fn stream_write_bytes_gzip_roundtrip_into_baos() {
         let mut vm = bare_vm();
         let sink = vm.alloc_host(
