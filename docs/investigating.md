@@ -29884,3 +29884,6 @@ cont.5665 — wave363 batch 4 (2026-12-12):
 
 cont.5666 — eidetic input partially validated (2026-12-12):
 - tapview digit taps DO reach the game: the back arrow appears in the app bar after the first tap (game-active state transition). Full ascending-sequence chain unconfirmed — tiles 1-5 remain visible after tapping 1..5 (mechanics unclear whether correct tiles should hide mid-sequence). Honest: input reaches, gameplay depth unproven.
+
+cont.5667 — wave363 batch 5 (2026-12-12):
+- cardswithcats: blank even on retry — SurfaceView-based game, surface composition depth (gfx-lane adjacent). Log shows SurfaceView getHolder calls but no frame content.
