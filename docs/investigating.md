@@ -27822,6 +27822,41 @@ stays clean. `de.qwerty287.ftpclient` uncaught in the same wave is
 `Navigation.findNavController` — androidx Navigation lane, no
 investigation needed.
 
+## cont.1770 — ROOT CAUSE FIXED: statelist positive-state inversion (2026-12-12)
+
+- THE ROOT CAUSE of the entry-label light-color defect, chained end to
+  end: row title style → textColor ref 0x7f060546 → COLOR STATELIST xml
+  text_primary_color.xml whose FIRST item is keyed `state_selected=true`
+  with a bright (white) material3 color; the default row carries the
+  correct dark. ovelo's color_v selector lane matched ANY positive state
+  bit at rest (comment literally claimed "state_enabled=true (or any
+  positive state) matches the rest state") and BROKE on the first
+  stateful row — so the selected-state color always won over the
+  default. AOSP StateSet semantics: a spec bit must AGREE with the view
+  state; the resting view is enabled-only, so positive selected/pressed/
+  checked bits must NOT match.
+- FIX (crates/ovelo-dexrt/src/jdk/view.rs color_v selector lane):
+  proper per-bit agreement — positive bit matches at rest only for
+  state_enabled; negative bits match only when the view truly lacks the
+  state. Also widened item-color acceptance: Reference/Int forms were
+  silently dropped alongside TYPE_ATTRIBUTE Other.
+- Also patched the host flat-color lane (android.rs
+  selector_xml_color_pick): `?attr/x` item colors compiled to
+  TYPE_ATTRIBUTE Value::Other{0x02} were dropped by the `_` arm —
+  new SelColor::Attr variant theme-resolves them in the caller loop.
+  This second hole produced the same white-fallback symptom through
+  resolve_color_id consumers.
+- VERIFIED VISUALLY with the scripted test1234 unlock chain reaching
+  the entry list (cont.1745 compliant): before = "F"/"Sub" labels white
+  on light rows; after = correct dark readable labels. Evidence:
+  docs/evidence/keepass-entrylist-statelist-fixed-cont1770.png (before:
+  keepass-entrylist-damper-deleted-cont1752.png).
+- Cross-app impact: every material3 statelist (FAB tints, list text,
+  ripple colors) with positive-state-first row order resolves correctly
+  now — this was a systematic color corruption lane.
+- NEXT: regression test in the suite; then cont.1656 TIL width-chain
+  re-verification per kicker queue.
+
 ## cont.5527 pachli activeThemeId = initializer/Hilt sequencing depth
 
 `app.pachli` crashes in `BaseActivity.onCreate` with kotlin
