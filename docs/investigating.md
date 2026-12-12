@@ -29257,3 +29257,7 @@ cont.5625 — wave358 batch 1 (2026-12-12):
 cont.5626 — flagship regression check + tip calculator (2026-12-12):
 - Lantern Sudoku home: NO regression after 43+ lane merges — renders beautifully with live date (Tue 12 Dec · Hard), difficulty dots, bottom nav icons. Flagship healthy.
 - Tip Calculator: plain EditText accepts typed input (100 entered) but tap landed in the Tax field not Subtotal (label/field overlap confuses coordinates); CALCULATE outcome unverified.
+
+cont.5627 — object@N identity-leak investigation (2026-12-12):
+- noisecancel shows object@1277 in its Configured Headphones row — the identity-leak class. Root-caused: adapter-row stringification (view.rs) calls virtual toString on the item; for dex instances with NO override the chain-walk misses host Object entirely and silent-nulls into the bare fallback.
+- FIXED the plain-Object-subclass case: call_virtual now answers the AOSP-contract ClassName@hexhash identity directly. Honest residual: noisecancel's row is UNCHANGED because its item is not a plain Object subclass (framework/dex-chain parent) — and per AOSP the correct rendering for such an object is still an identity string, i.e. the visible row is near-faithful debris of the no-headphones-configured state. The fix is semantic correctness, not cosmetics, for this app; it does fix other plain-object stringifications catalog-wide.

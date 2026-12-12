@@ -997,3 +997,7 @@ bisected instead of rediscovered.
 | `io.github.jens_3.socialdeductiongame` | 2026-12-12 | `fd8602867` | dense 42955 colors (assets/io.github.jens_3.socialdeductiongame-wave357-fd8602867.png) |
 | `com.anysoftkeyboard.theme.israel64` | 2026-12-12 | `fd8602867` | dense 10744 colors (assets/com.anysoftkeyboard.theme.israel64-wave357-fd8602867.png) |
 | `com.alaskalinuxuser.justchess` | 2026-12-12 | `fd8602867` | dense 2702 colors (assets/com.alaskalinuxuser.justchess-wave357-fd8602867.png) |
+| `org.schabi.newpipe` | 2026-12-12 | `d0993e74c` | dense 23826 colors (assets/org.schabi.newpipe-wave358-d0993e74c.png) |
+| `de.reimardoeffinger.quickdic` | 2026-12-12 | `d0993e74c` | dense 2352 colors (assets/de.reimardoeffinger.quickdic-wave358-d0993e74c.png) |
+| `org.mhatta.rakkyo` | 2026-12-12 | `d0993e74c` | dense 1526 colors (assets/org.mhatta.rakkyo-wave358-d0993e74c.png) |
+| `barilyuk.mobilosignal` | 2026-12-12 | `d0993e74c` | REGRESSION SUSPECT: best 2356 -> 428 (assets/barilyuk.mobilosignal-wave358-d0993e74c-regressed.png) |

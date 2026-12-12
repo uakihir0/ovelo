@@ -349,3 +349,4 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - com.anysoftkeyboard.languagepack.greek wave356: diff=0.272 ref_cov=0.593 cap_cov=0.614
 - de.kaffeemitkoffein.tinyweatherforecastgermany wave356: diff=0.272 ref_cov=0.132 cap_cov=0.397
 - com.anysoftkeyboard.theme.israel64 wave357: diff=0.236 ref_cov=0.351 cap_cov=0.721
+- org.mhatta.rakkyo wave358: diff=0.627 ref_cov=0.149 cap_cov=0.477
