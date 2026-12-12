@@ -28897,3 +28897,7 @@ cont.5593 — bucharest transit workflow + tunefriend fidelity (2026-12-12):
 
 cont.5594 — voyager regression-free post-proxy-fix (2026-12-12):
 - Voyager feed renders real Lemmy posts with inline photo decode, vote/comment counts, avatars, Settings badge — zero uncaught after the proxy-class semantics change. Compose flagship unaffected.
+
+cont.5595 — wave353 batch (2026-12-12):
+- SecureOTP: near-perfect fidelity — feature bullets, colored section headers, permission CTAs all correct.
+- CanIDrive: setup form renders with radio selection state (OTHER selected green) but label overlap/clipping (known row-overlap pattern, lane).
