@@ -28671,3 +28671,10 @@ cont.5582 — post-merge validation batch (2026-12-12):
 - fossify calc pixcmp: 33.1/27.3% post-merge — statistically identical to baseline (saturated at lane boundary, no regression).
 - pianoli: landscape rainbow piano renders beautifully — colored keys + black keys overlapping correctly, landscape respected, settings gear. Custom-hit input untested (lane class).
 - tasks.org compose FAB still blocked post-monitor-merge (coordinate + tapview + both fail) — compose clickable depth unchanged (lane).
+
+cont.5583 — wave349 batch: tonuino/sgaod/locationshare (2026-12-12):
+- TonUINO NFC Tools: correct capability-aware degradation — "NFC is available, but currently deactivated" error banner + OPEN SETTINGS. Capability probing chain works.
+- SG AOD (Korean): complex settings screen at high fidelity — Korean text correct, permission cards, checkboxes with accurate checked/unchecked state, brightness slider at 3%.
+- LocationShare: TURN ON GPS + SHARE/COPY/VIEW correct for GPS-less environment.
+- endoscope re-probe post-monitor-merge: STILL crashes at thirtyinch wrap layer ("the interface extending View could not be found") — open thread unchanged; assignable/isAssignableFrom infrastructure reads as thorough, contradiction unresolved.
+- vatcalculator: form renders but text input doesn't land in Base field (tapview hits floating label — inconclusive).
