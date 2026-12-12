@@ -28072,3 +28072,8 @@ No non-lane method surface involved.
   exists). If no — the coroutine/nav lane is the suspect.
 - ALSO banked anomaly: repeating "Database file saved" loop deserves
   its own hunt. Suite 708+37 green; pushed through cont.1776.
+
+cont.5531 — reddinator live-data + icon-font gap; ulogger pixcmp baseline reconfirmed (2026-12-12, non-lane verification):
+- au.com.wallaceit.reddinator: LIVE network data confirmed flowing — reddit alien icons per row, post thumbnails decoded (snake photo), vote counts, subreddit names, post titles. BUT severe layout collapse: rows overlap at scattered positions, no list structure (list-row layout depth = lane). FontAwesome icon-font glyphs render as literal ligature text "{fa-refresh}" — custom typeface from assets either not loading or glyph mapping absent; noted as POSSIBLE non-lane gap but not pursued (overlap dominates; typeface/asset pipeline plausibly lane-adjacent).
+- net.fabiszewski.ulogger pixcmp re-measurement on refreshed binary: mean-abs-diff 22.8/255, significant-diff 12.8% (vs 22.6/12.7% prior — reproducible baseline). Structure matches reference (dark theme, TRACKING section, Synchronized green text); enumerated residual diffs: tab icons absent + tab bg mismatch, Tracking toggle switch absent, Status card icons (walking/heart) and yellow bullets absent — icon rasterization family = renderer lane.
+- org.secuso.privacyfriendly2048: onboarding wizard renders at high fidelity (2048 grid logo, SKIP/NEXT, page dots) but SKIP tap at multiple logical coordinates fails to advance — wizard input resolution depth (lane). Same family as geoperion/wiprober card-tap failures.
