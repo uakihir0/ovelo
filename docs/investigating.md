@@ -40400,3 +40400,73 @@ cont.6582 — **forecastie live-weather flagship** — real OpenWeatherMap data 
   reuse returning a pool bitmap whose content never got committed
   because glide checks bitmap dimensions before reuse).
 - Suite 926+1 green; UNPUSHED 0; disk 2.2Gi.
+
+cont.6583 — **opencamera (major) camera HUD live** — correct current timestamp 2026-12-13 13:28:55 + 2.7GB free-storage introspection + help dialog + shutter button; black preview = correct no-camera degradation.
+
+cont.6584 — bagaturchess custom-canvas hit family reconfirmed (play button coordinate tap no-op). broccoli blank body.
+
+cont.6585 — **iitc_mobile SKIP chain** — onboarding SKIP → main app (IITC logo loading screen + app bar); WebView intel map is downstream. smouldering_durtles renders token field but body text white-on-white (theme fidelity).
+
+## cont.6585 — layered theme resolution fixes FAB/M3 text colors (ThemeOverlay fall-through)
+
+The FAB-text-black leaf (cont.6569) is root-caused and fixed at the
+resolution layer. Chain evidence (new `probe_fab_textcolor_chain` arsc
+probe + fabdbg2 runtime trace):
+
+- EFAB style chain binds `textColor` → `m3_fab_efab_foreground_color_selector`
+  (file-backed ColorStateList) → enabled item `?attr/colorOnContainer` →
+  the materialThemeOverlay binds `colorOnContainer` as a second indirection
+  to `colorOnSecondaryContainer`, which the overlay does NOT define — it
+  lives in the M3 base theme (`Base.V14.Theme.Material3.*`).
+- Runtime `vm.theme_id` was `ThemeOverlay.Xiaomi` (AnkiDroid applies it on
+  top of the real theme) — and `themed_attr_entry` resolved attrs against
+  that single top layer only, so every attr the overlay doesn't define
+  fell off the chain: `oasc out=None` → fallback ladder bottomed at black
+  (`ff000000`).
+- Android semantics: `applyStyle` layers compose — later layers win,
+  undefined attrs fall through to the layers beneath. `theme_style_item`
+  already implemented exactly this for `theme_color_apk`, but the
+  style-color cluster (`themed_attr_entry`/`themed_value_color`/
+  `themed_entry_color`/`themed_selector_color`/`themed_color_resource`)
+  took a bare `theme: u32`.
+- Fix: the cluster now takes the layer stack (`&[u32]`, overlay first then
+  layers top-down). Verified on-device-shaped boot: `tae colorOnSecondaryContainer
+  overlay_hit=false dt=0x1 data=0x7f0602db` (fall-through hit), `oasc
+  out=Some(...)` (was None), `tcolordbg ExtendedFloatingActionButton
+  resolved=Some(ff4a4458)` — the correct light-theme onSecondaryContainer
+  (was ff000000). 925+1 tests green.
+- Scope: every M3 button/menu/widget whose colors route through theme
+  overlays — the whole colorOn*Container family — not just the FAB.
+- REMAINING FAB cosmetic gap: the face still renders saturated blue
+  instead of secondaryContainer light blue `#C1E7FF` (resolution of the
+  container color 0x7f0600df IS correct at `ff c1e7ff` in oasc — so the
+  backgroundTint/face lane drops it downstream), and the text pixels
+  still don't reach the capture even at correct color — the text paint
+  lane is a separate remaining sub-leaf, as is the corner radius
+  resolution (cont.6567) and the unpainted icon.
+
+cont.6586 — progressbars timer-form renders with correct current-time prefill (2026-12-13 13:34/13:35) + timezone — datetime introspection positive; layout overlapping. tsukanov counter renders correctly but tap-anywhere increment no-op (full-screen touch target family).
+
+cont.6587 — ipcalc correct subnet arithmetic render (/24 = 255.255.255.0 conversion + slider). fairscan correct no-camera degradation with disabled 0-pages counter.
+
+## cont.6586 — FAB leaf final decomposition after the layered-theme fix
+
+Static arsc probe corrections to earlier beliefs:
+
+- The visible fab_main carries style `Widget.Material3.ExtendedFloatingActionButton.Primary`
+  (0x7f130535) AND `backgroundTint=?attr/fab_normal` — the saturated blue
+  face is APP INTENT (AnkiDroid brand tint), not a rendering bug. The
+  three hidden speed-dial siblings use the Secondary style (0x7f130536).
+- Yet ALL 436 runtime tcolordbg lines for ExtendedFloatingActionButton
+  read style=2131952950 (Secondary) across only two handles — fab_main's
+  Primary style never appears in the extraction log. Either fab_main's
+  extraction never runs or its `style` attr resolves to the wrong entry.
+  NEXT PROBE SPEC: log every EFAB handle's xml `style` attr raw value at
+  inflate/attr-find time and compare against the layout's reference ids;
+  if fab_main reads 2131952949 statically but 2131952950 at runtime the
+  binary-XML style attr decode is misreading (the no-name-resource style
+  quirk); if it never appears, its text extraction is skipped entirely
+  (visibility/materialization path).
+- The foreground text color resolution itself is FIXED (cont.6585):
+  correct dark onSecondaryContainer where the Secondary style applies.
+- Icon still unpainted — separate unsplit sub-leaf.

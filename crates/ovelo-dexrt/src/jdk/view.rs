@@ -1993,7 +1993,7 @@ fn attr_bool_ref(vm: &Vm, id: u32) -> Option<bool> {
 /// style items before falling back to the theme's default text color.
 fn themed_attr_entry(
     res: &crate::res::ApkResources,
-    theme: u32,
+    themes: &[u32],
     overlay: Option<u32>,
     attr: u32,
     depth: u32,
@@ -2001,12 +2001,22 @@ fn themed_attr_entry(
     if depth >= 8 {
         return None;
     }
-    let ev = overlay
-        .and_then(|o| res.style_item(o, attr))
-        .or_else(|| res.style_item(theme, attr))?
+    // Android composes applyStyle layers over the base theme: the overlay
+    // wins, then the most recently applied layer, falling through every
+    // layer beneath it. Resolving only the top layer drops attrs the
+    // overlay never defines (the AnkiDroid ThemeOverlay.Xiaomi leaf —
+    // colorOnSecondaryContainer lives in the M3 base theme two layers
+    // down, cont.6570).
+    let in_overlay = overlay.and_then(|o| res.style_item(o, attr));
+    let ev = in_overlay
+        .or_else(|| themes.iter().rev().find_map(|t| res.style_item(*t, attr)))?
         .clone();
+    if crate::dbg_flag("OVELO_FABDBG2") {
+        let nm = res.attr_name(attr).unwrap_or("?");
+        eprintln!("[fabdbg2] tae attr={attr:#x} {nm} depth={depth} overlay_hit={} dt={:#x} data={:#x}", in_overlay.is_some(), ev.data_type, ev.data);
+    }
     if ev.data_type == 0x02 {
-        themed_attr_entry(res, theme, overlay, ev.data, depth + 1)
+        themed_attr_entry(res, themes, overlay, ev.data, depth + 1)
     } else {
         Some(ev)
     }
@@ -2014,7 +2024,7 @@ fn themed_attr_entry(
 
 fn themed_value_color(
     res: &crate::res::ApkResources,
-    theme: u32,
+    themes: &[u32],
     overlay: Option<u32>,
     v: &Value,
     depth: u32,
@@ -2030,17 +2040,17 @@ fn themed_value_color(
             data_type: 0x02,
             data,
         } => {
-            let ev = themed_attr_entry(res, theme, overlay, *data, depth + 1)?;
-            themed_entry_color(res, theme, overlay, &ev, depth + 1)
+            let ev = themed_attr_entry(res, themes, overlay, *data, depth + 1)?;
+            themed_entry_color(res, themes, overlay, &ev, depth + 1)
         }
-        Value::Reference(r) => themed_color_resource(res, theme, overlay, *r, depth + 1),
+        Value::Reference(r) => themed_color_resource(res, themes, overlay, *r, depth + 1),
         _ => None,
     }
 }
 
 fn themed_entry_color(
     res: &crate::res::ApkResources,
-    theme: u32,
+    themes: &[u32],
     overlay: Option<u32>,
     ev: &ovelo_apk::arsc::EntryValue,
     depth: u32,
@@ -2050,10 +2060,10 @@ fn themed_entry_color(
     }
     match ev.data_type {
         0x1c..=0x1f | 0x10 | 0x11 | 0x04 => Some(ev.data),
-        0x01 => themed_color_resource(res, theme, overlay, ev.data, depth + 1),
+        0x01 => themed_color_resource(res, themes, overlay, ev.data, depth + 1),
         0x02 => {
-            let next = themed_attr_entry(res, theme, overlay, ev.data, depth + 1)?;
-            themed_entry_color(res, theme, overlay, &next, depth + 1)
+            let next = themed_attr_entry(res, themes, overlay, ev.data, depth + 1)?;
+            themed_entry_color(res, themes, overlay, &next, depth + 1)
         }
         0x03 => ev.string.as_deref().and_then(vector::parse_color),
         _ => None,
@@ -2062,7 +2072,7 @@ fn themed_entry_color(
 
 fn themed_selector_color(
     res: &crate::res::ApkResources,
-    theme: u32,
+    themes: &[u32],
     overlay: Option<u32>,
     res_id: u32,
     depth: u32,
@@ -2086,7 +2096,7 @@ fn themed_selector_color(
             continue;
         }
         if let Some(v) = el.android("color") {
-            if let Some(c) = themed_value_color(res, theme, overlay, v, depth + 1) {
+            if let Some(c) = themed_value_color(res, themes, overlay, v, depth + 1) {
                 return Some(c);
             }
         }
@@ -2096,7 +2106,7 @@ fn themed_selector_color(
 
 fn themed_color_resource(
     res: &crate::res::ApkResources,
-    theme: u32,
+    themes: &[u32],
     overlay: Option<u32>,
     res_id: u32,
     depth: u32,
@@ -2106,15 +2116,15 @@ fn themed_color_resource(
     }
     if let Some(ev) = res.entry_value(res_id).cloned() {
         if ev.data_type == 0x03 && ev.string.as_deref().is_some_and(|s| s.starts_with("res/")) {
-            if let Some(c) = themed_selector_color(res, theme, overlay, res_id, depth + 1) {
+            if let Some(c) = themed_selector_color(res, themes, overlay, res_id, depth + 1) {
                 return Some(c);
             }
         }
-        return themed_entry_color(res, theme, overlay, &ev, depth + 1).or_else(|| {
+        return themed_entry_color(res, themes, overlay, &ev, depth + 1).or_else(|| {
             vector::drawable_flat_color(
                 vector::RCtx {
                     res,
-                    theme,
+                    theme: themes.last().copied().unwrap_or(0),
                     depth: depth.min(15) as u8,
                 },
                 res_id,
@@ -2124,6 +2134,14 @@ fn themed_color_resource(
     crate::res::framework_color(res_id)
 }
 
+fn layered_themes(vm: &Vm) -> Vec<u32> {
+    if vm.theme_layers.is_empty() {
+        vec![vm.theme_id]
+    } else {
+        vm.theme_layers.clone()
+    }
+}
+
 fn overlay_aware_style_color(vm: &Vm, style: u32, color_res: u32) -> Option<u32> {
     let res = vm.apk_res.as_ref()?;
     let overlay_attr = res.attr_id_named("materialThemeOverlay")?;
@@ -2131,7 +2149,20 @@ fn overlay_aware_style_color(vm: &Vm, style: u32, color_res: u32) -> Option<u32>
         Some(ev) if ev.data_type == 0x01 => Some(ev.data),
         _ => None,
     }?;
-    themed_color_resource(res, vm.theme_id, Some(overlay), color_res, 0)
+    let fallback = [vm.theme_id];
+    let themes: &[u32] = if vm.theme_layers.is_empty() {
+        &fallback
+    } else {
+        &vm.theme_layers
+    };
+    let out = themed_color_resource(res, themes, Some(overlay), color_res, 0);
+    if crate::dbg_flag("OVELO_FABDBG2") {
+        let nm = res.entry_name(style).unwrap_or("?");
+        if nm.contains("FloatingActionButton") {
+            eprintln!("[fabdbg2] oasc style={style:#x} color_res={color_res:#x} overlay={overlay:#x} theme={:#x} out={out:?}", vm.theme_id);
+        }
+    }
+    out
 }
 
 /// treedbg diagnostic access to the transfer-lane output (cont.1256).
@@ -2382,6 +2413,16 @@ pub(crate) fn resolve_xml_style(vm: &Vm, sid: u32) -> u32 {
 }
 
 fn style_attr_color(vm: &Vm, style: u32, attr_id: u32) -> Option<i32> {
+    let fabdbg = crate::dbg_flag("OVELO_FABDBG2");
+    if fabdbg {
+        if let Some(r) = vm.apk_res.as_ref() {
+            let nm = r.entry_name(style).unwrap_or("?");
+            if nm.contains("FloatingActionButton") || nm.contains("Material3") {
+                let ev = r.style_item(style, attr_id);
+                eprintln!("[fabdbg2] style={style:#x} {nm} attr={attr_id:#x} item={:?}", ev.map(|e| (e.data_type, e.data)));
+            }
+        }
+    }
     let res = vm.apk_res.as_ref()?;
     let ev = res.style_item(style, attr_id)?;
     if crate::dbg_flag("OVELO_BGDBG") {
@@ -11150,7 +11191,7 @@ pub(crate) fn call(
                         .apk_res
                         .as_ref()
                         .and_then(|res| {
-                            themed_color_resource(res, vm.theme_id, None, 0x0101009a, 0)
+                            themed_color_resource(res, &layered_themes(vm), None, 0x0101009a, 0)
                         })
                         .map(|c| c as i32);
                     let c = match hint_color {

@@ -5780,6 +5780,120 @@ mod tint_style_probe {
         }
     }
 
+    #[test]
+    #[ignore]
+    fn probe_fab_textcolor_chain() {
+        let path = "/Users/devin/.ovelo/store/apks/08bef0665ef3cad3e1b6352a7f22e51278dfb2a1a8d468cf20ad945735ed0785";
+        let Ok(bytes) = std::fs::read(path) else {
+            eprintln!("fixture absent");
+            return;
+        };
+        let res = crate::res::ApkResources::open(bytes).expect("arsc");
+        // style 0x7f120136 = Widget.Material3.ExtendedFloatingActionButton.Primary
+        // walk the parent chain, printing any textColor-ish items.
+        let mut cur = 0x7f130536u32;
+        for depth in 0..12 {
+            let nm = res.entry_name(cur).unwrap_or("?");
+            eprintln!("STYLE depth{depth} {cur:#x} {nm}");
+            for (attr, ev) in res.style_attrs(cur) {
+                let an = res.attr_name(attr).unwrap_or("?");
+                if an.contains("textColor") || an.contains("TextColor") || attr == 0x0101_0098 {
+                    eprintln!("  attr {attr:#x} {an} dt={:#x} data={:#x}", ev.data_type, ev.data);
+                }
+            }
+            match res.style_parent(cur) {
+                Some(p) if p != 0 && p != cur => cur = p,
+                _ => break,
+            }
+        }
+        // What is the winning color entry 0x7f0600e0?
+        let nm = res.entry_name(0x7f0600e0).unwrap_or("?");
+        eprintln!("COLOR 0x7f0600e0 {nm} type={:?} file={:?}", res.type_name(0x7f0600e0), res.file_path(0x7f0600e0));
+        if let Some(e) = res.entry_value(0x7f0600e0) {
+            eprintln!("  entry dt={:#x} data={:#x}", e.data_type, e.data);
+            if e.data_type == 0x01 && e.data != 0 {
+                let nm2 = res.entry_name(e.data).unwrap_or("?");
+                eprintln!("  ref -> {:#x} {nm2} type={:?} file={:?}", e.data, res.type_name(e.data), res.file_path(e.data));
+                if let Some(e2) = res.entry_value(e.data) {
+                    eprintln!("  ref entry dt={:#x} data={:#x}", e2.data_type, e2.data);
+                }
+            }
+        }
+        // Dump the selector document items.
+        if let Some(els) = res.document(0x7f0600e0) {
+            for el in els.iter() {
+                if el.name != "item" { continue; }
+                let states: Vec<String> = el.attrs.iter().filter(|a| a.name.starts_with("state_")).map(|a| format!("{}={:?}", a.name, a.value)).collect();
+                eprintln!("  item color={:?} states=[{}]", el.android("color"), states.join(","));
+            }
+        }
+        // Does the apk define materialThemeOverlay attr, and does the style chain bind it?
+        if let Some(oa) = res.attr_id_named("materialThemeOverlay") {
+            eprintln!("  overlay attr id {oa:#x}");
+            let mut cur2 = 0x7f130536u32;
+            for _ in 0..12 {
+                if let Some(ev) = res.style_item(cur2, oa) {
+                    eprintln!("  style {cur2:#x} binds overlay dt={:#x} data={:#x}", ev.data_type, ev.data);
+                }
+                match res.style_parent(cur2) {
+                    Some(pp) if pp != 0 && pp != cur2 => cur2 = pp,
+                    _ => break,
+                }
+            }
+        } else {
+            eprintln!("  NO materialThemeOverlay attr in apk");
+        }
+        // Does the runtime theme 0x7f130475 chain bind colorOnSecondaryContainer?
+        let nm = res.entry_name(0x7f130475).unwrap_or("?");
+        eprintln!("  theme 0x7f130475 = {nm}");
+        let mut cur4 = 0x7f130475u32;
+        for _ in 0..30 {
+            let snm = res.entry_name(cur4).unwrap_or("?");
+            if let Some(ev) = res.style_item(cur4, 0x7f040147) {
+                eprintln!("  theme-chain {cur4:#x} {snm} binds colorOnSecondaryContainer dt={:#x} data={:#x}", ev.data_type, ev.data);
+            }
+            match res.style_parent(cur4) {
+                Some(pp) if pp != 0 && pp != cur4 => cur4 = pp,
+                _ => break,
+            }
+        }
+        // And directly: style_item walks parents — what does it yield?
+        match res.style_item(0x7f130475, 0x7f040147) {
+            Some(ev) => eprintln!("  style_item(theme, cOSC) = dt={:#x} data={:#x}", ev.data_type, ev.data),
+            None => eprintln!("  style_item(theme, cOSC) = NONE"),
+        }
+        // Who DOES bind it anywhere?
+        let hits = res.styles_with_attr(0x7f040147);
+        eprintln!("  styles binding cOSC: {} total, first few:", hits.len());
+        for (h, hn) in hits.iter().take(6) {
+            eprintln!("    hit {h:#x} {hn}");
+        }
+        // Primary vs Secondary EFAB style ids.
+        for name in ["Widget.Material3.ExtendedFloatingActionButton.Primary", "Widget.Material3.ExtendedFloatingActionButton.Secondary"] {
+            if let Some(id) = res.style_id_by_name(name) {
+                eprintln!("  style {name} = {id:#x}");
+            }
+        }
+        // Which style does the deck-picker FAB layout reference, and what backgroundTint?
+        for (lid, lname) in res.entry_names_iter().filter(|(id, n)| n.contains("floating_add_button") && res.type_name(*id) == Some("layout")) {
+            eprintln!("  layout {lid:#x} {lname}");
+            if let Some(els) = res.document(lid) {
+                for el in els.iter() {
+                    if el.name.contains("FloatingActionButton") || el.name.contains("fab") {
+                        eprintln!("    el {} style={:?} backgroundTint={:?} textColor={:?}", el.name, el.android("style"), el.android("backgroundTint"), el.android("textColor"));
+                    }
+                }
+            }
+        }
+        // fab_normal attr: what is it and what does it resolve to in the base M3 light theme?
+        if let Some(fa) = res.attr_id_named("fab_normal") {
+            eprintln!("  fab_normal attr = {fa:#x}");
+            if let Some(ev) = res.style_item(0x7f1300a4, fa) {
+                eprintln!("    Base.V14.Theme.Material3.Light binds dt={:#x} data={:#x}", ev.data_type, ev.data);
+            }
+        }
+    }
+
     fn probe_anki_theme_layers() {
         let path = "/Users/devin/.ovelo/store/apks/c7056f611c66fc91a8e290e18268a0d708e813704f51c66e4af1534d468f6790";
         // Probe fixture: skip when the anki blob is absent from this
