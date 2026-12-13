@@ -378,6 +378,8 @@ const CHAIN_MAPMULTI: i32 = 4;
 const CHAIN_PEEK: i32 = 5;
 const CHAIN_LIMIT: i32 = 6;
 const CHAIN_SKIP: i32 = 7;
+const CHAIN_TAKEWHILE: i32 = 8;
+const CHAIN_DROPWHILE: i32 = 9;
 
 fn chain_kind_code(kind: &str) -> i32 {
     match kind {
@@ -629,6 +631,45 @@ fn chain_expand(
             } else {
                 chain_expand(vm, item, entries, idx + 1, state, sink)
             }
+        }
+        CHAIN_TAKEWHILE => {
+            // state 0 open, 1 closed. The first failing element closes
+            // the stream entirely — java pulls nothing further upstream.
+            if state[idx] == 1 {
+                return Ok(true);
+            }
+            let keep = match arg {
+                V::Ref(f) if f != 0 => vm
+                    .call_virtual_rt(f, "test", &[item])?
+                    .map(|v| i32v(v) != 0)
+                    .unwrap_or(false),
+                _ => false,
+            };
+            if keep {
+                chain_expand(vm, item, entries, idx + 1, state, sink)
+            } else {
+                state[idx] = 1;
+                Ok(true)
+            }
+        }
+        CHAIN_DROPWHILE => {
+            // state 0 dropping, 1 passing. Once one element fails the
+            // predicate every later element passes untested — the
+            // predicate must not fire again, matching java exactly.
+            if state[idx] == 0 {
+                let drop_it = match arg {
+                    V::Ref(f) if f != 0 => vm
+                        .call_virtual_rt(f, "test", &[item])?
+                        .map(|v| i32v(v) != 0)
+                        .unwrap_or(false),
+                    _ => false,
+                };
+                if drop_it {
+                    return Ok(false);
+                }
+                state[idx] = 1;
+            }
+            chain_expand(vm, item, entries, idx + 1, state, sink)
         }
         _ => chain_expand(vm, item, entries, idx + 1, state, sink),
     }
@@ -2133,6 +2174,8 @@ pub(crate) fn call(
                                 Some((CHAIN_MAPMULTI, args.get(1).copied().unwrap_or(V::Ref(0)), map_target_kind(in_kind, name)))
                             }
                             "peek" => Some((CHAIN_PEEK, args.get(1).copied().unwrap_or(V::Ref(0)), in_kind)),
+                            "takeWhile" => Some((CHAIN_TAKEWHILE, args.get(1).copied().unwrap_or(V::Ref(0)), in_kind)),
+                            "dropWhile" => Some((CHAIN_DROPWHILE, args.get(1).copied().unwrap_or(V::Ref(0)), in_kind)),
                             "limit" | "skip" => {
                                 let op = if name == "limit" { CHAIN_LIMIT } else { CHAIN_SKIP };
                                 Some((op, args.get(1).copied().unwrap_or(V::I64(0)), in_kind))

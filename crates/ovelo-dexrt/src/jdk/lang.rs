@@ -11792,6 +11792,33 @@ mod string_stream_tests {
             },
             C {
                 ext: false,
+                class: "Ltest/MMNullRej;",
+                sup: None,
+                ifaces: &["Ljava/util/function/Predicate;"],
+                sfields: &[],
+                ifields: &[],
+                methods: vec![M {
+                    name: "test",
+                    lits: &[],
+                    ret: "Z",
+                    params: &["Ljava/lang/Object;"],
+                    is_virtual: true,
+                    regs: 2,
+                    ins: 2,
+                    outs: 0,
+                    // non-null -> 1, null -> 0
+                    insns: vec![
+                        0x0138, 0x0004, // if-eqz v1(param1),+4
+                        0x1012, // const/4 v0,1
+                        0x000f, // return v0
+                        0x0012, // const/4 v0,0
+                        0x000f, // return v0
+                    ],
+                    tries: vec![],
+                }],
+            },
+            C {
+                ext: false,
                 class: "Ltest/MMIntZero;",
                 sup: None,
                 ifaces: &["Ljava/util/stream/IntStream$IntMapMultiConsumer;"],
@@ -12050,6 +12077,47 @@ mod string_stream_tests {
         assert!(
             matches!(count, Ok(Some(Some(V::I64(0))))),
             "oracle: limit(0) counts zero without invoking the mapper"
+        );
+
+        // takeWhile composes into the chain too: the two expansions of 7
+        // pass, the first null expansion fails and closes the stream.
+        let seven = boxed(&mut vm, 7);
+        let source = match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/Stream;",
+            "of",
+            "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/util/stream/Stream;",
+            &[seven, V::Ref(0)],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("takeWhile-chain source must resolve"),
+        };
+        let pushfun = V::Ref(vm.instantiate("Ltest/MMPushTwice;").expect("push mapper instantiate"));
+        let out = match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/Stream;",
+            "mapMulti",
+            "(Ljava/util/function/BiConsumer;)Ljava/util/stream/Stream;",
+            &[source, pushfun],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("takeWhile-chain mapMulti must resolve"),
+        };
+        let nullrej = V::Ref(vm.instantiate("Ltest/MMNullRej;").expect("null-rejecting predicate instantiate"));
+        let taken = match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/Stream;",
+            "takeWhile",
+            "(Ljava/util/function/Predicate;)Ljava/util/stream/Stream;",
+            &[out, nullrej],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("chained takeWhile must resolve"),
+        };
+        let count = crate::jdk::call(&mut vm, "Ljava/util/stream/Stream;", "count", "", &[taken]);
+        assert!(
+            matches!(count, Ok(Some(Some(V::I64(2))))),
+            "oracle: chained takeWhile keeps the passing prefix only"
         );
     }
 
