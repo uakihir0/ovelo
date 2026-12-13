@@ -39251,3 +39251,51 @@ cont.6497 — wave mostly negative: txori dark near-empty, ubuntucountdownwidget
 cont.6498 — **veilleuse chain verified** — beautiful amber dark render (segmented toggles, bird-icon sliders); LANCER fires → full-screen illumination mode entered (black because brightness slider at min — plausibly correct). **afhdownloader** stuck at Loading (async network family).
 
 cont.6499 — **termuc dialog-dismiss chain verified** — Cancel dismisses Termux-install dialog → correct "No Open Files" empty state. **plucklockex** correct checkbox-enabled state; permission-dialog z-order overlap defects.
+
+## cont.2012 — disk exhaustion now hard-blocks probes; full size census banked (2026-12-13)
+
+- Probe execution is environmentally blocked: 116Mi free and the
+  25MB ovelo-safe copy fails fcopyfile (truncated binary dies at
+  startup — the notifyData probe ran a dead binary, 0 calls is
+  meaningless). Size census: docs/app-screenshots 927M (committed
+  evidence; png already compressed), docs/evidence 229M (gz),
+  .git 2.6G, target 2.7G of which target/debug/build 2.5G —
+  cranelift-codegen alone has 4 hash-versioned stale copies.
+  SURGICAL CLEANUP NOT YET EFFECTIVE (the dedupe pattern needs
+  care: crate dirs are <name>-<hash16> and names contain hyphens).
+  Exact correct cleanup for next segment:
+  `cd target/debug/build && ls -d */ | sed 's/-[0-9a-f]\{16\}\/$//' |
+  sort | uniq -c | sort -rn` to find multiplied crates, then for
+  each keep the NEWEST hash dir (`ls -dt crate-* | head -1`) and
+  rm -rf the rest — cargo only ever needs the fingerprinted-newest.
+  Then re-run the notifyData probe: `cp target/debug/ovelo
+  /tmp/ovelo-safe && file /tmp/ovelo-safe | grep Mach-O &&
+  OVELO_METHDBG=notifyData OVELO_PICKER_CANCEL=1 /tmp/ovelo-safe
+  run org.fossify.gallery > /tmp/galn.log 2>&1 &` — verify binary
+  size 25349824 before trusting any probe output.
+
+## cont.2013 — gallery delivery lane FULLY WORKS; defect is in cell-content rendering (2026-12-13)
+
+- Disk recovered 116Mi→2.4Gi by `rm -rf target/debug/build` (the
+  stale cranelift hash dirs were NOT the multiplier — the whole
+  build/ tree was regenerable build-script outputs; cargo rebuilds
+  them in ~58s). Probe probes verified healthy: binary 25349824
+  bytes Mach-O.
+- DECISIVE probe chain on org.fossify.gallery with 6 images in the
+  media store: notifyDataSetChanged fires EXACTLY once on
+  DirectoryAdapter (h11378); getItemCount is polled 84 times;
+  onCreateViewHolder fires 2x AND onBindViewHolder fires 8x with
+  real ViewHolder receivers — THE ENTIRE DELIVERY LANE WORKS:
+  adapter attached, notify delivered, count polled, items bound.
+- Therefore the empty grid is NOT a data/delivery defect at all:
+  items bind but render invisible/empty. The last mile is the
+  cell-content lane — thumbnail decode (BitmapFactory/decodeStream
+  or glide/coil lane) or item layout measurement/visibility.
+  All prior hypotheses (scan/cursor/iteration/columns/path/stat/
+  permission/loader-delivery/adapter-attach/notify) are now
+  REFUTED with probe evidence.
+- Next exact probe: `OVELO_METHDBG=decodeStream,decodeFile,setImageBitmap
+  OVELO_PICKER_CANCEL=1 /tmp/ovelo-safe run org.fossify.gallery` —
+  if decode never fires, the thumbnail-load trigger lane is broken;
+  if it fires, capture a screenshot (85s settle) and inspect cell
+  pixels: visible-but-empty cells confirm image rendering lane.
