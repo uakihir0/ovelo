@@ -35621,3 +35621,7 @@ site regardless of how the divergence arises.
 ## cont.6160 — wave harvest
 
 - org.freedombox.freedombox: server list UI renders with correct empty state.
+
+## cont.6161 — wave harvest
+
+- com.vanillify.app: renders with correct no-Shizuku degradation and "Checking apps…" scan state.
