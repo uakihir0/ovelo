@@ -35525,3 +35525,8 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 ## cont.6151 — weatheroverview live weather verified
 
 - app.weatheroverview: live network weather renders: 3°C, feels-like 0°C, humidity 51%, wind 13 km/h, hourly forecast row with sun icon. Network fetch→parse→render pipeline alive.
+
+## cont.6152 — wave harvest
+
+- com.mua.unmukto: Bengali keyboard settings render with correct Bengali script.
+- com.helloworld3003.livewallpaperdinogame: full wallpaper settings sheet renders.
