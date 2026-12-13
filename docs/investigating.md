@@ -38287,6 +38287,16 @@ cont.6441 — **com.github.trivialloop.scorehub flagship-tier library render + 3
 
 cont.6506 — **menu-NPE leaf: final static localization before runtime probing**. The NPE is definitively inside `DeckPicker.G0` (updateMenuFromState), invoked by the createMenuJob coroutine capturing the same menu object v6 that was inflated. G0 bytecode: TWO unguarded Kotlin intrinsics — 002e after findItem(2131362020=action_undo) and 006a after findItem(2131362009=action_sync). KEY structural facts established: (1) findItem on dex MenuBuilder executes in DEX (host arm at view.rs:8311 cannot fire for it — proven by the NPE itself, since the host path mints stubs and never answers null) — so the items are genuinely absent from the dex ArrayList at the moment of the crash; (2) in the failing boot's FINAL dumpview the ActionMenuView shows the sync action view fully materialized (AppCompatImageButton 0x7f0a017e + LinearProgressIndicator) — the menu is completely inflated by end of boot; (3) the NPE fires extremely early (line ~74 of the boot log, before currentDeckId) and REPEATS several times — multiple sync-state emissions all crash. Interpretation: repeated early NPEs + eventual full inflation = the coroutine observes the menu in a window where inflation has not yet populated it, OR the coroutine's captured menu object is a first-generation object superseded by the toolbar-presenter menu. Both reduce to a generation/timing race in menu materialization, not a deterministic inflation failure. DECISIVE PROBE DESIGN (next): host-side log of every onCreateOptionsMenu dispatch with menu handle identity + every menu item add/clear interception with handle — if the NPE-window G0 targets a handle that never receives adds, generation theory confirmed; if it receives adds after the NPE window, timing-window theory confirmed. NOTE the chicken-and-egg caveat: is_menuish/P_MENU marking only happens after first host mediation, so early pure-dex traffic is invisible to the host mirror — the probe must mark menus at construction (MenuBuilder ctor interception) to see the full picture.
 
+## cont.1996 — fossify.clock renders end-to-end, zero stubs (2026-12-13)
+
+- Eighth corpus probe: org.fossify.clock boots with green appbar,
+  +FAB, and the four-tab bottom bar (Clock/Alarm/Stopwatch/Timer,
+  icons+labels) all correct on first settle — evidence
+  fossify-clock-probe1-cont1996.png. Zero stub hits. Fossify
+  evidence base now covers four distinct surfaces. Remaining
+  unfired fossify: camera filemanager keyboard math messages
+  musicplayer paint phone voicerecorder — probe shape as cont.1981.
+
 cont.6442 — wave: org.decsync.cc correct welcome render (indigo splash + logo + sync description). hamfisted empty white.
 
 cont.6443 — wave: **site.aroy.phosphor correct stylish camera-degenerate** — CAMERA OFFLINE/No camera signal card with correct monospace typography, accurate camera-less detection, bokeh-blur background rendering. robot36 correct shell (icons/appbar) but empty body. tranquilstopwatch black empty.
