@@ -3399,7 +3399,7 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                 if let Some((vm, _)) = &mut guest {
                     match sup.supervise("scroll", || vm.dispatch_scroll(tx, ty, dx, dy)) {
                         worker::Outcome::Ok(Ok(Some((h, sx, sy)))) => {
-                            ui2.borrow_mut().apply_scroll_state(h, sx, sy);
+                            if let Ok(mut u) = ui2.try_borrow_mut() { u.apply_scroll_state(h, sx, sy); }
                         }
                         worker::Outcome::Ok(Ok(None)) => {}
                         worker::Outcome::Ok(Err(e)) => {
@@ -3457,7 +3457,13 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
             if dex_grab || claimed {
                 continue;
             }
-            let mut u = ui2.borrow_mut();
+            // Reentrancy-tolerant (probe55 crash at this site): the dex
+            // touch dispatch above runs guest code that can re-enter the
+            // pump. Losing one host-tree touch is acceptable — dex
+            // claimed it first in the reentrant scenario anyway.
+            let Ok(mut u) = ui2.try_borrow_mut() else {
+                continue;
+            };
             match a {
                 0 => {
                     let _ = u.root.dispatch_touch(true, tx, ty);
@@ -3518,7 +3524,7 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
         if let Some((vm, this)) = &mut guest {
             if vm.is_finishing(*this) {
                 if pop_finished_activity(vm, this) {
-                    ui2.borrow_mut().invalidate_dex_tree();
+                    if let Ok(mut u) = ui2.try_borrow_mut() { u.invalidate_dex_tree(); }
                     println!("activity finished — restoring previous");
                 } else if !vm.has_started_services() {
                     // Finishing the root activity terminates an Android
