@@ -36465,3 +36465,9 @@ leak is unscoped.
 - com.fr3ts0n.stagefever: measure-collapse family — Title/Artist/Notes/NEXT all overlap in the upper-left.
 - com.kanedias.vanilla.lyrics: dark screen with WRITE.../OK buttons — dialog-inline-render family suspect.
 - com.android.shellms / com.zfdang.touchhelper: no window (service-type apps).
+
+## cont.6271 — buge appmanager SKIP chain + package enumeration
+
+- com.buge.appmanager: VERIFIED onboarding SKIP chain — SKIP tap → main "Installed Apps" screen: search field, bottom nav (Apps/Permissions/Activities/Settings), and an app grid populated from REAL package enumeration (store has hundreds of packages and rows render). Honest caveat: every icon is a broken-image glyph — package icon decoding fails wholesale in this app (icon-decode defect family, worth a lane look since many launcher/manager apps hit it).
+- nodomain.freeyourgadget.tpmsmonitor: renders (appbar + SEE ALL SENSORS READING) but body empty — no sensors in VM, correct-ish degradation.
+- gallery.memories / com.antony.muzei.pixiv / org.jimvixx.smsecure: blank or no window.
