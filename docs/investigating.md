@@ -34754,3 +34754,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - crypto.o0o0o0o0o.games.blackjack: game table renders with correct initial bankroll 10000$, Place Bet controls.
 - net.moasdawiki.app: correct first-run server-config prompt.
 - com.gabm.screenrotationcontrol: full intro/config UI renders.
+
+## cont.6041 — accordion visual showcase
+
+- org.billthefarmer.accordion: visual showcase — mother-of-pearl texture + full 31-button accordion layout rendered correctly.
+- com.timenotclocks.bookcase: main UI renders, button bitmaps glitch-corrupted (bitmap decode defect recorded).
+- rocks.tbog.tblauncher: no window.
