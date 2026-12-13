@@ -4725,6 +4725,14 @@ fn tint_image(
         // SRC_ATOP keeps the destination alpha, but the tint color only
         // covers the source in proportion to the tint alpha. A fully
         // transparent tint therefore leaves the original color intact.
+        // Transparent pixels must keep zeroed RGB: writing the tint
+        // color into them is invisible only under perfect alpha-aware
+        // compositing, and any lane that reads the bitmap as opaque or
+        // premultiplied then shows the whole rectangle in the tint
+        // color (KeePassDX eye/key icon orange blocks, cont.1926).
+        if p[3] == 0 {
+            continue;
+        }
         p[0] = ((tr * ta + p[0] as u32 * (255 - ta)) / 255) as u8;
         p[1] = ((tg * ta + p[1] as u32 * (255 - ta)) / 255) as u8;
         p[2] = ((tb * ta + p[2] as u32 * (255 - ta)) / 255) as u8;
