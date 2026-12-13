@@ -2272,6 +2272,10 @@ fn webview_file_request(
             // webDir (`public` in the stock template), not the APK asset root.
             let web_root = if root.join("public/index.html").is_file() {
                 root.join("public")
+            } else if root.join("www/index.html").is_file() {
+                // Cordova serves the virtual `https://localhost` origin from
+                // the APK's `assets/www` tree through WebViewAssetLoader.
+                root.join("www")
             } else {
                 root
             };
