@@ -6705,8 +6705,19 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
         "Ljava/util/concurrent/ConcurrentLinkedDeque;" => {
             &["Ljava/util/AbstractCollection;", "Ljava/util/Deque;", OBJ]
         }
+        // JDK: implements List, RandomAccess, Cloneable, Serializable
+        // (direct Object subclass — no AbstractList in the chain). The
+        // RandomAccess membership is load-bearing: kotlin's
+        // MutableList.removeAll(predicate)/filterInPlace picks the indexed
+        // removal path for RandomAccess lists, and only falls back to
+        // Iterator.remove — which a COW snapshot iterator must reject —
+        // for sequential ones. Missing the marker threw a spurious UOE in
+        // anki's lifecycle-teardown listener sweep.
         "Ljava/util/concurrent/CopyOnWriteArrayList;" => &[
             "Ljava/util/List;",
+            "Ljava/util/RandomAccess;",
+            "Ljava/lang/Cloneable;",
+            "Ljava/io/Serializable;",
             "Ljava/util/Collection;",
             "Ljava/lang/Iterable;",
             OBJ,
@@ -8943,6 +8954,27 @@ mod tests {
         assert!(!supers.contains(&"Landroid/content/ContextWrapper;"));
         let app = host_supers("Landroid/app/Application;");
         assert!(app.contains(&"Landroid/content/ContextWrapper;"));
+    }
+
+    #[test]
+    fn copy_on_write_list_marks_random_access() {
+        // JDK: CopyOnWriteArrayList implements List, RandomAccess,
+        // Cloneable, Serializable. The RandomAccess marker selects the
+        // indexed removal path in kotlin's MutableList.removeAll — without
+        // it the iterator fallback hits the COW snapshot iterator's
+        // mandated UOE (anki teardown listener sweep crash).
+        let supers = host_supers("Ljava/util/concurrent/CopyOnWriteArrayList;");
+        assert!(supers.contains(&"Ljava/util/RandomAccess;"));
+        assert!(supers.contains(&"Ljava/util/List;"));
+        assert!(supers.contains(&"Ljava/lang/Cloneable;"));
+        assert!(supers.contains(&"Ljava/io/Serializable;"));
+        // ArrayList/Vector keep theirs — the marker family must not
+        // regress asymmetrically.
+        assert!(host_supers("Ljava/util/ArrayList;").contains(&"Ljava/util/RandomAccess;"));
+        assert!(host_supers("Ljava/util/Vector;").contains(&"Ljava/util/RandomAccess;"));
+        // And the sequential-access negative control: LinkedList is
+        // deliberately NOT RandomAccess in the JDK.
+        assert!(!host_supers("Ljava/util/LinkedList;").contains(&"Ljava/util/RandomAccess;"));
     }
 
     #[test]
