@@ -35516,3 +35516,8 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - org.asafonov.monly: beautiful finance dashboard renders fully.
 - eu.veldsoft.dice.overflow: dice game board renders.
 - com.dede.android_eggs: easter egg animations render.
+
+## cont.6150 — wave harvest
+
+- org.scid.android: chess board grid renders but pieces fall back to plain letters instead of chess glyphs (font-fallback defect, recorded).
+- org.billthefarmer.notes: full toolbar renders.
