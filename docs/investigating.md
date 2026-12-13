@@ -40160,3 +40160,11 @@ cont.6567 — activitydiary renders tabs+<No Activity> empty state+camera/edit F
 cont.6568 — **simplelogin (major) input chain** — login fully renders (SIGN IN/PROTON/version); typed test@example.com lands in email field. Honest: clear-icon overlap in field decoration.
 
 cont.6569 — **dontkillmyapp introspection verified** — MANUFACTURER ovelo/DEVICE ovelo/Android 15 correctly read from build properties + full explanation text render. System-property introspection end-to-end in major app.
+
+## cont.6565 — post-measure-fix verification sweep + FAB leaf narrowed to pure render
+
+Verification sweep on the cont.6535 measure fix (all on current main): (1) tasks.org firstboot FAB→editor navigation still PASSES (tasks-firstboot-verify.sh exit 0) — compose unaffected by the classic-view measure change; (2) AnkiDroid 3/3 clean boots with zero menu-NPE occurrences — the race is intermittent so no fix is claimed, but frequency telemetry moves to 0/3 (was roughly 1/2 of boots in the cont.6505 era); (3) gate r16 12/12 first-try green.
+
+FAB leaf narrowed one step: dumpview shows fab_main (ExtendedFloatingActionButton) correctly measured at frame=20,20,108,68 with text="Add" PRESENT in the view object — measure and text-content plumbing are both healthy. The leaf is pure render: neither the rounded shape (MaterialShapeDrawable path rendering), the text paint, nor the icon paints — the on-screen result is a flat sharp-cornered tint rectangle, consistent with the shape drawable falling back to a plain color fill. Probe cost/benefit deteriorating (paintdbg census inconclusive); parked here with the exact localization.
+
+Minor text-layout leaf recorded: the review-summary FixedTextView has the CORRECT frame (8,670,352,712 — both 8dp margins applied) but the text inside clips mid-word at the frame edge instead of wrapping at word boundaries — wrap-width or font-metric fidelity in the text layout pipeline, cosmetic.
