@@ -38393,6 +38393,18 @@ cont.6463 — **piholedroid dialog-dismiss+lifecycle-exit chain verified** — C
 
 cont.6464 — **gruzzolo flagship-grade render** — multi-stop gradient background, green gradient hero card with correct white typography, money-bag illustration, feature list with correct colorful icon badges (4 distinct icons in tinted circles), compose high-fidelity. dartstrainer TWA white empty (WebView lane). webgpt partially recorded.
 
+## cont.2000 — AudioManager.getParameters implemented; musicplayer vein cleared (2026-12-13)
+
+- getParameters returns a HANDLED empty string (host exposes no
+  vendor parameters — the true AOSP answer for unsupported keys);
+  setParameters a handled no-op. Failing-first test pins both
+  directions. Test count 913. Both fossify veins (extractAlpha,
+  getParameters) now implemented — fossify family is fully clean
+  in principle pending re-probe confirmation. Exact re-probe for
+  confirmation: rebuild (cargo build), then cont.1981 probe shape
+  with org.fossify.camera / org.fossify.musicplayer — zero
+  extractAlpha/getParameters hits expected.
+
 cont.6465 — **MYC (Memorize Your Classics) POEMS chain verified** — red oval button fired → poem collection list with rows (Der Handschuh/Schiller + 001 badges). Honest notes: rows duplicated 4x (adapter duplication defect suspect), initial screen had z-order defect (hidden quick-draw dialog bleeding through), badge black boxes. NCBSinfo degenerate empty.
 
 cont.6466 — **privacyhelper START QUIZ navigation chain verified** — home screen correct render (eye+hand bitmap logo, Previous Result N/A correct empty state) → quiz screen materializes with question + NO button. Honest: severe measure-collapse on quiz screen (everything squished top-left overlapping).
