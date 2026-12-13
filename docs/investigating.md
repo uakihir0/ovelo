@@ -39736,6 +39736,35 @@ cont.6532 — awhip UNDERSTOOD chain verified (safety notice dismisses → main 
 
 cont.6533 — dozencalc partial — dozenal keypad renders (correct base-12 arrangement 9/X/E…0/1/2), key taps land and display updates ("21;0000"), but exact arithmetic unverified (coordinate imprecision on dense grid). lexica blank negative.
 
+## cont.2021 — write-side probe decisive: ZERO writes ever happen; defect is purely source-side (2026-12-13)
+
+- Write-lane instrumentation (sdbg file-write byte counts, KEPT in
+  io.rs) probe result: ZERO file-write events fire during the whole
+  gallery run — yet the cache entry file is created (0 bytes) and
+  the journal commits CLEAN len 0. Conclusion: glide never writes
+  ANY bytes because the copy source yields EOF on the very first
+  read — the copy loop exits before its first write. FileOutput-
+  Stream creation and write lanes are mechanically fine; the
+  defect is purely source-side.
+- Therefore the single remaining question: glide's DataFetcher for
+  the directory thumbnail never opens any visible byte stream (no
+  media FileInputStream, no content-resolver open, no fd lane, no
+  RAF, no openFile). Either (a) the fetcher construction itself
+  fails silently upstream (exception swallowed, null stream
+  treated as EOF), or (b) fossify passes a malformed/empty path or
+  uri to glide so the fetcher opens nothing real, or (c) the
+  stream opens through a lane with zero instrumentation visibility
+  AND empty payload.
+- Next exact steps in order: (1) probe what fossify passes to
+  glide: OVELO_METHDBG='into,load,asBitmap' or trace glide request
+  construction args; simpler — dump the directory item's _data
+  path by instrumenting cursor getString returns for _data in the
+  adapter lane; (2) check for swallowed exceptions: OVELO_TRACE_THROW=1
+  and look for FileNotFound/IOException during the load window.
+  Banked: `OVELO_TRACE_THROW=1 OVELO_STREAMDBG=1 OVELO_PICKER_CANCEL=1
+  /tmp/ovelo-safe run org.fossify.gallery` — read exceptions first.
+- Suite 922+1 green; disk 2.3Gi.
+
 cont.6534 — spacetraderclassic flagship title render — starfield/planet/spaceship bitmap composition + pixel-font START. Honest negative: START dead by tapview-None (custom-drawn text) AND coordinate tap — custom canvas hit family (breakout/BodhiTimer consistent).
 
 cont.6535 — fossify.voicerecorder renders (search bar, green record button, bottom nav) but record tap no-op (no permission dialog/state change — recording activation gap). mastodon.moshinda blank negative.
