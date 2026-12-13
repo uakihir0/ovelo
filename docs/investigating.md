@@ -35997,3 +35997,7 @@ leak is unscoped.
 ## cont.6210 — wave harvest
 
 - xdsopl.robot36: SSTV decoder shell renders (empty decode area correct).
+
+## cont.6211 — wave harvest
+
+- de.deftk.openww.android: WebDAV shell renders.
