@@ -39018,3 +39018,5 @@ branch, confirming the color-resolution leaf with the exact wrong
 value in hand.
 
 cont.6490 — wave: **wortmuehle flagship-grade game board** — 3x3 letter tiles with correct letter values, center highlight, connection lines, score pills; partial chain: tile taps reach game (board rearranged/shuffled — input→game state verified) but exact word-entry semantics unverified. **FitTrack high-quality render** (welcome + correct empty card + bottom nav); honest negative: Start Workout compose button dead (compose-button hit family — tapview indexes nothing). **bluepass4** correct render. **roboyard** dark empty.
+
+cont.6491 — wave: **boshiamyime high-fidelity CJK settings render** — Traditional Chinese Boshiamy IME settings, correct green-ON/grey-OFF switch states, slider at 50, full keyboard preview with CJK keys. **shopwithmom** correct tabs+FAB render; honest negative: FAB dead (FAB hit family).
