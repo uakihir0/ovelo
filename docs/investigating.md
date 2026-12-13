@@ -35973,3 +35973,7 @@ leak is unscoped.
 ## cont.6204 — wave harvest
 
 - danielmeek32.compass: compass renders with sensor reading (270° default). org.moire.opensudoku: modern KMP sudoku — changelog renders accurately (dialog-inline family note).
+
+## cont.6205 — wave harvest
+
+- eu.quelltext.memory: audio-memory level cards render with parchment textures; honest negative — level tap doesn't enter game. com.tharunbirla.fetchit: downloader UI renders, platform icons glitch-decoded (bitmap defect family).
