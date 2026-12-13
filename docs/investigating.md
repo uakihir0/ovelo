@@ -37783,3 +37783,8 @@ leak is unscoped.
 - de.eknoes.inofficialgolem: shell renders but article content blank (network or list materialization).
 - me.testcase.ognarviewer: correct GPS-disabled degradation card with CONTINUE, but content renders DUPLICATED (two overlapping copies — window/decor layering defect).
 - com.oF2pks.classyshark3xodus, gallery.memories: probed.
+
+## cont.6375 — disk emergency resolved (host maintenance)
+
+- Disk hit 254Mi free (writes failing, waves blocked). Freed 3Gi by deleting regenerable CoreSimulator/Caches. NOTE: /Library/Developer/CoreSimulator/Profiles holds 33Gi of iOS simulator runtimes unused by this project — recommend user-approved deletion. Also host has os.update snapshots failing with Stale NFS handle.
+- com.feko.generictabletoprpg, com.darshancomputing.BatteryIndicator, om.sstvencoder, com.github.xfalcon.vhosts, x653.bullseye: wave lost to disk-full, needs re-probe.
