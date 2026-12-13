@@ -39429,3 +39429,39 @@ cont.6515 — **randomname generate chain verified** — tapview 生成 fires Ma
 cont.6516 — wave negatives: heliodos severe measure-collapse (permission text giant/clipped); mindustry libgdx black+glyph-strip.
 
 cont.6517 — boilr dialog-dismiss chain — Release-notes AlertDialog OK (view Button) fires → main interface materializes (dark appbar, search/refresh/add actions, correct empty alarm list). packlist FAB negative: coordinate tap on FAB no-op — view-FAB hit family reconfirmed (knightstalker/osmtracker/haven consistent). neumorphic.calculator blank.
+
+## cont.2016 — mark/reset semantics fixed (921+1 green); gallery root cause disproven for that lane, constructor lane insight banked (2026-12-13)
+
+- Implemented real InputStream mark/reset semantics for byte-backed
+  host streams (io.rs): mark stores pos in P_STREAM_MARK pseudo slot
+  (u32::MAX - 6102 — FIRST attempt collided with P_WINDOW_TOKEN at
+  MAX-926, caught by the pseudo_slot_uniqueness integration test;
+  always grep existing slots before allocating), reset rewinds to
+  the most recent mark (default 0); OutputStream/Writer descs
+  excluded so BAOS reset still clears. 3 regression tests in
+  stream_mark_reset_tests: reset-to-mark, reset-no-mark-to-zero,
+  BAOS-reset-clears — suite 921+1 all green.
+- RE-PROBE RESULT: gallery decode outcomes UNCHANGED (4 born-empty
+  streams, 2 working 95-byte). mark/reset was NOT the gallery
+  defect — refuted with measurement, fix kept as independently
+  correct JDK semantics.
+- Constructor lane insight (io.rs:1101): FileInputStream reads the
+  file EAGERLY into HostState::Bytes and throws FNFE when missing —
+  a successfully constructed stream cannot be empty UNLESS (a) it
+  was built from a FileDescriptor whose copied pos was already at
+  end (`b[*p..]` empty — the getFD pos-copy lane), or (b) built
+  from an arg that is neither path nor bytes (silent Vec::new()!).
+  The (b) silent-empty lane is a defect amplifier: it should throw
+  FNFE too.
+- REVISED top hypotheses for the born-empty streams: (1) the
+  fd-bytes constructor lane — glide opens ParcelFileDescriptor,
+  reads it once for sniffing, getFD() then copies pos=END, and the
+  decode-time FileInputStream(fd) is born empty — matches the
+  exact evidence; (2) the innermost Li51 sharing may be glide's
+  DataRewinder legitimately reusing ONE rewound stream, which is
+  empty for reason (1).
+- Next exact step: probe with OVELO_METHDBG='getFD,openFileDescriptor'
+  + add fd-pos eprintln in the constructor lane; then write the
+  failing-first test: fully-read Bytes stream -> getFD -> new
+  FileInputStream(fd) -> read must yield file head, not EOF.
+  Pinned both directions.
