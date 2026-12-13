@@ -36716,7 +36716,19 @@ pub fn mine_dex_fill_color(vm: &mut Vm, dh: u32) {
     // state-object level — and when exactly ONE ColorStateList reference
     // exists in that graph it can only be the fill (a stroked shape
     // carries two and falls back to the log for a later heuristic).
-    if pseudo_get(vm, dh, P_DRAW_COLOR).is_none() {
+    // The lone-CSL heuristic is unsound for RippleDrawable: a ripple's
+    // only ColorStateList is the press-feedback color, never a resting
+    // fill. Content-less ripples (the selectableItemBackground family)
+    // render NOTHING at rest — adopting the feedback color as a fill
+    // paints the whole icon-button rectangle in the accent color
+    // (KeePassDX CheckableImageButton orange blocks, cont.1928: the
+    // treedbg bg=0xfff57c00 lanes). Their visible content was already
+    // mined by the layer descent above when one exists.
+    let is_ripple = {
+        let desc = class_of(vm, V::Ref(dh));
+        desc.contains("RippleDrawable")
+    };
+    if !is_ripple && pseudo_get(vm, dh, P_DRAW_COLOR).is_none() {
         let mut csls: Vec<u32> = Vec::new();
         // Iterative worklist — closures cannot recurse in Rust. Items are
         // (object handle, depth); instance fields enqueue refs, CSL refs
