@@ -36543,3 +36543,10 @@ leak is unscoped.
 - eu.domob.shopt2: VERIFIED database seeding + grouped-list render — first-boot demo data populates correctly: "Grocery Store (3)" group with Milk/Eggs/Cookies checkboxes, "Hardware Store (1)" with Nails, FAB, per-group undo. SQLite seed → expandable list pipeline end-to-end. Honest negative: tapping Milk doesn't toggle the checkbox (row-click handling gap or opens unrendered edit screen). Minor fidelity defect: overlapping scrambled text at top-left (measure overlap).
 - info.metadude.android.rc3.schedule: correct themed shell (CCC yellow/blue) but body empty — schedule fetch is network-worker lane.
 - info.aario.mywifipasswords / com.msapps.touchdetector / de.pritcloud.scalelauncher: minimal/blank.
+
+## cont.6278 — circuittraining SKIP chain, cathunt landscape game
+
+- org.secuso.privacyfriendlycircuittraining: VERIFIED SKIP chain — onboarding skip → full trainer config screen: Workout 01:00 / Rest 00:30 steppers, exercise-sets toggle + count 6, block periodization, START. Honest partial: START tap changes the appbar (back arrow appears — navigation reacts) but no workout timer screen rendered.
+- io.github.xtratter.cathunt: LANDSCAPE-orientation game renders correctly — potted-plant and cardboard-box sprites correct, score 0, settings gear, orientation correct. Sprite/landscape game evidence.
+- de.kromke.andreas.unpopmusicplayerfree: media enumeration correct — "(4 albums)" matches seed count, vinyl icons, "(3 tracks)" rows. MediaStore pipeline consistent with sicmu/opus1.
+- com.termux.tasker / cc.chenhe.qqnotifyevo: no window (service apps).
