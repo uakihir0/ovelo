@@ -34529,3 +34529,7 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 ## cont.6011 — wave batch
 
 - com.chesire.nekome: clean Kitsu login form correct. com.dozingcatsoftware.vectorcamera: correct no-camera degradation. com.aefyr.sai.fdroid: correct empty state.
+
+## cont.6012 — wave batch
+
+- com.farmerbb.taskbar / com.afollestad.nocknock / bou.amine.apps.readerforselfossv2.android: sparse-correct renders.
