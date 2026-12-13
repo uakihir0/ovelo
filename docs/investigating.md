@@ -36230,3 +36230,8 @@ leak is unscoped.
 ## cont.6241 — wave harvest
 
 - com.example.TTime: transfer-time calculator shell renders but heavy measure-overlap defects (honest negative).
+
+## cont.6242 — siggen instrument renders
+
+- org.billthefarmer.siggen: audio signal generator renders accurate instrument UI — large frequency knob, 1000.00Hz/-20.00dB numeric readouts, SIN/SQU/SAW waveform selector, level sliders (billthefarmer instrument family high-fidelity again).
+- dev.ukanth.ufirewall: AFWall+ renders correct "Checking root access" introspection state.
