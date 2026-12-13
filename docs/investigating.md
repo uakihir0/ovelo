@@ -35322,3 +35322,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 
 - com.fixupxer: polished URL-cleaner UI renders perfectly. PROCESS URL tap triggers processing: output card transitions from placeholder to "Invalid URL format" — input→validation→render chain verified. Honest partial: the URL text did not land in the compose input field (compose semantics indexing gap, lane) so the clean-up itself is unverified.
 - audio.omgsoundboard: blank (dark). info.metadude.android.cccamp.schedule: appbar renders, content empty (needs network fetch).
+
+## cont.6122 — wave harvest
+
+- com.pixelpen.whereitwent.stable: expense tracker renders time-aware month rows (Dec 2026/Nov 2026/Oct 2026 correct current-relative) with FAB.
+- dubrowgn.microtimer: timer UI renders; coordinate tap on start button did not start the timer (negative, recorded).
+- one.zagura.IonLauncher: bitmap/font corruption glitch in launcher clock rendering.
