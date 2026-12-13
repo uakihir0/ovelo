@@ -34325,6 +34325,23 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - pt.joaomneto.titancompanion: savegame migration dialog inline family.
 - com.agateau.catgenerator: dark blank.
 
+## cont.1901 — session state for continuation (2026-12-13)
+
+- probe41 running with OVELO_STUBDBG=1 (/tmp/kped41.log) — first read
+  it for the structural-defect mine (unimplemented framework surface
+  hits ranked by frequency), fix top entries with a test each.
+- Frame-build analysis: reg_pool + insn/pcmap caches ALREADY exist —
+  per-invoke residue is two cache hash lookups, reg resize, vm_lock
+  mutex pair, result marshalling. Further shaving is deep surgery with
+  small payoff; better ROI is per-instruction costs in hot methods.
+- Menu-orphan lifecycle fix still open: generation-bounded prune of
+  parentless+frameless entries after N drain passes is the designed
+  shape (cont.1897) — but pseudo_edit-style frameless editors must
+  survive the grace window; needs the failing-first scanroot-count
+  test BEFORE implementation.
+- Bench baseline now: 251-270 ns/frame release (was 328 pre-memoize;
+  408 at the original cont-era benchmark).
+
 ## cont.5986 — geoperion flag fidelity + compose negative
 
 - com.vulnerabbity.geoperion: flag bitmaps decode perfectly (Samoa/North Korea/Croatia with coat-of-arms detail) in game-card layout; tapview None — compose indexing.
