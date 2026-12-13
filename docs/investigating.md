@@ -35356,3 +35356,14 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 ## cont.6125 — uNote full CRUD chain verified
 
 - app.varlorg.unote: FULL note-creation chain verified end-to-end: ADD NOTE navigates to editor, both fields typed (title "Shopping list", body "milk eggs bread"), SAVE persists and returns to list with the note rendered. Input→typing→SQLite persistence→list render chain complete.
+
+## cont.1920 — second reentrancy site guarded (2026-12-13)
+
+- probe54 crashed at the FINAL ui2.borrow_mut (line 3811, traversal
+  phase) — same reentrancy, different site: the mid-pump guards were
+  necessary but not sufficient. Guarded with try_borrow_mut + early
+  return; the pump repeats every frame so skipping one traversal is
+  invisible. NOTE the structural shape: any borrow of ui2 inside the
+  pump is reentrancy-unsafe because the dex pass runs guest code —
+  future borrow sites in this file must try_borrow or prove they
+  cannot reenter. probe55 validates end-to-end.

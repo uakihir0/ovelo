@@ -3808,7 +3808,12 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                 let _ = vm.call_virtual(cb, "onReceiveValue", &[arg]);
             }
         }
-        let mut u = ui2.borrow_mut();
+        // Reentrancy-tolerant (probe54 crash): guest code in the dex
+        // pass above can re-enter the pump; skipping the traversal for
+        // one frame is invisible because the pump repeats.
+        let Some(mut u) = ui2.try_borrow_mut().ok() else {
+            return;
+        };
         if let Ok(prod) = w.presenter().producer(sid) {
             // Track window resizes: the buffer queue follows the new size
             // and the root re-lays out on the next traversal.
