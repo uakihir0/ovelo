@@ -40476,3 +40476,5 @@ Static arsc probe corrections to earlier beliefs:
 cont.6589 — **nextcloudcookbook SKIP-FOR-LOCAL-STORAGE chain** — login screen → main recipe UI (search bar/sort/menu — correct empty state). Navigation chain end-to-end.
 
 cont.6590 — bitsundbaeume schedule appbar correct but body black (network schedule fetch pending family). acrylic/opensound blank negatives.
+
+cont.6591 — **tacticmaster %d-leak root-caused**: NOT a format bug — DatabaseHelper logs "Database does not exist yet, will create from assets" then NoSuchElementException "Invalid puzzle index" in onCreate/onResume: the asset-shipped puzzle DB copy-or-open fails silently, template strings reach views unformatted because real data never arrives. Asset-copy/sqlite-open family evidence (lane IO fixes in flight).
