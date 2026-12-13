@@ -33921,3 +33921,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - org.materialos.icons: icon category counts render (New 161/Google 82/All 447 — adapter data alive).
 - dev.patri9ck.a2ln: permission dialog inline-render family.
 - ru.netstatus.app: blank.
+
+## cont.5952 — wifiremoteplay settings fidelity; recorderx
+
+- net.sourceforge.wifiremoteplay: full preference screen high-fidelity (summary text per row correct).
+- com.zygisk_enc.RecorderX: settings render behind inline what's-new dialog (changelog content correct) — inline family.
+- com.terokarvinen.x54ask: chrome+fab render.
