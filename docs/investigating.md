@@ -37448,3 +37448,9 @@ leak is unscoped.
 - com.signalsense.app: polished network-monitor dark UI — circular gauge with correct "No Data / Mobile data is off" radio introspection, onboarding overlay, stats row.
 - org.woheller69.PeakOrama: AR peak viewer shell with info dialog.
 - com.abast.homebot: renders with overlap defects. com.simpledecredwidget/de.lukaspieper.gcam.services: no window.
+
+## cont.6341 — wipe key generation verified
+
+- net.oblivion.wipe: remote-wipe key GENERATED and displayed (yEM60U-OhZYnJ-WAnKv6-...) — RNG/key-generation pipeline live; spinner shows "1 Month" default.
+- com.ruesga.rview: Gerrit setup wizard renders.
+- com.rascarlo.power.button.tile, com.github.girator.rebooter: probed.
