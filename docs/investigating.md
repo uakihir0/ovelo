@@ -37163,3 +37163,9 @@ leak is unscoped.
 - namlit.siteswapgenerator: GENERATE SITESWAPS navigates to generator screen but list empty (generation heavy or worker-starved — partial).
 - app.rapidsplit: language wizard dialog renders with scrim but compose — tapview unmatched.
 - timur.webrtc.check version blank: getCurrentWebViewPackage implemented+unit-tested (view.rs:9631); blank must be a different read path — uninvestigated.
+
+## cont.6317 — savertuner settings wave
+
+- s1m.savertuner: full settings list renders (Default/Light/Moderate/High/Extreme profiles + descriptions, Share/Export/Import, Advertise/Enable data saver). Icon column misalignment noted.
+- org.eukalyptus.liquidrechner: dark shell with clipboard tab icons.
+- dev.midnightbeam, com.xmission.trevin.android.todo, io.github.munzzyy.sweep: blank/minimal.
