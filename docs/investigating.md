@@ -38340,3 +38340,5 @@ cont.6454 — wave: **USTravelConverter bitmap render** — full-bleed photograp
 cont.6455 — **dscautorename dialog-dismiss chain verified** — Help AlertDialog OK dismissed revealing full preference hierarchy (Language/theme/renaming options with correct OFF link states/[No folder] summary). View-dialog family stable again. apipepanic empty shell.
 
 cont.6456 — wave: **teclado correct IME-not-enabled detection** (accurate introspection dialog — IME indeed not enabled, correct degenerate). **feedexfork partial** — correct appbar+icons but feed list empty (async load or empty state not materialized); drawer tap inconclusive.
+
+cont.6457 — wave: ricordamelo partial (correct green theme+icons but severe tab-label measure-collapse overlap). redtrigger dark empty. upgradeall no window (crashes/exits — recorded).
