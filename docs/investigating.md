@@ -37586,3 +37586,9 @@ leak is unscoped.
 
 - org.droidupnp: correct "No device available" UPnP degradation; renderer transport UI renders.
 - com.danefinlay.ttsutil: minimal shell. com.kinetica.keyboard: probed.
+
+## cont.6352 — secuso shoppinglist SKIP chain (5th secuso chain)
+
+- privacyfriendlyshoppinglist.secuso.org: CHAIN — SKIP breaks onboarding → main Shopping List screen with FAB (5th verified secuso chain after memory/yatzy/circuittraining/sudoku).
+- com.debojitsantra.backlogtracker: polished compose setup wizard with guided-tour overlay + correct emoji category icons renders.
+- com.oF2pks.jquarks: minimal shell. de.HS_Aalen.don, com.truchsess.send2car: probed.
