@@ -36339,3 +36339,7 @@ leak is unscoped.
 
 - de.monocles.translator: translation UI renders (Enter text field, Auto/English language selectors, swap button).
 - peterfajdiga.fastdraw: launcher grid renders app enumeration (package-manager query pipeline).
+
+## cont.6259 — rsyncserver negative
+
+- com.github.ktsr42.rsyncserver: server config renders; honest negative — START tap produces no state change.
