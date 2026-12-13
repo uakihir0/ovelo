@@ -37665,3 +37665,8 @@ leak is unscoped.
 
 - org.fdroid.fdroid: shell now shows bottom nav (Discover/Search/My apps correct icons) and tapping switches tabs (Search screen with Search… field) — compose bottom-nav input works. A first-run update dialog ("New F-Droid changed app hiding…") appears but does NOT dismiss via outside-tap, tapview, or coordinates — dialog-window input routing lane gap blocks everything behind it. "Fetching app repositories…" still pending behind the dialog.
 - app.chompass: Get started still doesn't advance — flaky compose wizard navigation.
+
+## cont.1972 — constructor matrix 28 classes (2026-12-13)
+
+- Matrix extended with SeekBar, RatingBar, VideoView, SurfaceView —
+  all construct clean, negative direction intact. 903+1 green.
