@@ -37150,3 +37150,9 @@ leak is unscoped.
   closed unless a capture shows otherwise; recorded here so no future
   session re-chases it blindly.
 - Suite state: 896+1 green after the closure pins.
+
+## cont.6315 — botox onboarding chain; battery temperature live sensor
+
+- com.destructo.botox: CHAIN verified — NEXT x3 advances through onboarding (illustrations render beautifully) to subscription page. Honest fidelity: "Sub…" title clipped, sparse layout (measure-collapse).
+- barilyuk.batterytemperature: LIVE SENSOR — "Battery Temperature: 30.0 °C" real readout + time-series graph with accurate time axis (-58s…0s). Lower settings region heavily overlapped (measure-collapse). Sensor introspection pipeline verified.
+- com.github.fi3te.notificationcron: empty shell + FAB.
