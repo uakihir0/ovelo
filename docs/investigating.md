@@ -36087,3 +36087,7 @@ leak is unscoped.
 ## cont.6224 — bitcointicker WorkManager alive but price fetch retries
 
 - dev.steamy.bitcointicker: polished dark crypto UI renders fully (BTC/EUR header, price-history chart frame, time-range slider 1h..All). Notable positive: androidx WorkManager pipeline is alive end-to-end — JobScheduler scheduling, GreedyScheduler tracking, WorkerWrapper executing PriceUpdateWorker. Honest negative: worker result RETRY — the price network fetch never completes (lane-adjacent network/worker constraint area), price stays "—".
+
+## cont.6225 — wave harvest
+
+- de.jl.notificationlog: correct empty-state degradation with notification-access ALLOW prompt.
