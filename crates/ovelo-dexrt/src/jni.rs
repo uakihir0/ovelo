@@ -308,11 +308,26 @@ pub(crate) fn vm_lock() -> VmLock {
     let d = VM_DEPTH.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     depth_inc();
     if d == 0 {
-        extern "C" {
-            fn pthread_threadid_np(t: usize, id: *mut u64) -> i32;
+        // The thread id never changes, but the naive form paid a
+        // pthread_threadid_np syscall on EVERY outermost lock
+        // acquisition — in the interpreter hot path that is once per
+        // dex invoke. TLS-memoized, this costs one atomic store.
+        thread_local! {
+            static TID: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
         }
-        let mut id = 0u64;
-        unsafe { pthread_threadid_np(0, &mut id) };
+        let id = TID.with(|c| {
+            let v = c.get();
+            if v != 0 {
+                return v;
+            }
+            extern "C" {
+                fn pthread_threadid_np(t: usize, id: *mut u64) -> i32;
+            }
+            let mut id = 0u64;
+            unsafe { pthread_threadid_np(0, &mut id) };
+            c.set(id);
+            id
+        });
         VM_OWNER.store(id, std::sync::atomic::Ordering::Relaxed);
     }
     VmLock

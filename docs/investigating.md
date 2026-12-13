@@ -34260,3 +34260,15 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - com.flasskamp.subz: high-fidelity cards+toolbar+bottomnav render; coordinate tap on X no dismiss — honest negative.
 - de.felixnuesse.timedsilence: onboarding illustration decodes.
 - com.github.librerandonaut.librerandonaut: measure-collapse overlaps.
+
+## cont.1899 — vm_lock threadid syscall memoized: 328 -> 270 ns/frame (-18%) (2026-12-13)
+
+- invoke_inner pays jni::vm_lock() on every dex invoke; the outermost
+  acquisition (depth 0) ran a pthread_threadid_np syscall EVERY time
+  to stamp VM_OWNER. Thread ids never change — TLS-memoized (one
+  atomic store on the hot path). Release microbench trivial static
+  dispatch: 328 -> 270 ns/frame over 5000 iterations (-18%). The
+  remaining preamble constant factors: RegRangeGuard TLS push/scan
+  per invoke, bc_init_memo hash lookup, pthread recursive mutex
+  lock/unlock pair itself. Before/after evidence is the bench output
+  pair in this entry.
