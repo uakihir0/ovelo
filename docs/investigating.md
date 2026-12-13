@@ -37637,3 +37637,11 @@ leak is unscoped.
 - org.billthefarmer.scope: oscilloscope graticule grid renders — custom instrument canvas at high fidelity (green grid, ms timebase) — billthefarmer family record extended.
 - com.oF2pks.adbungfu: correct root-absent degradation.
 - com.redcoracle.episodes: appbar only. de.yaacc, ch.ihdg.calendarcolor: probed.
+
+## cont.1971 — R8-obfuscated owner lookup shape pinned (2026-12-13)
+
+- field_keys_named_survives_obfuscated_owners landed: resolution is
+  owner-name-independent — obfuscated owner La/a/a; does not hide the
+  field, wrong-type queries fall back cleanly under obfuscation, and
+  absent names stay empty. Both directions pinned against the real
+  resolution seam. 903+1 green.

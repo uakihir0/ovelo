@@ -18997,6 +18997,40 @@ mod tests {
         assert_ne!(keys[0].1, keys[1].1, "distinct fields must not collapse");
     }
 
+    /// R8-obfuscated lookup shape (cont.1971): when the declaring owner
+    /// is renamed to a meaningless obfuscated descriptor (La/a/a;), the
+    /// name+type resolution must still find the field — resolution must
+    /// never depend on owner names being meaningful — while a wrong-type
+    /// query under the same obfuscated owner must fall back cleanly and
+    /// an absent name must stay empty. Both directions pinned.
+    #[test]
+    fn field_keys_named_survives_obfuscated_owners() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "La/a/a;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[("Landroidx/fragment/app/FragmentManager;", "mFragmentManager")],
+            methods: vec![],
+        }]);
+        let vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        assert_eq!(
+            vm.field_keys_named("mFragmentManager", "Landroidx/fragment/app/FragmentManager;").len(),
+            1,
+            "obfuscated owner must not hide the field"
+        );
+        assert_eq!(
+            vm.field_keys_named("mFragmentManager", "La/a/b;").len(),
+            1,
+            "wrong-type query must fall back to the name-only match even under obfuscation"
+        );
+        assert!(
+            vm.field_keys_named("a", "I").is_empty(),
+            "absent obfuscated-style name must stay empty"
+        );
+    }
+
     #[test]
     fn guest_list_backing_ignores_sibling_host_collections() {
         // PieLauncher MenuItems shape: a guest ArrayList subclass whose
