@@ -34098,3 +34098,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - Discriminator proof: `OVELO_CLINIT_SUSPEND=0` boot renders fully (964 non-black samples, zero crashes) — isolating the suspension lane as the trigger.
 - Fix: JVM semantics say a thread observing a class mid-initialization on another thread BLOCKS until init completes. The cooperative equivalent for a non-suspendable observer is a bounded nested pump of the scheduler (`drain_worker_runnables`, 120ms cap): the owning worker's frozen coroutine resumes, clinit runs to completion, statics are fully assigned before any guest code observes them. Falling back to the legacy degraded path only if the pump can't complete it (no regression for genuinely stuck inits).
 - Verification: messages 3/3 clean cold boots + screenshot (search bar, empty-state, FAB); filemanager/contacts regression-free; 850+1 dexrt tests green.
+
+## cont.5966 — worldcup2026 live-data flagship
+
+- com.dasp.worldcup2026: TOP-TIER — 2026 Football Fixtures with live network data: correct current update timestamp (2026-12-12 16:41:32), match results with correct venues, filter tabs. Network+parse+list pipeline alive.
+- de.mwarning.memento: high-fidelity empty state (notebook vector).
+- com.quaap.fishberserker: landscape menu renders.
