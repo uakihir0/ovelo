@@ -36279,3 +36279,7 @@ leak is unscoped.
 ## cont.6248 — F-Droid current state (regression crosscheck)
 
 - org.fdroid.fdroid: shell renders correctly (bottom nav Discover/Search/My apps, appbar icons) but sits at "Fetching app repositories…" — FDroidDatabase initial setup completes, WorkManager schedules the sync job, but the index never lands (worker/network lane territory). Crosschecking the user-reported regression: app-list visibility depends on index completion; the shell itself is not regressed.
+
+## cont.6249 — specie live exchange rates verified
+
+- org.billthefarmer.specie: currency converter renders LIVE exchange rates — "Updated: 2026-12-11" accurate recent date, EUR base 1.000 with USD 1.081/GBP 0.835/CAD 1.553/AUD 1.558 conversions and accurate flag bitmaps (EU/US/UK/CA/AU detailed). Network fetch → rate parsing → list rendering end-to-end VERIFIED.
