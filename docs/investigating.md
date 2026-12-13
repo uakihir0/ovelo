@@ -34887,3 +34887,83 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
   P_POPUP_ROOT setter sites to trace double-ownership. EDITED still
   lands; churn is correctness-relevant but not user-visible beyond
   the empty-dialog cosmetic defect.
+
+## cont.6058 — enchantedfortress full gameplay chain VERIFIED (flagship)
+
+- hr.kravarscan.enchantedfortress: FLAGSHIP VERIFIED — menu → NEW GAME → setup (King Leopold default) → START GAME → live game state; END TURN x2 advances Turn 1→3 with correct arithmetic: Population 100→104 (+2/turn growth), Strength 100→104, Research 46→48. Complete turn-based game state machine end-to-end.
+- com.pocket_plan.j7_003: blank dark. ademar.bitac: welcome renders.
+
+## cont.6059 — meteocool onboarding chain partial
+
+- com.meteocool: onboarding chain verified (CONTINUE → location permission page), but final radar map screen blank (WebView map lane). Honest partial.
+- com.commit451.gitlab: LabCoat welcome renders with correct fox logo decode.
+- a2dp.Vol: main UI renders.
+
+## cont.6060 — wave harvest
+
+- com.stoutner.privacybrowser.standard: loading screen with logo renders.
+- org.sorz.lab.tinykeepass: correct locked-database state with disabled RESET CONFIGURE.
+- io.gitlab.danielrparks.vibrato: DND permission dialog renders.
+
+## cont.6061 — skytube.oss dialog input negative
+
+- free.rm.skytube.oss: privacy dialog renders; neither tapview OK (substring-matches BOOKMARKS tab behind — known pitfall) nor coordinate taps dismiss it (dialog-window input routing lane).
+- org.billthefarmer.melodeon: texture + button rows render.
+- app.fedilab.nitterizeme: rich settings list renders fully with instances.
+
+## cont.6062 — tt9 settings renders
+
+- io.github.sspanak.tt9: full settings list renders with correct version info.
+- com.darshancomputing.BatteryIndicatorPro: appbar+tabs render, body blank.
+- askanimus.arbeitszeiterfassung2: backup search dialog renders correctly.
+
+## cont.6063 — studfinder visual showcase
+
+- org.bitanon.studfinder: visual showcase — photorealistic device render with magnet/crosshair/sensitivity slider.
+- fr.jnda.android.ipcalc: subnet slider renders with correct live computation /24 = 255.255.255.0 (minor label overlap defect).
+- info.metadude.android.divoc.schedule: appbar renders, schedule content blank (network lane).
+
+## cont.6064 — fontstylr math-alphanumeric glyphs render
+
+- com.fontstylr: mathematical alphanumeric symbols render correctly (styled unicode coverage alive).
+- org.eagsoftware.basiccashflow: dark finance UI renders.
+- de.sudoq: blank.
+
+## cont.6065 — EDL settings renders
+
+- net.xtlive.EDL.Dashboard: full settings tree renders.
+- com.johanpy.drivesoberly: blank. com.briankhuu.nfcmessageboard: no window.
+
+## cont.6066 — wave harvest
+
+- org.woheller69.solxpect: wizard renders (solar panel illustration decoded).
+- freemap.hikar: landscape appbar renders, map content blank.
+- de.schliweb.bluesharpbendingapp: appbar only.
+
+## cont.6067 — paindiary SKIP chain VERIFIED
+
+- org.secuso.privacyfriendlypaindiary: VERIFIED — SKIP dismisses wizard → main diary with correct monthly calendar.
+- atm.nasaimages: shell renders, no image loaded (network). de.chagemann.regexcrossword: board blank.
+
+## cont.6068 — wave harvest
+
+- fr.nocle.passegares: RailTrip wizard renders.
+- com.gyorog.polycal: correct home-screen-widget explanation screen.
+- uk.org.boddie.android.weatherforecast: appbar only, body blank (network lane).
+
+## cont.6069 — eidetic live game grid
+
+- io.github.hathibelagal.eidetic: memory game grid renders mid-game with number cards + heart lives in appbar.
+- pl.ascendit.onetimealarm: correct empty-state with FAB.
+- com.yinmik.waterquality: blank.
+
+## cont.6070 — moneytracker renders
+
+- com.blogspot.e_kanivets.moneytracker: week summary UI renders with correct color-coded income/expense.
+- com.emacberry.uuid0xfd6fscan: correct location-service degradation.
+- eu.halaser.beamctrl: blank.
+
+## cont.6071 — birday welcome renders
+
+- com.minar.birday: welcome screen with correct vector bird illustration.
+- net.daverix.urlforward: correct empty-state. hans.b.skewy1_0: no window.
