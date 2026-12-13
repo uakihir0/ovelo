@@ -34600,3 +34600,19 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 
 - ch.seto.kanjirecog: drawing canvas renders but swipe input does not register strokes (count stays 0) — custom-canvas input depth family again.
 - at.priv.graf.zazentimer: correct UI. com.adguard.android.contentblocker: no window.
+
+## cont.1907 — slab reframed AGAIN: dialog position is CORRECT; the defect is an empty visible dialog (2026-12-13)
+
+- layout_dialog_root positions in parent-relative coords: x-pl, y-pt.
+  The negative FitWindows frame is consistent with an offset parent
+  (pl~72, pt~666 putting the dialog at absolute ~(36,338) — centered).
+  So the negative frame is NOT a positioning bug. The real defect:
+  the dialog's content children are vis=0 or frame=None (DialogTitle
+  vis=1 but frameless) — the dialog renders as an EMPTY white box.
+  Either (a) a dialog the app expects hidden/dismissed is showing, or
+  (b) dialog content population/layout fails so a legitimately-shown
+  dialog renders empty. Discriminator: identify the dialog's owner/
+  trigger — fragdbg rows around its attach in probe43 — and whether
+  KeePassDX ever intends a dialog on the edit screen at script time.
+  The dialog measured 288x104 — small — consistent with a progress or
+  alert fragment. Next step: trace which dex code shows it.
