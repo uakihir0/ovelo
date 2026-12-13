@@ -41234,3 +41234,5 @@ cont.6652 — variometer chain verified — Enter → variometer instrument dial
 cont.6653 — arxiv: donate-dialog dismiss positive; dashboard body empty (async list load negative).
 
 cont.6654 — skytube: privacy-dialog render + OK dismiss positive; trending body empty (needs API key or async starvation). fennec: SEGV at startup (memory-healing family evidence, malloc-family corruption).
+
+cont.6655 — **conversations (major XMPP) onboarding chain verified** — rich intro render (logo bitmap, full copy) + CREATE NEW ACCOUNT → provider-picker step 2. faketraveler blank negative.
