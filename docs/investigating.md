@@ -36407,3 +36407,24 @@ leak is unscoped.
 ## cont.6264 — markor first-run renders
 
 - net.gsantner.markor: major editor first-run screen renders with embedded UI illustration and accurate explanatory text.
+
+## cont.1940 — empty-dialog host lane static audit (2026-12-13)
+
+- Audited the full show chain dex-side: dialog_call show → dialog_show
+  builds panel root (bg colorSurface-ish), attaches scanned/explicit
+  content, synthesizes/finds buttons, registers root in view_roots,
+  layout_dialog_root measures+lays out centered. probe70 evidence:
+  CANCEL/DISCARD MaterialButtons measured with real frames — the tree
+  IS populated and laid out dex-side.
+- Composite lane: popup_view_roots_for(activity) — dialog roots pass
+  (is_popup_root via P_POPUP_ROOT, owner untagged → always-composite).
+  Host materialize skips popup-tagged children inline and composites
+  them as overlay windows — correct design. The empty-box defect is
+  therefore either (a) the composited root is a DIFFERENT nearly-empty
+  root (the appcompat dex decor createSubDecor chain builds its own
+  tree — two dialog-ish roots exist per probe65), or (b) the overlay
+  root's materialize produces only the panel bg without children.
+  probe72 (dump at dialog-time + captures) will discriminate.
+- Probe timing lesson: script wall-clock lags script-time badly under
+  load — the fixed-time dump trigger at +372s fired before the dialog
+  existed; watcher re-armed keyed on NestedEntryEDITED +8s.
