@@ -34137,3 +34137,7 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - xyz.blorpblorp.app: TOP-TIER — Lemmy client with live federated data: real posts (lemmy.zip/lemmy.world) with correct timestamps, thumbnail images decoding, comment/vote counts, community avatars, full bottom nav. Network+image+rich-list pipeline at near-emulator quality.
 - com.simplemobiletools.thankyou: correct render.
 - com.katsuyamaki.DroidOSFOSSKeyboardTrackpad: permission setup wizard renders.
+
+## cont.5970 — blorpblorp input negative but live-data bonus evidence
+
+- xyz.blorpblorp.app: tapview None (compose indexing) + coordinate tap no navigation — honest input negative. BUT vote count changed 66→67 between probe runs minutes apart — live federated data revalidates in real time.
