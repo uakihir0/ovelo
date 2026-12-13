@@ -35681,3 +35681,21 @@ site regardless of how the divergence arises.
   visibility_eye_hole_punches_through with AA-boundary-tolerant
   thresholds. The eye glyph was always rendering; it was invisible
   against the solid-orange background block.
+
+## cont.6165 — wave harvest
+
+- nl.asymmetrics.droidshows: TV tracker shell with correct empty state; com.ashkanrafiee.balance: onboarding wizard renders with progress dots and step counter.
+
+## cont.6166 — VLC major-app verification
+
+- org.videolan.vlc: SKIP onboarding chain VERIFIED — onboarding (cone logo decoded) → SKIP → main UI with VIDEOS/PLAYLISTS tabs and bottom navigation (Video/Audio/Browse/Playlists/More), loading spinners active. VLC media library scanning family — seeded media gap noted.
+- dnsfilter.android: advanced settings render with correct check states; startup dialog family.
+
+## cont.6167 — wave harvest
+
+- hpl.apps.android.math: scientific calculator renders fully (correct keypad). Honest partial: digit taps land but expression entry doesn't reflect digits (input mismatch family — recorded).
+- org.akvo.rsr.up: login form renders accurately. de.monocles.browser: splash with live "Loading EasyList" progress state.
+
+## cont.6168 — voyagerfiles file-browser chain (flagship)
+
+- com.voyagerfiles: full file manager chain VERIFIED — home (accurate storage stats 120.3/122.5 GB) → tap Internal storage → real /storage/emulated/0 listing with accurate per-folder timestamps, breadcrumb path bar, filter chips. Input → filesystem enumeration → render end-to-end.

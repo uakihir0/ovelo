@@ -19,6 +19,18 @@ cap="${4:-330}"
 settle="${5:-75}"
 deadline=$((SECONDS + cap))
 while [ $SECONDS -lt $deadline ]; do
+  # fail-fast: if no ovelo process is alive the input events can never
+  # fire — waiting out the full cap is pure waste (gate r11/r13 hangs:
+  # guest crashed at boot, harness sat the entire cap+settle per gate).
+  if ! pgrep -x ovelo >/dev/null 2>&1; then
+    # grace: the process may not have spawned yet at gate start — only
+    # treat absence as fatal once some input lines already exist or the
+    # log itself shows process output.
+    if [ -s "$log" ]; then
+      echo "wait-input-done: no ovelo process alive — aborting wait" >&2
+      exit 1
+    fi
+  fi
   n=$(grep -c "$pattern" "$log" 2>/dev/null || echo 0)
   n=$(echo "$n" | head -1 | tr -d '[:space:]')
   [ -z "$n" ] && n=0
