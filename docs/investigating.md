@@ -39967,3 +39967,5 @@ cont.6551 — **secuso passwordgenerator SKIP chain** (11th secuso) — onboardi
 cont.6552 — **resumebuilder input chain** — form renders fully (6 floating-label fields); typed "John Doe" lands in field. notificationdictionary renders feature cards + live "Downloading database" snackbar (network fetch initiating; appbar READ toggles duplicated/overlapping — measure).
 
 cont.6553 — **fossify musicplayer deep navigation chain** — folder list (media store enumeration correct: Download 1/Music 3) → tap Music → track list with correct metadata (seed-tone-1/2/3, 00:10, <unknown>•Music) → tap track → now-playing UI materializes (seekbar, speed 1x, shuffle/skip). Honest: playback position stays 00:00 — audio pipeline progress unproven.
+
+cont.6554 — **Kore (Kodi remote, major) wizard+discovery chain** — NEXT fires → wizard advances and performs real network media-center discovery, correctly degrading to "No media center found" + SEARCH AGAIN. Input→wizard state→network scan→degradation end-to-end. Honest: hero bitmap overlaps body text (z-order), NEXT button glyph glitched. opendrummer shell-only negative.
