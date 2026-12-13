@@ -37454,3 +37454,9 @@ leak is unscoped.
 - net.oblivion.wipe: remote-wipe key GENERATED and displayed (yEM60U-OhZYnJ-WAnKv6-...) — RNG/key-generation pipeline live; spinner shows "1 Month" default.
 - com.ruesga.rview: Gerrit setup wizard renders.
 - com.rascarlo.power.button.tile, com.github.girator.rebooter: probed.
+
+## cont.6342 — wave: aard2/atmosphere/radar mostly blank
+
+- itkach.aard2: dictionary lookup shell renders.
+- org.tamanegi.atmosphere, com.danhasting.radar: appbar only, content blank (negatives).
+- de.jrpie.android.launcher: no window. dev.tagmacro: probed.
