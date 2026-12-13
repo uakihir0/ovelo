@@ -39554,3 +39554,5 @@ cont.6526+ binary):
   FrameLayout receive: EXACTLY~716 (healthy) or AT_MOST/UNSPEC
   (divergent). If healthy, the leaf is confirmed inside
   LinearLayoutManager/RV measurement as cont.6518 narrowed.
+
+cont.6525 — **Wikipedia onboarding flagship render** — "All the world's knowledge" perfect typography, blue link, globe hero bitmap with glow/composite effects. Honest negative: pager arrow taps don't advance pages (ViewPager interaction family).
