@@ -39253,3 +39253,5 @@ cont.6498 — **veilleuse chain verified** — beautiful amber dark render (segm
 cont.6499 — **termuc dialog-dismiss chain verified** — Cancel dismisses Termux-install dialog → correct "No Open Files" empty state. **plucklockex** correct checkbox-enabled state; permission-dialog z-order overlap defects.
 
 cont.6500 — **iconsubmit START chain verified** — navigates to app-enumeration loading screen w/ Turtl logo bitmap. **mbestyle** amber render w/ correct icon count (709); grid empty (bitmap icon-grid family).
+
+cont.6501 — **swap toast chain verified** — Start/Restart fires → correct validation toast "Pick a folder to share first" — input→validation→toast end-to-end. **pin** partial fragments (duration arc, pin FAB).
