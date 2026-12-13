@@ -34272,3 +34272,32 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
   per invoke, bc_init_memo hash lookup, pthread recursive mutex
   lock/unlock pair itself. Before/after evidence is the bench output
   pair in this entry.
+
+## cont.5980 — duorem correct degradation; batterytool render
+
+- com.vadimfrolov.duorem: "Can't access network" is likely CORRECT degradation (smart-plug device unreachable, not a runtime gap).
+- io.github.domi04151309.batterytool/me.murks.filmchecker: shells render.
+
+## cont.5981 — twistcubee VERIFIED deep chain: menu→game+3D touch rotation
+
+- io.github.zk_haunt.twistcubee: VERIFIED — PLAY navigates menu→game (timer/moves HUD, instructions, scrambled 3D Rubik's cube renders with correct colors+3D projection). Swipe across cube ROTATES the 3D view — touch-driven canvas input chain alive. Honest partial: layer-turn not triggered by simple swipe (0 moves), timer stays 0:00.00.
+- friimaind.piholedroid: correct server-unreachable degradation dialog.
+- net.toload.main.hd: CJK title correct, body blank.
+
+## cont.5982 — apollo music player chrome renders
+
+- org.nuclearfog.apollo: album grid placeholders + playback control bar render (measure issues).
+- dev.cyberme0w.openbike: login form renders.
+- org.ebur.debitum: bottom nav shell.
+
+## cont.5983 — vario dual instrument fidelity
+
+- no.falkp.vario: dual aviation instruments high-fidelity — altimeter dial + variometer with correct scales/needles.
+- io.coinos.fdroid: clean welcome renders.
+- evil.spin: spinner shell renders.
+
+## cont.5984 — ustravelconverter photo-background fidelity; input negative
+
+- uscartools.USTravelConverter: full-bleed photo backgrounds decode (money/workshop); coordinate tap+type input no change — honest negative.
+- io.github.u_20240816.trovepass: password-manager form high-fidelity (visibility toggles, bottom nav states correct).
+- org.ttrssreader: welcome renders.
