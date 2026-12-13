@@ -11240,6 +11240,27 @@ mod string_stream_tests {
             &[out, truepred],
         );
         assert!(matches!(matched, Ok(Some(Some(V::I32(1))))), "oracle: anyMatch stops at first matching flattened element");
+
+        // oracle: a null MAPPER (distinct from a mapper returning null)
+        // faults the flatMap call itself with NullPointerException.
+        let source = match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/Stream;",
+            "of",
+            "(Ljava/lang/Object;)Ljava/util/stream/Stream;",
+            &[source_item],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("fresh null-mapper source must resolve"),
+        };
+        let r = crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/Stream;",
+            "flatMapToInt",
+            "(Ljava/util/function/Function;)Ljava/util/stream/IntStream;",
+            &[source, V::Ref(0)],
+        );
+        assert!(r.is_err(), "oracle: null mapper throws NPE at the flatMap call");
     }
 
     #[test]

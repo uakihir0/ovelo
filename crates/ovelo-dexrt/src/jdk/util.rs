@@ -1289,6 +1289,17 @@ pub(crate) fn call(
                                 primitive_apply_name(target_kind).unwrap_or("apply")
                             };
                             if name.starts_with("flatMap") {
+                                // Java performs Objects.requireNonNull on the
+                                // mapper eagerly — a null mapper faults the
+                                // flatMap call itself, distinct from a valid
+                                // mapper returning null streams (skipped).
+                                let mapper_arg = args.get(1).copied().unwrap_or(V::Ref(0));
+                                if crate::jdk::is_null(mapper_arg) {
+                                    return Err(vm.throw_builtin(
+                                        "Ljava/lang/NullPointerException;",
+                                        "flatMap mapper is null",
+                                    ));
+                                }
                                 // flatMap is lazy in Java. Do not invoke the
                                 // mapper here; carry the upstream and mapper on
                                 // an initially empty output stream until a
@@ -1296,7 +1307,7 @@ pub(crate) fn call(
                                 let deferred = stream_obj_kind(vm, target_kind, Vec::new());
                                 if let V::Ref(oh) = deferred {
                                     pseudo_set(vm, oh, P_STREAM_FMAP_SRC, this);
-                                    pseudo_set(vm, oh, P_STREAM_FMAP_FN, args.get(1).copied().unwrap_or(V::Ref(0)));
+                                    pseudo_set(vm, oh, P_STREAM_FMAP_FN, mapper_arg);
                                 }
                                 Some(Some(deferred))
                             } else {
