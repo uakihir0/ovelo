@@ -36750,3 +36750,9 @@ leak is unscoped.
 - org.codeberg.scovillo.bubble: VERIFIED deep chain — typed "devin" into Name (persists in the corner field), PLAY OFFLINE navigates to the main menu (START/HIGHSCORES), START enters the game: HUD shows live "Time: 12.2" counting + "Score: 0" — game state machine running. Input → persistence → 2-level navigation → live game timer end-to-end. Honest caveat: the bubble FIELD renders empty/dark — game canvas content missing (GL/custom-canvas gap), so gameplay itself is unverified. Also the "Hello!" line shows hexagon tofu glyphs on the first screen (emoji fallback defect).
 - app.hkTransport: bilingual welcome renders correctly (正體中文/ENGLISH, correct CJK).
 - de.stefan_oltmann.kaesekaestchen / git.gay.gloocannon.forgetmenot: appbar only/blank.
+
+## cont.6294 — secscanqr 3-level navigation chain verified
+
+- de.t_dankworth.secscanqr: VERIFIED deep navigation + input chain — polished main menu (Scan/Generate/History/Settings, correct QR icons) → Generate → full type menu (Barcode/Text/Location/Contact/Wifi) → Text → input form where typed "hello" lands correctly. Honest caveats: generator form layout is measure-collapsed (elements crammed at top) and no QR bitmap renders after typing (encode/render trigger unverified — likely zero-height image view in the same measure family).
+- namlit.siteswapgenerator: juggling siteswap form renders.
+- org.nutritionfacts.dailydozen / com.k2040.escaagnellis / dev.randombits.intervaltimer: appbar only/blank.
