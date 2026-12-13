@@ -35187,3 +35187,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 ## cont.6103 — wave harvest
 
 - com.quaap.phonefonefun: toy phone UI renders. de.devmil.paperlaunch: launcher canvas + permission dialog-inline. com.rtneg.kyuubimask: onboarding renders.
+
+## cont.6104 — ruler precision + yaacc UPnP UI
+
+- org.secuso.privacyfriendlyruler: precision ruler renders with correct cm/inch dual scales.
+- de.yaacc: full UPnP client UI with playback controls and correct no-devices degradation.
+- org.disrupted.rumble: login renders.
