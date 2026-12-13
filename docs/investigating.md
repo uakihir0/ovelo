@@ -34622,6 +34622,11 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
   The dialog measured 288x104 — small — consistent with a progress or
   alert fragment. Next step: trace which dex code shows it.
 
+## cont.6022 — portknocker two-field input verified
+
+- ca.andries.portknocker: PARTIAL — both fields filled correctly (example.com / 80) via tapview focus; KNOCK result not visible (button may not have fired or result invisible).
+- ch.bailu.aat: correct full menu. S.N.A.K.E: black.
+
 ## cont.1908 — dialog re-attach churn: 19782 attach rows in one probe (2026-12-13)
 
 - probe43 counts 19782 'dialog root attached into parent' rows — the
@@ -34656,3 +34661,78 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
   step: instrument the early-out path (print sig vs want on miss) to
   identify which component drifts. First probe44 launch died with an
   empty log — cold-boot flake again; retry booted fine.
+
+## cont.6023 — sicmu music player chain VERIFIED
+
+- xyz.mordorx.sicmu: VERIFIED — CLOSE dismisses changelog revealing full player: seeded media files enumerated (1001. seed-tone-1 etc), transport controls + rating stars render. Dialog-dismiss + media-store enumeration chain alive.
+- com.pindroid: perfect sign-in form. foehnix.widget: correct instructions.
+
+## cont.6024 — wave batch
+
+- com.subtitlescreen: correct settings UI. ru.seva.finder: dialogs render. zatrit.skinbread: dialog renders.
+
+## cont.6025 — audiometry chain VERIFIED
+
+- org.woheller69.audiometry: VERIFIED — OK dismisses Google-warning dialog → hEARtest main menu (CALIBRATION/INSTRUCTIONS). woheller69 dialog-dismiss family second verification.
+- eu.opencloud.android: bottom nav correct. com.gaika.bilketa: splash aspect-distorted.
+
+## cont.6026 — wave batch
+
+- de.k3b.android.calef: correct settings. com.github.muellerma.nfcreader: correct info screen. dev.mlzzen.androidnga: CJK dialog correct glyphs.
+
+## cont.6027 — wave batch
+
+- de.kromke.andreas.opus1musicplayer: correct media enumeration (Albums (4) matching seed count).
+- de.yazo_games.mensaguthaben: dialog content double-rendered (duplication defect).
+- xyz.numerus: sparse.
+
+## cont.6028 — wave batch
+
+- ca.mudar.fairphone.peaceofmind: polished onboarding correct. io.rebble.charon: permission dialog inline family. com.denytheflowerpot.scrunch: blank body.
+
+## cont.6029 — wave batch
+
+- com.gitlab.mudlej.MjPdfReader: polished onboarding correct (icons decode).
+- de.miraisoft.wadoku: update dialog double-rendered overlapping.
+- com.dosse.clock31: no window.
+
+## cont.6030 — wave batch
+
+- org.birthdayadapter: correct structured wizard. com.zarathustra.mnemosyne / de.live.gdev.cherrymusic: blank.
+
+## cont.6031 — moredays SKIP chain VERIFIED
+
+- de.wuapps.moredays: VERIFIED — SKIP navigates onboarding → main app with bottom nav. Onboarding-chain family.
+- org.woheller69.eggtimer: same woheller69 dialog family. cat.mvmike.minimalcalendarwidget: no window.
+
+## cont.6032 — activitylauncher chain VERIFIED
+
+- de.szalkowski.activitylauncher: VERIFIED — OK dismisses disclaimer → main UI with tab bar (Favorites empty-state correct).
+- com.mbosse.gymloga: blank dark. net.nhiroki.bluelineconsole: splash correct.
+
+## cont.6033 — kouchat live time-aware chat log
+
+- net.usikkert.kouchat.android: chat log renders with correct timestamps and correct current date "Saturday, 12 December 2026"; correct not-connected degradation; user list panel correct.
+- audio.omgsoundboard: blank dark. es.eoinrul.ecwt: menu buttons render dark-on-dark (theme family).
+
+## cont.6034 — tiddloid Accept chain VERIFIED
+
+- top.donmor.tiddloid: VERIFIED — Accept dismisses GPL dialog → main empty state with correct toolbar icons.
+- it.danieleverducci.lunatracker: tofu glyph boxes for icon font (font fallback defect).
+- com.mkulesh.onpc: correct not-connected degradation.
+
+## cont.6035 — radiodroid2 partial
+
+- net.programmierecke.radiodroid2: app shell renders with Stations tab, station list empty (network fetch lane, possibly interpreter perf family).
+- org.quicksc0p3r.simplecounter: blank. org.gnu.itsmoroto.cifrasoletras: blank dark.
+
+## cont.6036 — epistolaire backup completes VERIFIED
+
+- re.indigo.epistolaire: VERIFIED — SMS backup runs to completion, "Done! Backup was saved to /storage/emulated/0/Android/data/re.indigo.epistolaire/files/backup.json" — full backup pipeline (content provider query + file write) completes.
+- host.stjin.anonaddy: major app onboarding renders (logo/hi there/welcome), buttons unlabeled dark (theme family).
+- org.sasehash.burgerwp: wallpaper picker screen minimal.
+
+## cont.6037 — primary (quaap) partial chain
+
+- de.com.quaap.primary: config screen renders German UI correctly; CSV-recording dialog dismisses via tap (input chain live), but LOS GEHT'S tap does not navigate to game — recorded negative.
+- rocks.poopjournal.todont: habits UI renders with correct tabs/bottom nav. info.varden.hauk: blank.
