@@ -35054,3 +35054,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - net.tigr.soulcalc: full calculator keypad renders, zero tapview matches (compose indexing family).
 - de.grobox.blitzmail: full SMTP settings form renders.
 - org.transdroid.search: appbar only.
+
+## cont.6085 — portchecker SCAN validation chain
+
+- com.codedead.advancedportchecker: SCAN tap fires input validation dialog ("Please enter a valid start port!") — input + validation logic alive (dialog-inline family rendering artifact).
+- fr.fdesousa.bikesharinghub: onboarding dialog renders over correct tab structure.
+- org.crazydan.studio.app.ime.kuaizi: splash renders with correct logo.
