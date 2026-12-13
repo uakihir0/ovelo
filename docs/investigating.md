@@ -34301,3 +34301,20 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - uscartools.USTravelConverter: full-bleed photo backgrounds decode (money/workshop); coordinate tap+type input no change — honest negative.
 - io.github.u_20240816.trovepass: password-manager form high-fidelity (visibility toggles, bottom nav states correct).
 - org.ttrssreader: welcome renders.
+
+## cont.1900 — attachController IllegalStateException anomaly CLOSED (2026-12-13)
+
+- probe40 full-log scan: zero IllegalState rows anywhere near the five
+  attachController invokes (two shown: each is followed by normal
+  findFragmentByTag/beginTransaction/add of ReportFragment). The
+  earlier anomaly does not reproduce on current main — most likely it
+  was the pre-fix clinit/queue pathology corrupting fragment state,
+  not a real double-attach defect. Edit flow completes end-to-end;
+  classified as resolved-by-root-cause-fix, evidence in
+  keepass-edited-regression-probe40-cont1897.log.gz.
+- Throughput status: trivial static dispatch 328 -> 251-270 ns/frame
+  (-20-23%, release bench) after vm_lock threadid memoize. Remaining
+  known constant factors ranked: frame construction (regs Vec alloc +
+  3 Rc clones per invoke), pthread recursive mutex lock/unlock pair,
+  RegRangeGuard TLS push+scan. Frame pooling is the next candidate
+  but needs careful lifetime design — deferred with this analysis.
