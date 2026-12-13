@@ -33769,3 +33769,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - Bisect hygiene: fossify messages black-window boot reproduced identically on clean main — pre-existing separate lane, not this regression.
 - Verification: filemanager file list renders artifact-free (screenshot), contacts/musicplayer healthy, 847+1 tests green incl. two new oracle tests (zero-scale extraction visibility, drawChild skip).
 - Known residual: fossify messages boot crashes (NPE in `Lzy`/`Lkz0` chain, black window) — pre-existing on main, unscoped lane.
+
+## cont.5937 — localsend network-interface gap precisely reported; letterbox illustration
+
+- io.github.mouse233.localsendkotlin: correct degradation error "No selected network interface is available" — NetworkInterface enumeration surface consumed but incomplete (gap evidence; gamepad2 synthesizes 192.168.77.1 but enumeration selection fails here).
+- ch.cryptobit.letterbox: giant gradient-shaded apple illustration decodes beautifully.
+- community.fairphone.checkup: hardware-test list renders.
