@@ -1735,6 +1735,26 @@ pub(crate) fn run_on_worker(
     vm: &mut Vm,
     r: u32,
 ) -> std::result::Result<Option<V>, ovelo_error::OveloError> {
+    // Reentrant activation of a mid-execution runnable must not create a
+    // second coroutine (see worker_active): defer the repost a few
+    // milliseconds — by then the running activation has completed or
+    // parked, and the retry either dispatches fresh or resumes the parked
+    // coroutine, matching Android's serialized run() ordering.
+    if vm.worker_active.contains(&r) {
+        let due = crate::jdk::now_ms() as u64 + 4;
+        vm.delayed_runnables.push((r, false, due));
+        return Ok(None);
+    }
+    vm.worker_active.insert(r);
+    let out = run_on_worker_inner(vm, r);
+    vm.worker_active.remove(&r);
+    out
+}
+
+fn run_on_worker_inner(
+    vm: &mut Vm,
+    r: u32,
+) -> std::result::Result<Option<V>, ovelo_error::OveloError> {
     let prev = vm.cur_thread;
     let prev_r = vm.cur_runnable;
     // Thread.start created a distinct guest Thread object for this
@@ -2027,6 +2047,21 @@ pub(crate) fn suspend_worker_until(vm: &mut Vm, due: u64) -> bool {
 /// looper delivers its callbacks there even when `post` is called from
 /// inside executor work (LiveData/RecyclerView rely on this).
 pub(crate) fn run_on_main(
+    vm: &mut Vm,
+    r: u32,
+) -> std::result::Result<Option<V>, ovelo_error::OveloError> {
+    if vm.worker_active.contains(&r) {
+        let due = crate::jdk::now_ms() as u64 + 4;
+        vm.delayed_runnables.push((r, true, due));
+        return Ok(None);
+    }
+    vm.worker_active.insert(r);
+    let out = run_on_main_inner(vm, r);
+    vm.worker_active.remove(&r);
+    out
+}
+
+fn run_on_main_inner(
     vm: &mut Vm,
     r: u32,
 ) -> std::result::Result<Option<V>, ovelo_error::OveloError> {
@@ -9075,6 +9110,44 @@ mod tests {
 
     use super::*;
     use ovelo_dex::testdex::*;
+
+    // cont.6174: a nested activation of a runnable whose first activation
+    // is still mid-execution must defer, never dispatch — double-creating
+    // corrupts the coroutine registry (two live coroutines share one
+    // handle; the zombie execution wild-jumps, cont.6132 family).
+    #[test]
+    fn reentrant_activation_defers_instead_of_dispatching() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ljava/lang/Object;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        vm.worker_active.insert(42);
+        let out = super::run_on_worker(&mut vm, 42);
+        assert!(
+            matches!(out, Ok(None)),
+            "reentrant worker activation must defer, got {out:?}"
+        );
+        assert!(
+            vm.delayed_runnables
+                .iter()
+                .any(|(h, main, _)| *h == 42 && !main),
+            "the deferred repost must queue for a later pass"
+        );
+        let out = super::run_on_main(&mut vm, 42);
+        assert!(matches!(out, Ok(None)));
+        assert!(
+            vm.delayed_runnables
+                .iter()
+                .any(|(h, main, _)| *h == 42 && *main),
+            "the main-lane repost must keep its lane flag"
+        );
+    }
 
     // cont.6132: a quantum suspension requested while execution is NOT
     // inside the coroutine being parked (cur_runnable diverged from the
