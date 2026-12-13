@@ -37202,3 +37202,29 @@ leak is unscoped.
   dismissed; the bench stays in-tree as the regression tripwire.
 - Constructor-chain/R8 fixture harnesses are the remaining static
   lane items; the harness shapes are recorded in cont.1958.
+
+## cont.6318 — marswallpaper GL texture noise evidence
+
+- org.covolunablu.marswallpaper: GL live wallpaper — sphere renders as plain white disc, starmap background is RGB NOISE instead of stars (4K JPEG texture decode/upload corruption — gl/gfx lane). Definitive screenshot evidence.
+- net.viggers.zade.wallpaper: settings buttons render with overlap; version string correct (15.9 (24)).
+- mkg20001.net.samremote: blank.
+
+## cont.6319 — esw form input chain (partial); accapp root degradation
+
+- v4lpt.vpt.f036.esw: CHAIN partial-verified — ADD EVENT! → entry form with correct current date preview "2026-12-13 (Sun) Today"; typing lands "New Year" perfectly in Title. Date field shows "20261-23-1" for typed "2026-12-31" — TextWatcher auto-dash insertion interacting with literal dashes (ambiguous whether runtime input-ordering defect or correct watcher behavior; noted).
+- mattecarra.accapp: correct "No Root / AccA requires ROOT" degradation + 3-tab bottom nav.
+- evil.spin: dark spin-wheel shell with ADD field.
+
+## cont.6320 — edifier remote / ipcam wave
+
+- ir.remote.edifier.rc10e: speaker remote control grid renders (power/mute/volume/L1/L2/OPT/COX/bluetooth/transport icons); minor glyph glitching.
+- com.github.niqdev.ipcam: menu list renders with overlap; lib version correct (v1.6.0).
+- org.hollowbamboo.chordreader2: dark empty shell.
+- starcom.snd, com.example.hochi.nextcompanion: minimal/blank.
+
+## cont.6321 — gctools caesar chain; hktransport CJK
+
+- de.baswil.gctools: CHAIN verified — Caesar Cipher grid item → tool detail with full description + info/tools/settings tab bar. Deeper: wrench-tab coordinate tap did not switch tabs (tab-icon hit gap noted).
+- app.hkTransport: bilingual welcome renders CJK perfectly (歡迎 Welcome, 正體中文/ENGLISH buttons) — compose though, tapview unmatched.
+- site.leos.setter: translator settings list.
+- com.chesire.pushie: minimal. com.aragaer.jtt: no window.
