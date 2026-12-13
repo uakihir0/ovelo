@@ -40334,3 +40334,5 @@ cont.6577 — accapp correct root-absence degradation render (No Root + bottom n
 cont.6578 — **memetro registration chain** — high-fidelity login render (logo vector+multicolor strip) → REGISTRARSE fires → full registration form (3 fields+País/Ciudad+captcha region). vibrator/others pending review.
 
 cont.6579 — debitum bottom-nav+FAB render but body empty + tap no-op. quitsmoking teal onboarding render.
+
+cont.6580 — **billthefarmer buses absolute flagship** (11th) — full OSM map of Great Britain: detailed city labels/roads/terrain/scale bar/attribution. Live tile fetch+composite pipeline working completely. diary editor text input does not land (custom editor family).
