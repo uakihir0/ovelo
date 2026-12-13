@@ -36889,6 +36889,34 @@ leak is unscoped.
 - FIX: `mint_resolve_info` stores package/class in real ComponentInfo/packageName object FIELDS while `item_info_call`'s loadLabel/loadIcon only walked pseudo slots — every ResolveInfo-based label/icon lookup fell through to the literal "app" fallback. New `pkg_link_of` resolves package through BOTH conventions (pseudo chain + named-field hops activityInfo/serviceInfo/providerInfo/applicationInfo). loadLabel last-resort now prefers the real class name over "app". Flagship evidence: com.slate.launcher renders the FULL real app drawer — hundreds of correct labels alphabetically (10-bit Clock Widget / Acode / activeTAN / AdGuard Content Blocker / AFWall+ …).
 - io.github.ouj4k2q5.minlauncher: post-myUserHandle fix no crashes; home still dark-empty (likely async populate or different listing path) — partial.
 
+## cont.1952 — GENDBG census: view_gen is output-write-flooded (2026-12-13)
+
+- probe76 OVELO_GENDBG census through the full edit/dialog script:
+  view_gen reached **3.2 million** in one probe (~7700/sec), while the
+  instrumented structural sites total only ~8011 (site 1 requestLayout
+  dominates those at 6985). The flood comes through the UNCOUNTED
+  direct bumps in mod.rs pseudo_set/pseudo_remove — every value-CHANGING
+  pseudo write on any view object (same-value writes already filtered).
+  Frame/measure bookkeeping writes (P_LEFT/T/R/B, P_MEAS_*, layout
+  outputs) are layout OUTPUTS, not inputs — counting them as tree
+  mutations is conceptually wrong and makes any gen-keyed skip useless:
+  the dialog settled-skip re-arms multiple times per second no matter
+  how still the dialog is (the residual 8081 measures).
+- NEXT FIX (designed, not yet implemented): in mod.rs pseudo_set /
+  pseudo_remove, do not bump view_gen for output/bookkeeping keys —
+  P_LEFT, P_TOP, P_RIGHT, P_BOTTOM, P_MEAS_W/H, P_MEAS_WSPEC/HSPEC,
+  P_LAYOUT_REQ, P_PINNED_FRAME, P_EMITTED_DRAW, P_INVALID_SEQ (already
+  excluded). Generation then tracks layout INPUTS only (structure,
+  text, padding, visibility, measure inputs). Risk: a lane that
+  legitimately needs re-layout after a direct frame write loses its
+  trigger — but frame writes ARE layout output, so any correct lane
+  re-triggers through input-side keys. Verify with the dialog
+  measure count dropping toward ~1/dialog-lifetime and the kpedit4
+  visual regression (EDITED + populated dialog) staying correct.
+- probe76 archived data note: gendbg rows tail
+  totals=[0,6985,0,1,0,0,0,0,12,430,430,153,0,0,0,0] — sites 9/10/11
+  minor; site 1 is genuine dex requestLayout traffic.
+
 ## cont.6299 — live itch.io WebView; launcher post-fix status
 
 - ua.gardenapple.itchupdater: FLAGSHIP live-network WebView — real itch.io storefront rendered in-app (Top Games for Android, 151,523 results, tag chips, game cover art, prices, platform badges, YouTube subscribe banner). Second live-external-WebView proof after whatsappwebtogo.
