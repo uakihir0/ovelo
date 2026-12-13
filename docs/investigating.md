@@ -34020,3 +34020,7 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - page.ooooo.geoshare: PARTIAL-VERIFIED — Show coordinates tap triggers parsing+validation state change (field updates to coordinate text, red error border "Missing URL" validation reactive). Input+parse+reactive-validation chain alive; full success path untested.
 - org.asafonov.blockbuster: LANDSCAPE game menu high-fidelity (rainbow logo, sound toggle state, field-size selector green selection).
 - org.secuso.privacyfriendlyactivitytracker: onboarding full-bleed correct.
+
+## cont.5961 — blockbuster input honest negative
+
+- org.asafonov.blockbuster: coordinate tap on Start no visible change — custom-canvas input family negative.
