@@ -34335,3 +34335,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 
 - de.syss.MifareClassicTool: button grid renders behind inline warning dialog.
 - inc.flide.vi8: blank. org.fitchfamily.android.dejavu: no window.
+
+## cont.5988 — hugassist modal correct + compose negative; wagebit live-computed dashboard
+
+- org.woheller69.hugassist: welcome dialog renders as proper MODAL with scrim dimming (contrast to inline-render family); tapview None — compose indexing.
+- com.wagebit.app: data-rich dashboard with live-computed finance stats — Time Capsule hours/BTC, Freedom Clock date+age, efficiency percent "since 2026-12-12" correct current date. Complex computed dashboard alive.
+- me.velc.devqs: blank.
