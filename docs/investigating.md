@@ -38410,3 +38410,5 @@ cont.6465 — **MYC (Memorize Your Classics) POEMS chain verified** — red oval
 cont.6466 — **privacyhelper START QUIZ navigation chain verified** — home screen correct render (eye+hand bitmap logo, Previous Result N/A correct empty state) → quiz screen materializes with question + NO button. Honest: severe measure-collapse on quiz screen (everything squished top-left overlapping).
 
 cont.6467 — **birthdayadapter Preferences tab chain verified** — tab switched, real preference content renders (Events-with-reminders correct summary "Birthdays, Anniversaries, Other events, Custom events", Custom Labels format examples "Jane Doe: Birthday"). Main tab correct numbered-setup render. Honest: severe row overlap measure-collapse in preferences.
+
+cont.6468 — **secuso privacyFriendlyCodeScanner SKIP chain verified** (7th secuso chain) — perfect onboarding render (correct QR vector) → SKIP fired → camera scanner screen (black correct camera-less degenerate + controls strip).
