@@ -34385,3 +34385,8 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 
 - io.github.lydavid.musicsearch: full MusicBrainz UI renders (bottom nav icons correct); tapview focuses search field but typed text does not land — compose semantics indexing gap family again.
 - de.georgelsas.tuttocounter: toolbar renders, body blank. net.stargw.contacts: dark empty list correct degradation.
+
+## cont.5994 — ethicnotes render, tapview pitfall again
+
+- org.jpi59.ethicnotes: full correct UI (hamburger, search field, empty state, FAB). tapview "+" matched the hint text instead of FAB — substring-match artifact; coordinate tap untested.
+- eu.dorfbrunnen.momkin: teal toolbar only. pl.kuben.progressapp: splash.
