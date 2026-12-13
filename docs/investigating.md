@@ -35943,3 +35943,15 @@ leak is unscoped.
 - Next probe shape: OVELO_TRACE_THROW=1 + FRAGDBG capture limited to
   the back-key window (~300-360s), grep for throws inside
   DialogFragment/AlertDialog/AlertController frames.
+
+## cont.6200 — wave harvest
+
+- io.github.jens_3.socialdeductiongame: beautiful illustrated menu renders (village backdrop art decoded); honest negative — New game doesn't transition (compose input family, recorded).
+
+## cont.6201 — wave harvest
+
+- de.spoolmaker.android: NFC filament-spool tool renders fully (Read/Write tabs, correct empty state).
+
+## cont.6202 — secuso sketching skip chain
+
+- org.secuso.privacyfriendlysketching: SKIP onboarding chain VERIFIED — tutorial → main Sketches list with FAB (third secuso-family onboarding chain sample).
