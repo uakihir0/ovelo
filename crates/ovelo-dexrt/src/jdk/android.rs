@@ -13557,6 +13557,17 @@ fn audio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
                 static NEXT: AtomicI32 = AtomicI32::new(41);
                 Some(Some(V::I32(NEXT.fetch_add(1, Ordering::Relaxed))))
             }
+            // Hardware audio parameter key=value pairs are a vendor-
+            // extension query channel; the host audio path exposes no
+            // vendor parameters, so the empty string is the true answer
+            // (AOSP contract: unknown/unsupported keys yield "").
+            "getParameters" | "setParameters" => {
+                if name == "setParameters" {
+                    Some(None)
+                } else {
+                    Some(Some(jstr(vm, "")))
+                }
+            }
             _ => None,
         });
     }
@@ -35887,6 +35898,43 @@ mod drawable_container_tests {
             super::bitmap_pixels(&vm, wrapper).is_none(),
             "render-target-tagged nested bitmaps must be skipped"
         );
+    }
+
+    #[test]
+    fn audio_manager_get_parameters_returns_empty_string() {
+        // fossify.musicplayer vein (cont.1998): getParameters is a
+        // vendor-extension query channel — the host exposes no vendor
+        // parameters, so the answer must be a HANDLED empty string,
+        // never a stub fallthrough.
+        let mut vm = test_vm();
+        let am = host(&mut vm, "Landroid/media/AudioManager;", HostState::Empty);
+        let key = jstr(&mut vm, "vendor.effect.x");
+        let out = crate::jdk::call(
+            &mut vm,
+            "Landroid/media/AudioManager;",
+            "getParameters",
+            "(Ljava/lang/String;)Ljava/lang/String;",
+            &[am, key],
+        );
+        let v = out
+            .ok()
+            .flatten()
+            .flatten()
+            .expect("getParameters must be handled");
+        assert_eq!(
+            sv(&vm, v).as_deref(),
+            Some(""),
+            "no vendor parameters on host"
+        );
+        // setParameters is a handled no-op (void).
+        let out2 = crate::jdk::call(
+            &mut vm,
+            "Landroid/media/AudioManager;",
+            "setParameters",
+            "(Ljava/lang/String;)V",
+            &[am, key],
+        );
+        assert!(matches!(out2, Ok(Some(None))), "setParameters handled void");
     }
 
     #[test]

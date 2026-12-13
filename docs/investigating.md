@@ -38392,3 +38392,15 @@ cont.6462 — wave: **StudyDesk high-fidelity welcome render** — serif wordmar
 cont.6463 — **piholedroid dialog-dismiss+lifecycle-exit chain verified** — Cordova "Application Error" dialog (file:///android_asset/www load failure — the known Cordova lane gap, direct evidence) OK tap fired dismissal AND correct app-quit behavior (CordovaActivity.onDestroy→about:blank→clean exit). Input→dialog→lifecycle end-to-end correct.
 
 cont.6464 — **gruzzolo flagship-grade render** — multi-stop gradient background, green gradient hero card with correct white typography, money-bag illustration, feature list with correct colorful icon badges (4 distinct icons in tinted circles), compose high-fidelity. dartstrainer TWA white empty (WebView lane). webgpt partially recorded.
+
+## cont.2000 — AudioManager.getParameters implemented; musicplayer vein cleared (2026-12-13)
+
+- getParameters returns a HANDLED empty string (host exposes no
+  vendor parameters — the true AOSP answer for unsupported keys);
+  setParameters a handled no-op. Failing-first test pins both
+  directions. Test count 913. Both fossify veins (extractAlpha,
+  getParameters) now implemented — fossify family is fully clean
+  in principle pending re-probe confirmation. Exact re-probe for
+  confirmation: rebuild (cargo build), then cont.1981 probe shape
+  with org.fossify.camera / org.fossify.musicplayer — zero
+  extractAlpha/getParameters hits expected.
