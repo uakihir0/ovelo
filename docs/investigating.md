@@ -33877,3 +33877,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - cz.martykan.webtube: YouTube mobile web UI renders in-app — pixel-accurate YouTube logo, Sign-in button, feed empty-state copy. WebView content rendering + network alive for this app (contrast: lightning browser page content blank — webview depth is app-dependent).
 - eu.ottop.yamlauncher: minimal launcher with live giant clock (00:17 13 Dec 2026 — correct JST current time) — time-aware chain.
 - tkj.android.homecontrol.mythmote: chrome only.
+
+## cont.5948 — a1tox compose game render but input blocked; gifwallpaper gif decode
+
+- org.og8.a1tox: memory-game stats+board render (LEVEL/SCORE/BEST cards correct) but tapview None — compose indexing family.
+- net.redwarp.gifwallpaper: gif frame decodes.
+- de.nkoeppel.artnet_receiver: chrome+bottom nav render.
