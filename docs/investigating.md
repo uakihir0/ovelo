@@ -35842,3 +35842,8 @@ leak is unscoped.
 
 - agrigolo.chubbyclick: START chain VERIFIED — button transitions START→STOP, beat-row indicator pill inverts showing active-beat progression. Metronome timer/audio state machine end-to-end.
 - org.exarhteam.iitc_mobile: IITC Ingress onboarding renders accurately. org.woheller69.lavatories: onboarding renders.
+
+## cont.6188 — maze_squirrel sprite-game render (flagship-class)
+
+- com.maze_squirrel: landscape maze game renders spectacularly — squirrel sprites, acorn/star/key collectibles, HUD counters (x5/x0), dual D-pads, grass tiles. Sprite/tilemap game rendering at highest fidelity.
+- com.quaap.primary: educational app setup wizard renders with correct flow.
