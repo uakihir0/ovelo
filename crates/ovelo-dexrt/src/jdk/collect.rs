@@ -9298,9 +9298,19 @@ mod park_drain_tests {
             C {
                 ext: false, class: "Ltest/ToIntId;", sup: None, ifaces: &[], sfields: &[], ifields: &[],
                 methods: vec![M {
-                    name: "applyAsInt", ret: "I", params: &["I"],
-                    is_virtual: true, regs: 2, ins: 2, outs: 0,
-                    insns: vec![0x010f], tries: vec![], lits: &[],
+                    name: "applyAsInt", ret: "I", params: &["Ljava/lang/Object;"],
+                    is_virtual: true, regs: 3, ins: 2, outs: 1,
+                    // Generic erasure: applyAsInt takes Object and the
+                    // lambda body unboxes — exactly what javac emits for
+                    // `x -> x` as a ToIntFunction<Integer>. A runtime that
+                    // substitutes raw scalars for the element object breaks
+                    // the intValue invoke here.
+                    insns: vec![
+                        0x106e, 0x7E01, 0x0002, // invoke-virtual {v2},intValue (patched)
+                        0x000a, // move-result v0
+                        0x000f, // return v0
+                    ],
+                    tries: vec![], lits: &[],
                 }],
             },
             C {
@@ -9323,6 +9333,27 @@ mod park_drain_tests {
                 ext: true, class: "Ljava/lang/Integer;", sup: None, ifaces: &[], sfields: &[], ifields: &[],
                 methods: vec![M {
                     name: "intValue", ret: "I", params: &[],
+                    is_virtual: true, regs: 0, ins: 0, outs: 0,
+                    insns: vec![], tries: vec![], lits: &[],
+                }],
+            },
+            C {
+                ext: false, class: "Ltest/ToDblId;", sup: None, ifaces: &[], sfields: &[], ifields: &[],
+                methods: vec![M {
+                    name: "applyAsDouble", ret: "D", params: &["Ljava/lang/Object;"],
+                    is_virtual: true, regs: 4, ins: 2, outs: 1,
+                    insns: vec![
+                        0x106e, 0x7E03, 0x0003, // invoke-virtual {v3},doubleValue (patched)
+                        0x000b, // move-result-wide v0 (wide into v0,v1)
+                        0x0010, // return-wide v0
+                    ],
+                    tries: vec![], lits: &[],
+                }],
+            },
+            C {
+                ext: true, class: "Ljava/lang/Double;", sup: None, ifaces: &[], sfields: &[], ifields: &[],
+                methods: vec![M {
+                    name: "doubleValue", ret: "D", params: &[],
                     is_virtual: true, regs: 0, ins: 0, outs: 0,
                     insns: vec![], tries: vec![], lits: &[],
                 }],
@@ -9386,6 +9417,7 @@ mod park_drain_tests {
         // Placeholder patching: intValue invokes and the Stream.of static.
         let int_value = ix.m("Ljava/lang/Integer;", "intValue") as u16;
         let stream_of = ix.m("Ljava/util/stream/Stream;", "of") as u16;
+        let dbl_value = ix.m("Ljava/lang/Double;", "doubleValue") as u16;
         for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
             let op = u16::from_le_bytes([bytes[i], bytes[i + 1]]);
             if op == 0x106e || op == 0x2071 {
@@ -9393,6 +9425,7 @@ mod park_drain_tests {
                 let idx = match marker {
                     0x7E01 => int_value,
                     0x7E02 => stream_of,
+                    0x7E03 => dbl_value,
                     _ => continue,
                 };
                 bytes[i + 2..i + 4].copy_from_slice(&idx.to_le_bytes());
@@ -9509,6 +9542,36 @@ mod park_drain_tests {
             }
         } else { None };
         assert_eq!(avg, Some(0.0), "oracle: averagingInt empty -> 0.0");
+
+        // averagingInt sums in a long accumulator: MAX_VALUE+1 averages
+        // to 1073741824.0, not the int-wrapped negative.
+        let idm = V::Ref(vm.instantiate("Ltest/ToIntId;").expect("id mapper"));
+        let coll = match crate::jdk::call(&mut vm, cc, "averagingInt", "", &[idm]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("averagingInt factory unresolved"),
+        };
+        let st = int_stream_of(&mut vm, sc, &[i32::MAX, 1]);
+        let r = collect1(&mut vm, sc, st, coll).expect("averagingInt overflow collect");
+        assert_eq!(unbox_f64(&vm, r), Some(1073741824.0), "oracle: averagingInt accumulates in long");
+
+        // summingDouble/averagingDouble compensate: 0.1 ten times is
+        // exactly 1.0 / 0.1 — plain addition drifts to 0.9999999999999999.
+        let dmapper = V::Ref(vm.instantiate("Ltest/ToDblId;").expect("double mapper"));
+        let coll = match crate::jdk::call(&mut vm, cc, "summingDouble", "", &[dmapper]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("summingDouble factory unresolved"),
+        };
+        let ditems: Vec<V> = (0..10)
+            .map(|_| crate::jdk::host(&mut vm, "Ljava/lang/Double;", crate::value::HostState::Slot(V::F64(0.1))))
+            .collect();
+        let st = crate::jdk::host(&mut vm, sc, crate::value::HostState::List(ditems));
+        let r = collect1(&mut vm, sc, st, coll).expect("summingDouble collect");
+        let gotbits = unbox_f64(&vm, r).map(|x| x.to_bits());
+        assert_eq!(
+            gotbits,
+            Some(1.0f64.to_bits()),
+            "oracle: summingDouble compensates — 0.1 ten times is exactly 1.0"
+        );
 
         // summarizingInt over 3,1,4 -> count 3, sum 8, min 1, max 4.
         let idm = V::Ref(vm.instantiate("Ltest/ToIntId;").expect("id mapper"));

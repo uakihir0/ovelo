@@ -2757,37 +2757,46 @@ pub(crate) fn call(
                                         let apply = primitive_apply_name(pkind).unwrap_or("apply");
                                         let averaging = kind.starts_with("averaging");
                                         let mut isum: i64 = 0;
-                                        let mut fsum: f64 = 0.0;
                                         let mut n: i64 = 0;
+                                        // Compensated summation state for
+                                        // the double flavors — the JDK's
+                                        // Neumaier correction keeps 0.1
+                                        // ten times at exactly 1.0.
+                                        let mut dsum = 0.0f64;
+                                        let mut dcomp = 0.0f64;
                                         if let Some(V::Ref(f)) = arg {
                                             for it in items.iter().copied() {
-                                                // javac adapts reference
-                                                // elements into the
-                                                // primitive mapper shape
-                                                // with an unboxing bridge —
-                                                // deliver the raw scalar so
-                                                // signature-aware resolution
-                                                // matches the declared
-                                                // primitive parameter.
-                                                let (eiv, efv) = num_pair(vm, it);
-                                                let raw = match pkind {
-                                                    "int" => V::I32(eiv as i32),
-                                                    "long" => V::I64(eiv),
-                                                    _ => V::F64(efv),
-                                                };
-                                                if let Some(m) = vm.call_virtual_rt(f, apply, &[raw])? {
+                                                // Generic erasure delivers
+                                                // the element object as-is:
+                                                // ToIntFunction<T>'s erased
+                                                // applyAsInt takes Object,
+                                                // and any unboxing lives
+                                                // inside the guest lambda.
+                                                if let Some(m) = vm.call_virtual_rt(f, apply, &[it])? {
                                                     let m = primitive_value_from_guest(vm, pkind, m);
                                                     let (iv, fv) = num_pair(vm, m);
-                                                    isum = if pkind == "int" {
+                                                    // averagingInt sums in
+                                                    // a long accumulator —
+                                                    // only summingInt wraps
+                                                    // at 32 bits (oracle:
+                                                    // MAX+1 averaged is
+                                                    // 1073741824.0).
+                                                    isum = if pkind == "int" && !averaging {
                                                         (isum as i32).wrapping_add(iv as i32) as i64
                                                     } else {
                                                         isum.wrapping_add(iv)
                                                     };
-                                                    fsum += fv;
+                                                    let tmp = fv - dcomp;
+                                                    let velvel = dsum + tmp;
+                                                    dcomp = (velvel - dsum) - tmp;
+                                                    dsum = velvel;
                                                     n += 1;
                                                 }
                                             }
                                         }
+                                        // JDK getSum shape: compensated
+                                        // total for the double flavors.
+                                        let fsum = dsum - dcomp;
                                         if averaging {
                                             let avg = if n == 0 {
                                                 0.0
@@ -2829,13 +2838,7 @@ pub(crate) fn call(
                                         let mut state = summary_stats_fresh(pkind);
                                         if let Some(V::Ref(f)) = arg {
                                             for it in items.iter().copied() {
-                                                let (eiv, efv) = num_pair(vm, it);
-                                                let raw = match pkind {
-                                                    "int" => V::I32(eiv as i32),
-                                                    "long" => V::I64(eiv),
-                                                    _ => V::F64(efv),
-                                                };
-                                                if let Some(m) = vm.call_virtual_rt(f, apply, &[raw])? {
+                                                if let Some(m) = vm.call_virtual_rt(f, apply, &[it])? {
                                                     let m = primitive_value_from_guest(vm, pkind, m);
                                                     summary_stats_accept_items(vm, pkind, &mut state, m);
                                                 }
@@ -2891,13 +2894,20 @@ pub(crate) fn call(
                                             if let Some(V::Ref(dh)) = d {
                                                 if dh != 0 {
                                                     let stream = stream_obj(vm, items.clone());
-                                                    if let Ok(Some(Some(r))) = crate::jdk::call(
+                                                    // Guest callback faults
+                                                    // inside the downstream
+                                                    // collector must surface
+                                                    // — swallowing them would
+                                                    // answer null results and
+                                                    // hide the throw the JDK
+                                                    // propagates.
+                                                    if let Some(Some(r)) = crate::jdk::call(
                                                         vm,
                                                         "Ljava/util/stream/Stream;",
                                                         "collect",
                                                         "",
                                                         &[stream, V::Ref(dh)],
-                                                    ) {
+                                                    )? {
                                                         return Ok(r);
                                                     }
                                                 }
@@ -2938,13 +2948,13 @@ pub(crate) fn call(
                                         if let Some(V::Ref(dh)) = downstream {
                                             if dh != 0 {
                                                 let stream = stream_obj(vm, survivors.clone());
-                                                if let Ok(Some(Some(r))) = crate::jdk::call(
+                                                if let Some(Some(r)) = crate::jdk::call(
                                                     vm,
                                                     "Ljava/util/stream/Stream;",
                                                     "collect",
                                                     "",
                                                     &[stream, V::Ref(dh)],
-                                                ) {
+                                                )? {
                                                     return Ok(Some(Some(r)));
                                                 }
                                             }
@@ -2981,13 +2991,13 @@ pub(crate) fn call(
                                         if let Some(V::Ref(dh)) = downstream {
                                             if dh != 0 {
                                                 let stream = stream_obj(vm, flat.clone());
-                                                if let Ok(Some(Some(r))) = crate::jdk::call(
+                                                if let Some(Some(r)) = crate::jdk::call(
                                                     vm,
                                                     "Ljava/util/stream/Stream;",
                                                     "collect",
                                                     "",
                                                     &[stream, V::Ref(dh)],
-                                                ) {
+                                                )? {
                                                     return Ok(Some(Some(r)));
                                                 }
                                             }
