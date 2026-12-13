@@ -35642,3 +35642,8 @@ site regardless of how the divergence arises.
 ## cont.6165 — wave harvest
 
 - nl.asymmetrics.droidshows: TV tracker shell with correct empty state; com.ashkanrafiee.balance: onboarding wizard renders with progress dots and step counter.
+
+## cont.6166 — VLC major-app verification
+
+- org.videolan.vlc: SKIP onboarding chain VERIFIED — onboarding (cone logo decoded) → SKIP → main UI with VIDEOS/PLAYLISTS tabs and bottom navigation (Video/Audio/Browse/Playlists/More), loading spinners active. VLC media library scanning family — seeded media gap noted.
+- dnsfilter.android: advanced settings render with correct check states; startup dialog family.
