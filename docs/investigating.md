@@ -36659,6 +36659,35 @@ leak is unscoped.
 - net.bitplane.android.microphone: clean material render (mic icon, Input/Output dropdowns).
 - com.drejo.androidvideoplayer.fdroid / moe.dic1911.autodnd / org.cheeserobot.btcwidget: blank/no window.
 
+## cont.1944 — black-rectangle lane: FAB-bounds evidence (2026-12-13)
+
+- probe72 dump anatomy of the edit-form black rectangle (bottom-left,
+  partially behind the orange lock FAB): the lock is
+  FloatingActionButton h239060 (+ generation-duplicate h453029275)
+  frame (-6,0,62,74) inside FrameLayout (0,713,62,780) — bg resting
+  0xfff57c00 (correct orange), bgd=InsetDrawable, img=null. The black
+  square is exactly the FAB's rectangular bounds where the circular
+  corners should be transparent; the pencil edit-icon at the appbar
+  shows the identical black-square-behind-glyph pattern — one shared
+  lane.
+- Candidate mechanisms, unresolved: (a) the InsetDrawable/shape lane
+  paints corner pixels opaque black instead of leaving them
+  transparent (rounded-corner rasterization fill outside the shape
+  path); (b) the widget.rs draw_round_rect lane is correct but a
+  beneath-view (generation duplicate remnant or ProgressBar residue)
+  shows through; (c) bitmap zero-alpha compositing ignoring alpha
+  (the xfer/nzalpha census lane in guest.rs treedbg already counts
+  these). NEXT: repro the FAB background drawable in isolation —
+  check how InsetDrawable content drawing handles pixels outside the
+  circle path; the cheap decisive probe is a treedbg xfer/nzalpha
+  census on the FAB bitmap slot at the edit form.
+- Secondary observation: the exact duplicate subtree pair h239xxx/
+  h453029xxx (identical frames/ids structure) is the generation-churn
+  remnant family again — whatever composits both copies doubles every
+  elevation/shadow artifact in this region.
+- Open queue unchanged otherwise: defStyle residual orange lane,
+  frame constant factors + pooling, static-analysis lane.
+
 ## cont.6288 — parkendd LIVE network data verified
 
 - de.jkliemann.parkendd: VERIFIED live network chain — Dresden parking API fetched over the network and real availability renders per lot: Reitbahnstraße 999/285, WTC 223/220, Pennrich 45/50, Reick 17/19, Parkhaus Mitte 354/400, Centrum-Galerie 936/1059 — varied real-world values (incl. sensor-glitch free>total rows) prove live fetch not fixtures. Network → JSON parse → color-coded list end-to-end. Another network-verified app (after specie/asafonov.weather/weatheroverview).
