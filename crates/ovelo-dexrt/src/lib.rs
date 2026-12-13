@@ -8834,6 +8834,24 @@ impl Vm {
                 if crate::jdk::suspend_worker_until(self, crate::jdk::now_ms() as u64 + 5) {
                     return self.ensure_init(class_idx);
                 }
+                // JVM semantics: a thread touching a class mid-initialization
+                // on another thread BLOCKS until init completes. This observer
+                // cannot suspend (main-thread activation without a yielder),
+                // so the cooperative equivalent is a bounded nested pump of
+                // the scheduler — the owning worker's frozen coroutine resumes,
+                // its clinit runs to completion, and statics are fully assigned
+                // before any guest code observes them. fossify messages boot
+                // died exactly here: the kotlin-reflection `Lzy;` clinit parked
+                // mid-run on worker h744 while every lifecycle callback on the
+                // main thread degraded into reading null statics.
+                let wait_start = crate::jdk::now_ms() as u64;
+                while self.classes.get(&class_idx).map(|c| c.clinit) == Some(1)
+                    && (crate::jdk::now_ms() as u64) - wait_start < 120
+                {
+                    if self.drain_worker_runnables(4) == 0 {
+                        break;
+                    }
+                }
                 return Ok(());
             }
             3 => {

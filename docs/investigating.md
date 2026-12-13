@@ -34042,6 +34042,28 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
   because it ran the pre-parenthood-filter binary; probe39 (running)
   validates the filter — expect low single-digit scanroots n=.
 
+## cont.1892 — probe39: EDITED reproducible post-filter; debris is parentless menu orphans (2026-12-13)
+
+- probe39 (parenthood-filter binary): EDITED lands identically —
+  getText reads "NestedEntryEDITED" again; the filter causes no key
+  delivery regression. BUT scanroot counts unchanged (21-23): the
+  parenthood filter is correct hygiene yet insufficient — the
+  ActionMenuItemView debris is genuinely PARENTLESS (707 rows in this
+  probe too): orphaned items from repeated menu inflation generations
+  that were never adopted by ANY path. Parenthood cannot see them
+  because they never gained parents. The real lever is the menu-item
+  lifecycle: why populateOptionsMenu generations leave their inflated
+  items as permanent view_roots orphans, and whether invisible+
+  parentless+frameless roots can be safely scan-pruned. NEXT EXACT
+  STEP: count menu-item inflation events vs adoption events in one
+  probe (creation census vs attach census for ActionMenuItemView) —
+  if adoption never happens for most, the inflation site itself
+  (speculative menu building) is the defect.
+- attachController IllegalStateException in EntryEditActivity frag
+  rows: consistent with the AOSP double-attach guard firing — the
+  edit flow completes regardless; recorded as a noted anomaly, not
+  yet a confirmed defect.
+
 ## cont.5959b — ghostrain HUD preview; tuty slot bitmaps
 
 - org.ghostrain: rich settings render — matrix-style HUD preview with live system stats inside, HOME/LOCK tab selection state correct.
@@ -34069,3 +34091,10 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - org.sensors2.osc: clickview Ok lands but no dismiss — inline-dialog input family.
 - one.scarecrow.games.OPMT: canvas game menu with rotated text renders.
 - straw.berry: counter 0/15 renders.
+## cont.5932 — fossify messages black-window root-caused: clinit observer degraded path now nested-pumps
+
+- Symptom: fossify messages booted to a black window with 5 lifecycle crashes (uncaught NPE inside kotlin-reflection machinery `Lzy;.d` — static Map field `b` null at first use).
+- Evidence chain: `Lzy;.<clinit>` builds a 23-class reflection table and only assigns `sput zy.b` after `jt1.X` returns — a chain heavy enough to exceed the activation quantum. The worker-coroutine clinit parks mid-run (cont.1855 quantum suspension); every main-thread lifecycle callback touching `Lzy;` in the window hit the state-1 observer arm, could not suspend (`cur=h0`, no yielder), and fell to the legacy degraded `return Ok(())` — proceeding with unassigned statics. NPE'd identically in onCreate/onStart/onResume; `Lzy; COMPLETED` eventually on the worker, far too late.
+- Discriminator proof: `OVELO_CLINIT_SUSPEND=0` boot renders fully (964 non-black samples, zero crashes) — isolating the suspension lane as the trigger.
+- Fix: JVM semantics say a thread observing a class mid-initialization on another thread BLOCKS until init completes. The cooperative equivalent for a non-suspendable observer is a bounded nested pump of the scheduler (`drain_worker_runnables`, 120ms cap): the owning worker's frozen coroutine resumes, clinit runs to completion, statics are fully assigned before any guest code observes them. Falling back to the legacy degraded path only if the pump can't complete it (no regression for genuinely stuck inits).
+- Verification: messages 3/3 clean cold boots + screenshot (search bar, empty-state, FAB); filemanager/contacts regression-free; 850+1 dexrt tests green.
