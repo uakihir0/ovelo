@@ -2386,7 +2386,30 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
             // survive; chars() streams units, codePoints() combines only
             // valid pairs.
             let units = match args.first() {
-                Some(V::Ref(h)) if *h != 0 => super::io::charseq_units(vm, *h)?,
+                Some(V::Ref(h)) if *h != 0 => {
+                    // Default CharSequence streams must read through the
+                    // public length()/charAt(int) contract. Using toString
+                    // here recurses for guest implementations whose string
+                    // rendering is itself built with chars().
+                    if matches!(vm.heap.get(*h), Some(Obj::Instance { .. })) {
+                        let len = vm
+                            .call_virtual_rt(*h, "length", &[])?
+                            .map(i32v)
+                            .unwrap_or(0)
+                            .max(0);
+                        let mut units = Vec::with_capacity(len as usize);
+                        for i in 0..len {
+                            let u = vm
+                                .call_virtual_rt(*h, "charAt", &[V::I32(i)])?
+                                .map(i32v)
+                                .unwrap_or(0);
+                            units.push(u as u16 as i32);
+                        }
+                        units
+                    } else {
+                        super::io::charseq_units(vm, *h)?
+                    }
+                }
                 _ => ovelo_dex::utf16_units(&t).iter().map(|u| *u as i32).collect(),
             };
             Some(crate::jdk::utf16_stream(vm, &units, name == "codePoints"))
@@ -10118,6 +10141,255 @@ mod string_stream_tests {
             matches!(sum, Ok(Some(Some(V::I32(v)))) if v == 0xD800 + 97),
             "oracle: isolated surrogate survives as its original unit"
         );
+    }
+
+    #[test]
+    fn primitive_int_stream_type_and_array_contracts_survive_pipelines() {
+        let mut vm = empty_vm();
+        let text = crate::jdk::jstr(&mut vm, "abc");
+        let st = match crate::jdk::call(
+            &mut vm,
+            "Ljava/lang/String;",
+            "chars",
+            "()Ljava/util/stream/IntStream;",
+            &[text],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("chars must resolve"),
+        };
+        // oracle: IntStream.toArray() answers a primitive int[].
+        let a = match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/IntStream;",
+            "toArray",
+            "()[I",
+            &[st],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("toArray must resolve"),
+        };
+        match a {
+            V::Ref(h) => match vm.heap.get(h) {
+                Some(Obj::Array { elem, data }) => {
+                    assert_eq!(elem, "I", "oracle: chars().toArray() is int[]");
+                    assert_eq!(data, &vec![V::I32(97), V::I32(98), V::I32(99)]);
+                }
+                _ => panic!("toArray must return an array"),
+            },
+            _ => panic!("toArray must return a ref"),
+        }
+        // oracle: intermediate operations preserve the primitive stream type.
+        let text = crate::jdk::jstr(&mut vm, "abc");
+        let st = match crate::jdk::call(
+            &mut vm,
+            "Ljava/lang/String;",
+            "chars",
+            "()Ljava/util/stream/IntStream;",
+            &[text],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("chars must resolve"),
+        };
+        let limited = match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/IntStream;",
+            "limit",
+            "(J)Ljava/util/stream/IntStream;",
+            &[st, V::I64(2)],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("limit must resolve"),
+        };
+        if let V::Ref(h) = limited {
+            match vm.heap.get(h) {
+                Some(Obj::Host { desc, .. }) => {
+                    assert_eq!(desc, "Ljava/util/stream/IntStream;", "oracle: limit preserves IntStream")
+                }
+                _ => panic!("limit must return a host stream"),
+            }
+        }
+        // oracle: findFirst answers OptionalInt, not Optional.
+        let ff = match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/IntStream;",
+            "findFirst",
+            "()Ljava/util/OptionalInt;",
+            &[limited],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("findFirst must resolve"),
+        };
+        if let V::Ref(h) = ff {
+            match vm.heap.get(h) {
+                Some(Obj::Host { desc, .. }) => {
+                    assert_eq!(desc, "Ljava/util/OptionalInt;", "oracle: findFirst answers OptionalInt")
+                }
+                _ => panic!("findFirst must return an optional host"),
+            }
+        }
+    }
+
+    #[test]
+    fn int_stream_map_and_reduce_call_primitive_guest_methods() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ltest/PlusSeven;",
+            sup: None,
+            ifaces: &["Ljava/util/function/IntUnaryOperator;"],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "applyAsInt",
+                lits: &[],
+                ret: "I",
+                params: &["I"],
+                is_virtual: true,
+                regs: 3,
+                ins: 2,
+                outs: 0,
+                // const/16 v0, 7; return v0 — proves the operator was
+                // invoked even though it ignores its argument.
+                insns: vec![0x0013, 0x0007, 0x000f],
+                tries: vec![],
+            }],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let op = V::Ref(vm.instantiate("Ltest/PlusSeven;").expect("operator instantiate"));
+        let text = crate::jdk::jstr(&mut vm, "abc");
+        let st = match crate::jdk::call(
+            &mut vm,
+            "Ljava/lang/String;",
+            "chars",
+            "()Ljava/util/stream/IntStream;",
+            &[text],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("chars must resolve"),
+        };
+        let mapped = match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/IntStream;",
+            "map",
+            "(Ljava/util/function/IntUnaryOperator;)Ljava/util/stream/IntStream;",
+            &[st, op],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("map must resolve"),
+        };
+        // oracle: three input chars, each mapped by applyAsInt to 7 -> 21.
+        let sum = crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/IntStream;",
+            "sum",
+            "()I",
+            &[mapped],
+        );
+        assert!(matches!(sum, Ok(Some(Some(V::I32(21))))), "oracle: IntStream.map invokes applyAsInt");
+
+        // IntBinaryOperator likewise exposes applyAsInt(int,int). A
+        // constant-five accumulator proves reduce invoked the guest method:
+        // without the call the seeded identity 0 would survive unchanged.
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ltest/FiveBinOp;",
+            sup: None,
+            ifaces: &["Ljava/util/function/IntBinaryOperator;"],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "applyAsInt",
+                lits: &[],
+                ret: "I",
+                params: &["I", "I"],
+                is_virtual: true,
+                regs: 4,
+                ins: 3,
+                outs: 0,
+                insns: vec![0x0013, 0x0005, 0x000f],
+                tries: vec![],
+            }],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let op = V::Ref(vm.instantiate("Ltest/FiveBinOp;").expect("binary operator instantiate"));
+        let text = crate::jdk::jstr(&mut vm, "abc");
+        let st = match crate::jdk::call(
+            &mut vm,
+            "Ljava/lang/String;",
+            "chars",
+            "()Ljava/util/stream/IntStream;",
+            &[text],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("chars must resolve"),
+        };
+        let reduced = crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/IntStream;",
+            "reduce",
+            "(ILjava/util/function/IntBinaryOperator;)I",
+            &[st, V::I32(0), op],
+        );
+        assert!(matches!(reduced, Ok(Some(Some(V::I32(5))))), "oracle: IntStream.reduce invokes applyAsInt");
+    }
+
+    #[test]
+    fn custom_charsequence_streams_read_length_and_charat_not_tostring() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ltest/OneCharSeq;",
+            sup: None,
+            ifaces: &["Ljava/lang/CharSequence;"],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![
+                M {
+                    name: "length",
+                    lits: &[],
+                    ret: "I",
+                    params: &[],
+                    is_virtual: true,
+                    regs: 2,
+                    ins: 1,
+                    outs: 0,
+                    insns: vec![0x0013, 0x0001, 0x000f],
+                    tries: vec![],
+                },
+                M {
+                    name: "charAt",
+                    lits: &[],
+                    ret: "C",
+                    params: &["I"],
+                    is_virtual: true,
+                    regs: 3,
+                    ins: 2,
+                    outs: 0,
+                    insns: vec![0x0013, 0x0078, 0x000f],
+                    tries: vec![],
+                },
+            ],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let seq = V::Ref(vm.instantiate("Ltest/OneCharSeq;").expect("charsequence instantiate"));
+        let st = match crate::jdk::call(
+            &mut vm,
+            "Ljava/lang/CharSequence;",
+            "chars",
+            "()Ljava/util/stream/IntStream;",
+            &[seq],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("custom chars must resolve"),
+        };
+        // oracle: default CharSequence streams read length()/charAt — x is
+        // 120 even when Object.toString would render an unrelated identity.
+        let sum = crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/IntStream;",
+            "sum",
+            "()I",
+            &[st],
+        );
+        assert!(matches!(sum, Ok(Some(Some(V::I32(120))))), "oracle: custom CharSequence uses charAt");
     }
 }
 
