@@ -179,17 +179,10 @@ pub fn utf16_units_to_string(units: &[u16]) -> String {
             if let Some(&lo) = units.get(i + 1) {
                 if (0xDC00..0xE000).contains(&lo) {
                     let c = 0x10000 + (((u as u32 - 0xD800) << 10) | (lo as u32 - 0xDC00));
-                    if let Some(ch) = char::from_u32(c) {
-                        // A genuine plane-15 PUA scalar inside the escape
-                        // window would be indistinguishable from an escaped
-                        // isolated surrogate at the utf16_units reversal —
-                        // re-escape it one plane up (0x100000..=0x1007FF),
-                        // which reverses to the original surrogate PAIR.
-                        if (0xF0000..=0xF07FF).contains(&c) {
-                            out.push(char::from_u32(c + 0x10000).unwrap());
-                        } else {
-                            out.push(ch);
-                        }
+                    if char::from_u32(c).is_some() {
+                        // Genuine scalars inside either escape window need
+                        // the collision-free forms — see push_escaped_scalar.
+                        push_escaped_scalar(&mut out, c);
                         i += 2;
                         continue;
                     }
@@ -204,6 +197,69 @@ pub fn utf16_units_to_string(units: &[u16]) -> String {
             out.push(ch);
         }
         i += 1;
+    }
+    out
+}
+
+/// Push one scalar into an internal string in its canonical escaped
+/// form. Genuine plane-15 PUA scalars inside the surrogate-escape window
+/// re-escape one plane up (reversing to the original surrogate PAIR);
+/// genuine plane-16 scalars inside THAT window have no plane 17 to
+/// escalate to, so they split into the two individually escaped surrogate
+/// halves — UTF-16 pairing is positional, so the halves ARE the pair at
+/// the unit level and the reversal restores the exact input. Every path
+/// that materializes a combined scalar must funnel through this or the
+/// forms stop comparing equal.
+pub fn push_escaped_scalar(out: &mut String, c: u32) {
+    if (0xF0000..=0xF07FF).contains(&c) {
+        out.push(char::from_u32(c + 0x10000).unwrap());
+    } else if (0x100000..=0x1007FF).contains(&c) {
+        let hi = 0xD800 + ((c - 0x10000) >> 10);
+        let lo = 0xDC00 + ((c - 0x10000) & 0x3FF);
+        out.push(char::from_u32(0xF0000 + (hi - 0xD800)).unwrap());
+        out.push(char::from_u32(0xF0000 + (lo - 0xD800)).unwrap());
+    } else if let Some(ch) = char::from_u32(c) {
+        out.push(ch);
+    }
+}
+
+/// Encode an internal string as UTF-8 bytes with the escape scheme
+/// restored: UTF-16 units are reconstructed first, valid surrogate pairs
+/// encode as their single scalar, and isolated surrogates take java's
+/// lenient replacement byte — matching CodingErrorAction.REPLACE. Every
+/// path that hands text to the outside world (files, sockets, percent
+/// encodings) must use this or the private-use escape halves leak onto
+/// the wire as literal characters.
+pub fn utf8_encode_units(text: &str) -> Vec<u8> {
+    let units = utf16_units(text);
+    let mut out = Vec::with_capacity(units.len());
+    let mut i = 0;
+    while i < units.len() {
+        let u = units[i] as u32;
+        if (0xD800..0xDC00).contains(&u) {
+            if let Some(&lo) = units.get(i + 1) {
+                if (0xDC00..0xE000).contains(&(lo as u32)) {
+                    let c = 0x10000 + ((u - 0xD800) << 10) + (lo as u32 - 0xDC00);
+                    let mut buf = [0u8; 4];
+                    out.extend_from_slice(
+                        char::from_u32(c).unwrap_or('\u{FFFD}').encode_utf8(&mut buf).as_bytes(),
+                    );
+                    i += 2;
+                    continue;
+                }
+            }
+            out.push(b'?');
+            i += 1;
+        } else if (0xDC00..0xE000).contains(&u) {
+            out.push(b'?');
+            i += 1;
+        } else {
+            let mut buf = [0u8; 4];
+            out.extend_from_slice(
+                char::from_u32(u).unwrap_or('\u{FFFD}').encode_utf8(&mut buf).as_bytes(),
+            );
+            i += 1;
+        }
     }
     out
 }
@@ -259,6 +315,55 @@ mod tests {
         let s = format!("a{escaped}b");
         let units = utf16_units(&s);
         assert_eq!(units, vec![0x61, 0xD812, 0x62]);
+    }
+
+    #[test]
+    fn plane16_collision_window_roundtrips_as_pair() {
+        // Genuine U+100000 sits inside the plane-16 re-escape window: the
+        // scalar form would misread as a re-escaped plane-15 char, so the
+        // canonical form is the two escaped surrogate halves — and the
+        // reversal must restore the exact input pair.
+        let units = [0xDBC0u16, 0xDC00u16]; // U+100000
+        let internal = utf16_units_to_string(&units);
+        assert_eq!(internal.chars().count(), 2, "canonical form is the escaped halves");
+        let back = utf16_units(&internal);
+        assert_eq!(back, units, "plane-16 scalar must round-trip");
+        // The window edge cases survive as well.
+        for cp in [0x100000u32, 0x1007FF, 0x100400] {
+            let hi = (0xD800 + ((cp - 0x10000) >> 10)) as u16;
+            let lo = (0xDC00 + ((cp - 0x10000) & 0x3FF)) as u16;
+            let internal = utf16_units_to_string(&[hi, lo]);
+            assert_eq!(utf16_units(&internal), vec![hi, lo], "cp {cp:X} round-trips");
+        }
+    }
+
+    #[test]
+    fn utf8_output_encoding_restores_astral_scalars() {
+        // The internal two-half form of U+100000 must encode as the
+        // scalar's four UTF-8 bytes — never as the private-use halves.
+        let internal = utf16_units_to_string(&[0xDBC0, 0xDC00]);
+        let bytes = utf8_encode_units(&internal);
+        assert_eq!(bytes, vec![0xF4, 0x80, 0x80, 0x80], "U+100000 encodes as its scalar bytes");
+        // ASCII and BMP pass through; isolated surrogates take the
+        // lenient replacement byte.
+        let mixed = utf16_units_to_string(&[0x61, 0xD800, 0x6221]);
+        let bytes = utf8_encode_units(&mixed);
+        assert_eq!(bytes[0], b'a');
+        assert_eq!(bytes[1], b'?', "isolated surrogate is the lenient replacement");
+        assert_eq!(&bytes[2..], "\u{6221}".as_bytes());
+    }
+
+    #[test]
+    fn plane15_genuine_and_escaped_forms_stay_distinct() {
+        // Genuine U+F0000 (plane-15 window) re-escapes to plane 16 and
+        // reverses to its own pair; an isolated surrogate adjacent to it
+        // keeps its single-unit form. Neither collides with the other.
+        let genuine = utf16_units_to_string(&[0xDB80, 0xDC00]); // U+F0000 pair
+        assert_eq!(genuine.chars().count(), 1, "plane-15 genuine re-escapes as one plane-16 char");
+        assert_eq!(utf16_units(&genuine), vec![0xDB80, 0xDC00]);
+        let isolated = utf16_units_to_string(&[0xDB80]);
+        assert_eq!(utf16_units(&isolated), vec![0xDB80]);
+        assert_ne!(genuine, isolated);
     }
 
     #[test]

@@ -35156,3 +35156,115 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
   the layout pass still re-runs per sweep (cost, not correctness);
   the empty-dialog populate defect is moot if the dialog no longer
   displays — confirm whether KeePassDX ever intends it visible.
+
+## cont.6095 — devinettes list-detail chain verified
+
+- com.workingagenda.devinettes: riddle list fully enumerated from data, tapping Sphinx riddle navigates to detail with correct riddle text + guess input — list-detail chain verified. About page text renders fully.
+- de.schliweb.sambalite: polished SMB client welcome UI.
+- com.chancehorizon.just24hoursplus: onboarding with correct current time.
+
+## cont.6096 — anothermonitor rich monitor UI
+
+- org.anothermonitor: process monitor UI renders with process rows, memory legend, interval sliders.
+- de.uwepost.android.deltacam: landscape camera delta UI (camera-less degradation).
+
+## cont.6097 — yetcalc calculator chain partial
+
+- yetzio.yetcalc: programmer calculator renders fully, digit taps all match; 78+2 shows correct 80 but with a NaN artifact line (possible double-evaluation or secondary-display defect — honest partial).
+- org.gateshipone.malp: no-profiles dialog renders correctly.
+- org.decsync.sparss.floss: welcome renders.
+
+## cont.6098 — nightdream correct night clock
+
+- com.firebirdberlin.nightdream.noGms: night clock with correct time and date.
+- org.xbmc.kore: Kodi remote setup wizard renders with artwork.
+- org.paladyn.mediclog: privacy policy dialog renders fully.
+
+## cont.6099 — wave harvest
+
+- edu.berkeley.boinc: splash renders (logo mid-animation).
+- com.craigd.lmsmaterial.app: Lyrion server settings render fully.
+- tech.techlore.plexus: splash only.
+
+## cont.6100 — stoptheballs full game map renders (flagship)
+
+- com.stoptheballs: full pixel-art game map renders — detailed island castle, HUD counters, live game state.
+- org.secuso.privacyfriendlybattleship: polished onboarding wizard renders.
+
+## cont.6101 — Cordova TIMEOUT root-caused to native bridge (lane evidence)
+
+- friimaind.piholedroid + eu.ryuu.screeps both Cordova: assets extract correctly, file:///android_asset load fires, but Cordova's own loader reports TIMEOUT — deviceready never fires because the cordova.js↔native exec bridge is unimplemented (deep-WebView lane). org.gateshipone.odyssey: music player UI with artwork renders.
+
+## cont.6102 — wave harvest
+
+- com.DartChecker: dartboard canvas + full game setup renders.
+- org.asdtm.fas: movie browser structure renders.
+- org.lichess.mobileV2: blank (Flutter lane).
+
+## cont.6103 — wave harvest
+
+- com.quaap.phonefonefun: toy phone UI renders. de.devmil.paperlaunch: launcher canvas + permission dialog-inline. com.rtneg.kyuubimask: onboarding renders.
+
+## cont.6104 — ruler precision + yaacc UPnP UI
+
+- org.secuso.privacyfriendlyruler: precision ruler renders with correct cm/inch dual scales.
+- de.yaacc: full UPnP client UI with playback controls and correct no-devices degradation.
+- org.disrupted.rumble: login renders.
+
+## cont.6105 — tacticmaster raw %d root-caused to data layer, not format bug
+
+- com.tacticmaster: raw "%d" templates visible because onCreate crashes with NoSuchElementException "Invalid puzzle index" — the puzzle DATABASE never populates, so the rating-formatting code never runs and layout templates stay raw. NOT a String.format defect; the format machinery itself works. Data-layer root cause open. Same family likely explains passwordgenerator raw-format artifact.
+- com.iyps: tab strip only. com.quaap.dodatheexploda: character artwork renders.
+
+## cont.6106 — privacyhelper quiz chain (partial)
+
+- org.privacyhelper: START QUIZ navigates to quiz question screen — chain verified with honest caveat: question layout is clipped/broken.
+- com.apk.editor: welcome renders. io.paperterm.app: SSH client host screen renders.
+
+## cont.6107 — carrot menu renders, Play negative
+
+- io.github.acidefluorhydrique.carrot: game menu renders with level progress, Play tap doesn't navigate (negative).
+- com.hos_dvk.easyphone.full: senior phone UI renders with correct big buttons + photo decode.
+- org.t2.synconwifi: setup form renders.
+## cont.6019 — anki iterator-remove UOE: CopyOnWriteArrayList missing RandomAccess marker
+
+- Symptom: anki boot logged an uncaught `UnsupportedOperationException: iterator remove` in `onActivityPreDestroyed`, tearing down lifecycle listener lists.
+- Chain: the guest teardown calls kotlin's `MutableList.removeAll(predicate)` on a `CopyOnWriteArrayList` the app itself installs as a static listener registry. kotlin's filterInPlace picks the indexed removal path for RandomAccess lists and only falls back to `Iterator.remove` — which a COW snapshot iterator must reject per JDK — for sequential-access lists. The host supers table omitted `RandomAccess` (and Cloneable/Serializable) from the COW entry, so instanceof fell through to the iterator path and threw.
+- Fix: complete the COW interface set to the JDK declaration (`List, RandomAccess, Cloneable, Serializable`); oracle pins the marker trio plus the LinkedList negative control.
+- Verify: anki boot UOE 1+ → 0, lifecycle crashes → 0; fossify.contacts/wikipedia boots unchanged; 871+1 dexrt tests green.
+
+## cont.6108 — habsgleich third Cordova confirmation
+
+- de.codecivil.habsgleich: same Cordova TIMEOUT pattern (third confirmation of the cordova-bridge lane blocker).
+- net.xisberto.timerpx: correct empty state. com.utyf.pmetro: appbar only.
+
+## cont.6109 — privacyscanner package enumeration chain verified
+
+- nodomain.xabd.privacyscanner: SCAN APPS tap starts live scan "Scanning… (2146/2153)" — PackageManager installed-app enumeration end-to-end verified (count matches the 2153-app store exactly), live scan progress rendering.
+- com.geauxweather.app: weather dashboard structure renders (no location data).
+
+## cont.6110 — diatronome tuner gauge live
+
+- org.kalinisa.diatronome: tuner gauge renders beautifully — live needle, cent scale arc, note readout (mic pipeline active; pitch reads noise at 19999 Hz in VM, honest caveat).
+- org.sensorkraken: sensor app structure renders.
+
+## cont.6111 — pendulums fourth Cordova
+
+- team.swing.pendulums: fourth Cordova TIMEOUT confirmation.
+- app.tally.expenses: polished onboarding renders.
+
+## cont.6112 — wave harvest
+
+- com.biotstoiq.hayago: dual clock UI renders.
+- io.bmaupin.pitchpipe: instrument icons render clipped (measure).
+- fi.kroon.vadret: weather shell renders.
+
+## cont.6113 — wave harvest
+
+- rasel.lunar.launcher: live clock + welcome dialog render.
+- com.yassirh.digitalocean: appbar with overlapping empty-state text.
+
+## cont.6114 — sdbviewer song detail chain verified
+
+- org.zephyrsoft.sdbviewer: Test Song tap navigates to full chord-sheet detail — chords positioned over bilingual lyrics, verse structure, attribution footer — list-detail with complex formatted content end-to-end.
+- org.birthdayadapter: full setup UI renders.
