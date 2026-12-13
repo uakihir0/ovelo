@@ -39187,3 +39187,5 @@ leaf (name/summary overlap), the menu-inflation NPE dialog (visible in
 the same capture — the reentrancy leaf), FAB chrome. The boot-stall at
 ProfileInstaller remains intermittent (1-in-N boots hang there; retry
 loop absorbed it this time).
+
+cont.6497 — wave mostly negative: txori dark near-empty, ubuntucountdownwidget empty (widget-only — plausibly correct), rbv no window.
