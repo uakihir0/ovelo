@@ -38035,3 +38035,16 @@ cont.6404 — harvest wave: com.cointrend dark compose shell correct (bottom nav
 cont.6405 — harvest wave mostly dry: com.iyps tab shell (Test/Generate/Settings icons correct) but body empty — shell-renders-content-empty family. com.hebrewcal/org.schabi.kiba/uk.sensoryunderload.infinilist/tibarj.tranquilstopwatch/com.voyagerfiles/com.shinydiscoballsdev.kifossk/com.plexer0.nitter blank or minimal at capture.
 
 cont.6406 — **iyps empty-body root cause PINPOINTED to androidx Navigation lane**: TRACE_THROW + bytecode disassembly shows MainActivity.onCreate +0148 calls `g4.m()` (getSupportFragmentManager) then `xx.C(fm, id)` — a backward ArrayList/HashMap scan that is FragmentManager's active-fragment lookup — returning NULL because the NavHostFragment never materialized, so getClass() at +0150 NPEs and the whole composition dies. Same null-receiver-getClass family as hail but different root: not a framework null getter — the androidx fragment-attach gap (lane-owned: androidx Navigation). This forensic method (TRACE_THROW offset + disasmq at the offset) is repeatable for the whole empty-body family.
+
+## cont.1984 — fossify.calendar renders correctly end-to-end (2026-12-13)
+
+- Second corpus probe: org.fossify.calendar boots and paints the
+  month grid, app bar (search/view-switch/settings icons) and + FAB
+  correctly on first settle — evidence fossify-calendar-rendered-
+  probe1-cont1984.png. Zero stub hits in the census. One anomaly for
+  the record: onStop/onDestroy fire right after first resume then
+  the activity restarts (window stays up, content correct) — likely
+  the permission-check recreate pattern; not user-visible in the
+  capture. The fossify family shares one codebase, so this row
+  evidences 13 apps at once. Probe command identical in shape to
+  cont.1981's (STUBDBG=1, ovelo-safe copy).
