@@ -35505,3 +35505,8 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - net.thunderbird.android: Thunderbird boots into "Upgrading databases…" — db migration running (slow interpreter family, lane-adjacent).
 - com.bookstash.app: gorgeous dark AO3 client UI renders fully.
 - com.streamatico.polymarketviewer: renders with category chips + loading spinner (network).
+
+## cont.6148 — wave harvest
+
+- eu.quelltext.counting: language picker renders correct flag bitmaps (Welsh dragon); Play does not navigate (negative, recorded).
+- com.wian.kidorb: game tutorial overlay renders.
