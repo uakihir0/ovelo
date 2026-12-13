@@ -34786,3 +34786,83 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
   during the disk-full window and never existed; recreated after the
   ENOSPC cleanup. Disk-full corrupts probe scripts too — verify file
   existence after writing when disk was recently full.
+
+## cont.6043 — mightyalarmclock rich-text help renders
+
+- de.huttersoft.mightyalarmclock: full help screen with rich bullet formatting renders correctly.
+- org.quicksc0p3r.discordtimestamp: compose UI renders (Enable input method button).
+- com.mirfatif.mylocation: appbar only, body blank.
+
+## cont.6044 — sexytopo bluetooth workflow renders
+
+- org.hwyl.sexytopo: bluetooth setup workflow renders with correct no-device degradation (PAIR/UNPAIR/device log).
+- link.standen.michael.slideshow: changelog dialog double-rendered over content (dialog-inline family).
+- net.seqular.network: blank white.
+
+## cont.6045 — morse input chain partial
+
+- rocks.poopjournal.morse: text input chain live — "SOS" typed into field; morse conversion output not visible, honest partial.
+- net.pmarks.chromadoze: noise-generator UI renders with spectrum bars.
+- im.fdx.v2ex: appbar + FAB render, body blank (network lane).
+
+## cont.6046 — awhip chain VERIFIED
+
+- at.h4x.awhip: VERIFIED — UNDERSTOOD dismisses safety notice → main whip UI (dialog chain).
+- eu.veldsoft.vitosha.poker.odds: CALCULATE tap lands but no result without card selection — inconclusive.
+- org.herac.tuxguitar.android.application: appbar renders, body blank.
+
+## cont.6047 — geminiassist full Gemini web UI FLAGSHIP
+
+- io.github.acidefluorhydrique.geminiassist: FLAGSHIP — full Gemini web UI renders in-app: Nano Banana 3 promo with decoded imagery, chat input bar, Sign in. WebView content rendering fully alive for this app.
+- de.danoeh.antennapod: home renders with skeleton loading UX, bottom nav, Echo 2026 promo card — correct structure.
+- app.subster: polished compose onboarding renders correctly.
+
+## cont.6048 — wave harvest
+
+- nl.baasmail.weathergrid: correct empty-state widget UI.
+- org.vinaygopinath.launchchat: full form renders (phone field, WHATSAPP/SIGNAL/TELEGRAM tabs).
+- com.asdoi.mebis: login dialog renders over appbar.
+
+## cont.6049 — dumpseeker wizard chain VERIFIED
+
+- org.woheller69.dumpseeker: VERIFIED — NEXT taps advance wizard (dots reach page 4, button transitions NEXT→OKAY). Honest caveat: wizard page content blank on later pages.
+- com.anoopknr.pastebin: full paste form renders. com.noto: blank.
+
+## cont.6050 — spacevertex landscape menu, input negative
+
+- fr.arnaudguyon.spacevertex: landscape multiplayer menu renders correctly; CREATE GAME tap does not transition — negative.
+- org.decsync.flym: welcome screen renders. uk.ac.swansea.eduroamcat: correct empty-state.
+
+## cont.6051 — spencerpages dialog-inline negative
+
+- com.spencerpages: menu renders, welcome dialog double-rendered inline; clickview OK/OKAY does not dismiss (dialog-inline-render family).
+- io.github.digvijaylp.OpenTeleScopeVR: help dialog double-rendered; live sensor status "100% 30.0°C" at top (battery+thermal aware).
+- org.osservatorionessuno.bugbane.beta: blank.
+
+## cont.6052 — blokish full board visual showcase
+
+- org.scoutant.blokish: visual showcase — full Blokus board grid + red piece tray + 4-color player selector rendered.
+- io.github.yawnoc.strokeinput: complex CJK input-method settings render with correct rare glyphs.
+- com.blackbox.app: PIN pad double-rendered (dialog-inline family).
+
+## cont.6053 — wave harvest
+
+- org.billthefarmer.solver: Wordle solver grid renders with correct color-letter states.
+- eu.webdragon.storygame: word-chip list renders.
+- io.github.fvasco.pinpoi: POI search form renders with correct defaults.
+
+## cont.6054 — usagedirect self-aware usage stats
+
+- godau.fynn.usagedirect: usage-stats pipeline alive — lists itself "currently in use" with accumulating time 18:42:48.
+- tmendes.com.analyticalbalancedroid: full form renders. wseemann.media.romote: blank.
+
+## cont.6055 — piggsy compose input negative
+
+- com.nvllz.piggsy: empty-state renders with correct vector piggy icon; FAB coordinate tap no-op (compose indexing family).
+- com.mehrphilalethes.claytablet: cuneiform tool buttons canvas-render. de.attarsherz.auvae: blank.
+
+## cont.6056 — dontkillmyapp host properties
+
+- com.urbandroid.dontkillmyapp: full explanation UI renders; device properties report ovelo/Android 15 correctly.
+- com.simplemobiletools.flashlight: flashlight UI renders (SOS button correct).
+- nl.patrickkostjens.kandroid: full login form renders.
