@@ -36724,3 +36724,23 @@ leak is unscoped.
 - Queue unchanged: dark-remnant lane next to lock FAB, appbar pencil
   black box attribution, defStyle residual lane, frame constant
   factors, static-analysis lane.
+
+## cont.6290 — tvlauncher landscape time-aware verified
+
+- com.tvlauncher: VERIFIED time-aware landscape render — live clock "08:54" + correct date "Sunday, 13 December" (correct day-of-week for 2026-12-13 ✓), TV launcher with Add App tile. Landscape orientation + clock pipeline correct.
+- de.bulling.barcodebuddyscanner: correct welcome/setup render.
+- rocks.mucke / net.tlfoxhuman.fakeblankscreen / itkach.aard2: blank/minimal.
+- NOTE: probe-window matching now keys on the package name in the window title (listwin2.swift) — cross-session capture collisions eliminated (transdroid contamination discovered in the previous batch).
+
+## cont.6291 — lona 8th file://-webview family member
+
+- io.github.lufte.lona: 8th member of the file:///android_asset/www cordova failure family — "connection to server unsuccessful" + Application Error overlap (deep-WebView lane).
+- tranquvis.simplesmsremote: module icons + tour overlay render (overlap defects present).
+- org.jfedor.nxtremotecontrol / biz.binarysolutions.stress / net.schueller.instarepost: blank.
+
+## cont.6292 — roam GPS degradation, todotree render
+
+- com.nic.roam: correct GPS degradation — big speedo "0" with "searching for GPS" (sensor-absent environment handled properly).
+- nl.tsmeets.todotree: renders root node + MORE/GRAB/PLACE/INSERT action bar.
+- name.seguri.android.isphoneencrypted: custom red-blob status indicator draws (encryption introspection art).
+- nodom.darkfm.inventoryguimobile / de.devmil.muzei.bingimageofthedayartsource / fr.witchdoctors.c4ffein.oosfirmwareextractor: blank/no window.
