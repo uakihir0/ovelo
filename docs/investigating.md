@@ -34720,3 +34720,8 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - re.indigo.epistolaire: VERIFIED — SMS backup runs to completion, "Done! Backup was saved to /storage/emulated/0/Android/data/re.indigo.epistolaire/files/backup.json" — full backup pipeline (content provider query + file write) completes.
 - host.stjin.anonaddy: major app onboarding renders (logo/hi there/welcome), buttons unlabeled dark (theme family).
 - org.sasehash.burgerwp: wallpaper picker screen minimal.
+
+## cont.6037 — primary (quaap) partial chain
+
+- de.com.quaap.primary: config screen renders German UI correctly; CSV-recording dialog dismisses via tap (input chain live), but LOS GEHT'S tap does not navigate to game — recorded negative.
+- rocks.poopjournal.todont: habits UI renders with correct tabs/bottom nav. info.varden.hauk: blank.
