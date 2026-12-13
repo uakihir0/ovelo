@@ -38949,3 +38949,23 @@ measure interplay clipping the name paint. Fastest decisive probe
 for (2): capture text rendering of any bold vs regular text in a
 controlled fixture or grep the boot log for typeface creation
 warnings in the row inflation path.
+
+## cont.6524 — alpha-leak theory dead; counts may be near-correct — the true residual is the missing bold deck name
+
+Alpha census across the entire boot (VIEWDBG): every view is either
+a=1.00 (3354 reads) or a=0.00 (38) — zero fractional alphas. The
+FAB-menu half-alpha leak hypothesis is dead. Combined with the
+near-normal glyph sizes (cont.6523), the counts likely render CLOSE
+TO CORRECT — small colored numbers look sparse at this resolution,
+and the capture's light pixels are mostly AA edges of legitimately
+small glyphs. The residual leaf narrows to a single defect: the
+deck NAME ("Default", textStyle=bold, 20sp) does not render at all.
+Prime suspect is now the bold typeface synthesis path — the name is
+the only bold text in the row subtree, and bold synthesis (fake
+bold or bold font resolution) producing empty/broken glyphs is the
+cleanest explanation for a total absence while regular-weight text
+in the same row paints. The toolbar title renders but may resolve a
+genuinely bold font resource rather than synthesis. Decisive probe:
+side-by-side render test of identical text with textStyle normal vs
+bold in any fixture app, or instrument the typeface creation path
+for the row inflation context.
