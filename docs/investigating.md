@@ -39255,3 +39255,5 @@ cont.6499 — **termuc dialog-dismiss chain verified** — Cancel dismisses Term
 cont.6500 — **iconsubmit START chain verified** — navigates to app-enumeration loading screen w/ Turtl logo bitmap. **mbestyle** amber render w/ correct icon count (709); grid empty (bitmap icon-grid family).
 
 cont.6501 — **swap toast chain verified** — Start/Restart fires → correct validation toast "Pick a folder to share first" — input→validation→toast end-to-end. **pin** partial fragments (duration arc, pin FAB).
+
+cont.6502 — F-Droid regression still present at cont.6527+ probe: window opens, onResume/onPostResume complete, WorkManager schedules — body never materializes (no exceptions). compose materialization lane blocker evidence. FitTrack compose button still dead at this revision (compose-button hit family unlanded).
