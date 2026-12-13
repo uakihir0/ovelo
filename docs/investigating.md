@@ -35453,6 +35453,13 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - org.secuso.privacyfriendlysudoku: SKIP advances onboarding to main menu (input chain verified). Honest blocker: "Levels available: 0" — GeneratorService reports all difficulties missing and never populates the level DB within probe time; NEW GAME can't enter. Likely interpreter-perf-family background generation (lane); recorded.
 - com.example.sekreto: Esperanto steganography app renders dark UI with correct diacritics.
 
+## cont.1922 — drain_clicks + guest-handles scan guarded (2026-12-13)
+
+- probe56 crashed at drain_clicks immutable borrow — even read
+  borrows conflict when a mut borrow is held across guest code
+  elsewhere in the pump. Both remaining unguarded sites converted;
+  clicks defer one frame, scan skips one frame. probe57 validates.
+
 ## cont.6139 — wave harvest
 
 - com.github.aba2l.taswast: Amazigh calendar renders live computed date "01 Dumber 2976" (calendar math pipeline alive).
