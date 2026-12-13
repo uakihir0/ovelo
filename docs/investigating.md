@@ -38432,3 +38432,21 @@ cont.6471 — wave: **siteswapgenerator GENERATE partial chain** — fired, navi
 cont.6472 — **wivewa input chain partial verified** — typed "wivewa.de" landed in Domain field with correct material floating-label animation. Weiter didn't navigate (fired before typing finished in harness, or compose hit — inconclusive). German typography correct.
 
 cont.6473 — **libreipsum generation verified** — lorem-ipsum Latin text generated on startup ("Faucibusex a suseverit. Tacimatesmus suspendisse reprehendunt...") with Words/Sentences/Paragraphs selectors + count pickers: random-text generation pipeline end-to-end. boop degenerate empty.
+
+## cont.2002 — gallery test-image re-probe: SILENT media-store defect discovered (2026-12-13)
+
+- Test images pushed to shared storage
+  (~/.ovelo/store/shared-storage/emulated/0/Pictures/: forest,
+  mountain, ocean, sunset — pushed by concurrent session — plus
+  test-red/test-blue from this session). Re-probe with images in
+  place: gallery still shows EMPTY folder grid, zero stub hits.
+  VERDICT CHANGE from cont.1991: this is NOT a correct empty state —
+  the media is present, so the MediaStore/ContentResolver query path
+  silently returns empty rows. This is a silent-failure defect lane
+  (no stub signal) — the most valuable open lane now. Next exact
+  step: METHDBG or a probe of how fossify.gallery queries
+  MediaStore.Images (content resolver query lane in android.rs —
+  grep 'MediaStore' crates/ovelo-dexrt/src/jdk/) and verify whether
+  the query scans shared-storage/emulated/0 at all; pin with a
+  failing-first ContentResolver query test. Evidence:
+  fossify-gallery-images-invisible-cont2002.png + probe2 log.gz.
