@@ -38352,3 +38352,5 @@ cont.6460 — **hsware.neo BPM chain verified (flagship-grade arithmetic)** — 
 cont.6461 — wave: contactevents onboarding renders correct cake vector + 3-page dots but SKIP tapview matched (60,752) yet didn't advance (compose onboarding hit gap — honest negative); intro text horizontally clipped. metrictime/fullcolemak/trailence/labcoat/neo-batch partially recorded.
 
 cont.6462 — wave: **StudyDesk high-fidelity welcome render** — serif wordmark, letterspaced small-caps, correct multicolor Google G logo bitmap, card design, accurate typography throughout. Honest negative: "Continue as guest" clickable-text doesn't fire via tapview (not indexed — compose clickable) NOR coordinate tap (compose clickable-text hit family, lane). hexviewer correct empty-state render with bottom action sheet.
+
+cont.6463 — **piholedroid dialog-dismiss+lifecycle-exit chain verified** — Cordova "Application Error" dialog (file:///android_asset/www load failure — the known Cordova lane gap, direct evidence) OK tap fired dismissal AND correct app-quit behavior (CordovaActivity.onDestroy→about:blank→clean exit). Input→dialog→lifecycle end-to-end correct.
