@@ -35989,3 +35989,7 @@ leak is unscoped.
 ## cont.6208 — fdroidbuildstatus download chain
 
 - de.storchp.fdroidbuildstatus: DOWNLOAD chain PARTIAL — dialog dismisses correctly (dialog-input works here), large repo-index download initiates (loading spinner); data population unverified in probe window. Honest note: bottom-tab labels glitch-decoded.
+
+## cont.6209 — wave harvest
+
+- org.asafonov.spass: password-manager UI renders (maze logo, backup/new-item, search). com.darshancomputing.BatteryIndicatorPro: shell renders, honest note — body white-on-white theme family.
