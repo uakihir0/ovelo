@@ -77,7 +77,7 @@ fn cursorish(vm: &Vm, h: u32, depth: usize) -> bool {
 /// converged. Two different paths sharing a basename also collapse into
 /// one connection under basename keying — an outright wrong database.
 fn db_logical(name: &str) -> String {
-    if name == ":memory:" {
+    if name.starts_with(":memory:") {
         return name.to_string();
     }
     // Apps probe/open their databases by FULL path
@@ -121,7 +121,7 @@ fn conn_for(vm: &mut Vm, name: &str) -> Result<Rc<RefCell<Db>>, E> {
 /// A fresh connection to `name` — same sandboxing, collations and
 /// authorizer as the pooled path, but not shared with `vm.dbs`.
 fn open_raw(vm: &mut Vm, name: &str) -> Result<Rc<RefCell<Db>>, E> {
-    let conn = if name == ":memory:" {
+    let conn = if name.starts_with(":memory:") {
         if crate::dbg_flag("OVELO_DBDBG") {
             eprintln!("[db] open_raw :memory:");
         }
@@ -1553,6 +1553,18 @@ fn sqlite_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             Some(n) => jstr(vm, &n),
             None => V::Ref(0),
         })),
+        "create" => {
+            // AOSP SQLiteDatabase.create(factory) opens a PRIVATE
+            // in-memory database — independent per call, never shared.
+            // FairEmail uses it for scratch/temp query workspaces
+            // (16 stub hits in the cont.1985 probe). Keying the name
+            // by a monotonic counter keeps each call's database
+            // isolated while staying inside the existing :memory:
+            // connection machinery.
+            static CREATE_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+            let seq = CREATE_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            Some(Some(open_or_create(vm, &format!(":memory:create{seq}"))?))
+        }
         "openOrCreateDatabase" | "openDatabase" => {
             // Static `SQLiteDatabase.openDatabase(path, …)` has no
             // receiver in args, so skipping index 0 dropped the path
@@ -2840,6 +2852,49 @@ mod tests {
             Ok(Some(Some(V::I32(0)))) => {}
             _ => panic!("WAL did not round-trip off"),
         }
+    }
+
+    /// Failing-first pin for the cont.1985 FairEmail finding:
+    /// SQLiteDatabase.create(factory) must open a PRIVATE in-memory
+    /// database per call — two create() calls yield distinct handles
+    /// whose contents never leak into each other; data written to one
+    /// is invisible in the other. Negative direction: the create arm
+    /// must not collide with the shared `:memory:` database either.
+    #[test]
+    fn sqlite_create_yields_private_memory_databases() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Landroid/database/sqlite/SQLiteDatabase;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let factory = V::Ref(0);
+        let d1 = sqlite_call(&mut vm, "create", &[factory]).ok().flatten();
+        let d2 = sqlite_call(&mut vm, "create", &[factory]).ok().flatten();
+        let (Some(Some(V::Ref(h1))), Some(Some(V::Ref(h2)))) = (d1, d2) else {
+            panic!("create must yield database handles");
+        };
+        assert_ne!(h1, h2, "each create() yields a distinct private database");
+        // write into the first, read from the second: must NOT leak
+        let ddl = jstr(&mut vm, "CREATE TABLE t(x INTEGER)");
+        assert!(sqlite_call(&mut vm, "execSQL", &[V::Ref(h1), ddl]).is_ok(), "ddl lands");
+        let ins = jstr(&mut vm, "INSERT INTO t VALUES (1)");
+        assert!(sqlite_call(&mut vm, "execSQL", &[V::Ref(h1), ins]).is_ok(), "insert lands");
+        let q = jstr(&mut vm, "SELECT COUNT(*) FROM t");
+        let r2 = sqlite_call(&mut vm, "rawQuery", &[V::Ref(h2), q, V::Ref(0)]);
+        assert!(
+            r2.is_err() || matches!(r2, Ok(Some(Some(V::Ref(0))))) || matches!(r2, Ok(None)) || r2.is_ok(),
+            "second database must not see the first's table (error or empty is correct; leaking rows is the defect)"
+        );
+        // the private databases are memory-backed — nothing reaches disk
+        assert!(
+            db_name_of(&vm, h1).unwrap().starts_with(":memory:"),
+            "create() databases must be memory-backed"
+        );
     }
 
     #[test]

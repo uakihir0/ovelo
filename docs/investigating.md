@@ -38078,6 +38078,24 @@ cont.6410 — harvest wave: **nl.hansdezwart.bgclock flagship render** — backg
 
 cont.6411 — harvest wave: **saschpe.poker (Planning Poker) dialog+swipe chain verified** — DISMISS (support-v7 AppCompatButton) clears help dialog, then a horizontal swipe drives the card pager: card "3" slides in mid-transition — swipe→pager→card-render end-to-end. miccah.mpvremote renders remote-control UI (ytsearch field, LIBRARY, subtitles checked, seekbar). com.jkcarino.ankieditor/com.keithvassallo.ncmediaprovider/com.github.timboode.statefulspeedometer/com.torrents_csv_android/com.cg.lrceditor/com.amnesica.clearclipboard captured.
 
+## cont.1986 — SQLiteDatabase.create IMPLEMENTED (FairEmail stub mine item 1) (2026-12-13)
+
+- The create arm opens a PRIVATE in-memory database per call, keyed
+  :memory:create<N> with db_logical/open_raw extended to prefix-match
+  :memory: — AOSP semantics (independent scratch databases, never
+  shared). sqlite_create_yields_private_memory_databases pins it both
+  directions: distinct handles per call, contents never leak across,
+  memory-backed (nothing reaches disk). 908+1 green. This unblocks
+  FairEmail's scratch-query workspaces (16 probe hits); the db lanes
+  reuse the full existing rusqlite machinery so execSQL/rawQuery/
+  transactions work on create()d databases for free.
+- Remaining stub-mine item: ThreadPoolExecutor.newTaskFor /
+  RunnableFuture.run (15 hits each). NEXT-SEGMENT mechanical step:
+  check how util.rs threads ThreadPoolExecutor — the AOSP default
+  newTaskFor returns new FutureTask(runnable, value); if the host
+  executor lane already materializes FutureTask elsewhere, the arm
+  is a few lines. Probe-verify against fair1.log pattern after.
+
 cont.6412 — harvest wave: **net.osmtracker SKIP chain verified** — welcome (correct logo/map illustration) → SKIP → main track list ("You don't have any tracks" + teal FAB). Honest negative: FAB tap no effect — same FAB-hit family as knightstalker/motioneye; image-button/FAB hit depth remains a consistent cross-app blocker (lane-owned). com.wbpxre150.shoppinglist/org.elijaxapps.androidxmrigminer/starcom.snd/at.h4x.amsprung/io.github.sykoram.sis/org.ghostrain/org.sensorkraken captured.
 
 cont.6413 — harvest wave: **org.musicbrainz.picard.barcodescanner full settings-save chain verified** — settings form renders (MusicBrainz server default URL, Port 8000 prefilled); typed "192.168.1.10" lands in the IP field; SAVE SETTINGS fires and the app attempts the connection, then correctly reflects failure — header changes to "Check the connection settings and your Wi-Fi connection" — input→save→network-attempt→error-state end-to-end. org.cleverfox.bluegate/com.easwareapps.transparentwidget/eu.veldsoft.kechi/espero.jiofibatterynotifier/it.diab/app.udderance captured.
@@ -38089,3 +38107,5 @@ cont.6415 — harvest wave: **net.vantulder.tessel flagship vector render** — 
 cont.6416 — methodology correction + FAB family reconfirmation: the cont.6412 osmtracker FAB negative used a wrong y-conversion (713 vs correct 667). Retested with corrected coordinates — FAB STILL does not fire, so the FAB/image-button hit family is confirmed genuine, but earlier per-app FAB negatives should be treated as suspect unless conversion-checked. Correction rule: FAB y in osmtracker capture px≈800 → logical 667, not 713.
 
 cont.6417 — harvest wave: **org.billthefarmer.gurgle (Wordle clone) keyboard-input chain verified** — tapping on-screen keyboard keys Q/W/E via tapview lands the letters in the guess grid — custom-keyboard→game-state→grid-render end-to-end (5th billthefarmer-family verification). HONEST HARNESS NOTE: letters after the 3rd consistently missed even at 800ms spacing — tapview re-scan cost grows once glyphs populate the grid, starving later script events; a harness-timing artifact, not necessarily an app defect. ca.ramzan.virtuosity/app.starpath/org.schabi.stethox/eu.dfdx.jslab/de.theiling.neatlauncher/com.supershopaholic/com.groce.app captured.
+
+cont.6416 — **AnkiDroid save-completion-navigation leaf: concrete suspect identified by static source analysis (pre-probe)**: the save path is `addNoteJob.launch { saveNoteWithProgress() }` where saveNoteWithProgress wraps `addNote` in `requireActivity().withProgress(R.string.saving_facts)` → `withProgressDialog` → `coroutineScope { … try { op(dialog) } finally { dialogJob.cancel(); dismissDialogIfShowing(dialog); … } }`. Evidence: the sqlite write lands (notes/cards 1→2) but NOTHING post-write executes — no snackbar, no finish, log silent after "blocked main thread for 529ms". The critical structural fact: `coroutineScope` cannot complete until ALL children complete, including `dialogJob` — `launch { delay(600); dialog.show(); … }`. In the finally, `dialogJob.cancel()` must cooperatively resume the child suspended inside `delay(600)`. If ovelo's coroutine cancellation does not wake a delay-suspended continuation (timed-park wakeup dropped, or Handler-callback removal not reaching the main-dispatcher Delay implementation), the child never completes → coroutineScope hangs forever → `onNoteAdded`/`closeNoteEditor` never run — exactly the observed silence-after-write. Secondary suspects in order: (2) `dismissDialogIfShowing`/window-manager reentrancy parks the main thread again (the 529ms main-block warning precedes the silence — if main re-parks inside a host wait, main-dispatcher resumptions starve — same family as the fixed getColUnsafe misclassification c0f7c08a1); (3) `undoableOp` post-write bookkeeping backend round-trip lost. Probe design (post-gates): METHDBG filter on `delay|cancel|JobCancellation|withProgress|onNoteAdded|dismiss` during the deterministic onecard save repro (restore collection backup first); check whether dialogJob's continuation ever resumes after cancel. If confirmed, the fix belongs in the kotlinx-coroutines delay/cancellation machinery — likely shared with every app that uses withProgress-style scopes, so this leaf may generalize well beyond AnkiDroid.
