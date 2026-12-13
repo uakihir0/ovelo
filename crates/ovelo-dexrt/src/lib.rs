@@ -915,6 +915,9 @@ pub struct Vm {
     /// Bumped by every `pseudo_set` — lets the host render/layout
     /// passes skip rebuilding the dex-view tree when nothing changed.
     pub view_gen: u64,
+    /// Layout-input-only mutation generation (cont.1953) — excludes
+    /// frame/measure output bookkeeping; see jdk/mod.rs pseudo_set.
+    pub structural_gen: u64,
     /// Bumped by draw-only invalidation — unlike `view_gen`, this does
     /// not force a fresh measure/layout pass.
     pub draw_gen: u64,
@@ -2128,6 +2131,7 @@ impl Vm {
             bysig_cache: std::cell::RefCell::new(BySigCache::default()),
             str_const_cache: std::cell::RefCell::new(HashMap::new()),
             view_gen: 0,
+            structural_gen: 0,
             draw_gen: 0,
             display_list_gen: 0,
             popup_frame_scan_gen: u64::MAX,

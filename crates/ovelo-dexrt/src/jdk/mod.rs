@@ -2666,11 +2666,46 @@ pub fn pseudo_set(vm: &mut Vm, h: u32, key: impl Into<u64>, v: V) {
         // (intents, buffers, drawables, reflection mirrors). Treating all
         // of it as a view-tree change makes every coroutine/IO mutation
         // re-materialize the whole UI tree each frame.
+        // cont.1953: layout OUTPUT bookkeeping must not dirty the tree
+        // either — frame edges, measured dims, measure-spec echoes and
+        // layout-request flags are written BY the layout/measure passes
+        // themselves every sweep. Counting them flooded view_gen at
+        // ~7700 bumps/sec (probe76 GENDBG census: 3.2M/probe), so every
+        // generation-keyed skip disarmed constantly. Generation now
+        // tracks layout INPUTS only (structure, text, padding,
+        // visibility); outputs are re-produced by the pass they feed.
+        // cont.1953: two generations with distinct semantics.
+        // view_gen keeps the legacy contract — ANY view-state write
+        // counts — because the popup-rescue scan re-arms off frame
+        // corruption written through layout output keys. structural_gen
+        // is the quiet layout-INPUT generation: frame edges, measured
+        // dims, spec echoes, layout-request flags and pins are outputs
+        // produced BY the measure/layout passes themselves, and counting
+        // them flooded the input signal at ~7700 bumps/sec (probe76
+        // GENDBG: 3.2M/probe), disarming every generation-keyed settled
+        // skip within milliseconds. Consumers that only need "did the
+        // tree's layout inputs change" key off structural_gen.
+        const OUTPUT_KEYS: [u64; 10] = [
+            view::P_LEFT as u64,
+            view::P_TOP as u64,
+            view::P_RIGHT as u64,
+            view::P_BOTTOM as u64,
+            view::P_MEAS_W as u64,
+            view::P_MEAS_H as u64,
+            view::P_MEAS_WSPEC as u64,
+            view::P_MEAS_HSPEC as u64,
+            view::P_LAYOUT_REQ as u64,
+            view::P_PINNED_FRAME as u64,
+        ];
         let affects_view = key != view::P_INVALID_SEQ as u64
             && (key == view::P_IS_VIEW as u64 || f.contains_key(&(view::P_IS_VIEW as u64)));
+        let structural = affects_view && !OUTPUT_KEYS.contains(&key);
         f.insert(key, v);
         if affects_view {
             vm.view_gen = vm.view_gen.wrapping_add(1);
+            if structural {
+                vm.structural_gen = vm.structural_gen.wrapping_add(1);
+            }
         }
     }
 }

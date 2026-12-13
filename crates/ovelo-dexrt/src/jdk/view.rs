@@ -322,6 +322,9 @@ pub static GEN_BUMPS: [std::sync::atomic::AtomicU32; 16] =
 #[inline]
 pub fn gen_bump(vm: &mut Vm, site: usize) {
     vm.view_gen = vm.view_gen.wrapping_add(1);
+    // Every instrumented gen_bump site is a structural/layout-input
+    // mutation by construction (requestLayout chains, child attach).
+    vm.structural_gen = vm.structural_gen.wrapping_add(1);
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     if *ON.get_or_init(|| std::env::var_os("OVELO_GENDBG").is_some()) {
         GEN_BUMPS[site].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -30365,12 +30368,14 @@ pub(crate) fn layout_dialog_root(vm: &mut Vm, dialog: u32, root: u32) {
         static DIALOG_LAYOUT_GEN: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<u64, u64>>> =
             std::sync::LazyLock::new(|| std::sync::Mutex::new(std::collections::HashMap::new()));
         let mut g = DIALOG_LAYOUT_GEN.lock().unwrap();
-        let settled = g.get(&key).copied() == Some(vm.view_gen);
+        // structural_gen (cont.1953): view_gen floods at ~7700 bumps/sec
+        // from frame/measure output writes — the skip could never settle.
+        let settled = g.get(&key).copied() == Some(vm.structural_gen);
         if settled {
             vm.dialog_layout_active.remove(&root);
             return;
         }
-        g.insert(key, vm.view_gen);
+        g.insert(key, vm.structural_gen);
         drop(g);
     }
     let (ww, wh) = vm.window_size;
