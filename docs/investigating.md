@@ -34015,6 +34015,16 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
   a white overlay slab mid-form (password-row region — popup remnant
   or wrong-background lane) and gray/washed bottom action buttons.
 
+## cont.5960 — geoshare reactive chain partial
+
+- page.ooooo.geoshare: PARTIAL-VERIFIED — Show coordinates tap triggers parsing+validation state change (field updates to coordinate text, red error border "Missing URL" validation reactive). Input+parse+reactive-validation chain alive; full success path untested.
+- org.asafonov.blockbuster: LANDSCAPE game menu high-fidelity (rainbow logo, sound toggle state, field-size selector green selection).
+- org.secuso.privacyfriendlyactivitytracker: onboarding full-bleed correct.
+
+## cont.5961 — blockbuster input honest negative
+
+- org.asafonov.blockbuster: coordinate tap on Start no visible change — custom-canvas input family negative.
+
 ## cont.1891 — convergence-test coverage assessment (2026-12-13)
 
 - The ToolbarActionBar$1 stall and education-lambda repost flood were
@@ -34053,3 +34063,32 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
   rows: consistent with the AOSP double-attach guard firing — the
   edit flow completes regardless; recorded as a noted anomaly, not
   yet a confirmed defect.
+
+## cont.5959b — ghostrain HUD preview; tuty slot bitmaps
+
+- org.ghostrain: rich settings render — matrix-style HUD preview with live system stats inside, HOME/LOCK tab selection state correct.
+- eu.veldsoft.tuty.fruty.slot: casino bitmaps decode; landscape-in-portrait scrunch.
+- tk.al54.dev.badpixels: correct instructions render.
+
+## cont.5962 — siteswapgenerator navigation partial; sstv/ultrasonic
+
+- namlit.siteswapgenerator: PARTIAL-VERIFIED — GENERATE tap navigates away from form (input+navigation alive) but results area empty (computation running or render gap).
+- om.sstvencoder: teal-frame image picker renders.
+- org.moire.ultrasonic: dark shell only.
+
+## cont.5963 — bucharest.transit full OSM flagship
+
+- ro.bucharest.transit: TOP-TIER — full live OSM map of Bucharest with correct Romanian diacritics street labels, zoom controls, attribution, MAP/LINES tabs. Network tiles + map renderer chain alive.
+- io.mainframe.hacs: German door-control UI renders with umlauts correct.
+- io.github.dorumrr.privacyflip: blank.
+
+## cont.5964 — batch shells
+
+- org.sw24softwares.starkeverben/org.eagsoftware.laundrynotes: shell chrome; net.basov.omn.fdroid: blank.
+## cont.5932 — fossify messages black-window root-caused: clinit observer degraded path now nested-pumps
+
+- Symptom: fossify messages booted to a black window with 5 lifecycle crashes (uncaught NPE inside kotlin-reflection machinery `Lzy;.d` — static Map field `b` null at first use).
+- Evidence chain: `Lzy;.<clinit>` builds a 23-class reflection table and only assigns `sput zy.b` after `jt1.X` returns — a chain heavy enough to exceed the activation quantum. The worker-coroutine clinit parks mid-run (cont.1855 quantum suspension); every main-thread lifecycle callback touching `Lzy;` in the window hit the state-1 observer arm, could not suspend (`cur=h0`, no yielder), and fell to the legacy degraded `return Ok(())` — proceeding with unassigned statics. NPE'd identically in onCreate/onStart/onResume; `Lzy; COMPLETED` eventually on the worker, far too late.
+- Discriminator proof: `OVELO_CLINIT_SUSPEND=0` boot renders fully (964 non-black samples, zero crashes) — isolating the suspension lane as the trigger.
+- Fix: JVM semantics say a thread observing a class mid-initialization on another thread BLOCKS until init completes. The cooperative equivalent for a non-suspendable observer is a bounded nested pump of the scheduler (`drain_worker_runnables`, 120ms cap): the owning worker's frozen coroutine resumes, clinit runs to completion, statics are fully assigned before any guest code observes them. Falling back to the legacy degraded path only if the pump can't complete it (no regression for genuinely stuck inits).
+- Verification: messages 3/3 clean cold boots + screenshot (search bar, empty-state, FAB); filemanager/contacts regression-free; 850+1 dexrt tests green.
