@@ -34174,6 +34174,21 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - de.mwvb.blockpuzzle: VERIFIED 3-level chain — STONE WARS menu → story screen → game navigation screen with live generated game state ("Position G=Y C=1 Q=c X=6 Y=5, Planet #1, Gravitation 5"). Menu+navigation+game-state-machine chain alive.
 - fr.mobdev.goblim/com.mdiqentw.lifedots: shells.
 
+## cont.1896 — menu orphans are phantom COPIES: one sibling is properly adopted (2026-12-13)
+
+- probe39 treedbg cross-check: h251709 ActionMenuItemView sits IN the
+  real tree with frame=(0,14,129,42) — properly adopted and rendered —
+  while 30 other distinct handles scan as parentless orphans. So menu
+  items are inflated MULTIPLE times per logical entry (speculative/
+  measuring passes or re-inflation generations); exactly one copy gets
+  adopted and the rest rot in view_roots forever. The lifecycle fix
+  lane: identify the inflation call sites producing the unadopted
+  copies (appcompat MenuItemImpl.createItemView measurement vs real
+  placement are the classic pair in upstream) and either dedupe or
+  unregister on abandonment. Scan-side filtering is proven unsound
+  (cont.1895) — no discriminant separates debris from legitimate
+  detached frameless editors.
+
 ## cont.5972 — arsovreme live Slovenian weather flagship
 
 - com.julij.arsovreme: TOP-TIER — live ARSO weather for Ljubljana: correct current date (NED. 13. 12.) + time (16:00), condition, -3°C, wind/humidity, sun times, hourly forecast. Network+localization pipeline alive.
@@ -34183,3 +34198,18 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 ## cont.5973 — batch shells
 
 - com.ominous.batterynotification/com.rohitsuratekar.NCBSinfo/eu.lepiller.nani: shells only.
+
+## cont.1897 — upstream menu-inflation ground truth (2026-12-13)
+
+- androidx BaseMenuPresenter.getItemView: reuses convertView or
+  inflates a fresh item view per pass (mItemLayoutRes). Presenters
+  that never display (overflow measurement, auxiliary menu passes)
+  inflate views that are never adopted — in real Android they die as
+  garbage; in ovelo they persist in view_roots forever because the
+  inflation-time registration has no abandonment path. The correct
+  fix shape is lifecycle-side: either defer scan-root registration
+  until first layout/attachment or add a generation-bounded prune for
+  entries that stay parentless+unlaid-out. Scan-side filtering is
+  unsound (cont.1895). Recorded as the precise design input; the
+  implementation needs care around the fragment-materialization case
+  that legitimately keeps detached editors scanable.
