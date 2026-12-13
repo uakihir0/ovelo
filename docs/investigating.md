@@ -39554,3 +39554,28 @@ cont.6526+ binary):
   FrameLayout receive: EXACTLY~716 (healthy) or AT_MOST/UNSPEC
   (divergent). If healthy, the leaf is confirmed inside
   LinearLayoutManager/RV measurement as cont.6518 narrowed.
+
+## cont.6533 — measure leaf narrowed to a single boundary: the collapse happens exactly at deck_picker_content
+
+Decisive frame census: SwipeRefreshLayout frame=0,0,360,716 (FULL) and
+its target inner FrameLayout frame=0,0,360,716 (FULL) — the
+SwipeRefresh full-height mechanism executes correctly in ovelo,
+super.onMeasure's AT_MOST-fill and the EXACTLY target measure both
+land. The collapse happens at exactly one boundary: the wrap_content
+deck_picker_content RelativeLayout resolves to 48px. RV measurement
+series captured: AT_MOST-716 pass → setMeasured height 72; re-measure
+EXACTLY-72 in the second pass. Open question for the next probe,
+explicitly marked as the remaining unknown: whether real AOSP
+machinery resolves this same chain to full height (implying a dex
+measurement divergence inside LinearLayoutManager/RelativeLayout) or
+whether some upstream contract detail (FrameLayout measure ordering,
+match-child re-measure semantics) differs. Theoretical analysis of the
+pure AOSP measure contract suggests a content-height RV SHOULD
+collapse the wrap chain — meaning the device-observed full height must
+come from the RV reporting near-offer height, keeping
+LinearLayoutManager measurement arithmetic the prime suspect — but
+this is now a falsifiable single question, answerable with one
+instrumented trace of the dex measurement arithmetic. Note the
+retracted alternatives: SwipeRefresh target specs are correct
+(verified), spec propagation correct (verified twice), re-measure
+contract fires correctly (verified).
