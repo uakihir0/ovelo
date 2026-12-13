@@ -41186,3 +41186,5 @@ cont.6649 — blitzmail preference-chain verified — full settings render (sect
 cont.6650 — superproductivity: flagship-quality Today render (empty state, tooltip bubble, correct bottomnav selection) — webview-family UI renders but + button hit no-op (webview hit family evidence).
 
 cont.6651 — simpill deep chain verified — welcome Ok dismiss → ADD navigation → full pill-form render (bitmap icons, correct disabled Create). honest caveat: label overlap measure defects.
+
+cont.6652 — variometer chain verified — Enter → variometer instrument dial render (correct scale, red-X no-sensor correct degradation). shatteredpixeldungeon: black (libgdx-family GL negative).
