@@ -39502,6 +39502,8 @@ cont.6521 — NitroShare SKIP chain — onboarding (phone-mockup bitmap, indigo 
 
 cont.6522 — wave notes: slideshow partial — media-store file enumeration working (A2DPVol/hikar/LoopBoard real entries) + changelog dialog content correct, BUT z-order collapse: dialog+list+version text all overlap without dimming (transition/window-layering family evidence, cf jrbpsurvey). ownCloud negative: bottom-nav labels jammed without spacing at top-left, body empty (measure-collapse).
 
+cont.6523 — todotree input chain partial — INSERT fires → Node-text dialog materializes, typed "Buy milk" lands correctly; Next dialog buttons fire and dismiss, but tree node never appears in body (insertion or re-render gap). priceperunit/chemistrylab measure-collapse negatives.
+
 ## cont.6531 — correction: the ProfileInstaller "boot stall" was a misdiagnosis
 
 Direct evidence against the cont.6526/6529 stall theory: three
@@ -39545,3 +39547,61 @@ window content, not the log tail.
   stream bottom MUST be a host object — find why its Bytes payload
   is empty for the >1.5K files but correct for the 95-byte ones
   (or whether the small ones take a different lane entirely).
+
+cont.6524 — passky high-fidelity login render (gradient logo bitmap, Server/Username/Password/OTP fields, dark theme). openpetfoodfacts onboarding renders but SKIP dead by tapview-None AND coordinate tap — compose clickable family. timeclock negative: compose text-field input does not land + Start doesn't activate (compose input/clickable families — cf F-Droid fixed path not covering this app).
+
+## cont.6532 — measure leaf: fresh spec-sequence evidence and the getDefaultSize hinge
+
+New probe evidence on the collapsed deck-picker content (all
+cont.6526+ binary):
+
+- The whole content RelativeLayout chain stands at 48px tall —
+  viewdump: deck_picker_content RelativeLayout frame=0,0,360,48,
+  BottomFade 0,0,360,48, summary child frame=8,2,352,44. The summary's
+  own position is CORRECT given a 48px parent (alignParentBottom in a
+  48px box lands at y=2); the overlap is purely the collapsed parent.
+- Specs into the chain are confirmed correct again: SwipeRefresh gets
+  AT_MOST 716; deck_picker_content gets AT_MOST 716 (lph=-2 wrap).
+- New trace lines: `COLLAPSE h12748 RecyclerView 716 -> 0` and
+  `measure RelativeLayout spec=0x40000168,0x0` — a zero-size UNSPEC
+  first pass exists in the wild, consistent with the
+  measureMatchParentChildren first/second-pass machinery firing.
+- ANALYSIS HINGE for the next probe: AOSP `View.getDefaultSize`
+  returns the SPEC SIZE for both EXACTLY and AT_MOST — a plain view
+  measured AT_MOST 716 reports 716, not content height. Whether the
+  collapse is correct or divergent hinges on which class in the chain
+  overrides measurement: SwipeRefreshLayout.onMeasure measures its
+  target at EXACTLY(getMeasuredHeight-padding) — if ovelo's dex
+  execution of that method reads getMeasuredHeight before
+  super.onMeasure sets it (or the default-size contract diverges),
+  the full-height offer never enters the chain and everything below
+  collapses to content size. THE decisive probe: instrument or trace
+  the dex SwipeRefreshLayout.onMeasure — what spec does the target
+  FrameLayout receive: EXACTLY~716 (healthy) or AT_MOST/UNSPEC
+  (divergent). If healthy, the leaf is confirmed inside
+  LinearLayoutManager/RV measurement as cont.6518 narrowed.
+
+## cont.6533 — measure leaf narrowed to a single boundary: the collapse happens exactly at deck_picker_content
+
+Decisive frame census: SwipeRefreshLayout frame=0,0,360,716 (FULL) and
+its target inner FrameLayout frame=0,0,360,716 (FULL) — the
+SwipeRefresh full-height mechanism executes correctly in ovelo,
+super.onMeasure's AT_MOST-fill and the EXACTLY target measure both
+land. The collapse happens at exactly one boundary: the wrap_content
+deck_picker_content RelativeLayout resolves to 48px. RV measurement
+series captured: AT_MOST-716 pass → setMeasured height 72; re-measure
+EXACTLY-72 in the second pass. Open question for the next probe,
+explicitly marked as the remaining unknown: whether real AOSP
+machinery resolves this same chain to full height (implying a dex
+measurement divergence inside LinearLayoutManager/RelativeLayout) or
+whether some upstream contract detail (FrameLayout measure ordering,
+match-child re-measure semantics) differs. Theoretical analysis of the
+pure AOSP measure contract suggests a content-height RV SHOULD
+collapse the wrap chain — meaning the device-observed full height must
+come from the RV reporting near-offer height, keeping
+LinearLayoutManager measurement arithmetic the prime suspect — but
+this is now a falsifiable single question, answerable with one
+instrumented trace of the dex measurement arithmetic. Note the
+retracted alternatives: SwipeRefresh target specs are correct
+(verified), spec propagation correct (verified twice), re-measure
+contract fires correctly (verified).
