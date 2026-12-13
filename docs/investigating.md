@@ -38314,3 +38314,13 @@ cont.6446 — **computationaldemonology PROTECT chain verified** — tapview PRO
 cont.6447 — wave: **org.ghostrain strong themed settings render** — matrix-green wallpaper app: correct instructions card, HOME/LOCK tab selection state, live HUD preview thumbnail with matrix-style mini readout rendering, Layouts New/Save/Delete row, Show HUD overlay checkbox checked state. Honest note: minor edge text clipping. sepia/mymood white empty shells. **BodhiTimer play negative confirmed** (canvas hit family).
 
 cont.6448 — **shaarlier checkbox toggle chain verified** — NEW LINKS ARE PRIVATE BY DEFAULT went unchecked→green-checked on tapview: input→preference state→redraw end-to-end. Strong correct render overall: shaarli logo with reflection effect (bitmap+transform), correct checkbox states throughout, Version 1.8.0. Honest note: two-line preference rows slightly overlap (measure defect). terminightor partial (purple bg + gear + white square placeholder, content not materialized).
+
+## cont.1997 — 10-hop guest constructor chain green (2026-12-13)
+
+- constructor_chain_guest_subclass_smoke extended from the 9-hop to
+  a 10-hop guest chain (D9→…→D0→TextView) — construction stays
+  clean at depth 10, test green. The chain-depth lane is now pinned
+  an order of magnitude past any realistic app hierarchy (deepest
+  observed real-world guest widget chains are 4-6 levels).
+- fossify batch probe running (9 apps sequential, 95s settle each):
+  math done zero stubs. Results + captures archived on completion.
