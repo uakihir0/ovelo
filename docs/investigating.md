@@ -38433,6 +38433,24 @@ cont.6472 — **wivewa input chain partial verified** — typed "wivewa.de" land
 
 cont.6473 — **libreipsum generation verified** — lorem-ipsum Latin text generated on startup ("Faucibusex a suseverit. Tacimatesmus suspendisse reprehendunt...") with Words/Sentences/Paragraphs selectors + count pickers: random-text generation pipeline end-to-end. boop degenerate empty.
 
+## cont.2002 — gallery test-image re-probe: SILENT media-store defect discovered (2026-12-13)
+
+- Test images pushed to shared storage
+  (~/.ovelo/store/shared-storage/emulated/0/Pictures/: forest,
+  mountain, ocean, sunset — pushed by concurrent session — plus
+  test-red/test-blue from this session). Re-probe with images in
+  place: gallery still shows EMPTY folder grid, zero stub hits.
+  VERDICT CHANGE from cont.1991: this is NOT a correct empty state —
+  the media is present, so the MediaStore/ContentResolver query path
+  silently returns empty rows. This is a silent-failure defect lane
+  (no stub signal) — the most valuable open lane now. Next exact
+  step: METHDBG or a probe of how fossify.gallery queries
+  MediaStore.Images (content resolver query lane in android.rs —
+  grep 'MediaStore' crates/ovelo-dexrt/src/jdk/) and verify whether
+  the query scans shared-storage/emulated/0 at all; pin with a
+  failing-first ContentResolver query test. Evidence:
+  fossify-gallery-images-invisible-cont2002.png + probe2 log.gz.
+
 cont.6474 — **trenirt input chain partial verified** — high-fidelity dark compose render (correct toggle states throughout). "Milano" landed with correct material focused state + floating label. Honest negative: station autocomplete results never materialize (async network list — silent-network/compose-async lane).
 
 cont.6475 — wave: **kotori correct GPS-degenerate render** (0.00°, 0.00° correct no-hardware values, all sensor rows). **ehhelper correct CJK render** (purple material buttons correct Chinese typography). freifunk partial (Infos zur Karte button correct, map content absent — tiles/network).
