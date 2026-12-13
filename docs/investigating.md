@@ -40156,3 +40156,33 @@ cont.6565 — secuso sudoku SKIP chain (12th secuso) — main menu with difficul
 cont.6566 — wave negatives: fastlyrics shell+search icon only; healthtracker blank.
 
 cont.6567 — activitydiary renders tabs+<No Activity> empty state+camera/edit FABs (top measure cramping). ftpclient bottom-nav correct but body empty.
+
+## cont.2032 — canvas write-identity for drawBitmap-into-target CONFIRMED present; theory weakened again (2026-12-13)
+
+- gfx.rs drawBitmap lane (2184-2223): a canvas bound to a Bitmap
+  composites pixels into the bitmap ITSELF with full matrix support
+  (bitmap_blit_affine via raster_bitmap_clipped) — the exact glide
+  fitCenter/centerCrop transform shape is handled. Recording-only
+  ops (drawColor/drawRect) do NOT composite into bitmap targets —
+  but glide's image-content path is drawBitmap, so canvas-write
+  -identity is NOT the black-tile cause either.
+- Status inventory — all these verified correct or present:
+  scan/cursor/iteration/columns/path/stat/decode/stride/blit/
+  affine/getPixels/setPixels/createBitmap/bytebuffer-position/
+  copyPixels-roundtrip/canvas-drawbitmap-target.
+- Remaining unverified, in priority order: (1) WHAT matrix values
+  glide actually passes — probe with the existing [imgdbg]
+  drawBitmap matrix line (2214): run gallery with OVELO_IMGDBG=1
+  and read the matrix/src/target dims — wrong scale = tiny/black
+  rendering, correct scale exonerates transform completely;
+  (2) drawBitmapMesh overload sharing the arm; (3) the BitmapPool
+  inBitmap path when dims mismatch — scale_rgba writes correct
+  pixels but glide may treat the bitmap as recycled/empty on
+  dimension mismatch.
+- Next exact command: `pkill -9 -f ovelo-safe; rm -rf
+  ~/.ovelo/store/apps/org.fossify.gallery*/data/files/data/local/
+  ovelo/cache/image_manager_disk_cache; OVELO_INPUT_SCRIPT=/tmp/
+  galtap.txt OVELO_IMGDBG=1 OVELO_PICKER_CANCEL=1 /tmp/ovelo-safe
+  run org.fossify.gallery > /tmp/galmat.log 2>&1` then
+  `grep "drawBitmap matrix" /tmp/galmat.log | head -20`.
+- Suite 925+1 green; UNPUSHED 0; disk 2.2Gi.
