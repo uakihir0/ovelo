@@ -36393,3 +36393,7 @@ leak is unscoped.
 ## cont.6265 — rechnen compose input verified
 
 - com.rechnen.app: Create-user bottom-sheet chain — tap fires sheet with focused name field, typed "tester" lands accurately with cursor (compose text input WORKS in this app — counter-evidence to universal compose input gap). Honest defects: scrim mis-renders as opaque gray block covering content; sheet Create overlaps.
+
+## cont.6266 — tacticmaster DB seeding now works; crash narrowed
+
+- com.tacticmaster: MAJOR progress — bundled 36MB puzzle.db now copies from assets and queries correctly (SELECT lichess_db_puzzle Rating 1550-1650 returns 5 rows with real FEN/moves data — DB seeding + asset copy pipeline end-to-end, fixed since the original "puzzle DB never populates" finding). REMAINING crash narrowed: "Invalid puzzle index" NoSuchElementException persists in cp.a() during onCreate despite data presence — not a data-layer problem anymore; likely cursor indexing/moveToPosition semantics or the puzzle-selection index logic (lane-adjacent cursor area). Doubled host path data/files/data/local/ovelo/files/puzzle.db is consistent between copy and open (harmless).
