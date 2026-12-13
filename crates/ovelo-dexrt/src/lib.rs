@@ -22354,6 +22354,52 @@ fn view_root_debris_prune_drops_aged_parentless_frameless() {
 }
 
 #[test]
+fn sweep_cost_microbench() {
+    // Deterministic host-side cost metric for the popup-rescue scan gate
+    // (cont.1959): build a small popup tree, run settled sweeps, report
+    // ns/sweep. Not an assertion test — value goes to stderr.
+    let (bytes, _ix) = build(&[C {
+        ext: false,
+        class: "Landroid/view/View;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![],
+    }]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let parent = vm.alloc_instance_raw("Landroid/view/View;").unwrap();
+    jdk::pseudo_set(&mut vm, parent, jdk::view::P_IS_VIEW, V::I32(1));
+    for _ in 0..6 {
+        let child = vm.alloc_instance_raw("Landroid/view/View;").unwrap();
+        jdk::pseudo_set(&mut vm, child, jdk::view::P_IS_VIEW, V::I32(1));
+        jdk::view::build_unframed_pair(&mut vm, parent, child);
+    }
+    vm.view_roots.push(parent);
+    // settle first
+    for _ in 0..4 {
+        vm.sweep_popup_frames();
+    }
+    let n = 2000u32;
+    let t0 = std::time::Instant::now();
+    for _ in 0..n {
+        vm.sweep_popup_frames();
+    }
+    let settled_ns = t0.elapsed().as_nanos() as f64 / n as f64;
+    // now simulate the view_gen-flood regime: bump view_gen between sweeps
+    // as frame output writes do in production (~every sweep in busy apps)
+    let t1 = std::time::Instant::now();
+    for _ in 0..n {
+        vm.view_gen = vm.view_gen.wrapping_add(1);
+        vm.sweep_popup_frames();
+    }
+    let flooded_ns = t1.elapsed().as_nanos() as f64 / n as f64;
+    eprintln!(
+        "[bench] sweep_popup_frames settled {settled_ns:.0} ns vs gen-flooded {flooded_ns:.0} ns over {n} iterations"
+    );
+}
+
+#[test]
 fn dispatch_cost_microbench() {
     // Deterministic host-side throughput metric for the performance lane
     // (cont.833): invoke a trivial static dex method in a loop and report

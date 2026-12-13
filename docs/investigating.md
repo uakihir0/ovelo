@@ -37189,6 +37189,20 @@ leak is unscoped.
 - org.eukalyptus.liquidrechner: dark shell with clipboard tab icons.
 - dev.midnightbeam, com.xmission.trevin.android.todo, io.github.munzzyy.sweep: blank/minimal.
 
+## cont.1959 — popup scan flood cost measured: NOT material (closed) (2026-12-13)
+
+- sweep_cost_microbench (deterministic, in-tree): settled sweep 2ns vs
+  view_gen-flooded 806ns over a 6-child popup tree. Even at 60Hz with
+  every sweep flooded the cost is ~48us/sec (~0.005% of one core) —
+  and the flood only materializes in churn-heavy apps where the scan
+  work is mostly legitimate re-layout anyway. frame_gen dedicated
+  counter is therefore NOT worth the regression risk surface (the
+  rescue scan's frame-corruption re-arm is load-bearing, proven by
+  the existing sweep_popup_frames test). Verdict: measured and
+  dismissed; the bench stays in-tree as the regression tripwire.
+- Constructor-chain/R8 fixture harnesses are the remaining static
+  lane items; the harness shapes are recorded in cont.1958.
+
 ## cont.6318 — marswallpaper GL texture noise evidence
 
 - org.covolunablu.marswallpaper: GL live wallpaper — sphere renders as plain white disc, starmap background is RGB NOISE instead of stars (4K JPEG texture decode/upload corruption — gl/gfx lane). Definitive screenshot evidence.
