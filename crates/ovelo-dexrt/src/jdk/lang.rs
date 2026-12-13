@@ -10333,6 +10333,269 @@ mod string_stream_tests {
     }
 
     #[test]
+    fn primitive_stream_numeric_conversions_and_wide_callbacks_are_typed() {
+        // LongUnaryOperator constant-66: invocation only resolves when the
+        // stream passes a wide J-shaped value to applyAsLong.
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ltest/Const66Long;",
+            sup: None,
+            ifaces: &["Ljava/util/function/LongUnaryOperator;"],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "applyAsLong",
+                lits: &[],
+                ret: "J",
+                params: &["J"],
+                is_virtual: true,
+                regs: 5,
+                ins: 3,
+                outs: 0,
+                // const-wide/16 v0,#66; return-wide v0
+                insns: vec![0x0016, 0x0042, 0x0010],
+                tries: vec![],
+            }],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let text = crate::jdk::jstr(&mut vm, "abc");
+        let st = match crate::jdk::call(
+            &mut vm,
+            "Ljava/lang/String;",
+            "chars",
+            "()Ljava/util/stream/IntStream;",
+            &[text],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("chars must resolve"),
+        };
+        let ls = match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/IntStream;",
+            "asLongStream",
+            "()Ljava/util/stream/LongStream;",
+            &[st],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("asLongStream must resolve"),
+        };
+        // oracle: asLongStream numerically widens 97,98,99 -> 294L.
+        let sum = crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/LongStream;",
+            "sum",
+            "()J",
+            &[ls],
+        );
+        assert!(matches!(sum, Ok(Some(Some(V::I64(294))))), "oracle: asLongStream widens numerically");
+        let op = V::Ref(vm.instantiate("Ltest/Const66Long;").expect("long operator instantiate"));
+        let text = crate::jdk::jstr(&mut vm, "abc");
+        let st = match crate::jdk::call(
+            &mut vm,
+            "Ljava/lang/String;",
+            "chars",
+            "()Ljava/util/stream/IntStream;",
+            &[text],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("chars must resolve"),
+        };
+        let ls = match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/IntStream;",
+            "asLongStream",
+            "()Ljava/util/stream/LongStream;",
+            &[st],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("asLongStream must resolve"),
+        };
+        let mapped = match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/LongStream;",
+            "map",
+            "(Ljava/util/function/LongUnaryOperator;)Ljava/util/stream/LongStream;",
+            &[ls, op],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("LongStream.map must resolve"),
+        };
+        let arrv = match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/LongStream;",
+            "toArray",
+            "()[J",
+            &[mapped],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("LongStream.toArray must resolve"),
+        };
+        if let V::Ref(h) = arrv {
+            match vm.heap.get(h) {
+                Some(Obj::Array { elem, data }) => {
+                    assert_eq!(elem, "J", "oracle: LongStream.toArray is long[]");
+                    assert_eq!(data, &vec![V::I64(66), V::I64(66), V::I64(66)]);
+                }
+                _ => panic!("long[] expected"),
+            }
+        }
+
+        // IntToDoubleFunction returns 1.5 through dex's wide-bit register
+        // representation. The stream must decode those bits to F64 before
+        // storing or arraying the values.
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ltest/OnePointFive;",
+            sup: None,
+            ifaces: &["Ljava/util/function/IntToDoubleFunction;"],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "applyAsDouble",
+                lits: &[],
+                ret: "D",
+                params: &["I"],
+                is_virtual: true,
+                regs: 4,
+                ins: 2,
+                outs: 0,
+                // const-wide v0,#0x3ff8000000000000 (1.5); return-wide v0
+                insns: vec![0x0018, 0x0000, 0x0000, 0x0000, 0x3ff8, 0x0010],
+                tries: vec![],
+            }],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let dop = V::Ref(vm.instantiate("Ltest/OnePointFive;").expect("double operator instantiate"));
+        let text = crate::jdk::jstr(&mut vm, "A");
+        let st = match crate::jdk::call(
+            &mut vm,
+            "Ljava/lang/String;",
+            "chars",
+            "()Ljava/util/stream/IntStream;",
+            &[text],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("chars must resolve"),
+        };
+        let ds = match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/IntStream;",
+            "mapToDouble",
+            "(Ljava/util/function/IntToDoubleFunction;)Ljava/util/stream/DoubleStream;",
+            &[st, dop],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("mapToDouble must resolve"),
+        };
+        let arrv = match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/DoubleStream;",
+            "toArray",
+            "()[D",
+            &[ds],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("DoubleStream.toArray must resolve"),
+        };
+        if let V::Ref(h) = arrv {
+            match vm.heap.get(h) {
+                Some(Obj::Array { elem, data }) => {
+                    assert_eq!(elem, "D", "oracle: DoubleStream.toArray is double[]");
+                    assert!(matches!(data.as_slice(), [V::F64(x)] if (*x - 1.5).abs() < 1e-9), "oracle: wide callback bits decode to 1.5, got {data:?}");
+                }
+                _ => panic!("double[] expected"),
+            }
+        }
+    }
+
+    #[test]
+    fn three_arg_iterate_honors_primitive_has_next_predicate() {
+        let (bytes, _ix) = build(&[
+            C {
+                ext: false,
+                class: "Ltest/LessThanTwo;",
+                sup: None,
+                ifaces: &["Ljava/util/function/IntPredicate;"],
+                sfields: &[],
+                ifields: &[],
+                methods: vec![M {
+                    name: "test",
+                    lits: &[],
+                    ret: "Z",
+                    params: &["I"],
+                    is_virtual: true,
+                    regs: 4,
+                    ins: 2,
+                    outs: 0,
+                    // result=0; limit=2; if param<limit jump to result=1.
+                    insns: vec![
+                        0x0012, // const/4 v0,0
+                        0x2112, // const/4 v1,2
+                        0x1334, 0x0003, // if-lt v3,v1,+3
+                        0x000f, // return v0 (false)
+                        0x1012, // const/4 v0,1
+                        0x000f, // return v0
+                    ],
+                    tries: vec![],
+                }],
+            },
+            C {
+                ext: false,
+                class: "Ltest/IncInt;",
+                sup: None,
+                ifaces: &["Ljava/util/function/IntUnaryOperator;"],
+                sfields: &[],
+                ifields: &[],
+                methods: vec![M {
+                    name: "applyAsInt",
+                    lits: &[],
+                    ret: "I",
+                    params: &["I"],
+                    is_virtual: true,
+                    regs: 4,
+                    ins: 2,
+                    outs: 0,
+                    // add-int/lit8 v0,v3,+1; return v0
+                    insns: vec![0x00d8, 0x0103, 0x000f],
+                    tries: vec![],
+                }],
+            },
+        ]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let pred = V::Ref(vm.instantiate("Ltest/LessThanTwo;").expect("predicate instantiate"));
+        let next = V::Ref(vm.instantiate("Ltest/IncInt;").expect("operator instantiate"));
+        let st = match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/IntStream;",
+            "iterate",
+            "(ILjava/util/function/IntPredicate;Ljava/util/function/IntUnaryOperator;)Ljava/util/stream/IntStream;",
+            &[V::I32(1), pred, next],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("iterate must resolve"),
+        };
+        let arrv = match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/IntStream;",
+            "toArray",
+            "()[I",
+            &[st],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("toArray must resolve"),
+        };
+        if let V::Ref(h) = arrv {
+            match vm.heap.get(h) {
+                Some(Obj::Array { elem, data }) => {
+                    assert_eq!(elem, "I");
+                    assert_eq!(data, &vec![V::I32(1)], "oracle: iterate(seed,hasNext,next) stops when hasNext fails");
+                }
+                _ => panic!("int[] expected"),
+            }
+        }
+    }
+
+    #[test]
     fn custom_charsequence_streams_read_length_and_charat_not_tostring() {
         let (bytes, _ix) = build(&[C {
             ext: false,

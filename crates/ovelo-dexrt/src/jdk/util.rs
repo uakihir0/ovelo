@@ -160,6 +160,60 @@ fn primitive_apply_name(kind: &str) -> Option<&'static str> {
     }
 }
 
+// Primitive streams store semantic runtime values: ints as I32, longs
+// as numeric I64, doubles as F64. Guest bytecode carries wide doubles
+// through I64 bit registers, however, so callback results and primitive
+// factory arguments must be decoded by the stream's expected kind.
+fn primitive_value_from_guest(vm: &mut Vm, kind: &str, v: V) -> V {
+    match kind {
+        "int" => match v {
+            V::I32(_) => v,
+            _ => V::I32(num_pair(vm, v).0 as i32),
+        },
+        "long" => match v {
+            V::I64(_) => v,
+            _ => V::I64(num_pair(vm, v).0),
+        },
+        "double" => match v {
+            V::F64(_) => v,
+            V::I64(bits) => V::F64(f64::from_bits(bits as u64)),
+            _ => V::F64(num_pair(vm, v).1),
+        },
+        _ => v,
+    }
+}
+
+// Conversion operations are numeric widenings, not bit
+// reinterpretations: chars().asLongStream() maps 65 -> 65L and
+// asDoubleStream() maps it to 65.0.
+fn numeric_stream_value(vm: &mut Vm, kind: &str, v: V) -> V {
+    let (iv, fv) = num_pair(vm, v);
+    match kind {
+        "int" => V::I32(iv as i32),
+        "long" => V::I64(iv),
+        "double" => V::F64(fv),
+        _ => v,
+    }
+}
+
+fn boxed_stream_value(vm: &mut Vm, kind: &str, v: V) -> V {
+    match kind {
+        "int" => {
+            let (iv, _) = num_pair(vm, v);
+            boxed_integer(vm, iv as i32)
+        }
+        "long" => {
+            let (iv, _) = num_pair(vm, v);
+            boxed_long(vm, iv)
+        }
+        "double" => {
+            let (_, fv) = num_pair(vm, v);
+            host(vm, "Ljava/lang/Double;", HostState::Slot(V::F64(fv)))
+        }
+        _ => v,
+    }
+}
+
 fn merge_sort_range(
     vm: &mut Vm,
     data: &mut [V],
@@ -978,7 +1032,7 @@ pub(crate) fn call(
                                 }
                             }
                             if name == "peek" {
-                                Some(Some(stream_obj(vm, items)))
+                                Some(Some(stream_like(vm, class, this, items)))
                             } else {
                                 Some(None)
                             }
@@ -1019,7 +1073,7 @@ pub(crate) fn call(
                                             force_stream_sort(vm, mapped)?;
                                             out.extend(stream_items(vm, mapped));
                                         } else {
-                                            out.push(mapped);
+                                            out.push(primitive_value_from_guest(vm, target_kind, mapped));
                                         }
                                     }
                                 }
@@ -1050,9 +1104,10 @@ pub(crate) fn call(
                                 isum += iv;
                                 fsum += fv;
                             }
-                            if class.contains("IntStream") {
+                            let kind = stream_kind(vm, class, this);
+                            if kind == "int" {
                                 Some(Some(V::I32(isum as i32)))
-                            } else if class.contains("DoubleStream") {
+                            } else if kind == "double" {
                                 Some(Some(V::F64(fsum)))
                             } else {
                                 Some(Some(V::I64(isum)))
@@ -1074,16 +1129,23 @@ pub(crate) fn call(
                                 HostState::Slot(v),
                             )))
                         }
-                        // boxed/asXxxStream: items already ride as boxed
-                        // numerics in the runtime model — the conversion
-                        // is the identity stream re-minted.
+                        // Primitive conversion operations are numeric
+                        // widenings; boxed() materializes wrapper objects.
+                        // Re-minting the same raw items loses both the
+                        // callback register contract and the runtime type.
                         "boxed" | "asLongStream" | "asDoubleStream" => {
+                            let source = stream_kind(vm, class, this);
                             let target = match name {
                                 "asLongStream" => "long",
                                 "asDoubleStream" => "double",
                                 _ => "ref",
                             };
-                            Some(Some(stream_obj_kind(vm, target, items)))
+                            let out: Vec<V> = if name == "boxed" {
+                                items.into_iter().map(|v| boxed_stream_value(vm, source, v)).collect()
+                            } else {
+                                items.into_iter().map(|v| numeric_stream_value(vm, target, v)).collect()
+                            };
+                            Some(Some(stream_obj_kind(vm, target, out)))
                         }
                         // Java 9+ takeWhile/dropWhile — silently
                         // unhandled, so ordered-stream prefix logic
@@ -1309,7 +1371,7 @@ pub(crate) fn call(
                                 if let Some(V::Ref(f)) = args.get(if args.len() >= 3 { 2 } else { 1 }).copied() {
                                     for item in rest.iter().copied() {
                                         if let Some(next) = vm.call_virtual_rt(f, invoke_name, &[acc, item])? {
-                                            acc = next;
+                                            acc = primitive_value_from_guest(vm, kind, next);
                                         }
                                     }
                                 }
@@ -1725,13 +1787,22 @@ pub(crate) fn call(
                             let mut out = Vec::new();
                             let mut x = lo;
                             while x < hi && out.len() < 1_000_000 {
-                                out.push(V::I32(x as i32));
+                                if stream_kind_desc(class) == "long" {
+                                    out.push(V::I64(x));
+                                } else {
+                                    out.push(V::I32(x as i32));
+                                }
                                 x += 1;
                             }
                             out
                         }
                     };
-                    Some(Some(stream_obj_kind(vm, stream_kind_desc(class), items)))
+                    let kind = stream_kind_desc(class);
+                    let items: Vec<V> = items
+                        .into_iter()
+                        .map(|v| primitive_value_from_guest(vm, kind, v))
+                        .collect();
+                    Some(Some(stream_obj_kind(vm, kind, items)))
                 }
                 "generate" | "iterate" => {
                     // Infinite factories minted EMPTY streams — even
@@ -1750,7 +1821,7 @@ pub(crate) fn call(
                         if let Some(V::Ref(sup)) = args.first().copied() {
                             for _ in 0..1024 {
                                 match vm.call_virtual_rt(sup, supplier_method, &[])? {
-                                    Some(v) => out.push(v),
+                                    Some(v) => out.push(primitive_value_from_guest(vm, kind, v)),
                                     None => break,
                                 }
                             }
@@ -1759,14 +1830,28 @@ pub(crate) fn call(
                         // iterate(seed, next) or iterate(seed, hasNext, next)
                         if let Some(seed) = args.first().copied() {
                             let f = args.last().copied();
-                            let mut cur = seed;
+                            let has_next = if args.len() >= 3 { args.get(1).copied() } else { None };
+                            let mut cur = primitive_value_from_guest(vm, kind, seed);
                             let unary_method = primitive_apply_name(kind).unwrap_or("apply");
                             for _ in 0..1024 {
+                                if let Some(V::Ref(ph)) = has_next {
+                                    if ph != 0 {
+                                        let keep = vm
+                                            .call_virtual_rt(ph, "test", &[cur])?
+                                            .map(|v| i32v(v) != 0)
+                                            .unwrap_or(false);
+                                        if !keep {
+                                            break;
+                                        }
+                                    }
+                                }
                                 out.push(cur);
                                 if let Some(V::Ref(fh)) = f {
                                     if fh != 0 {
                                         match vm.call_virtual_rt(fh, unary_method, &[cur])? {
-                                            Some(next) => cur = next,
+                                            Some(next) => {
+                                                cur = primitive_value_from_guest(vm, kind, next)
+                                            }
                                             None => break,
                                         }
                                     }
