@@ -37657,3 +37657,8 @@ leak is unscoped.
 
 - org.fdroid.fdroid: shell now shows bottom nav (Discover/Search/My apps correct icons) and tapping switches tabs (Search screen with Search… field) — compose bottom-nav input works. A first-run update dialog ("New F-Droid changed app hiding…") appears but does NOT dismiss via outside-tap, tapview, or coordinates — dialog-window input routing lane gap blocks everything behind it. "Fetching app repositories…" still pending behind the dialog.
 - app.chompass: Get started still doesn't advance — flaky compose wizard navigation.
+
+## cont.6361 — wave: tunerly render
+
+- com.tunerly: guitar tuner UI renders (instrument/tuning selectors).
+- de.simon.dankelmann.bluetoothlespam: bottom-tab shell. org.poul.bits.android: dark shell. com.github.cvzi.wallpaperexport, com.series.anlight: probed.
