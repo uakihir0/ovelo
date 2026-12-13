@@ -35251,3 +35251,8 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 
 - org.zephyrsoft.sdbviewer: Test Song tap navigates to full chord-sheet detail — chords positioned over bilingual lyrics, verse structure, attribution footer — list-detail with complex formatted content end-to-end.
 - org.birthdayadapter: full setup UI renders.
+
+## cont.6115 — acode localhost-server webview variant
+
+- com.foxdebug.acode: serves assets via in-app localhost HTTP server (https://localhost/index.html) — distinct from file:// Cordova family, connection fails (localhost server bind or webview-to-localhost path).
+- net.sourceforge.solitaire_cg: game canvas renders with live timer (0:16).
