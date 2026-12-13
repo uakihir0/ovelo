@@ -40823,3 +40823,5 @@ cont.6606 — apollo music player enumerates media store (Download album + place
 cont.6607 — **libretube (major YouTube client) shell renders** — appbar/search/"Nothing here"+instance buttons materialize. Honest: button text dark-on-dark (theme fidelity) + buttons no-fire (hit family). Structure alive.
 
 cont.6608 — **gurgle (billthefarmer #11) full render + keyboard input positive** — 6x5 wordle grid + QWERTY keyboard; custom keyboard taps DO land letters in grid (R W captured) — custom-keyboard hit works unlike canvas-hit family. Honest: flaky/misses across cold boots.
+
+cont.6609 — cinelog partial (navigation artifacts but body empty). stately login form renders.
