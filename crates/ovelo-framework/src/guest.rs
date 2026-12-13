@@ -2211,6 +2211,17 @@ impl GuestUi {
             let mut n = 0;
             eprintln!("[treedbg] === tree root h{root} ===");
             dump(vm, root, 0, &mut n);
+            // Overlay-lane roots (dialogs/popups) are independent trees
+            // invisible to the activity-root dump — the empty-AlertDialog
+            // anatomy only exists here (cont.1931).
+            for overlay in vm.popup_view_roots_for(activity) {
+                if overlay == root {
+                    continue;
+                }
+                let mut n = 0;
+                eprintln!("[treedbg] === overlay root h{overlay} ===");
+                dump(vm, overlay, 0, &mut n);
+            }
         }
         if self.guest_content_set {
             // A host-backed custom content view replaces the materialized
