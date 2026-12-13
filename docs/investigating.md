@@ -36687,3 +36687,16 @@ leak is unscoped.
   elevation/shadow artifact in this region.
 - Open queue unchanged otherwise: defStyle residual orange lane,
   frame constant factors + pooling, static-analysis lane.
+
+## cont.6288 — parkendd LIVE network data verified
+
+- de.jkliemann.parkendd: VERIFIED live network chain — Dresden parking API fetched over the network and real availability renders per lot: Reitbahnstraße 999/285, WTC 223/220, Pennrich 45/50, Reick 17/19, Parkhaus Mitte 354/400, Centrum-Galerie 936/1059 — varied real-world values (incl. sensor-glitch free>total rows) prove live fetch not fixtures. Network → JSON parse → color-coded list end-to-end. Another network-verified app (after specie/asafonov.weather/weatheroverview).
+- info.zamojski.soft.towercollector: correct empty-state render ("No measurements so far").
+- itkach.aard2: partial (Lookup appbar only).
+- net.kaltner.LoanPro / com.theworld.help.cbtandroid / rocks.poopjournal.metadataremover: blank/minimal.
+
+## cont.6289 — openhub/altcoinprices renders
+
+- com.thirtydegreesray.openhub: GitHub client login renders (octocat logo correct decode, OAuth explanation).
+- eu.uwot.fabio.altcoinprices: correct empty portfolio render (€0, ▲0%).
+- io.github.munzzyy.liftmath / com.gluege.nightlight / wtf.chihuahua.huallet / protectedwp.safespace: blank/no window.
