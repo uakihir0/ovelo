@@ -34440,3 +34440,14 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 
 - quest.faraday.tip_calculator: VERIFIED — input 100/10 into two fields, CALCULATE produces Tip $20.00 / Total $130.00 / saved $2.00 — correct arithmetic + currency formatting end-to-end.
 - godau.fynn.usagedirect.system: tabs render. org.mosad.seil0.projectlaogai: no window.
+
+## cont.1904 — generation prune VALIDATED on device: scanroots 23 -> 4 (2026-12-13)
+
+- probe42: key-scan root count drops from 23 to 4 once the grace
+  window elapses — the 30-phantom menu debris population is gone from
+  every scan — while type EDITED still lands end-to-end
+  (NestedEntryEDITED, 3 rows). Both halves of the regression-or-win
+  check pass. Evidence:
+  docs/evidence/keepass-scanroot-prune-probe42-cont1903.log.gz.
+  This is also a throughput win: every key dispatch scans 83% fewer
+  roots, and tree walks shrink proportionally.
