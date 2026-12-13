@@ -19071,6 +19071,60 @@ mod tests {
         assert_eq!(out, Some(V::I32(6)));
     }
 
+    // R8-renamed ten-hop chain: ProGuard/R8 collapse override names to
+    // the same short identifier across a deep hierarchy (`a` here).
+    // Dispatch must walk the whole chain and resolve the deepest
+    // override even when the obfuscated name is identical everywhere —
+    // a slot/chain truncation at any hop returns the shallower body
+    // and fails the assert. Only depths 0 and 4 declare the method;
+    // depths 1-3 and 5-9 are passive intermediate frames exactly as
+    // R8-generated hierarchies produce.
+    #[test]
+    fn r8_renamed_virtual_dispatches_through_ten_hop_chain() {
+        let mut classes = vec![];
+        for depth in 0..10u32 {
+            let sup: Option<&'static str> = if depth == 0 {
+                Some("Ljava/lang/Object;")
+            } else {
+                Some(Box::leak(format!("LN{};", depth - 1).into_boxed_str()))
+            };
+            let class: &'static str = Box::leak(format!("LN{};", depth).into_boxed_str());
+            let declares = depth == 0 || depth == 4;
+            let body_val: u16 = if depth == 4 { 4 } else { 0 };
+            let methods = if declares {
+                vec![M {
+                    name: "a",
+                    lits: &[],
+                    ret: "I",
+                    params: &[],
+                    is_virtual: true,
+                    regs: 1,
+                    ins: 1,
+                    outs: 0,
+                    insns: vec![(body_val << 12) | 0x0012, 0x000f],
+                    tries: vec![],
+                }]
+            } else {
+                vec![]
+            };
+            classes.push(C {
+                class,
+                sup,
+                methods,
+                ..cls(class, vec![])
+            });
+        }
+        let (bytes, _ix) = build(&classes);
+        let mut vm = vm(bytes);
+        let target = vm.instantiate("LN9;").unwrap();
+        let out = vm.call_virtual(target, "a", &[]).unwrap();
+        assert_eq!(
+            out,
+            Some(V::I32(4)),
+            "deepest R8-renamed override (depth 4) must win across ten hops"
+        );
+    }
+
     // Failing-first regression for cont.1422: androidx declares
     // Fragment.mFragmentManager/mHost and FragmentManager.mNonConfig
     // against the ABSTRACT types (FragmentManager / FragmentHostCallback)
