@@ -35372,3 +35372,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 
 - me.ocv.partyup: renders with inline tutorial screenshots.
 - com.corphish.nightlight.generic: correct no-root degradation dialog.
+
+## cont.6129 — coffee toggle chain verified
+
+- com.github.muellerma.coffee: TOGGLE COFFEE flips state "Turned off"→"Turned on" — input→state-machine→render chain verified.
+- xyz.hisname.fireflyiii: sign-in screen renders.
+- org.woheller69.TimeLapseCam: full settings render (inline dialog overlap noted).
