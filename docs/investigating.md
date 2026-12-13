@@ -36317,3 +36317,8 @@ leak is unscoped.
 ## cont.6253 — pile onboarding negative
 
 - es.pile: onboarding renders accurately; honest negative — Skip tap does not advance (compose clickable family, lane).
+
+## cont.6254 — thirukural Tamil script rendering verified
+
+- com.abezb.thirukuraldaily: Tamil classical literature renders with accurate complex-script shaping — திருக்குறள் title, kural 1118 verse with full conjunct glyphs, no tofu. Complex-script text pipeline solid.
+- com.autismprime.krassesSpiel: MOTION/TOUCH game menu with accurate huge typography.
