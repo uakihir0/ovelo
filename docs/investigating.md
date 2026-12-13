@@ -36962,3 +36962,12 @@ leak is unscoped.
 - systems.sieber.vscreensaver: correct "Please select a video" empty state.
 - com.tiwa.pl: settings rows render, truncated text (measure fidelity).
 - io.github.installalogs: appbar + Search + DELETE LOGS render.
+
+## cont.6304 — messagefinder NEXT chain verified; wave
+
+- com.saiga.find.messagefinder: CHAIN verified — NEXT tap advances onboarding (dots ●→○●, BACK appears, page 2 sliding in). Input→ViewPager navigation end-to-end.
+- v4lpt.vpt.f012.ryp (Rate Your Pics): polished onboarding — inline star glyphs render, SELECT FOLDER + info FAB.
+- app.tujice.jergasColombia: dictionary home renders.
+- barilyuk.texetescribe: correct "no TXT files" empty state (fs enumeration works).
+- org.pyload.android.client: tab UI + GPL license dialog.
+- io.github.fm_elpac.azi_demo: blank.
