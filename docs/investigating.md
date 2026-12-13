@@ -33982,3 +33982,7 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - eu.tilk.cdlcplayer: correct empty-state guidance text.
 - io.github.akarimarisa.tumblrdownloader: onboarding pager renders.
 - org.mult.daap: blank.
+
+## cont.5959 — tumblrdownloader input negative
+
+- io.github.akarimarisa.tumblrdownloader: Skip tap no-op (compose indexing family).
