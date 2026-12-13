@@ -25864,3 +25864,40 @@ concrete enough for a targeted runtime experiment: force skipping off
 (`forciblyRecompose` path or the forceRecomposeScopes API) and observe
 whether firstboot navigation revives — a positive result both confirms
 the mechanism and is itself a candidate (heavy-handed) fix.
+
+### cont.1963 — exact-version sources (1.12.1 from maven) resolve the paradox; re-reads should be unconditional
+
+Downloaded the exact deployed runtime sources
+(androidx.compose.runtime:runtime:1.12.1-sources.jar from Google's
+maven — no version skew). Key correction to cont.1962's skipping
+theory: the re-execution of an invalidated scope CANNOT skip in correct
+execution regardless of the requiresRecompose flag, because
+`RecomposeScopeImpl.compose` invokes the restart lambda as
+`block(composer, 1)` — the `1` is the forced-dirty bitmask, so the
+generated body's changed-checks pass unconditionally and the top-level
+body statements (including every state read) re-execute. The
+requiresRecompose/skipping gate only governs nested child groups, which
+correctly skip when unchanged.
+
+Therefore in correct execution state re-reads MUST occur during the
+re-execution of any invalidated state-reading scope. Since zero re-reads
+are observed post-strip, exactly one of these holds:
+(a) the restart-lambda invocation itself diverges in ovelo —
+    `block?.invoke(composer, 1)` is a Function2 interface dispatch with
+    reified Int boxing; if the reified/boxing path misdispatches, the
+    body never actually runs despite startRestartGroup lines appearing
+    (they could all belong to nested composition work, not the
+    re-executed scopes — the cont.1962 correlation evidence is
+    insufficiently specific), or
+(b) the body runs and re-reads, but recordReadOf drops the recordings —
+    resurrecting the cont.1932-era childrenComposing/recording-gate
+    family, now as the sole surviving candidate, or
+(c) the scopes that re-execute are never the nav-state-reading ones —
+    i.e. after the mass strip the victim scope never re-enters
+    invalidations at all (cont.1949's single-boot inference that it
+    does would then be wrong).
+
+Each is cheaply falsifiable with the banked instrumentation:
+(a) census restart-lambda invoke hits vs startRestartGroup correlation
+    per composer handle; (b) census recordReadOf hits post-strip at
+    all; (c) re-verify victim re-registration multi-boot.
