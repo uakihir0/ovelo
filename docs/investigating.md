@@ -34811,3 +34811,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 
 - fr.arnaudguyon.spacevertex: landscape multiplayer menu renders correctly; CREATE GAME tap does not transition — negative.
 - org.decsync.flym: welcome screen renders. uk.ac.swansea.eduroamcat: correct empty-state.
+
+## cont.6051 — spencerpages dialog-inline negative
+
+- com.spencerpages: menu renders, welcome dialog double-rendered inline; clickview OK/OKAY does not dismiss (dialog-inline-render family).
+- io.github.digvijaylp.OpenTeleScopeVR: help dialog double-rendered; live sensor status "100% 30.0°C" at top (battery+thermal aware).
+- org.osservatorionessuno.bugbane.beta: blank.
