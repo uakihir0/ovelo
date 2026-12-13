@@ -35459,3 +35459,27 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
   borrows conflict when a mut borrow is held across guest code
   elsewhere in the pump. Both remaining unguarded sites converted;
   clicks defer one frame, scan skips one frame. probe57 validates.
+
+## cont.6139 — wave harvest
+
+- com.github.aba2l.taswast: Amazigh calendar renders live computed date "01 Dumber 2976" (calendar math pipeline alive).
+- peterfajdiga.fastdraw: launcher drawer renders own icons.
+
+## cont.6140 — salasana input chain partial + wave harvest
+
+- net.xvello.salasana: both text fields typed + GENERATE PASSWORD tapped; the app finishes itself right after (consistent with its copy-to-clipboard-and-notify design) — generate outcome unverified, honest partial.
+- org.runnerup.free: complex fitness app renders with target-pace settings.
+
+## cont.6141 — Öffi major transit app chain verified
+
+- de.schildbach.oeffi: region picker renders full European transit catalog with correct operator logos (DB/BVG/VBB/VGN); tapview Munich selects region and enters the main app "Nearby Stations — Munich" with correct no-location degradation + LOCATION SETTINGS. Input→navigation chain verified in a major production app.
+- com.kaz.midnight: dream journal renders.
+
+## cont.6142 — wave harvest
+
+- org.sensorkraken: renders; PROBE SENSORS tap does not navigate (negative, recorded).
+- dk.meznik.jan.encrypttext / com.rootminusone8004.bazarnote: render.
+
+## cont.6143 — Fossify Music Player full playback chain verified (flagship)
+
+- org.fossify.musicplayer: complete chain verified: folder navigation (Music 3 Tracks) → track list with correct 00:10 durations → tap seed-tone-1 → player screen ACTUALLY PLAYING seed-tone-2 at 00:05/00:10 with live position progression, correct queue ("Next: seed-tone-3"), speed control. MediaPlayer pipeline end-to-end.
