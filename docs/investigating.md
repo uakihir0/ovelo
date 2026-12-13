@@ -35847,3 +35847,7 @@ leak is unscoped.
 
 - com.maze_squirrel: landscape maze game renders spectacularly — squirrel sprites, acorn/star/key collectibles, HUD counters (x5/x0), dual D-pads, grass tiles. Sprite/tilemap game rendering at highest fidelity.
 - com.quaap.primary: educational app setup wizard renders with correct flow.
+
+## cont.6189 — wave harvest
+
+- subins2000.manglish: transliterator UI renders; honest negative — input doesn't land in custom field (input family, recorded). com.github.whyrising.flashyalarm: accurate no-flashlight degradation dialog (hardware introspection correct).
