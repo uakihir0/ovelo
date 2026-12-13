@@ -40330,3 +40330,5 @@ cont.6577 — accapp correct root-absence degradation render (No Root + bottom n
 - Next exact step: unit test scale_rgba(32,32,solid-red,178,178)
   assert uniform red — 5 minutes, decisive for suspect (1).
 - Suite 926+1 green; UNPUSHED 0; disk 2.2Gi.
+
+cont.6578 — **memetro registration chain** — high-fidelity login render (logo vector+multicolor strip) → REGISTRARSE fires → full registration form (3 fields+País/Ciudad+captcha region). vibrator/others pending review.
