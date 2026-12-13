@@ -34928,3 +34928,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 
 - org.secuso.privacyfriendlypaindiary: VERIFIED — SKIP dismisses wizard → main diary with correct monthly calendar.
 - atm.nasaimages: shell renders, no image loaded (network). de.chagemann.regexcrossword: board blank.
+
+## cont.6068 — wave harvest
+
+- fr.nocle.passegares: RailTrip wizard renders.
+- com.gyorog.polycal: correct home-screen-widget explanation screen.
+- uk.org.boddie.android.weatherforecast: appbar only, body blank (network lane).
