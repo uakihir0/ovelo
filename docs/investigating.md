@@ -36986,3 +36986,11 @@ leak is unscoped.
 - barilyuk.texetescribe: correct "no TXT files" empty state (fs enumeration works).
 - org.pyload.android.client: tab UI + GPL license dialog.
 - io.github.fm_elpac.azi_demo: blank.
+
+## cont.6305 — clipboardeditor live text-counter chain verified
+
+- com.trianguloy.clipboardeditor: CHAIN verified — typed "hello world" into Content field → live counter updates "lines: 1, words: 2, chars: 11" (correct arithmetic). Text input→TextWatcher→stats pipeline end-to-end. Also clipboard introspection correct (empty clipboard state).
+- com.retekey: full IME settings list renders.
+- com.rouf.freeview: polished instruction card + checklist.
+- info.aario.killcamera: minimal KILL IT! button.
+- io.github.hufrea.keysh: near-blank.
