@@ -38418,3 +38418,17 @@ cont.6466 — **privacyhelper START QUIZ navigation chain verified** — home sc
   apps probed, every implementable vein closed and re-probe
   confirmed. Re-probe command shape: cont.1981's with the package
   substituted, after `cargo build` + fresh /tmp/ovelo-safe copy.
+
+cont.6467 — **birthdayadapter Preferences tab chain verified** — tab switched, real preference content renders (Events-with-reminders correct summary "Birthdays, Anniversaries, Other events, Custom events", Custom Labels format examples "Jane Doe: Birthday"). Main tab correct numbered-setup render. Honest: severe row overlap measure-collapse in preferences.
+
+cont.6468 — **secuso privacyFriendlyCodeScanner SKIP chain verified** (7th secuso chain) — perfect onboarding render (correct QR vector) → SKIP fired → camera scanner screen (black correct camera-less degenerate + controls strip).
+
+cont.6469 — wave: simplereminder correct changelog render (serif typography, version bullets, Current/Templates tabs). keystoneradio/keepnc/termux.api recorded in batch.
+
+cont.6470 — wave: **qonvert strong render** (programmer converter: base labels, checkbox rows correct green-checked state, COMPLEMENT/DMS switches, custom keypad correct symbols) but digit taps don't land in expression (custom keypad hit family — honest negative). starlingmap white empty.
+
+cont.6471 — wave: **siteswapgenerator GENERATE partial chain** — fired, navigated to results screen (back arrow) but list empty (generation is exponential-time — could be genuinely computing, or async lane; inconclusive). Input form correct render.
+
+cont.6472 — **wivewa input chain partial verified** — typed "wivewa.de" landed in Domain field with correct material floating-label animation. Weiter didn't navigate (fired before typing finished in harness, or compose hit — inconclusive). German typography correct.
+
+cont.6473 — **libreipsum generation verified** — lorem-ipsum Latin text generated on startup ("Faucibusex a suseverit. Tacimatesmus suspendisse reprehendunt...") with Words/Sentences/Paragraphs selectors + count pickers: random-text generation pipeline end-to-end. boop degenerate empty.
