@@ -8000,7 +8000,13 @@ fn file_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                 }
             }
         }
-        "exists" => Some(V::I32(std_path.exists() as i32)),
+        "exists" => {
+            let r = std_path.exists();
+            if std::env::var_os("OVELO_FILEDBG").is_some() {
+                eprintln!("[filedbg] exists guest={} host={} -> {}", path, std_path.display(), r);
+            }
+            Some(V::I32(r as i32))
+        }
         "isDirectory" => Some(V::I32(std_path.is_dir() as i32)),
         "isFile" => Some(V::I32(std_path.is_file() as i32)),
         "isAbsolute" => Some(V::I32(path.starts_with('/') as i32)),
