@@ -41180,3 +41180,5 @@ cont.6646 — calculatorYou: keypad render full; digit/operator taps land and di
 cont.6647 — tickmate: correct empty-state render; tap-here chain no-op (negative). bmicalculator: severe measure-collapse overlap (negative). passandroid: correct empty state, FAB visually absent (render family).
 
 cont.6648 — quaap.primary: recording-dialog dismiss chain positive; full setup render (student/subject pickers with correct selection states). LOS GEHT'S start tap no-op so far (hit evidence).
+
+cont.6649 — blitzmail preference-chain verified — full settings render (sections/summaries correct), SMTP Auth tap toggles OFF→ON with live summary update. opencontacts/manman caps pending.
