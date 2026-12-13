@@ -8655,10 +8655,18 @@ fn rx_expand_replacement(
                 return Err(RepErr::IllegalRef);
             }
             if rep_chars[i + 1] == '{' {
-                let Some(close) = rep_chars[i + 2..].iter().position(|c| *c == '}') else {
+                // oracle: the name scans ALPHANUMERICS only — `${a-b}`
+                // fails as a missing-brace error at the `-`, not as a
+                // lookup of the name "a-b".
+                let mut k = i + 2;
+                while k < rep_chars.len() && rep_chars[k].is_ascii_alphanumeric() {
+                    k += 1;
+                }
+                if k >= rep_chars.len() || rep_chars[k] != '}' {
                     return Err(RepErr::UnclosedBrace);
-                };
-                let name: String = rep_chars[i + 2..i + 2 + close].iter().collect();
+                }
+                let close = k - (i + 2);
+                let name: String = rep_chars[i + 2..k].iter().collect();
                 if name.is_empty() {
                     return Err(RepErr::EmptyBraceName);
                 }
@@ -8680,43 +8688,30 @@ fn rx_expand_replacement(
                 continue;
             }
             if rep_chars[i + 1].is_ascii_digit() {
-                let mut j = i + 1;
+                // oracle: the first digit is always taken; extension
+                // continues only while the accumulated number stays
+                // within the group count — `$12` with two groups is
+                // group 1 then literal '2', and `$90` with no groups
+                // reports "No group 9" (the 0 never joins the number).
+                let group_count = m.len() / 2 - 1;
+                let mut g = rep_chars[i + 1].to_digit(10).unwrap() as usize;
+                let mut j = i + 2;
                 while j < rep_chars.len() && rep_chars[j].is_ascii_digit() {
-                    j += 1;
-                }
-                // Longest valid group number wins; remaining digits are
-                // literal text — `$12` with two groups is `$1` then '2'.
-                let mut k = j;
-                let mut resolved = None;
-                while k > i + 1 {
-                    let g: usize = rep_chars[i + 1..k]
-                        .iter()
-                        .collect::<String>()
-                        .parse()
-                        .unwrap_or(usize::MAX);
-                    if 2 * g + 1 < m.len() {
-                        resolved = Some((g, k));
+                    let d = rep_chars[j].to_digit(10).unwrap() as usize;
+                    if g * 10 + d > group_count {
                         break;
                     }
-                    k -= 1;
+                    g = g * 10 + d;
+                    j += 1;
                 }
-                let Some((g, k)) = resolved else {
-                    // Even the single digit names nothing — java throws
-                    // IndexOutOfBoundsException rather than emitting the
-                    // reference literally.
-                    let g: usize = rep_chars[i + 1..j]
-                        .iter()
-                        .collect::<String>()
-                        .parse()
-                        .unwrap_or(0);
+                if g > group_count {
                     return Err(RepErr::MissingGroup(g));
-                };
+                }
                 // An unset-but-existing group substitutes empty — java
                 // throws only for groups the pattern never declares.
                 if let (Some(a), Some(b)) = (m[2 * g], m[2 * g + 1]) {
                     out.extend_from_slice(&t[a..b]);
                 }
-                out.extend_from_slice(&rep_chars[k..j]);
                 i = j;
                 continue;
             }
@@ -9222,6 +9217,13 @@ mod replacement_tests {
         // unclosed / empty braces
         assert!(matches!(expand("(a)", "a", "${n"), Err(RepErr::UnclosedBrace)));
         assert!(matches!(expand("(a)", "a", "${}"), Err(RepErr::EmptyBraceName)));
+        // review round 1 — oracle: digit accumulation refuses extension
+        // once the number exceeds the group count, so `$90` reports
+        // group NINE while `$19` with one group is group 1 + literal 9.
+        assert!(matches!(expand("(a)", "a", "$90"), Err(RepErr::MissingGroup(9))));
+        assert_eq!(expand("(a)", "a", "$19").unwrap(), "a9");
+        // oracle: `${a-b}` fails as a missing-brace error at the `-`.
+        assert!(matches!(expand("(a)", "a", "${a-b}"), Err(RepErr::UnclosedBrace)));
     }
 
     #[test]
