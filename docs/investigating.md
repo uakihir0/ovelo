@@ -40130,3 +40130,5 @@ First full-suite validation of the cont.6535 RelativeLayout measure semantics ch
 cont.6565 — secuso sudoku SKIP chain (12th secuso) — main menu with difficulty carousel/NEW GAME/correctly-disabled CONTINUE/Levels available: 0 count. NEW GAME tap no-op this run (game-generation dependency — consistent with recknoningskills exercise-content family).
 
 cont.6566 — wave negatives: fastlyrics shell+search icon only; healthtracker blank.
+
+cont.6567 — activitydiary renders tabs+<No Activity> empty state+camera/edit FABs (top measure cramping). ftpclient bottom-nav correct but body empty.
