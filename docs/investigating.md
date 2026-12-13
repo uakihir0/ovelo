@@ -35510,3 +35510,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 
 - eu.quelltext.counting: language picker renders correct flag bitmaps (Welsh dragon); Play does not navigate (negative, recorded).
 - com.wian.kidorb: game tutorial overlay renders.
+
+## cont.6149 — wave harvest
+
+- org.asafonov.monly: beautiful finance dashboard renders fully.
+- eu.veldsoft.dice.overflow: dice game board renders.
+- com.dede.android_eggs: easter egg animations render.
