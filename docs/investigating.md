@@ -37496,3 +37496,9 @@ leak is unscoped.
 - io.gitlab.listentogether: polished consent bottom-sheet renders with correct emoji (✨📻🤝); I AGREE doesn't dismiss via tapview OR coordinates — compose clickable family (lane).
 - com.dosse.airpods: correct Bluetooth-LE-absent degradation.
 - de.markusfisch.android.pielauncher: black blank. com.fr3ts0n.androbd.plugin.mqtt, de.j4velin.wifiAutoOff: probed.
+
+## cont.6345 — svarka renders with ad bitmaps; microtimer negative
+
+- eu.veldsoft.svarka.odds.calculator: renders CALCULATE + odds fields with ad banner bitmaps decoding correctly.
+- dubrowgn.microtimer: timer shell renders; green start button tap produces no change (hit gap or needs duration input first).
+- moe.dic1911.urlsanitizer: blank (negative).
