@@ -36555,3 +36555,10 @@ leak is unscoped.
 
 - org.andstatus.game2048 / ch.logixisland.anuto / com.imi.smartedge.sidebar.panel: blank at 12s.
 - RETRACTION of the cont.6267 chairlock "string unescaping defect": dex inspection shows the literal backslash-u2019 sequence is baked into the dex string pool itself (you\\u2019re as 6 ASCII chars) — on-device it would also render literally unless the app unescapes at runtime. NOT an ovelo defect; removed from the defect list.
+
+## cont.6280 — miroir polished render, biometricbypass/outfield forms
+
+- com.miroir: polished dark UI renders beautifully — STOPPED status card, SIMPLE/ADVANCED segmented control, preset chips (PRESENTATION/GAMING/DASHBOARD/LOW BW), auth spinner. Honest negative: START STREAMING tap has no visible effect — MediaProjection permission/system-dialog surface unimplemented (expected; lane-adjacent system surface).
+- eu.rafareborn.biometricbypass: minimal test activity renders (Tap me).
+- com.matt.outfield: correct websocket form with ws:// hostname and port 4444 defaults.
+- com.ciphernotes.twa / de.quaddyservices.dynamicnightlight: blank/no window.
