@@ -36789,3 +36789,17 @@ leak is unscoped.
 - io.github.dhiraj_j_s.minimalsf (launcher): PARTIAL verification — welcome dialog "later" tap DISMISSES correctly (dialog input works). But the launcher home shows NO app list — empty black with only the search box. Concrete lead: buge.appmanager enumerates packages fine, but launchers query MAIN+LAUNCHER intent resolution — suspect queryIntentActivities for the launcher category returns empty in our runtime (investigation-worthy, unblocks all launcher apps).
 - de.maniac103.squeezeclient: server-setup form renders (input fields, CONNECT).
 - jp.takke.datastats / com.lindevhard.android.raspfinder / org.ocsinventoryng.android.agent: blank/no window.
+
+## cont.1947 — release-bench measurement blocked by disk (deferred) (2026-12-13)
+
+- Attempted the dispatch_cost_microbench re-measurement against the
+  251-270ns/frame release baseline: the release build needs ~1GB in
+  target/release while the shared machine disk oscillates at
+  116Mi-1.0Gi free (target/debug alone is 2.7GB); the build ENOSPC'd
+  twice even after cleanup. DEFERRED — exact requirement: ~1.2GB free
+  disk for one release build + test pass; alternatively a bench-only
+  release profile with debug-assertions off and strip=true could halve
+  the footprint. The debug-binary bench number is not comparable to
+  the release baseline and was not substituted.
+- Disk hygiene note: probe PNG crops under /tmp were cleaned; the
+  release target dir is now removed after use by default on this box.
