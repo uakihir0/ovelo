@@ -19161,6 +19161,56 @@ mod tests {
         assert!(d.is_some(), "constructor chain must reach the field-writing frames: {d:?}");
     }
 
+    // Narrow/wide mixed overloads at the same arity: `a(II)` vs
+    // `a(IJ)` — both take two argument slots' worth of inputs at the
+    // call site in the narrow case but three in the wide case, so the
+    // applicableness walk must key off the runtime argument image
+    // exactly; a slot-count-only heuristic picks the wrong body.
+    #[test]
+    fn overloads_narrow_wide_same_arity_resolve_exactly() {
+        let (bytes, _ix) = build(&[C {
+            class: "LNW;",
+            sup: Some("Ljava/lang/Object;"),
+            methods: vec![
+                M {
+                    name: "a",
+                    lits: &[],
+                    ret: "I",
+                    params: &["I", "I"],
+                    is_virtual: true,
+                    regs: 3,
+                    ins: 3,
+                    outs: 0,
+                    insns: vec![0x1012, 0x000f],
+                    tries: vec![],
+                },
+                M {
+                    name: "a",
+                    lits: &[],
+                    ret: "I",
+                    params: &["I", "J"],
+                    is_virtual: true,
+                    regs: 4,
+                    ins: 4,
+                    outs: 0,
+                    insns: vec![0x2012, 0x000f],
+                    tries: vec![],
+                },
+            ],
+            ..cls("LNW;", vec![])
+        }]);
+        let mut vm = vm(bytes);
+        let target = vm.instantiate("LNW;").unwrap();
+        let out = vm
+            .call_virtual(target, "a", &[V::I32(1), V::I32(2)])
+            .unwrap();
+        assert_eq!(out, Some(V::I32(1)), "a(II) must win for two narrow args");
+        let out = vm
+            .call_virtual(target, "a", &[V::I32(1), V::I64(2)])
+            .unwrap();
+        assert_eq!(out, Some(V::I32(2)), "a(IJ) must win for narrow+wide args");
+    }
+
     // Overloaded same-name wide-register shapes: two overloads whose
     // parameter lists differ only in wide/narrow arrangement
     // (`a(IJ)` vs `a(JI)`). Dalvik register allocation gives longs two

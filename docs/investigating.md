@@ -41150,3 +41150,15 @@ cont.6637b — newpipe reproducibility: second boot shows different live viewer 
 cont.6638 — tiddloid: GPL-accept dialog dismiss chain positive (→ correct empty state). mindfulnessmeditation: shell+bottomnav render, tab tap no-op (negative). omgsoundboard: dark empty negative.
 
 cont.6639 — buckwheat (compose): high-fidelity onboarding render; tapview resolves "Set up a budget" but no navigation (compose hit negative here). bluetoothlespam/codeword: shell renders, bodies empty (fragment-materialization family).
+
+## cont.2057 — narrow/wide same-arity overload pinned GREEN; 4/5 static shapes banked (2026-12-13)
+
+- `overloads_narrow_wide_same_arity_resolve_exactly` PASSES first
+  try: `a(II)` vs `a(IJ)` resolve exactly by runtime argument image —
+  the applicableness walk does not degrade to slot-count heuristics.
+  4/5 static-analysis shapes now pinned green (10-hop R8 chain,
+  wide-slot mismatch, 33-class constructor matrix, narrow/wide mix).
+  Remaining kicker shape: constructor-matrix vs R8-lookup vs hwaccel
+  cross-lane contradiction fixtures — needs the hwaccel lane anatomy
+  read first (grep hwaccel in gfx.rs; fixtures go in docs/evidence).
+- Suite 930+1 integration green; UNPUSHED 0; disk 1.8Gi.
