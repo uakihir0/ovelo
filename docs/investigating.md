@@ -40852,3 +40852,5 @@ cont.6607 — **libretube (major YouTube client) shell renders** — appbar/sear
 cont.6608 — **gurgle (billthefarmer #11) full render + keyboard input positive** — 6x5 wordle grid + QWERTY keyboard; custom keyboard taps DO land letters in grid (R W captured) — custom-keyboard hit works unlike canvas-hit family. Honest: flaky/misses across cold boots.
 
 cont.6609 — cinelog partial (navigation artifacts but body empty). stately login form renders.
+
+cont.6610 — memento correct empty-state render; FAB no-fire.
