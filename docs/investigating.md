@@ -40850,3 +40850,30 @@ cont.6607 — **libretube (major YouTube client) shell renders** — appbar/sear
 - Suite 926+1 green; UNPUSHED 0; disk 1.9Gi.
 
 cont.6608 — **gurgle (billthefarmer #11) full render + keyboard input positive** — 6x5 wordle grid + QWERTY keyboard; custom keyboard taps DO land letters in grid (R W captured) — custom-keyboard hit works unlike canvas-hit family. Honest: flaky/misses across cold boots.
+
+## cont.2050 — recbt funnel already exists for upscale-records; rebind-generation analysis consolidated (2026-12-13)
+
+- Found existing instrumentation: the [recbt] capture funnel in
+  gfx.rs rec() already flags bitmap ops recorded with dst vastly
+  larger than src (the exact small-image upscale shape: 32x32→178
+  fires it). A probe with default logging may already capture the
+  signature — the funnel prints a backtrace naming the producer.
+- Rebind-generation model consolidated: CanvasOp::Bitmap freezes
+  the rgba Rc at record time. With 51 rebind deliveries across 6
+  tiles, the pool-bitmap reuse across generations means each
+  record captures the generation live at that rebind — a tile
+  whose LAST record predates its write shows stale (pre-write =
+  zero) content. Whether this happens depends on write-vs-record
+  ordering per rebind, which is scheduling-sensitive — consistent
+  with everything observed including stability (same schedule
+  each run).
+- The failing-first test remains banked exactly: record bitmap op
+  → bitmap_commit new content → playback → assert playback shows
+  NEW content (expected RED proving frozen-generation semantics),
+  then the fix direction: store the bitmap HANDLE in the op and
+  resolve pixels at playback time. This is a real semantic
+  divergence from Android (where Canvas draws are immediate-mode
+  into a bitmap-backed surface, and display lists re-record on
+  invalidation) — invalidation timing is the honest fix, the
+  handle-resolve is the pragmatic one.
+- Suite 926+1 green; UNPUSHED 0; disk 1.9Gi.
