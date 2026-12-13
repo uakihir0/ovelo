@@ -33989,3 +33989,18 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 
 - io.nightdavisao.multilocale: permission chooser with radio buttons renders (Shizuku gap correct-degradation).
 - de.schlikk.calls/systems.sieber.droid_scep: shells only.
+
+## cont.1890 — TIL width-chain verification: edit form renders post-damper (2026-12-13)
+
+- probe38 capture (docs/evidence/keepass-editform-edited-cont1888.png)
+  is the visual proof closing multiple standing items: (a) the edit
+  form title field renders "NestedEntryEDITED" — the scripted edit is
+  visible in the RENDERED UI, not just the keydbg log; (b) the TIL
+  entry-form chain renders its fields at full width with plausible
+  row heights — username/password/URL/expires/Notes all laid out —
+  with NO damper in the binary (deleted cont.1752): the cont.1656/1128
+  width-chain re-verification is now evidence-backed — no cs_arg vs
+  paint_text_arg width-lane split resurfaces in the entry form.
+- NEW defects visible in the same capture (structural hunt input):
+  a white overlay slab mid-form (password-row region — popup remnant
+  or wrong-background lane) and gray/washed bottom action buttons.
