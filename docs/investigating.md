@@ -34967,3 +34967,18 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 
 - com.minar.birday: welcome screen with correct vector bird illustration.
 - net.daverix.urlforward: correct empty-state. hans.b.skewy1_0: no window.
+
+## cont.1913 — ROOT CAUSE: vestigial detach/attach cycle removed, churn structurally impossible now (2026-12-13)
+
+- The full chain: popup-owned roots are REFUSED by attach_at's popup
+  guard (deliberate overlay-lane design) — layout_dialog_root's
+  detach+attach could never establish membership, so the idempotency
+  check's member=false forever and the cycle churned 11k+ times per
+  probe, resetting child layout before dialog content settled (the
+  empty-white-slab defect's prime mechanism). Fix: removed the
+  vestigial cycle entirely (overlay lane needs no child-list
+  membership — hit testing and key routing enumerate view_roots) and
+  simplified idempotency to signature-only. Suite 873+37 green.
+  probe48 validates: attach-row count should drop to ~0, idem-miss
+  to ~0 after first layout, EDITED landing, and the edit-form capture
+  should show dialog content settled or the slab gone.
