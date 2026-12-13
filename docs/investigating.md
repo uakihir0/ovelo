@@ -35863,3 +35863,7 @@ leak is unscoped.
 ## cont.6192 — wave harvest
 
 - ch.pocketpc.nearbyglasses: BLE-scanner UI renders accurately. com.frabon.rememberthedate: shell renders but header icons glitch-decoded (bitmap defect family, recorded).
+
+## cont.6193 — wave harvest
+
+- com.klee.volumelockr: accurate runtime AudioManager introspection — Media/Call/Ring volume levels 7/15 with sliders reflect real audio stream state. Honest note: lock-button bitmaps glitch-decoded. com.tachibana.downloader: download manager UI with correct empty state.
