@@ -38324,3 +38324,15 @@ cont.6448 — **shaarlier checkbox toggle chain verified** — NEW LINKS ARE PRI
   observed real-world guest widget chains are 4-6 levels).
 - fossify batch probe running (9 apps sequential, 95s settle each):
   math done zero stubs. Results + captures archived on completion.
+
+cont.6449 — wave: **screenshotassistant strong settings render** — accurate inactive-assistant introspection (correctly detects it's not the default assistant), Image Format radio row, Save folder preference, correct orange accent theme. Honest note: bottom checkbox row clipped/overlapping (measure). **goodecho partial** — NumberPicker wheel renders correct values (10s/20s) but several labels white-on-light (theme fidelity negative, dark-on-dark family inverted).
+
+cont.6450 — **livewallpaperit EDIT SOURCES chain verified** — navigated to Subreddits management screen (back arrow, add icon, correct empty state "You have not added any subreddits."). Main screen correct material render. **virtualsoftkeys mixed** — wizard content renders including embedded CJK screenshot bitmap (decode pipeline) but severe measure-collapse overlapping throughout.
+
+cont.6451 — wave: **lyriondashboard theme-fidelity-blocked evidence** — full Settings structure materializes (Server URL/Discover server/Display/Actions sections, Material switch renders correct blue) but ALL text is dark-on-dark barely-visible — quantifies exactly what the theme fidelity lane would unblock: complete app. shadereditor appbar correct but GL body black (GL lane). smsscheduler near-empty shell. healthconnect exits immediately (no window — root activity finishes, correct for a shortcut-type app? recorded).
+
+cont.6452 — **theitaliansaid proverb cycling chain verified** — tap on card produced NEW proverb (Non dire gatto→La superbia andò a cavallo, correct Italian accented typography + English translation both update): input→random selection→re-render end-to-end. Charming correct render: wolf bitmaps in appbar, star favorites, mint/lavender cards. unifiednlp.trains exits without window (background plugin app — correct degenerate likely).
+
+cont.6453 — **retekey settings navigation chain verified** — full settings screen: Colour scheme radio group correct selected state (System●), Monochrome checkbox, system-buttons radio group (Automatic●), "Not measured yet" introspection, Visual highlight 30% seekbar value — high-quality deep render with correct radio/checkbox states throughout. monocles.social white empty shell.
+
+cont.6454 — wave: **USTravelConverter bitmap render** — full-bleed photographic JPEGs decode+render (dollar bill, desk), converter rows present, but severe measure-collapse: labels overlap images. **straw.berry partial** — pink bg + 0/15 counter correct but game content invisible. aaaaa broken measure/black keyboard preview. waterreminder near-empty degenerate.
