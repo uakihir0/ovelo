@@ -39461,3 +39461,5 @@ under the corrected detector. Runtime caret placement was never broken
 — the suite is effectively 12/12 on current main.
 
 cont.6520 — siggen flagship-grade landscape render (billthefarmer 6th) — 1000.00Hz/-20.00dB readouts, SIN/SQU/SAW selector, big rotary knob custom control, level sliders. virtuosity blank negative.
+
+cont.6521 — NitroShare SKIP chain — onboarding (phone-mockup bitmap, indigo theme) SKIP fires → main interface: appbar+hamburger, accurate "No transfers in progress" empty state, pink share FAB. vadret partial: bottom nav renders but body empty (async load family).
