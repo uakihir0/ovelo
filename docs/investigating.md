@@ -37886,3 +37886,8 @@ leak is unscoped.
 
 - org.tengel.timescale: geological timescale renders correct nested data — Phanerozoic/Cenozoic 66*, Mesozoic 251.902±0.024*, Paleozoic 538.8±0.2*, Archean/Hadean 4567* with colored era bars. Scientific data-tree rendering (text overlap measure defects noted).
 - com.samebits.beacon.locator: correct Bluetooth-LE-unavailable degradation. m.co.rh.id.a_news_provider: orange splash stuck. com.davidshewitt.admincontrol: probed.
+
+## cont.6388 — compass sensor readout render
+
+- danielmeek32.compass: compass degree readout 270° renders large with heart/settings actions — magnetometer sensor pipeline surface.
+- com.daemon.ssh: SSH server config UI renders (port 802, fingerprints, toggles). org.playhex.twa: blank (TWA WebView). com.sdcardstoryteller: probed.
