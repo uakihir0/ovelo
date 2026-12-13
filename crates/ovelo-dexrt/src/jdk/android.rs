@@ -21926,6 +21926,68 @@ fn system_service_name_for_class(desc: &str) -> Option<&'static str> {
 }
 
 
+/// Resolve the package a `PackageItemInfo` describes. Two minting
+/// conventions coexist: pseudo-linkage (`P_COMPONENT` dotted string,
+/// chained through `P_APPINFO`/`P_META`/`P_TARGET` — `mint_info` style)
+/// and real object fields (`ComponentInfo.packageName`, reached
+/// directly on *Info objects or one hop through ResolveInfo's
+/// activityInfo/serviceInfo/providerInfo/applicationInfo fields —
+/// `mint_resolve_info` style). Query-API consumers see both, so the
+/// walk reads each in turn; slates' all-"app" grid was the field-only
+/// side falling through to the fallback.
+fn pkg_link_of(vm: &Vm, h: u32) -> Option<String> {
+    let mut found = None;
+    let mut cur = Some(h);
+    for _ in 0..4 {
+        let Some(ch) = cur else { break };
+        if let Some(V::Ref(s)) = pseudo_get(vm, ch, P_COMPONENT) {
+            if let Some(p) = vm.heap.str_val(s) {
+                if p.contains('.') {
+                    found = Some(p.to_string());
+                    break;
+                }
+            }
+        }
+        for owner in [
+            "Landroid/content/pm/ComponentInfo;",
+            "Landroid/content/pm/ActivityInfo;",
+            "Landroid/content/pm/ServiceInfo;",
+            "Landroid/content/pm/ApplicationInfo;",
+        ] {
+            if let Some(V::Ref(s)) = vm.get_object_field(ch, owner, "packageName") {
+                if let Some(p) = vm.heap.str_val(s) {
+                    if p.contains('.') {
+                        found = Some(p.to_string());
+                        break;
+                    }
+                }
+            }
+        }
+        if found.is_some() {
+            break;
+        }
+        cur = [P_APPINFO, P_META, P_TARGET as u64]
+            .iter()
+            .find_map(|k| match pseudo_get(vm, ch, *k) {
+                Some(V::Ref(x)) if x != 0 => Some(x),
+                _ => None,
+            });
+        if cur.is_none() {
+            cur = ["activityInfo", "serviceInfo", "providerInfo", "applicationInfo"]
+                .iter()
+                .find_map(|f| match vm.get_object_field(
+                    ch,
+                    "Landroid/content/pm/ResolveInfo;",
+                    f,
+                ) {
+                    Some(V::Ref(x)) if x != 0 => Some(x),
+                    _ => None,
+                });
+        }
+    }
+    found
+}
+
 /// `PackageItemInfo` family (ResolveInfo, *Info, AppWidgetProviderInfo)
 /// — `loadLabel`/`loadIcon` over the pseudo fields `mint_info` fills.
 fn item_info_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
@@ -21940,32 +22002,12 @@ fn item_info_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
         "loadLabel" => {
             // The real application label from the installed APK's
             // manifest (`@android:label` → arsc string or literal) —
-            // not the component's class name. The package travels as a
-            // dotted string in P_COMPONENT, same walk `loadIcon` does.
-            let pkg = {
-                let mut found = None;
-                let mut cur = Some(h);
-                for _ in 0..4 {
-                    let Some(ch) = cur else { break };
-                    if let Some(V::Ref(s)) = pseudo_get(vm, ch, P_COMPONENT) {
-                        if let Some(p) = vm.heap.str_val(s) {
-                            if p.contains('.') {
-                                found = Some(p.to_string());
-                                break;
-                            }
-                        }
-                    }
-                    cur =
-                        [P_APPINFO, P_META, P_TARGET as u64]
-                            .iter()
-                            .find_map(|k| match pseudo_get(vm, ch, *k) {
-                                Some(V::Ref(x)) if x != 0 => Some(x),
-                                _ => None,
-                            });
-                }
-                found
-            };
-            if let Some(label) = pkg.and_then(|p| package_label_for_package(vm, &p)) {
+            // not the component's class name. `pkg_link_of` covers both
+            // minting conventions (pseudo P_COMPONENT chain and real
+            // packageName object fields).
+            if let Some(label) = pkg_link_of(vm, h)
+                .and_then(|p| package_label_for_package(vm, &p))
+            {
                 return Ok(Some(Some(jstr(vm, &label))));
             }
             // App label: the *Info's name (P_DATA), else its package —
@@ -21999,6 +22041,24 @@ fn item_info_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
                     }
                     _ => None,
                 })
+                .or_else(|| {
+                    // Field-minted *Info last resort: the component's
+                    // class name is a far better label than "app".
+                    [
+                        "Landroid/content/pm/ComponentInfo;",
+                        "Landroid/content/pm/ActivityInfo;",
+                    ]
+                    .iter()
+                    .find_map(|owner| {
+                        let n = match vm.get_object_field(h, owner, "name") {
+                            Some(V::Ref(s)) if s != 0 => {
+                                vm.heap.str_val(s).map(|n| n.to_string())
+                            }
+                            _ => None,
+                        };
+                        n.map(|n| jstr(vm, &n))
+                    })
+                })
                 .unwrap_or_else(|| jstr(vm, "app"));
             Some(Some(v))
         }
@@ -22007,34 +22067,11 @@ fn item_info_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
         // which is the correct rendering for every enumerated package here.
         "loadBanner" => Some(Some(V::Ref(0))),
         "loadIcon" | "loadUnbadgedIcon" => {
-            // Real icon: decode the installed APK's application icon.
-            // The package travels as P_COMPONENT (a package-like
-            // dotted string) on the *Info itself or one hop through
-            // P_META/P_TARGET — same linkage `loadLabel` walks.
-            let pkg = {
-                let mut found = None;
-                let mut cur = Some(h);
-                for _ in 0..4 {
-                    let Some(ch) = cur else { break };
-                    if let Some(V::Ref(s)) = pseudo_get(vm, ch, P_COMPONENT) {
-                        if let Some(p) = vm.heap.str_val(s) {
-                            if p.contains('.') {
-                                found = Some(p.to_string());
-                                break;
-                            }
-                        }
-                    }
-                    cur =
-                        [P_APPINFO, P_META, P_TARGET as u64]
-                            .iter()
-                            .find_map(|k| match pseudo_get(vm, ch, *k) {
-                                Some(V::Ref(x)) if x != 0 => Some(x),
-                                _ => None,
-                            });
-                }
-                found
-            };
-            match pkg.and_then(|p| super::vector::package_icon_drawable(vm, &p)) {
+            // Real icon: decode the installed APK's application icon —
+            // same `pkg_link_of` package resolution as `loadLabel`.
+            match pkg_link_of(vm, h)
+                .and_then(|p| super::vector::package_icon_drawable(vm, &p))
+            {
                 Some(d) => Some(Some(d)),
                 None => Some(Some(host(
                     vm,
