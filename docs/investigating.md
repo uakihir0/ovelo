@@ -34395,3 +34395,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 
 - ru.ikkui.achie: VERIFIED-partial — type into Profile name + CREATE creates profile and advances; OK dismisses GPL warning; but main content area blank after onboarding (list not populating/rendering). Text clipping at right edge in warning screen (measure family).
 - de.nodomain.tobihille.seniorlauncher: launcher buttons render. opencontacts.open.com.opencontacts: setup screen renders.
+
+## cont.5996 — wave batch
+
+- io.krmanik.ankiimageocclusion: Cordova-style file:///android_asset/www/ load failure ("connection to server unsuccessful") + overlapping text collision — WebView asset-loading gap recorded.
+- fr.jnda.android.flashalert: welcome renders but illustration white-on-white washed out (theme family).
+- org.openbanners.overlay: settings list renders correctly.
