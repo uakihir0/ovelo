@@ -38741,3 +38741,30 @@ below the spec layer are all healthy and the fix belongs in the
 wrap→match re-measure contract.
 
 cont.6485 — wave: **photobackup high-fidelity legacy preference render** (Service/OFF blue links, correct two-line rows); Configure-a-server tap no navigation (preference-row click family — honest negative). **vlcfreemote** rich render with correct server-error introspection (VlcPath invalid detection) + overlap defects. **warmongr** compose shell+search FAB render; FAB no response (compose FAB hit family). **discreetlauncher/wikianime/an2linuxclient** empty/black shells.
+
+## cont.6517 — DECISIVE: wrap→match re-measure contract confirmed as the layout leaf; residual text leaf separated
+
+OVELO_MATCHEXACT=1 probe (upgrades AT_MOST height specs to EXACTLY
+for match_parent-height views at measure dispatch): the deck-picker
+layout corrects itself — the review summary now lays out at the
+BOTTOM (its alignParentBottom position) instead of the top, proving
+cont.6516's hypothesis (b): everything below the spec layer is
+healthy and the missing piece is the AOSP re-measure contract —
+match_parent children of wrap_content parents must be re-measured
+EXACTLY once the parent's final size is established, and ovelo
+currently never issues that second pass, so the first-pass collapsed
+content height cements. The correct fix is the targeted two-pass
+contract in the dex ViewGroup measure logic (FrameLayout/
+RelativeLayout/LinearLayout all implement variants of it in AOSP),
+NOT the blunt global upgrade — MATCHEXACT inflates every
+match_parent view in AT_MOST passes indiscriminately and is expected
+to break legitimate wrap measurement elsewhere; it stays env-gated
+as a bisection tool.
+
+Residual leaf now cleanly separated: even with correct layout, the
+deck-row texts do not render — the counts appear as light-grey
+~ghosts and the "Default" deck name is entirely absent. Since the
+fade band now correctly anchors at the bottom, the erase no longer
+covers the rows — so the ghosting is a DISTINCT text-rendering leaf
+(color resolution or alpha in count/name TextViews), not the fade
+and not the layout. Evidence: docs/evidence/ankidroid-matchexact-cont6517.png
