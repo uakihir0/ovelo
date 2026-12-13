@@ -1975,6 +1975,34 @@ pub(crate) fn suspend_worker_until(vm: &mut Vm, due: u64) -> bool {
     vm.worker_stack_sp.insert(r, sp);
     vm.sleep_until.insert(r, due);
     let yielder = unsafe { &*(yp as *const crate::WorkerYielder) };
+    // Memory-safety invariant: a suspension must execute INSIDE the
+    // coroutine it parks — the live sp and the yielder (a slot on the
+    // coroutine's own stack) both belong inside its recorded stack range.
+    // cur_runnable can diverge from the coroutine actually executing: a
+    // nested-activation restore leak leaves it set while the MAIN native
+    // stack keeps running interpreter steps for that runnable, and a
+    // suspend in that state would switch into the coroutine's parent-link
+    // context from a foreign stack — corosensei then saves/restores
+    // context records against the wrong memory and the next resume jumps
+    // wild through data (the SIGBUS lane: pc = lr = page-aligned high
+    // memory, callee-saved registers full of ASCII frame contents;
+    // paired A/B: baseline 3/3 SIGBUS vs guarded 3/3 survival, cont.6132).
+    // Refusing falls back to the legacy budget-exceeded outcome, which is
+    // the intended behavior for a synchronous main-stack activation.
+    if let Some(&(lo, hi)) = vm.worker_stack_ranges.get(&r) {
+        let sp_in = sp >= lo && sp < hi;
+        let yp_in = yp >= lo && yp < hi;
+        if !sp_in || !yp_in {
+            if crate::dbg_flag("OVELO_CORODBG") {
+                eprintln!(
+                    "[coro] suspend-context-violation r{r} sp={sp:#x}(in={sp_in}) yp={yp:#x}(in={yp_in}) — suspend refused"
+                );
+            }
+            vm.worker_stack_sp.remove(&r);
+            vm.sleep_until.remove(&r);
+            return false;
+        }
+    }
     // Release every VM lock level across the suspension: the frozen
     // coroutine keeps its invoke-chain guards alive, so without this the
     // recursive mutex stays owned by the interpreter thread forever —
@@ -9006,6 +9034,40 @@ mod tests {
 
     use super::*;
     use ovelo_dex::testdex::*;
+
+    // cont.6132: a quantum suspension requested while execution is NOT
+    // inside the coroutine being parked (cur_runnable diverged from the
+    // executing coroutine — the sp lives on the main native stack) must
+    // be refused. Suspending through the yielder in that state switches
+    // context against foreign memory and the next resume jumps wild
+    // through data — the wikipedia SIGBUS lane.
+    #[test]
+    fn suspend_refused_outside_coroutine_stack() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ljava/lang/Object;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        vm.cur_runnable = 42;
+        // The yielder slot must dereference cleanly (the guard runs after
+        // the yielder lookup) — a real aligned usize stands in.
+        let fake_yielder: usize = 0;
+        vm.worker_yielders
+            .insert(42, &fake_yielder as *const usize as usize);
+        // A recorded coroutine stack range nowhere near any real native
+        // stack: the test's own sp can never fall inside it, reproducing
+        // the diverged-context condition exactly.
+        vm.worker_stack_ranges.insert(42, (0x1000, 0x2000));
+        assert!(
+            !super::suspend_worker_until(&mut vm, 0),
+            "suspend from a foreign stack context must be refused"
+        );
+    }
 
     // Boxed-integer interning: the JVM-mandated cache range is
     // -128..=127, the array fast path extends to 1024, and out-of-range
