@@ -1105,9 +1105,15 @@ pub(crate) fn call(
         let fd_bytes = match arg {
             V::Ref(h) => match vm.heap.get(h) {
                 Some(Obj::Host {
-                    state: HostState::Bytes(b, p),
+                    state: HostState::Bytes(b, _),
                     ..
-                }) => Some(b[*p..].to_vec()),
+                }) => {
+                    // The fd-constructed stream starts at the file head:
+                    // a fresh FileInputStream has its own zero offset in
+                    // the guest-visible contract (glide sniffs a stream to
+                    // EOF, then builds the decode stream from its fd).
+                    Some(b.as_ref().clone())
+                }
                 _ => None,
             },
             _ => None,
@@ -28562,6 +28568,44 @@ mod stream_mark_reset_tests {
         let _ = stream_call(&mut vm, "reset", &[V::Ref(baos)]);
         let r = stream_call(&mut vm, "size", &[V::Ref(baos)]);
         assert!(matches!(r, Ok(Some(Some(V::I32(0))))), "BAOS reset must clear");
+    }
+
+    #[test]
+    fn fileinputstream_from_fd_reads_full_payload_after_source_consumed() {
+        // Glide opens a stream, sniffs it to EOF for format detection,
+        // then builds the decode-time FileInputStream from the same
+        // FileDescriptor. The fd-constructed stream must start at the
+        // file head — copying the consumed position makes every
+        // recycled decode stream born-empty (fossify gallery lane).
+        let mut vm = test_vm();
+        let guest = "/data/local/ovelo-fd-test.bin";
+        let hostpath = fspath(&vm, guest);
+        if let Some(parent) = hostpath.parent() {
+            std::fs::create_dir_all(parent).unwrap();
+        }
+        std::fs::write(&hostpath, b"xyz").unwrap();
+        let sh = vm.alloc_host("Ljava/io/FileInputStream;", HostState::Empty);
+        let path = vm.heap.intern_str(guest);
+        let r = call(&mut vm, "Ljava/io/FileInputStream;", "<init>", "(Ljava/lang/String;)V", &[V::Ref(sh), V::Ref(path)]);
+        assert!(r.is_ok());
+        // consume fully
+        for _ in 0..3 {
+            assert!(stream_call(&mut vm, "read", &[V::Ref(sh)]).is_ok());
+        }
+        // getFD carries the payload; a new FileInputStream over it
+        // must read from the head.
+        let fdv = call(&mut vm, "Ljava/io/FileInputStream;", "getFD", "()Ljava/io/FileDescriptor;", &[V::Ref(sh)]);
+        let fdh = match fdv {
+            Ok(Some(Some(V::Ref(h)))) if h != 0 => h,
+            _ => panic!("getFD failed"),
+        };
+        let sh2 = vm.alloc_host("Ljava/io/FileInputStream;", HostState::Empty);
+        let r2 = call(&mut vm, "Ljava/io/FileInputStream;", "<init>", "(Ljava/io/FileDescriptor;)V", &[V::Ref(sh2), V::Ref(fdh)]);
+        assert!(r2.is_ok());
+        match stream_call(&mut vm, "read", &[V::Ref(sh2)]) {
+            Ok(Some(Some(V::I32(n)))) => assert_eq!(n, b'x' as i32, "fd stream must start at file head"),
+            other => panic!("read failed"),
+        }
     }
 }
 

@@ -39522,6 +39522,32 @@ going idle) plus per-gate retry doubling — a harness throughput leaf,
 not a runtime boot leaf. Any future "stall" diagnosis must check the
 window content, not the log tail.
 
+## cont.2017 — fd-constructor defect FIXED with failing-first test (922+1 green); gallery probe unchanged, payload origin upstream is next (2026-12-13)
+
+- FAILING-FIRST confirmed then fixed: FileInputStream(FileDescriptor)
+  constructed from a consumed stream's fd was born empty because the
+  constructor copied `b[*p..]` (the REMAINING bytes). Real contract:
+  a fresh stream starts at the file head. Test
+  fileinputstream_from_fd_reads_full_payload_after_source_consumed
+  went red-then-green; fix reads the full payload in the fd
+  constructor lane (io.rs:1105). Suite 922+1 all green.
+- RE-PROBE: gallery decode outcomes STILL unchanged (4 born-empty).
+  The fd constructor was A defect (now fixed+tested) but not THE
+  gallery lane: the gallery chain never involves host FileInputStream
+  reads for image bytes at all — every image read executes inside
+  guest-instance streams (Lz63/Lna2/Li51) whose bottom delegate is
+  invisible to sdbg. The payload must enter through a lane that
+  produces guest-side or fd-side EMPTY bytes upstream:
+  ContentResolver.openFileDescriptor/openAssetFileDescriptor or
+  ParcelFileDescriptor creation — the next suspects in order.
+- Next exact probe: `OVELO_METHDBG=openFileDescriptor,openAssetFileDescriptor,openInputStream,createInputStream
+  OVELO_PICKER_CANCEL=1 /tmp/ovelo-safe run org.fossify.gallery` —
+  identify how image bytes enter the glide chain at all; then
+  instrument the lane that creates the fd payload. The born-empty
+  stream bottom MUST be a host object — find why its Bytes payload
+  is empty for the >1.5K files but correct for the 95-byte ones
+  (or whether the small ones take a different lane entirely).
+
 cont.6524 — passky high-fidelity login render (gradient logo bitmap, Server/Username/Password/OTP fields, dark theme). openpetfoodfacts onboarding renders but SKIP dead by tapview-None AND coordinate tap — compose clickable family. timeclock negative: compose text-field input does not land + Start doesn't activate (compose input/clickable families — cf F-Droid fixed path not covering this app).
 
 ## cont.6532 — measure leaf: fresh spec-sequence evidence and the getDefaultSize hinge
@@ -39556,3 +39582,28 @@ cont.6526+ binary):
   LinearLayoutManager/RV measurement as cont.6518 narrowed.
 
 cont.6525 — **Wikipedia onboarding flagship render** — "All the world's knowledge" perfect typography, blue link, globe hero bitmap with glow/composite effects. Honest negative: pager arrow taps don't advance pages (ViewPager interaction family).
+
+## cont.6533 — measure leaf narrowed to a single boundary: the collapse happens exactly at deck_picker_content
+
+Decisive frame census: SwipeRefreshLayout frame=0,0,360,716 (FULL) and
+its target inner FrameLayout frame=0,0,360,716 (FULL) — the
+SwipeRefresh full-height mechanism executes correctly in ovelo,
+super.onMeasure's AT_MOST-fill and the EXACTLY target measure both
+land. The collapse happens at exactly one boundary: the wrap_content
+deck_picker_content RelativeLayout resolves to 48px. RV measurement
+series captured: AT_MOST-716 pass → setMeasured height 72; re-measure
+EXACTLY-72 in the second pass. Open question for the next probe,
+explicitly marked as the remaining unknown: whether real AOSP
+machinery resolves this same chain to full height (implying a dex
+measurement divergence inside LinearLayoutManager/RelativeLayout) or
+whether some upstream contract detail (FrameLayout measure ordering,
+match-child re-measure semantics) differs. Theoretical analysis of the
+pure AOSP measure contract suggests a content-height RV SHOULD
+collapse the wrap chain — meaning the device-observed full height must
+come from the RV reporting near-offer height, keeping
+LinearLayoutManager measurement arithmetic the prime suspect — but
+this is now a falsifiable single question, answerable with one
+instrumented trace of the dex measurement arithmetic. Note the
+retracted alternatives: SwipeRefresh target specs are correct
+(verified), spec propagation correct (verified twice), re-measure
+contract fires correctly (verified).
