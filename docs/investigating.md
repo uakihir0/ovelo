@@ -35198,3 +35198,8 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 
 - com.tacticmaster: raw "%d" templates visible because onCreate crashes with NoSuchElementException "Invalid puzzle index" — the puzzle DATABASE never populates, so the rating-formatting code never runs and layout templates stay raw. NOT a String.format defect; the format machinery itself works. Data-layer root cause open. Same family likely explains passwordgenerator raw-format artifact.
 - com.iyps: tab strip only. com.quaap.dodatheexploda: character artwork renders.
+
+## cont.6106 — privacyhelper quiz chain (partial)
+
+- org.privacyhelper: START QUIZ navigates to quiz question screen — chain verified with honest caveat: question layout is clipped/broken.
+- com.apk.editor: welcome renders. io.paperterm.app: SSH client host screen renders.
