@@ -38328,3 +38328,5 @@ cont.6453 — **retekey settings navigation chain verified** — full settings s
 cont.6454 — wave: **USTravelConverter bitmap render** — full-bleed photographic JPEGs decode+render (dollar bill, desk), converter rows present, but severe measure-collapse: labels overlap images. **straw.berry partial** — pink bg + 0/15 counter correct but game content invisible. aaaaa broken measure/black keyboard preview. waterreminder near-empty degenerate.
 
 cont.6455 — **dscautorename dialog-dismiss chain verified** — Help AlertDialog OK dismissed revealing full preference hierarchy (Language/theme/renaming options with correct OFF link states/[No folder] summary). View-dialog family stable again. apipepanic empty shell.
+
+cont.6456 — wave: **teclado correct IME-not-enabled detection** (accurate introspection dialog — IME indeed not enabled, correct degenerate). **feedexfork partial** — correct appbar+icons but feed list empty (async load or empty state not materialized); drawer tap inconclusive.
