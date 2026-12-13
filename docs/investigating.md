@@ -39299,3 +39299,19 @@ cont.6499 — **termuc dialog-dismiss chain verified** — Cancel dismisses Term
   if decode never fires, the thumbnail-load trigger lane is broken;
   if it fires, capture a screenshot (85s settle) and inspect cell
   pixels: visible-but-empty cells confirm image rendering lane.
+
+cont.6500 — **iconsubmit START chain verified** — navigates to app-enumeration loading screen w/ Turtl logo bitmap. **mbestyle** amber render w/ correct icon count (709); grid empty (bitmap icon-grid family).
+
+cont.6501 — **swap toast chain verified** — Start/Restart fires → correct validation toast "Pick a folder to share first" — input→validation→toast end-to-end. **pin** partial fragments (duration arc, pin FAB).
+
+cont.6502 — F-Droid regression still present at cont.6527+ probe: window opens, onResume/onPostResume complete, WorkManager schedules — body never materializes (no exceptions). compose materialization lane blocker evidence. FitTrack compose button still dead at this revision (compose-button hit family unlanded).
+
+cont.6503 — wave: **RacketGhost rich render** (watermark bitmap, correct slider values 3/15/5000, green checkboxes); honest negative: GO! no response. **assistral** advanced blur-backdrop render + correct hyperlink styling; honest negative: compose dialog button dead (family reconfirmed at cont.6527+ build).
+
+cont.6504 — **web2pdf input chain verified** — URL lands correctly. **sonycamera high-fidelity diagnostics render** — correct connection introspection (Wifi enabled ✓ green, API ✗ red) + camera model selector.
+
+cont.6505 — wave: **hupl data render verified** — uploader entry w/ correct live timestamp (2026-12-13 10:55:11 — date introspection correct); row measure overlap. **butterfly** empty (Flutter EGL wall). **docspellshare** dark shell w/ broken FAB.
+
+cont.6506 — **voicemailplayer dialog-dismiss chain verified** — OK → main: play triangle + "No media read" empty state + filmstrip pattern background. **makesomenoise** soundboard render (5 buttons+bitmap).
+
+cont.6507 — wave: **randomix beautiful splash render** (purple-teal gradient + ornate vector logo) — honest negative: stuck on splash, auto-advance never fires (splash-transition family). **paseo** correct live date (Dec 13 2026) + step counter; z-order overlap defects. **scrumchatter** empty.
