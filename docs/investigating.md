@@ -37460,3 +37460,10 @@ leak is unscoped.
 - itkach.aard2: dictionary lookup shell renders.
 - org.tamanegi.atmosphere, com.danhasting.radar: appbar only, content blank (negatives).
 - de.jrpie.android.launcher: no window. dev.tagmacro: probed.
+
+## cont.6343 — alwayson SKIP chain; fantastischmemo db stats
+
+- io.github.domi04151309.alwayson: CHAIN — SKIP advances permission wizard page 1 (Display over other apps) → page 2 (Read phone state, correct icons/explanations).
+- org.liberty.android.fantastischmemo: flashcard database OPENED with correct card statistics "french-body-parts.db Total:28 New:28 Rev:0" — database introspection pipeline live.
+- org.zephyrsoft.trackworktime: storage-permission dialog renders (overlap defects).
+- com.nitish.privacyindicator, io.github.jqssun.displayextend: probed.
