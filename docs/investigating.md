@@ -40858,3 +40858,5 @@ cont.6610 — memento correct empty-state render; FAB no-fire.
 cont.6611 — duorem: giant-card measure-collapse + "Can't access network" despite working network (forecastie/rss fetch fine same-hour) — connectivity-introspection gap evidence: app's active-network check unimplemented path.
 
 cont.6612 — tunerly renders + Play tap triggers reactive relayout (partial positive).
+
+cont.6613 — **birthdaycountdown datepicker chain verified** — Select Date of Birth → DatePickerDialog opens with correct current year 2026 → OK → year-confirm dialog ("You selected 2026…" with Change/Use-2026). Multi-dialog state machine end-to-end. timetracker blank.
