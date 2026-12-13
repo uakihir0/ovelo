@@ -22439,6 +22439,30 @@ fn sweep_cost_microbench() {
     );
 }
 
+/// Allocation census harness (cont.1964): a counting global allocator
+/// for the test binary, so microbenches can report allocations/frame
+/// alongside ns/frame. Transparent wrapper over System — no behavior
+/// change, one relaxed atomic per alloc/dealloc pair.
+#[cfg(test)]
+mod alloctrace {
+    use std::alloc::{GlobalAlloc, Layout, System};
+    use std::sync::atomic::{AtomicU64, Ordering};
+    pub static ALLOCS: AtomicU64 = AtomicU64::new(0);
+    pub struct Counting;
+    unsafe impl GlobalAlloc for Counting {
+        unsafe fn alloc(&self, l: Layout) -> *mut u8 {
+            ALLOCS.fetch_add(1, Ordering::Relaxed);
+            unsafe { System.alloc(l) }
+        }
+        unsafe fn dealloc(&self, p: *mut u8, l: Layout) {
+            unsafe { System.dealloc(p, l) }
+        }
+    }
+}
+#[cfg(test)]
+#[global_allocator]
+static ALLOCTRACE: alloctrace::Counting = alloctrace::Counting;
+
 #[test]
 fn dispatch_cost_microbench() {
     // Deterministic host-side throughput metric for the performance lane
@@ -22474,12 +22498,14 @@ fn dispatch_cost_microbench() {
     for _ in 0..200 {
         let _ = vm.invoke(midx, vec![], InvokeKind::Static);
     }
+    let a0 = alloctrace::ALLOCS.load(std::sync::atomic::Ordering::Relaxed);
     let t0 = std::time::Instant::now();
     for _ in 0..n {
         let _ = vm.invoke(midx, vec![], InvokeKind::Static);
     }
     let el = t0.elapsed().as_nanos() as f64 / n as f64;
-    eprintln!("[bench] trivial static dispatch: {el:.0} ns/frame over {n} iterations");
+    let allocs = (alloctrace::ALLOCS.load(std::sync::atomic::Ordering::Relaxed) - a0) as f64 / n as f64;
+    eprintln!("[bench] trivial static dispatch: {el:.0} ns/frame, {allocs:.1} allocs/frame over {n} iterations");
 }
 
 // The desugared `ConcurrentHashMap.k` (tabAt) host fast path must read
