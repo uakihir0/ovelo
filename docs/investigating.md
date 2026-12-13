@@ -37749,3 +37749,9 @@ leak is unscoped.
 
 - com.asdoi.quicktiles: complete quick-tile action list renders (Play/Pause…Custom App rows with correct icons); header blocks overlap (measure/decor).
 - com.noto: blank white. com.nfcalarmclock: dark blank. org.ghostrain, org.vi_server.red_screen: probed.
+
+## cont.6372 — v4lpt XOR decision chain + secuso intervaltimer SKIP chain verified
+
+- v4lpt.vpt.f006.yxn: tapping the big red "YES XOR NO?" button produces full-screen "NO." — random decision chain verified (RNG + fullscreen result activity + navigation).
+- org.secuso.privacyfriendlyintervaltimer: SKIP onboarding → complete timer configuration (Workout 01:00 / Rest 00:30 / Sets 6 / Block Periodization toggle / play). 6th secuso chain.
+- com.github.ashutoshgngwr.tenbitclockwidget, com.rcmz.chromalauncher: probed. com.Sommerlichter.social: dark blank.
