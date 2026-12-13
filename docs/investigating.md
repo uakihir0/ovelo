@@ -39063,3 +39063,40 @@ cont.6491 — wave: **boshiamyime high-fidelity CJK settings render** — Tradit
 cont.6492 — wave: **yucata.envoy correct degenerate introspection** — "incomplete login information" + placeholder states correctly detected/rendered. **rollingdashboard** correct French empty state but icon tint broken (black squares/circles). **moodlewrapper** appbar only (WebView body — lane).
 
 cont.6493 — **dudeofx.eval flagship arithmetic chain** — type 2+3*4 + Enter → history shows "> 2+3*4" + "**14.0**" — correct operator precedence! input→parse→eval→history end-to-end. **freifunk** correct Infos-zur-Karte button but map empty (tile/WebView lane). **boop** near-empty shell.
+
+## cont.6526 — deck-name leaf narrowed to a wrong resolved color: 0x1F000000 vs correct 0xFF1D1B20
+
+Forensic chain for the missing bold "Default" deck name, all probes on
+com.ichi2.anki.a:
+
+1. Bold-typeface theory dead: ovelo-ui has NO bold/weight handling in
+   the font pipeline at all — bold cannot produce empty glyphs; at
+   worst it renders normal weight.
+2. Row text views DO pass through the host extraction path (tcolordbg
+   direct-branch instrumentation): their P_TCOLOR pseudo is SET, so the
+   xml/theme fallback chain never runs for them. Observed values across
+   the four row text views: two at `0x1f000000` (12%-alpha black), one
+   at `0x00000442` (zero alpha, rgb garbage), one at `0xff303f9f` (the
+   correct material indigo — the visibly rendering count).
+3. The correct answer: the name's textColor `?android:textColorPrimary`
+   theme-resolves (verified in-boot chain trace: attr 0x01010036 →
+   ref 0x7f0600d1 = `m3_default_color_primary_text`, a two-item CSL
+   whose resting item carries `@7F0602DC` = `m3_sys_color_light_on_surface`
+   = literal **0xFF1D1B20**, no alpha attr) — full-strength near-black.
+   Observed 0x1F000000 matches nothing in this chain; the wrongness is
+   inside the dex-inflation color resolution path, not the theme tables.
+4. Recorded-canvas text ops are nearly absent boot-wide (21 ops, all
+   `text="!"` size 5.6 — a badge). Visible text renders through the host
+   extraction path — so P_TCOLOR correctness is decisive for everything.
+5. NEW DEFECT — boot stall at ProfileInstaller became systematic (4/4
+   boots, including a flag-less control boot, all frozen at the same
+   byte count with the process alive). Previously flaky, now seemingly
+   deterministic on current main — unrelated to the instrumentation
+   (control boot reproduces). Needs its own probe; possibly a
+   regression from the last day's runtime changes.
+
+Open: whether P_TCOLOR's 0x1f000000 arrives via setTextColor(I)V direct
+(dex computed wrong) or via the ColorStateList overload resting-color
+resolution — the tcin probe instrumentation is in tree but couldn't
+answer before the boot stall blocked row inflation. TADBG getColor
+tracing (with stack frames) is the other armed probe.

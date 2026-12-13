@@ -1661,7 +1661,7 @@ pub fn theme_style_item(
 /// substituting platform defaults, so callers can prefer app colors.
 pub fn theme_color_apk(vm: &Vm, attr_id: u32) -> Option<u32> {
     if let Some(res) = vm.apk_res.as_ref() {
-        let dbg = crate::dbg_flag("OVELO_TCOLORDBG") && attr_id == 0x7f04_011a;
+        let dbg = crate::dbg_flag("OVELO_TCOLORDBG") && matches!(attr_id, 0x7f04_011a | 0x0101_0036);
         let mut cur = attr_id;
         for _ in 0..8 {
             let Some(ev) = theme_style_item(vm, cur).cloned() else {

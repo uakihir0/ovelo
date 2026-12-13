@@ -3722,8 +3722,18 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
     };
     let text_color = match pseudo_get(vm, h, P_TCOLOR) {
         // P_TCOLOR only carries setTextColor args — packed ARGB.
-        Some(V::I32(c)) => Some(c),
-        Some(v) => color_v(vm, v),
+        Some(V::I32(c)) => {
+            if crate::dbg_flag("OVELO_TCOLORDBG") && desc.contains("FixedTextView") {
+                eprintln!("[tcolordbg] h{h} {desc} direct-i32 {c:08x}");
+            }
+            Some(c)
+        }
+        Some(v) => {
+            if crate::dbg_flag("OVELO_TCOLORDBG") && desc.contains("FixedTextView") {
+                eprintln!("[tcolordbg] h{h} {desc} direct-other {v:?}");
+            }
+            color_v(vm, v)
+        }
         _ => {
             let resolved = attr_find(vm, h, "textColor")
                 .and_then(|v| color_v(vm, v))
@@ -13527,12 +13537,16 @@ pub(crate) fn call(
         // (I)V packs the ARGB directly; (ColorStateList)V resolves the
         // resting-state color, matching what the read side expects.
         "setTextColor" => {
-            let color = match args.get(1).copied().unwrap_or(V::I32(0)) {
+            let arg1 = args.get(1).copied().unwrap_or(V::I32(0));
+            let color = match arg1 {
                 V::I32(c) => Some(c),
                 V::Ref(h) if h != 0 => android::color_state_list_resting_color(vm, h)
                     .map(i32v),
                 _ => None,
             };
+            if crate::dbg_flag("OVELO_TCDBG") {
+                eprintln!("[tcin] h{this} arg={arg1:?} -> {color:?}");
+            }
             if let Some(c) = color {
                 if crate::dbg_flag("OVELO_TCDBG") {
                     eprintln!(
