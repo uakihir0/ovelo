@@ -38564,3 +38564,29 @@ died before window creation 100% of the time. The wild-jump lane
 therefore appears closed on current main; the wavegen/gate scripts
 that probe with OVELO_MAINCORO=0 can be re-baselined to default
 maincoro in a follow-up sweep.
+## cont.6174 — double-coroutine creation root-caused: reentrant activation of self-reposting runnables
+
+The residual suspend-context violation class (execution inside an
+UNREGISTERED 64MiB-aligned stack region while cur_runnable names a live
+parked coroutine elsewhere) is now fully mechanism-mapped. Post-hoc
+correlation of resume events against violation sps caught the corruption
+red-handed: handle r9973 resumed twice with DIFFERENT stack ranges
+(0x7591800000.. and 0x7595800000..) — impossible for one coroutine — and
+two distinct handles (r10364/r9973) resumed with the SAME range. The
+registry corruption chain: a self-reposting runnable (choreographer-style
+callbacks, kotlinx scheduler tasks) is activated; while it executes
+(checked out of worker_coroutines, so contains_key=false) its repost is
+picked up by a nested drain and activated AGAIN — a second coroutine
+double-creates for the same handle, the range registry overwrites itself,
+and when one twin completes/drops its 64MiB stack frees under the other's
+live execution — the zombie resumes restore frame data as a processor
+context (the wild-jump family) or, post-#985, hit the guard's refusal and
+die as budget-exceeded InternalErrors inside compose's dispatch trampoline
+(dispatchCallback.run throw evidence — zero after the fix). Fix: a
+worker_active set keyed by handle — a nested activation of a mid-execution
+handle now defers the repost ~4ms into delayed_runnables instead of
+dispatching, matching Android's serialized run() ordering. Validation:
+tasks.org boots 4/4 with zero violations (baseline ~1 in 3) and zero
+InternalError throws (previously present every boot); oracle
+reentrant_activation_defers_instead_of_dispatching; regression boots
+wikipedia/contacts/anki clean.

@@ -1123,6 +1123,15 @@ pub struct Vm {
     /// VM pointer inside a coroutine is only dereferenced while that
     /// coroutine is synchronously resumed from `run_on_worker`.
     pub(crate) worker_coroutines: HashMap<u32, WorkerCoroutine>,
+    /// Handles whose activation is currently mid-execution somewhere up
+    /// the native stack (checked out of `worker_coroutines`). A nested
+    /// activation of the same handle must NOT create a second coroutine:
+    /// `contains_key` is false while checked out, so without this guard a
+    /// self-reposting runnable double-creates — two live coroutines for
+    /// one handle, the range registry overwriting itself, and eventually
+    /// a freed stack reused under the zombie execution (the wild-jump
+    /// corruption family, cont.6132/6157/6174).
+    pub(crate) worker_active: std::collections::HashSet<u32>,
     /// Runnable -> (limit, base) memory range of its suspended
     /// coroutine stack, for the collector's conservative scan.
     pub(crate) worker_stack_ranges: HashMap<u32, (usize, usize)>,
@@ -2050,6 +2059,7 @@ impl Vm {
             cur_runnable: 0,
             sleep_until: HashMap::new(),
             worker_coroutines: HashMap::new(),
+            worker_active: std::collections::HashSet::new(),
             worker_stack_ranges: HashMap::new(),
             worker_stack_sp: HashMap::new(),
             worker_resume_gen: HashMap::new(),
