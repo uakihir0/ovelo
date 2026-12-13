@@ -40613,3 +40613,7 @@ cont.6596 — drinkable high-quality compose render (welcome dialog + ingredient
   present for large but absent for small, binding defect proven
   and localized to small-image wrapper shape.
 - Suite 926+1 green; UNPUSHED 0; disk 2.2Gi.
+
+cont.6597 — syncopoli renders correct but FAB no-fire (view-FAB hit family negative side).
+
+cont.6598 — **secscanqr deep generator chain** — menu (4 colored action circles correct) → Generate → generator-type menu (Barcode/Text/Location/Contact/Wifi cards) → Text → input form (Format QR_CODE spinner) → "hello world" types into field. 3-level navigation + input end-to-end. Honest: generate action itself not yet triggered (button off-screen/unfound).
