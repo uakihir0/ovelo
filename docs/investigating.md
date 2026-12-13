@@ -33787,3 +33787,8 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - org.openhab.habdroid: onboarding SKIP chain reaches main activity (empty content correct — no server on network). Navigation verified.
 - com.octbit.rutmath: education menu renders beautifully (university logos, icon cards).
 - com.benarmstead.simplecooking: offline cookbook renders content with images/links.
+
+## cont.5940 — peertubelive correct empty-state UX; revolutionirc/vedroid chrome
+
+- fr.mobdev.peertubelive: correct empty-state degradation (octopus mascot, no-account guidance).
+- io.mrarm.irc: appbar+FAB chrome renders. com.vedroid.events: search+FAB.
