@@ -35145,3 +35145,8 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - com.workingagenda.devinettes: riddle list fully enumerated from data, tapping Sphinx riddle navigates to detail with correct riddle text + guess input — list-detail chain verified. About page text renders fully.
 - de.schliweb.sambalite: polished SMB client welcome UI.
 - com.chancehorizon.just24hoursplus: onboarding with correct current time.
+
+## cont.6096 — anothermonitor rich monitor UI
+
+- org.anothermonitor: process monitor UI renders with process rows, memory legend, interval sliders.
+- de.uwepost.android.deltacam: landscape camera delta UI (camera-less degradation).
