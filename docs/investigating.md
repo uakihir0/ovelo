@@ -36151,3 +36151,7 @@ leak is unscoped.
 ## cont.6228 — wave harvest
 
 - org.strawberryforum.pollywog: landscape parental-control tile dashboard renders (Wi-Fi/App Manager/Lock Screen tiles, vector icons decode). Honest note: leading tiles overlap — layout defect.
+
+## cont.6229 — fitnotifications onboarding chain verified
+
+- com.abhijitvalluri.android.fitnotifications: GET STARTED chain VERIFIED — onboarding advances to page 2 (page dots progress, teal install page with download vector) with correct package-introspection degradation ("Looks like you don't have the official Fitbit app installed" — accurate absence detection).
