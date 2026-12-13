@@ -35551,3 +35551,8 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 
 - com.cityzen.cityzen: gorgeous full category grid renders; Restaurants tap does not navigate (negative, recorded).
 - agrigolo.chubbyclick: metronome UI renders fully.
+
+## cont.6157 — packagemanager chain partial + wave harvest
+
+- com.smartpack.packagemanager: START navigates to Installed Apps with All/System/User tabs (input chain verified). Honest partial: package list did not populate within probe window.
+- zatrit.skinbread: dialog renders (inline-dialog family).
