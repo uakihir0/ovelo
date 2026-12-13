@@ -41278,3 +41278,5 @@ cont.6655 — **conversations (major XMPP) onboarding chain verified** — rich 
   marshalling lane, expected before/after 9.01→~7 with the same
   bench; implement next segment.
 - Suite 931+1 green; UNPUSHED 0; disk 1.5Gi.
+
+cont.6656 — **kanaquiz answer chain verified** — correct answer tap → new glyph question + Score label appears (quiz state machine end-to-end; score value rendering unclear — honest caveat). CJK glyph pipeline confirmed high quality.
