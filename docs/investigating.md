@@ -34668,3 +34668,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 ## cont.6026 — wave batch
 
 - de.k3b.android.calef: correct settings. com.github.muellerma.nfcreader: correct info screen. dev.mlzzen.androidnga: CJK dialog correct glyphs.
+
+## cont.6027 — wave batch
+
+- de.kromke.andreas.opus1musicplayer: correct media enumeration (Albums (4) matching seed count).
+- de.yazo_games.mensaguthaben: dialog content double-rendered (duplication defect).
+- xyz.numerus: sparse.
