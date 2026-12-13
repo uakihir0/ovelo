@@ -40747,6 +40747,8 @@ cont.6603 — **fossify contacts (major) full render + bottomnav chain** — sea
 
 cont.6604 — moekadu metronome renders correct 120bpm default + circular controls but dialog/body z-order overlap (lane transition-painting family).
 
+cont.6605 — **clipboardeditor input+counting chain verified** — "hello world test" lands in Content → counter live-updates lines:1 words:3 chars:16 — ALL CORRECT arithmetic. input→textwatcher→counter→rerender end-to-end; clipboard empty-state introspection correct.
+
 ## cont.2046 — park resumption mechanism EXISTS (lib.rs:5895 catches ovelo.park when sleep_until has the runnable) — but the catch is conditional; mismatch = dead worker (2026-12-13)
 
 - lib.rs:5895: the scheduler catches `ovelo.park` ONLY when
@@ -40796,3 +40798,5 @@ cont.6604 — moekadu metronome renders correct 120bpm default + circular contro
   guest-side delivery, a present call localizes to the drawable's
   internal bitmap reference.
 - Suite 926+1 green; UNPUSHED 0; disk 1.9Gi.
+
+cont.6606 — apollo music player enumerates media store (Download album + placeholder art + playback control bar) — measure-scatter honest negative.
