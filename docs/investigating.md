@@ -37581,3 +37581,8 @@ leak is unscoped.
 - com.bri1.soundbored2: soundboard with cork texture + sound-effect bitmap icons (drum/cricket/trombone/airhorn) decoding correctly.
 - com.mendhak.sheepyhorn: awesome-face bitmap renders.
 - exe.bbllw8.anemo: blank. protectedwp.safespace, io.github.an_dr_eas_k.ncphotowidget: no window.
+
+## cont.6351 — droidupnp degradation
+
+- org.droidupnp: correct "No device available" UPnP degradation; renderer transport UI renders.
+- com.danefinlay.ttsutil: minimal shell. com.kinetica.keyboard: probed.
