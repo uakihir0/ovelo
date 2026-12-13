@@ -36625,3 +36625,36 @@ leak is unscoped.
   throughput item, not correctness.
 - NEXT: black rectangle at edit-form top-left; defStyle residual lane;
   frame constant factors; static-analysis lane.
+
+## cont.6283 — timeclock compose negative, iyps/childresuscalc partials
+
+- com.nickspatties.timeclock: clean compose UI renders (task input, Start button, bottom nav) but neither text input nor Start tap lands — compose input gap (lane), honest negative.
+- com.iyps: tabs squished/overlapping (measure-collapse), body empty.
+- de.bloosberg.basti.childresuscalc: partial render with overlap defects.
+- com.bagaturchess: still stuck at Loading after 30s — chess engine init stall (interpreter-perf or threading family), honest negative.
+- fr.gibinot.panosp / com.npes87184.s2tdroid.donate: blank/no window.
+
+## cont.6284 — focal time-aware calendar verified
+
+- ch.mydoli.focal: VERIFIED time-aware calendar — "December 2026" grid with correct day-of-week alignment (Dec 1 2026 = Tuesday ✓), full month layout, bottom nav (Calendar/Feed/Favorites/Settings). Calendar math pipeline correct. Fidelity caveat: day cells show placeholder image icons instead of photos (no photos in store — correct degradation arguably).
+- com.odnovolov.forgetmenot / com.sanskritbasics / systems.sieber.remotespotlight: blank at 12s.
+
+## cont.6285 — whatsappwebtogo live network WebView
+
+- io.kuenzler.whatsappwebtogo: VERIFIED live-network WebView — web.whatsapp.com loads over the network INSIDE the app's WebView and the served "WhatsApp works with Safari 15+" interstitial renders (UA introspection accurate: WhatsApp sniffs our WebView UA). WebView+network pipeline evidence beyond localhost cases.
+- codes.swistak.batterymonitor: polished Material3 render — monitoring-off state cards, battery glyph, measurements section.
+- com.google.android.diskusage: renders but the View tap has no effect (storage-permission gate — system surface lane).
+- org.mazhuang.guanggoo / protectedwp.safespace / com.babytouchlock: blank/minimal.
+
+## cont.6286 — mooltifill settings render
+
+- de.mathfactory.mooltifill: full settings list renders (autofill service, mooltipass awareness, service mapping).
+- eu.domob.heliodos: broken layout — giant clipped "for device loc" text (severe measure-collapse).
+- com.unmark.app / net.sylvek.itracing2 / de.antonarnold.android.xoverrideheadphonejackdetection: blank/no window.
+
+## cont.6287 — gridle wordle-clone render flagship
+
+- org.billthefarmer.gridle: FLAGSHIP-tier render — Wordle-clone letter grid with correct color semantics: green correct-position letters (A/K/I/E/T), yellow misplaced (L/X/Z/N), gray unused, score "10 0" in appbar. Custom game canvas + game-state coloring end-to-end. billthefarmer fidelity streak continues.
+- com.forrestguice.suntimescalendars: renders settings but with RAW template strings visible ("Location %s", "A period starting %1$s, ending %2$s") — same unformatted-template artifact family as tacticmaster (here likely because location never resolves, not a crash — different root cause, same visible symptom).
+- net.bitplane.android.microphone: clean material render (mic icon, Input/Output dropdowns).
+- com.drejo.androidvideoplayer.fdroid / moe.dic1911.autodnd / org.cheeserobot.btcwidget: blank/no window.
