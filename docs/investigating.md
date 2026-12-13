@@ -35762,6 +35762,26 @@ leak is unscoped.
 - org.billthefarmer.tuner: full chromatic tuner UI — musical staff (treble/bass clefs), cents scale, Hz readouts, reference-frequency line. Canvas instrumentation rendering at high fidelity. Audio input unverifiable in VM (noted honestly).
 - de.kromke.andreas.musictagger: enumerates real storage tree (SAF URIs visible — honest raw-URI presentation noted).
 
+## cont.1927 — tint fix visually validated; new white-box defect isolated (2026-12-13)
+
+- probe61 captures (docs/evidence/keepass-icons-tintfix-probe61-cont1926.png,
+  keepass-editform-tintfix-probe61-cont1926.png): the eye/copy/key icons
+  now render as proper orange/dark GLYPHS — the solid orange blocks are
+  gone from both the detail view and the edit form. Title field shows
+  NestedEntryEDITED — the input chain intact post-fix.
+- NEW isolate: a white rectangle spanning the password-row area in the
+  edit form (roughly the dialog's pinned position, ~200px wide). Either
+  the empty-AlertDialog content question resurfacing visually now that
+  overlay icons render correctly, or a popup/autofill-suggestion window
+  lane. Not the pre-fix slab class — the pinned-frame lane holds; needs
+  a TREEDBG probe to classify (probe62 candidate).
+- Residual cosmetic: bottom action buttons still gray blobs, black
+  vertical bar bottom-left of Notes — both the same shape/oval-with-
+  content lane family, not the content-less ripple family (now fixed).
+  Next: identify whether those are selector items with state qualifiers
+  being painted in resting state (the resting-state selection logic in
+  render_selector skips state_enabled=false but maybe not other states).
+
 ## cont.6174 — urlchecker chain verified
 
 - com.trianguloy.urlchecker: SKIP TUTORIAL chain VERIFIED — tutorial → main screen with sample URL and module buttons. Honest note: mild measure-collapse overlap on buttons (lane-adjacent, recorded).
