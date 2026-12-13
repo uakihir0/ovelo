@@ -40370,6 +40370,37 @@ cont.6581 — **memetastic absolute flagship** — license dialog dismisses → 
 
 cont.6582 — **forecastie live-weather flagship** — real OpenWeatherMap data for today 13.12.2026: hourly forecasts with correct varying temps (7.6/8.3/10.2°C), wind/pressure/humidity. Network→JSON→list end-to-end. Honest: header area dark-on-dark (theme fidelity).
 
+## cont.2038 — SMOKING GUN: render lane reads handles 118/178 (early allocations) — canvas writes handles 20086/56265+ (late pool generations); mismatch proven (2026-12-13)
+
+- IMGDBG+IMGDBG2 combined probe: write dst handles (blit_affine)
+  are 20086, 56265, 56277, 56284, 56291, 56298, 56376 — all late
+  generation. Render lane direct/deepscan hits are handles 118
+  (118x118, 944+49 hits) and 178 (178x178, 47+25 hits) — early-
+  allocated objects. WRITE and READ handle sets are DISJOINT —
+  the handle-generation mismatch is proven with numbers.
+  Evidence: docs/evidence/fossify-gallery-handles-cont2038.log
+- Interpretation options: (a) h118/h178 are glide BitmapPool
+  objects allocated at startup and reused — the view binds them
+  correctly but the transform writes land in DIFFERENT newer
+  objects, i.e. the pool hands out one object to the view binding
+  and a different one to the decode/transform pipeline;
+  (b) h118/h178 are fossil scratch bitmaps (the suspicious
+  handle==dims coincidence suggests early placeholder creation).
+- CRITICAL counter-evidence to weigh: large images render
+  pixel-perfect — if ALL tiles read only h118/h178, large tiles
+  couldn't show correct distinct content. Either large tiles read
+  their correct own handles (and small tiles fall back to 118/178)
+  or the direct-hit log undercounts the real per-tile handles.
+- Next exact step: log the full image_pixels hit WITH the view
+  handle so each tile's read handle can be paired with its image —
+  extend [img2] direct with the requesting view handle, re-probe,
+  then trace which lane binds h118/h178 into small-image
+  ImageViews (prime suspect: a placeholder/error drawable lane
+  that fires only for images below a size threshold, or inBitmap
+  reuse returning a pool bitmap whose content never got committed
+  because glide checks bitmap dimensions before reuse).
+- Suite 926+1 green; UNPUSHED 0; disk 2.2Gi.
+
 cont.6583 — **opencamera (major) camera HUD live** — correct current timestamp 2026-12-13 13:28:55 + 2.7GB free-storage introspection + help dialog + shutter button; black preview = correct no-camera degradation.
 
 cont.6584 — bagaturchess custom-canvas hit family reconfirmed (play button coordinate tap no-op). broccoli blank body.
@@ -40419,3 +40450,25 @@ cont.6586 — progressbars timer-form renders with correct current-time prefill 
 cont.6587 — ipcalc correct subnet arithmetic render (/24 = 255.255.255.0 conversion + slider). fairscan correct no-camera degradation with disabled 0-pages counter.
 
 cont.6588 — **AnyMemo deep study chain verified** — bundled french-body-parts.db opened+counted (Total:28 New:28 — sqlite query correct) → OK dismiss → MORE menu (Study/Quiz/Card list…) → Study → flashcard session live with card question "head" served from sqlite + Show answer. input→menu→study→sqlite-fetch end-to-end. Honest: Show answer flip unproven (clickable-text hit).
+
+## cont.6586 — FAB leaf final decomposition after the layered-theme fix
+
+Static arsc probe corrections to earlier beliefs:
+
+- The visible fab_main carries style `Widget.Material3.ExtendedFloatingActionButton.Primary`
+  (0x7f130535) AND `backgroundTint=?attr/fab_normal` — the saturated blue
+  face is APP INTENT (AnkiDroid brand tint), not a rendering bug. The
+  three hidden speed-dial siblings use the Secondary style (0x7f130536).
+- Yet ALL 436 runtime tcolordbg lines for ExtendedFloatingActionButton
+  read style=2131952950 (Secondary) across only two handles — fab_main's
+  Primary style never appears in the extraction log. Either fab_main's
+  extraction never runs or its `style` attr resolves to the wrong entry.
+  NEXT PROBE SPEC: log every EFAB handle's xml `style` attr raw value at
+  inflate/attr-find time and compare against the layout's reference ids;
+  if fab_main reads 2131952949 statically but 2131952950 at runtime the
+  binary-XML style attr decode is misreading (the no-name-resource style
+  quirk); if it never appears, its text extraction is skipped entirely
+  (visibility/materialization path).
+- The foreground text color resolution itself is FIXED (cont.6585):
+  correct dark onSecondaryContainer where the Secondary style applies.
+- Icon still unpainted — separate unsplit sub-leaf.
