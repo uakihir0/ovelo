@@ -35783,3 +35783,7 @@ leak is unscoped.
 ## cont.6178 — wave harvest
 
 - de.ccc.events.badge.card10: card10 badge companion renders with correct no-pairing degradation. org.ietf.ietfsched: shell renders, content slow (interpreter-perf family).
+
+## cont.6179 — eatpoopyoucat full turn chain (flagship)
+
+- dev.develsinthedetails.eatpoopyoucat: complete game-turn chain VERIFIED — menu → Start Game → "Write Something!" screen → typed sentence into field → End My Turn → "Pass this device to the next player!" turn-transition state. Input → game state machine → render end-to-end.
