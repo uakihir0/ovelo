@@ -38485,3 +38485,5 @@ overlaps the summary-text region. The saveLayer isolation semantics of
 the erase are approximated (no scratch-layer isolation), which is
 visually adequate here because the erased region sits over the window
 background.
+
+cont.6477 — **mastermindy raw "#%1$d" format-string leak** — direct evidence of the formatted-string-not-reaching-view family (convertisseur %1$s relative). Board colors render. FMTDBG run produced no output (stdout-buffered, lost on pkill — methodology note).
