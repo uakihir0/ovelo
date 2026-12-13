@@ -41176,3 +41176,5 @@ cont.6644 — catima: high-quality welcome render (mascot bitmap, correct empty 
 cont.6645 — **plees_tracker sleep-tracking chain verified** — Start FAB → "Sleeping since 2026-12-13 15:29" correct live timestamp + Start→Stop state transition. FAB works when tapped via tapview here.
 
 cont.6646 — calculatorYou: keypad render full; digit/operator taps land and display updates live (input pipeline positive).
+
+cont.6647 — tickmate: correct empty-state render; tap-here chain no-op (negative). bmicalculator: severe measure-collapse overlap (negative). passandroid: correct empty state, FAB visually absent (render family).
