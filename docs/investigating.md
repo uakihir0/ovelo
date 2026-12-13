@@ -35540,3 +35540,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 
 - org.secuso.privacyfriendlymemory: NEW GAME enters the game board with correct counters (Pairs 0/8, Tries 0) and card backs. Input→game-state chain verified. Honest defect: cards lay out in a single narrow column instead of the grid (measure-collapse family, lane).
 - corewala.gemini.buran: full Gemini browser about page renders.
+
+## cont.6155 — klondike game entry + wave harvest
+
+- eu.veldsoft.free.klondike: NEW GAME enters the game — green felt and cards render. Honest defect: landscape-designed game compresses into portrait corner with splash remnant overlap (aspect/layout family).
+- systems.sieber.fsclock: giant clock renders correct current time 21:15 with analog hands.
+- moe.martini.midictrl: landscape MIDI controller renders.
