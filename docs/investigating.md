@@ -33927,3 +33927,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - net.sourceforge.wifiremoteplay: full preference screen high-fidelity (summary text per row correct).
 - com.zygisk_enc.RecorderX: settings render behind inline what's-new dialog (changelog content correct) — inline family.
 - com.terokarvinen.x54ask: chrome+fab render.
+
+## cont.5953 — mastodon onboarding renders
+
+- org.joinmastodon.android: onboarding high-fidelity — elephant illustration decodes, logo text, full button stack.
+- de.bahnhoefe.deutschlands.bahnhofsfotos: onboarding magenta full-bleed correct.
+- org.billthefarmer.diary: blank with fab.
