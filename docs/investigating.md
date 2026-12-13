@@ -33865,3 +33865,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 ## cont.5945 — privdnsqt render; blanks
 
 - com.jpwolfso.privdnsqt: DNS mode options render with checked states. fr.xgouchet.packageexplorer/org.mcxa.vortaro: chrome only.
+
+## cont.5946 — omweather ViewPager wizard chain VERIFIED
+
+- org.woheller69.omweather: VERIFIED — NEXT taps advance wizard through pages: dot indicator advances to page 3, button transitions NEXT→OKAY, page content mid-swipe. ViewPager wizard pagination chain alive.
+- com.team242.robozzle: puzzle list renders behind inline terms dialog; synchronizing state visible.
+- org.cry.otp: blank.
