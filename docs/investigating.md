@@ -35428,3 +35428,8 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 ## cont.6135 — wave harvest
 
 - org.wentura.getflow: pomodoro timer renders 25:00; coordinate tap on start did not visibly start countdown (negative/flaky, recorded).
+
+## cont.6136 — plees_tracker sleep chain verified
+
+- hu.vmiklos.plees_tracker: Start tap begins sleep tracking: status transitions to "Sleeping since 2026-12-12 20:43" (accurate current timestamp), button morphs to Stop. Input→SQLite/session state→render chain verified.
+- eu.veldsoft.politrics: full board game renders with piece art.
