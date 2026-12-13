@@ -935,6 +935,7 @@ pub struct Vm {
     pub(crate) display_list_gen: u64,
     /// `view_gen` value the last popup/dialog frame sweep started from.
     /// `u64::MAX` until the first sweep so it always runs once.
+    smallint_box_cache: std::collections::HashMap<i32, u32>,
     popup_frame_scan_gen: u64,
     /// Order-sensitive fingerprint of `view_roots` at that sweep.
     popup_frame_scan_roots: u64,
@@ -2152,6 +2153,7 @@ impl Vm {
             structural_gen: 0,
             draw_gen: 0,
             display_list_gen: 0,
+            smallint_box_cache: std::collections::HashMap::new(),
             popup_frame_scan_gen: u64::MAX,
             popup_frame_scan_roots: 0,
             layout_gen_done: std::cell::Cell::new(u64::MAX),
@@ -7200,18 +7202,45 @@ impl Vm {
     /// `apply(Object,Object)` — dex expects a boxed `Long`, not a
     /// 2-register primitive image.
     fn box_scalars(&mut self, args: &[V]) -> Vec<V> {
-        args.iter()
-            .map(|v| {
-                let desc = match v {
-                    V::I64(_) => "Ljava/lang/Long;",
-                    V::I32(_) => "Ljava/lang/Integer;",
-                    V::F64(_) => "Ljava/lang/Double;",
-                    V::F32(_) => "Ljava/lang/Float;",
-                    _ => return *v,
-                };
-                jdk::host(self, desc, HostState::Slot(*v))
-            })
-            .collect()
+        let mut out = Vec::with_capacity(args.len());
+        for v in args {
+            // Java's Integer.valueOf cache contract (-128..=127) makes
+            // small-int boxing reuse reference-identical objects — guests
+            // can observe `==` on boxed small ints, so caching here is
+            // semantic correctness, not just an allocation optimization
+            // (cont.2062: measured 10.01 allocs/instantiate for 2-arg
+            // widget shapes, ~3 allocs per boxed argument).
+            if let V::I32(i) = v {
+                if (-128..=127).contains(i) {
+                    let h = if let Some(h) = self.smallint_box_cache.get(i) {
+                        *h
+                    } else {
+                        let hv = jdk::host(self, "Ljava/lang/Integer;", HostState::Slot(*v));
+                        let h = match hv {
+                            V::Ref(h) => h,
+                            _ => unreachable!("jdk::host always returns a ref"),
+                        };
+                        self.smallint_box_cache.insert(*i, h);
+                        h
+                    };
+                    out.push(V::Ref(h));
+                    continue;
+                }
+            }
+            let desc = match v {
+                V::I64(_) => "Ljava/lang/Long;",
+                V::I32(_) => "Ljava/lang/Integer;",
+                V::F64(_) => "Ljava/lang/Double;",
+                V::F32(_) => "Ljava/lang/Float;",
+                _ => {
+                    out.push(*v);
+                    continue;
+                }
+            };
+            let hv = jdk::host(self, desc, HostState::Slot(*v));
+            out.push(hv);
+        }
+        out
     }
 
     /// Read the scalar/reference payload of a host slot object.
