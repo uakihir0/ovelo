@@ -11464,6 +11464,7 @@ impl Vm {
                                                 ("invalidations", "invn"),
                                                 ("invalidatedScopes", "invsc"),
                                                 ("conditionallyInvalidatedScopes", "cinv"),
+                                                ("derivedStates", "der"),
                                             ] {
                                                 let ofid = self.find_field_by_name(
                                                     ci, cname, false, None,
@@ -11550,6 +11551,60 @@ impl Vm {
                                                     args.get(1).copied()
                                                 {
                                                     if vh != 0 {
+                                                        // cont.1935: the write census
+                                                        // receives the modification SET
+                                                        // (ScatterSetWrapper) — match
+                                                        // targets are its ELEMENTS.
+                                                        let mut targets: Vec<u32> = Vec::new();
+                                                        {
+                                                            let mut probe = vh;
+                                                            for _ in 0..2 {
+                                                                let mut advanced = false;
+                                                                if let Some(Obj::Instance {
+                                                                    class_idx: pci,
+                                                                    fields: pfields,
+                                                                    ..
+                                                                }) = self.heap.get(probe)
+                                                                {
+                                                                    let efid = self.find_field_by_name(
+                                                                        *pci, "elements", false, None,
+                                                                    );
+                                                                    if let Some(V::Ref(ea)) = efid
+                                                                        .and_then(|f| pfields.get(&f).copied())
+                                                                    {
+                                                                        if let Some(Obj::Array { data: ed, .. }) =
+                                                                            self.heap.get(ea)
+                                                                        {
+                                                                            for ev in ed.iter() {
+                                                                                if let V::Ref(er) = ev {
+                                                                                    if *er != 0 {
+                                                                                        targets.push(*er);
+                                                                                    }
+                                                                                }
+                                                                            }
+                                                                        }
+                                                                        break;
+                                                                    }
+                                                                    let sfid = self.find_field_by_name(
+                                                                        *pci, "set", false, None,
+                                                                    );
+                                                                    if let Some(V::Ref(sh2)) = sfid
+                                                                        .and_then(|f| pfields.get(&f).copied())
+                                                                    {
+                                                                        if sh2 != 0 {
+                                                                            probe = sh2;
+                                                                            advanced = true;
+                                                                        }
+                                                                    }
+                                                                }
+                                                                if !advanced {
+                                                                    break;
+                                                                }
+                                                            }
+                                                        }
+                                                        if targets.is_empty() {
+                                                            targets.push(vh);
+                                                        }
                                                         for (cname, short) in [
                                                             ("observations", "keyobs"),
                                                             ("derivedStates", "keyder"),
@@ -11598,7 +11653,7 @@ impl Vm {
                                                                                             if let Some(Obj::Array { data, .. }) =
                                                                                                 self.heap.get(ah)
                                                                                             {
-                                                                                                hit = if data.iter().any(|v| matches!(v, V::Ref(r) if *r == vh))
+                                                                                                hit = if data.iter().any(|v| matches!(v, V::Ref(r) if targets.contains(r)))
                                                                                                 {
                                                                                                     1
                                                                                                 } else {

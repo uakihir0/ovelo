@@ -35813,6 +35813,34 @@ leak is unscoped.
 - io.github.keco216.clockwork: Insert test key chain VERIFIED — test TOTP secret → live 6-digit code "303 513" with 23s countdown and next-code preview "406 233", SHA-1/6digits/30s parameters displayed. javax.crypto HMAC + RFC 6238 time-step computation end-to-end — cryptographic pipeline alive.
 - com.DartChecker: dartboard bitmap renders with correct segments; honest note — player-name text renders as tofu boxes (font defect family, recorded).
 
+## cont.1928 — white box IS the empty DiscardChanges dialog; ripple fill-mining fix landed (2026-12-13)
+
+- probe62 TREEDBG one-shot dump anatomy: CheckableImageButton entries
+  carry bg=0xfff57c00 (accent orange) and TagsCompletionView
+  bg=0xff000000 (the black bar) — the colors are INVENTED by
+  mine_dex_fill_color's terminal lone-CSL field walk: a content-less
+  ripple's only ColorStateList is the press-FEEDBACK color, never a
+  resting fill. Fixed: terminal mining is skipped for RippleDrawable-
+  classed objects (layer descent still mines real content layers).
+  887+37 green. Unit-level failing-first for the mining policy deferred
+  to the static lane — constructing dex-instance+CSL graphs in testdex
+  is heavy; the visual before/after is the evidence (probe62 treedbg
+  rows vs probe63 captures, docs/evidence).
+- probe62 fragdbg: TWO DiscardChangesDialogFragment instances scan with
+  view_ok=false / "no view lifecycle owner" while two empty dialog
+  roots measure 288x124 each frame — the white rectangle in the edit
+  form matches the pinned-dialog geometry EXACTLY (288x124 logical *
+  ~0.7 window scale = the 205x90px box). Classification: the white box
+  IS the empty AlertDialog — its window root lays out but the fragment
+  content never inflates because the fragment lifecycle stalls at
+  cur_ord=4 (send_lifecycle_events) without a view lifecycle owner.
+  NEXT LANE: why DiscardChangesDialogFragment's view lifecycle owner
+  never materializes — check fragment view creation inflation for
+  dialog fragments (onCreateView vs onCreateDialog lanes: dialog
+  fragments inflate content through the Dialog, not the fragment view
+  lane). Also: should these dialogs be visible at all while the edit
+  form is still open? Upstream they only show on back-navigation.
+
 ## cont.6181 — wave harvest
 
 - com.gorden.dayexam: Chinese exam app renders CJK correctly (permission-explainer dialog accurate); de.wellenvogel.bonjourbrowser: scanner UI live in scanning state.
