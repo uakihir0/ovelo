@@ -40240,3 +40240,33 @@ Decisive probe (new OVELO_FABDBG, kept): all four ExtendedFloatingActionButtons 
   OVELO_OPSDBG; (3) failing-first test: decode 32x32 solid PNG
   with inBitmap reuse — assert pixels land.
 - Suite 925+1 green; UNPUSHED 0; disk 2.2Gi.
+
+## cont.2034 — pool bitmaps created CORRECT dims; solid red/blue bitmaps DO reach the render adoption lane (2026-12-13)
+
+- OPSDBG probe: bmpcreate dims all correct (6x 118x118 + 1x 178x178
+  — no 0x0 pool fallback). bmpdec: all four 96x64 PNGs decode with
+  zero white pixels (healthy). bmpscan CRITICAL: solid-color bitmaps
+  ARE adopted as view imagery at depth 0 — 178x178 pure blue
+  (0000ffff), 118x118 pure red (ff0000ff), 118x118 pure blue —
+  test-red/test-blue content is flowing INTO the render lane with
+  correct pixels. Evidence:
+  docs/evidence/fossify-gallery-opsdbg-cont2034.log
+- Yet on screen: no pure red/blue tile, 2 tiles black, red-ish tile
+  is contaminated (246,49,71 instead of 255,0,0). Since bitmaps in
+  memory are correct when adopted, the corruption/blackness is
+  introduced in the LAST mile: surface blit of the adopted bitmap
+  (view.rs image lane → surface.rs) OR the adoption happens for a
+  DIFFERENT frame/generation than the visible one (recycling
+  timing: glide reuses pool bitmaps across binds — a bitmap scanned
+  as solid-red in generation N may be re-zeroed/reused by
+  generation N+1 for a different image).
+- Next exact steps: (1) OVELO_SURFDBG probe — the surfdbg blit avg
+  line fires for large blits (>300x400) — too big for tiles, lower
+  the threshold or add a tile-sized variant, then compare the avg
+  colors per blit position against expectation; (2) failing-first
+  test for the RECYCLING theory: decode A into pool bitmap, render,
+  then decode B into SAME pool handle, assert the view shows B not
+  stale-A or zero; (3) cheaper: screenshot-probe twice in one run
+  (tap script with a second capture 20s later) — if tiles change
+  content across captures, recycling-timing confirmed.
+- Suite 925+1 green; UNPUSHED 0; disk 2.2Gi.
