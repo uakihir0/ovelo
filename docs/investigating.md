@@ -33871,3 +33871,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - org.woheller69.omweather: VERIFIED — NEXT taps advance wizard through pages: dot indicator advances to page 3, button transitions NEXT→OKAY, page content mid-swipe. ViewPager wizard pagination chain alive.
 - com.team242.robozzle: puzzle list renders behind inline terms dialog; synchronizing state visible.
 - org.cry.otp: blank.
+
+## cont.5947 — webtube live YouTube mobile web UI renders; yamlauncher live clock
+
+- cz.martykan.webtube: YouTube mobile web UI renders in-app — pixel-accurate YouTube logo, Sign-in button, feed empty-state copy. WebView content rendering + network alive for this app (contrast: lightning browser page content blank — webview depth is app-dependent).
+- eu.ottop.yamlauncher: minimal launcher with live giant clock (00:17 13 Dec 2026 — correct JST current time) — time-aware chain.
+- tkj.android.homecontrol.mythmote: chrome only.
