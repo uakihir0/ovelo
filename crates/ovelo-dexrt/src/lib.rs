@@ -11224,6 +11224,295 @@ impl Vm {
                                         d2,
                                         d3
                                     );
+                                    // cont.1751: observation-drop gate
+                                    // probe — print the receiver
+                                    // composition's derivedStateDepth at
+                                    // every recordReadOf so the firstboot
+                                    // (drop-at-record-time) vs seeded
+                                    // (recording) contexts can be compared
+                                    // at the exact decision point. A dsd>0
+                                    // reading confirms the derived-state
+                                    // poison; dsd==0 with a missing
+                                    // observation pins areChildrenComposing
+                                    // by elimination.
+                                    static DSD: std::sync::OnceLock<bool> =
+                                        std::sync::OnceLock::new();
+                                    if *DSD.get_or_init(|| {
+                                        std::env::var_os("OVELO_DSDDBG").is_some()
+                                    }) && matches!(
+                                        ms.1.as_str(),
+                                        "recordReadOf"
+                                            | "addPendingInvalidationsLocked"
+                                            | "drainPendingModificationsLocked"
+                                            | "recordModificationsOf"
+                                    ) {
+                                        let census_method = ms.1.clone();
+                                        // cont.1751 revision: the compose
+                                        // version inside tasks.org predates
+                                        // the derivedStateDepth gate (the
+                                        // string is absent from the dex), so
+                                        // dump the receiver's full instance
+                                        // field set once per composition —
+                                        // the gate state is identifiable
+                                        // from the int/bool field values
+                                        // even with minified names, by
+                                        // comparing firstboot vs seeded.
+                                        static SEEN: std::sync::OnceLock<
+                                            std::sync::Mutex<
+                                                std::collections::HashSet<u32>,
+                                            >,
+                                        > = std::sync::OnceLock::new();
+                                        let seen = SEEN.get_or_init(|| {
+                                            std::sync::Mutex::new(
+                                                std::collections::HashSet::new(),
+                                            )
+                                        });
+                                        if seen.lock().unwrap().insert(recv) {
+                                            if let Some(Obj::Instance {
+                                                class_idx, fields, ..
+                                            }) = self.heap.get(recv)
+                                            {
+                                                let mut cur = *class_idx;
+                                                let mut out = Vec::new();
+                                                for _ in 0..32 {
+                                                    let Some((cg, def)) =
+                                                        self.def_loc_of(cur)
+                                                    else {
+                                                        break;
+                                                    };
+                                                    if let Some(d) = self.dex_of(cg) {
+                                                        if let Ok(cd) =
+                                                            d.class_data_rc(def)
+                                                        {
+                                                            for f in &cd.instance_fields {
+                                                                if let Ok(fi) =
+                                                                    d.field(f.field_idx)
+                                                                {
+                                                                    let nm = d
+                                                                        .string(fi.name_idx)
+                                                                        .unwrap_or_else(|_| "?".to_string());
+                                                                    let g = gx(
+                                                                        gd(cg),
+                                                                        f.field_idx,
+                                                                    );
+                                                                    let val = fields
+                                                                        .get(&g)
+                                                                        .copied()
+                                                                        .unwrap_or(V::I32(-999));
+                                                                    out.push(format!(
+                                                                        "{nm}={val:?}"
+                                                                    ));
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                    if def.superclass_idx == u32::MAX {
+                                                        break;
+                                                    }
+                                                    cur = gx(gd(cg), def.superclass_idx);
+                                                }
+                                                let cls = self.dbg_class_of(recv);
+                                                eprintln!(
+                                                    "[dsddbg] h{recv} {cls} fields: {}",
+                                                    out.join(" ")
+                                                );
+                                            }
+                                        }
+                                        // Per-call compact observation-map
+                                        // census: entry count of the
+                                        // composition's observations
+                                        // ScopeMap over time — the decisive
+                                        // firstboot-vs-seeded discriminator
+                                        // (entries added during home
+                                        // composition prove recording;
+                                        // entries vanishing prove stripping;
+                                        // zero throughout proves
+                                        // drop-at-record-time).
+                                        if let Some(Obj::Instance {
+                                            class_idx, fields, ..
+                                        }) = self.heap.get(recv)
+                                        {
+                                            let ci = *class_idx;
+                                            // Census every container field
+                                            // whose population decides the
+                                            // invalidation chain: observations
+                                            // (recorded reads), observations-
+                                            // Processed (imminent-write mask),
+                                            // invalidations/invalidatedScopes
+                                            // (pending recompose work).
+                                            let mut stat = String::new();
+                                            for (cname, short) in [
+                                                ("observations", "obs"),
+                                                ("observationsProcessed", "obpr"),
+                                                ("invalidations", "invn"),
+                                                ("invalidatedScopes", "invsc"),
+                                                ("conditionallyInvalidatedScopes", "cinv"),
+                                            ] {
+                                                let ofid = self.find_field_by_name(
+                                                    ci, cname, false, None,
+                                                );
+                                                let Some(V::Ref(om)) = ofid
+                                                    .and_then(|f| fields.get(&f).copied())
+                                                else {
+                                                    continue;
+                                                };
+                                                if om == 0 {
+                                                    continue;
+                                                }
+                                                if let Some(Obj::Instance {
+                                                    fields: ofields,
+                                                    class_idx: oci,
+                                                    ..
+                                                }) = self.heap.get(om)
+                                                {
+                                                    let mut cur2 = *oci;
+                                                    let mut got = false;
+                                                    for _ in 0..16 {
+                                                        let Some((cg2, def2)) =
+                                                            self.def_loc_of(cur2)
+                                                        else {
+                                                            break;
+                                                        };
+                                                        if let Some(d2) = self.dex_of(cg2) {
+                                                            if let Ok(cd2) =
+                                                                d2.class_data_rc(def2)
+                                                            {
+                                                                for f2 in &cd2.instance_fields {
+                                                                    if let Ok(fi2) =
+                                                                        d2.field(f2.field_idx)
+                                                                    {
+                                                                        let nm2 = d2
+                                                                            .string(fi2.name_idx)
+                                                                            .unwrap_or_else(|_| "?".to_string());
+                                                                        if nm2 != "keys"
+                                                                            && nm2 != "elements"
+                                                                        {
+                                                                            continue;
+                                                                        }
+                                                                        let g2 = gx(
+                                                                            gd(cg2),
+                                                                            f2.field_idx,
+                                                                        );
+                                                                        if let Some(V::Ref(ah)) =
+                                                                            ofields.get(&g2).copied()
+                                                                        {
+                                                                            if ah != 0 {
+                                                                                if let Some(Obj::Array { data, .. }) =
+                                                                                    self.heap.get(ah)
+                                                                                {
+                                                                                    let nn = data.iter().filter(|v| matches!(v, V::Ref(r) if *r != 0)).count();
+                                                                                    stat.push_str(&format!(
+                                                                                        " {short}={nn}"
+                                                                                    ));
+                                                                                    got = true;
+                                                                                }
+                                                                            }
+                                                                        }
+                                                                    }
+                                                                }
+                                                            }
+                                                        }
+                                                        if def2.superclass_idx == u32::MAX {
+                                                            break;
+                                                        }
+                                                        cur2 = gx(gd(cg2), def2.superclass_idx);
+                                                    }
+                                                    if !got {
+                                                        stat.push_str(&format!(" {short}=?"));
+                                                    }
+                                                }
+                                            }
+                                            // keyhit: for the per-value
+                                            // invalidation call, is the
+                                            // written object present as a
+                                            // key in observations /
+                                            // derivedStates? The decisive
+                                            // match-vs-nomatch bit.
+                                            if census_method == "addPendingInvalidationsLocked" {
+                                                if let Some(V::Ref(vh)) =
+                                                    args.get(1).copied()
+                                                {
+                                                    if vh != 0 {
+                                                        for (cname, short) in [
+                                                            ("observations", "keyobs"),
+                                                            ("derivedStates", "keyder"),
+                                                        ] {
+                                                            let ofid = self.find_field_by_name(
+                                                                ci, cname, false, None,
+                                                            );
+                                                            let mut hit = -1;
+                                                            if let Some(V::Ref(om)) = ofid
+                                                                .and_then(|f| fields.get(&f).copied())
+                                                            {
+                                                                if let Some(Obj::Instance {
+                                                                    fields: ofields,
+                                                                    class_idx: oci,
+                                                                    ..
+                                                                }) = self.heap.get(om)
+                                                                {
+                                                                    let mut cur3 = *oci;
+                                                                    for _ in 0..16 {
+                                                                        let Some((cg3, def3)) =
+                                                                            self.def_loc_of(cur3)
+                                                                        else {
+                                                                            break;
+                                                                        };
+                                                                        if let Some(d3) = self.dex_of(cg3) {
+                                                                            if let Ok(cd3) =
+                                                                                d3.class_data_rc(def3)
+                                                                            {
+                                                                                for f3 in &cd3.instance_fields {
+                                                                                    if let Ok(fi3) =
+                                                                                        d3.field(f3.field_idx)
+                                                                                    {
+                                                                                        let nm3 = d3
+                                                                                            .string(fi3.name_idx)
+                                                                                            .unwrap_or_else(|_| "?".to_string());
+                                                                                        if nm3 != "keys" {
+                                                                                            continue;
+                                                                                        }
+                                                                                        let g3 = gx(
+                                                                                            gd(cg3),
+                                                                                            f3.field_idx,
+                                                                                        );
+                                                                                        if let Some(V::Ref(ah)) =
+                                                                                            ofields.get(&g3).copied()
+                                                                                        {
+                                                                                            if let Some(Obj::Array { data, .. }) =
+                                                                                                self.heap.get(ah)
+                                                                                            {
+                                                                                                hit = if data.iter().any(|v| matches!(v, V::Ref(r) if *r == vh))
+                                                                                                {
+                                                                                                    1
+                                                                                                } else {
+                                                                                                    0
+                                                                                                };
+                                                                                            }
+                                                                                        }
+                                                                                    }
+                                                                                }
+                                                                            }
+                                                                        }
+                                                                        if def3.superclass_idx == u32::MAX {
+                                                                            break;
+                                                                        }
+                                                                        cur3 = gx(gd(cg3), def3.superclass_idx);
+                                                                    }
+                                                                }
+                                                            }
+                                                            stat.push_str(&format!(
+                                                                " {short}={hit}"
+                                                            ));
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                            eprintln!(
+                                                "[obsdbg] {} h{recv}{stat}",
+                                                census_method
+                                            );
+                                        }
+                                    }
                                 }
                             }
                         }

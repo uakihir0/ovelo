@@ -24504,3 +24504,59 @@ reached and idle):
   wrapper (which compose primitive — AnimatedContent/Crossfade — and
   whether it composes in a movable/derived context) may pin the exact
   gate condition without any instrumentation.
+
+## cont.1751 — DECISIVE map-content measurement: the written nav-state key is present in NO composition's observations OR derivedStates — plus compose 1.12.1 version correction
+
+New instrumentation landed (crates/ovelo-dexrt, OVELO_DSDDBG): methdbg on
+CompositionImpl receiver methods now dumps (a) once per composition the
+full instance-field set, (b) per call the live census of the five
+invalidation-chain containers (observations/observationsProcessed/
+invalidations/invalidatedScopes/conditionallyInvalidatedScopes — read
+straight out of the dex objects' keys/elements arrays), and (c) keyhit —
+whether the value being invalidated is physically present as a key in
+the composition's observations/derivedStates arrays at that exact moment.
+
+VERSION CORRECTION: tasks.org ships compose runtime 1.12.1 (BOM
+2026.09.00) — NOT androidx-main. The cont.1748 gate analysis was based
+on main-derived sources that postdate it: this version has no
+derivedStateDepth gate and no indirectStates (it has derivedStates).
+The real 1.12.1 recordReadOf gate is only `!areChildrenComposing` plus
+currentRecomposeScope presence; the invalidation path is
+recordModificationsOf → drain → addPendingInvalidationsLocked(set) →
+per-value + derivedStates-recursion — exactly matching the observed
+×2-per-composition call pattern (set + single value).
+
+MEASUREMENTS (firstboot home, bigq config, pty line-buffered log):
+- observations ARE recorded in quantity during boot (peaks 59-139
+  entries per composition) — bulk recording works fine.
+- TRAJECTORY SMOKING GUN: composition h16845136's observations census
+  drops 103 (mid-boot) → 24 (final home composition) → 13 (at write
+  time) — the drain-end removeScopeIf stripping fires repeatedly, and
+  the re-reads never repopulate most entries.
+- post-setTask, for the written object (a
+  ParcelableSnapshotMutableState — the change set is exactly this ONE
+  object): keyobs=0 keyder=0 in EVERY one of the 9 receiving
+  compositions — the nav-state is a key in NO composition's observations
+  and NO composition's derivedStates. The match fails because there is
+  nothing to match. obpr=0 everywhere — the observationsProcessed
+  masking theory is dead. invalidateForResult verdicts are irrelevant —
+  the loop never finds a scope.
+- the derivedStates recursion never fires post-setTask either — no
+  derived-state indirection exists for this value in any composition.
+
+REMAINING MECHANISM QUESTION (narrowed to final form): the reads of the
+nav-state DID execute during home composition (recordReadOf entries on
+the correct receiver instances — proven cont.1746/1751) — so either
+(a) the reads hit the alreadyRead desync: scope.trackedInstances still
+carries the value from a stripped pass so recordRead returns true and
+observations.add is skipped — however 1.12.1's currentToken-per-pass
+design should defeat exactly this, so (a) implies an ovelo dex-execution
+defect in the token/put logic; or (b) the reads execute in a context
+where recording is skipped (areChildrenComposing true — a subcomposition
+is active — or currentRecomposeScope null); or (c) the read records into
+a DIFFERENT composition instance than the ones receiving propagation
+(child-composition adoption/movable-content ownership mismatch).
+VERIFICATION IN FLIGHT: identical keyhit measurement on the SEEDED boot
+(where navigation works) — keyobs=1 there pins the difference to the
+firstboot recomposition history (strip-without-reread), keyobs=0 there
+too would invalidate the framing entirely.
