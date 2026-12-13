@@ -35378,3 +35378,8 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - com.github.muellerma.coffee: TOGGLE COFFEE flips state "Turned off"→"Turned on" — input→state-machine→render chain verified.
 - xyz.hisname.fireflyiii: sign-in screen renders.
 - org.woheller69.TimeLapseCam: full settings render (inline dialog overlap noted).
+
+## cont.6130 — wave harvest
+
+- com.akexorcist.ruammij: device privacy scanner runs scan with progress bar.
+- straw.berry: game UI renders with counter.
