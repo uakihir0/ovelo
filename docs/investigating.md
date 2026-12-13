@@ -35343,3 +35343,8 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 ## cont.6125 — uNote full CRUD chain verified
 
 - app.varlorg.unote: FULL note-creation chain verified end-to-end: ADD NOTE navigates to editor, both fields typed (title "Shopping list", body "milk eggs bread"), SAVE persists and returns to list with the note rendered. Input→typing→SQLite persistence→list render chain complete.
+
+## cont.6126 — wave harvest
+
+- com.alexkang.loopboard: polished loop-sampler UI renders fully.
+- tranquvis.simplesmsremote: renders with tour overlay (dialog-inline-render family).
