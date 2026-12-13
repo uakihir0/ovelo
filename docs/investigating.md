@@ -39465,3 +39465,5 @@ cont.6520 — siggen flagship-grade landscape render (billthefarmer 6th) — 100
 cont.6521 — NitroShare SKIP chain — onboarding (phone-mockup bitmap, indigo theme) SKIP fires → main interface: appbar+hamburger, accurate "No transfers in progress" empty state, pink share FAB. vadret partial: bottom nav renders but body empty (async load family).
 
 cont.6522 — wave notes: slideshow partial — media-store file enumeration working (A2DPVol/hikar/LoopBoard real entries) + changelog dialog content correct, BUT z-order collapse: dialog+list+version text all overlap without dimming (transition/window-layering family evidence, cf jrbpsurvey). ownCloud negative: bottom-nav labels jammed without spacing at top-left, body empty (measure-collapse).
+
+cont.6523 — todotree input chain partial — INSERT fires → Node-text dialog materializes, typed "Buy milk" lands correctly; Next dialog buttons fire and dismiss, but tree node never appears in body (insertion or re-render gap). priceperunit/chemistrylab measure-collapse negatives.
