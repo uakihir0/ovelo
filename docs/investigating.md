@@ -38232,3 +38232,19 @@ cont.6430 — harvest wave: **com.internalpositioning.find3 input chain partial*
   not one of `{[:,`). object/array/endObject/endArray/key/value/
   toString all pinned with roundtrip tests (object+key+value+long,
   array-of-scalars comma placement). Test count 911.
+
+cont.6431 — harvest wave: **danielmeek32.compass live sensor introspection** — 270° degenerate-correct compass reading with favorite/settings controls. Honest negative: com.thesis.yokatta SKIP button completely unresponsive — tapview matched at zero-size hit-frame (0,0) AND direct coordinate tap at visual position (20,20) both dead — measure-collapse zero-hitframe family blocks onboarding entirely (lane). sharetoclipboard/pixellwp/termux.api/TimeLapseCam/paynoway captured.
+
+cont.6432 — **org.woheller69.TimeLapseCam dialog-dismiss chain verified** — Google-verification notice dialog OK fired (tapview 260,491), revealing complete settings hierarchy: Recording Mode/Project Title/Select Camera/Exposure/Zoom/Frame Size/Playback Frame Rate/Capture Interval/JPEG Quality/Encoding Bit Rate/Flash OFF/Mute OFF — full preference screen. View-dialog dismissal family consistently working (PeakOrama/fallasleep/Pebble/MifareClassicTool/TimeLapseCam).
+
+cont.6433 — harvest wave: **tech.platypush correct polished compose render** — Scanned services card with accurate mDNS-scan degenerate "No Platypush web services found on the network" (scan ran correctly). Honest negative: compose FAB dead again (consistent compose round-button hit family). **de.arnowelzel.android.periodical calendar render** — December 2026 with correct date math; honest fidelity defects: weekday header letters crammed without spacing, loose grid. ringdroid dark empty shell.
+
+cont.6434 — harvest wave: ee.ioc.phon.android.speak correct minimal TTS render. com.caniwebview.android partial: LOAD fired navigation event (back arrow appeared in appbar — same FAB-navigation pattern) but WebView content never materializes (file:///android_asset lane). vegabobo.dsusideloader empty white.
+
+cont.6435 — **me.hackerchick.catima (MAJOR loyalty-card app) FAB chain verified** — pink FAB tap FIRED, navigated to Scan barcode screen with back arrow; black body is correct camera-less degenerate. NOTABLE: view-based FAB fired here — FAB family is NOT uniform; Catima FAB works while knightstalker/osmtracker/taskmanager fail. Distinguishing factor unpinpointed (worth lane attention: perhaps FABs in CoordinatorLayout vs compose/custom). **com.xmission.trevin.android.tangram full game chain verified** — RANDOM PUZZLE fired, game board materialized: correct tangram piece palette (triangles/square/parallelogram with ×2 counts), goal silhouette top-right, Exit — menu→game navigation + custom piece rendering end-to-end.
+
+cont.6436 — **agrigolo.chubbyclick metronome START→STOP chain verified** — START fired and became STOP (button state machine end-to-end); correct rich render: BPM 100 display, Beats stepper, increment buttons, TAP TEMPO, bottom nav Home/Practice/Setlist. Compose-material button hit works here.
+
+cont.6437 — wave: com.tunerly correct tuner render (Guitar/Standard dropdowns, play controls, logo). chubbyclick reported separately.
+
+cont.6438 — wave: com.futurice.android.reservator correct account-less degenerate (Select Google Account card + Go to account settings). redtrigger dark empty, vertretungsplan empty white.
