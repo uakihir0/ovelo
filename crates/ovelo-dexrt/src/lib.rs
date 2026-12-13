@@ -11617,6 +11617,119 @@ impl Vm {
                                                                     }
                                                                 }
                                                             }
+                                                            // cont.1931: owner census —
+                                                            // walk the ScopeMap values array in
+                                                            // parallel with keys; for every
+                                                            // RecomposeScopeImpl value read its
+                                                            // owner field and histogram the
+                                                            // owner handles. Scopes stranded on
+                                                            // dead/orphaned owners (movable
+                                                            // content adoption failure) show up
+                                                            // as owners that never performRecompose.
+                                                            if short == "keyobs" {
+                                                                let mut owners: std::collections::HashMap<u32, u32> =
+                                                                    std::collections::HashMap::new();
+                                                                if let Some(V::Ref(om)) = ofid
+                                                                    .and_then(|f| fields.get(&f).copied())
+                                                                {
+                                                                    if let Some(Obj::Instance {
+                                                                        fields: ofields2,
+                                                                        class_idx: oci2,
+                                                                        ..
+                                                                    }) = self.heap.get(om)
+                                                                    {
+                                                                        let mut cur4 = *oci2;
+                                                                        let mut keys_arr = 0u32;
+                                                                        let mut vals_arr = 0u32;
+                                                                        for _ in 0..16 {
+                                                                            let Some((cg4, def4)) =
+                                                                                self.def_loc_of(cur4)
+                                                                            else {
+                                                                                break;
+                                                                            };
+                                                                            if let Some(d4) = self.dex_of(cg4) {
+                                                                                if let Ok(cd4) =
+                                                                                    d4.class_data_rc(def4)
+                                                                                {
+                                                                                    for f4 in &cd4.instance_fields {
+                                                                                        if let Ok(fi4) =
+                                                                                            d4.field(f4.field_idx)
+                                                                                        {
+                                                                                            let nm4 = d4
+                                                                                                .string(fi4.name_idx)
+                                                                                                .unwrap_or_else(|_| "?".to_string());
+                                                                                            if nm4 != "keys" && nm4 != "values" {
+                                                                                                continue;
+                                                                                            }
+                                                                                            let g4 = gx(
+                                                                                                gd(cg4),
+                                                                                                f4.field_idx,
+                                                                                            );
+                                                                                            if let Some(V::Ref(ah)) =
+                                                                                                ofields2.get(&g4).copied()
+                                                                                            {
+                                                                                                if nm4 == "keys" {
+                                                                                                    keys_arr = ah;
+                                                                                                } else {
+                                                                                                    vals_arr = ah;
+                                                                                                }
+                                                                                            }
+                                                                                        }
+                                                                                    }
+                                                                                }
+                                                                            }
+                                                                            if def4.superclass_idx == u32::MAX {
+                                                                                break;
+                                                                            }
+                                                                            cur4 = gx(gd(cg4), def4.superclass_idx);
+                                                                        }
+                                                                        if keys_arr != 0 && vals_arr != 0 {
+                                                                            if let (
+                                                                                Some(Obj::Array { data: kd, .. }),
+                                                                                Some(Obj::Array { data: vd, .. }),
+                                                                            ) = (
+                                                                                self.heap.get(keys_arr),
+                                                                                self.heap.get(vals_arr),
+                                                                            ) {
+                                                                                for (vi, vv) in vd.iter().enumerate() {
+                                                                                    let V::Ref(sh) = vv else { continue; };
+                                                                                    if *sh == 0 { continue; }
+                                                                                    if kd.get(vi).and_then(|k| match k {
+                                                                                        V::Ref(r) if *r != 0 => Some(()),
+                                                                                        _ => None,
+                                                                                    }).is_none() { continue; }
+                                                                                    if let Some(Obj::Instance {
+                                                                                        class_idx: sci,
+                                                                                        fields: sfields,
+                                                                                        ..
+                                                                                    }) = self.heap.get(*sh)
+                                                                                    {
+                                                                                        let ofid3 = self.find_field_by_name(
+                                                                                            *sci, "owner", false, None,
+                                                                                        );
+                                                                                        if let Some(V::Ref(oh)) = ofid3
+                                                                                            .and_then(|f| sfields.get(&f).copied())
+                                                                                        {
+                                                                                            *owners.entry(oh).or_insert(0) += 1;
+                                                                                        }
+                                                                                    }
+                                                                                }
+                                                                            }
+                                                                        }
+                                                                    }
+                                                                }
+                                                                if !owners.is_empty() {
+                                                                    let mut parts: Vec<String> = owners
+                                                                        .iter()
+                                                                        .map(|(k, v)| format!("h{k}x{v}"))
+                                                                        .collect();
+                                                                    parts.sort();
+                                                                    stat.push_str(&format!(
+                                                                        " owners={}",
+                                                                        parts.join(",")
+                                                                    ));
+                                                                }
+                                                            }
                                                             stat.push_str(&format!(
                                                                 " {short}={hit}"
                                                             ));
