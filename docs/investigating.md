@@ -36343,3 +36343,7 @@ leak is unscoped.
 ## cont.6259 — rsyncserver negative
 
 - com.github.ktsr42.rsyncserver: server config renders; honest negative — START tap produces no state change.
+
+## cont.6260 — openchaoschess solo chain verified
+
+- dev.corruptedark.openchaoschess: SOLO PLAY chain VERIFIED — menu transitions to fully rendered chess board with all 32 pieces in correct starting positions (accurate piece bitmaps, red/black theme), Player/Computer points. Board touch input received: pawn tap fires selection highlight (custom-canvas touch works here — unlike babbypaint family).
