@@ -2657,6 +2657,21 @@ impl GuestUi {
                     v.invalidate();
                 }
             }
+            // Scale sync for bridged leaves: `android:scaleX/scaleY` attrs
+            // (and animator writes) live dex-side; the leaf visibility()
+            // zero-scale cull only engages once the host widget mirrors
+            // them. qtalk's fastscroller decor declares scale=0 in XML and
+            // painted as permanent red strips without this convergence.
+            {
+                let (sxv, syv) = ovelo_dexrt::view_effective_scale(vm, h);
+                let mut g = rc.borrow_mut();
+                let v = g.view_mut();
+                if v.scale_x != sxv || v.scale_y != syv {
+                    v.scale_x = sxv;
+                    v.scale_y = syv;
+                    v.invalidate();
+                }
+            }
             // Geometry rescue for bridged views inside custom dex layouts
             // (CoordinatorLayout family): the host measure pass never
             // sizes them — the dex layout pass positions them instead —

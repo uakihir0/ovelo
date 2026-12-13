@@ -550,6 +550,13 @@ pub(crate) const P_ANIM_ALPHA: u32 = u32::MAX - 605;
 /// (cont.842).
 pub(crate) const P_ANIM_TRANSX: u32 = u32::MAX - 662;
 pub(crate) const P_ANIM_TRANSY: u32 = u32::MAX - 663;
+/// ViewPropertyAnimator scaleX/Y targets — same end-application contract as
+/// the translation lanes above. qtalk's RecyclerViewFastScroller hides its
+/// handle with `animate().scaleX(0)` — when the fluent call was swallowed as
+/// a chain no-op the handle never collapsed and painted as a permanent red
+/// strip across every fossify list.
+pub(crate) const P_ANIM_SCALEX: u32 = u32::MAX - 667;
+pub(crate) const P_ANIM_SCALEY: u32 = u32::MAX - 668;
 const P_ANIM_START: u32 = u32::MAX - 606;
 pub(crate) const P_ANIM_END: u32 = u32::MAX - 607;
 pub(crate) const P_ANIM_DURATION: u32 = u32::MAX - 608;
@@ -3453,6 +3460,30 @@ fn raw_frame_of(vm: &Vm, h: u32) -> Option<(i32, i32, i32, i32)> {
     }
 }
 
+/// Effective render scale for a view: runtime pseudo slots win, falling
+/// back to the inflation-time `android:scaleX/scaleY` attrs, defaulting to
+/// 1.0. Centralized because both the dex extraction lane and the host
+/// bridge sync need the same answer (qtalk fastscroller decor).
+pub fn view_effective_scale(vm: &Vm, h: u32) -> (f32, f32) {
+    let attr_or = |slot: Option<V>, name: &str| {
+        slot.map(|v| f64v(v) as f32)
+            .or_else(|| {
+                attr_find(vm, h, name).map(|v| match v {
+                    V::F32(f) => f,
+                    V::F64(f) => f as f32,
+                    V::I32(i) => i as f32,
+                    V::Ref(r) => s(vm, r).and_then(|x| x.parse::<f32>().ok()).unwrap_or(1.0),
+                    _ => 1.0,
+                })
+            })
+            .unwrap_or(1.0)
+    };
+    (
+        attr_or(pseudo_get(vm, h, P_SCALEX), "scaleX"),
+        attr_or(pseudo_get(vm, h, P_SCALEY), "scaleY"),
+    )
+}
+
 /// Snapshot a dex view-tree node for host-side rendering.
 pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
     if h == 0 || pseudo_get(vm, h, P_IS_VIEW).is_none() {
@@ -3974,11 +4005,19 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
             }
         }
     }
+    let scale = view_effective_scale(vm, h);
     let visible = alpha != 0.0
         && !matches!(
             pseudo_get(vm, h, P_VIS).or(vis_attr.map(V::I32)),
             Some(V::I32(4) | V::I32(8))
-        );
+        )
+        // Zero-scale paints nothing in real Android (the canvas matrix
+        // collapses) — treat it as non-visible for extraction compositing,
+        // the lane qtalk's scale=0 fastscroller decor painted through.
+        && {
+            let (sx, sy) = scale;
+            sx != 0.0 && sy != 0.0
+        };
     let listener = match pseudo_get(vm, h, P_LISTENER) {
         Some(V::Ref(l)) => l,
         _ => 0,
@@ -3995,10 +4034,6 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
     let translation = (
         f64v(pseudo_get(vm, h, P_TRANSX).unwrap_or(V::F32(0.0))) as i32,
         f64v(pseudo_get(vm, h, P_TRANSY).unwrap_or(V::F32(0.0))) as i32,
-    );
-    let scale = (
-        f64v(pseudo_get(vm, h, P_SCALEX).unwrap_or(V::F32(1.0))) as f32,
-        f64v(pseudo_get(vm, h, P_SCALEY).unwrap_or(V::F32(1.0))) as f32,
     );
     let frame = match (
         pseudo_get(vm, h, P_LEFT),
@@ -5478,6 +5513,8 @@ pub(crate) fn animator_task_run(
             for (akey, tkey, label) in [
                 (P_ANIM_TRANSX, P_TRANSX, "x"),
                 (P_ANIM_TRANSY, P_TRANSY, "y"),
+                (P_ANIM_SCALEX, P_SCALEX, "scaleX"),
+                (P_ANIM_SCALEY, P_SCALEY, "scaleY"),
             ] {
                 if let Some(V::F32(v)) = live(vm, akey) {
                     if crate::dbg_flag("OVELO_ALPHADBG") {
@@ -6509,7 +6546,24 @@ pub(crate) fn call(
                 }
                 Some(Some(args[0]))
             }
-            "scaleX" | "scaleY" | "translationZ" | "rotation"
+            "scaleX" | "scaleY" => {
+                let v = match args.get(1).copied().unwrap_or(V::F32(0.0)) {
+                    V::F32(f) => f,
+                    V::I32(bits) => f32::from_bits(bits as u32),
+                    V::I64(bits) => f64::from_bits(bits as u64) as f32,
+                    V::F64(f) => f as f32,
+                    _ => 0.0,
+                };
+                let key = if name == "scaleX" { P_ANIM_SCALEX } else { P_ANIM_SCALEY };
+                pseudo_set(vm, this, key, V::F32(v));
+                // Auto-start like alpha/translation: arming the property
+                // begins the animation without an explicit start() (AOSP).
+                if !matches!(pseudo_get(vm, this, P_ANIM_END_TASK), Some(V::Ref(t)) if t != 0) {
+                    let _ = call(vm, class, "start", sig, args)?;
+                }
+                Some(Some(args[0]))
+            }
+            "translationZ" | "rotation"
             | "rotationX" | "rotationY" | "x" | "y" | "alphaBy" | "scaleXBy" | "scaleYBy"
             | "translationXBy" | "translationYBy" | "translationZBy" | "rotationBy"
             | "rotationXBy" | "rotationYBy" | "xBy" | "yBy" | "zBy" => Some(Some(args[0])),
@@ -6616,7 +6670,7 @@ pub(crate) fn call(
                 let mut end_task_h = 0;
                 let task = host(vm, "Lovelo/ViewPropertyAnimatorEnd;", HostState::Empty);
                 if let V::Ref(task_h) = task {
-                    for key in [P_ANIM_TARGET, P_ANIM_ALPHA, P_ANIM_TRANSX, P_ANIM_TRANSY, P_ANIM_END, P_ANIM_LISTENER] {
+                    for key in [P_ANIM_TARGET, P_ANIM_ALPHA, P_ANIM_TRANSX, P_ANIM_TRANSY, P_ANIM_SCALEX, P_ANIM_SCALEY, P_ANIM_END, P_ANIM_LISTENER] {
                         if let Some(v) = pseudo_get(vm, this, key) {
                             pseudo_set(vm, task_h, key, v);
                         }
@@ -11030,7 +11084,19 @@ pub(crate) fn call(
             let canvas = args.get(1).copied().unwrap_or(V::Ref(0));
             let mut drew = 0;
             if let V::Ref(ch) = child {
-                if ch != 0 {
+                // AOSP's internal draw() no-ops for non-VISIBLE children,
+                // and the canvas matrix collapses zero-scale painting to
+                // nothing. The op-replay pipeline here models neither, so
+                // skip both classes at the dispatch: qtalk's fastscroller
+                // decor (XML scaleX/Y=0) painted its red popup through
+                // exactly this lane.
+                let skip = ch != 0 && {
+                    let vis = pseudo_get(vm, ch, P_VIS);
+                    let gone = matches!(vis, Some(V::I32(4) | V::I32(8)));
+                    let (sx, sy) = view_effective_scale(vm, ch);
+                    gone || sx == 0.0 || sy == 0.0
+                };
+                if ch != 0 && !skip {
                     if let Some(ci) = vm.heap.class_of(ch) {
                         if let Ok(Some(midx)) =
                             vm.find_method_on_chain_sig(ci, "draw", &["Landroid/graphics/Canvas;"])
@@ -33460,6 +33526,61 @@ mod tests {
         let child = vm.alloc_host("Landroid/view/View;", HostState::Empty);
         let r = call(&mut vm, "Landroid/view/ViewGroup;", "drawChild", "(Landroid/graphics/Canvas;Landroid/view/View;J)Z", &[V::Ref(grp), V::Ref(0), V::Ref(child), V::I64(0)]);
         assert!(matches!(r, Ok(Some(Some(V::I32(_))))), "drawChild answers a bool");
+    }
+
+    #[test]
+    fn zero_scale_view_is_not_extraction_visible() {
+        // qtalk fastscroller decor regression oracle: a view carrying
+        // scaleX/scaleY=0 paints nothing in real Android (the canvas matrix
+        // collapses), so the extraction lane must treat it as non-visible —
+        // otherwise fossify lists composite the hidden popup/thumb chrome.
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let view = vm.alloc_host("Landroid/widget/TextView;", HostState::Empty);
+        pseudo_set(&mut vm, view, P_IS_VIEW, V::I32(1));
+        pseudo_set(&mut vm, view, P_SCALEX, V::F32(0.0));
+        pseudo_set(&mut vm, view, P_SCALEY, V::F32(0.0));
+        let info = dex_view_info(&vm, view).expect("info extracts");
+        assert!(!info.visible, "zero-scale view must not composite");
+        assert_eq!(info.scale, (0.0, 0.0), "scale state transfers");
+        // a unit-scale control stays visible
+        let plain = vm.alloc_host("Landroid/widget/TextView;", HostState::Empty);
+        pseudo_set(&mut vm, plain, P_IS_VIEW, V::I32(1));
+        let info2 = dex_view_info(&vm, plain).expect("info extracts");
+        assert!(info2.visible, "unit-scale view composites normally");
+        assert_eq!(info2.scale, (1.0, 1.0), "default scale is identity");
+    }
+
+    #[test]
+    fn drawchild_skips_zero_scale_child() {
+        // The dex dispatch lane must not run draw for a zero-scale child:
+        // scaleX=0 collapses the canvas matrix on real Android, and the
+        // op-replay pipeline models no matrices — skipping is the honest
+        // net semantics.
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let grp = vm.alloc_host("Landroid/view/ViewGroup;", HostState::Empty);
+        let child = vm.alloc_host("Landroid/widget/TextView;", HostState::Empty);
+        pseudo_set(&mut vm, child, P_SCALEX, V::F32(0.0));
+        pseudo_set(&mut vm, child, P_SCALEY, V::F32(0.0));
+        let r = call(&mut vm, "Landroid/view/ViewGroup;", "drawChild", "(Landroid/graphics/Canvas;Landroid/view/View;J)Z", &[V::Ref(grp), V::Ref(0), V::Ref(child), V::I64(0)]);
+        assert!(matches!(r, Ok(Some(Some(V::I32(0))))), "zero-scale child does not draw");
     }
 
     #[test]
