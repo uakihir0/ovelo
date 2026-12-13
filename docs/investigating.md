@@ -35220,3 +35220,8 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 
 - de.codecivil.habsgleich: same Cordova TIMEOUT pattern (third confirmation of the cordova-bridge lane blocker).
 - net.xisberto.timerpx: correct empty state. com.utyf.pmetro: appbar only.
+
+## cont.6109 — privacyscanner package enumeration chain verified
+
+- nodomain.xabd.privacyscanner: SCAN APPS tap starts live scan "Scanning… (2146/2153)" — PackageManager installed-app enumeration end-to-end verified (count matches the 2153-app store exactly), live scan progress rendering.
+- com.geauxweather.app: weather dashboard structure renders (no location data).
