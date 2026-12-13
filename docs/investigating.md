@@ -36226,3 +36226,7 @@ leak is unscoped.
 ## cont.6240 — wave harvest
 
 - aws.apps.usbDeviceEnumerator: accurate hardware introspection — "Number of devices: 0" correct for VM, vendor-DB-missing guidance dialog renders.
+
+## cont.6241 — wave harvest
+
+- com.example.TTime: transfer-time calculator shell renders but heavy measure-overlap defects (honest negative).
