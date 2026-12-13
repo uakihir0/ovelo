@@ -35183,3 +35183,7 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - com.DartChecker: dartboard canvas + full game setup renders.
 - org.asdtm.fas: movie browser structure renders.
 - org.lichess.mobileV2: blank (Flutter lane).
+
+## cont.6103 — wave harvest
+
+- com.quaap.phonefonefun: toy phone UI renders. de.devmil.paperlaunch: launcher canvas + permission dialog-inline. com.rtneg.kyuubimask: onboarding renders.
