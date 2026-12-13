@@ -24461,3 +24461,46 @@ Choreographer semantics), and the idle re-arm block. The standing
 invariant from cont.1734 holds: a pushed frame callback that never
 fires is a symptom of scheduler/coroutine death upstream, never of the
 frame queue itself.
+
+## cont.1750 — leaf BROADENED decisively: in firstboot-home NO state write recomposes anything — the whole home tree's observations are unrecorded; live line-buffered probe technique established
+
+New technique + decisive evidence (probe fb-search2, bigq config, home
+reached and idle):
+- TECHNIQUE FIX: running the probe under `script -q` (pty) makes methdbg
+  stdout line-buffered — negative evidence is now admissible in real
+  time, removing the flush artifact that invalidated earlier probes.
+  Also: real CGEvent mouse clicks on the ovelo window DO deliver to dex
+  (a click on the FAB fired MainActivityViewModel.setTask within a
+  second) — live interactive probing of a running instance works.
+- THE BROADENING: with the system fully idle at the firstboot home
+  screen, live clicks were delivered to: FAB (setTask fired — dex proof
+  of delivery), search icon, settings gear, sort icon. RESULT: zero new
+  methdbg lines of any kind after each, and a pixel-diff of the screen
+  before/after the sort click is EXACTLY ZERO — the sort menu never
+  opens, settings never opens, nothing recomposes. In firstboot-home
+  EVERY state write is inert, not just the scaffold nav write — yet the
+  same writes in a seeded boot recompose fine (seed-read.log: ×142
+  post-setTask), and mid-boot recompositions fired normally in this
+  very boot (×23 pre-idle). Combined with cont.1743-1746 (propagation
+  machinery provably alive post-setTask: drains ran, match empty), the
+  leaf's final form: the ENTIRE firstboot home composition tree was
+  composed in a context where recordReadOf's gate
+  (!areChildrenComposing && derivedStateDepth == 0) silently dropped
+  EVERY observation — the setup→home transition composes home inside
+  a child-composition/derived-state context (transition animation
+  wrapper), while seeded boot composes home fresh at boot in a clean
+  context. This explains everything: writes propagate, drains run,
+  match is always empty because NO observation exists for ANY home
+  state object, multi-tap never revives (no recomposition ever runs to
+  re-record), and the corruption configs are irrelevant (reproduces in
+  clean bigq).
+- VERIFICATION PATH NARROWED to one measurement: inspect the live
+  CompositionImpl instances' areChildrenComposing / derivedStateDepth
+  state (and the Composer's) at home-composition time in firstboot vs
+  seeded. Needs dexrt instance-field dump instrumentation (methdbg
+  extension printing dex Instance fields of traced receivers) — the
+  fields are dex-private and bytecode-inaccessible from outside.
+  Alternatively: static analysis of tasks.org's setup→home transition
+  wrapper (which compose primitive — AnimatedContent/Crossfade — and
+  whether it composes in a movable/derived context) may pin the exact
+  gate condition without any instrumentation.
