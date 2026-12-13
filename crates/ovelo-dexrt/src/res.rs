@@ -5948,6 +5948,52 @@ mod tint_style_probe {
                 dt => { eprintln!("    terminal dt={dt:#x} data={:#x}", ev.data); break; }
             }
         }
+        // PRIMARY efab chain: overlay for primary style + colorOnPrimaryContainer binding.
+        // First: what overlay does the PRIMARY style bind?
+        if let Some(oa) = res.attr_id_named("materialThemeOverlay") {
+            if let Some(ev) = res.style_item(0x7f130535, oa) {
+                let nm = res.entry_name(ev.data).unwrap_or("?");
+                eprintln!("  primary-overlay {:#x} {nm}", ev.data);
+                // What does colorOnContainer resolve to THERE?
+                if let Some(ce) = res.style_item(ev.data, 0x7f04013c) {
+                    eprintln!("    colorOnContainer dt={:#x} data={:#x}", ce.data_type, ce.data);
+                }
+            }
+        }
+        // Is colorOnPrimaryContainer bound in M3 light base?
+        if let Some(pc) = res.attr_id_named("colorOnPrimaryContainer") {
+            eprintln!("  colorOnPrimaryContainer attr {pc:#x}");
+            match res.style_item(0x7f1300a4, pc) {
+                Some(ev) => eprintln!("    M3.Light binds dt={:#x} data={:#x}", ev.data_type, ev.data),
+                None => eprintln!("    M3.Light: NOT bound"),
+            }
+        }
+        // And what does the primary foreground selector look like?
+        if let Some(ev) = res.style_item(0x7f130535, 0x0101_0098) {
+            let nm = res.entry_name(ev.data).unwrap_or("?");
+            eprintln!("  primary textColor dt={:#x} data={:#x} ({nm})", ev.data_type, ev.data);
+            if let Some(els) = res.document(ev.data) {
+                for el in els.iter() {
+                    if el.name != "item" { continue; }
+                    let states: Vec<String> = el.attrs.iter().filter(|a| a.name.starts_with("state_")).map(|a| format!("{}={:?}", a.name, a.value)).collect();
+                    eprintln!("    item color={:?} states=[{}]", el.android("color"), states.join(","));
+                }
+            }
+        }
+        for r in [0x7f06047bu32] {
+            eprintln!("  res {r:#x} = {:?} type {:?}", res.entry_name(r), res.type_name(r));
+            if let Some(ev) = res.entry_value(r) {
+                eprintln!("    entry dt={:#x} data={:#x} str={:?}", ev.data_type, ev.data, ev.string);
+            }
+            if let Some(doc) = res.document(r) {
+                for el in doc.iter().take(8) {
+                    eprintln!("    doc {} attrs={:?}", el.name, el.attrs.iter().map(|a| format!("{}={:?}", a.name, a.value)).collect::<Vec<_>>());
+                }
+            }
+        }
+        for a in [0x7f04014au32, 0x7f04013c] {
+            eprintln!("  attr {a:#x} = {:?}", res.attr_name(a));
+        }
         // fab_normal attr: what is it and what does it resolve to in the base M3 light theme?
         if let Some(fa) = res.attr_id_named("fab_normal") {
             eprintln!("  fab_normal attr = {fa:#x}");

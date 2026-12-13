@@ -40961,3 +40961,88 @@ cont.6618 — simplenotes: amber material shell full render (appbar/FAB/empty-st
       class is untested);
   (c) constructor-matrix vs R8-lookup vs hwaccel cross-lane
       contradiction fixtures.
+
+cont.6619 — hacs (hackerspace control): full dashboard render — Übersicht, live garbage-schedule line "Morgen ist Abfuhr: Gelber Sack/Tonne" (correct tomorrow-date arithmetic, red highlight), Tür Buzzer button row, Keyholder status. Buttons visually clipped (measure). **aksharam root-caused as environment artifact, NOT runtime defect**: app downloads data from api.github.com which is DNS-poisoned on this machine (same interception documented for git); "Could not connect" verdict correct for this host. Implication: any apk fetching github.com/api.github.com falsely appears network-broken here.
+
+cont.6620 — **DoliDroid WebView LIVE chain verified** — type https://demo.dolibarr.org + START → navigates into live Dolibarr web demo: logo bitmap + profile chooser cards with cartoon bitmaps fully rendered. input→validation→webview-load→render end-to-end.
+
+cont.6621 — libresudoku (compose): full home render (difficulty/size selectors, bottom nav correct selection state); Play tapview resolves but no navigation (compose hit family negative here). scoreboard: faithful red theme + hand-drawn arrow + custom-font empty state; appbar + tap mutates icon state but no dialog (partial). MjPdfReader: welcome screen rich render (logo bitmap, vector feature icons); icon-only bottom buttons render after warm-up; nav tap no visible effect.
+
+## cont.6591 — FAB visual verification: icon+radius correct, text-color zero leaf precisely localized
+
+Post-gates verification (r17 12/12 first-try green — the layered-theme,
+icon-extraction and corner-precedence changes caused zero regressions):
+
+- **corner_radius=16** — the precedence fix works end-to-end: the chain
+  log shows style=2131952949 (PRIMARY, correct) → shape indirection →
+  corner indirection → dimen terminal.
+- **Icon paints**: white, correctly tinted, left-positioned per the
+  compound contract — after removing a host-side double-paint
+  (Button.draw center-blitted the image unconditionally while tv.draw
+  also compound-blitted it; the center blit is now icon-only).
+- **Measure width fix**: text-bearing leaves with a compound icon now
+  measure text + icon + padding per the AOSP compound contract — the
+  EFAB widened correctly (was text-width only).
+- REMAINING leaf precisely localized: posdbg shows the text painting at
+  the correct position but `color=00000000` — fully transparent. Chain
+  evidence: tcolordbg `direct-i32 00000000` for fab_main — dex-side
+  resolution produces ZERO and P_TCOLOR's first arm takes it raw,
+  bypassing the (now-fixed) fallback chain. csldbg shows dex calling
+  `ColorStateList.valueOf(0)` inside MaterialButton.<init> (Lvz4.c).
+  The primary chain is statically resolvable end-to-end with the layered
+  machinery (overlay binds colorOnContainer → colorOnPrimaryContainer →
+  M3.Light binds a real color 0x7f0602d9) — so the zero is produced by a
+  resolution path that does NOT use the layered lookup. Prime suspect:
+  typed_array_color's chase macro resolves attr indirections through
+  `res.style_item(theme, ...)` — single-theme, the same pre-fix bug
+  shape. NEXT: confirm with one traced boot whether the zero emerges
+  from typed_array_color's theme-scoped chase or from
+  resolve_color_id's terminal behavior, then apply the layered lookup
+  there too.
+
+cont.6622 — **lingva (compose) input+dismiss chain verified** — compose dialog "Okay" dismisses (compose-dialog hit POSITIVE here), typed text lands in compose TextField with correct floating-label animation + reactive action icons. Fourth compose-positive structure. Initial "Uh oh" error is upstream (lingva public instances dead).
+
+cont.6623 — saidit: live audio-buffer introspection — "Memory holds the most recent 9 seconds" (ring buffer actively filling) + "limited at 4 hours and 37 minutes" memory-constraint arithmetic. Text clipped right (measure). duress: rich settings form render (tabs/fields/radios) with overlap measure-collapse. cardsscorekeeper: shell+button render, button tap no visual effect (negative). bimba: shell render, map tiles empty. liquidrechner/sis: measure-collapse/mostly-empty negatives.
+
+cont.6624 — odyssey: correct empty playback render (transport controls, hand-drawn music-note vector artwork). tri.peaks: menu render; NEW GAME tap triggers relayout but no navigation (negative). socketchat: dark empty negative.
+
+cont.6625 — **vecturagames passwordgenerator GENERATE chain verified** — password regenerates with correct charset per checkbox config (lower+upper+numbers). Format leak "%s (~%d bits)" on entropy label (format family evidence). thunderbird: reaches UpgradeDatabaseActivity (sqlite migrations start) but activity destroyed mid-migration — stuck at "Upgrading databases…" (async/lifecycle evidence). cleantimer: cube-scramble render correct; tap-anywhere timer no start (full-screen-touch family). muellerma stopwatch: degraded fallback UI (raw package title).
+
+cont.6626 — timetable: multi-dialog chain — CANCEL dismisses authorization dialog → second setup dialog appears; weekday tab bar + appbar render rich. aquadroid: GET STARTED onboarding chain works — gradient info screen renders (elements overlap, z-order family). kitchenowl: blank negative. **fmt-leak root pattern refined**: vecturagames entropy "%s (~%d bits)" — FMTDBG shows no vararg getString call ever fires; template text inflates from XML, live update never lands (worker/async starvation symptom, not a format bug).
+
+## cont.6592 — applyStyle implemented + per-context theme in typed_array_color; fab_main zero survives (non-overlay asymmetry)
+
+Two genuine correctness fixes landed while chasing the invisible-EFAB-label
+leaf:
+
+1. **`Resources$Theme.applyStyle` was a no-op stub** — MaterialThemeOverlay
+   wrapping (every material3 widget constructor) never entered the layer
+   stack. Now pushes the style onto theme_layers. Broad M3 impact.
+2. **`typed_array_color` resolved against global vm.theme_id**, bypassing
+   the per-context P_TA_THEME the TypedArray captured at creation — now
+   prefers the receiver-keyed effective theme, matching the documented
+   per-context design (ta_lookup already did).
+
+VERDICT on the leaf: NEITHER fix cures the fab_main zero — posdbg still
+`color=00000000`, tcolordbg still `direct-i32 00000000`. Critical
+asymmetry evidence: the HIDDEN sibling EFABs resolve nonzero
+(ff1d1b20 = colorOnSurface — the selector's stateless resting item)
+through the SAME machinery, pre-dating both fixes. So fab_main's zero is
+NOT an overlay-resolution failure at all: the sibling path resolves the
+same selector family fine. The zero lane is fab_main-specific and still
+unproven — candidates: (a) a different dex resolution lane for the
+visible FAB (explicit XML style attr vs default), (b) the Lvz4.c helper
+reading a different attribute (textAppearance-owned color lane), (c)
+state-enabled mismatch picking an unresolvable spec. The "transparent"
+resource getColor 0x7f06047b=0 is legit, dead end. NEXT probe: trace
+which TypedArray index/attribute the MaterialButton ctor reads for
+fab_main vs sibling — one instrumented boot comparing the two call
+shapes. COST NOTE: this cosmetic leaf has consumed very large depth;
+the remaining delta is one text label's visibility. Deprioritized in
+favor of functional leaves (menu-NPE drain scheduler, tasks.org
+persistence) — resume with the comparative probe when it becomes the
+top item.
+
+cont.6627 — rechnen (compose): Create user opens modal bottom sheet (drag handle, focused field) and typed text lands — fifth compose-positive structure. Fidelity defect: sheet scrim renders as opaque grey slab instead of translucent dim. Create-in-sheet tap unresolved (further chain untested).
+
+cont.6628 — **STARGW FX live-data flagship** — ECB rates fetched live: timestamp 14:56 13/12/26 [ECB], currency rows with correct flag bitmaps and inverse-rate arithmetic verified (1/44.003=0.023). network→parse→arithmetic→list+bitmap render end-to-end.
