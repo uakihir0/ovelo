@@ -37928,3 +37928,39 @@ leak is unscoped.
   unimplemented high-frequency stub is a finding — implement the top
   one with a failing-first test. Probe-script trap (cont.1926) and
   zcat-macos trap (use gunzip -c) apply.
+
+## cont.6389 — nlweer LIVE weather radar flagship
+
+- foss.cnugteren.nlweer: LIVE Dutch weather map — precipitation radar tiles (blue rain cells over the Netherlands) + live temperature bubbles (10.1/10.2/9.0°C) at correct geographic positions. Network radar tiles + data overlay + map rendering end-to-end — among the strongest network+map verifications.
+- com.pindroid: correct Pinboard sign-in form. com.fontstylr, com.szchoiceway.aios.bridge, nabu.iris.keyboard: probed.
+
+## cont.6390 — wave mucke blanks
+
+- rocks.mucke, com.resolvecommunity.awaydoomscrollin: blank/dark. org.ddosolitary.okcagent: no window. org.codeberg.nykula.sapfir: probed.
+
+## cont.6391 — snapdrop splash render
+
+- com.fmsys.snapdrop: PairDrop onboarding splash renders correctly. rs.ltt.android: blank.
+
+## cont.6392 — regression sweep with rebuilt probe (lanes merged)
+
+- org.tasks: onboarding Continue → main screen re-verified on latest build (no crash).
+- app.chompass: Get started STILL doesn't advance even with latest lanes — persistent compose wizard-navigation gap (not the same as Tasks' fixed path).
+- com.github.cvzi.wallpaperexport: probed.
+
+## cont.6393 — lichess blank (Flutter)
+
+- org.lichess.mobileV2: white blank — Flutter JNI lane territory. fr.nuage.souvenirs: blue + button renders (partial Flutter?). com.zakreviews.ceilingbounce, de.hohnepeople.keepadb: probed.
+
+## cont.6394 — Flutter blocker pinpointed: __system_property_find
+
+- org.lichess.mobileV2: libflutter.so fails to load with elf.unresolved: __system_property_find — Android libc system-properties API missing from the ELF loader's symbol table. Concrete symbol-level evidence for the native-ELF lane: implementing __system_property_find/__system_property_get/__system_property_read family may unblock ALL Flutter apps (lichess, souvenirs, etc).
+
+## cont.6395 — AnkiDroid note-editor field materialization root-caused to main-thread timed parks entering the worker requeue path; fixed
+
+- Symptom after the cont.6379 empty-collection fix: the Add speed-dial opened `NoteEditorActivity`, but `CardEditorEditFieldsLayout` stayed empty (`nc=0`), bottom buttons had no text, and no `FieldEditText` was ever constructed. Backend tracing initially made protobuf serialization look suspect: `defaultsForAdding` (service 25 method 3) ran, while `newNote` (service 25 method 0) never did.
+- Exact dex/source correlation disproved that theory. R8 inlined `Note.fromNotetypeId` directly into `Lrk5;->Q`: `CollectionManager.getColUnsafe` (`Lr71;->f`) → collection → `notetypes.current` → notetype id → protobuf `NotetypeId` serialization → backend `newNote` → `Lkj5;->i`. Method tracing showed `Q` invoked `Lr71;->f` and never even reached `Li71;->r`; the freeze was inside `getColUnsafe`, before protobuf construction.
+- `getColUnsafe` uses `runBlocking { withQueue { ... } }`. On release AnkiDroid the kotlinx frames are R8-renamed, so ovelo's name-based `runBlocking` discrimination did not fire. With maincoro backing, the main-queue runnable was also present in `worker_yielders`; a timed `LockSupport.park*` from the main thread therefore entered the worker requeue/unwind path (`parkraise` at `Lrk5;.Q`) instead of draining in place. The blocked `getColUnsafe` never completed and note construction stopped before `newNote`.
+- Fix: main-thread identity now forces timed and untimed parks onto the drain-and-return-in-place path even when maincoro registered the runnable as a yielder. This is the robust discriminator because release builds can rename every coroutine frame. Regression coverage pins that main-thread parks with a registered yielder do not unwind into the worker requeue path.
+- End-to-end validation: after the fix `Lr71;->f` returns, `Li71;->r`, `Lx73;->A0`, `Llm5;->e`, `Lkj5;->i`, and `Lkj5;->g` execute in order; the logical view tree contains visible Front and Back `FieldEditText` rows, Type=Basic, Deck=Default, `Cards: Card 1`, and the formatting toolbar. Visual evidence: `docs/evidence/ankidroid-note-editor-fields-cont6395.png`. Focused regression green.
+
