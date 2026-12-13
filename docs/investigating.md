@@ -36371,3 +36371,21 @@ leak is unscoped.
 ## cont.6260 — openchaoschess solo chain verified
 
 - dev.corruptedark.openchaoschess: SOLO PLAY chain VERIFIED — menu transitions to fully rendered chess board with all 32 pieces in correct starting positions (accurate piece bitmaps, red/black theme), Player/Computer points. Board touch input received: pawn tap fires selection highlight (custom-canvas touch works here — unlike babbypaint family).
+
+## cont.1939 — gray-blob fix visually verified (2026-12-13)
+
+- probe71 edit-form bottom bar: the gray blobs are GONE — the end
+  buttons render as correctly-themed filled rounded squares: lock
+  button orange, save checkmark green (KeePassDX material3 tonal
+  colors), glyphs crisp white. Middle buttons transparent as before.
+  Evidence: docs/evidence/keepass-bottombar-zoom-probe71-cont1938.png.
+  The CSL resting-color theme resolution fix is validated end-to-end.
+- Remaining cosmetic lanes, in priority order: (1) the empty-dialog
+  host attach defect — dialog content exists dex-side (CANCEL/DISCARD
+  buttons measured in the dump) yet the window renders as an empty
+  white box; (2) the black rectangle top-left in the edit form
+  (TagsCompletionView family — 0xff182219/dark rows in the census);
+  (3) residual bg=0xfff57c00 on h16815270-class ImageButtons whose
+  background arrives outside xml-attr/style detection; (4) 0x7f040103
+  proved colorContainer IS bound at runtime — the resolution chain
+  works — audit remaining 0xfffb8c00/0xff835500 rows for correctness.
