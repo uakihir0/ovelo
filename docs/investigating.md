@@ -35328,3 +35328,8 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - com.pixelpen.whereitwent.stable: expense tracker renders time-aware month rows (Dec 2026/Nov 2026/Oct 2026 correct current-relative) with FAB.
 - dubrowgn.microtimer: timer UI renders; coordinate tap on start button did not start the timer (negative, recorded).
 - one.zagura.IonLauncher: bitmap/font corruption glitch in launcher clock rendering.
+
+## cont.6123 — wave harvest
+
+- rocks.poopjournal.flashy: flashlight app renders with correct no-flash degradation state.
+- nl.devluuk.sleepywifi: wifi scheduler UI renders with moon logo decode.
