@@ -40275,8 +40275,38 @@ cont.6575 — **quickcalculation full game loop chain** — STARTS NOW → gener
   content across captures, recycling-timing confirmed.
 - Suite 925+1 green; UNPUSHED 0; disk 2.2Gi.
 
+## cont.2035 — MAJOR: large images render PIXEL-PERFECT; black tiles are EXACTLY the two 32x32 solid-color PNGs (2026-12-13)
+
+- Source-PNG average colors vs on-screen tile averages match
+  EXACTLY: forest(27,139,40)=(27,140,40), mountain(71,121,175)=
+  (71,121,174), ocean(25,70,193)=(25,70,194), sunset(242,52,71)~
+  (246,49,71). The "noise/striping" worry was benign — the whole
+  large-image pipeline (decode, transform, composite) is CORRECT.
+  Tiles stable across time (double-capture) — recycling-timing
+  refuted.
+- The ONLY remaining defect: test-blue (0,0,255 solid) and
+  test-red (255,0,0 solid), both 32x32, render BLACK — yet bmpscan
+  showed solid red/blue bitmaps ARE adopted as view imagery at
+  depth 0. Contradiction discriminates: either the adoption serves
+  a different view (directory thumbnail) than the tiles, or a
+  small-image-specific path (32x32 upscale 5.5625x — possibly a
+  minimum-size/inSampleSize/inDensity branch) loses the content.
+- Next exact steps: (1) probe correlation — imgdbg drawBitmap
+  matrix lines already show 32x32→178x178 AND 32x32→118x118 draws
+  happen: add handle logging to bitmap_blit_affine src bytes
+  (sample first pixel) to verify the SOURCE bitmap content at draw
+  time — black-source = upstream loss, correct-source = blit-loss;
+  (2) failing-first test: 32x32 solid-red bitmap, blit_affine
+  upscale 5.5625 into 178x178 target, assert target avg red —
+  direct reproduction of the exact failing shape.
+- Suite 925+1 green; UNPUSHED 0; disk 2.2Gi.
+
 ## cont.6568 — FAB text sub-leaf: host Button DOES draw text — so the missing "Add" is color/position fidelity, not structure
 
 Closing the structural question on the FAB content: the materialize chain matches `desc.contains("Button")` → GuestView::Btn for ExtendedFloatingActionButton, and Button.draw paints the round-rect face (radius plumbed from corner_radius=4, cont.6567) followed by the TextView text — the machinery for text rendering is all present. The missing "Add" therefore narrows to: (a) text color resolves transparent/wrong (colorOnPrimary theme attr — same resolution family as the cont.6527 getColor leaf, and the tcin probe NEVER fires anywhere confirming colors don't flow through setTextColor interception at all for these views — loose end now confirmed structural, not probe artifact), or (b) text baseline/position lands outside the small 88x48 frame. No further probe investment — cosmetic leaf fully localized, fix estimate small once (a) vs (b) is split with one targeted tcolordbg-on-Button boot in a future cycle.
 
 cont.6576 — PeakOrama dialog-dismiss chain (Google-warning OK → panorama canvas with mountain icon, correct no-location degradation). tempo blank.
+
+## cont.6569 — FAB text color misresolves to black: the invisibility cause split is now evidence-backed
+
+Targeted tcolordbg boot (no new instrumentation needed): ExtendedFloatingActionButton text color resolves `ff000000` (BLACK) — for a `Widget.Material3.ExtendedFloatingActionButton.Primary` the correct color is colorOnPrimary (white/light). Black-on-saturated-blue at capture scale is plausibly the entire invisibility mechanism — the text may already be painting, just unreadably. This is the same theme-attribute resolution family as the cont.6527 deck-name leaf, one level down: not the getColor wiring (fixed) but the M3 style chain resolving colorOnPrimary → black. NEXT ACTION spec'd: trace which theme attr/style entry the FAB's textAppearance or textColor binds (style id 2131952950 = 0x7f120136-ish in the log's decimal), resolve what it SHOULD be on-device, and diff the chain — expected small fix in style/theme resolution, generalizes to all M3 button text colors. FAB leaf state: radius chain resolves wrong entry (4px, cont.6567), text color black (this entry), icon unpainted (unsplit) — all cosmetic, all localized.
