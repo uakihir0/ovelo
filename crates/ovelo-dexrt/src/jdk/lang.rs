@@ -10865,6 +10865,10 @@ mod string_stream_tests {
                 _ => panic!("iterator must be a host object"),
             }
         }
+        assert!(crate::jdk::desc_is_a(
+            "Ljava/util/PrimitiveIterator$OfInt;",
+            "Ljava/util/PrimitiveIterator;"
+        ), "oracle: OfInt is a PrimitiveIterator for check-cast/instanceof");
         let n = crate::jdk::call(
             &mut vm,
             "Ljava/util/PrimitiveIterator$OfInt;",
@@ -11015,6 +11019,146 @@ mod string_stream_tests {
         } else {
             panic!("two-element spliterator must split");
         }
+    }
+
+    #[test]
+    fn primitive_cursor_consumer_signature_selects_boxed_or_primitive_overload() {
+        // A guest object implementing both accept(Object) and accept(long)
+        // records the chosen overload in a static field. The two shapes are
+        // both runtime-applicable only after the cursor chooses boxed versus
+        // raw delivery, so the static invoke signature must decide.
+        let (mut bytes, ix) = build(&[
+            C {
+                ext: false,
+                class: "Ltest/LongAcceptBase;",
+                sup: None,
+                ifaces: &[],
+                sfields: &[],
+                ifields: &[],
+                methods: vec![M {
+                    name: "accept",
+                    lits: &[],
+                    ret: "V",
+                    params: &["J"],
+                    is_virtual: true,
+                    regs: 4,
+                    ins: 3,
+                    outs: 0,
+                    // mark = 2; return-void
+                    insns: vec![0x2012, 0x0069, 0x0000, 0x000e],
+                    tries: vec![],
+                }],
+            },
+            C {
+                ext: false,
+                class: "Ltest/DualLongAccept;",
+                sup: Some("Ltest/LongAcceptBase;"),
+                ifaces: &["Ljava/util/function/Consumer;", "Ljava/util/function/LongConsumer;"],
+                sfields: &[("I", "mark")],
+                ifields: &[],
+                methods: vec![
+                    M {
+                        name: "accept",
+                        lits: &[],
+                        ret: "V",
+                        params: &["Ljava/lang/Object;"],
+                        is_virtual: true,
+                        regs: 3,
+                        ins: 2,
+                        outs: 0,
+                        // mark = 1; return-void
+                        insns: vec![0x1012, 0x0069, 0x0000, 0x000e],
+                        tries: vec![],
+                    },
+                    M {
+                        name: "mark",
+                        lits: &[],
+                        ret: "I",
+                        params: &[],
+                        is_virtual: false,
+                        regs: 1,
+                        ins: 0,
+                        outs: 0,
+                        // return mark
+                        insns: vec![0x0060, 0x0000, 0x000f],
+                        tries: vec![],
+                    },
+                ],
+            },
+        ]);
+        let mark = ix.f("Ltest/DualLongAccept;", "mark") as u16;
+        for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+            match u16::from_le_bytes([bytes[i], bytes[i + 1]]) {
+                0x0069 | 0x0060 => bytes[i + 2..i + 4].copy_from_slice(&mark.to_le_bytes()),
+                _ => {}
+            }
+        }
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let consumer = V::Ref(vm.instantiate("Ltest/DualLongAccept;").expect("consumer instantiate"));
+        let ls = match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/LongStream;",
+            "of",
+            "(J)Ljava/util/stream/LongStream;",
+            &[V::I64(7)],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("LongStream.of must resolve"),
+        };
+        let sp = match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/LongStream;",
+            "spliterator",
+            "()Ljava/util/Spliterator$OfLong;",
+            &[ls],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("LongStream.spliterator must resolve"),
+        };
+        // The inherited Consumer overload receives a boxed Long and must
+        // select accept(Object), even though accept(long) also exists.
+        let adv = crate::jdk::call(
+            &mut vm,
+            "Ljava/util/Spliterator$OfLong;",
+            "tryAdvance",
+            "(Ljava/util/function/Consumer;)Z",
+            &[sp, consumer],
+        );
+        assert!(matches!(adv, Ok(Some(Some(V::I32(1))))), "consumer tryAdvance must resolve");
+        let markv = vm.run("Ltest/DualLongAccept;", "mark", &[]);
+        assert!(matches!(markv, Ok(Some(V::I32(1)))), "oracle: Consumer signature selects accept(Object)");
+        // The specialized primitive overload receives the raw long and
+        // selects accept(long) on the same object.
+        let ls = match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/LongStream;",
+            "of",
+            "(J)Ljava/util/stream/LongStream;",
+            &[V::I64(8)],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("LongStream.of must resolve"),
+        };
+        let sp = match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/LongStream;",
+            "spliterator",
+            "()Ljava/util/Spliterator$OfLong;",
+            &[ls],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("LongStream.spliterator must resolve"),
+        };
+        let adv = crate::jdk::call(
+            &mut vm,
+            "Ljava/util/Spliterator$OfLong;",
+            "tryAdvance",
+            "(Ljava/util/function/LongConsumer;)Z",
+            &[sp, consumer],
+        );
+        assert!(matches!(adv, Ok(Some(Some(V::I32(1))))), "primitive tryAdvance must resolve");
+        let markv = vm.run("Ltest/DualLongAccept;", "mark", &[]);
+        assert!(matches!(markv, Ok(Some(V::I32(2)))), "oracle: LongConsumer signature selects accept(long)");
     }
 
     #[test]
