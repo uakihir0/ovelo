@@ -37467,3 +37467,9 @@ leak is unscoped.
 - org.liberty.android.fantastischmemo: flashcard database OPENED with correct card statistics "french-body-parts.db Total:28 New:28 Rev:0" — database introspection pipeline live.
 - org.zephyrsoft.trackworktime: storage-permission dialog renders (overlap defects).
 - com.nitish.privacyindicator, io.github.jqssun.displayextend: probed.
+
+## cont.6344 — wave: lincal changelog, gardine color swatches
+
+- felixwiemuth.lincal: changelog dialog renders full formatted version history (rich text).
+- by.yauhenl.gardine: widget settings list with correct COLOR SWATCHES for collapsed/expanded widget background colors — color preference state evidence.
+- software.mdev.bookstracker: blank (negative). btools.routingapp, name.lmj001.savetodevice: probed.
