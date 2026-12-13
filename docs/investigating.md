@@ -34994,3 +34994,8 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 ## cont.6076 — yarc digit input negative
 
 - com.jstephan.yarc: calculator keypad renders; digit taps land but no digits appear in display (compose input family). Counting game: language-select screen renders with correct flag bitmaps. exa.lnx.a: dialog double-render family.
+
+## cont.6077 — traductor LIVE TRANSLATION VERIFIED (flagship)
+
+- org.softcatala.traductor: FLAGSHIP VERIFIED — typed "buenos dias" (Spanish), output shows "bons dies" (correct Catalan) — input → live translation service → correct output, network translation pipeline end-to-end.
+- com.guruswarupa.launchh: polished onboarding renders. com.taotao.healthtracker: blank.
