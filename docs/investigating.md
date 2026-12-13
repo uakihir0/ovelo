@@ -36065,3 +36065,7 @@ leak is unscoped.
 ## cont.6219 — wave harvest
 
 - app.snapfade: screenshot-manager setup renders with accurate relative-time computation ("5h 59m left").
+
+## cont.6220 — quickcalculation quiz chain verified
+
+- io.github.subhamtyagi.quickcalculation: STARTS NOW chain VERIFIED — config transitions to live quiz with generated multi-operation arithmetic expression and 4 multiple-choice answers (random problem generation + game state machine end-to-end). Honest note: quiz layout is crammed (oversized buttons, clipped expression) — measure/layout fidelity defect.
