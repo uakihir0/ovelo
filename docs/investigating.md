@@ -34374,3 +34374,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - org.fossify.messages: VERIFIED — Start a conversation navigates to New conversation screen (contact input + correct empty state). Fossify-commons navigation family validated.
 - io.github.stardomains3.oxproxion: chat UI with robot vector renders.
 - fr.mobdev.blooddonation: French medical form renders with correct blood-type fields.
+
+## cont.5992 — chmupocasi live Czech weather, dib2qm render
+
+- cz.jirkovsky.lukas.chmupocasi: FLAGSHIP — live Czech meteorological forecast text (Předpověď na noc/neděli/pondělí/úterý — correct current-day sequence) rendered from network data; diacritics correct.
+- net.sourceforge.dibdib.android.dib2qm: quiz machine UI renders correctly (custom canvas with instructions).
+- org.supersane.wgcontrol: blank.
