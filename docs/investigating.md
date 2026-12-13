@@ -35855,3 +35855,7 @@ leak is unscoped.
 ## cont.6190 — wave harvest
 
 - felixwiemuth.lincal / com.example.harisont.librery: changelog/tab content renders but overlapping — dialog-inline-render family samples (lane-adjacent, recorded). org.dystopia.email: setup checklist renders accurately.
+
+## cont.6191 — wave harvest
+
+- io.github.dlbeswick.kreuungching: localhost/index.html connection failure — sixth localhost-WebView-family confirmation (deep-webview lane). de.koelle.christian.trickytripper: main shell renders, changelog dialog-inline family.
