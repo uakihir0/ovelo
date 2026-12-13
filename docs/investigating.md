@@ -35779,3 +35779,7 @@ leak is unscoped.
 
 - net.foucry.pilldroid: SKIP onboarding chain VERIFIED — capsule bitmap decoded perfectly in onboarding → SKIP → main med-list screen (empty state + FAB). Honest note: title-bar theme gap family.
 - fr.shiningcat.simplehiit: correct "No user registered" empty state with guidance.
+
+## cont.6178 — wave harvest
+
+- de.ccc.events.badge.card10: card10 badge companion renders with correct no-pairing degradation. org.ietf.ietfsched: shell renders, content slow (interpreter-perf family).
