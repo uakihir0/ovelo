@@ -40311,6 +40311,8 @@ cont.6576 — PeakOrama dialog-dismiss chain (Google-warning OK → panorama can
 
 Targeted tcolordbg boot (no new instrumentation needed): ExtendedFloatingActionButton text color resolves `ff000000` (BLACK) — for a `Widget.Material3.ExtendedFloatingActionButton.Primary` the correct color is colorOnPrimary (white/light). Black-on-saturated-blue at capture scale is plausibly the entire invisibility mechanism — the text may already be painting, just unreadably. This is the same theme-attribute resolution family as the cont.6527 deck-name leaf, one level down: not the getColor wiring (fixed) but the M3 style chain resolving colorOnPrimary → black. NEXT ACTION spec'd: trace which theme attr/style entry the FAB's textAppearance or textColor binds (style id 2131952950 = 0x7f120136-ish in the log's decimal), resolve what it SHOULD be on-device, and diff the chain — expected small fix in style/theme resolution, generalizes to all M3 button text colors. FAB leaf state: radius chain resolves wrong entry (4px, cont.6567), text color black (this entry), icon unpainted (unsplit) — all cosmetic, all localized.
 
+cont.6577 — accapp correct root-absence degradation render (No Root + bottom nav). keepitup add-button no-op.
+
 ## cont.2036 — blit_affine upscale lane EXONERATED by unit test (green); black-tile defect is upstream of the blit (2026-12-13)
 
 - New regression test bitmap_blit_affine_small_source_upscale_
@@ -40355,3 +40357,15 @@ Targeted tcolordbg boot (no new instrumentation needed): ExtendedFloatingActionB
   rendered handles — a mismatch is the proof, a match with correct
   pixels incriminates the final surface blit for small dims.
 - Suite 926+1 green; UNPUSHED 0; disk 2.2Gi.
+
+cont.6578 — **memetro registration chain** — high-fidelity login render (logo vector+multicolor strip) → REGISTRARSE fires → full registration form (3 fields+País/Ciudad+captcha region). vibrator/others pending review.
+
+cont.6579 — debitum bottom-nav+FAB render but body empty + tap no-op. quitsmoking teal onboarding render.
+
+cont.6580 — **billthefarmer buses absolute flagship** (11th) — full OSM map of Great Britain: detailed city labels/roads/terrain/scale bar/attribution. Live tile fetch+composite pipeline working completely. diary editor text input does not land (custom editor family).
+
+cont.6580b — mediclog probe mis-captured (window-match miss), retry pending.
+
+cont.6581 — **memetastic absolute flagship** — license dialog dismisses → complete meme-template grid: dozens of perfectly decoded bitmaps (rage faces/penguin/troll/potato/photo templates), star badges, bottom nav. Asset enumeration+bitmap decode+grid pipeline complete.
+
+cont.6582 — **forecastie live-weather flagship** — real OpenWeatherMap data for today 13.12.2026: hourly forecasts with correct varying temps (7.6/8.3/10.2°C), wind/pressure/humidity. Network→JSON→list end-to-end. Honest: header area dark-on-dark (theme fidelity).
