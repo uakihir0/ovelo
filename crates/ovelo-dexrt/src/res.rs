@@ -5980,6 +5980,20 @@ mod tint_style_probe {
                 }
             }
         }
+        for r in [0x7f06047bu32] {
+            eprintln!("  res {r:#x} = {:?} type {:?}", res.entry_name(r), res.type_name(r));
+            if let Some(ev) = res.entry_value(r) {
+                eprintln!("    entry dt={:#x} data={:#x} str={:?}", ev.data_type, ev.data, ev.string);
+            }
+            if let Some(doc) = res.document(r) {
+                for el in doc.iter().take(8) {
+                    eprintln!("    doc {} attrs={:?}", el.name, el.attrs.iter().map(|a| format!("{}={:?}", a.name, a.value)).collect::<Vec<_>>());
+                }
+            }
+        }
+        for a in [0x7f04014au32, 0x7f04013c] {
+            eprintln!("  attr {a:#x} = {:?}", res.attr_name(a));
+        }
         // fab_normal attr: what is it and what does it resolve to in the base M3 light theme?
         if let Some(fa) = res.attr_id_named("fab_normal") {
             eprintln!("  fab_normal attr = {fa:#x}");
