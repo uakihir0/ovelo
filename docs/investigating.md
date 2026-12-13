@@ -37733,3 +37733,8 @@ leak is unscoped.
 - com.serwylo.babyphone: LIVE CALL STATE — purple baby-phone UI with "Baby 0:02" counting timer, mute/dialpad/speaker buttons, red hangup. Timer ticking end-to-end.
 - dnsfilter.android: LIVE DNS TRAFFIC LOG — "[94.140.14.140]::53::UDP" entries visible in the scrollback behind the welcome dialog; ENABLE BLOCKING/AUTOSTART checked. VPN/DNS-filter service pipeline partially live (network introspection evidence).
 - life.furrer.l9, ir.mrahimy.conceal: probed.
+
+## cont.6369 — bfinterpreter EXECUTION VERIFIED (flagship)
+
+- org.segin.bfinterpreter: Brainfuck interpreter EXECUTES CORRECTLY — echo-reverse program ,[>,]<[.<] with stdin "This is the default stdin-text" produces Standard output "txet-nidts tluafed eht si sihT" — the exact reversal the program computes. Interpreter loop + IO plumbing end-to-end. (Trigger honesty: output appeared after tapping near the overflow menu — menu did not open; the app may auto-run on startup or on focus. Execution itself is verified regardless.)
+- felixwiemuth.lincal: changelog dialog renders correctly (version history list). com.jim.sharetocomputer: shell. com.tjk104.openfndds, org.wbftw.weil.sos_flashlight: probed.
