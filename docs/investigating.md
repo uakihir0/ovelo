@@ -36147,3 +36147,7 @@ leak is unscoped.
 ## cont.6227 — derandom input negative
 
 - org.asnelt.derandom: PRNG-prediction UI renders accurately (Input/Prediction split, LCG: ANSI C). Honest negative: typed digits never land in the multiline EditText (coordinate + tapview focus attempts) — text-field focus/input routing gap.
+
+## cont.6228 — wave harvest
+
+- org.strawberryforum.pollywog: landscape parental-control tile dashboard renders (Wi-Fi/App Manager/Lock Screen tiles, vector icons decode). Honest note: leading tiles overlap — layout defect.
