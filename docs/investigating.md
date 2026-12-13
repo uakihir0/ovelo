@@ -37314,3 +37314,9 @@ leak is unscoped.
 - ru.aleksandr.dccppthrottle: correct empty bluetooth degradation; CONNECT button + version render.
 - de.marionoll.wgautoconnect: dark themed setup steps render (dim = disabled state).
 - de.k3b.android.locationMapViewer: OSM attribution + zoom control render; map tile area blank — tile fetch/render gap (negative).
+
+## cont.6330 — clicc dialog chain; notecryptpro/noisecancel renders
+
+- com.clicc: CHAIN partial — ACCEPT dismisses info dialog AND game auto-starts (Yellow/circle + Score/Record). Honest: pre-game menu button coords went stale after transition, in-game taps untested; "0Score" label overlap measure defect.
+- com.notecryptpro: encrypted-notes database picker renders (CREATE/OPEN chain candidate).
+- dev.danjackson.noisecancel: renders but raw "android/widget/ListView@501" toString leak in list area (same family as unicodepad).
