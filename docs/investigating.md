@@ -39016,3 +39016,5 @@ all — which would make this a draw-dispatch leaf rather than a
 color leaf; (b) it resolves transparent/white through the xmlattr
 branch, confirming the color-resolution leaf with the exact wrong
 value in hand.
+
+cont.6490 — wave: **wortmuehle flagship-grade game board** — 3x3 letter tiles with correct letter values, center highlight, connection lines, score pills; partial chain: tile taps reach game (board rearranged/shuffled — input→game state verified) but exact word-entry semantics unverified. **FitTrack high-quality render** (welcome + correct empty card + bottom nav); honest negative: Start Workout compose button dead (compose-button hit family — tapview indexes nothing). **bluepass4** correct render. **roboyard** dark empty.
