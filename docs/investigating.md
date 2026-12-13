@@ -39323,3 +39323,27 @@ cont.6509 — **orrery flagship** — live ephemeris: correct date (13 Dec 2026)
 cont.6510 — **simpletextcrypt unlock chain verified** — type 1111 + Unlock → passcode accepted, lock screen dismissed, navigation occurs; honest negative: main content unmaterialized (empty body). **eidetic** memory-game tile render (cramped).
 
 cont.6511 — **VLC SKIP chain verified — major app milestone** — onboarding (cone bitmap, navy theme) → SKIP fires → full main interface: appbar+search, VIDEOS/PLAYLISTS tabs, bottom nav Video/Audio/Browse/Playlists/More. Body empty = correct no-media state.
+
+## cont.6528 — gate suite r15 post-getColor-fix: 11/12 PASS — the K-9 typing family is green
+
+Full gate suite telemetry on the getColor-fix binary (r15):
+
+PASS canonical-sweep, typing, del, backspace, selection, dpad,
+longpress, selhandle, notes-typing, notes-persist, voicerecorder.
+FAIL caret (empty failure line — needs a repro look; possibly flake or
+a residual caret-positioning leaf).
+
+Contrast with r14 (pre-fix era): the entire K-9 typing gate family
+(typing/del/backspace/selection/dpad/longpress/selhandle) was red with
+the account-setup-wizard stagnation signature. Seven of those eight are
+now green — whether by the getColor fix itself (wizard field labels/
+hints painting in garbage colors would gate any input flow) or the
+accumulated runtime fixes since r14, the typing-corruption harnesses
+now pass end-to-end. This is the largest single-suite telemetry jump
+of the project. Total runtime ~45 minutes — dominated by K-9 boot
+costs and the one failing gate's retry — the boot-stall flake at
+ProfileInstaller (cont.6527) also inflated individual gates and needs
+its own fix; sampling during a stall shows the main thread burning
+frames in has_custom_draw -> find_method_on_chain_sig hash lookups
+every frame (unmemoized method resolution — a performance leaf worth
+fixing independently).
