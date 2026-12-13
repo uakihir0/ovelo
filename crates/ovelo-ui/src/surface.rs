@@ -203,10 +203,32 @@ impl Surface {
 
     /// Solid axis-aligned rect (source-over).
     pub fn fill_rect(&mut self, r: Rect, c: Color) {
+        if std::env::var_os("OVELO_SURFDBG").is_some() {
+            let w = r.x1 - r.x;
+            let h = r.y1 - r.y;
+            if w > 300 && h > 400 && c.r < 120 {
+                eprintln!("[surfdbg] fill at={},{} {}x{} rgba={},{},{},{}", r.x, r.y, w, h, c.r, c.g, c.b, c.a);
+                let bt = std::backtrace::Backtrace::capture();
+                eprintln!("{:?}", bt);
+            }
+        }
         let clip = self.clips.last().unwrap().intersect(&r);
         for y in clip.y..clip.y1 {
             for x in clip.x..clip.x1 {
                 self.src_over(x, y, c);
+            }
+        }
+    }
+
+    /// Multiply the alpha of every pixel in `r` by `keep/255` —
+    /// the DstOut-with-solid-color composite result for coverage-1
+    /// shapes (the BottomFadeFrameLayout nav fade).
+    pub fn fade_rect_alpha(&mut self, r: Rect, keep: u32) {
+        let clip = self.clips.last().unwrap().intersect(&r);
+        for y in clip.y..clip.y1 {
+            for x in clip.x..clip.x1 {
+                let i = (y as usize * self.w + x as usize) * 4;
+                self.px[i + 3] = (self.px[i + 3] as u32 * keep / 255) as u8;
             }
         }
     }
@@ -446,6 +468,21 @@ impl Surface {
 
     /// Blit straight-alpha RGBA8 pixels (`src_w`×`src_h`) at (dx,dy).
     pub fn blit(&mut self, dx: i32, dy: i32, src_w: usize, src_h: usize, src: &[u8]) -> Result<()> {
+        if std::env::var_os("OVELO_SURFDBG").is_some() && src_w > 300 && src_h > 400 {
+            let mut r = 0u64;
+            let mut g = 0u64;
+            let mut b = 0u64;
+            let mut n = 0u64;
+            for ch in src.chunks(4).step_by(997) {
+                r += ch[0] as u64;
+                g += ch[1] as u64;
+                b += ch[2] as u64;
+                n += 1;
+            }
+            if n > 0 {
+                eprintln!("[surfdbg] blit at={},{} {}x{} avg={},{},{}", dx, dy, src_w, src_h, r / n, g / n, b / n);
+            }
+        }
         if src.len() != src_w * src_h * 4 {
             return Err(err("ui.blit.size"));
         }

@@ -104,6 +104,10 @@ fn draw_view_background(c: &mut Canvas, view: &View) {
     let rect = Rect::new(view.left, view.top, s.w, s.h);
     if let Some((iw, ih, px)) = &view.background_image {
         if *iw > 0 && *ih > 0 && s.w > 0 && s.h > 0 {
+            if std::env::var_os("OVELO_FILLDBG").is_some() && s.w > 300 && s.h > 400 {
+                let opq = px.chunks(4).filter(|ch| ch[3] > 0).count() * 100 / (px.len() / 4).max(1);
+                eprintln!("[filldbg] bgimage at={},{} {}x{} src={}x{} opq={}%", rect.x, rect.y, s.w, s.h, iw, ih, opq);
+            }
             c.draw_image(
                 rect.x,
                 rect.y,
@@ -116,6 +120,9 @@ fn draw_view_background(c: &mut Canvas, view: &View) {
         }
     }
     if let Some(bg) = view.background {
+        if std::env::var_os("OVELO_FILLDBG").is_some() && s.w > 300 && s.h > 400 && bg.r < 120 {
+            eprintln!("[filldbg] darkfill at={},{} {}x{} rgb={},{},{}", rect.x, rect.y, s.w, s.h, bg.r, bg.g, bg.b);
+        }
         if std::env::var_os("OVELO_IMGDRAW").is_some() {
             let c = bg;
             if c.r == 245 && c.g == 245 && c.b == 245 && s.w > 100 && s.h > 100 {
@@ -405,12 +412,13 @@ impl Drawable for ViewGroup {
                     })
                     .collect();
                 eprintln!(
-                    "[paintdbg] group draw ops={} origin={},{} size={}x{} {detail:?}",
+                    "[paintdbg] group draw ops={} origin={},{} size={}x{} dbgh=h{} {detail:?}",
                     ops.len(),
                     self.view.left,
                     self.view.top,
                     self.view.measured.w,
-                    self.view.measured.h
+                    self.view.measured.h,
+                    self.view.dbgh
                 );
             }
             c.save_barrier();
@@ -1009,6 +1017,7 @@ impl Drawable for TextView {
                     color: self.color,
                     text_size: self.text_size,
                     clear: false,
+                    dst_out: false,
                 },
             );
             baseline += lh;
@@ -1357,6 +1366,7 @@ fn replay_guest_ops(c: &mut Canvas, ops: &[ovelo_dexrt::CanvasOp]) {
             ),
             text_size: p.text_size.max(1.0),
             clear: p.blend_mode == 1,
+            dst_out: p.blend_mode == 3,
         }
     };
     let stroke_or_fill = |c: &mut Canvas, r: Rect, p: &ovelo_dexrt::PaintState, rad: i32| {
@@ -1589,6 +1599,7 @@ fn replay_guest_ops(c: &mut Canvas, ops: &[ovelo_dexrt::CanvasOp]) {
                         ),
                         text_size: 12.0,
                         clear: false,
+                        dst_out: false,
                     },
                 );
             }

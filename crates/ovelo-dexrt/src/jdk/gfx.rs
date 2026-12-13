@@ -134,6 +134,7 @@ pub(crate) fn paint_state(vm: &Vm, v: V) -> PaintState {
         let b = match pseudo_get(vm, h, PK_BLEND) {
             Some(v) if enum_name(vm, v).as_deref() == Some("CLEAR") => 1,
             Some(v) if enum_name(vm, v).as_deref() == Some("SRC_IN") => 2,
+            Some(v) if enum_name(vm, v).as_deref() == Some("DST_OUT") => 3,
             _ => 0,
         };
         if b != 0 {
@@ -150,6 +151,7 @@ pub(crate) fn paint_state(vm: &Vm, v: V) -> PaintState {
                 .as_deref()
             {
                 Some("SRC_IN") => 2,
+                Some("DST_OUT") => 3,
                 Some("CLEAR") => 1,
                 _ => 0,
             }

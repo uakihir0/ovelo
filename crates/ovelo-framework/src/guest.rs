@@ -2484,6 +2484,12 @@ impl GuestUi {
             // purple windows came exactly from this fallback ordering).
             .or_else(|| ovelo_dexrt::theme_color(vm, 0x0101_0054)),
         };
+        if std::env::var_os("OVELO_WINBGDBG").is_some() {
+            eprintln!(
+                "[winbg] decor_bg={decor_bg:?} win_bg={win_bg:?} theme={:#x} layers={:?}",
+                vm.theme_id, vm.theme_layers
+            );
+        }
         if let Some(argb) = win_bg {
             self.root.bg = Color::srgb((argb >> 16) as u8, (argb >> 8) as u8, argb as u8);
         }
