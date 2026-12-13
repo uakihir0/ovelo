@@ -34917,3 +34917,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 
 - net.xtlive.EDL.Dashboard: full settings tree renders.
 - com.johanpy.drivesoberly: blank. com.briankhuu.nfcmessageboard: no window.
+
+## cont.6066 — wave harvest
+
+- org.woheller69.solxpect: wizard renders (solar panel illustration decoded).
+- freemap.hikar: landscape appbar renders, map content blank.
+- de.schliweb.bluesharpbendingapp: appbar only.
