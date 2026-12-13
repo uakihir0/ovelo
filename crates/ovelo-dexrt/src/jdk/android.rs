@@ -728,7 +728,7 @@ fn mint_component_info(vm: &mut Vm, class: &str, pkg: &str, name: &str) -> V {
 }
 
 pub(crate) const HOST_WEBVIEW_PACKAGE: &str = "com.google.android.webview";
-pub(crate) const HOST_WEBVIEW_VERSION_NAME: &str = "120.0.6099.193";
+pub(crate) const HOST_WEBVIEW_VERSION_NAME: &str = "137.0.7151.68";
 pub(crate) const HOST_WEBVIEW_VERSION_CODE: i64 = 609_919_333;
 
 pub(crate) fn mint_package_info(vm: &mut Vm, pkg: &str) -> V {
@@ -3274,7 +3274,7 @@ pub(crate) fn call(
             // headers; null would NPE their sync setup.
             "getDefaultUserAgent" => Some(Some(jstr(
                 vm,
-                "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.6099.193 Safari/537.36",
+                "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/137.0.7151.68 Safari/537.36",
             ))),
             // Instance getter — kotlin callers annotate it non-null and
             // crash on the platform type when null answers (datranslator
@@ -3287,7 +3287,7 @@ pub(crate) fn call(
                 .unwrap_or_else(|| {
                         jstr(
                             vm,
-                            "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.6099.193 Safari/537.36",
+                            "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/137.0.7151.68 Safari/537.36",
                         )
                     }),
             )),
