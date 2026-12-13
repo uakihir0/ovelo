@@ -38388,3 +38388,7 @@ cont.6462 — wave: **StudyDesk high-fidelity welcome render** — serif wordmar
 - Remaining trivial vein: AudioManager.getParameters (musicplayer,
   1 hit) — correct sandbox answer is empty string but the method
   must be HANDLED; next cheap implementation target.
+
+cont.6463 — **piholedroid dialog-dismiss+lifecycle-exit chain verified** — Cordova "Application Error" dialog (file:///android_asset/www load failure — the known Cordova lane gap, direct evidence) OK tap fired dismissal AND correct app-quit behavior (CordovaActivity.onDestroy→about:blank→clean exit). Input→dialog→lifecycle end-to-end correct.
+
+cont.6464 — **gruzzolo flagship-grade render** — multi-stop gradient background, green gradient hero card with correct white typography, money-bag illustration, feature list with correct colorful icon badges (4 distinct icons in tinted circles), compose high-fidelity. dartstrainer TWA white empty (WebView lane). webgpt partially recorded.
