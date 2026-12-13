@@ -8037,6 +8037,13 @@ impl Vm {
                 "Ljava/lang/Throwable;",
                 "Ljava/lang/Object;",
             ],
+            "Ljava/time/temporal/UnsupportedTemporalTypeException;" => &[
+                "Ljava/time/DateTimeException;",
+                "Ljava/lang/RuntimeException;",
+                "Ljava/lang/Exception;",
+                "Ljava/lang/Throwable;",
+                "Ljava/lang/Object;",
+            ],
             "Ljava/time/DateTimeException;" => &[
                 "Ljava/lang/RuntimeException;",
                 "Ljava/lang/Exception;",
