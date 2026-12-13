@@ -35333,3 +35333,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 
 - rocks.poopjournal.flashy: flashlight app renders with correct no-flash degradation state.
 - nl.devluuk.sleepywifi: wifi scheduler UI renders with moon logo decode.
+
+## cont.6124 — wave harvest
+
+- org.phramusca.jamuz: dense music-remote UI renders fully (transport controls, playlist filters).
+- dev.konraditurbe.osmosis: camera scanner UI renders.
+- be.humanoids.webthingify: overlapping text collision (measure-collapse family, lane).
