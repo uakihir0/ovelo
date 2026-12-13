@@ -38868,3 +38868,5 @@ complex units → applyDimension with the context metrics — and log
 the density/metrics the row inflation context carries. All three
 residual visual defects (missing name, ghost counts) reduce to
 this one scaling leaf if confirmed.
+
+cont.6488 — **ttlchanger stepper chain verified** — taps decrement 64→62 correctly (stepper arithmetic+re-render); coordinate precision hit minus instead of plus. **proximitysensorfix checkbox toggle chain verified** — USE ALSO THE LIGHT SENSOR green-checked. **jrbpsurvey START chain verified** — navigates to route form (Tablet/Sensor ID fields, SELECT, SAVE/START); honest caveat: severe z-order defect — new form overlaps previous screen content (window/fragment transition painting, lane evidence). **ameixa** same menu as monochrome variant.
