@@ -35424,3 +35424,7 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - org.openpetfoodfacts.scanner: SKIP advances onboarding through pages to analytics consent (dialog-input routing works here). Honest defect: later pages show overlapping/cropped layout.
 - net.diffengine.romandigitalclock: NO dismisses upgrade dialog (correct modal); clock face itself renders black (custom canvas).
 - org.ligi.survivalmanual: content renders but massive text overlap (measure-collapse family, lane).
+
+## cont.6135 — wave harvest
+
+- org.wentura.getflow: pomodoro timer renders 25:00; coordinate tap on start did not visibly start countdown (negative/flaky, recorded).
