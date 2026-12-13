@@ -35955,3 +35955,13 @@ leak is unscoped.
 ## cont.6202 — secuso sketching skip chain
 
 - org.secuso.privacyfriendlysketching: SKIP onboarding chain VERIFIED — tutorial → main Sketches list with FAB (third secuso-family onboarding chain sample).
+
+## cont.1930 — probe64 TRACE_THROW hunt launched (2026-12-13)
+
+- probe64: same edit-form script, OVELO_TRACE_THROW=1 added, capture
+  scheduled at 340/370s. Question: does a throw inside the
+  DialogFragment/AlertDialog/AlertController/MaterialAlertDialog chain
+  coincide with the white-box window (~300s+). If yes: the throw IS
+  the populate failure — fix the throwing lane. If no throws: the
+  dex-side setup completes and the defect is in the host show/root
+  lane (content view never attached to the window root).
