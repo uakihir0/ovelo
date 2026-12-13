@@ -35304,3 +35304,7 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - fr.nogafam.lifecounter: MTG life counter renders with correct 20/20.
 - com.babytouchlock: polished full settings UI renders.
 - com.minar.randomix: gradient splash renders.
+
+## cont.6120 — wave harvest
+
+- io.github.domi04151309.home: smart home UI renders with photo decode.
