@@ -33883,3 +33883,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - org.og8.a1tox: memory-game stats+board render (LEVEL/SCORE/BEST cards correct) but tapview None — compose indexing family.
 - net.redwarp.gifwallpaper: gif frame decodes.
 - de.nkoeppel.artnet_receiver: chrome+bottom nav render.
+
+## cont.5949 — planisphere FLAGSHIP: full live star-chart ephemeris rendering
+
+- org.tengel.planisphere: TOP-TIER — full star chart: thousands of stars, constellation lines+names correct, ecliptic/horizon circles, planet positions marked, telemetry header "2026-12-12 16:19 GMT-08:00 00:19 UTC 51.31; 9.49 Mag: 6" — live astronomical ephemeris computation with correct UTC conversion. Math-heavy canvas rendering at catalog-best fidelity.
+- jp.ddo.hotmist.unicodepad: tabs render BUT leaked raw object-stringify text "jp/ddo/hotmist/unicodepad/...$b@a82" in font row — object-toString leak family remnant despite cont-era contract fix (different path — record).
+- io.github.friesi23.mhabit: blank.
