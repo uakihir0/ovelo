@@ -39039,3 +39039,23 @@ value in hand.
 cont.6490 — wave: **wortmuehle flagship-grade game board** — 3x3 letter tiles with correct letter values, center highlight, connection lines, score pills; partial chain: tile taps reach game (board rearranged/shuffled — input→game state verified) but exact word-entry semantics unverified. **FitTrack high-quality render** (welcome + correct empty card + bottom nav); honest negative: Start Workout compose button dead (compose-button hit family — tapview indexes nothing). **bluepass4** correct render. **roboyard** dark empty.
 
 cont.6491 — wave: **boshiamyime high-fidelity CJK settings render** — Traditional Chinese Boshiamy IME settings, correct green-ON/grey-OFF switch states, slider at 50, full keyboard preview with CJK keys. **shopwithmom** correct tabs+FAB render; honest negative: FAB dead (FAB hit family).
+
+## cont.2008 — disk-space linker blocker mapped with exact sizes (2026-12-13)
+
+- The lib-test link now fails on DISK (143Mi free; ld exit 1), not
+  just the truncation race. Size census: target/debug/build = 2.5G
+  (build-script out-dirs, largely stale but shared with the
+  concurrent session — do NOT blanket-clean while it builds),
+  incremental = 0B, ~/.ovelo = 559M (install store, needed),
+  ~/Library/Caches/GeoServices+Google+helpd ≈ 110M (safe to
+  delete). Exact recovery sequence for next segment:
+  `rm -rf ~/Library/Caches/GeoServices ~/Library/Caches/Google
+  ~/Library/Caches/com.apple.helpd; cargo test -p ovelo-dexrt
+  --lib media_cursor` — if ld still fails, prune ONLY stale
+  target/debug/build/*/out dirs older than 24h
+  (`find target/debug/build -name out -type d -mtime +1`) —
+  regenerable on demand. Isolated CARGO_TARGET_DIR is IMPOSSIBLE
+  here: a fresh target needs ~2.7G the disk does not have — record
+  this as the measured answer to the kicker's suggestion, not a
+  re-litigation. The cursor iteration test itself is written and
+  awaiting one green execution.
