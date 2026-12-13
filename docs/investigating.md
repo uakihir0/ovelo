@@ -33971,3 +33971,16 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - org.windvolt: renewable-energy chart renders with correct current date (13.12.26) + legend; bars present.
 - org.codeberg.quecomet.oshi: high-fidelity form (checkbox states correct, spinner, bottom nav).
 - net.pejici.easydice: shell renders.
+
+## cont.1889 — scan-root parenthood filter: per-key scan throughput (2026-12-13)
+
+- probe38 scanroot anatomy: 705 ActionMenuItemView debris rows vs 148
+  real roots per scan batch — adoption paths that bypass attach_at
+  (host-bridge addView arms, dex-internal menu insertion) never remove
+  the inflation-time view_roots entry, so every key event walked
+  hundreds of dead trees. Fix: key_scan_roots now excludes any entry
+  carrying a parent — parenthood is the ground truth of rootlessness,
+  self-maintaining across all adoption paths. Failing-first test
+  parented_view_is_not_a_scan_root; 852+37 green. Expected effect:
+  scanroot counts drop from 21-42 to low single digits — validation
+  in the next probe's keydbg scanroots lines.

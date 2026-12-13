@@ -24151,6 +24151,15 @@ fn key_scan_roots(vm: &Vm) -> Vec<u32> {
             if fg_roots.contains(r) {
                 continue;
             }
+            // An adopted view is not a root: inflation registers every
+            // inflated tree transiently, and adoption paths that bypass
+            // attach_at (host-bridge addView arms, dex-internal insertion)
+            // never remove the stale entry — probe38 counted 705 dead
+            // ActionMenuItemView scan roots per key event vs 148 real
+            // ones. Parenthood is the ground truth of rootlessness.
+            if matches!(pseudo_get(vm, *r, P_PARENT), Some(V::Ref(p)) if p != 0) {
+                continue;
+            }
             let owned_by_background = match pseudo_get(vm, *r, P_WIN_OWNER) {
                 Some(V::Ref(o)) => is_background_activity(o),
                 _ => false,
@@ -24165,6 +24174,9 @@ fn key_scan_roots(vm: &Vm) -> Vec<u32> {
     }
     let mut roots: Vec<u32> = vm.decor_roots.values().copied().collect();
     for r in &vm.view_roots {
+        if matches!(pseudo_get(vm, *r, P_PARENT), Some(V::Ref(p)) if p != 0) {
+            continue;
+        }
         if !roots.contains(r) {
             roots.push(*r);
         }
@@ -32452,6 +32464,25 @@ mod tests {
     // afterwards, leaving a modal that consumed every touch with no way
     // to ever dismiss it again. The dismissal must survive the race.
         #[test]
+    fn parented_view_is_not_a_scan_root() {
+        // probe38 evidence: adoption paths that bypass attach_at (host-bridge
+        // addView arms, dex-internal menu insertion) never remove the
+        // inflation-time view_roots entry — 705 dead ActionMenuItemView scan
+        // roots per key event vs 148 real ones. Parenthood is the ground
+        // truth of rootlessness: key_scan_roots must exclude any entry that
+        // carries a parent regardless of how it was adopted.
+        let mut vm = test_vm();
+        let parent = bare_view(&mut vm);
+        let child = bare_view(&mut vm);
+        vm.view_roots.push(child);
+        pseudo_set(&mut vm, child, P_PARENT, V::Ref(parent));
+        assert!(
+            !key_scan_roots(&vm).contains(&child),
+            "parented view must not scan as a root"
+        );
+    }
+
+    #[test]
     fn adopted_child_leaves_view_roots() {
         // cont.1886 structural defect (probe36 scanroot evidence): every
         // inflation-time root joins view_roots for findViewById reachability,
