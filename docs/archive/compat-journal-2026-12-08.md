@@ -25457,3 +25457,41 @@ if navigation works with AOT disabled, the root is an AOT-tier
 miscompilation of a compose-runtime method (the int-bitop differential
 test of cont.1944 passed, so it would be a different instruction shape
 or a control-flow/frame-layout divergence rather than integer bitops).
+
+### cont.1950 — anchor census: anchors valid, locations plausible; AOT exonerated by end-to-end NO_AOT probe
+
+Two decisive experiment results:
+
+1. **AOT exonerated end-to-end** (`OVELO_NO_AOT=1` firstboot probe with
+   touchdbg-verified FAB hits): the tap reaches the
+   FloatingActionButton (`hit h33594359` in the hit walk) yet navigation
+   never happens — identical leaf with the interpreter executing every
+   method. The AOT-tier miscompilation theory is dead; the defect is in
+   the interpreter-exercised dex semantics themselves.
+
+2. **Anchor census** (cont.1950 instrumentation — for every scope key in
+   the `invalidations` map at `performRecompose`, dump the scope's
+   `anchor` object class + int fields): across 137 anchor observations,
+   **zero null anchors, zero invalid (Int.MIN_VALUE) anchors** — every
+   invalidated scope carries a live GapAnchor with a small positive
+   location (4..177). The `updateComposerInvalidations` silent-drop
+   paths (null anchor / invalid anchor) are therefore NOT the
+   consumption-without-execution mechanism at census time. Locations do
+   mutate across passes (gap moves update them — e.g. scope h33618870
+   moved 127→72), so the anchor-maintenance machinery partially runs.
+
+The remaining consumption-without-execution candidates narrow to:
+(a) locations are wrong-but-valid — stale anchors pointing inside the
+    wrong range so `firstInRange` never matches and `invalidations.clear()`
+    at pass end wipes them silently; (b) `firstInRange`/sort machinery
+    mis-ordering; (c) scope re-executes but its reads don't record.
+Distinguishing (a)-(c) black-box in tasks.org has hit diminishing
+returns — the decisive asset is a minimal repro. The apkrun fixture
+build system (AGP 9.4.1, compose BOM 2026.09, SDK 37 — full toolchain
+present on this machine) has been cloned to `~/ovelo-work/fixture-build`
+with a new `MovableRepro` module: a `movableContentOf` composable that
+moves position once (mirroring the welcome→home transition) and then
+must keep recomposing on state writes, with `MVREPRO` log lines for
+both compose and click events. If the leaf reproduces in 40 lines of
+Kotlin, the leaf becomes a bisectable deterministic test instead of a
+multi-hour black-box probe.
