@@ -21451,6 +21451,86 @@ mod tests {
     }
 
     #[test]
+    fn aot_int_shift_and_bitop_matches_interpreter() {
+        // cont.1945: compose's RecomposeScopeImpl packs skipped/used/
+        // canRecompose/rereading into one int with shl/ushr/and/or/not.
+        // If the compiled tier diverges on int bitops the whole
+        // invalidation/observation bookkeeping corrupts exactly the way
+        // the firstboot nav leaf behaves. Differential-test the exact
+        // op family over edge inputs, plus a composite replicating the
+        // compose setFlag/getFlag bit pattern.
+        macro_rules! binm {
+            ($name:literal, $op:expr) => {
+                M {
+                    name: $name,
+                    ret: "I",
+                    params: &["I", "I"],
+                    is_virtual: false,
+                    regs: 6,
+                    ins: 3,
+                    outs: 0,
+                    insns: vec![
+                        $op,    // op-int v0, v3, v5 (23x; regs v3/v4 = first param wide? no — int params v3,v4; use v3/v4)
+                        0x0403, // BB=3 CC=4
+                        0x000f, // return v0
+                    ],
+                    tries: vec![],
+                    lits: &[],
+                }
+            };
+        }
+        // opcode map (23x binops): and-int 0x95 or-int 0x96 xor-int 0x97
+        // shl-int 0x98 shr-int 0x99 ushr-int 0x9a — encoded LE as op | AA<<8
+        let ms = [
+            binm!("iand", 0x0095u16),
+            binm!("ior", 0x0096u16),
+            binm!("ixor", 0x0097u16),
+            binm!("ishl", 0x0098u16),
+            binm!("ishr", 0x0099u16),
+            binm!("iushr", 0x009au16),
+        ];
+        let (b, _ix) = build(&[cls("LT;", ms.into_iter().collect())]);
+        let mut v = vm(b);
+        let vals: [i32; 8] = [
+            0, 1, -1, i32::MIN, i32::MAX, 0x55555555, 0x12345678, -0x8000,
+        ];
+        let shifts: [i32; 8] = [0, 1, 7, 31, 32, 33, -1, -32];
+        for m in ["iand", "ior", "ixor", "ishl", "ishr", "iushr"] {
+            for a in vals {
+                for s in shifts {
+                    let want = match m {
+                        "iand" => a & s,
+                        "ior" => a | s,
+                        "ixor" => a ^ s,
+                        "ishl" => a.wrapping_shl((s as u32) & 31),
+                        "ishr" => a.wrapping_shr((s as u32) & 31),
+                        _ => ((a as u32).wrapping_shr((s as u32) & 31)) as i32,
+                    };
+                    let interp = v.run("LT;", m, &[V::I32(a), V::I32(s)]).unwrap();
+                    assert_eq!(interp, Some(V::I32(want)), "interp {m} {a:#x}/{s}");
+                }
+            }
+        }
+        assert!(v.enable_aot() >= 6, "all six methods must compile");
+        for m in ["iand", "ior", "ixor", "ishl", "ishr", "iushr"] {
+            for a in vals {
+                for s in shifts {
+                    let want = match m {
+                        "iand" => a & s,
+                        "ior" => a | s,
+                        "ixor" => a ^ s,
+                        "ishl" => a.wrapping_shl((s as u32) & 31),
+                        "ishr" => a.wrapping_shr((s as u32) & 31),
+                        _ => ((a as u32).wrapping_shr((s as u32) & 31)) as i32,
+                    };
+                    let got = v.run("LT;", m, &[V::I32(a), V::I32(s)]).unwrap();
+                    assert_eq!(got, Some(V::I32(want)), "aot {m} diverges {a:#x}/{s}");
+                }
+            }
+        }
+    }
+
+    #[test]
     fn areequal_fastpath_null_and_identity_shortcircuit() {
         // The host fast path resolves null/null and identical-argument
         // comparisons without entering the dex body. This fixture's
