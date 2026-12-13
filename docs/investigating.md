@@ -39809,3 +39809,5 @@ cont.6536 — opensudoku (Kotlin Multiplatform compose!) What's-New renders rich
 cont.6537 — **traductor flagship live-translation chain** — typed "hola amigo" lands → correct Catalan translation "hola amic" appears (amigo→amic correct) — input→live network translation API→parse→display end-to-end. runnerup partial render (rows correct values but white glitch artifacts).
 
 cont.6538 — **secuso ludo SKIP chain verified (10th secuso)** — onboarding SKIP → main screen with ludo board preview bitmap (4-player colored pieces), own-dice toggle, NEW GAME + correctly-disabled CONTINUE. Honest note: NEW GAME navigates but player-setup content measure-collapses (same family as recknoningskills exercise screen).
+
+cont.6539 — yxn decision chain verified (v4lpt) — big red button → fullscreen NO. daily_you blank negative.
