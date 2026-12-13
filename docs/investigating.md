@@ -35593,3 +35593,7 @@ synchronous main-stack activation anyway. The deeper question — which
 nested-activation path leaks `cur_runnable` — remains open as a logic-level
 follow-up, but memory corruption is now structurally impossible at this
 site regardless of how the divergence arises.
+
+## cont.6158 — ConnectBot host-form chain verified
+
+- org.connectbot: major SSH client renders correct empty state; Add host navigates to the full host-config form: protocol spinner (ssh), port 22 default, color category, pubkey auth options — complex form layout fully intact. Navigation chain verified in a major production app.
