@@ -39664,3 +39664,5 @@ AOSP/androidx machinery mapped from source (androidx-main):
   final height.
 
 cont.6528 — mancala negative: custom-view console (obfuscated Lk/v) — taps hit but typed input never lands (custom text-input family). 
+
+cont.6529 — **bookcase full create chain verified** — MANUAL ENTRY → form → typed "The Hobbit" lands → OK → book card appears in library (input→dialog→persistence→re-render CRUD end-to-end). Honest notes: black background regions + icon bitmap corruption on buttons (draw-family evidence).
