@@ -35118,3 +35118,24 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
   walker exclusions. Suite 873+37 green. probe49 validates: sig
   readback should now match want (idem-miss collapses), plus EDITED
   and scanroots regression pair.
+
+## cont.6091 — wave harvest
+
+- nl.tjoeke.android: train-times app renders with live refresh timestamp.
+- net.nitratine.priceperunit: UI structure renders. eu.ryuu.screeps: correct degradation error dialog for local asset webview.
+
+## cont.6092 — mindustry GL garbled
+
+- io.anuke.mindustry: GL game window renders garbled scanlines (GL lane).
+- de.markusfisch.android.libra: clean empty-state UI renders.
+
+## cont.6093 — kasette time-aware greeting
+
+- com.kasette.app: polished music library UI with correct time-aware "Good afternoon" greeting.
+- eu.veldsoft.house.of.cards: game table renders with overlapping buttons (measure).
+- com.zoffcc.applications.cpuspy: sparse render (cpuinfo reads empty).
+
+## cont.6094 — wattz live battery stats
+
+- dubrowgn.wattz: battery stats render with plausible host-derived values (5.0V, 30°C, 100% ac).
+- com.rama.tui: music player transport UI renders.
