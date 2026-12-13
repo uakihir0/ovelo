@@ -34829,3 +34829,8 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - org.billthefarmer.solver: Wordle solver grid renders with correct color-letter states.
 - eu.webdragon.storygame: word-chip list renders.
 - io.github.fvasco.pinpoi: POI search form renders with correct defaults.
+
+## cont.6054 — usagedirect self-aware usage stats
+
+- godau.fynn.usagedirect: usage-stats pipeline alive — lists itself "currently in use" with accumulating time 18:42:48.
+- tmendes.com.analyticalbalancedroid: full form renders. wseemann.media.romote: blank.
