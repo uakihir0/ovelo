@@ -33856,3 +33856,8 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 
 - de.qso.again: recorder UI fully renders — RECORD/PLAY/SAVE, speed controls, seek chips, recent recordings with correct date formatting (today visible + epoch-zero 1969 artifact correct for missing timestamps).
 - com.fabienli.dokuwiki: settings list renders. me.lucky.clipeus: no capture.
+
+## cont.5944 — localsend interface-selection failure analysis (inconclusive)
+
+- io.github.mouse233.localsendkotlin: "No selected network interface is available" is the app's OWN thrown IOException after its interface-selection criteria find nothing. Verified our NetworkInterface surface is broad: getNetworkInterfaces returns a Vector carrying one synthetic interface with the host's real outbound address; Inet4Address typing correct (inet_desc_for); isUp/isLoopback/supportsMulticast/isSiteLocalAddress all implemented; Enumeration protocol handled generically in collect.rs. Root cause of the selection failure uninvestigated deeper (needs dex-level criteria extraction — perhaps getInterfaceAddresses prefix rows, InterfaceAddress.getAddress(), or site-local filtering on InterfaceAddress rows). Recorded as precise-gap evidence.
+- de.smasi.tickmate: empty-state correct. player.efis.pfd/com.redtrigger: blank.
