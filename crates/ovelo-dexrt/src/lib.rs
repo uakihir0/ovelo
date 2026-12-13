@@ -6759,6 +6759,13 @@ impl Vm {
 
     /// Handles of the popup/overlay view roots (notification panels,
     /// dialog content) that draw outside the main window hierarchy.
+    /// Snapshot of every registered view root — the dump lane iterates
+    /// this because dialog roots do not always carry the popup tagging
+    /// the overlay composite lane filters on.
+    pub fn view_roots_snapshot(&self) -> Vec<u32> {
+        self.view_roots.clone()
+    }
+
     pub fn popup_view_roots(&self) -> Vec<u32> {
         self.view_roots
             .iter()

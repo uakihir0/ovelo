@@ -2214,12 +2214,16 @@ impl GuestUi {
             // Overlay-lane roots (dialogs/popups) are independent trees
             // invisible to the activity-root dump — the empty-AlertDialog
             // anatomy only exists here (cont.1931).
-            for overlay in vm.popup_view_roots_for(activity) {
+            // Dialog roots do not always carry the popup tag/owner the
+            // overlay lane filters on (probe65: layout_dialog_root ran
+            // for two roots while popup_view_roots_for was EMPTY) — dump
+            // every registered view root except the activity content.
+            for overlay in vm.view_roots_snapshot() {
                 if overlay == root {
                     continue;
                 }
                 let mut n = 0;
-                eprintln!("[treedbg] === overlay root h{overlay} ===");
+                eprintln!("[treedbg] === view root h{overlay} ===");
                 dump(vm, overlay, 0, &mut n);
             }
         }

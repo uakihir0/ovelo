@@ -36049,3 +36049,27 @@ leak is unscoped.
 ## cont.6215 — wave harvest
 
 - de.csicar.mensaplan: canteen-menu shell renders with correct canteen name (Mensa am Adenauerring); menu fetch loading family.
+
+## cont.1933 — overlay dump anatomy: orange survives via the VIEW bg lane, not the drawable lane (2026-12-13)
+
+- probe66 widened one-shot dump works: 7 view-root sections including
+  the entry-detail tree. CRITICAL: CheckableImageButton h28801 (the
+  end-icon, LAID-OUT instance) still carries bg=Some(0xfff57c00) with
+  bgd=Drawable/nobmp — AFTER the ripple terminal-mining skip shipped.
+  So the orange is NOT the drawable fill mining at all: the treedbg
+  bg= lane is info.bg_color — the VIEW's own background color slot,
+  populated by the inflation/attr resolution lane, which resolves the
+  selectableItemBackground attr chain into a COLOR (the accent) instead
+  of a transparent ripple drawable. The drawable-side fixes (cont.1925
+  rasterize-transparent, cont.1928 mining skip) were correct but
+  orthogonal — the visible defect lives in the view background ATTR
+  resolution lane.
+- NEXT (highest value): find where view backgrounds resolve
+  ?attr/selectableItemBackground(0x0101030e/0x0101045c) — res.rs:1494
+  maps the attr to reference(0x0108_0001/0x0108_0002); trace what the
+  inflation lane does when the referenced framework drawable has no
+  rasterizable content: if it mines a color instead of producing the
+  transparent ripple, that is THE orange-block defect. Same for the
+  TagsCompletionView bg=0xff000000 black bar.
+- Also banked: h28801's img IS a BitmapDrawable (the eye renders),
+  detail-view toolbar/tree anatomy archived in probe66 log sections.
