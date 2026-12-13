@@ -9492,6 +9492,17 @@ mod format_oracle_tests {
         assert_eq!(fu(f(&mut vm, "%d", &[V::Ref(0)])), "null");
         assert!(f(&mut vm, "%tq", &[V::Ref(0)]).is_err(), "%tq of null must throw");
 
+        // round 3 — oracle: `%tN` renders the true nano-of-second
+        // (`ofEpochSecond(1, 123456789)`), not the milli truncation.
+        let inst2 = crate::jdk::call(&mut vm, "Ljava/time/Instant;", "ofEpochSecond", "", &[V::I64(1), V::I64(123456789)]);
+        let inst2 = match inst2 { Ok(Some(Some(v))) => v, _ => panic!("ofEpochSecond unresolved") };
+        assert_eq!(fu(f(&mut vm, "%tN", &[inst2])), "123456789");
+        assert_eq!(fu(f(&mut vm, "%tL", &[inst2])), "123");
+        // `%tc` composite — date+time suffixes both required.
+        assert!(f(&mut vm, "%tc", &[V::Ref(0)]).is_ok(), "%tc of null renders null");
+        let tc = fu(f(&mut vm, "%tc", &[z]));
+        assert!(tc.contains("2024") && tc.contains(":"), "composite shape, got {tc}");
+
         // yellow 4 — oracle: `%5%` width-pads, `%-5%` left-aligns,
         // `%05%` throws IllegalFormatFlagsException, `%5n` throws
         // IllegalFormatWidthException.
@@ -9850,7 +9861,7 @@ fn simple_format_impl(vm: &mut Vm, fmt: &str, args: &[V]) -> Rt<String> {
             if conv == 't' || conv == 'T' {
                 let suffix = chars.next().unwrap_or('s');
                 let valid_suffix = matches!(suffix,
-                    'H'|'M'|'S'|'L'|'N'|'p'|'I'|'k'|'l'|'R'|'T'|'r'
+                    'H'|'M'|'S'|'L'|'N'|'p'|'I'|'k'|'l'|'R'|'T'|'r'|'c'
                     |'Y'|'y'|'m'|'d'|'e'|'D'|'F'|'A'|'a'|'B'|'b'|'h'|'j'
                     |'z'|'Z'|'s'|'Q');
                 if !valid_suffix {
@@ -10339,8 +10350,8 @@ fn simple_format_impl(vm: &mut Vm, fmt: &str, args: &[V]) -> Rt<String> {
                     TA::Inst(_) => (false, false, true, false),
                     TA::Bad => unreachable!(),
                 };
-                let time_suffix = matches!(suffix, 'H'|'M'|'S'|'L'|'N'|'p'|'I'|'k'|'l'|'R'|'T'|'r');
-                let date_suffix = matches!(suffix, 'Y'|'y'|'m'|'d'|'e'|'D'|'F'|'A'|'a'|'B'|'b'|'h'|'j');
+                let time_suffix = matches!(suffix, 'H'|'M'|'S'|'L'|'N'|'p'|'I'|'k'|'l'|'R'|'T'|'r'|'c');
+                let date_suffix = matches!(suffix, 'Y'|'y'|'m'|'d'|'e'|'D'|'F'|'A'|'a'|'B'|'b'|'h'|'j'|'c');
                 // `%tL`/`%tN` are zone-independent sub-second fields —
                 // oracle: an Instant renders both (`234`/`234000000`)
                 // even though calendar time suffixes throw for it.
@@ -10385,7 +10396,19 @@ fn simple_format_impl(vm: &mut Vm, fmt: &str, args: &[V]) -> Rt<String> {
                     'M' => format!("{mi:02}"),
                     'S' => format!("{s:02}"),
                     'L' => format!("{milli:03}"),
-                    'N' => format!("{:09}", milli * 1_000_000),
+                    'N' => {
+                        // oracle: an Instant renders its true
+                        // nano-of-second — `ofEpochSecond(1, 123456789)`
+                        // prints 123456789, not the milli-truncation.
+                        let nanos = if let (TA::Inst(_), V::Ref(h)) = (ta, v) {
+                            crate::jdk::pseudo_get(vm, h, crate::jdk::time::P_INSTANT_NANO)
+                                .map(i64v)
+                                .unwrap_or(milli as i64 * 1_000_000)
+                        } else {
+                            milli as i64 * 1_000_000
+                        };
+                        format!("{nanos:09}")
+                    }
                     'p' => if h < 12 { "am".into() } else { "pm".into() },
                     'I' => {
                         let h12 = if h % 12 == 0 { 12 } else { h % 12 };
@@ -10435,6 +10458,19 @@ fn simple_format_impl(vm: &mut Vm, fmt: &str, args: &[V]) -> Rt<String> {
                             - crate::jdk::time::days_from_civil(y, 1, 1)
                             + 1;
                         format!("{doy:03}")
+                    }
+                    // `%tc` composite — `%ta %tb %td %tT %tZ-or-z %tY`
+                    // shape in the root locale (oracle: en-US renders
+                    // "Mon Jan 15 10:30:45 UTC 2024").
+                    'c' => {
+                        const DN: [&str; 7] = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
+                        const MN: [&str; 12] = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+                        let dow = ((ms.div_euclid(86_400_000) + 4).rem_euclid(7)) as usize;
+                        format!(
+                            "{} {} {:02} {:02}:{:02}:{:02} {} {}",
+                            DN[dow], MN[(mo - 1) as usize], d, h, mi, s,
+                            crate::jdk::time::host_tz_id_pub(ms0), y
+                        )
                     }
                     'z' => {
                         let total = off / 60_000;

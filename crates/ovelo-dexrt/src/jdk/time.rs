@@ -211,6 +211,7 @@ const P_TZ_HOST: u32 = u32::MAX - 1061;
 /// exactly once (the zone object itself is not retained in the
 /// millis-only host state).
 pub(crate) const P_ZONED_OFF: u32 = u32::MAX - 5066;
+pub(crate) const P_INSTANT_NANO: u32 = u32::MAX - 5067;
 // Period component slots — java stores years/months/days SEPARATELY
 // (Period.of(1, 14, 0).getMonths() is 14, not normalized), so each
 // part needs its own slot. The 510-512 range sits inside the
@@ -1869,7 +1870,20 @@ fn jtime_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
             if crate::dbg_flag("OVELO_TIMEDBG") {
                 eprintln!("[time] Instant.{name} -> ms={ms}");
             }
-            Some(Some(host(vm, class, HostState::Millis(ms))))
+            let h = host(vm, class, HostState::Millis(ms));
+            // `%tN` needs the real nano-of-second — millis storage
+            // alone would truncate 123456789 to 123000000. Positive
+            // nano-of-second is (ms mod 1000)*1e6 + the sub-milli
+            // remainder of the adjustment.
+            if name == "ofEpochSecond" {
+                if let V::Ref(hh) = h {
+                    let nanos = args.get(1).copied().map(i64v).unwrap_or(0);
+                    let sub = nanos.rem_euclid(1_000_000);
+                    let base = ms.rem_euclid(1000) * 1_000_000;
+                    pseudo_set(vm, hh, P_INSTANT_NANO, V::I64(base + sub));
+                }
+            }
+            Some(Some(h))
         }
         ("Ljava/time/Instant;", "until") => {
             match until_ms_family(vm, "instant", args) {
