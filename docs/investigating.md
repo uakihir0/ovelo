@@ -37234,3 +37234,9 @@ leak is unscoped.
 - com.tomer.poke.notifier: CHAIN verified — team-select SKIP → full settings screen (Floating menu/Overlay/Dim/Auto pocket/Battery saver with correct ON/OFF states). Honest fidelity: team names clip to MY/VA/IN on cards; "Floating menu position" shows raw "%s" — unsubstituted-format family.
 - de.kromke.andreas.cameradatefolders: shell + bottom nav.
 - com.darshancomputing.BatteryIndicatorPro: tab bar renders, content blank.
+
+## cont.6323 — heading calculator aviation math chain verified
+
+- org.debian.eugen.headingcalculator: CHAIN verified — digit entry 120→TC, 90→TAS, computed output TH 120 GS 90 — CORRECT aviation wind-triangle math (zero wind: TH=TC, GS=TAS). Input→compute→render end-to-end.
+- com.kaeruct.gotosleep: WebView renders raw unstyled HTML with stacked links (stardoll-style asset/css failure, deep-webview lane).
+- com.kanedias.vanilla.audiotag: empty tag dialog.
