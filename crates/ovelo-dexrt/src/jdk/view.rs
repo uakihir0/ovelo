@@ -570,6 +570,7 @@ pub(crate) const P_ANIM_OWNER: u32 = u32::MAX - 612;
 pub(crate) const P_ANIM_START_TIME: u32 = u32::MAX - 619;
 const P_ANIM_START_DELAY: u32 = u32::MAX - 613;
 const P_ANIM_START_TASK: u32 = u32::MAX - 614;
+const P_ANIM_START_FIRED: u32 = u32::MAX - 669;
 /// TextWatcher objects registered through `addTextChangedListener`.
 const P_TEXT_WATCHERS: u32 = u32::MAX - 601;
 /// Display string resolved from the live P_TEXT object for host rendering.
@@ -5560,6 +5561,11 @@ pub(crate) fn animator_task_run(
                 pseudo_set(vm, target_h, P_ANIM_START_TASK, V::Ref(0));
             }
         }
+        if let Some(V::Ref(owner)) = pseudo_get(vm, r, P_ANIM_OWNER) {
+            if owner != 0 {
+                pseudo_set(vm, owner, P_ANIM_START_FIRED, V::I32(1));
+            }
+        }
         if let Some(V::Ref(action)) = pseudo_get(vm, r, P_ANIM_START) {
             if action != 0 {
                 let _ = vm.call_virtual(action, "run", &[]);
@@ -6689,12 +6695,29 @@ pub(crate) fn call(
             | "translationXBy" | "translationYBy" | "translationZBy" | "rotationBy"
             | "rotationXBy" | "rotationYBy" | "xBy" | "yBy" | "zBy" => Some(Some(args[0])),
             "withStartAction" => {
-                pseudo_set(
-                    vm,
-                    this,
-                    P_ANIM_START,
-                    args.get(1).copied().unwrap_or(V::Ref(0)),
-                );
+                let action = args.get(1).copied().unwrap_or(V::Ref(0));
+                pseudo_set(vm, this, P_ANIM_START, action);
+                // AOSP auto-starts a property animation when the first
+                // property is armed, but the start itself is deferred until
+                // the fluent chain completes. ovelo's auto-start arm runs
+                // immediately (before `withStartAction` is chained), so a
+                // start action installed on an already-active animation
+                // would otherwise never run — AnkiDroid's `fadeIn` uses one
+                // solely to set the content visibility, leaving the deck
+                // screen permanently GONE. Fire it once for that active
+                // animation; normally installed actions still run through
+                // the start path below.
+                let active = matches!(pseudo_get(vm, this, P_ANIM_END_TASK), Some(V::Ref(t)) if t != 0);
+                let pending = matches!(pseudo_get(vm, this, P_ANIM_START_TASK), Some(V::Ref(t)) if t != 0);
+                let fired = matches!(pseudo_get(vm, this, P_ANIM_START_FIRED), Some(V::I32(1)));
+                if active && !pending && !fired {
+                    if let V::Ref(r) = action {
+                        if r != 0 {
+                            pseudo_set(vm, this, P_ANIM_START_FIRED, V::I32(1));
+                            let _ = vm.call_virtual(r, "run", &[]);
+                        }
+                    }
+                }
                 Some(Some(args[0]))
             }
             "withEndAction" => {
@@ -6788,6 +6811,7 @@ pub(crate) fn call(
                     .map(i64v)
                     .unwrap_or(0);
                 pseudo_set(vm, this, P_ANIM_START_TIME, V::I64(crate::jdk::now_ms()));
+                pseudo_set(vm, this, P_ANIM_START_FIRED, V::I32(0));
                 let mut end_task_h = 0;
                 let task = host(vm, "Lovelo/ViewPropertyAnimatorEnd;", HostState::Empty);
                 if let V::Ref(task_h) = task {
@@ -6854,6 +6878,7 @@ pub(crate) fn call(
                     }
                     if let Some(V::Ref(r)) = pseudo_get(vm, this, P_ANIM_START) {
                         if r != 0 {
+                            pseudo_set(vm, this, P_ANIM_START_FIRED, V::I32(1));
                             let _ = vm.call_virtual(r, "run", &[]);
                         }
                     }
@@ -24587,6 +24612,66 @@ pub(crate) fn view_click_by_text(vm: &mut Vm, needle: &str) -> ovelo_error::Resu
     }
     let r = vm.call_virtual(target, "performClick", &[])?;
     Ok(r.map(|v| i32v(v) != 0).unwrap_or(false))
+}
+
+/// Debug dump of the live dex view tree. Unlike the raster screenshot this
+/// reports logical view existence, text, visibility and layout frames, which
+/// splits data-flow failures from measure/layout/rendering failures.
+pub(crate) fn view_debug_dump(vm: &mut Vm) {
+    fn scan(vm: &mut Vm, h: u32, depth: usize, count: &mut usize) {
+        if depth > 40 || *count >= 800 {
+            return;
+        }
+        *count += 1;
+        let desc = class_of(vm, V::Ref(h));
+        let txt = pseudo_get(vm, h, P_TEXT)
+            .or_else(|| pseudo_get(vm, h, P_TEXT_DISPLAY))
+            .or_else(|| attr_find(vm, h, "text"))
+            .and_then(|v| text_value_string(vm, v))
+            .unwrap_or_default();
+        let cd = pseudo_get(vm, h, P_CDESC)
+            .and_then(|v| text_value_string(vm, v))
+            .unwrap_or_default();
+        let hint = raw_view_hint(vm, h).unwrap_or_default();
+        let kids = children(vm, h);
+        let interactive = desc.contains("Button")
+            || is_edit_text(vm, h)
+            || pseudo_get(vm, h, P_LISTENER).is_some()
+            || pseudo_get(vm, h, P_CLICKABLE).map(i32v) == Some(1);
+        let id = match pseudo_get(vm, h, P_VIEW_ID) {
+            Some(V::I32(id)) => format!(" id={id:#x}"),
+            _ => String::new(),
+        };
+        eprintln!(
+            "[viewdump] {:pad$}h{h} {} frame={},{},{},{} vis={} nc={} int={}{}{} text={txt:?} cd={cd:?} hint={hint:?}",
+            "",
+            desc,
+            pint(vm, h, P_LEFT),
+            pint(vm, h, P_TOP),
+            pint(vm, h, P_RIGHT),
+            pint(vm, h, P_BOTTOM),
+            pint(vm, h, P_VIS),
+            kids.len(),
+            interactive as u8,
+            id,
+            if h == 0 { " ZERO" } else { "" },
+            pad = depth.min(24)
+        );
+        for c in kids {
+            if let V::Ref(ch) = c {
+                if ch != 0 && ch != h {
+                    scan(vm, ch, depth + 1, count);
+                }
+            }
+        }
+    }
+    let roots = key_scan_roots(vm);
+    eprintln!("[viewdump] roots={roots:?}");
+    let mut count = 0usize;
+    for r in roots {
+        scan(vm, r, 0, &mut count);
+    }
+    eprintln!("[viewdump] end count={count}");
 }
 
 fn text_value_string(vm: &Vm, v: V) -> Option<String> {

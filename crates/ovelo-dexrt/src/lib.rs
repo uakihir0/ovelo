@@ -3833,6 +3833,11 @@ impl Vm {
         jdk::view::view_center_by_text_kind(self, needle)
     }
 
+    /// Dump the live dex view tree for scripted-input diagnostics.
+    pub fn view_debug_dump(&mut self) {
+        jdk::view::view_debug_dump(self)
+    }
+
     /// Invoke the click path of the best-matching clickable view for
     /// `needle` directly, bypassing hit-testing (cont.338 harness).
     pub fn view_click_by_text(&mut self, needle: &str) -> Result<bool> {
@@ -11336,15 +11341,19 @@ impl Vm {
                                     let d1s = args.get(1).map(|v| dec(v)).unwrap_or_default();
                                     let d2 = args.get(2).map(|v| dec(v)).unwrap_or_default();
                                     let d3 = args.get(3).map(|v| dec(v)).unwrap_or_default();
+                                    let d4 = args.get(4).map(|v| dec(v)).unwrap_or_default();
+                                    let d5 = args.get(5).map(|v| dec(v)).unwrap_or_default();
                                     eprintln!(
-                                        "[methdbg] {}.{} recv={} a1={} a1s={} a2={} a3={}",
+                                        "[methdbg] {}.{} recv={} a1={} a1s={} a2={} a3={} a4={} a5={}",
                                         &ms.0[1..ms.0.len().min(90)],
                                         ms.1,
                                         rdesc,
                                         cdesc,
                                         d1s,
                                         d2,
-                                        d3
+                                        d3,
+                                        d4,
+                                        d5
                                     );
                                     // cont.1751: observation-drop gate
                                     // probe — print the receiver
@@ -19182,6 +19191,81 @@ mod tests {
         assert!(
             matches!(crate::jdk::pseudo_get(&vm, th, P_ALPHA), Some(V::F32(a)) if a == 0.0),
             "alpha must be applied once duration has elapsed"
+        );
+    }
+
+    #[test]
+    fn animator_chained_start_action_runs_after_auto_start() {
+        // ViewPropertyAnimator auto-start fires when the first property is
+        // armed, before the fluent chain reaches withStartAction. The start
+        // action must still run once chained — AnkiDroid's fadeIn uses it to
+        // set the content visibility.
+        let action = C {
+            class: "Ltest/Action;",
+            ifaces: &["Ljava/lang/Runnable;"],
+            sfields: &[("I", "x")],
+            methods: vec![M {
+                name: "run",
+                ret: "V",
+                params: &[],
+                is_virtual: true,
+                regs: 2,
+                ins: 1,
+                outs: 0,
+                insns: vec![
+                    0x1012, // const/4 v0,1
+                    0x0069, 0x0000, // sput v0,Ltest/Action.x (patched)
+                    0x000e, // return-void
+                ],
+                tries: vec![],
+                lits: &[],
+            }],
+            ..cls("Ltest/Action;", vec![])
+        };
+        let (mut b, ix) = build(&[action]);
+        let fx = ix.f("Ltest/Action;", "x");
+        for i in (0..b.len() - 4).step_by(2) {
+            if u16::from_le_bytes([b[i], b[i + 1]]) == 0x0069 {
+                b[i + 2..i + 4].copy_from_slice(&(fx as u16).to_le_bytes());
+            }
+        }
+        let mut v = vm(b);
+        let target = crate::jdk::host(&mut v, "Landroid/view/View;", crate::value::HostState::Empty);
+        let V::Ref(th) = target else { panic!() };
+        let args = [V::Ref(th)];
+        let Ok(Some(Some(anim))) = crate::jdk::call(
+            &mut v,
+            "Landroid/view/View;",
+            "animate",
+            "()Landroid/view/ViewPropertyAnimator;",
+            &args,
+        ) else {
+            panic!("animate dispatch")
+        };
+        let V::Ref(ah) = anim else { panic!("animator ref") };
+        let alpha_args = [V::Ref(ah), V::F32(1.0)];
+        assert!(crate::jdk::call(
+            &mut v,
+            "Landroid/view/ViewPropertyAnimator;",
+            "alpha",
+            "(F)Landroid/view/ViewPropertyAnimator;",
+            &alpha_args,
+        )
+        .is_ok());
+        let action_h = v.instantiate("Ltest/Action;").expect("action instance");
+        let start_args = [V::Ref(ah), V::Ref(action_h)];
+        assert!(crate::jdk::call(
+            &mut v,
+            "Landroid/view/ViewPropertyAnimator;",
+            "withStartAction",
+            "(Ljava/lang/Runnable;)Landroid/view/ViewPropertyAnimator;",
+            &start_args,
+        )
+        .is_ok());
+        assert_eq!(
+            v.sget_pub(fx as u64),
+            Some(V::I32(1)),
+            "chained start action must run even when auto-start already fired"
         );
     }
 
