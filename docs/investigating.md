@@ -36671,3 +36671,10 @@ leak is unscoped.
 - com.thirtydegreesray.openhub: GitHub client login renders (octocat logo correct decode, OAuth explanation).
 - eu.uwot.fabio.altcoinprices: correct empty portfolio render (€0, ▲0%).
 - io.github.munzzyy.liftmath / com.gluege.nightlight / wtf.chihuahua.huallet / protectedwp.safespace: blank/no window.
+
+## cont.6290 — tvlauncher landscape time-aware verified
+
+- com.tvlauncher: VERIFIED time-aware landscape render — live clock "08:54" + correct date "Sunday, 13 December" (correct day-of-week for 2026-12-13 ✓), TV launcher with Add App tile. Landscape orientation + clock pipeline correct.
+- de.bulling.barcodebuddyscanner: correct welcome/setup render.
+- rocks.mucke / net.tlfoxhuman.fakeblankscreen / itkach.aard2: blank/minimal.
+- NOTE: probe-window matching now keys on the package name in the window title (listwin2.swift) — cross-session capture collisions eliminated (transdroid contamination discovered in the previous batch).
