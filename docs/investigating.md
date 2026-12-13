@@ -39257,3 +39257,5 @@ cont.6500 — **iconsubmit START chain verified** — navigates to app-enumerati
 cont.6501 — **swap toast chain verified** — Start/Restart fires → correct validation toast "Pick a folder to share first" — input→validation→toast end-to-end. **pin** partial fragments (duration arc, pin FAB).
 
 cont.6502 — F-Droid regression still present at cont.6527+ probe: window opens, onResume/onPostResume complete, WorkManager schedules — body never materializes (no exceptions). compose materialization lane blocker evidence. FitTrack compose button still dead at this revision (compose-button hit family unlanded).
+
+cont.6503 — wave: **RacketGhost rich render** (watermark bitmap, correct slider values 3/15/5000, green checkboxes); honest negative: GO! no response. **assistral** advanced blur-backdrop render + correct hyperlink styling; honest negative: compose dialog button dead (family reconfirmed at cont.6527+ build).
