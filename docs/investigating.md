@@ -34501,3 +34501,8 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 
 - com.github.gianlucanitti.expreval: form renders; type did not land (focus/timing family) — negative.
 - biz.binarysolutions.mindfulnessmeditation: correct empty-state with bottom nav. ac.robinson.mediaphone: correct empty state.
+
+## cont.6009 — gravityplay flagship game render
+
+- com.gravityplay: FLAGSHIP-visual — landscape space game with starfield, parallax nebula, full HUD (lives/score/gems counters) and decoded sprites rendering correctly.
+- com.developerfromjokela.motioneyeclient: correct empty state. app.fedilab.openmaps: no window.
