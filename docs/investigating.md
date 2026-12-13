@@ -33861,3 +33861,7 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 
 - io.github.mouse233.localsendkotlin: "No selected network interface is available" is the app's OWN thrown IOException after its interface-selection criteria find nothing. Verified our NetworkInterface surface is broad: getNetworkInterfaces returns a Vector carrying one synthetic interface with the host's real outbound address; Inet4Address typing correct (inet_desc_for); isUp/isLoopback/supportsMulticast/isSiteLocalAddress all implemented; Enumeration protocol handled generically in collect.rs. Root cause of the selection failure uninvestigated deeper (needs dex-level criteria extraction — perhaps getInterfaceAddresses prefix rows, InterfaceAddress.getAddress(), or site-local filtering on InterfaceAddress rows). Recorded as precise-gap evidence.
 - de.smasi.tickmate: empty-state correct. player.efis.pfd/com.redtrigger: blank.
+
+## cont.5945 — privdnsqt render; blanks
+
+- com.jpwolfso.privdnsqt: DNS mode options render with checked states. fr.xgouchet.packageexplorer/org.mcxa.vortaro: chrome only.
