@@ -1673,7 +1673,7 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
                                 .take(len)
                                 .map(|v| i32v(*v) as u16)
                                 .collect();
-                            String::from_utf16_lossy(&units)
+                            ovelo_dex::utf16_units_to_string(&units)
                         }
                         _ => String::new(),
                     },
@@ -2327,7 +2327,7 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
                             .take(n)
                             .map(|v| i32v(*v) as u16)
                             .collect();
-                        String::from_utf16_lossy(&units)
+                        ovelo_dex::utf16_units_to_string(&units)
                     }
                     _ => v_to_s(vm, args[0]),
                 },
@@ -2502,6 +2502,36 @@ mod charset_oracle_tests {
             charset_encode("あ", "ISO-2022-JP"),
             vec![27, 36, 66, 36, 34, 27, 40, 66]
         );
+    }
+
+    #[test]
+    fn plane16_input_roundtrips_without_collision() {
+        // U+100000 as a UTF-16BE byte pair decodes through the input path;
+        // the internal form must reverse to the exact original units —
+        // before the split fix the genuine plane-16 scalar misread as a
+        // re-escaped plane-15 char and corrupted into U+F0000's pair.
+        let bytes = [0xDB, 0xC0, 0xDC, 0x00];
+        let decoded = charset_decode(&bytes, "UTF-16BE");
+        let units: Vec<u16> = ovelo_dex::utf16_units(&decoded);
+        assert_eq!(units, vec![0xDBC0, 0xDC00], "plane-16 scalar reverses to its own pair");
+        // And the UTF-16 output encoding reproduces the input bytes.
+        let encoded = charset_encode(&decoded, "UTF-16BE");
+        assert_eq!(encoded, bytes, "UTF-16BE round-trips byte-exact");
+        // A genuine plane-15 scalar keeps its re-escaped single form.
+        let p15 = charset_decode(&[0xDB, 0x80, 0xDC, 0x00], "UTF-16BE");
+        assert_eq!(ovelo_dex::utf16_units(&p15), vec![0xDB80, 0xDC00]);
+        // Distinct inputs stay distinct — no collision between the planes.
+        assert_ne!(decoded, p15);
+    }
+
+    #[test]
+    fn plane16_units_are_positionally_correct() {
+        // Unit-level operations see the original pair: two units, high
+        // then low — substring/charAt arithmetic stays Java-exact.
+        let decoded = charset_decode(&[0xDB, 0xC0, 0xDC, 0x00, 0x00, 0x61], "UTF-16BE");
+        let units: Vec<u16> = ovelo_dex::utf16_units(&decoded);
+        assert_eq!(units, vec![0xDBC0, 0xDC00, 0x61]);
+        assert_eq!(ovelo_dex::utf16_units(&decoded).len(), 3);
     }
 
     #[test]
@@ -2713,18 +2743,31 @@ pub(crate) fn charset_decode(bytes: &[u8], cs: &str) -> String {
 // surrogates at the utf16_units reversal. Re-escape them one plane up,
 // exactly like the dex loader does.
 fn escape_plane15(text: &str) -> String {
-    if !text.chars().any(|c| (0xF0000..=0xF07FF).contains(&(c as u32))) {
+    if !text
+        .chars()
+        .any(|c| (0xF0000..=0xF07FF).contains(&(c as u32)) || (0x100000..=0x1007FF).contains(&(c as u32)))
+    {
         return text.to_string();
     }
-    text.chars()
-        .map(|c| {
-            if (0xF0000..=0xF07FF).contains(&(c as u32)) {
-                char::from_u32(c as u32 + 0x10000).unwrap_or(c)
-            } else {
-                c
-            }
-        })
-        .collect()
+    // Genuine plane-15 scalars re-escape one plane up; genuine plane-16
+    // scalars inside THAT window have no plane 17, so they split into the
+    // two individually escaped surrogate halves — identical at the UTF-16
+    // unit level, and the reversal restores the exact input pair.
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        let v = c as u32;
+        if (0xF0000..=0xF07FF).contains(&v) {
+            out.push(char::from_u32(v + 0x10000).unwrap_or(c));
+        } else if (0x100000..=0x1007FF).contains(&v) {
+            let hi = 0xD800 + ((v - 0x10000) >> 10);
+            let lo = 0xDC00 + ((v - 0x10000) & 0x3FF);
+            out.push(char::from_u32(0xF0000 + (hi - 0xD800)).unwrap_or(c));
+            out.push(char::from_u32(0xF0000 + (lo - 0xD800)).unwrap_or(c));
+        } else {
+            out.push(c);
+        }
+    }
+    out
 }
 
 fn charset_decode_raw(bytes: &[u8], cs: &str) -> String {
@@ -2785,6 +2828,10 @@ fn charset_decode_raw(bytes: &[u8], cs: &str) -> String {
                     u16::from_be_bytes([c[0], c[1]])
                 })
                 .collect();
+            // Natural decode form — escape_plane15 canonicalizes exactly
+            // once downstream. java's charset decoder replaces isolated
+            // surrogates (CodingErrorAction.REPLACE), which the lossy
+            // conversion approximates.
             String::from_utf16_lossy(&units)
         }
         _ => String::from_utf8_lossy(bytes).into_owned(),
@@ -2874,7 +2921,12 @@ fn strbuf(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>
                         if pending != 0 {
                             crate::jdk::pseudo_set(vm, h, u32::MAX - 401, V::I32(0));
                             let cp = 0x10000 + ((pending - 0xD800) << 10) + (u - 0xDC00);
-                            char::from_u32(cp).unwrap_or('\u{FFFD}').to_string()
+                            // Canonical escaped form so combined astral
+                            // scalars compare equal to dex-pool constants —
+                            // the collision windows have no scalar form.
+                            let mut out = String::new();
+                            ovelo_dex::push_escaped_scalar(&mut out, cp);
+                            out
                         } else {
                             '\u{FFFD}'.to_string()
                         }
@@ -2922,7 +2974,7 @@ fn strbuf(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>
                             // char[] is UTF-16 — decode code units so
                             // surrogate pairs survive.
                             let units: Vec<u16> = slice.iter().map(|v| i32v(*v) as u16).collect();
-                            String::from_utf16_lossy(&units)
+                            ovelo_dex::utf16_units_to_string(&units)
                         }
                         _ => String::new(),
                     },
@@ -3291,7 +3343,27 @@ fn strbuf(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>
                 ..
             }) = vm.heap.get_mut(h)
             {
-                *b = b.chars().rev().collect();
+                // Java reverses UTF-16 code units while preserving each
+                // valid surrogate pair's internal order — a Rust char
+                // reversal would transpose the escaped halves of astral
+                // characters and destroy them.
+                let units = ovelo_dex::utf16_units(b);
+                let mut out_units = Vec::with_capacity(units.len());
+                let mut i = units.len();
+                while i > 0 {
+                    if i >= 2
+                        && (0xDC00..0xE000).contains(&(units[i - 1] as u32))
+                        && (0xD800..0xDC00).contains(&(units[i - 2] as u32))
+                    {
+                        out_units.push(units[i - 2]);
+                        out_units.push(units[i - 1]);
+                        i -= 2;
+                    } else {
+                        out_units.push(units[i - 1]);
+                        i -= 1;
+                    }
+                }
+                *b = ovelo_dex::utf16_units_to_string(&out_units);
             }
             Some(Some(args[0]))
         }
@@ -3322,9 +3394,10 @@ fn strbuf(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>
                 ..
             }) = vm.heap.get_mut(h)
             {
-                if let Some(c) = char::from_u32(i32v(args[1]) as u32) {
-                    b.push(c);
-                }
+                // Canonical escaped form — a raw astral scalar inside the
+                // collision windows would not compare equal to the same
+                // string built one UTF-16 unit at a time.
+                ovelo_dex::push_escaped_scalar(b, i32v(args[1]) as u32);
             }
             Some(Some(args[0]))
         }
@@ -9985,6 +10058,64 @@ mod strbuf_utf16_tests {
         let roundtrip = crate::jdk::sv(&vm, V::Ref(shell));
         assert_eq!(roundtrip.as_deref(), Some("u"), "char[] roundtrip must preserve content");
         let _ = arr_h;
+    }
+
+    #[test]
+    fn plane16_construction_paths_agree() {
+        // The review scenario: a plane-16 string built unit-by-unit must
+        // equal the same string built by appendCodePoint — both funnel
+        // through the canonical escaped form.
+        let (mut vm, h) = vm_with_sb("");
+        for unit in [0xDBC1u16, 0xDC00u16] {
+            match strbuf(&mut vm, "append", "(C)Ljava/lang/StringBuilder;", &[V::Ref(h), V::I32(unit as i32)]) {
+                Ok(_) => {}
+                _ => panic!("append(char) must resolve"),
+            }
+        }
+        let (mut vm2, h2) = vm_with_sb("");
+        match strbuf(&mut vm2, "appendCodePoint", "(I)Ljava/lang/StringBuilder;", &[V::Ref(h2), V::I32(0x100400)]) {
+            Ok(_) => {}
+            _ => panic!("appendCodePoint must resolve"),
+        }
+        let a = match strbuf(&mut vm, "toString", "", &[V::Ref(h)]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("toString must resolve"),
+        };
+        let b = match strbuf(&mut vm2, "toString", "", &[V::Ref(h2)]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("toString must resolve"),
+        };
+        let sa = crate::jdk::sv(&vm, a).unwrap_or_default();
+        let sb = crate::jdk::sv(&vm2, b).unwrap_or_default();
+        assert_eq!(sa, sb, "oracle: construction paths produce identical internal forms");
+        // And the UTF-16 units are the original pair either way.
+        assert_eq!(ovelo_dex::utf16_units(&sa), vec![0xDBC1, 0xDC00]);
+    }
+
+    #[test]
+    fn reverse_preserves_astral_pair_order() {
+        // java reverses UTF-16 units while keeping each valid pair's
+        // internal order: [a, U+100000, b] reverses to [b, U+100000, a].
+        let mut internal = String::new();
+        internal.push('a');
+        ovelo_dex::push_escaped_scalar(&mut internal, 0x100000);
+        internal.push('b');
+        let (mut vm, h) = vm_with_sb(&internal);
+        match strbuf(&mut vm, "reverse", "", &[V::Ref(h)]) {
+            Ok(_) => {}
+            _ => panic!("reverse must resolve"),
+        }
+        let out = match strbuf(&mut vm, "toString", "", &[V::Ref(h)]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("toString must resolve"),
+        };
+        let s = crate::jdk::sv(&vm, out).unwrap_or_default();
+        let units = ovelo_dex::utf16_units(&s);
+        assert_eq!(
+            units,
+            vec![0x62, 0xDBC0, 0xDC00, 0x61],
+            "oracle: reverse keeps the pair internally ordered"
+        );
     }
 }
 
