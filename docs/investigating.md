@@ -35613,6 +35613,29 @@ site regardless of how the divergence arises.
 
 - org.connectbot: major SSH client renders correct empty state; Add host navigates to the full host-config form: protocol spinner (ssh), port 22 default, color category, pubkey auth options — complex form layout fully intact. Navigation chain verified in a major production app.
 
+## cont.1924 — icon-lane narrowing: rasterizer exonerated, defect is downstream compositing (2026-12-13)
+
+- probe51-capture re-read: the end-icon is NOT a featureless block —
+  the eye glyph IS visible inside the orange rect at a different
+  shade. Rasterizer measured correct: design_ic_visibility
+  (0x7f0800d5) coverage 0.424 (eye shape, not solid), hole ring 5/8
+  transparent at 24px. So the vector raster and winding are fine.
+- The defect: the icon RECTANGLE's transparent pixels render as
+  opaque tint-orange — the whole 24dp square paints solid accent
+  color with the glyph visible only as a shade difference. Same for
+  the title-bar key icon (orange square) and the gray button blobs.
+  Conclusion: downstream of rasterization — either the ImageView
+  tint lane mis-modulates alpha on transparent pixels, or the host
+  bitmap compositing treats the bitmap as opaque / mishandles
+  per-pixel alpha. The black rectangle left of Notes is the same
+  class (a fully-dark tinted icon or a lane painting black).
+- Failing-first test seeded: visibility_eye_hole_punches_through
+  (currently borderline ring_opaque=3/8 — plausibly AA noise at
+  24px, needs the larger-render variant before it pins anything).
+  Next probe: read one eye-icon bitmap's pixels as the UI layer
+  receives them — if alpha is zeroed/inverted there, compositing;
+  if correct there, the host blit.
+
 ## cont.6159 — wave harvest
 
 - io.cardijey.schulrechner: 5th cordova https://localhost timeout confirmation (deviceready/exec-bridge root cause, deep-webview lane).
