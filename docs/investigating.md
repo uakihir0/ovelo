@@ -40312,3 +40312,21 @@ cont.6576 — PeakOrama dialog-dismiss chain (Google-warning OK → panorama can
 Targeted tcolordbg boot (no new instrumentation needed): ExtendedFloatingActionButton text color resolves `ff000000` (BLACK) — for a `Widget.Material3.ExtendedFloatingActionButton.Primary` the correct color is colorOnPrimary (white/light). Black-on-saturated-blue at capture scale is plausibly the entire invisibility mechanism — the text may already be painting, just unreadably. This is the same theme-attribute resolution family as the cont.6527 deck-name leaf, one level down: not the getColor wiring (fixed) but the M3 style chain resolving colorOnPrimary → black. NEXT ACTION spec'd: trace which theme attr/style entry the FAB's textAppearance or textColor binds (style id 2131952950 = 0x7f120136-ish in the log's decimal), resolve what it SHOULD be on-device, and diff the chain — expected small fix in style/theme resolution, generalizes to all M3 button text colors. FAB leaf state: radius chain resolves wrong entry (4px, cont.6567), text color black (this entry), icon unpainted (unsplit) — all cosmetic, all localized.
 
 cont.6577 — accapp correct root-absence degradation render (No Root + bottom nav). keepitup add-button no-op.
+
+## cont.2036 — blit_affine upscale lane EXONERATED by unit test (green); black-tile defect is upstream of the blit (2026-12-13)
+
+- New regression test bitmap_blit_affine_small_source_upscale_
+  paints_target (gfx.rs): 32x32 solid-red upscale 5.5625 into
+  178x178 — PASSES first try (plus negative control). The exact
+  failing shape's blit math is correct — defect is NOT in the
+  affine lane. Suite 926+1 green.
+- Remaining black-tile suspects in order: (1) scale_rgba in the
+  decode_opts inBitmap path — 32x32 source scaled into 178x178
+  pool bitmap at DECODE time: verify by test (scale_rgba small-up
+  roundtrip); (2) the pool bitmap never receives the commit
+  because dims mismatch takes a different branch; (3) the small
+  images use a NON-matrix drawBitmap overload (the non-sig-Matrix
+  arm at gfx.rs:2224) whose local matrix math differs.
+- Next exact step: unit test scale_rgba(32,32,solid-red,178,178)
+  assert uniform red — 5 minutes, decisive for suspect (1).
+- Suite 926+1 green; UNPUSHED 0; disk 2.2Gi.
