@@ -37688,3 +37688,9 @@ leak is unscoped.
 - evil.spin: typed "apple" LANDED in the wheel-entry field (visible in dark field). ADD button didn't materialize wheel segments — wheel canvas area stays black (custom canvas rendering gap + possible measure collapse).
 - es.pile: onboarding Skip doesn't advance (compose onboarding clickable gap, known lane work).
 - org.videomator: correct empty-state shell "No projects yet" + green FAB.
+
+## cont.6364 — determapp dialog YES hit-frame mismatch (lane evidence)
+
+- de.determapp.android: startup package-source dialog renders with NO/YES buttons, but tapview "YES" resolved to frame=188,4,276,52 (a zero-height strip near the appbar, NOT the rendered button position ~(230,480) logical) — dialog hit-frame mismatch evidence. Combined with PeakOrama (where tapview OK hit correctly), suggests: dialog buttons whose hit frames are correct CAN fire, but in determapp the frame is misplaced. Lane: hit-frame/decor.
+- de.thefeiter.liedgutverzeichnis: German songbook renders (green appbar, search bar, API-token dialog overlapping main view — z-order/measure issue) + blue random-song FAB.
+- com.malarm: alarm app compose shell with FAB.
