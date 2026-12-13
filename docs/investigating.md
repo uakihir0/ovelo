@@ -34545,3 +34545,58 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - probe43 (1.4M lines) also carries full TIL frame data: text field
   rows measure 96-114px tall uniformly — the row heights are uniform,
   so the slab was never a field-height defect.
+
+## cont.6011 — wave batch
+
+- com.chesire.nekome: clean Kitsu login form correct. com.dozingcatsoftware.vectorcamera: correct no-camera degradation. com.aefyr.sai.fdroid: correct empty state.
+
+## cont.6012 — wave batch
+
+- com.farmerbb.taskbar / com.afollestad.nocknock / bou.amine.apps.readerforselfossv2.android: sparse-correct renders.
+
+## cont.6013 — weatheroverview live
+
+- app.weatheroverview: live weather — 5°C feels-like-2, humidity 49%, wind 15km/h, hourly forecast row. Network pipeline alive.
+- com.colnix.fta: welcome dialog + nav buttons render (minor text clipping).
+- com.blazecode.tsviewer: blank.
+
+## cont.6014 — wave batch
+
+- code.name.monkey.retromusic: nav bar sparse-render. app.shosetsu.android.fdroid: blank. com.app.missednotificationsreminder: sparse.
+
+## cont.6015 — wave batch
+
+- cloud.valetudo.companion: correct mDNS-discovery degradation with troubleshooting list.
+- btools.routingapp: dir-picker prompt renders. android.jonas.fakestandby: blank.
+
+## cont.6016 — wave batch
+
+- atm.nasaimages: viewer chrome renders; image not loading (network-dependent, unverified).
+- ademar.bitac: welcome correct. app.slauncher: black.
+
+## cont.6017 — wave batch
+
+- app.cliphistory: correct helper-app degradation UI. cc.calliope.mini: sparse. com.Sommerlichter.social: blank dark.
+
+## cont.6018 — unicodepad leak confirmed still present
+
+- jp.ddo.hotmist.unicodepad: font row still leaks obfuscated dex class stringification "jp/ddo/hotmist/unicodepad/l\$b@a91" — dex-class toString override not winning for this object; deep, parked.
+- app.shosetsu.android.fdroid: reaches onResume + window open cleanly but compose content blank — compose lane.
+## cont.5965 wikipedia material ThemeEnforcement: framework non-attr resource references misread as inline integers
+
+- Symptom: wikipedia booted with 4+ lifecycle crashes per boot — `NavTabLayout.setOverlayDot` NPE on `findViewById(tab.id)` because the bottom-nav item views were never materialized.
+- Chain: `NavTabLayout.<init>` died inside material `ThemeEnforcement.checkTextAppearance` (IllegalArgumentException "valid TextAppearance") before the init block's `menu.add` loop ran, so no menu items, no item views.
+- Bytecode ground truth: constructor passes varargs `[17,15]` = `itemTextAppearanceInactive`(0x7f040312)/`Active`(0x7f040310); arsc independently parsed — both attrs exist in the style chain (parse was never the defect). Yet probes showed some constructions taking the ZERO-LENGTH fallback path reading `android:textAppearance` instead of the vararg positions.
+- Root cause: the theme binding for `android:textAppearance` materializes as a direct `@android:style/` reference `0x0103xxxx` (framework package 0x01, type 0x03). The typed-array reference detection only recognized app refs (0x7f) and framework ATTR ids (0x0101/0102 with theme indirection) — framework non-attr resources fell through as "inline integers", so `getResourceId` answered the caller's default -1 and the enforcement check threw.
+- Fix: `resource_reference_shaped` predicate — package 0x7f with nonzero type byte, or package 0x01 with type byte > 0x01 (type 0x01 is the attr table, never a reference).
+- Verification: checkTextAppearance throws 16+/boot → 0; NavTabLayout init throws → 0; setOverlayDot NPEs → 0; lifecycle crashes 5/boot → 0; `MainActivity.HOME.show` executes. Regression-clean boots fossify contacts/filemanager/messages + k9 + aegis (all material); 853+4 oracle tests green.
+- Note: a pre-existing silent process death ~10s into wikipedia boot persists on main WITHOUT this fix (bisected) — separate lane, likely threading/native substrate.
+
+## cont.6019 — wave batch
+
+- app.starpath: correct permission-status degradation screen. ch.bubendorf.locusaddon.gsakdatabase: full settings list correct. a2dp.Vol: correct UI.
+
+## cont.6020 — kanjirecog canvas negative
+
+- ch.seto.kanjirecog: drawing canvas renders but swipe input does not register strokes (count stays 0) — custom-canvas input depth family again.
+- at.priv.graf.zazentimer: correct UI. com.adguard.android.contentblocker: no window.
