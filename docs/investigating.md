@@ -34131,3 +34131,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - org.duckassist.app: TOP-TIER — Duck.ai by DuckDuckGo full UI: logo decode pixel-perfect, chat input card, model selector "6 Luna", suggestion chips, privacy links.
 - de.fff.ccgt: tuner gauge renders (cent scale, green/red arc) with live audio state "Audio 1 fps" — audio capture pipeline state alive.
 - com.fixupxer: clean material URL-tool UI.
+
+## cont.5969 — blorpblorp lemmy client LIVE flagship
+
+- xyz.blorpblorp.app: TOP-TIER — Lemmy client with live federated data: real posts (lemmy.zip/lemmy.world) with correct timestamps, thumbnail images decoding, comment/vote counts, community avatars, full bottom nav. Network+image+rich-list pipeline at near-emulator quality.
+- com.simplemobiletools.thankyou: correct render.
+- com.katsuyamaki.DroidOSFOSSKeyboardTrackpad: permission setup wizard renders.
