@@ -35774,3 +35774,8 @@ leak is unscoped.
 ## cont.6176 — wave harvest
 
 - org.piepmeyer.gauguin: KenKen-style puzzle game renders with game grid and help overlay; honest note — top bar white-on-white theme family.
+
+## cont.6177 — pilldroid skip chain
+
+- net.foucry.pilldroid: SKIP onboarding chain VERIFIED — capsule bitmap decoded perfectly in onboarding → SKIP → main med-list screen (empty state + FAB). Honest note: title-bar theme gap family.
+- fr.shiningcat.simplehiit: correct "No user registered" empty state with guidance.
