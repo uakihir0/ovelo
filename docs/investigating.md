@@ -39770,3 +39770,5 @@ cont.6534 — spacetraderclassic flagship title render — starfield/planet/spac
 cont.6535 — fossify.voicerecorder renders (search bar, green record button, bottom nav) but record tap no-op (no permission dialog/state change — recording activation gap). mastodon.moshinda blank negative.
 
 cont.6536 — opensudoku (Kotlin Multiplatform compose!) What's-New renders rich changelog — KMP compose app rendering at all is notable. crossword render (billthefarmer 8th) — Letters:7 custom letter-slot grids green/yellow.
+
+cont.6537 — **traductor flagship live-translation chain** — typed "hola amigo" lands → correct Catalan translation "hola amic" appears (amigo→amic correct) — input→live network translation API→parse→display end-to-end. runnerup partial render (rows correct values but white glitch artifacts).
