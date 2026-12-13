@@ -37345,3 +37345,10 @@ leak is unscoped.
 - de.hirtenstrasse.michael.lnkshortener: CHAIN — NEXT advances setup wizard radio-select page → TOS agreement page with BACK/NEXT (view wizard navigation).
 - org.malinux.lectureFrancais.actLecture: beautiful bitmap-illustration menu (bird/rabbit/cat + phoneme speech bubbles) — high-fidelity image decode evidence; Niveau row taps don't navigate (list-row hit gap, honest negative).
 - io.github.project_kaat.gpsdrelay, app.snapfade: render with overlap defects (snapfade measure-collapse family).
+
+## cont.6332 — prevo esperanto shaping; yacguide/starlingmap blanks
+
+- uk.co.busydoingnothing.prevo: Esperanto dictionary language picker — full language list materialized with correct Esperanto diacritics (Ĉefaj/abĥaza/azerbajĝana/baŝkira/ĉeĥa/eŭska/fiĝia) — complex-script shaping evidence.
+- com.yacgroup.yacguide.dev: empty-state shell.
+- app.starlingmap: blank white (negative).
+- fr.byped.bwarearea: probed.
