@@ -40041,3 +40041,11 @@ cont.6554 — **Kore (Kodi remote, major) wizard+discovery chain** — NEXT fire
   read back pixels through the render path, assert diagonal-stripe
   absence (uniform rows for a gradient).
 - Suite 925+1 green; UNPUSHED 0; disk 2.2Gi.
+
+cont.6555 — **DozeOff GET STARTED chain + live system introspection flagship** — onboarding MaterialButton fires → main screen with correct real system state: Battery Unrestricted/Notifications Allowed green checks, Phone setup 3 of 4, Background service Stopped+Fix, Protection Paused while charging with live "Last pulse: just now". Deep permission/battery introspection rendering correctly. thud: compose clickable family confirmed (tapview None + coordinate tap no-op); onboarding render itself flagship-quality. whohasmystuff shell-only.
+
+cont.6556 — **freedombox FAB chain** — FAB coordinate tap fires → Setup form (name/URL fields, SET AS DEFAULT toggle, SAVE). view-FAB positive (Catima-consistent). bettercounter/heartbeat shell-only negatives; libchecker window never appeared (cold-boot flake or crash — worth a retry later).
+
+cont.6557 — wave: skinbread view-dialog dismiss verified (OK fires, dialog gone) but body black (GL/canvas skin viewer). boinc splash renders logo but never transitions (splash-transition family). cifrasoletras blank-grey; worldmap landscape shell, map canvas blank; bettercounter/heartbeat shell-only.
+
+cont.6558 — probe rebuilt at 12:38 with lane's RelativeLayout measure fix. **windvolt live-data flagship** — German renewable energy: wind turbine bitmap + live hourly solar/wind bar chart with correct today's date 13.12.26, legend+axis, network fetch+chart canvas working. **joeld.minesweeper New Game chain** — difficulty cards → game screen with mine counter 8/timer/mode toggles; board tiles undrawn (custom canvas family). heliodos still giant-text measure-collapse (different leaf than RelativeLayout fix). waterquality blank.
