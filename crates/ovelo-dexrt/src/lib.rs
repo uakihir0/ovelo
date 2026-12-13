@@ -7467,11 +7467,11 @@ impl Vm {
                 continue;
             }
             let p = d.proto(mid.proto_idx as u32)?;
+            // cont.1976: two-pass — count slots WITHOUT materializing
+            // the descriptor vec first, so scanning N non-matching
+            // methods allocates nothing at all; only candidates with a
+            // matching slot count pay the collection.
             let mut slots = 0usize;
-            // cont.1975: compare against Rc-cached descriptors — the
-            // String materialization below is reserved for actual
-            // matches instead of every scanned method.
-            let mut ptypes_rc = Vec::new();
             for t in d.proto_params(p)? {
                 let ty = d.type_descriptor_rc(t as u32)?;
                 slots += if ty.starts_with('J') || ty.starts_with('D') {
@@ -7479,10 +7479,13 @@ impl Vm {
                 } else {
                     1
                 };
-                ptypes_rc.push(ty);
             }
             if slots != nslots {
                 continue;
+            }
+            let mut ptypes_rc = Vec::new();
+            for t in d.proto_params(p)? {
+                ptypes_rc.push(d.type_descriptor_rc(t as u32)?);
             }
             if let Some(av) = args {
                 let fits = ptypes_rc.len() == av.len()
@@ -22631,6 +22634,84 @@ fn instantiate_alloc_census() {
         }
         let arg_allocs = (alloctrace::ALLOCS.load(std::sync::atomic::Ordering::Relaxed) - a2) as f64 / n as f64;
         eprintln!("[bench] instantiate 2-arg: {arg_allocs:.2} allocs/call over {n} iterations");
+
+    // multi-method widget-shaped fixture (cont.1976): real appcompat
+    // widgets declare dozens of methods — the resolution scan walks
+    // them all. Measure the same 2-arg instantiate against a class
+    // carrying 24 extra non-matching methods.
+    {
+        let mut methods = vec![M {
+            name: "<init>",
+            lits: &[],
+            ret: "V",
+            params: &["I", "I"],
+            is_virtual: true,
+            regs: 3,
+            ins: 3,
+            outs: 0,
+            insns: vec![0x000e],
+            tries: vec![],
+        }];
+        // unique names/signatures — dex forbids duplicates; volume is
+        // what the scan-cost measurement needs. A few slot-mismatched
+        // <init> overloads deepen the resolution scan realistically.
+        for i in 0..24 {
+            methods.push(M {
+                name: match i % 4 {
+                    0 => "alpha0",
+                    1 => "<init>",
+                    2 => "beta0",
+                    _ => "gamma0",
+                },
+                lits: &[],
+                ret: "V",
+                params: match i % 4 {
+                    1 => &["I"],
+                    2 => &["I", "I", "I"],
+                    3 => &["J"],
+                    _ => &[],
+                },
+                is_virtual: true,
+                regs: 4,
+                ins: 4,
+                outs: 0,
+                insns: vec![0x000e],
+                tries: vec![],
+            });
+        }
+        // dedupe identical (name, params) pairs the modulo pattern repeats
+        {
+            let mut seen = std::collections::HashSet::new();
+            let mut uniq = Vec::new();
+            for m in methods {
+                let key = (m.name.to_string(), m.params.iter().map(|s| s.to_string()).collect::<Vec<_>>().join(","));
+                if seen.insert(key) {
+                    uniq.push(m);
+                }
+            }
+            methods = uniq;
+        }
+        let (bytes3, _ix3) = build(&[C {
+            ext: false,
+            class: "Lbench/W;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods,
+        }]);
+        let mut vm3 = Vm::new(ovelo_dex::DexFile::open(bytes3).unwrap()).unwrap();
+        let args = [V::I32(1), V::I32(2)];
+        for _ in 0..100 {
+            let _ = vm3.instantiate_with("Lbench/W;", &args);
+        }
+        let a3 = alloctrace::ALLOCS.load(std::sync::atomic::Ordering::Relaxed);
+        for _ in 0..n {
+            let _ = vm3.instantiate_with("Lbench/W;", &args);
+        }
+        let wm = (alloctrace::ALLOCS.load(std::sync::atomic::Ordering::Relaxed) - a3) as f64 / n as f64;
+        eprintln!("[bench] instantiate 2-arg widget-shaped: {wm:.2} allocs/call over {n} iterations");
+    }
     }
 }
 
