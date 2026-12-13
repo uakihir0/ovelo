@@ -326,6 +326,9 @@ pub(crate) fn call(
                 }
                 _ => Vec::new(),
             };
+            if crate::dbg_flag("OVELO_STREAMDBG") {
+                eprintln!("[sdbg] file-write {} bytes", bytes.len());
+            }
             if let Some(Obj::Host {
                 state: HostState::File(f),
                 ..
