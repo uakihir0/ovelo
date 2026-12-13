@@ -37848,3 +37848,8 @@ leak is unscoped.
 - io.spaceapi.community.myhackerspace: LIVE network verification — real SpaceAPI data fetched: FIXME Lausanne hackerspace with correct logo bitmap, status "Closed", Last change Nov 25 2026, coordinates 46.53237, postal address, contact fields. Network → JSON parse → sectioned list end-to-end.
 - de.varengold.activeTAN (banking TAN, user-named fidelity case): welcome screen renders — correct laptop+phone QR illustration, "Das moderne TAN-Verfahren für Ihr Online-Banking" checklist, activation-required card with AKTIVIERUNG STARTEN. NO pixel-perfect claim: no quantitative baseline comparison done; activation itself needs QR-scan of a bank letter (dead end in VM).
 - com.mde.potdroid: dark shell renders, content blank. com.lukeneedham.braillekeyboard, net.gitsaibot.af: probed.
+
+## cont.6382 — sleeptimer NumberPicker input verified
+
+- com.sleeptimer: tapping the minutes column and typing "5" produces "05" in the NumberPicker — NumberPicker keyboard-input path works. HONEST negative: START didn't fire (tapview hit-frame family).
+- ua.gardenapple.trylbry: measure-collapse overlapping text. org.schabi.jedentageinset: large pixelated heart artwork. ru.ra66it.updaterforspotify, org.microg.nlp.backend.nominatim: probed.
