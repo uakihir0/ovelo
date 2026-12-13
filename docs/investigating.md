@@ -36061,3 +36061,7 @@ leak is unscoped.
 ## cont.6218 — gleitzeit time-fill chain verified
 
 - de.leverbursche.meinegleitzeitapp: JETZT chain VERIFIED — tapping JETZT fills Dienstbeginn with accurate current time (22:47) and selects its radio; Berechnen fires correct validation error "Bitte fehlende Zeiten eingeben" (missing-times validation state machine). Form → time-fill → validation end-to-end.
+
+## cont.6219 — wave harvest
+
+- app.snapfade: screenshot-manager setup renders with accurate relative-time computation ("5h 59m left").
