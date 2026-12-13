@@ -34041,3 +34041,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - probe38 evidence footnote: scanroot counts still 21-42 in-probe
   because it ran the pre-parenthood-filter binary; probe39 (running)
   validates the filter — expect low single-digit scanroots n=.
+
+## cont.5959b — ghostrain HUD preview; tuty slot bitmaps
+
+- org.ghostrain: rich settings render — matrix-style HUD preview with live system stats inside, HOME/LOCK tab selection state correct.
+- eu.veldsoft.tuty.fruty.slot: casino bitmaps decode; landscape-in-portrait scrunch.
+- tk.al54.dev.badpixels: correct instructions render.
