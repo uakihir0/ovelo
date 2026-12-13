@@ -40375,3 +40375,41 @@ cont.6583 — **opencamera (major) camera HUD live** — correct current timesta
 cont.6584 — bagaturchess custom-canvas hit family reconfirmed (play button coordinate tap no-op). broccoli blank body.
 
 cont.6585 — **iitc_mobile SKIP chain** — onboarding SKIP → main app (IITC logo loading screen + app bar); WebView intel map is downstream. smouldering_durtles renders token field but body text white-on-white (theme fidelity).
+
+## cont.6585 — layered theme resolution fixes FAB/M3 text colors (ThemeOverlay fall-through)
+
+The FAB-text-black leaf (cont.6569) is root-caused and fixed at the
+resolution layer. Chain evidence (new `probe_fab_textcolor_chain` arsc
+probe + fabdbg2 runtime trace):
+
+- EFAB style chain binds `textColor` → `m3_fab_efab_foreground_color_selector`
+  (file-backed ColorStateList) → enabled item `?attr/colorOnContainer` →
+  the materialThemeOverlay binds `colorOnContainer` as a second indirection
+  to `colorOnSecondaryContainer`, which the overlay does NOT define — it
+  lives in the M3 base theme (`Base.V14.Theme.Material3.*`).
+- Runtime `vm.theme_id` was `ThemeOverlay.Xiaomi` (AnkiDroid applies it on
+  top of the real theme) — and `themed_attr_entry` resolved attrs against
+  that single top layer only, so every attr the overlay doesn't define
+  fell off the chain: `oasc out=None` → fallback ladder bottomed at black
+  (`ff000000`).
+- Android semantics: `applyStyle` layers compose — later layers win,
+  undefined attrs fall through to the layers beneath. `theme_style_item`
+  already implemented exactly this for `theme_color_apk`, but the
+  style-color cluster (`themed_attr_entry`/`themed_value_color`/
+  `themed_entry_color`/`themed_selector_color`/`themed_color_resource`)
+  took a bare `theme: u32`.
+- Fix: the cluster now takes the layer stack (`&[u32]`, overlay first then
+  layers top-down). Verified on-device-shaped boot: `tae colorOnSecondaryContainer
+  overlay_hit=false dt=0x1 data=0x7f0602db` (fall-through hit), `oasc
+  out=Some(...)` (was None), `tcolordbg ExtendedFloatingActionButton
+  resolved=Some(ff4a4458)` — the correct light-theme onSecondaryContainer
+  (was ff000000). 925+1 tests green.
+- Scope: every M3 button/menu/widget whose colors route through theme
+  overlays — the whole colorOn*Container family — not just the FAB.
+- REMAINING FAB cosmetic gap: the face still renders saturated blue
+  instead of secondaryContainer light blue `#C1E7FF` (resolution of the
+  container color 0x7f0600df IS correct at `ff c1e7ff` in oasc — so the
+  backgroundTint/face lane drops it downstream), and the text pixels
+  still don't reach the capture even at correct color — the text paint
+  lane is a separate remaining sub-leaf, as is the corner radius
+  resolution (cont.6567) and the unpainted icon.
