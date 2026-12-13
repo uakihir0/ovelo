@@ -38899,3 +38899,28 @@ complex units → applyDimension with the context metrics — and log
 the density/metrics the row inflation context carries. All three
 residual visual defects (missing name, ghost counts) reduce to
 this one scaling leaf if confirmed.
+
+## cont.2006 — DRAINDBG probe: queries fire 64x with correct rows; scan+path lanes all refuted (2026-12-13)
+
+- DRAINDBG evidence fossify-gallery-draindbg-cont2006.log.gz:
+  media_cursor fires 64 times, consistently rows=9, projection
+  mostly ["_data"]. The app DOES query and rows ARE correct. _data
+  values are correct guest paths (/storage/emulated/0/<rel>,
+  db.rs:633) and the File-exists mapping lane exists (io.rs:7790).
+  Scan, permission, and path-mapping theories ALL refuted.
+- Remaining candidates in priority order: (1) cursor ITERATION
+  protocol — fossify's moveToNext loop may never yield rows (e.g.
+  position/close semantics, count mismatch) even though the data
+  sits in the cursor; (2) fossify-side filtering on columns we
+  zero-fill (width/height are always 0 — some gallery versions
+  filter invalid-dimension media); (3) loader delivery to the UI
+  thread dying silently. Next exact step: write the failing-first
+  unit test iterating a media_cursor result through the cursor
+  method lane (moveToFirst/moveToNext/getString column _data) and
+  verify all 9 rows iterate with correct values — if green, probe
+  fossify's actual iteration with METHDBG=moveToNext or examine
+  width/height filtering by patching w/h to nonzero in db.rs and
+  re-probing gallery (the cheap decisive experiment: sed the
+  V::I64(w)/V::I64(h) to 100/100, rebuild, re-probe — if the grid
+  populates, the zero-dimension filter is the defect and the real
+  fix is parsing image dimensions).
