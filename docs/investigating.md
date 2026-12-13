@@ -36864,6 +36864,26 @@ leak is unscoped.
 - attach rows stable ~104/probe; EDITED lands end-to-end with the
   churn fix active.
 
+## cont.1951 — appbar "black rectangle" re-attributed: already fixed; residuals are glyph lanes (2026-12-13)
+
+- Correct-coordinate zoom of the probe75 appbar (evidence
+  keepass-appbar-icons-probe75-cont1951.png): the tile at the
+  top-left of the edit form renders ORANGE with a dark key glyph — the
+  BLACK box seen in probe71-era captures was the same entry-icon tile
+  painting black before the cont.1938-1939 CSL/tint lanes landed. The
+  black-rectangle defect is RESOLVED as a side effect of those fixes;
+  no separate lane exists. Remaining cosmetic divergence, now
+  precisely attributed: (a) the key glyph paints dark-on-orange where
+  production renders light-on-tonal (tint lane of the tile foreground,
+  minor); (b) the visibility-eye action renders as two overlapping
+  solid dark droplet shapes — the eye vector's outline/fill structure
+  is being fully filled (vector path fill-rule or stroke-vs-fill lane,
+  NOT a color lane). NEXT: inspect the m3_password_eye vector raster
+  for fill-rule handling; the fixture rasterization is already pinned
+  in res.rs probe infrastructure.
+- probe76 (GENDBG) running for the gen-bump site census behind the
+  residual 8081 dialog measures.
+
 ## cont.6298 — launcher app-drawer labels fixed (family unblock)
 
 - FIX: `mint_resolve_info` stores package/class in real ComponentInfo/packageName object FIELDS while `item_info_call`'s loadLabel/loadIcon only walked pseudo slots — every ResolveInfo-based label/icon lookup fell through to the literal "app" fallback. New `pkg_link_of` resolves package through BOTH conventions (pseudo chain + named-field hops activityInfo/serviceInfo/providerInfo/applicationInfo). loadLabel last-resort now prefers the real class name over "app". Flagship evidence: com.slate.launcher renders the FULL real app drawer — hundreds of correct labels alphabetically (10-bit Clock Widget / Acode / activeTAN / AdGuard Content Blocker / AFWall+ …).
