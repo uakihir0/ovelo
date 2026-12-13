@@ -25785,3 +25785,29 @@ composition other than the live one. This is consistent with every
 census fact banked to date and finally eliminates the machinery layer
 entirely — the leaf is in what re-execution PRODUCES, not whether it
 runs.
+
+### cont.1960 — zombie theory dead; requiresRecompose/skipping suspect; version-skew wall
+
+Owner census at recomposeToGroupEnd: every invalidation entry's scope
+is owned by o16845179 — the SAME CompositionImpl that performRecompose
+runs on (receiver h16845179). The zombie-composition theory is dead:
+scopes re-execute in the correct, live composition.
+
+The skipping gate is the remaining mechanism candidate: compose's
+`skipping` is false only when `currentRecomposeScope.requiresRecompose`
+is true; `addRecomposeScope` sets that flag from
+`invalidations.removeLocation(reader.parent)` INSIDE the re-execution —
+a subtle double-removal interplay with recomposeToGroupEnd's own
+earlier removeLocation. If the second lookup misses in ovelo, the flag
+stays false, `skipping` stays true, every re-executed body skips, no
+state is ever re-read — matching every banked fact including the
+mid-boot obs growth being purely initial-composition reads
+(inserting=true forces skipping false regardless).
+
+Measurement wall hit: the field name `requiresRecompose` does not exist
+ANYWHERE in tasks.org's dex (strings-verified) — the deployed compose
+runtime is R8-renamed and/or version-skewed from androidx-main sources,
+so name-based field census of compose internals is blind. The next
+methodological step has to be dex-level: analyze the actual bytecode of
+RecomposeScopeImpl/skipping in the app's own dex (tools exist from the
+cont.228 era), or instrument positionally rather than by name.

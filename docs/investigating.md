@@ -36945,6 +36945,21 @@ leak is unscoped.
 - s1m.savertuner: deep scrollable battery-profile settings list (5 profiles + share/export/import + toggles).
 - com.Sommerlichter.social: dark blank.
 
+## cont.1953 — structural_gen two-generation design implemented (2026-12-13)
+
+- The naive output-key exclusion broke sweep_popup_frames_bumps_draw
+  _gen_only_on_change — a frame-write mutation MUST re-arm the popup
+  rescue scan, so frame outputs are load-bearing for the legacy
+  generation. Resolution: two generations. view_gen keeps the legacy
+  contract (any view-state write) for the rescue scan; structural_gen
+  is the quiet layout-input generation (excludes frame edges, measured
+  dims, spec echoes, layout-request flags, pins) and gen_bump sites
+  count as structural by construction. layout_dialog_root's settled
+  skip now keys off structural_gen. 894+1 green including the rescue
+  test. probe77b measuring: expectation — structural bumps collapse
+  from ~7700/sec to input-event rates and dialog measures drop from
+  8081 toward ~1/dialog-lifetime.
+
 ## cont.6302 — boky liturgy flagship; vpnswitcher settings fidelity
 
 - com.uli.bokyfivavahana2 (Malagasy liturgy): polished card catalog (Litorjia Boky Fivavahana / Salamo / Fihirana / Litorjia Provinsialy / Hanandratra Anao Aho / Lalan'ny Hazo Fijaliana) with correct icons, search bar, bottom nav — flagship render.

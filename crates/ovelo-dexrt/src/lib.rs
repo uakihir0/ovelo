@@ -915,6 +915,9 @@ pub struct Vm {
     /// Bumped by every `pseudo_set` — lets the host render/layout
     /// passes skip rebuilding the dex-view tree when nothing changed.
     pub view_gen: u64,
+    /// Layout-input-only mutation generation (cont.1953) — excludes
+    /// frame/measure output bookkeeping; see jdk/mod.rs pseudo_set.
+    pub structural_gen: u64,
     /// Bumped by draw-only invalidation — unlike `view_gen`, this does
     /// not force a fresh measure/layout pass.
     pub draw_gen: u64,
@@ -2128,6 +2131,7 @@ impl Vm {
             bysig_cache: std::cell::RefCell::new(BySigCache::default()),
             str_const_cache: std::cell::RefCell::new(HashMap::new()),
             view_gen: 0,
+            structural_gen: 0,
             draw_gen: 0,
             display_list_gen: 0,
             popup_frame_scan_gen: u64::MAX,
@@ -12143,7 +12147,34 @@ impl Vm {
                                                                                     .and_then(|f| if2.get(&f).copied());
                                                                                 let ls = match lv { Some(V::I32(x)) => format!("{x}"), _ => "?".into() };
                                                                                 let is = match iv { Some(V::Ref(0)) | None => "nul".into(), Some(V::Ref(x)) => format!("r{x}"), Some(V::I32(x)) => format!("i{x}"), _ => "?".into() };
-                                                                                parts.push(format!("{ls}/{is}"));
+                                                                                // cont.1960: owner handle of the scope —
+                                                                                // zombie-composition discriminator:
+                                                                                // entries whose owner is not the live
+                                                                                // composition re-execute into vacuum.
+                                                                                let sv = self.find_field_by_name(*ici2, "scope", false, None)
+                                                                                    .and_then(|f| if2.get(&f).copied());
+                                                                                let ow = if let Some(V::Ref(sc)) = sv {
+                                                                                    if sc != 0 {
+                                                                                        if let Some(Obj::Instance { class_idx: scci, fields: scf, .. }) = self.heap.get(sc) {
+                                                                                            let ov = self.find_field_by_name(*scci, "owner", false, None)
+                                                                                                .and_then(|f| scf.get(&f).copied());
+                                                                                            match ov { Some(V::Ref(o)) if o != 0 => format!("o{o}"), _ => "o0".into() }
+                                                                                        } else { "o?".into() }
+                                                                                    } else { "o0".into() }
+                                                                                } else { "o-".into() };
+                                                                                // cont.1960b: requiresRecompose at consumption —
+                                                                                // the skipping-gate smoking gun: if false here,
+                                                                                // re-execution skips every body read.
+                                                                                let rr = if let Some(V::Ref(sc)) = sv {
+                                                                                    if sc != 0 {
+                                                                                        if let Some(Obj::Instance { class_idx: scci, fields: scf, .. }) = self.heap.get(sc) {
+                                                                                            let rv = self.find_field_by_name(*scci, "requiresRecompose", false, None)
+                                                                                                .and_then(|f| scf.get(&f).copied());
+                                                                                            match rv { Some(V::I32(x)) => format!("rr{x}"), _ => "rr?".into() }
+                                                                                        } else { "rr?".into() }
+                                                                                    } else { "rr-".into() }
+                                                                                } else { "rr-".into() };
+                                                                                parts.push(format!("{ls}/{is}/{rr}"));
                                                                                 continue;
                                                                             }
                                                                         }
