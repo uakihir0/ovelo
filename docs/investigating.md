@@ -36916,3 +36916,12 @@ leak is unscoped.
 - org.andstatus.todoagenda: correct first-run widget prompt.
 - s1m.savertuner: deep scrollable battery-profile settings list (5 profiles + share/export/import + toggles).
 - com.Sommerlichter.social: dark blank.
+
+## cont.6302 — boky liturgy flagship; vpnswitcher settings fidelity
+
+- com.uli.bokyfivavahana2 (Malagasy liturgy): polished card catalog (Litorjia Boky Fivavahana / Salamo / Fihirana / Litorjia Provinsialy / Hanandratra Anao Aho / Lalan'ny Hazo Fijaliana) with correct icons, search bar, bottom nav — flagship render.
+- io.github.snood21.workprofilevpnswitcher: near-perfect Material settings (section headers, VPN: Inactive introspection, empty-list state, ADD/INTERFACE buttons).
+- mattecarra.accapp: correct root-absent degradation ("No Root") + bottom tabs.
+- com.sleistikow.roamingborders: rule editor renders; button overlap/clipping defects.
+- io.mkg20001.arubanetworkslogin: clean credential form.
+- com.gasperpintar.smokingtracker: chrome only (empty Home).
