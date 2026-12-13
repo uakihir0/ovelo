@@ -34888,3 +34888,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - com.stoutner.privacybrowser.standard: loading screen with logo renders.
 - org.sorz.lab.tinykeepass: correct locked-database state with disabled RESET CONFIGURE.
 - io.gitlab.danielrparks.vibrato: DND permission dialog renders.
+
+## cont.6061 — skytube.oss dialog input negative
+
+- free.rm.skytube.oss: privacy dialog renders; neither tapview OK (substring-matches BOOKMARKS tab behind — known pitfall) nor coordinate taps dismiss it (dialog-window input routing lane).
+- org.billthefarmer.melodeon: texture + button rows render.
+- app.fedilab.nitterizeme: rich settings list renders fully with instances.
