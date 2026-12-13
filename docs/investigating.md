@@ -39662,3 +39662,5 @@ AOSP/androidx machinery mapped from source (androidx-main):
   One-line discriminator: instrument both paths for the
   deck_picker_content RelativeLayout and see which one computes its
   final height.
+
+cont.6528 — mancala negative: custom-view console (obfuscated Lk/v) — taps hit but typed input never lands (custom text-input family). 
