@@ -39886,3 +39886,29 @@ Residual minor gaps (all cosmetic, independent): summary text/counts clipped at 
 cont.6540 — ruammij partial — privacy scanner initiates "Scanning all apps" with progress bar but no visible progress at 20s (package-scan iteration stall or 2153-package slowness). sepia blank, fedilab openmaps window never appeared.
 
 cont.6541 — leafpad partial — German changelog content renders richly (bullets/sections) but z-order collapse: MAKE-A-NOTE button+header overlap content. anuto blank.
+
+## cont.2025 — FILEDBG decisive: cache tmp file opens OK but NEVER receives a single write call; write lane fully exonerated (2026-12-13)
+
+- FILEDBG probe (write-side, correct tag — the lane uses [filedbg]
+  not [sdbg]): fos-open ok for journal.tmp, journal, and the cache
+  entry e013cbaa....0.tmp — opens all succeed. Then ZERO file-write
+  events in the entire run, even though dargs-probe shows healthy
+  reads (buf,0,65536)->95 elsewhere. CONCLUSION: the copy loop
+  never executes a single write — its first read() must return
+  -1/0 immediately, or the loop never starts. The write/open lanes
+  are mechanically perfect — defect is 100% in the read side of
+  the copy loop or its control flow.
+- Remaining precise suspects in order: (1) copy uses read(byte[])
+  SHORTHAND — inputstream_default_read shorthand virtually
+  delegates to read([BII) via find_method_on_chain_sig — if that
+  lookup misses on the R8 chain shape, read returns -1 instantly
+  and the loop exits before any write; (2) the repeated I32(0)
+  zero-count reads seen in the DataInputStream lane — n=0 writes
+  nothing; if the copy loop hits zero-count reads first it spins
+  or writes nothing. Both are consistent with all evidence.
+- Next exact step: unit test the shorthand-delegation shape —
+  dex class extending InputStream overriding ONLY read([BII),
+  call read([B) shorthand on it, assert delegation (pinned both
+  directions). If red, fix inputstream_default_read lookup. Also
+  worth pinning: Bytes-lane read must never return 0 for want>0.
+- Suite 924+1 green; disk 2.3Gi. Probe evidence: /tmp/galfw.log.

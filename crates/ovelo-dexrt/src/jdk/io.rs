@@ -6587,8 +6587,8 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 let delegated = vm.call_virtual_rt(inner, name, &dargs);
                 if crate::dbg_flag("OVELO_STREAMDBG") {
                     match &delegated {
-                        Ok(v) => eprintln!("[sdbg] delegate {name} inner#{inner} -> {v:?}"),
-                        Err(_) => eprintln!("[sdbg] delegate {name} inner#{inner} -> error"),
+                        Ok(v) => eprintln!("[sdbg] delegate {name} inner#{inner} dargs={dargs:?} -> {v:?}"),
+                        Err(_) => eprintln!("[sdbg] delegate {name} inner#{inner} dargs={dargs:?} -> error"),
                     }
                 }
                 if let Some(v) = delegated? {
