@@ -34982,3 +34982,64 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
   probe48 validates: attach-row count should drop to ~0, idem-miss
   to ~0 after first layout, EDITED landing, and the edit-form capture
   should show dialog content settled or the slab gone.
+
+## cont.6072 — saschpe.poker DISMISS chain VERIFIED
+
+- saschpe.poker: VERIFIED — DISMISS dismisses how-to dialog → main planning poker screen.
+- org.fossify.voicerecorder: fossify recorder UI renders correctly.
+- org.kknickkk.spider: ssh connect form renders.
+
+## cont.6073 — wave harvest
+
+- org.secuso.privacyfriendlyfoodtracker: wizard renders with correct illustrations.
+- fr.guillaumevillena.opendnsupdater: welcome wizard renders.
+- com.androidscreentuner.extreme: mostly blank.
+
+## cont.6074 — glucowatch full medical dashboard visual showcase
+
+- io.github.antonkulaga.glucowatch: visual showcase — complete glucose dashboard: 6.2 mmol/L with trend arrow, live insulin/glucose chart, IOB/COB pills, correct relative timestamps.
+- ch.blinkenlights.android.vanilla: classic player structure correct (4 tabs).
+- duress.ultimate: correct package-state validation error (integrity logic alive).
+
+## cont.6075 — opennotescanner correct degradation
+
+- com.todobom.opennotescanner: correct "Google Play isn't available" degradation detection; dialogs double-rendered (dialog-inline family).
+- com.jordanadema.nebula: appbar only. org.fossify.keyboard: settings rows unlabeled.
+
+## cont.6076 — yarc digit input negative
+
+- com.jstephan.yarc: calculator keypad renders; digit taps land but no digits appear in display (compose input family). Counting game: language-select screen renders with correct flag bitmaps. exa.lnx.a: dialog double-render family.
+
+## cont.6077 — traductor LIVE TRANSLATION VERIFIED (flagship)
+
+- org.softcatala.traductor: FLAGSHIP VERIFIED — typed "buenos dias" (Spanish), output shows "bons dies" (correct Catalan) — input → live translation service → correct output, network translation pipeline end-to-end.
+- com.guruswarupa.launchh: polished onboarding renders. com.taotao.healthtracker: blank.
+
+## cont.6078 — audiometer logarithmic meter scale
+
+- com.quaap.audiometer: dBFS meter scale renders with correct logarithmic spacing.
+- com.github.siggel.coordinatejoker: intro wizard renders.
+- com.brentpanther.litecoinwidget: settings render, dialog double-rendered (dialog-inline family).
+
+## cont.6079 — all_in_gold archery target renders
+
+- x653.all_in_gold: archery target face renders with correct ring structure + elevation/windage/distance controls (x653 family second app).
+- io.hoppe.whohere: loading state renders. de.indie42.guessiron: blank.
+
+## cont.6080 — level spirit-level render
+
+- org.woheller69.level: woheller69 dialog renders over correct spirit-level UI (00.0° readings).
+- app.soundtree: recorder UI renders correctly.
+- com.notecryptpro: database open/create form renders.
+
+## cont.6081 — wave harvest
+
+- org.yuttadhammo.BodhiTimer: meditation timer UI renders (2:00 default correct).
+- com.gatheringhallstudios.mhworlddatabase: monster tabs render, list empty (data loading lane).
+- com.serwylo.lexica: blank.
+
+## cont.6082 — pocketrl dictionary fully enumerated
+
+- uk.co.busydoingnothing.pocketrl: shorthand dictionary fully enumerated from database with correct part-of-speech labels and custom shorthand glyphs.
+- com.wian.inkorb: interactive tutorial overlay renders with correct step counter.
+- evil.spin: decision wheel UI renders.
