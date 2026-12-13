@@ -38507,3 +38507,5 @@ background.
 cont.6477 — **mastermindy raw "#%1$d" format-string leak** — direct evidence of the formatted-string-not-reaching-view family (convertisseur %1$s relative). Board colors render. FMTDBG run produced no output (stdout-buffered, lost on pkill — methodology note).
 
 cont.6478 — wave: audioanchor correct appbar+empty (no-audio degenerate plausible). singal partial (appbar+input+logo, body empty). dapnetmobile/disrootapp/yeeemp/unscopemydata recorded batch.
+
+cont.6479 — **secuso minesweeper deep chain verified (8th secuso)** — SKIP→menu (Easy selector correct, CONTINUE GAME correctly disabled-gray empty state)→NEW GAME→full minesweeper board renders: 6×7 blue tile grid, mine counter 7 in appbar, MARK MINES toggle. Honest negative: tile taps don't reveal (custom grid hit family — lane, consistent with custom canvas evidence).
