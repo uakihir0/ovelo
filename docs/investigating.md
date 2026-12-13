@@ -33856,3 +33856,23 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 
 - de.qso.again: recorder UI fully renders — RECORD/PLAY/SAVE, speed controls, seek chips, recent recordings with correct date formatting (today visible + epoch-zero 1969 artifact correct for missing timestamps).
 - com.fabienli.dokuwiki: settings list renders. me.lucky.clipeus: no capture.
+
+## cont.1888 — the editor was never opened: script tap misses the edit FAB (2026-12-13)
+
+- Ground truth chain, settled end-to-end: (a) raw.githubusercontent.com
+  is NOT poisoned — upstream KeePassDX sources fetched directly —
+  TextFieldView is DISPLAY-only by design (AppCompatTextView value);
+  the editable variant is TextEditFieldView with TextInputEditText,
+  used only in edit mode. (b) probe37 methdbg: buildViews COMPLETES
+  with exactly the upstream-designed children (ImageButtons/TextViews/
+  RelativeLayout) — zero inflation defect; no EditText is ever
+  constructed in the editor phase because the screen never enters
+  edit mode. (c) probe36 tree evidence: the edit FloatingActionButton
+  sits at center=(320,736) frame=292,708,348,764 vis=1 — the input
+  script tapped (330,630), MISSING it by 106px vertically, so edit
+  mode never engaged. The scanroot edits=0 evidence was correct
+  behavior all along. FIX: script tap corrected to (320,736)
+  (/tmp/kpedit4.txt). The remaining key-delivery question — whether
+  TextInputEditText in edit mode receives keys — is probe38.
+- probe37 bonus evidence: TextInputEditText tracing works (62080
+  rows in the unlock flow); EntryEdit zero because never entered.
