@@ -9287,6 +9287,376 @@ mod park_drain_tests {
         }
     }
 
+    // Oracle-pinned combinator semantics (JDK 21 probes):
+    //   summingInt wraps on overflow, empty -> 0; averagingInt empty -> 0.0;
+    //   minBy/maxBy answer Optional (empty when no elements);
+    //   teeing feeds both downstreams then merges; filtering gates the
+    //   downstream; flatMapping flattens each element's sub-stream in order.
+    #[test]
+    fn collector_combinators_oracle_semantics() {
+        let (mut bytes, ix) = build(&[
+            C {
+                ext: false, class: "Ltest/ToIntId;", sup: None, ifaces: &[], sfields: &[], ifields: &[],
+                methods: vec![M {
+                    name: "applyAsInt", ret: "I", params: &["I"],
+                    is_virtual: true, regs: 2, ins: 2, outs: 0,
+                    insns: vec![0x010f], tries: vec![], lits: &[],
+                }],
+            },
+            C {
+                ext: false, class: "Ltest/NatCmp;", sup: None, ifaces: &[], sfields: &[], ifields: &[],
+                methods: vec![M {
+                    name: "compare", ret: "I", params: &["Ljava/lang/Object;", "Ljava/lang/Object;"],
+                    is_virtual: true, regs: 5, ins: 3, outs: 1,
+                    insns: vec![
+                        0x106e, 0x7E01, 0x0003, // invoke-virtual {v3},intValue (patched)
+                        0x000a, // move-result v0
+                        0x106e, 0x7E01, 0x0004, // invoke-virtual {v4},intValue (patched)
+                        0x010a, // move-result v1
+                        0x0091, 0x0100, // sub-int v0,v0,v1
+                        0x000f, // return v0
+                    ],
+                    tries: vec![], lits: &[],
+                }],
+            },
+            C {
+                ext: true, class: "Ljava/lang/Integer;", sup: None, ifaces: &[], sfields: &[], ifields: &[],
+                methods: vec![M {
+                    name: "intValue", ret: "I", params: &[],
+                    is_virtual: true, regs: 0, ins: 0, outs: 0,
+                    insns: vec![], tries: vec![], lits: &[],
+                }],
+            },
+            C {
+                ext: false, class: "Ltest/RetFirst;", sup: None, ifaces: &[], sfields: &[], ifields: &[],
+                methods: vec![M {
+                    name: "apply", ret: "Ljava/lang/Object;", params: &["Ljava/lang/Object;", "Ljava/lang/Object;"],
+                    is_virtual: true, regs: 3, ins: 3, outs: 0,
+                    insns: vec![0x0111], tries: vec![], lits: &[],
+                }],
+            },
+            C {
+                ext: false, class: "Ltest/RetSecond;", sup: None, ifaces: &[], sfields: &[], ifields: &[],
+                methods: vec![M {
+                    name: "apply", ret: "Ljava/lang/Object;", params: &["Ljava/lang/Object;", "Ljava/lang/Object;"],
+                    is_virtual: true, regs: 3, ins: 3, outs: 0,
+                    insns: vec![0x0211], tries: vec![], lits: &[],
+                }],
+            },
+            C {
+                ext: false, class: "Ltest/EvenPred;", sup: None, ifaces: &[], sfields: &[], ifields: &[],
+                methods: vec![M {
+                    name: "test", ret: "Z", params: &["Ljava/lang/Object;"],
+                    is_virtual: true, regs: 3, ins: 2, outs: 1,
+                    insns: vec![
+                        0x106e, 0x7E01, 0x0002, // invoke-virtual {v2},intValue (patched)
+                        0x000a, // move-result v0
+                        0x00dd, 0x0100, // and-int/lit8 v0,v0,1
+                        0x0038, 0x0004, // if-eqz v0,+4 (even -> return 1)
+                        0x0012, // const/4 v0,0
+                        0x000f, // return v0
+                        0x1012, // const/4 v0,1
+                        0x000f, // return v0
+                    ],
+                    tries: vec![], lits: &[],
+                }],
+            },
+            C {
+                ext: false, class: "Ltest/FlatDup;", sup: None, ifaces: &[], sfields: &[], ifields: &[],
+                methods: vec![M {
+                    name: "apply", ret: "Ljava/lang/Object;", params: &["Ljava/lang/Object;"],
+                    is_virtual: true, regs: 3, ins: 2, outs: 2,
+                    insns: vec![
+                        0x2071, 0x7E02, 0x0022, // invoke-static {v2,v2},Stream.of (patched)
+                        0x000c, // move-result-object v0
+                        0x0011, // return-object v0
+                    ],
+                    tries: vec![], lits: &[],
+                }],
+            },
+            C {
+                ext: true, class: "Ljava/util/stream/Stream;", sup: None, ifaces: &[], sfields: &[], ifields: &[],
+                methods: vec![M {
+                    name: "of", ret: "Ljava/util/stream/Stream;", params: &["Ljava/lang/Object;", "Ljava/lang/Object;"],
+                    is_virtual: false, regs: 0, ins: 0, outs: 0,
+                    insns: vec![], tries: vec![], lits: &[],
+                }],
+            },
+        ]);
+        // Placeholder patching: intValue invokes and the Stream.of static.
+        let int_value = ix.m("Ljava/lang/Integer;", "intValue") as u16;
+        let stream_of = ix.m("Ljava/util/stream/Stream;", "of") as u16;
+        for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+            let op = u16::from_le_bytes([bytes[i], bytes[i + 1]]);
+            if op == 0x106e || op == 0x2071 {
+                let marker = u16::from_le_bytes([bytes[i + 2], bytes[i + 3]]);
+                let idx = match marker {
+                    0x7E01 => int_value,
+                    0x7E02 => stream_of,
+                    _ => continue,
+                };
+                bytes[i + 2..i + 4].copy_from_slice(&idx.to_le_bytes());
+            }
+        }
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let sc = "Ljava/util/stream/Stream;";
+        let cc = "Ljava/util/stream/Collectors;";
+        fn int_stream_of(vm: &mut Vm, sc: &str, xs: &[i32]) -> V {
+            let items: Vec<V> = xs.iter().map(|k| crate::jdk::boxed_integer(vm, *k)).collect();
+            crate::jdk::host(vm, sc, crate::value::HostState::List(items))
+        }
+        fn collect1(vm: &mut Vm, sc: &str, st: V, coll: V) -> Option<V> {
+            match crate::jdk::call(vm, sc, "collect", "", &[st, coll]) {
+                Ok(Some(Some(x))) => Some(x),
+                _ => None,
+            }
+        }
+        fn unbox_int(vm: &Vm, v: V) -> Option<i32> {
+            if let V::Ref(h) = v {
+                if let Some(crate::value::Obj::Host {
+                    state: crate::value::HostState::Slot(crate::value::V::I32(x)),
+                    ..
+                }) = vm.heap.get(h)
+                {
+                    return Some(*x);
+                }
+            }
+            None
+        }
+        fn unbox_f64(vm: &Vm, v: V) -> Option<f64> {
+            if let V::Ref(h) = v {
+                if let Some(crate::value::Obj::Host {
+                    state: crate::value::HostState::Slot(crate::value::V::F64(x)),
+                    ..
+                }) = vm.heap.get(h)
+                {
+                    return Some(*x);
+                }
+            }
+            None
+        }
+        fn unbox_i64(vm: &Vm, v: V) -> Option<i64> {
+            if let V::Ref(h) = v {
+                if let Some(crate::value::Obj::Host {
+                    state: crate::value::HostState::Slot(crate::value::V::I64(x)),
+                    ..
+                }) = vm.heap.get(h)
+                {
+                    return Some(*x);
+                }
+            }
+            None
+        }
+
+        // summingInt: 1+2+3=6 boxed; overflow wraps; empty is zero.
+        let idm = V::Ref(vm.instantiate("Ltest/ToIntId;").expect("id mapper"));
+        let coll = match crate::jdk::call(&mut vm, cc, "summingInt", "", &[idm]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("summingInt factory unresolved"),
+        };
+        let st = int_stream_of(&mut vm, sc, &[1, 2, 3]);
+        let r = collect1(&mut vm, sc, st, coll).expect("summingInt collect");
+        assert_eq!(unbox_int(&vm, r), Some(6), "oracle: summingInt 1,2,3 -> 6");
+        let st = int_stream_of(&mut vm, sc, &[i32::MAX, 1]);
+        let idm = V::Ref(vm.instantiate("Ltest/ToIntId;").expect("id mapper"));
+        let coll = match crate::jdk::call(&mut vm, cc, "summingInt", "", &[idm]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("summingInt factory unresolved"),
+        };
+        let r = collect1(&mut vm, sc, st, coll).expect("summingInt overflow collect");
+        assert_eq!(unbox_int(&vm, r), Some(i32::MIN), "oracle: summingInt wraps on overflow");
+        let st = int_stream_of(&mut vm, sc, &[]);
+        let idm = V::Ref(vm.instantiate("Ltest/ToIntId;").expect("id mapper"));
+        let coll = match crate::jdk::call(&mut vm, cc, "summingInt", "", &[idm]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("summingInt factory unresolved"),
+        };
+        let r = collect1(&mut vm, sc, st, coll).expect("summingInt empty collect");
+        assert_eq!(unbox_int(&vm, r), Some(0), "oracle: summingInt empty -> 0");
+
+        // averagingInt: 1,2 -> 1.5 boxed double; empty -> 0.0.
+        let idm = V::Ref(vm.instantiate("Ltest/ToIntId;").expect("id mapper"));
+        let coll = match crate::jdk::call(&mut vm, cc, "averagingInt", "", &[idm]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("averagingInt factory unresolved"),
+        };
+        let st = int_stream_of(&mut vm, sc, &[1, 2]);
+        let r = collect1(&mut vm, sc, st, coll).expect("averagingInt collect");
+        let avg = if let V::Ref(h) = r {
+            match vm.heap.get(h) {
+                Some(crate::value::Obj::Host {
+                    state: crate::value::HostState::Slot(crate::value::V::F64(x)),
+                    ..
+                }) => Some(*x),
+                _ => None,
+            }
+        } else { None };
+        assert_eq!(avg, Some(1.5), "oracle: averagingInt 1,2 -> 1.5");
+        let st = int_stream_of(&mut vm, sc, &[]);
+        let idm = V::Ref(vm.instantiate("Ltest/ToIntId;").expect("id mapper"));
+        let coll = match crate::jdk::call(&mut vm, cc, "averagingInt", "", &[idm]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("averagingInt factory unresolved"),
+        };
+        let r = collect1(&mut vm, sc, st, coll).expect("averagingInt empty collect");
+        let avg = if let V::Ref(h) = r {
+            match vm.heap.get(h) {
+                Some(crate::value::Obj::Host {
+                    state: crate::value::HostState::Slot(crate::value::V::F64(x)),
+                    ..
+                }) => Some(*x),
+                _ => None,
+            }
+        } else { None };
+        assert_eq!(avg, Some(0.0), "oracle: averagingInt empty -> 0.0");
+
+        // summarizingInt over 3,1,4 -> count 3, sum 8, min 1, max 4.
+        let idm = V::Ref(vm.instantiate("Ltest/ToIntId;").expect("id mapper"));
+        let coll = match crate::jdk::call(&mut vm, cc, "summarizingInt", "", &[idm]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("summarizingInt factory unresolved"),
+        };
+        let st = int_stream_of(&mut vm, sc, &[3, 1, 4]);
+        let r = collect1(&mut vm, sc, st, coll).expect("summarizingInt collect");
+        for (meth, expect) in [("getCount", 3i64), ("getSum", 8), ("getMin", 1), ("getMax", 4)] {
+            let got = crate::jdk::call(&mut vm, "Ljava/util/IntSummaryStatistics;", meth, "", &[r]);
+            let n = match got.ok().flatten().and_then(|x| x) {
+                Some(V::I64(x)) => x,
+                Some(V::I32(x)) => x as i64,
+                _ => i64::MIN,
+            };
+            assert_eq!(n, expect, "oracle: summarizingInt {meth}");
+        }
+
+        // minBy/maxBy answer Optional; empty stream answers Optional.empty.
+        let cmp = V::Ref(vm.instantiate("Ltest/NatCmp;").expect("comparator"));
+        let coll = match crate::jdk::call(&mut vm, cc, "minBy", "", &[cmp]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("minBy factory unresolved"),
+        };
+        let st = int_stream_of(&mut vm, sc, &[5, 2, 9]);
+        let r = collect1(&mut vm, sc, st, coll).expect("minBy collect");
+        let df = crate::jdk::boxed_integer(&mut vm, 99);
+        let got = crate::jdk::call(&mut vm, "Ljava/util/Optional;", "orElse", "", &[r, df]);
+        assert_eq!(got.ok().flatten().and_then(|x| x).and_then(|v| unbox_int(&vm, v)), Some(2), "oracle: minBy 5,2,9 -> Optional[2]");
+        let cmp = V::Ref(vm.instantiate("Ltest/NatCmp;").expect("comparator"));
+        let coll = match crate::jdk::call(&mut vm, cc, "maxBy", "", &[cmp]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("maxBy factory unresolved"),
+        };
+        let st = int_stream_of(&mut vm, sc, &[5, 2, 9]);
+        let r = collect1(&mut vm, sc, st, coll).expect("maxBy collect");
+        let df = crate::jdk::boxed_integer(&mut vm, 99);
+        let got = crate::jdk::call(&mut vm, "Ljava/util/Optional;", "orElse", "", &[r, df]);
+        assert_eq!(got.ok().flatten().and_then(|x| x).and_then(|v| unbox_int(&vm, v)), Some(9), "oracle: maxBy 5,2,9 -> Optional[9]");
+        let cmp = V::Ref(vm.instantiate("Ltest/NatCmp;").expect("comparator"));
+        let coll = match crate::jdk::call(&mut vm, cc, "minBy", "", &[cmp]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("minBy factory unresolved"),
+        };
+        let st = int_stream_of(&mut vm, sc, &[]);
+        let r = collect1(&mut vm, sc, st, coll).expect("minBy empty collect");
+        let present = crate::jdk::call(&mut vm, "Ljava/util/Optional;", "isPresent", "", &[r]);
+        assert!(matches!(present, Ok(Some(Some(V::I32(0))))), "oracle: minBy empty -> Optional.empty");
+
+        // teeing: both downstreams reduce; the merger combines — first-arg
+        // merger sees the sum (6), second-arg merger sees the count (3).
+        let idm = V::Ref(vm.instantiate("Ltest/ToIntId;").expect("id mapper"));
+        let sum_coll = match crate::jdk::call(&mut vm, cc, "summingInt", "", &[idm]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("summingInt factory unresolved"),
+        };
+        let cnt_coll = match crate::jdk::call(&mut vm, cc, "counting", "", &[]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("counting factory unresolved"),
+        };
+        let merger = V::Ref(vm.instantiate("Ltest/RetFirst;").expect("merger"));
+        let coll = match crate::jdk::call(&mut vm, cc, "teeing", "", &[sum_coll, cnt_coll, merger]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("teeing factory unresolved"),
+        };
+        let st = int_stream_of(&mut vm, sc, &[1, 2, 3]);
+        let r = collect1(&mut vm, sc, st, coll).expect("teeing collect");
+        assert_eq!(unbox_int(&vm, r), Some(6), "oracle: teeing merger sees the summing downstream result");
+        let idm = V::Ref(vm.instantiate("Ltest/ToIntId;").expect("id mapper"));
+        let sum_coll = match crate::jdk::call(&mut vm, cc, "summingInt", "", &[idm]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("summingInt factory unresolved"),
+        };
+        let cnt_coll = match crate::jdk::call(&mut vm, cc, "counting", "", &[]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("counting factory unresolved"),
+        };
+        let merger = V::Ref(vm.instantiate("Ltest/RetSecond;").expect("merger"));
+        let coll = match crate::jdk::call(&mut vm, cc, "teeing", "", &[sum_coll, cnt_coll, merger]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("teeing factory unresolved"),
+        };
+        let st = int_stream_of(&mut vm, sc, &[1, 2, 3]);
+        let r = collect1(&mut vm, sc, st, coll).expect("teeing collect");
+        let cnt = if let V::Ref(h) = r {
+            match vm.heap.get(h) {
+                Some(crate::value::Obj::Host {
+                    state: crate::value::HostState::Slot(crate::value::V::I64(x)),
+                    ..
+                }) => Some(*x),
+                _ => None,
+            }
+        } else { None };
+        assert_eq!(cnt, Some(3), "oracle: teeing merger sees the counting downstream result");
+
+        // filtering: only evens reach the downstream list.
+        let pred = V::Ref(vm.instantiate("Ltest/EvenPred;").expect("predicate"));
+        let tolist = match crate::jdk::call(&mut vm, cc, "toList", "", &[]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("toList factory unresolved"),
+        };
+        let coll = match crate::jdk::call(&mut vm, cc, "filtering", "", &[pred, tolist]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("filtering factory unresolved"),
+        };
+        let st = int_stream_of(&mut vm, sc, &[1, 2, 3, 4]);
+        let r = collect1(&mut vm, sc, st, coll).expect("filtering collect");
+        if let V::Ref(h) = r {
+            let n = match vm.heap.get(h) {
+                Some(crate::value::Obj::Host {
+                    state: crate::value::HostState::List(items),
+                    ..
+                }) => items.len(),
+                _ => 0,
+            };
+            assert_eq!(n, 2, "oracle: filtering evens of 1..4 -> two elements");
+        } else {
+            panic!("filtering must answer a list");
+        }
+
+        // flatMapping: each element expands into its sub-stream in order —
+        // here duplicated, so 1,2 -> [1,1,2,2].
+        let fm = V::Ref(vm.instantiate("Ltest/FlatDup;").expect("flatmapper"));
+        let tolist = match crate::jdk::call(&mut vm, cc, "toList", "", &[]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("toList factory unresolved"),
+        };
+        let coll = match crate::jdk::call(&mut vm, cc, "flatMapping", "", &[fm, tolist]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("flatMapping factory unresolved"),
+        };
+        let st = int_stream_of(&mut vm, sc, &[1, 2]);
+        let r = collect1(&mut vm, sc, st, coll).expect("flatMapping collect");
+        if let V::Ref(h) = r {
+            let vals: Vec<Option<i32>> = match vm.heap.get(h) {
+                Some(crate::value::Obj::Host {
+                    state: crate::value::HostState::List(items),
+                    ..
+                }) => items.iter().map(|v| unbox_int(&vm, *v)).collect(),
+                _ => vec![],
+            };
+            assert_eq!(vals, vec![Some(1), Some(1), Some(2), Some(2)], "oracle: flatMapping duplicates in order");
+        } else {
+            panic!("flatMapping must answer a list");
+        }
+    }
+
     // mapping's downstream collector was dropped — every mapping()
     // answered a list.
     #[test]
