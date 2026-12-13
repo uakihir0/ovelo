@@ -40552,3 +40552,5 @@ ExtendedFloatingActionButton.Primary, so the M3 large-corner shape chain
 never engaged and the radius fell back to the host default 4px. The text
 color chain already had the correct order (xml style first). Swapped;
 926+1 tests green. Visual verification post-gates.
+
+cont.6594 — openchaoschess board tiles custom-canvas hit family confirmed (piece taps no-op).
