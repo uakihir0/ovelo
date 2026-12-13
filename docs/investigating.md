@@ -37705,3 +37705,9 @@ leak is unscoped.
 
 - com.gravityplay: landscape space game RENDERING LIVE — starfield with twinkling stars, purple nebula blobs, HUD counters (gems ×37500, planets ×137), pause/restart/settings chrome buttons. Game loop + canvas rendering + bitmap sprites end-to-end.
 - itkach.aard2: dictionary Lookup shell renders. org.mosad.teapod: blank. saschpe.contactevents: probed.
+
+## cont.6366 — view-based FAB non-firing pattern (motioneye + fatesheets)
+
+- link.standen.michael.fatesheets: welcome screen renders correctly (2 FABs: dice + add-character). FAB tap does NOT fire — SAME pattern as motioneye FAB. While compose FABs now work (Tasks.org), view-based FloatingActionButton taps consistently fail across apps, although plain Buttons in view apps DO work (BMI CALCULATE, Blitz clock). Hypothesis for lanes: ImageButton/ImageView clickability default or listener-attachment path differs from Button.
+- luke.kfz: Cordova file:///android_asset/www connection failure (localhost-WebView family member).
+- com.ubergeek42.WeechatAndroid: grey blank. com.yeapguy.volumescroll, com.securescreen.app: probed.
