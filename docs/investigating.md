@@ -35005,3 +35005,8 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - com.quaap.audiometer: dBFS meter scale renders with correct logarithmic spacing.
 - com.github.siggel.coordinatejoker: intro wizard renders.
 - com.brentpanther.litecoinwidget: settings render, dialog double-rendered (dialog-inline family).
+
+## cont.6079 — all_in_gold archery target renders
+
+- x653.all_in_gold: archery target face renders with correct ring structure + elevation/windage/distance controls (x653 family second app).
+- io.hoppe.whohere: loading state renders. de.indie42.guessiron: blank.
