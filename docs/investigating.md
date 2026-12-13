@@ -34271,3 +34271,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - io.github.zk_haunt.twistcubee: VERIFIED — PLAY navigates menu→game (timer/moves HUD, instructions, scrambled 3D Rubik's cube renders with correct colors+3D projection). Swipe across cube ROTATES the 3D view — touch-driven canvas input chain alive. Honest partial: layer-turn not triggered by simple swipe (0 moves), timer stays 0:00.00.
 - friimaind.piholedroid: correct server-unreachable degradation dialog.
 - net.toload.main.hd: CJK title correct, body blank.
+
+## cont.5982 — apollo music player chrome renders
+
+- org.nuclearfog.apollo: album grid placeholders + playback control bar render (measure issues).
+- dev.cyberme0w.openbike: login form renders.
+- org.ebur.debitum: bottom nav shell.
