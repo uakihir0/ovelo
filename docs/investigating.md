@@ -37914,3 +37914,7 @@ leak is unscoped.
 
 - foss.cnugteren.nlweer: LIVE Dutch weather map — precipitation radar tiles (blue rain cells over the Netherlands) + live temperature bubbles (10.1/10.2/9.0°C) at correct geographic positions. Network radar tiles + data overlay + map rendering end-to-end — among the strongest network+map verifications.
 - com.pindroid: correct Pinboard sign-in form. com.fontstylr, com.szchoiceway.aios.bridge, nabu.iris.keyboard: probed.
+
+## cont.6390 — wave mucke blanks
+
+- rocks.mucke, com.resolvecommunity.awaydoomscrollin: blank/dark. org.ddosolitary.okcagent: no window. org.codeberg.nykula.sapfir: probed.
