@@ -34063,3 +34063,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 ## cont.5964 — batch shells
 
 - org.sw24softwares.starkeverben/org.eagsoftware.laundrynotes: shell chrome; net.basov.omn.fdroid: blank.
+
+## cont.5965 — sensors2osc input negative; opmt/strawberry render
+
+- org.sensors2.osc: clickview Ok lands but no dismiss — inline-dialog input family.
+- one.scarecrow.games.OPMT: canvas game menu with rotated text renders.
+- straw.berry: counter 0/15 renders.
