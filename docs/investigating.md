@@ -34265,3 +34265,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 
 - com.vadimfrolov.duorem: "Can't access network" is likely CORRECT degradation (smart-plug device unreachable, not a runtime gap).
 - io.github.domi04151309.batterytool/me.murks.filmchecker: shells render.
+
+## cont.5981 — twistcubee VERIFIED deep chain: menu→game+3D touch rotation
+
+- io.github.zk_haunt.twistcubee: VERIFIED — PLAY navigates menu→game (timer/moves HUD, instructions, scrambled 3D Rubik's cube renders with correct colors+3D projection). Swipe across cube ROTATES the 3D view — touch-driven canvas input chain alive. Honest partial: layer-turn not triggered by simple swipe (0 moves), timer stays 0:00.00.
+- friimaind.piholedroid: correct server-unreachable degradation dialog.
+- net.toload.main.hd: CJK title correct, body blank.
