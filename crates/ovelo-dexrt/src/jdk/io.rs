@@ -13255,7 +13255,7 @@ fn utf16_i32(t: &str) -> Vec<i32> {
     ovelo_dex::utf16_units(t).iter().map(|u| *u as i32).collect()
 }
 
-fn charseq_units(vm: &mut Vm, h: u32) -> Rt<Vec<i32>> {
+pub(crate) fn charseq_units(vm: &mut Vm, h: u32) -> Rt<Vec<i32>> {
     // Buffer sources first — unit fidelity beats the string roundtrip.
     if let Some(units) = charbuf_raw_units(vm, h) {
         return Ok(units);
@@ -13390,6 +13390,14 @@ pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
         // CharSequence surface — length/charAt/subSequence operate on the
         // REMAINING window in unit slots (oracle: wrap("hello").position(2)
         // answers length 3, toString "llo").
+        // javac invokes chars()/codePoints() as CharBuffer methods when
+        // the static receiver type is CharBuffer. The stream content is
+        // the buffer's REMAINING UTF-16 units — the same window as
+        // length/charAt/subSequence — preserving lone surrogate units.
+        "chars" | "codePoints" if class.contains("CharBuffer") => {
+            let units = charseq_units(vm, this)?;
+            Some(Some(crate::jdk::utf16_stream(vm, &units, name == "codePoints")))
+        }
         // Appendable contract — append writes through the put path and
         // returns this buffer for chaining (oracle: allocate(8).append("hi")
         // then flip answers "hi").
@@ -30748,7 +30756,52 @@ mod nio_buffer_oracle_tests {
         assert!(ae.is_err(), "oracle: array() on sequence-backed buffer throws");
     }
 
-    // twenty-third battery — escape-scheme roundtrip fidelity
+    // twenty-fourth battery — CharSequence stream surface on CharBuffer
+    #[test]
+    fn charbuffer_chars_streams_remaining_units() {
+        let mut vm = test_vm();
+        let cc = "Ljava/nio/CharBuffer;";
+        let txt = crate::jdk::jstr(&mut vm, "abc");
+        let w = match call(&mut vm, cc, "wrap", "", &[txt]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("wrap unresolved"),
+        };
+        // javac emits invokevirtual CharBuffer.chars for a concrete
+        // CharBuffer receiver. The stream sees the remaining window.
+        let st = match call(&mut vm, cc, "chars", "", &[w]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("CharBuffer.chars unresolved"),
+        };
+        let sum = crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/IntStream;",
+            "sum",
+            "()I",
+            &[st],
+        );
+        assert!(matches!(sum, Ok(Some(Some(V::I32(294))))), "oracle: abc chars sum");
+        let g = call(&mut vm, cc, "get", "", &[w]);
+        assert!(matches!(g, Ok(Some(Some(V::I32(97))))), "oracle: first get reads a");
+        let pos = call(&mut vm, cc, "position", "", &[w]);
+        assert!(matches!(pos, Ok(Some(Some(V::I32(1))))), "oracle: positional get advances position");
+        let st = match call(&mut vm, cc, "chars", "", &[w]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("post-position chars unresolved"),
+        };
+        let sum = crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/IntStream;",
+            "sum",
+            "()I",
+            &[st],
+        );
+        match sum {
+            Ok(Some(Some(V::I32(v)))) => assert_eq!(v, 197, "oracle: chars follows remaining window"),
+            _ => panic!("chars sum unresolved"),
+        }
+    }
+
+    // twenty-fifth battery — escape-scheme roundtrip fidelity
     #[test]
     fn string_plane15_roundtrip() {
         // oracle: UTF-8 F3 B0 80 80 (U+F0000) roundtrips byte-exact

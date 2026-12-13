@@ -2379,8 +2379,17 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
             Some(jdynstr(vm, &s))
         }
         "chars" | "codePoints" => {
-            let cs: Vec<V> = t.chars().map(|c| V::I32(c as u32 as i32)).collect();
-            Some(arr(vm, "I", cs))
+            // javac emits invokevirtual String.chars for concrete String
+            // receivers, while interface receivers arrive as CharSequence.
+            // Both must answer an IntStream. Unit extraction goes through
+            // the shared escape-aware path so isolated surrogate units
+            // survive; chars() streams units, codePoints() combines only
+            // valid pairs.
+            let units = match args.first() {
+                Some(V::Ref(h)) if *h != 0 => super::io::charseq_units(vm, *h)?,
+                _ => ovelo_dex::utf16_units(&t).iter().map(|u| *u as i32).collect(),
+            };
+            Some(crate::jdk::utf16_stream(vm, &units, name == "codePoints"))
         }
         "hashCode" => Some(V::I32(java_str_hash(&t))),
         _ => None,
@@ -3074,6 +3083,15 @@ fn strbuf(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>
         "toString" => {
             let t = s(vm, h).unwrap_or_default();
             Some(Some(jdynstr(vm, &t)))
+        }
+        "chars" | "codePoints" => {
+            // javac invokes these as StringBuilder/StringBuffer methods
+            // for concrete receivers. The backing text is already in the
+            // runtime's escaped representation, so utf16_units preserves
+            // isolated surrogate units exactly.
+            let b = s(vm, h).unwrap_or_default();
+            let units: Vec<i32> = ovelo_dex::utf16_units(&b).iter().map(|u| *u as i32).collect();
+            Some(Some(crate::jdk::utf16_stream(vm, &units, name == "codePoints")))
         }
         "length" => {
             let n = s(vm, h).map(|t| ovelo_dex::utf16_units(&t).len() as i32).unwrap_or(0);
@@ -9944,6 +9962,162 @@ mod strbuf_utf16_tests {
         let roundtrip = crate::jdk::sv(&vm, V::Ref(shell));
         assert_eq!(roundtrip.as_deref(), Some("u"), "char[] roundtrip must preserve content");
         let _ = arr_h;
+    }
+}
+
+#[cfg(test)]
+mod string_stream_tests {
+    use crate::value::{HostState, Obj, V};
+    use crate::Vm;
+    use ovelo_dex::testdex::*;
+
+    fn empty_vm() -> Vm {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn chars_and_codepoints_are_utf16_accurate_int_streams() {
+        let mut vm = empty_vm();
+        let text = crate::jdk::jstr(&mut vm, "ab\u{1F600}");
+        let chars = match crate::jdk::call(
+            &mut vm,
+            "Ljava/lang/CharSequence;",
+            "chars",
+            "()Ljava/util/stream/IntStream;",
+            &[text],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("chars must resolve"),
+        };
+        // oracle: chars() is an IntStream of UTF-16 code units — astral
+        // characters contribute their surrogate halves, not one scalar.
+        let sum = crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/IntStream;",
+            "sum",
+            "()I",
+            &[chars],
+        );
+        let expected_chars = 97 + 98 + 0xD83D + 0xDE00;
+        assert!(
+            matches!(sum, Ok(Some(Some(V::I32(v)))) if v == expected_chars),
+            "oracle: chars() sums UTF-16 units"
+        );
+        let cps = match crate::jdk::call(
+            &mut vm,
+            "Ljava/lang/CharSequence;",
+            "codePoints",
+            "()Ljava/util/stream/IntStream;",
+            &[text],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("codePoints must resolve"),
+        };
+        // oracle: codePoints() combines valid surrogate pairs into their
+        // scalar value.
+        let sum = crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/IntStream;",
+            "sum",
+            "()I",
+            &[cps],
+        );
+        let expected_cps = 97 + 98 + 0x1F600;
+        assert!(
+            matches!(sum, Ok(Some(Some(V::I32(v)))) if v == expected_cps),
+            "oracle: codePoints() combines surrogate pairs"
+        );
+        // javac emits invokevirtual String.chars for a concrete String
+        // receiver — the concrete-class dispatch must answer the same
+        // IntStream shape as the CharSequence interface dispatch.
+        let direct = match crate::jdk::call(
+            &mut vm,
+            "Ljava/lang/String;",
+            "chars",
+            "()Ljava/util/stream/IntStream;",
+            &[text],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("String.chars must resolve"),
+        };
+        if let V::Ref(sh) = direct {
+            match vm.heap.get(sh) {
+                Some(Obj::Host { desc, .. }) => {
+                    assert_eq!(desc, "Ljava/util/stream/IntStream;", "oracle: chars returns IntStream")
+                }
+                _ => panic!("chars must return a host stream"),
+            }
+        }
+        let sum = crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/IntStream;",
+            "sum",
+            "()I",
+            &[direct],
+        );
+        assert!(
+            matches!(sum, Ok(Some(Some(V::I32(v)))) if v == expected_chars),
+            "oracle: concrete String.chars streams UTF-16 units"
+        );
+        // Concrete StringBuilder/StringBuffer receivers likewise compile
+        // to invokevirtual on their own classes.
+        for class in ["Ljava/lang/StringBuilder;", "Ljava/lang/StringBuffer;"] {
+            let sb = crate::jdk::host(&mut vm, class, HostState::StrBuf("ab\u{1F600}".into()));
+            let st = match crate::jdk::call(
+                &mut vm,
+                class,
+                "chars",
+                "()Ljava/util/stream/IntStream;",
+                &[sb],
+            ) {
+                Ok(Some(Some(v))) => v,
+                _ => panic!("builder chars must resolve"),
+            };
+            let sum = crate::jdk::call(
+                &mut vm,
+                "Ljava/util/stream/IntStream;",
+                "sum",
+                "()I",
+                &[st],
+            );
+            assert!(
+                matches!(sum, Ok(Some(Some(V::I32(v)))) if v == expected_chars),
+                "oracle: concrete builder chars streams UTF-16 units"
+            );
+        }
+        // An isolated surrogate is itself a UTF-16 unit in chars(), not
+        // U+FFFD and not a paired scalar.
+        let isolated = crate::jdk::jdynstr(&mut vm, &ovelo_dex::utf16_units_to_string(&[0xD800, 'a' as u16]));
+        let st = match crate::jdk::call(
+            &mut vm,
+            "Ljava/lang/String;",
+            "chars",
+            "()Ljava/util/stream/IntStream;",
+            &[isolated],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("isolated-surrogate chars must resolve"),
+        };
+        let sum = crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/IntStream;",
+            "sum",
+            "()I",
+            &[st],
+        );
+        assert!(
+            matches!(sum, Ok(Some(Some(V::I32(v)))) if v == 0xD800 + 97),
+            "oracle: isolated surrogate survives as its original unit"
+        );
     }
 }
 
