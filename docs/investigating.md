@@ -38434,3 +38434,5 @@ cont.6472 — **wivewa input chain partial verified** — typed "wivewa.de" land
 cont.6473 — **libreipsum generation verified** — lorem-ipsum Latin text generated on startup ("Faucibusex a suseverit. Tacimatesmus suspendisse reprehendunt...") with Words/Sentences/Paragraphs selectors + count pickers: random-text generation pipeline end-to-end. boop degenerate empty.
 
 cont.6474 — **trenirt input chain partial verified** — high-fidelity dark compose render (correct toggle states throughout). "Milano" landed with correct material focused state + floating label. Honest negative: station autocomplete results never materialize (async network list — silent-network/compose-async lane).
+
+cont.6475 — wave: **kotori correct GPS-degenerate render** (0.00°, 0.00° correct no-hardware values, all sensor rows). **ehhelper correct CJK render** (purple material buttons correct Chinese typography). freifunk partial (Infos zur Karte button correct, map content absent — tiles/network).
