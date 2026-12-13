@@ -38799,3 +38799,72 @@ against a minimal wrap→match RecyclerView repro fixture. The
 MATCHEXACT workaround stays env-gated as the bisection control.
 
 cont.6487 — **rsd (Roll Some Dice) flagship chain** — ROLL SOME DICE navigates to dice screen: correct pip rendering (5+6), sum "11" at four rotated player positions (rotation transform correct), tap-anywhere rolls — input→navigation→RNG→arithmetic→multi-rotation render end-to-end. **simplevoicetool flagship-grade compose render** — pitch chart canvas with numbered points/target band/Hz labels + wizard cards + correct disabled Back; honest negative: Next doesn't navigate (compose card/button hit family; tapview finds nothing in custom cards). **everyonestimetable** wizard render but school dropdown empty (async or spinner missing).
+
+## cont.6519 — row-text leaf: color resolution eliminated, frame/clip anomalies are the remaining suspects
+
+TCOLORDBG probe: every container in the deck-picker chain resolves
+textColor to ff000000 (black) through the fallback chain — theme
+resolution is NOT the leaf. Meanwhile viewdump shows the deck-name
+FixedTextView DOES exist with vis=0 and text="Default" — but at
+frame=0,0,64,48: a 64px-wide clip for a 20sp bold string needing
+~90px. The counts render (faintly) at the right while the name at
+the left shows nothing at all. Remaining hypotheses in order: (a)
+the row's dex layout pass assigns broken frames — name view clipped
+to a sliver or positioned outside the visible row (RelativeLayout
+rule resolution in the item layout: deck_name_linear_layout sits
+toEndOf indent_view and toStartOf counts_layout — if either anchor
+resolves wrong the row content compresses); (b) maxLines/ellipsize
+measure interplay collapsing the measured width; (c) text paint
+alpha/color-filter state leaking into these specific draws. The
+faintness of the counts (correct-position, wrong intensity) remains
+unexplained by any theory so far and may be a third independent
+rendering leaf — direct pixel-level comparison of the count glyphs
+against a healthy capture is the cheap discriminator.
+
+## cont.6520 — row internals ARE laid out substantially correctly; leaf is in text paint itself
+
+Viewdump of the deck row subtree (non-MATCHEXACT boot): row
+RelativeLayout 0,0,360,48 full width; deck_name_linear_layout
+0,0,290,48; the "Default" FixedTextView at 0,0,64,48 vis=0 — the
+64px width is narrower than the ~85px the 20sp bold string needs,
+but even so several glyphs should paint. Counts layout sits at
+290..360 as expected. So the row frames are essentially correct and
+the complete absence of the name text is NOT a layout-frame leaf —
+it is in the text paint path for these views specifically (the
+counts DO paint, faintly, in the same row). Discriminators for the
+next probe: (a) textSize scaling — if sp→px resolution diverges for
+these views the glyphs could be microscopic or clipped giants;
+(b) paint alpha/colorfilter state on dex-created FixedTextViews
+(the faint counts hint at a global alpha attenuation in this
+subtree — note BOTH symptoms share one subtree and could be one
+alpha leak: name at alpha too low to see, counts barely visible);
+(c) the typeface bold synthesis path. Cheapest decisive probe:
+capture the exact pixels of the count glyphs and measure their
+alpha vs the healthy white background — if glyphs are black at ~15%
+alpha it is an alpha leak, if they are light-grey solid it is a
+color resolution divergence after all.
+
+## cont.6521 — pixel forensics: counts render in CORRECT colors but microscopically — leaf is text-size scaling, not alpha/color
+
+Pixel census of the count glyphs in the MATCHEXACT capture: core
+pixels include (48,63,159) — full-strength material indigo, the
+correct new-count color — alongside large counts of (224,224,224)-
+family light greys. Full-strength core pixels rule out a uniform
+alpha fade (which would attenuate every pixel); the dominance of
+light-grey edge pixels is the signature of glyphs rendered so small
+that anti-aliasing dominates — the counts are painting in the right
+colors at a tiny fraction of their intended size, and the 20sp
+"Default" name collapses below visibility entirely. The summary
+text in the same capture renders normal-sized and black, so sp
+scaling is not globally broken — the divergence is specific to the
+adapter-inflated row subtree. Prime suspect: the rows inflate under
+a context whose display density/scaledDensity resolves to ~0 or a
+tiny fraction — sp→px conversion collapses exactly this way, and
+inflation-context density is a per-inflation-context property,
+explaining why the summary (inflated with the main layout) is
+unaffected. Next probe: trace the sp→px arithmetic for a row
+textSize — the value chain is attr parse (20sp) → TypedValue
+complex units → applyDimension with the context metrics — and log
+the density/metrics the row inflation context carries. All three
+residual visual defects (missing name, ghost counts) reduce to
+this one scaling leaf if confirmed.
