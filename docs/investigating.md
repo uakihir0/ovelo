@@ -34709,3 +34709,8 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - top.donmor.tiddloid: VERIFIED — Accept dismisses GPL dialog → main empty state with correct toolbar icons.
 - it.danieleverducci.lunatracker: tofu glyph boxes for icon font (font fallback defect).
 - com.mkulesh.onpc: correct not-connected degradation.
+
+## cont.6035 — radiodroid2 partial
+
+- net.programmierecke.radiodroid2: app shell renders with Stations tab, station list empty (network fetch lane, possibly interpreter perf family).
+- org.quicksc0p3r.simplecounter: blank. org.gnu.itsmoroto.cifrasoletras: blank dark.
