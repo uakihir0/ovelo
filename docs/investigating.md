@@ -37967,6 +37967,22 @@ cont.6395 — native-ELF symbol coverage increment (Flutter-unblock progress, pa
 - End-to-end validation: after the fix `Lr71;->f` returns, `Li71;->r`, `Lx73;->A0`, `Llm5;->e`, `Lkj5;->i`, and `Lkj5;->g` execute in order; the logical view tree contains visible Front and Back `FieldEditText` rows, Type=Basic, Deck=Default, `Cards: Card 1`, and the formatting toolbar. Visual evidence: `docs/evidence/ankidroid-note-editor-fields-cont6395.png`. Focused regression green.
 
 
+## cont.1981 — org.tasks corpus probe: boots end-to-end, blank-window defect found (2026-12-13)
+
+- First post-KeePassDX corpus probe (org.tasks, 88-app inventory):
+  boots end-to-end — MainActivity lifecycle completes, window opens,
+  WorkManager jobs run to SUCCESS, sqlite JNI loads. Stub census: ONLY
+  ShortcutBadger.getSupportLaunchers (OEM badge library, harmless).
+  No crashes/exceptions in the log.
+- NEW DEFECT LANE: the window renders blank-white with zero content
+  (orgtasks-boot-probe1-cont1981.png). Boot-completion does not imply
+  rendering — the visual-verify-first principle catches what the log
+  cannot. This is now the highest-value open lane: a large modern
+  app whose entire lifecycle works but whose first frame never
+  paints. Evidence + exact probe command archived under
+  docs/evidence/orgtasks-*-cont1981.*.
+- constructor matrix 32 classes + 9-hop chain green (904+1).
+
 cont.6396 — harvest wave: **com.stoptheballs flagship landscape game render** — detailed top-down walled-city map (individual buildings, water with shore ripples, gates) + HUD pause/gem×57/restart/settings, custom game canvas end-to-end. com.mine.autoprofiles correct empty state ("No profiles yet" + teal FAB). de.buttercookie.simbadroid renders START SERVER + "SMB server is not active" but coordinate tap on the button dispatches (inputdbg a0/a1 both return) with NO click effect — honest negative; also white blot artifact overlaps the button label (rendering defect, possibly a clipped icon drawable painting opaque white).
 
 cont.6397 — harvest wave: **com.redblaster.hsl.main wizard chain** — NEXT tapview chain advanced the 5-page setup wizard from WELCOME to page 4 (WIDGET, dot indicator tracks); final page not reached (4th/5th taps re-resolve same button without effect — possible transition-animation swallowing, noted). **de.beisteiners.spieleblock chain verified** — game picker (7 games w/ icons) → tap Rummy opens the Rummy score sheet: player add/remove appbar actions, Name 1/Name 2 editable rows (honest note: rows overlap appbar — measure defect). app.snapfade honest negative: multiple surfaces stacked simultaneously (setup + tooltip + permission row + radio band + empty state + save row) — z-order/fragment-visibility corruption family.
