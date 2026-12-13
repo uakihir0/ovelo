@@ -38527,6 +38527,8 @@ cont.6477 — **mastermindy raw "#%1$d" format-string leak** — direct evidence
 
 cont.6478 — wave: audioanchor correct appbar+empty (no-audio degenerate plausible). singal partial (appbar+input+logo, body empty). dapnetmobile/disrootapp/yeeemp/unscopemydata recorded batch.
 
+cont.6479 — **secuso minesweeper deep chain verified (8th secuso)** — SKIP→menu (Easy selector correct, CONTINUE GAME correctly disabled-gray empty state)→NEW GAME→full minesweeper board renders: 6×7 blue tile grid, mine counter 7 in appbar, MARK MINES toggle. Honest negative: tile taps don't reveal (custom grid hit family — lane, consistent with custom canvas evidence).
+
 ## cont.6510 — AnkiDroid deck-list post-DstOut state: layout-dependent faint-row leaf
 
 After the DstOut fix (cont.6509) and the getLocationOnScreen
@@ -38573,3 +38575,111 @@ rounded/elevation chrome missing.
   OVELO_PERMDEBUG=1 OVELO_PICKER_CANCEL=1 /tmp/ovelo-safe run
   org.fossify.gallery > /tmp/galpd.log 2>&1 &` — permdbg lines show
   the exact perm_arg extraction + granted verdict per check.
+
+cont.6480 — **tagdrop bottom-nav chain verified** — History tab switched content (No collections→No scans yet) + correct selection highlight. Correct empty-states throughout. identiconizer near-empty.
+
+## cont.6511 — maincoro SIGBUS recheck on current main: libresudoku survives 3/3
+
+Post-#985 (and the dst-out/location work in cont.6509-6510, though
+unrelated) recheck of the maincoro-on libresudoku window-creation
+SIGBUS: 3/3 boots reach "dispatch done — opening window" AND stay
+alive past 35s with zero SIGBUS/context-violation lines in the logs.
+Previously (cont.6132 era through the cont.6506-era notes) maincoro-on
+died before window creation 100% of the time. The wild-jump lane
+therefore appears closed on current main; the wavegen/gate scripts
+that probe with OVELO_MAINCORO=0 can be re-baselined to default
+maincoro in a follow-up sweep.
+## cont.6174 — double-coroutine creation root-caused: reentrant activation of self-reposting runnables
+
+The residual suspend-context violation class (execution inside an
+UNREGISTERED 64MiB-aligned stack region while cur_runnable names a live
+parked coroutine elsewhere) is now fully mechanism-mapped. Post-hoc
+correlation of resume events against violation sps caught the corruption
+red-handed: handle r9973 resumed twice with DIFFERENT stack ranges
+(0x7591800000.. and 0x7595800000..) — impossible for one coroutine — and
+two distinct handles (r10364/r9973) resumed with the SAME range. The
+registry corruption chain: a self-reposting runnable (choreographer-style
+callbacks, kotlinx scheduler tasks) is activated; while it executes
+(checked out of worker_coroutines, so contains_key=false) its repost is
+picked up by a nested drain and activated AGAIN — a second coroutine
+double-creates for the same handle, the range registry overwrites itself,
+and when one twin completes/drops its 64MiB stack frees under the other's
+live execution — the zombie resumes restore frame data as a processor
+context (the wild-jump family) or, post-#985, hit the guard's refusal and
+die as budget-exceeded InternalErrors inside compose's dispatch trampoline
+(dispatchCallback.run throw evidence — zero after the fix). Fix: a
+worker_active set keyed by handle — a nested activation of a mid-execution
+handle now defers the repost ~4ms into delayed_runnables instead of
+dispatching, matching Android's serialized run() ordering. Validation:
+tasks.org boots 4/4 with zero violations (baseline ~1 in 3) and zero
+InternalError throws (previously present every boot); oracle
+reentrant_activation_defers_instead_of_dispatching; regression boots
+wikipedia/contacts/anki clean.
+
+cont.6481 — wave: klingonassistant correct Klingon-red render; search tap fired (appbar back-arrow state change) but SearchView doesn't expand materialize — partial, SearchView expansion lane-adjacent evidence.
+
+cont.6482 — **recknoningskills (9th secuso)**: SKIP chain → main (Number Range stepper, operator icons, CONTINUE correctly grey-disabled); NEW GAME fires navigation but exercise content mostly unmaterialized (measure-collapse family) — honest partial.
+cont.6483 — **v4lpt.vpc input chain partial** — both fields accept typed input correctly replacing hints (500/40); CALCULATE result not verified: button clipped past right screen edge (measure defect). **usbgadget Device Info tab** switch fires but content black/empty. **hackersdiet** clipped fragment measure-collapse negative.
+
+## cont.6512 — heap generation-table invariant crash: robust fix + diagnostic
+
+An AnkiDroid boot died with `Abort trap: 6` — a bounds-check panic in
+`encode_handle` (value.rs) with `len == index` (e.g. len 40089 index
+40089, then len 40090 index 40090 — the heap kept growing between
+panics, i.e. two separate alloc threads hit it). The fresh-slot path
+assumed `gens.len() + 1 == objs.len()` so that a single `gens.push(0)`
+always covers the new slot; the crash proves the invariant can already
+be broken upstream by the time a fresh alloc runs (exact breakage path
+unknown — candidates: sweep truncation bookkeeping or a reuse-path
+edge). Fix: close the gap with a `while` loop so encode can never
+index out of bounds, and log a `[gens] invariant gap` line once per
+violation so the upstream cause stays huntable in probes. Semantics
+unchanged in the common case (gap == 1 is exactly the old push).
+914+1 dexrt tests green; AnkiDroid boot survives past 30s with zero
+gens lines.
+
+## cont.6513 — deck-list layout leaf localized: RecyclerView measured to 48px instead of match_parent
+
+Viewdump frames in the settled deck picker: the RecyclerView
+(`@id/decks`) lays out at `frame=0,0,360,48` — exactly one row tall —
+instead of filling the ~700px content region. Because the list wraps
+short, the whole deck_picker_content chain (wrap_content inside the
+SwipeRefresh/FrameLayout match_parent sandwich) collapses upward and
+the review-summary TextView renders at the TOP of the content area —
+which in turn re-anchors the BottomFade fade band over the entire
+list and ghosts the rows (cont.6510's mechanism, now explained
+end-to-end). Root leaf is therefore measure-spec negotiation through
+the `wrap_content SwipeRefreshLayout → match_parent FrameLayout →
+match_parent BottomFadeFrameLayout → match_parent RecyclerView`
+chain: on AOSP the child match_parent chain propagates back up and
+everything fills; in ovelo the chain bottoms out at one row of
+content height. All the remaining visual gaps (row visibility, fade
+geometry, summary position) reduce to this single measure-fidelity
+leaf.
+
+## cont.6514 — measure-spec leaf: analysis of the wrap→match negotiation chain
+
+Host measure driving (guest.rs ~3880) is correct per AOSP at the root:
+wrap axes get AT_MOST of the offer, match/exact get EXACTLY. The
+collapse therefore happens INSIDE the dex measure propagation through
+the chain: deckpicker_view LinearLayout (match_parent height) →
+SwipeRefreshLayout (wrap_content!) → FrameLayout (match_parent) →
+BottomFadeFrameLayout (match_parent) → RecyclerView (match_parent).
+
+AOSP SwipeRefreshLayout.onMeasure re-measures its target child with
+EXACTLY of its OWN measured dimensions — so the whole question reduces
+to what the SwipeRefreshLayout itself measures to under the AT_MOST
+offer it receives from the LinearLayout, and how the LinearLayout's
+vertical measure pass treats the wrap child. On-device the chain
+resolves full-height (the list fills the screen); in ovelo it bottoms
+out at 48px. Candidate divergence points, in order: (a) LinearLayout
+vertical measure of a wrap child without weight — the exact spec mode
+and remaining-space arithmetic handed down; (b) SwipeRefreshLayout
+self-measurement under AT_MOST (default View measurement uses
+suggested-minimum, so any deviation in how ovelo seeds or reads
+measured dimensions matters); (c) the host re-drive/second-pass
+machinery interfering with mid-pass dimension reads. Decisive next
+probe: MSRDBG-style tracing of the exact spec modes and results at
+each chain level (the existing msrdbg instrumentation covers
+CoordinatorLayout-family only — extend the filter to
+SwipeRefreshLayout/LinearLayout/FrameLayout for this tree).
