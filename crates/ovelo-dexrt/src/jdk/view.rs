@@ -30282,6 +30282,11 @@ pub(crate) fn layout_dialog_root(vm: &mut Vm, dialog: u32, root: u32) {
         vm.dialog_layout_active.remove(&root);
         return;
     }
+    if crate::dbg_flag("OVELO_FRAGDBG") {
+        eprintln!(
+            "[fragdbg]   dialog idem-miss h{root} sig={sig:?} want={want:?} member={already_member} pl={pl} pt={pt} x={x} y={y} w={width} h={height}"
+        );
+    }
     frame_set(vm, root, x - pl, y - pt, x - pl + width, y - pt + height);
     if let Some(V::Ref(old_parent)) = pseudo_get(vm, root, P_PARENT) {
         if old_parent != 0 {
