@@ -37643,3 +37643,7 @@ leak is unscoped.
 - com.example.regis_cat: OSM TILE NETWORK evidence — map tiles fetched over network and rendered in tiled map view; tiles show the OSM server's own "403 Access blocked — tile usage policy" response images (server-side rejection, not runtime defect). Honest defect: magenta noise corruption blocks across tiles (same family as marswallpaper GL noise — tile/bitmap decode corruption).
 - app.subster: polished dark compose UI renders with correct typography.
 - com.example.muzei.muzeiapod: minimal demo shell. org.woheller69.TimeLapseCam, juloo.keyboard2: probed.
+
+## cont.6358 — REGRESSION FIXED: yetcalc keypad input now lands
+
+- yetzio.yetcalc: PREVIOUSLY the canonical compose-input failure (digits never reached the expression, NaN persisted). NOW: tapping 7/8/9 lands "789" in the expression field with correct result preview 789 — the lane recomposition/compose-input work FIXED this family. Verification tap chain end-to-end. Note: bottom-row zero keys render as odd boxed glyphs (font/vector fidelity, honest defect).
