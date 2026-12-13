@@ -34425,3 +34425,18 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
   three lanes (aged debris pruned, fresh frameless survives, laid-out
   survives). Probe42 validates scanroot counts dropping and EDITED
   still landing.
+
+## cont.5997 — giggity flagship list + fossify.gallery media scan
+
+- net.gaast.giggity: FLAGSHIP-list — live conference list with correct future dates (40C3 27–30 December 2026) and correct Later/Over classification against current date. tapview on conference navigates into schedule view (back arrow appears) but schedule content blank — fetch/parse partial.
+- org.fossify.gallery: media scan works — Pictures folder with decoded thumbnail and correct item count (4).
+- io.github.gsantner.memetastic: license dialog + full bottom nav render correct.
+
+## cont.5998 — wave batch
+
+- eu.auct.twitter2nitter: info screen correct. org.videomator: correct dark empty state. uk.org.ngo.squeezer: blank.
+
+## cont.5999 — tip_calculator full math chain VERIFIED
+
+- quest.faraday.tip_calculator: VERIFIED — input 100/10 into two fields, CALCULATE produces Tip $20.00 / Total $130.00 / saved $2.00 — correct arithmetic + currency formatting end-to-end.
+- godau.fynn.usagedirect.system: tabs render. org.mosad.seil0.projectlaogai: no window.
