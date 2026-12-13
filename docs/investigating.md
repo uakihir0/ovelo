@@ -38056,3 +38056,20 @@ cont.6408 — harvest wave: **app.weatheroverview LIVE NETWORK weather verified*
 cont.6409 — harvest wave: **de.moekadu.metronome dialog-dismiss chain verified** — ACKNOWLEDGED dismisses the superseded-by notice revealing full metronome UI (120 bpm readout, dial arc, note glyphs). HONEST FIDELITY NEGATIVE: the central play triangle renders GROSSLY oversized filling most of the screen — severe measure/size defect on the custom control even though the tap chain works. felixwiemuth.simplereminder changelog dialog renders (correct version bullets); arrow-FAB tap produces partial z-order bleed-through not clean dismissal. io.github.doubi88.slideshowwallpaper/com.example.timenotification/protect.rentalcalc/com.timebinding.manhoodofhumanity captured.
 
 cont.6406 — **AnkiDroid post-save host segfault root-caused and FIXED (invoke-super Object.toString infinite recursion)**: the crash at io::call entry was a genuine 64 MiB worker-coroutine stack overflow (fault sp just below the coroutine stack base, x8 inside valid memory above). The new non-throwing OVELO_SOFDBG depth watermark caught depth=4096 with all 60 top frames being `Lcom/google/protobuf/m0;.toString` direct self-recursion. Mechanism: protobuf-lite GeneratedMessageLite.toString opens with `invoke-super Object.toString`; Object lives outside the dex so resolution misses into the universal builtin fallback, and universal renders dex Instances by RE-DISPATCHING virtual toString (v_to_s → call_virtual) — correct for a virtual call, fatal past invoke-super: super → universal → virtual → same dex body is infinite mutual recursion with zero intervening dex frames (all host Rust), which is why METHDBG showed nothing and the overflow needed only ~16k dex frames at ~4 KiB host frame cost each. equals already had the invoke-super identity bypass (cont-era Fragment fix); toString/hashCode did not. Fix in 311d4790a: invoke-super Object.toString/hashCode answer identity directly (class@hexhash rendering / handle hash), plus regression test invoke_super_object_tostring_uses_identity (907 dexrt tests green) and the watermark/OVELO_DEPTH_CAP diagnostics. END-TO-END VERIFIED: full create-card probe (Front hello / Back world / Save) completes with zero segfault and zero NPE dialog; sqlite notes/cards 1→2 — the save round-trips. Open post-save leaves: (a) save-completion navigation back to DeckPicker still does not fire (editor stays open 8s post-tap); (b) the startup menu NPE race (DeckPicker.updateMenuFromState findItem null) still fires intermittently — boot-time trace showed inflation is PURE DEX here (SupportMenuInflater host registration is Ok(false), no host menu_inflate lines at all), so the missing action_sync is a dex-side inflation/rebuild interleaving defect, not the host menu model; (c) boot flake: some runs stall after ProfileInstaller before dispatch-done. The 64 MiB-coroutine-stack comment's "lazily committed pages" claim is also wrong (Vec backing commits eagerly) but harmless.
+
+## cont.1985 — faircode email probe: renders Welcome flow; TWO major stub findings (2026-12-13)
+
+- eu.faircode.email boots and paints the Welcome/licensing flow
+  correctly (evidence fairemail-welcome-probe1-cont1985.png). The
+  STUBDBG census is the first REAL mine of the corpus lane:
+  (1) SQLiteDatabase.create(CursorFactory) stubbed, 16 hits — the
+  app's entire database layer is non-functional, nothing persists;
+  (2) ThreadPoolExecutor.newTaskFor(Runnable, Object) stubbed 15
+  hits + RunnableFuture.run 15 hits — the executor extension surface
+  FairEmail's Helper uses for its task pipeline. These are the two
+  highest-value unimplemented-framework surfaces now known; each is
+  a failing-first-test-then-implement item. NEXT-SEGMENT mechanical
+  step: implement SQLiteDatabase.create first (check how the
+  existing sqlite JNI lane — proven loading in org.tasks — keys
+  database instances; grep jdk for SQLiteDatabase arms before
+  adding, shadowing rules in AGENTS.md apply).
