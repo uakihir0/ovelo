@@ -39349,3 +39349,5 @@ every frame (unmemoized method resolution — a performance leaf worth
 fixing independently).
 
 cont.6512 — **websiterss flagship live-network feed** — L'Équipe RSS: real French articles with correct today's timestamps (18:53 etc), photo thumbnails decoded (handball/ski/Gasperini) — network→XML parse→image pipeline→list render end-to-end. **VLC skip chain** (cont.6511).
+
+cont.6513 — minimalcurconv input+nav chain — currency names USD/EUR typed into fields land correctly (visible as labels on conversion screen), GO MaterialButton fires navigation to conversion view (= sign, Amount fields, GO BACK). Honest notes: radio buttons white-on-white (theme fidelity), conversion arithmetic unverified (amount fields empty).
