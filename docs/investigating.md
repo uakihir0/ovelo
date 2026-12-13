@@ -40180,3 +40180,5 @@ Static trace of the flat-blue-rectangle FAB: the host-side background renderer (
 Perf telemetry correction (cont.6531 methodology applied): K-9 boots complete in ~25s and even mid-boot the process is mostly idle in mach_msg — boot cost is NOT interpreter CPU churn but coroutine/drain-slice round-trip latency, and the 48min gate suite is dominated by harness settle margins, not runtime CPU. Interpreter-speed micro-optimization is therefore LOW priority; drain-scheduler latency shaping is the real perf lever.
 
 cont.6572 — adfree correct permission-degradation render; dialer CONTINUE no-op (permission-flow button family).
+
+cont.6573 — dsub2000 full music-player shell render (appbar+now-playing bar; empty body = correct no-server state). expreval input does not land (field focus family).
