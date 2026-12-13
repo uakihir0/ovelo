@@ -34626,3 +34626,27 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 
 - ca.andries.portknocker: PARTIAL — both fields filled correctly (example.com / 80) via tapview focus; KNOCK result not visible (button may not have fired or result invisible).
 - ch.bailu.aat: correct full menu. S.N.A.K.E: black.
+
+## cont.1908 — dialog re-attach churn: 19782 attach rows in one probe (2026-12-13)
+
+- probe43 counts 19782 'dialog root attached into parent' rows — the
+  dialog layout pass re-runs and re-attaches the same root endlessly
+  (detach+attach_at every sweep). Beyond wasted work this is a prime
+  suspect for WHY the content never settles into laid-out state:
+  constant re-attachment may reset layout before children measure.
+  Layout idempotency defect lane: layout_dialog_root should early-out
+  when the dialog is already attached at the correct frame with
+  unchanged dimensions (compare cached width/height/parent and skip).
+  Failing-first test shape: layout a dialog twice with unchanged
+  inputs, assert the second pass performs no detach/attach. The
+  empty-dialog content defect and this churn may be one root cause.
+
+## cont.1909 — dialog layout idempotency implemented (2026-12-13)
+
+- layout_dialog_root now skips the detach/attach cycle when the
+  dialog's frame signature (l/t/r/b) already matches the computed
+  target AND it is still a member of the same parent — measure passes
+  still run so the signature stays honest. Suite 870+37 green.
+  probe44 validates: attach-row count should collapse from ~19800
+  toward the number of distinct dialogs, and the edit-form capture
+  shows whether content now settles (white slab gone or populated).
