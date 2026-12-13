@@ -40983,3 +40983,5 @@ icon-extraction and corner-precedence changes caused zero regressions):
 cont.6622 — **lingva (compose) input+dismiss chain verified** — compose dialog "Okay" dismisses (compose-dialog hit POSITIVE here), typed text lands in compose TextField with correct floating-label animation + reactive action icons. Fourth compose-positive structure. Initial "Uh oh" error is upstream (lingva public instances dead).
 
 cont.6623 — saidit: live audio-buffer introspection — "Memory holds the most recent 9 seconds" (ring buffer actively filling) + "limited at 4 hours and 37 minutes" memory-constraint arithmetic. Text clipped right (measure). duress: rich settings form render (tabs/fields/radios) with overlap measure-collapse. cardsscorekeeper: shell+button render, button tap no visual effect (negative). bimba: shell render, map tiles empty. liquidrechner/sis: measure-collapse/mostly-empty negatives.
+
+cont.6624 — odyssey: correct empty playback render (transport controls, hand-drawn music-note vector artwork). tri.peaks: menu render; NEW GAME tap triggers relayout but no navigation (negative). socketchat: dark empty negative.
