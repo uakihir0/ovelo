@@ -40342,3 +40342,5 @@ cont.6580b — mediclog probe mis-captured (window-match miss), retry pending.
 cont.6581 — **memetastic absolute flagship** — license dialog dismisses → complete meme-template grid: dozens of perfectly decoded bitmaps (rage faces/penguin/troll/potato/photo templates), star badges, bottom nav. Asset enumeration+bitmap decode+grid pipeline complete.
 
 cont.6582 — **forecastie live-weather flagship** — real OpenWeatherMap data for today 13.12.2026: hourly forecasts with correct varying temps (7.6/8.3/10.2°C), wind/pressure/humidity. Network→JSON→list end-to-end. Honest: header area dark-on-dark (theme fidelity).
+
+cont.6583 — **opencamera (major) camera HUD live** — correct current timestamp 2026-12-13 13:28:55 + 2.7GB free-storage introspection + help dialog + shutter button; black preview = correct no-camera degradation.
