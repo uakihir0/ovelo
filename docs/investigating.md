@@ -36159,3 +36159,7 @@ leak is unscoped.
 ## cont.6230 — wave harvest
 
 - com.wirelessalien.android.moviedb: TMDB client sync-provider wizard renders (LOCAL radio preselected, TRAKT option).
+
+## cont.6231 — wave harvest
+
+- org.fairscan.app: document-scanner shell renders (Import button, 0-pages pill accurate empty state).
