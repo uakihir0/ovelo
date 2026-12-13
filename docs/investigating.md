@@ -36471,3 +36471,10 @@ leak is unscoped.
 - com.buge.appmanager: VERIFIED onboarding SKIP chain — SKIP tap → main "Installed Apps" screen: search field, bottom nav (Apps/Permissions/Activities/Settings), and an app grid populated from REAL package enumeration (store has hundreds of packages and rows render). Honest caveat: every icon is a broken-image glyph — package icon decoding fails wholesale in this app (icon-decode defect family, worth a lane look since many launcher/manager apps hit it).
 - nodomain.freeyourgadget.tpmsmonitor: renders (appbar + SEE ALL SENSORS READING) but body empty — no sensors in VM, correct-ish degradation.
 - gallery.memories / com.antony.muzei.pixiv / org.jimvixx.smsecure: blank or no window.
+
+## cont.6272 — yam metronome render, logcat degradation
+
+- com.degeder.yam (metronome): renders correctly — beat indicator squares (4), Beats/BPM number pickers, big play button, dark-mode toggle. Honest negative: play-button tap does not start the metronome at either coordinate conversion — custom-view input gap (same family as babbypaint).
+- com.manimarank.websitemonitor: clean app shell (appbar, FAB, empty state).
+- com.tananaev.logcat: correct adb-enable degradation dialog (More info/Close).
+- com.prayertimemuter / com.anysoftkeyboard.languagepack.belarusian: no window (language pack / service apps, expected).
