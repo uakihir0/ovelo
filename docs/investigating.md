@@ -39957,3 +39957,5 @@ cont.6546 — wave negatives: broker menu rows don't respond (tapview-None + coo
 cont.6547 — F-Droid regression precise evidence at current build: zero exceptions, activity lifecycle completes (onCreate→onPostResume), window opens, but ZERO compose-log lines — composition never even starts (vs compose apps like vibecheck which render fine). F-Droid's ComposeView-in-view-hierarchy attach trigger gap — distinct from general compose rendering, points at view-tree attach lane.
 
 cont.6548 — wave negatives: nebula/af/atmosphere blank-or-shell. 
+
+cont.6549 — **unitconverterultimate conversion chain verified** — GOT IT dialog dismisses (view button) → conversion UI with CORRECT arithmetic visible: 1.0 km² → 1000000 m², radio selection states correct both columns. mhgendatabase partial: rich changelog content but z-order overlap.
