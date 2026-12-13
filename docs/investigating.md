@@ -35162,3 +35162,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - com.firebirdberlin.nightdream.noGms: night clock with correct time and date.
 - org.xbmc.kore: Kodi remote setup wizard renders with artwork.
 - org.paladyn.mediclog: privacy policy dialog renders fully.
+
+## cont.6099 — wave harvest
+
+- edu.berkeley.boinc: splash renders (logo mid-animation).
+- com.craigd.lmsmaterial.app: Lyrion server settings render fully.
+- tech.techlore.plexus: splash only.
