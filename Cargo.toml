@@ -32,3 +32,14 @@ debug = "line-tables-only"
 
 [profile.release]
 debug = "line-tables-only"
+
+# Minimal bench profile (cont.1970): inherits dev — which already
+# builds at opt-level 2, making dev-profile microbench numbers
+# meaningful throughput signals — with stripped symbols for smaller
+# artifacts. The dedicated profile exists so benchmark runs never
+# require the full release dep compile (~1.2GB disk, empirically
+# impossible on the current 96%-full volume — cont.1967/1968).
+# Usage: cargo test --profile bench -p ovelo-dexrt dispatch_cost_microbench
+[profile.bench]
+inherits = "dev"
+strip = "symbols"

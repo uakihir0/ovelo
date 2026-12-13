@@ -37601,6 +37601,21 @@ leak is unscoped.
 - com.debojitsantra.backlogtracker: polished compose setup wizard with guided-tour overlay + correct emoji category icons renders.
 - com.oF2pks.jquarks: minimal shell. de.HS_Aalen.don, com.truchsess.send2car: probed.
 
+## cont.1970 — minimal bench profile committed + empirically bounded (2026-12-13)
+
+- [profile.bench] (inherits dev, strip=symbols) committed to
+  Cargo.toml; definition + numbers + rationale archived in
+  docs/evidence/bench-profile-cont1970.md. Key insight recorded: dev
+  profile already builds at opt-level 2, so the dev-profile numbers
+  (378ns/1.0allocs dispatch, 3.00 instantiate, sweep 2/790ns + 0/6
+  allocs) ARE the minimal-bench numbers — no separate profile needed
+  on this machine.
+- Empirical bound: --profile bench recompiles all deps into a
+  separate target dir additively; disk fell to 223Mi within seconds
+  and artifacts were cleaned. Ungate requirement for any non-dev
+  profile: ~2GB repo-external relief. Recorded so no session
+  re-attempts. Kicker item (1) closed as far as this machine allows.
+
 ## cont.6353 — createpdf 4-level deep chain verified
 
 - swati4star.createpdf: DEEP CHAIN — Skip onboarding → home grid (correct vector icons) → Text To PDF → full creation form (SELECT TEXT FILE/CREATE PDF/Font Color/Font Family TIMES_ROMAN/Font Size 11/Page Color/Set Page Size/Set Password) → CREATE PDF opens "Creating PDF — Enter file name" dialog and typed text lands in the dialog field. Honest gaps: input truncated ("testpdf"→"test" — focus/timing), OK dialog button doesn't fire (dialog-window input routing lane) — actual PDF generation unverified.
