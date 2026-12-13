@@ -39205,6 +39205,28 @@ the same capture — the reentrancy leaf), FAB chrome. The boot-stall at
 ProfileInstaller remains intermittent (1-in-N boots hang there; retry
 loop absorbed it this time).
 
+## cont.2010 — filedbg probe: every File lane answer CORRECT; all host data lanes comprehensively refuted (2026-12-13)
+
+- filedbg instrumentation added to java/io/File.exists (kept —
+  useful debug surface; evidence fossify-gallery-filedbg-cont2010
+  .log.gz): media paths exist=true (forest/mountain/etc all correct
+  host mapping). The 46 false answers are all CORRECT too —
+  .nomedia files and WhatsApp/DCIM dirs genuinely don't exist (and
+  their absence correctly means nothing is hidden). EVERY host
+  data lane is now comprehensively proven: scan, cursor rows,
+  projection, iteration protocol, column resolution, guest paths,
+  file stat mapping. The gallery defect is NOT in any data lane.
+- Only remaining candidate family: DELIVERY — the loader result
+  never reaches the adapter on the UI thread (handler/runOnUiThread
+  lane), OR fossify's adapter attach depends on a callback the host
+  never delivers. Next exact step: METHDBG probe on the delivery
+  surface — `OVELO_METHDBG=runOnUiThread,post,sendMessage,handleMessage
+  OVELO_PICKER_CANCEL=1 /tmp/ovelo-safe run org.fossify.gallery >
+  /tmp/galh.log 2>&1 &` — if posts fire but handleMessage never
+  runs, the handler lane is the defect; if both fire, the adapter
+  attach itself is the last mile (trace adapter-setting calls in
+  the gallery package with METHDBG=setAdapter,GalleryAdapter).
+
 cont.6497 — wave mostly negative: txori dark near-empty, ubuntucountdownwidget empty (widget-only — plausibly correct), rbv no window.
 
 cont.6498 — **veilleuse chain verified** — beautiful amber dark render (segmented toggles, bird-icon sliders); LANCER fires → full-screen illumination mode entered (black because brightness slider at min — plausibly correct). **afhdownloader** stuck at Loading (async network family).
