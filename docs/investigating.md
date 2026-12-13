@@ -35318,6 +35318,19 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 
 - io.github.domi04151309.home: smart home UI renders with photo decode.
 
+## cont.1919 — pin-keyed idempotency WORKS (14553 -> 1 miss) + reentrancy crash fix (2026-12-13)
+
+- probe53: idem-miss collapses 14553 -> 1 — the dialog measure/layout
+  churn is dead; total log volume shrinks 1.4M -> 69k lines for the
+  same script span, a direct throughput win. BUT the churn removal
+  exposed a latent reentrancy crash: RefCell already borrowed at
+  main.rs:3716 — the dex layout pass runs guest code that re-enters
+  the frame pump while the outer ui2 borrow lives. Fixed with
+  try_borrow_mut + one-frame deferral (the pump repeats every frame,
+  so a skipped refresh retries immediately). probe54 validates:
+  EDITED must land again (it died mid-script in probe53), idem-miss
+  stays collapsed, no crash.
+
 ## cont.6121 — fixupxer validation chain verified (partial)
 
 - com.fixupxer: polished URL-cleaner UI renders perfectly. PROCESS URL tap triggers processing: output card transitions from placeholder to "Invalid URL format" — input→validation→render chain verified. Honest partial: the URL text did not land in the compose input field (compose semantics indexing gap, lane) so the clean-up itself is unverified.
