@@ -38657,6 +38657,8 @@ content height. All the remaining visual gaps (row visibility, fade
 geometry, summary position) reduce to this single measure-fidelity
 leaf.
 
+cont.6484 — wave: **polishedrecognition input chain verified** — "hello world" lands in Raw multiline field; full dictation UI structure renders (overlap defects on language labels — measure). **ibeacontasker** full 5-field form render with correct Duration=10 prefill; Start scan no visible change (BLE-less env — unverifiable). **ameixamonochrome** correct menu render; Icons tap fires navigation but grid content unmaterialized — partial. **asciitext/soundcraftmixer/opendefault** empty shells. **remotephone** dark render with overlap measure defects.
+
 ## cont.6514 — measure-spec leaf: analysis of the wrap→match negotiation chain
 
 Host measure driving (guest.rs ~3880) is correct per AOSP at the root:
@@ -38714,3 +38716,186 @@ SwipeRefreshLayout/LinearLayout/FrameLayout for this tree).
   if NO [media_cursor] lines appear, the app never reaches the
   query (candidate 1); if rows>0 appear, the defect is in the
   cursor-read or adapter-delivery lane (candidate 2 refined).
+
+## cont.6515 — measure-spec chain traced: correct AT_MOST propagation, then a cementing EXACTLY-48 re-measure
+
+MEASDBG probe of the deck-picker chain (hex: 0x4...=EXACTLY,
+0x8...=AT_MOST; 0x2cc=716 full height, 0x30=48):
+
+1. deckpicker_view LinearLayout: EXACTLY 360x716 — correct
+2. SwipeRefreshLayout (wrap): EXACTLY x AT_MOST 716 — correct per AOSP
+3. inner FrameLayout: EXACTLY 716 — correct (SwipeRefresh re-measures
+   its child EXACTLY of its own measured dims — the mechanism fires)
+4. BottomFadeFrameLayout: AT_MOST 716 — correct (chain passes through
+   the wrap_content RelativeLayout, where parent-AT_MOST + child-match
+   yields AT_MOST per the getChildMeasureSpec table)
+5. RecyclerView: AT_MOST 716 — same
+
+So the initial spec propagation is CORRECT THROUGHOUT. The smoking
+gun is what follows: later passes re-measure the BottomFade and the
+RecyclerView with **EXACTLY 48** — the collapsed content height —
+cementing the collapse. The leaf therefore splits into two precise
+questions: (a) what does the RecyclerView report under the correct
+AT_MOST 716 pass (if it reports 48/content-height where AOSP fills
+the offer, the leaf is in RecyclerView/LayoutManager measurement or
+in how ovelo preseeds measured dims from the raw spec — see the
+existing NO-SETDIM/preseed commentary in view.rs); (b) WHO issues
+the EXACTLY-48 re-measure — a wrap_content ancestor adopting
+first-pass content height as final and re-measuring match children
+with it. The AOSP re-measure contract (match_parent children of
+wrap parents get re-measured EXACTLY at the parent's FINAL size)
+only produces correct results when the parent's final size is
+derived non-circularly; ovelo's preseed-from-spec behavior makes
+mid-pass measured-dim reads diverge from AOSP (where they read 0
+until setMeasuredDimension), which can feed the circularity.
+
+## cont.6516 — measure leaf further narrowed: the RecyclerView itself reports tiny heights under a correct AT_MOST offer
+
+setMeasured census of h12753 (the deck RecyclerView) in the same boot:
+under correct AT-MOST-716 passes it reports heights 0x48/0x2e/0x30/0x0
+(72/46/48/0 — content-height-ish, sometimes ZERO) and never anything
+near the 716 offer; width always fills (0x168=360). So the leaf is
+INSIDE the RecyclerView/LinearLayoutManager measurement, not the
+ancestor chain (which we proved correct in cont.6515): either (a)
+LinearLayoutManager's measure arithmetic in dex misreads the spec
+mode/size or child dimensions — the intermittent ZERO heights are a
+strong hint of the mid-pass dimension-read divergence the preseed
+commentary warns about — or (b) AOSP genuinely reports content height
+here too and the on-device fill comes from a re-measure contract
+higher up that ovelo breaks — in which case the missing piece is the
+wrap-parent/match-child EXACTLY re-measure at final parent size.
+The decisive experiment for (a) vs (b): force the RV chain exact by
+changing nothing but the measure spec — e.g. hack-drive the
+BottomFade/RecyclerView with EXACTLY-716 in a probe build; if the
+list then fills and renders rows correctly, the runtime machineries
+below the spec layer are all healthy and the fix belongs in the
+wrap→match re-measure contract.
+
+cont.6485 — wave: **photobackup high-fidelity legacy preference render** (Service/OFF blue links, correct two-line rows); Configure-a-server tap no navigation (preference-row click family — honest negative). **vlcfreemote** rich render with correct server-error introspection (VlcPath invalid detection) + overlap defects. **warmongr** compose shell+search FAB render; FAB no response (compose FAB hit family). **discreetlauncher/wikianime/an2linuxclient** empty/black shells.
+
+## cont.6517 — DECISIVE: wrap→match re-measure contract confirmed as the layout leaf; residual text leaf separated
+
+OVELO_MATCHEXACT=1 probe (upgrades AT_MOST height specs to EXACTLY
+for match_parent-height views at measure dispatch): the deck-picker
+layout corrects itself — the review summary now lays out at the
+BOTTOM (its alignParentBottom position) instead of the top, proving
+cont.6516's hypothesis (b): everything below the spec layer is
+healthy and the missing piece is the AOSP re-measure contract —
+match_parent children of wrap_content parents must be re-measured
+EXACTLY once the parent's final size is established, and ovelo
+currently never issues that second pass, so the first-pass collapsed
+content height cements. The correct fix is the targeted two-pass
+contract in the dex ViewGroup measure logic (FrameLayout/
+RelativeLayout/LinearLayout all implement variants of it in AOSP),
+NOT the blunt global upgrade — MATCHEXACT inflates every
+match_parent view in AT_MOST passes indiscriminately and is expected
+to break legitimate wrap measurement elsewhere; it stays env-gated
+as a bisection tool.
+
+Residual leaf now cleanly separated: even with correct layout, the
+deck-row texts do not render — the counts appear as light-grey
+~ghosts and the "Default" deck name is entirely absent. Since the
+fade band now correctly anchors at the bottom, the erase no longer
+covers the rows — so the ghosting is a DISTINCT text-rendering leaf
+(color resolution or alpha in count/name TextViews), not the fade
+and not the layout. Evidence: docs/evidence/ankidroid-matchexact-cont6517.png
+
+cont.6486 — **shoppinglistcalc flagship arithmetic chain** — +Item materializes item row (name/price/qty stepper); typed Milk + 3.50 → **Total $3.50/Subtotal $3.50 correctly updated** — input→parse→arithmetic→reactive re-render end-to-end. **tremotesf** (Qt-based) empty shell. **drgassistant** correct maroon DRG render with Builds/Wiki tabs.
+
+## cont.6518 — measure leaf final analysis: the re-measure contract EXISTS and fires — the leaf is inside RecyclerView measurement
+
+Correction to the cont.6517 framing: group_measure_fallback already
+implements the AOSP measureMatchParentChildren second pass (view.rs
+~19728), and the EXACTLY-48 re-measure observed in cont.6515 IS that
+pass firing — but with the already-collapsed parent size. The
+circularity resolves differently on-device, which means the true
+divergence is the FIRST-pass measurement of the match_parent chain:
+on-device, the RecyclerView under AT_MOST 716 must report (close to)
+the full offer — either via LinearLayoutManager fill behavior or
+resolveSize semantics — so no collapse ever occurs and the second
+pass is a no-op. In ovelo the RV reports 72/48/46/0 instead, the
+collapse cements, and the second pass propagates the collapsed size
+correctly-but-uselessly. The intermittent ZERO heights are the
+strongest clue: they point at mid-pass dimension reads inside the
+dex LinearLayoutManager measure arithmetic diverging (reads of
+not-yet-final child/parent dims, the preseed-from-spec behavior, or
+the measure memo cache serving stale zero results across the boot
+sequence). Next probes in order: (1) trace what spec the RV's own
+children/rows receive and report — a row measuring 0 propagates up
+as content height 0; (2) check the measure memo cache for the RV —
+a first measurement taken before layout/adapter attach (count 0)
+may be memoized and served forever, since the cache key is spec-only
+and the adapter-count invalidation may not reach it; (3) compare
+against a minimal wrap→match RecyclerView repro fixture. The
+MATCHEXACT workaround stays env-gated as the bisection control.
+
+cont.6487 — **rsd (Roll Some Dice) flagship chain** — ROLL SOME DICE navigates to dice screen: correct pip rendering (5+6), sum "11" at four rotated player positions (rotation transform correct), tap-anywhere rolls — input→navigation→RNG→arithmetic→multi-rotation render end-to-end. **simplevoicetool flagship-grade compose render** — pitch chart canvas with numbered points/target band/Hz labels + wizard cards + correct disabled Back; honest negative: Next doesn't navigate (compose card/button hit family; tapview finds nothing in custom cards). **everyonestimetable** wizard render but school dropdown empty (async or spinner missing).
+
+## cont.6519 — row-text leaf: color resolution eliminated, frame/clip anomalies are the remaining suspects
+
+TCOLORDBG probe: every container in the deck-picker chain resolves
+textColor to ff000000 (black) through the fallback chain — theme
+resolution is NOT the leaf. Meanwhile viewdump shows the deck-name
+FixedTextView DOES exist with vis=0 and text="Default" — but at
+frame=0,0,64,48: a 64px-wide clip for a 20sp bold string needing
+~90px. The counts render (faintly) at the right while the name at
+the left shows nothing at all. Remaining hypotheses in order: (a)
+the row's dex layout pass assigns broken frames — name view clipped
+to a sliver or positioned outside the visible row (RelativeLayout
+rule resolution in the item layout: deck_name_linear_layout sits
+toEndOf indent_view and toStartOf counts_layout — if either anchor
+resolves wrong the row content compresses); (b) maxLines/ellipsize
+measure interplay collapsing the measured width; (c) text paint
+alpha/color-filter state leaking into these specific draws. The
+faintness of the counts (correct-position, wrong intensity) remains
+unexplained by any theory so far and may be a third independent
+rendering leaf — direct pixel-level comparison of the count glyphs
+against a healthy capture is the cheap discriminator.
+
+## cont.6520 — row internals ARE laid out substantially correctly; leaf is in text paint itself
+
+Viewdump of the deck row subtree (non-MATCHEXACT boot): row
+RelativeLayout 0,0,360,48 full width; deck_name_linear_layout
+0,0,290,48; the "Default" FixedTextView at 0,0,64,48 vis=0 — the
+64px width is narrower than the ~85px the 20sp bold string needs,
+but even so several glyphs should paint. Counts layout sits at
+290..360 as expected. So the row frames are essentially correct and
+the complete absence of the name text is NOT a layout-frame leaf —
+it is in the text paint path for these views specifically (the
+counts DO paint, faintly, in the same row). Discriminators for the
+next probe: (a) textSize scaling — if sp→px resolution diverges for
+these views the glyphs could be microscopic or clipped giants;
+(b) paint alpha/colorfilter state on dex-created FixedTextViews
+(the faint counts hint at a global alpha attenuation in this
+subtree — note BOTH symptoms share one subtree and could be one
+alpha leak: name at alpha too low to see, counts barely visible);
+(c) the typeface bold synthesis path. Cheapest decisive probe:
+capture the exact pixels of the count glyphs and measure their
+alpha vs the healthy white background — if glyphs are black at ~15%
+alpha it is an alpha leak, if they are light-grey solid it is a
+color resolution divergence after all.
+
+## cont.6521 — pixel forensics: counts render in CORRECT colors but microscopically — leaf is text-size scaling, not alpha/color
+
+Pixel census of the count glyphs in the MATCHEXACT capture: core
+pixels include (48,63,159) — full-strength material indigo, the
+correct new-count color — alongside large counts of (224,224,224)-
+family light greys. Full-strength core pixels rule out a uniform
+alpha fade (which would attenuate every pixel); the dominance of
+light-grey edge pixels is the signature of glyphs rendered so small
+that anti-aliasing dominates — the counts are painting in the right
+colors at a tiny fraction of their intended size, and the 20sp
+"Default" name collapses below visibility entirely. The summary
+text in the same capture renders normal-sized and black, so sp
+scaling is not globally broken — the divergence is specific to the
+adapter-inflated row subtree. Prime suspect: the rows inflate under
+a context whose display density/scaledDensity resolves to ~0 or a
+tiny fraction — sp→px conversion collapses exactly this way, and
+inflation-context density is a per-inflation-context property,
+explaining why the summary (inflated with the main layout) is
+unaffected. Next probe: trace the sp→px arithmetic for a row
+textSize — the value chain is attr parse (20sp) → TypedValue
+complex units → applyDimension with the context metrics — and log
+the density/metrics the row inflation context carries. All three
+residual visual defects (missing name, ghost counts) reduce to
+this one scaling leaf if confirmed.

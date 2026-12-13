@@ -11825,10 +11825,17 @@ pub(crate) fn call(
             let compose_exact = crate::dbg_flag("OVELO_COMPOSE_EXACT")
                 && class_of(vm, V::Ref(this)).contains("compose/ui/platform");
             let undead = crate::dbg_flag("OVELO_UNDEAD_SPEC");
-            let args = if compose_exact || undead {
+            // cont.6516 decisive experiment: upgrade AT_MOST height specs to
+            // EXACTLY for match_parent-height views — tests whether the
+            // wrap→match re-measure contract is the missing piece of the
+            // AnkiDroid deck-list collapse (RV reports content height under
+            // a correct AT_MOST offer).
+            let match_exact = crate::dbg_flag("OVELO_MATCHEXACT")
+                && view_lp_dims(vm, this).1 == -1;
+            let args = if compose_exact || undead || match_exact {
                 args_own = args.to_vec();
                 if args_own.len() > 2 {
-                    if compose_exact {
+                    if compose_exact || match_exact {
                         if let V::I32(sp) = args_own[2] {
                             if sp as u32 & 0xC000_0000 == 0x8000_0000 {
                                 args_own[2] = V::I32((sp & 0x3FFF_FFFF) | 0x4000_0000);
