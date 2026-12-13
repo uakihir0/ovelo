@@ -36484,3 +36484,10 @@ leak is unscoped.
 - io.github.marietetbc.littlepainter: VERIFIED flagship chain, TWO stages — (1) multi-field PIN setup: typed 1234 into Enter PIN + Confirm PIN (view-based AppCompatEditText fields receive input correctly), SAVE AND START PAINTING transitions to the painting canvas. (2) swipe on the canvas PAINTS a correct thick red stroke exactly along the swipe path — the FIRST working custom-canvas paint app, counter-evidence to the babbypaint/yam custom-input negatives: MotionEvent streams do reach canvas onTouchEvent in this app. Honest caveats: palette swatches all render black (swatch color-fill defect) and the selected-color bar shows blue while the stroke is red (color-state fidelity unclear).
 - com.github.muellerma.prepaidbalance: correct empty-state instructions render.
 - de.lolo.rssreader / com.chaser.paintballnotificator: blank/no window.
+
+## cont.6274 — mines popup hit-frame mismatch evidence
+
+- cos.premy.mines (Mines 3D): menu renders (START 5X5..15X15 rows). STRUCTURAL FINDING: tapview matches the START 5X5 button with frame=0,0,360,0 — ZERO HEIGHT hit-frame while rows paint at visibly correct positions: a measure/hit-frame mismatch instance (rows paint but measure zero). Coordinate tap at the visual row position also doesn't register — consistent with the rows living in a spinner/dropdown POPUP window that input routing doesn't reach (dialog/popup input family). GL game untestable until either lane lands.
+- org.secuso.privacyfriendlypasswordgenerator: onboarding renders correctly (Welcome, SKIP/NEXT pager dots).
+- swimminsparrow.ricordamelo: green SOS alarm UI renders with overlap defects (SOS/AlarmsSOS Contacts overlap).
+- simbio.se.nheengare: blank.
