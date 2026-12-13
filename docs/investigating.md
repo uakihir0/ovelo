@@ -39321,3 +39321,5 @@ cont.6508 — wave: **datastopwatch** dark shell + bottom nav; config content un
 cont.6509 — **orrery flagship** — live ephemeris: correct date (13 Dec 2026), moon phase calc (Waxing Crescent 26%), orbital canvas; tour AUTO-ANIMATES (zoom to inner planets, sun disk, time 11:05→11:06) — animated canvas+camera transforms end-to-end. **materialteatimer flagship countdown chain** — tap starts timer 2m30→2m20 (10s matching script timing), correct pause→play state toggle, tea photo bitmap decode. input→timer arithmetic→live render end-to-end.
 
 cont.6510 — **simpletextcrypt unlock chain verified** — type 1111 + Unlock → passcode accepted, lock screen dismissed, navigation occurs; honest negative: main content unmaterialized (empty body). **eidetic** memory-game tile render (cramped).
+
+cont.6511 — **VLC SKIP chain verified — major app milestone** — onboarding (cone bitmap, navy theme) → SKIP fires → full main interface: appbar+search, VIDEOS/PLAYLISTS tabs, bottom nav Video/Audio/Browse/Playlists/More. Body empty = correct no-media state.
