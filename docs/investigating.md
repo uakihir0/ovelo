@@ -37575,3 +37575,9 @@ leak is unscoped.
 
 - pc.javier.actualizadoropendns: PARTIAL CHAIN — ¡ACTUALIZAR! navigates to credentials form; testuser/testpass type correctly into Usuario/Clave fields. Honest gaps: Perfil field tap missed, GUARDAR never fired (tapview unmatched) — save/network-update unverified.
 - audio.omgsoundboard: dark blank. de.nellessen.usercontrolleddecryptionoperations: correct NFC-inactive degradation (German). com.rascarlo.adaptive.brightness.tile, com.dhangofa.networktoggle: probed.
+
+## cont.6350 — soundbored bitmap decode
+
+- com.bri1.soundbored2: soundboard with cork texture + sound-effect bitmap icons (drum/cricket/trombone/airhorn) decoding correctly.
+- com.mendhak.sheepyhorn: awesome-face bitmap renders.
+- exe.bbllw8.anemo: blank. protectedwp.safespace, io.github.an_dr_eas_k.ncphotowidget: no window.
