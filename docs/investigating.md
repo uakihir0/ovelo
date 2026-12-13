@@ -35833,3 +35833,7 @@ leak is unscoped.
 ## cont.6185 — wave harvest
 
 - net.slions.fulguris.full.fdroid: browser onboarding renders (lightning logo, accurate theming). org.itishka.pointim: login renders over decoded bokeh photo background.
+
+## cont.6186 — wave harvest
+
+- me.tsukanov.counter: counter UI renders; honest negative — center taps don't increment (click-hit family, recorded). com.nononsenseapps.wanidoku: settings screen renders.
