@@ -35173,3 +35173,7 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 
 - com.stoptheballs: full pixel-art game map renders — detailed island castle, HUD counters, live game state.
 - org.secuso.privacyfriendlybattleship: polished onboarding wizard renders.
+
+## cont.6101 — Cordova TIMEOUT root-caused to native bridge (lane evidence)
+
+- friimaind.piholedroid + eu.ryuu.screeps both Cordova: assets extract correctly, file:///android_asset load fires, but Cordova's own loader reports TIMEOUT — deviceready never fires because the cordova.js↔native exec bridge is unimplemented (deep-WebView lane). org.gateshipone.odyssey: music player UI with artwork renders.
