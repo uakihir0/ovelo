@@ -34119,3 +34119,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
   the adoption happens and the roots are stale duplicates from repeated
   menu generations. The fix shape depends on which: scan-side pruning
   of never-visible parentless roots vs lifecycle deduplication.
+
+## cont.5967 — tunefriend dark form fidelity; pxerstudio editor
+
+- com.tunefriend.app: high-fidelity dark login (gradient button, password dots, checkbox state).
+- com.benny.pxerstudio: pixel-art editor chrome (canvas, undo/redo, color picker).
+- com.github.vatbub.scoreboard: empty state with hand-drawn font.
