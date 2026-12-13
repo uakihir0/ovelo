@@ -35467,3 +35467,8 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 
 - de.schildbach.oeffi: region picker renders full European transit catalog with correct operator logos (DB/BVG/VBB/VGN); tapview Munich selects region and enters the main app "Nearby Stations — Munich" with correct no-location degradation + LOCATION SETTINGS. Input→navigation chain verified in a major production app.
 - com.kaz.midnight: dream journal renders.
+
+## cont.6142 — wave harvest
+
+- org.sensorkraken: renders; PROBE SENSORS tap does not navigate (negative, recorded).
+- dk.meznik.jan.encrypttext / com.rootminusone8004.bazarnote: render.
