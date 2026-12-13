@@ -36883,3 +36883,8 @@ leak is unscoped.
   in res.rs probe infrastructure.
 - probe76 (GENDBG) running for the gen-bump site census behind the
   residual 8081 dialog measures.
+
+## cont.6298 — launcher app-drawer labels fixed (family unblock)
+
+- FIX: `mint_resolve_info` stores package/class in real ComponentInfo/packageName object FIELDS while `item_info_call`'s loadLabel/loadIcon only walked pseudo slots — every ResolveInfo-based label/icon lookup fell through to the literal "app" fallback. New `pkg_link_of` resolves package through BOTH conventions (pseudo chain + named-field hops activityInfo/serviceInfo/providerInfo/applicationInfo). loadLabel last-resort now prefers the real class name over "app". Flagship evidence: com.slate.launcher renders the FULL real app drawer — hundreds of correct labels alphabetically (10-bit Clock Widget / Acode / activeTAN / AdGuard Content Blocker / AFWall+ …).
+- io.github.ouj4k2q5.minlauncher: post-myUserHandle fix no crashes; home still dark-empty (likely async populate or different listing path) — partial.
