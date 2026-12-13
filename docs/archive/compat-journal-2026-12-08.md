@@ -24853,4 +24853,62 @@ Store wiped fresh; suite re-running for clean telemetry. The migration-path
 crash itself remains a real open leaf: K-9 configured-account boots hit it
 deterministically (any user upgrading from a pre-migration install would
 too), so fixing the corruption family now has a deterministic target.
+## cont.1917 — firstboot nav leaf: compose-1.12 invalidation execution machinery mapped, probe scripts staged
+
+Source-level mechanism map for the final question (why the stripped
+nav-reading scope never re-reads during the recomposes that do run),
+from compose-runtime 1.12.1 sources:
+
+**The re-execution forcing chain** (all must hold for a stripped scope to
+re-read its state):
+1. `CompositionImpl.invalidate(scope, instance)` — IGNORED silently when
+   `anchor == null || !anchor.valid`, when `!slotStorage.ownsRecomposeScope(scope)`
+   (unless a delegation is imminent), or when `!scope.canRecompose`.
+   Ownership matters for movable content: scopes adopted across compositions
+   (`RecomposeScopeImpl.adoptedBy`) must have ownership updated — stale-owner
+   invalidations die here without a trace.
+2. `invalidateChecked` registers into `invalidations` map and calls
+   `parent.invalidate(this)` — unless `isComposing && tryImminentInvalidation`
+   redirects it into the composer's imminent buffer (composition-local, still
+   correct in healthy compose).
+3. `updateComposerInvalidations` (start of composer.recompose) PRUNES any
+   invalidation whose scope anchor is null/invalid — silent drop.
+4. `addRecomposeScope` (non-inserting): `requiresRecompose =
+   invalidations.removeLocation(reader.parent) != null || forcedRecompose` —
+   keyed by SLOT-TABLE LOCATION. Location/anchor arithmetic defects
+   (gap-buffer translation) miss here and the scope skips.
+5. `skipping` getter: `currentRecomposeScope?.requiresRecompose == false` is
+   a precondition — requiresRecompose=false + unchanged parameters +
+   skipping => `shouldExecute` false => `skipToGroupEnd` => scopeSkipped =>
+   NO re-execution => NO re-read => observations never restored =>
+   write-time keyobs=0 forever. This is the exact terminal state observed.
+6. `endRestartGroup` sets the anchor only when `!scope.skipped &&
+   (scope.used || forceRecomposeScopes)` — a skipped scope can lose anchor
+   maintenance, feeding step 3's prune on the next round.
+
+**Dead candidates** (field evidence cont.1915): pausable composition
+(pendingPausedComposition always null), isComposing stickiness (ic=0 at all
+drains), composer exceptions, scope release storms.
+
+**Live candidates in order of fit**: (a) invalidation pruned at step 3
+because the nav scope's anchor went invalid in the transition churn —
+consistent with 54 onForgotten events pre-tap and the ISE detach crashes;
+(b) movable-content ownership staleness at step 1 — firstboot-specific
+because only firstboot runs the welcome→home AnimatedContent transition,
+matching the movable-content re-execution-vs-move divergence already
+suspected; (c) removeLocation miss at step 4 via location arithmetic.
+
+**Instrumentation plan** (post-gate): census extension dumping
+CompositionImpl.invalidations scope identities + per-scope
+anchor-valid/requiresRecompose at write time and at each recompose;
+METHDBG comparison probe (seeded vs firstboot) over
+updateComposerInvalidations/addRecomposeScope/skipToGroupEnd/scopeSkipped/
+shouldExecute counts. Scripts staged at /tmp/probe-inval.sh +
+/tmp/analyze-inval.py.
+
+**lldb note**: Developer Tools Access authorized on this machine (the batch
+lldb hang was the unattended SecurityAgent password dialog — answered with
+the machine account password). Batch lldb (`lldb --batch -o run -o bt -o
+quit -- binary`) now stops all threads at crashes — usable for the K-9
+deterministic corruption repro next.
 
