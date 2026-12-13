@@ -37909,3 +37909,22 @@ leak is unscoped.
 
 - danielmeek32.compass: compass degree readout 270° renders large with heart/settings actions — magnetometer sensor pipeline surface.
 - com.daemon.ssh: SSH server config UI renders (port 802, fingerprints, toggles). org.playhex.twa: blank (TWA WebView). com.sdcardstoryteller: probed.
+
+## cont.1980 — corpus inventory for the next probe lane (2026-12-13)
+
+- Store census: 88 apps installed under ~/.ovelo/store/apps — the
+  corpus for post-KeePassDX surface mining is rich. Highest-value
+  candidates for the next STUBDBG probe (diverse framework surface,
+  not yet mined in the journal): org.tasks (large modern app),
+  eu.faircode.email (email = intensive framework use),
+  org.fossify.calendar / org.fossify.contacts (fossify family shares
+  one codebase — one probe covers the family's surface),
+  com.ichi2.anki (largest), org.secuso.privacyfriendly* family.
+- MECHANICAL RESUME for the next segment: pick org.tasks; copy
+  target/debug/ovelo to /tmp/ovelo-safe (never cargo build while
+  probing); write the probe script with a heredoc in ITS OWN command
+  and ls-verify byte count before launching; run with OVELO_STUBDBG=1
+  OVELO_PICKER_CANCEL unset; mine the stub census after ~60s; each
+  unimplemented high-frequency stub is a finding — implement the top
+  one with a failing-first test. Probe-script trap (cont.1926) and
+  zcat-macos trap (use gunzip -c) apply.
