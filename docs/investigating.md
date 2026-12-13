@@ -38552,3 +38552,5 @@ the dex frame assignments against AOSP expectations.
 
 Second residual: FAB paints as a plain blue square — icon bitmap and
 rounded/elevation chrome missing.
+
+cont.6480 — **tagdrop bottom-nav chain verified** — History tab switched content (No collections→No scans yet) + correct selection highlight. Correct empty-states throughout. identiconizer near-empty.
