@@ -34725,3 +34725,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 
 - de.com.quaap.primary: config screen renders German UI correctly; CSV-recording dialog dismisses via tap (input chain live), but LOS GEHT'S tap does not navigate to game — recorded negative.
 - rocks.poopjournal.todont: habits UI renders with correct tabs/bottom nav. info.varden.hauk: blank.
+
+## cont.6038 — correct-degradation harvest
+
+- com.cyb3rko.flashdim: correct no-flashlight degradation dialog.
+- de.rampro.activitydiary: full main UI renders (tabs, FABs, empty state).
+- fr.rhaz.ipfs.sweet: correct "Could not connect" + START DAEMON degradation.
