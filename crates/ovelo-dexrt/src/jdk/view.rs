@@ -24205,6 +24205,8 @@ pub(crate) fn offer_input_connection(vm: &mut Vm, view: u32) -> ovelo_error::Res
     }
     if crate::dbg_flag("OVELO_KEYDBG") {
         eprintln!("[keydbg] ime offer conn h{conn} view h{view}");
+        let frames: Vec<String> = vm.describe_stack().into_iter().take(6).collect();
+        eprintln!("[keydbg] ime offer stack {}", frames.join(" <- "));
     }
     Ok(conn != 0)
 }
@@ -25346,6 +25348,16 @@ fn dispatch_key_inner(
         }
     }
     if ime_view != 0 {
+        if crate::dbg_flag("OVELO_KEYDBG") && action == 0 {
+            let cached = match pseudo_get(vm, ime_view, P_INPUT_CONN) {
+                Some(V::Ref(c)) => c,
+                _ => 0,
+            };
+            eprintln!(
+                "[keydbg] imeview h{ime_view} class={} cachedconn h{cached}",
+                vm.dbg_class_of(ime_view)
+            );
+        }
         // Android text input normally reaches a focused field through
         // its InputConnection, not as a direct View key insertion. ASCII
         // host keys become commitText; editing/navigation keys stay
