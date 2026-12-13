@@ -40472,3 +40472,5 @@ Static arsc probe corrections to earlier beliefs:
 - The foreground text color resolution itself is FIXED (cont.6585):
   correct dark onSecondaryContainer where the Secondary style applies.
 - Icon still unpainted — separate unsplit sub-leaf.
+
+cont.6589 — **nextcloudcookbook SKIP-FOR-LOCAL-STORAGE chain** — login screen → main recipe UI (search bar/sort/menu — correct empty state). Navigation chain end-to-end.
