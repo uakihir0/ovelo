@@ -37059,3 +37059,11 @@ leak is unscoped.
 - com.sunilpaulmathew.debloater: START tap registered, transitions to splash logo but never completes (loading stall).
 - com.vsmartcard.remotesmartcardreader.app: correct "Enable NFC" degradation dialog.
 - it.danieleverducci.nextcloudmaps: CHOOSE ACCOUNT welcome.
+
+## cont.6310 — chompass onboarding wizard chain; misc wave
+
+- app.chompass: CHAIN verified — Get started → gender selection wizard with progress bar, vector person icons, radio selection states, back/Continue. Compose navigation entry works; subsequent tapview "Continue" did not match in rerun (timing-dependent compose indexing).
+- tk.giesecke.disaster_radio: correct "<no bluetooth devices found>" degradation.
+- om.sstvencoder: dark SSTV shell with image frame.
+- livio.rssreader: News Reader shell + RSS FAB, feed list empty (network not exercised).
+- com.harshalbhatia.whatsopen: measure-collapse bottom overlap ("By Number/Card/Logs/Clipboard").
