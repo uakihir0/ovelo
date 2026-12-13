@@ -36171,3 +36171,7 @@ leak is unscoped.
 ## cont.6233 — wave harvest
 
 - eu.roggstar.luigithehunter.dsaassistent: DSA character-sheet editor renders (Courage/Sagacity numeric fields, SAVE). Honest note: only two of the eight attributes render — measure/layout defect family.
+
+## cont.6234 — teyin storage enumeration verified
+
+- com.rama.teyin: file manager enumerates real /storage/emulated/0 contents accurately (app-created folders from other probes visible: brouter/CustomRiddle/Diary/A2DPVol + system DCIM/Documents/Download) — filesystem pipeline end-to-end, same class as voyagerfiles.
