@@ -39609,3 +39609,5 @@ retracted alternatives: SwipeRefresh target specs are correct
 contract fires correctly (verified).
 
 cont.6526 — vibecheck high-fidelity welcome render (logo bitmap, privacy card, emoji lock, shadowed button) BUT Get started dead by tapview-None AND coordinate tap — compose clickable family again (now the dominant compose blocker: openpetfoodfacts/timeclock/vibecheck/FitTrack/shopwithmom). golem async-empty negative; smokingtracker measure-collapse.
+
+cont.6527 — **Blitzortung flagship live-data verification** — OSM map tiles (Europe/Africa labels) + REAL-TIME lightning data streaming: strike counter changes 21248→20914 and rate 480.4→476.4/min between captures 8s apart (live network→parse→overlay canvas chain). GOT IT dialog button dispatches but doesn't dismiss (view-button hit anomaly — most view dialogs dismiss fine; investigate).
