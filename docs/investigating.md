@@ -34580,3 +34580,8 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 
 - ch.seto.kanjirecog: drawing canvas renders but swipe input does not register strokes (count stays 0) — custom-canvas input depth family again.
 - at.priv.graf.zazentimer: correct UI. com.adguard.android.contentblocker: no window.
+
+## cont.6021 — webview content + battery sensor evidence
+
+- app.solyto / app.udderance: WebView CONTENT fully rendered (formatted login / install instructions with bullets) — more evidence WebView rendering is app-dependent-alive.
+- barilyuk.batterytemperature: live battery temperature 30.0°C + live-scrolling graph time axis — sensor data pipeline alive; heavy measure-collision overlap in lower form.
