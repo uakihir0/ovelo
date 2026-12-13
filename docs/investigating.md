@@ -41172,3 +41172,5 @@ cont.6642 — **F-Droid regression substantially recovered** on current build �
 cont.6643 — secuso circuit training SKIP chain verified (#12) — full timer-config screen (interval steppers, exercise-sets toggle, periodization). START tap unresolved in chain test (appbar icon mutation suggests partial dispatch). mhabit: blank negative.
 
 cont.6644 — catima: high-quality welcome render (mascot bitmap, correct empty state, FAB); FAB tap no-op (view-FAB negative instance). privacybrowser: blank negative.
+
+cont.6645 — **plees_tracker sleep-tracking chain verified** — Start FAB → "Sleeping since 2026-12-13 15:29" correct live timestamp + Start→Stop state transition. FAB works when tapped via tapview here.
