@@ -40904,3 +40904,28 @@ cont.6612 — tunerly renders + Play tap triggers reactive relayout (partial pos
   glide shape → P_IMAGE on a view → bitmap_commit → assert
   invalid seq bumped. Both directions pinned.
 - Suite 926+1 green; UNPUSHED 0; disk 1.9Gi.
+
+## cont.2052 — invalidation-walk theory DEAD (pseudo slots live IN fields — BFS sees them); gallery residual recorded as deferred; pivot to static-analysis lane (2026-12-13)
+
+- pseudo_get/pseudo_set (mod.rs:2660-2700): pseudo slots are stored
+  in the object's own `fields` map keyed by u64 — the BFS in
+  value_references_bitmap walks ALL fields including pseudo slots,
+  so bitmap references in P_BITMAP_SLOT/P_IMAGE are visible. The
+  invalidation-gap theory is refuted by construction.
+- GALLERY RESIDUAL — DEFERRED with exact state: black tiles affect
+  only the two 32x32 solid-color test PNGs; all real-size images
+  (96x64 and up) render pixel-perfect. Proven correct end-to-end:
+  scan/cursor/iteration/columns/path/stat/delivery/decode/stride/
+  ByteBuffer/blit/write/cache(NOCACHE-probe)/park/matrix-transform/
+  affine-composite/delivery-calls/onLoadFailed-absent/invalidation
+  -walk. Frozen-at-record-time CanvasOp semantics confirmed by
+  construction but no lane found that records before the write.
+  Needed to close: a live Rc-identity trace of ONE black tile —
+  instrument the exact bitmap handle through decode→transform-
+  write→drawable-wrap→record→playback in a single run with handle
+  logging at each hop (all instrumentation points exist; the
+  missing piece is a per-position correlation key, e.g. logging
+  the adapter position into the write lane — one focused segment
+  of work).
+- Pivot per kicker: static-analysis lane next.
+- Suite 926+1 green; UNPUSHED 0; disk 1.9Gi.
