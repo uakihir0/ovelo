@@ -39317,3 +39317,5 @@ cont.6506 — **voicemailplayer dialog-dismiss chain verified** — OK → main:
 cont.6507 — wave: **randomix beautiful splash render** (purple-teal gradient + ornate vector logo) — honest negative: stuck on splash, auto-advance never fires (splash-transition family). **paseo** correct live date (Dec 13 2026) + step counter; z-order overlap defects. **scrumchatter** empty.
 
 cont.6508 — wave: **datastopwatch** dark shell + bottom nav; config content unmaterialized (compose family). **buddhaquotes** appbar-only empty body.
+
+cont.6509 — **orrery flagship** — live ephemeris: correct date (13 Dec 2026), moon phase calc (Waxing Crescent 26%), orbital canvas; tour AUTO-ANIMATES (zoom to inner planets, sun disk, time 11:05→11:06) — animated canvas+camera transforms end-to-end. **materialteatimer flagship countdown chain** — tap starts timer 2m30→2m20 (10s matching script timing), correct pause→play state toggle, tea photo bitmap decode. input→timer arithmetic→live render end-to-end.
