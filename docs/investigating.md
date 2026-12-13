@@ -36994,3 +36994,12 @@ leak is unscoped.
 - com.rouf.freeview: polished instruction card + checklist.
 - info.aario.killcamera: minimal KILL IT! button.
 - io.github.hufrea.keysh: near-blank.
+
+## cont.6306 — blockstv flagship title; Element diagnosis
+
+- com.alexcantini.blockstv: STUNNING — neon 3D-block BLOCKSTV title, glowing PLAY/EXIT, correct footer. Top-tier render.
+- im.vector.app (Element): diagnosed — dual gate: (1) WebRTC EglBase14 "no matching EGL config" (GL lane), (2) Moshi generated-adapter chain fails on android/net/Uri ("requires explicit JsonAdapter" — app's Builder-registered UriJsonAdapter not consulted through our Moshi path), plus Realm native stubs. Recorded, not lane.
+- ru.ifproject.android.afr: dark WebView content + modal dialogs render.
+- com.secuso.privacyFriendlyCodeScanner: secuso-family onboarding (Welcome + QR graphic + SKIP/NEXT).
+- com.marceljurtz.lifecounter: polished onboarding.
+- me.lucky.wasted: near-blank.
