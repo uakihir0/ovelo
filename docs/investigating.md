@@ -37891,3 +37891,8 @@ leak is unscoped.
 
 - danielmeek32.compass: compass degree readout 270° renders large with heart/settings actions — magnetometer sensor pipeline surface.
 - com.daemon.ssh: SSH server config UI renders (port 802, fingerprints, toggles). org.playhex.twa: blank (TWA WebView). com.sdcardstoryteller: probed.
+
+## cont.6389 — nlweer LIVE weather radar flagship
+
+- foss.cnugteren.nlweer: LIVE Dutch weather map — precipitation radar tiles (blue rain cells over the Netherlands) + live temperature bubbles (10.1/10.2/9.0°C) at correct geographic positions. Network radar tiles + data overlay + map rendering end-to-end — among the strongest network+map verifications.
+- com.pindroid: correct Pinboard sign-in form. com.fontstylr, com.szchoiceway.aios.bridge, nabu.iris.keyboard: probed.
