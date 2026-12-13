@@ -33775,3 +33775,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - io.github.mouse233.localsendkotlin: correct degradation error "No selected network interface is available" — NetworkInterface enumeration surface consumed but incomplete (gap evidence; gamepad2 synthesizes 192.168.77.1 but enumeration selection fails here).
 - ch.cryptobit.letterbox: giant gradient-shaded apple illustration decodes beautifully.
 - community.fairphone.checkup: hardware-test list renders.
+
+## cont.5938 — accelerace neon racing game canvas fidelity stunning
+
+- org.asafonov.accelerace: racing game renders live — neon road with dashed centerline, glowing car sprite, tree/rock borders, pause + score HUD with glow effects. Canvas game graphics top-tier fidelity.
+- com.meteocool: onboarding illustration + feature list correct.
+- com.sigseg.android.worldmap: landscape window correct, content blank.
