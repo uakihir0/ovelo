@@ -647,6 +647,15 @@ fn chain_eval(vm: &mut Vm, this: V, sink: &mut ChainSink) -> Rt<Option<()>> {
 }
 
 fn chain_eval_inner(vm: &mut Vm, src: V, entries: &[(i32, V, i32)], sink: &mut ChainSink) -> Rt<()> {
+    // A limit(0) anywhere in the chain means no element can ever pass:
+    // java pulls nothing upstream at all, so a throwing mapper must
+    // never run. The stream evaluates as empty for every terminal.
+    if entries
+        .iter()
+        .any(|&(op, arg, _)| op == CHAIN_LIMIT && i64num(arg).max(0) == 0)
+    {
+        return Ok(());
+    }
     force_stream_sort(vm, src)?;
     let source_items = stream_items(vm, src);
     let mut state = vec![0usize; entries.len()];
@@ -2074,11 +2083,14 @@ pub(crate) fn call(
                             let kind = stream_kind(vm, class, this);
                             match prefix.first().copied() {
                                 Some(v) => {
-                                    if crate::jdk::is_null(v) {
-                                        // JDK: Optional.of(null) — the
-                                        // terminal throws NPE for a null
-                                        // element rather than answering
-                                        // an empty Optional.
+                                    // JDK: Optional.of(null) — the terminal
+                                    // throws NPE for a null element rather
+                                    // than answering an empty Optional.
+                                    // Reference streams only: the runtime's
+                                    // null test also fires on scalar zero
+                                    // (dex reuses the zero slot for null),
+                                    // and a primitive 0 is a real element.
+                                    if kind == "ref" && crate::jdk::is_null(v) {
                                         return Err(vm.throw_builtin(
                                             "Ljava/lang/NullPointerException;",
                                             "findFirst element is null",
