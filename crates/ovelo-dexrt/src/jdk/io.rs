@@ -13836,7 +13836,7 @@ pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
         // REMAINING elements — never consume positions, never match across
         // element types. hashCode: h = 1; for i = limit-1 downTo position:
         // h = 31*h + element (oracle-verified: [1,2,3] -> 32737).
-        "equals" | "hashCode" | "compareTo" => {
+        "equals" | "hashCode" | "compareTo" | "mismatch" => {
             // endianness-aware element extraction as i64
             let elem_at = |vm: &Vm, h: u32, idx: usize| -> Option<i64> {
                 let es = i32v(pseudo_get(vm, h, P_BBUF_ESZ).unwrap_or(V::I32(1)))
@@ -14014,6 +14014,19 @@ pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                     let (_, bp, bl) = window(vm, oh);
                     let an = al.saturating_sub(ap);
                     let bn = bl.saturating_sub(bp);
+                    if name == "mismatch" {
+                        // oracle: mismatch is RELATIVE to the current
+                        // positions and consumes neither. Equal windows
+                        // answer -1; a prefix relationship answers the
+                        // shorter remaining length.
+                        let n = an.min(bn);
+                        for k in 0..n {
+                            if elem_at(vm, this, ap + k) != elem_at(vm, oh, bp + k) {
+                                return Ok(Some(Some(V::I32(k as i32))));
+                            }
+                        }
+                        return Ok(Some(Some(V::I32(if an == bn { -1 } else { n as i32 }))));
+                    }
                     if name == "equals" {
                         if an != bn {
                             return Ok(Some(Some(V::I32(0))));
@@ -29715,6 +29728,31 @@ mod nio_buffer_oracle_tests {
         let _ = call(&mut vm, bc, "compareTo", "", &[c1, c2]);
         let pos = call(&mut vm, bc, "position", "", &[c1]);
         assert!(matches!(pos, Ok(Some(Some(V::I32(0))))), "oracle: compareTo consumes nothing");
+        // oracle (OpenJDK): mismatch answers the RELATIVE index of the
+        // first differing element in the remaining windows, or the shorter
+        // remaining length when one window is a prefix of the other. It
+        // consumes neither position.
+        let ma = mk(&mut vm, &[1, 2, 3, 4]);
+        let mb = mk(&mut vm, &[1, 9, 3]);
+        let mm = call(&mut vm, bc, "mismatch", "", &[ma, mb]);
+        assert!(matches!(mm, Ok(Some(Some(V::I32(1))))), "oracle: first differing element");
+        let mp = mk(&mut vm, &[1, 2, 3, 4]);
+        let mq = mk(&mut vm, &[1, 2, 3]);
+        let mm2 = call(&mut vm, bc, "mismatch", "", &[mp, mq]);
+        assert!(matches!(mm2, Ok(Some(Some(V::I32(3))))), "oracle: prefix length answers shorter remaining");
+        let mr = mk(&mut vm, &[9, 1, 2, 4]);
+        let ms = mk(&mut vm, &[8, 1, 3]);
+        let _ = call(&mut vm, bc, "position", "", &[mr, V::I32(1)]);
+        let _ = call(&mut vm, bc, "position", "", &[ms, V::I32(1)]);
+        let mm3 = call(&mut vm, bc, "mismatch", "", &[mr, ms]);
+        assert!(matches!(mm3, Ok(Some(Some(V::I32(1))))), "oracle: index is relative to position");
+        let mmpos = call(&mut vm, bc, "position", "", &[mr]);
+        assert!(matches!(mmpos, Ok(Some(Some(V::I32(1))))), "oracle: mismatch consumes nothing");
+        let me1 = mk(&mut vm, &[1, 2]);
+        let me2 = mk(&mut vm, &[9, 1, 2]);
+        let _ = call(&mut vm, bc, "position", "", &[me2, V::I32(1)]);
+        let mm4 = call(&mut vm, bc, "mismatch", "", &[me1, me2]);
+        assert!(matches!(mm4, Ok(Some(Some(V::I32(-1))))), "oracle: equal remaining windows mismatch -1");
     }
 
     // ninth battery — endianness-preserving copies and array-access truth
