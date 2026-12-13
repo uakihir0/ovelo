@@ -6909,6 +6909,17 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
         | "Ljava/util/RandomAccess;"
         | "Ljava/lang/Cloneable;" => &[OBJ],
         "Ljava/util/ListIterator;" => &["Ljava/util/Iterator;", OBJ],
+        "Ljava/util/PrimitiveIterator$OfInt;"
+        | "Ljava/util/PrimitiveIterator$OfLong;"
+        | "Ljava/util/PrimitiveIterator$OfDouble;" => &["Ljava/util/Iterator;", OBJ],
+        "Ljava/util/Spliterator$OfPrimitive;" => &["Ljava/util/Spliterator;", OBJ],
+        "Ljava/util/Spliterator$OfInt;"
+        | "Ljava/util/Spliterator$OfLong;"
+        | "Ljava/util/Spliterator$OfDouble;" => &[
+            "Ljava/util/Spliterator$OfPrimitive;",
+            "Ljava/util/Spliterator;",
+            OBJ,
+        ],
         "Ljava/util/Map$Entry;" => &[OBJ],
         "Ljava/util/AbstractMap$SimpleEntry;" => {
             &["Ljava/util/Map$Entry;", "Ljava/io/Serializable;", OBJ]
