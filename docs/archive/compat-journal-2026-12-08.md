@@ -25175,3 +25175,27 @@ Definitive anomalies from the kill-fb.log census timeline:
   in ovelo, which would both explain non-graduation and predict the fix;
   (2) census the actual scopes inside conditionallyInvalidatedScopes —
   identity trackable via the set's elements array.
+
+cont.1929 — restore-path negative + token/snapshot-id mechanism as next lead (2026-12-13)
+
+* rereadTrackedInstances fires ZERO times in a full firstboot probe
+  (the conditional-invalidation restore path — recomposeToGroupEnd's
+  else branch — never executes). Consistent with invalidations never
+  reaching the recompose at all (invn=0 chain), but also eliminates the
+  "invalidations arrive but restore is broken" fork: nothing arrives.
+* Next lead identified in RecomposeScopeImpl.end(): observation pruning
+  uses per-pass TOKENS — objects not re-read in the current pass get
+  their observations removed via a lambda in applyChanges. The token is
+  `composer.compositionToken = currentSnapshot().snapshotId.hashCode()`
+  — SNAPSHOT-ID-DERIVED. If ovelo's snapshot-id advancement or its
+  hashCode is degenerate (colliding tokens across passes), the stale-
+  detection `instanceToken != token` misfires and observations are
+  pruned as if scopes never re-read them — a pure value-semantics
+  mechanism requiring no control-flow defect, consistent with strips
+  firing in the absence of invalidation activity AND with correct
+  mid-boot operation (early passes happen to have distinct tokens).
+  This is now the prime suspect for the first-strip crime scene.
+* Also noted: cinv never clearing may itself be correct compose
+  behavior (the forget=true drain only clears when pendingModifications
+  is non-empty at recompose time); the accumulation is a symptom, not
+  necessarily the defect.
