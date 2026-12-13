@@ -35871,3 +35871,7 @@ leak is unscoped.
 ## cont.6194 — wave harvest
 
 - nya.kitsunyan.foxydroid: F-Droid-client shell renders, empty list — same interpreter-perf/index-download family as F-Droid. com.vaudibert.canidrive: BAC calculator onboarding renders with form controls (mild clip overlaps recorded honestly).
+
+## cont.6195 — wave harvest
+
+- com.bmco.cratesiounofficial: crates.io client shell with correct tabs; content loading family. io.oversec.one: accurate accessibility-service requirement degradation.
