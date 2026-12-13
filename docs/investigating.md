@@ -36041,3 +36041,11 @@ leak is unscoped.
   WITHOUT OVELO_TREEDBG (the env var only gates the per-frame spam), so
   probe65 runs cheap: FRAGDBG + one-shot dump at ~355s (post-back-key,
   dialog visible), screen capture ~367s.
+
+## cont.6214 — wave harvest
+
+- com.vivatlas.app: server-address dialog renders accurately. top.stevezmt.calsync: CJK notification-sync app renders, dialog-inline family.
+
+## cont.6215 — wave harvest
+
+- de.csicar.mensaplan: canteen-menu shell renders with correct canteen name (Mensa am Adenauerring); menu fetch loading family.
