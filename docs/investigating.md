@@ -35707,3 +35707,23 @@ site regardless of how the divergence arises.
 ## cont.6170 — ugaday number-game chain verified
 
 - ru.zxalexis.ugaday: full game-loop chain VERIFIED — typed guess 50 → "Undershoot!" feedback → typed 75/88 → "Overshoot!" — input → random target state machine → comparative feedback rendering end-to-end.
+## cont.6157 — frame-callback cur_runnable misattribution: the logic-level root of suspend-context violations
+
+Follow-up to cont.6132's guard. The violation mechanism is now fully mapped:
+compose's `AndroidUiDispatcher$dispatchCallback` implements BOTH Runnable and
+Choreographer.FrameCallback — the same object travels the coroutine-backed
+runnable queue (parking inside its trampoline with a live yielder) AND is
+invoked inline by the frame drain. The frame drain attributed execution with
+`cur_runnable = cb` — so the quantum check inside inline doFrame work found
+the object's real yielder and tried to suspend the MAIN-stack execution
+through a coroutine it was never inside. Caught red-handed by dex-frame dump
+at violation time: `BaseContinuationImpl.resumeWith ← DispatchedTask.run ←
+AndroidUiDispatcher.performTrampolineDispatch ← dispatchCallback$1.doFrame`.
+Fix: frame callbacks now attribute cur_runnable = 0 — the execution truth —
+making the suspension impossible-by-construction rather than guard-refused.
+Validation: wikipedia violations 3→0 per boot with full progression; 883+1
+tests green. RESIDUAL CLASS documented: a rarer second violation shape
+(cross-coroutine attribution — execution inside main-coro A while
+cur_runnable names parked coroutine B, dex frames in kotlinx.flow emission)
+remains open; the guard covers it memory-safety-wise while the attribution
+leak is unscoped.
