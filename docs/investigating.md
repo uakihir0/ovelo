@@ -34318,3 +34318,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
   3 Rc clones per invoke), pthread recursive mutex lock/unlock pair,
   RegRangeGuard TLS push+scan. Frame pooling is the next candidate
   but needs careful lifetime design — deferred with this analysis.
+
+## cont.5985 — progressbars live-time form
+
+- org.mattvchandler.progressbars: timer-creation form pre-populates correct current timestamps (2026-12-12 17:07:47) + correct timezone — live time-awareness in forms.
+- pt.joaomneto.titancompanion: savegame migration dialog inline family.
+- com.agateau.catgenerator: dark blank.
