@@ -37509,3 +37509,31 @@ leak is unscoped.
 - io.github.poretsky.tuningfork: chromatic scale shell.
 - app.slauncher: black — launcher family still blocked (androidx NavController lane).
 - com.concept1tech.instalate, es.ideotec.t16fling: probed.
+
+## cont.6346 — firstboot tasks.org FAB→editor verified without quantum override
+
+- The firstboot navigation leaf is end-to-end GREEN on current main with
+  **no `OVELO_WORKER_QUANTUM` override**: deterministic coordinate-input
+  first-boot probe repeated 3/3. Each run reaches `setTask(non-null Task)`,
+  constructs a second `MainActivityViewModel.State`, and enters TaskEdit
+  state initialization; the r2 capture shows the fully rendered creation
+  editor (Task name, priority, list chip, description) at
+  docs/app-screenshots/orgtasks-firstboot-fab-editor-noquantum-cont6346.png.
+- The successful decisive trace also resolved the write/equality question:
+  FAB creates a real non-null Task (`h33579516` in the traced run), creates a
+  distinct state object, the snapshot-state write fans out with `keyobs=1`,
+  the Home destination scope at anchor 121 is invalidated, and the next
+  recompositions invoke `MainActivity$$ExternalSyntheticLambda9` /
+  `HomeScreen` with the new state. The compose invalidation chain itself is
+  therefore not inherently broken on current main.
+- Important methodology correction: `tapview` can starve forever when the
+  first-boot workload stalls `waitidle`; direct verified coordinates
+  (`124,666` for Continue without sync, then `164,689` for FAB) make the
+  first-boot probe deterministic enough for regression use. Script saved as
+  `~/ovelo-work/fb-coord-input.txt`; the successful input completed in all
+  three repetitions.
+- This does not close the broader mass-strip-without-reread investigation
+  by itself: the leaf is timing-sensitive and the failure mechanism remains
+  valuable as a compose robustness defect. Next: full gate suite on the
+  rebuilt current-main binary, then re-check AnkiDroid deck list, the K-9
+  deterministic SIGBUS forensic repro, and the maincoro/quantum memory lane.
