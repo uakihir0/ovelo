@@ -35977,3 +35977,7 @@ leak is unscoped.
 ## cont.6205 — wave harvest
 
 - eu.quelltext.memory: audio-memory level cards render with parchment textures; honest negative — level tap doesn't enter game. com.tharunbirla.fetchit: downloader UI renders, platform icons glitch-decoded (bitmap defect family).
+
+## cont.6206 — wave harvest
+
+- org.billthefarmer.crossword: crossword/anagram solver UI renders (letter grid + count controls accurate). net.ktnx.mobileledger: MoLe hledger client onboarding renders accurately.
