@@ -1572,12 +1572,16 @@ impl<'a> Bt<'a> {
                             // `(?:a?){2}+b` matches `ab` via one real
                             // plus one empty iteration, and their
                             // captures persist — `(a?){3}` of `a` leaves
-                            // group 1 empty-but-set). The loop stops
-                            // after an empty iteration once the count
-                            // already satisfies `min` — the JDK guard —
-                            // but mandatory iterations continue.
+                            // group 1 empty-but-set). The JDK loop-stop
+                            // guard only fires when the iteration was a
+                            // pure no-op: an empty iteration that still
+                            // CHANGED capture state keeps looping —
+                            // oracle: `(?:\1a|()){1,2}+` matches `a`
+                            // because iteration 1's empty capture sets
+                            // group 1, enabling iteration 2's `\1a`.
                             count += 1;
-                            if count >= *min {
+                            let changed = caps.iter().zip(iter_snap.iter()).any(|(a, b)| a != b);
+                            if count >= *min && !changed {
                                 break;
                             }
                         }
@@ -2965,6 +2969,9 @@ mod tests {
             ("(?:a?){2,5}+b", "ab", true),
             ("(?:a?){3,}+b", "ab", true),
             ("(?:a?){0,2}+b", "b", true),
+            // review round 3 — a capture-changing empty iteration is
+            // not a no-op: the loop continues (oracle-pinned).
+            ("(?:\\1a|()){1,2}+", "a", true),
         ] {
             let rx = super::Rx::compile(pat).unwrap();
             let chars = t(inp);
