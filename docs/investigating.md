@@ -40214,3 +40214,27 @@ cont.6572 — adfree correct permission-degradation render; dialer CONTINUE no-o
 ## cont.6567 — FAB radius chain resolves but to the wrong value (4px): the squareness is a resolution-fidelity leaf, and the missing content is the deeper leaf
 
 Decisive probe (new OVELO_FABDBG, kept): all four ExtendedFloatingActionButtons resolve corner_radius=4 — nonzero, so the extraction chain FIRES — but 4px is nearly invisible on an 88x48px view, which is why the FAB reads as sharp-cornered. Material3 ExtendedFAB should be stadium (50% fraction) or large-corner; the chain is resolving SOME valid-looking entry but the wrong one (likely the base component shapeAppearance small-corner instead of the FAB overlay/variant — despite the cont.5659 overlay logic). Even with the radius corrected, the "Add" text and icon would still not paint (host mirror does not reconstruct dex compound-button content), so the full FAB leaf is two independent sub-leaves: (a) shape-appearance resolution fidelity — wrong entry selected, moderate depth, resource-chain debugging; (b) dex-drawn content reconstruction — deep. Parked as fully localized; cosmetic-only.
+
+## cont.2033 — transform matrices PROVEN CORRECT; striping likely benign nearest-neighbor upscale; black tiles remain the only true defect (2026-12-13)
+
+- OVELO_IMGDBG matrix probe (7 drawBitmap calls = 6 tiles + 1
+  directory thumb): 32x32→178x178 scale 5.5625 exact-fit CORRECT;
+  96x64→118x118 scale 1.84375 translate -29 = textbook center-crop
+  ((96*1.84375-118)/2 = 29.5) CORRECT. The transform lane is fully
+  exonerated. Evidence: /tmp/galmat.log (gzip into evidence next).
+- REINTERPRETATION of the striping: nearest-neighbor upscale of
+  smooth diagonal gradients produces stepped diagonal bands —
+  exactly what the forest/ocean tiles show. The "noise" may be
+  benign NN-upscale artifacts rather than memory corruption.
+  Remaining TRUE defect: the 2 black tiles (solid-color 32x32
+  test-red/test-blue candidates — yet no solid red/blue tile is
+  visible at all, so the small-image path itself is suspect).
+- Next exact steps: (1) probe which handles back the black tiles:
+  tile order in the grid is media-scan order — correlate the 6
+  stream handles from the decode probe with grid positions;
+  (2) the 32x32 decode path — bitmap_decode_opts inBitmap: pool
+  bitmaps for small images may be created 0x0 (the dims==(0,0)
+  silent fallback at android.rs:29804) — probe bmpcreate dims via
+  OVELO_OPSDBG; (3) failing-first test: decode 32x32 solid PNG
+  with inBitmap reuse — assert pixels land.
+- Suite 925+1 green; UNPUSHED 0; disk 2.2Gi.
