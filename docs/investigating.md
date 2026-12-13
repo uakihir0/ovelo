@@ -35490,3 +35490,8 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - com.bernaferrari.changedetection: polished onboarding with correct strikethrough price rendering.
 - org.icasdri.mather: renders; coordinate-tap math input did not land (negative, recorded).
 - org.sge.haltestellenanzeige: transit departure board structure renders.
+
+## cont.6145 — wave harvest
+
+- dev.lutergs.sgaod: Korean AOD settings render fully with correct Hangul and toggle states.
+- com.headi.app: headache tracker renders with trend chart scaffold.
