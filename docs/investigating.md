@@ -35129,3 +35129,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 
 - dubrowgn.wattz: battery stats render with plausible host-derived values (5.0V, 30°C, 100% ac).
 - com.rama.tui: music player transport UI renders.
+
+## cont.6095 — devinettes list-detail chain verified
+
+- com.workingagenda.devinettes: riddle list fully enumerated from data, tapping Sphinx riddle navigates to detail with correct riddle text + guess input — list-detail chain verified. About page text renders fully.
+- de.schliweb.sambalite: polished SMB client welcome UI.
+- com.chancehorizon.just24hoursplus: onboarding with correct current time.
