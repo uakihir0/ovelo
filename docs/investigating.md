@@ -35638,3 +35638,7 @@ site regardless of how the divergence arises.
 ## cont.6164 — asafonov.weather live forecast
 
 - org.asafonov.weather: live weather renders — Moscow -4°C, accurate date sequence (Tomorrow/Tue Dec 15/Wed Dec 16/Thu Dec 17), hourly forecast, weather icons decoded, wind data. Network fetch → parse → render pipeline alive.
+
+## cont.6165 — wave harvest
+
+- nl.asymmetrics.droidshows: TV tracker shell with correct empty state; com.ashkanrafiee.balance: onboarding wizard renders with progress dots and step counter.
