@@ -44,7 +44,7 @@ fn collection_elements_rt(vm: &mut Vm, h: u32) -> Rt<Option<Vec<V>>> {
     );
     let call_iter = |vm: &mut Vm, name: &str| -> Rt<Option<V>> {
         if host_iter {
-            if let Some(v) = iter_call(vm, name, &[V::Ref(it)])? {
+            if let Some(v) = iter_call(vm, name, "", &[V::Ref(it)])? {
                 return Ok(v);
             }
         }
@@ -409,7 +409,15 @@ const MAP_CLASSES: &[&str] = &[
 const ITER_CLASSES: &[&str] = &[
     "Ljava/util/Iterator;",
     "Ljava/util/ListIterator;",
+    "Ljava/util/PrimitiveIterator;",
+    "Ljava/util/PrimitiveIterator$OfInt;",
+    "Ljava/util/PrimitiveIterator$OfLong;",
+    "Ljava/util/PrimitiveIterator$OfDouble;",
     "Ljava/util/Spliterator;",
+    "Ljava/util/Spliterator$OfPrimitive;",
+    "Ljava/util/Spliterator$OfInt;",
+    "Ljava/util/Spliterator$OfLong;",
+    "Ljava/util/Spliterator$OfDouble;",
     "Ljava/util/Enumeration;",
     "Ljava/util/Map$Entry;",
     "Ljava/util/AbstractMap$SimpleEntry;",
@@ -1810,7 +1818,7 @@ pub(crate) fn call(
     } else if has_kind_vm(vm, class, MAP_CLASSES) {
         map_call(vm, name, sig, args)?
     } else if has_kind_vm(vm, class, ITER_CLASSES) {
-        iter_call(vm, name, args)?
+        iter_call(vm, name, sig, args)?
     } else {
         return Ok(None);
     })
@@ -4384,7 +4392,67 @@ fn entry_of(vm: &mut Vm, k: V, v: V) -> V {
 // ---------------------------------------------------------------------
 // Iterator / Enumeration / Map.Entry
 
-fn iter_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+/// Primitive stream cursor family carried by a host descriptor.
+fn primitive_cursor_kind(desc: &str) -> Option<&'static str> {
+    if desc.contains("PrimitiveIterator$OfInt") || desc.contains("Spliterator$OfInt") {
+        Some("int")
+    } else if desc.contains("PrimitiveIterator$OfLong") || desc.contains("Spliterator$OfLong") {
+        Some("long")
+    } else if desc.contains("PrimitiveIterator$OfDouble") || desc.contains("Spliterator$OfDouble") {
+        Some("double")
+    } else {
+        None
+    }
+}
+
+/// Canonical numeric representation for a double stream item. Factories
+/// and primitive adapters normalize to F64, but wide dex edges can carry
+/// the double bit pattern in I64; interpret those bits as a double rather
+/// than as an integer magnitude.
+fn double_cursor_value(v: V) -> f64 {
+    match v {
+        V::I64(bits) => f64::from_bits(bits as u64),
+        _ => f64v(v),
+    }
+}
+
+/// Box one primitive cursor item for the inherited Object-shaped
+/// Iterator/Spliterator contract.
+fn box_cursor_value(vm: &mut Vm, kind: &str, v: V) -> V {
+    match kind {
+        "int" => boxed_integer(vm, i64v(v) as i32),
+        "long" => boxed_long(vm, i64v(v)),
+        "double" => host(vm, "Ljava/lang/Double;", HostState::Slot(V::F64(double_cursor_value(v)))),
+        _ => v,
+    }
+}
+
+/// Spliterator.Of*/PrimitiveIterator.Of* have both primitive-consumer and
+/// inherited boxed-Consumer overloads. The invoke signature decides which
+/// one the guest selected; dispatching only by the name would let runtime
+/// applicability retarget a Consumer<Long> call to accept(long).
+fn cursor_action_value(vm: &mut Vm, cursor: u32, sig: &str, item: V) -> V {
+    let desc = match vm.heap.get(cursor) {
+        Some(Obj::Host { desc, .. }) => desc.clone(),
+        _ => return item,
+    };
+    let Some(kind) = primitive_cursor_kind(&desc) else {
+        return item;
+    };
+    let primitive_consumer = match kind {
+        "int" => sig.contains("Ljava/util/function/IntConsumer;"),
+        "long" => sig.contains("Ljava/util/function/LongConsumer;"),
+        "double" => sig.contains("Ljava/util/function/DoubleConsumer;"),
+        _ => false,
+    };
+    if primitive_consumer || !sig.contains("Ljava/util/function/Consumer;") {
+        item
+    } else {
+        box_cursor_value(vm, kind, item)
+    }
+}
+
+fn iter_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     let Some(&V::Ref(h)) = args.first() else {
         return Ok(None);
     };
@@ -4433,7 +4501,8 @@ fn iter_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 Some(item) => {
                     if let Some(V::Ref(act)) = args.get(1).copied() {
                         if act != 0 {
-                            let _ = vm.call_virtual_rt(act, "accept", &[item])?;
+                            let delivered = cursor_action_value(vm, h, sig, item);
+                            let _ = vm.call_virtual_rt(act, "accept", &[delivered])?;
                         }
                     }
                     Some(Some(V::I32(1)))
@@ -4461,7 +4530,8 @@ fn iter_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                     };
                     match next_item {
                         Some(item) if act != 0 => {
-                            let _ = vm.call_virtual_rt(act, "accept", &[item])?;
+                            let delivered = cursor_action_value(vm, h, sig, item);
+                            let _ = vm.call_virtual_rt(act, "accept", &[delivered])?;
                         }
                         _ => break,
                     }
@@ -4489,7 +4559,19 @@ fn iter_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             };
             match half {
                 Some(front) => {
-                    let sp = host(vm, "Ljava/util/Spliterator;", HostState::Iter(std::rc::Rc::new(front), 0));
+                    let desc = match vm.heap.get(h) {
+                        Some(Obj::Host { desc, .. }) if desc.contains("Spliterator$OfInt") => {
+                            "Ljava/util/Spliterator$OfInt;"
+                        }
+                        Some(Obj::Host { desc, .. }) if desc.contains("Spliterator$OfLong") => {
+                            "Ljava/util/Spliterator$OfLong;"
+                        }
+                        Some(Obj::Host { desc, .. }) if desc.contains("Spliterator$OfDouble") => {
+                            "Ljava/util/Spliterator$OfDouble;"
+                        }
+                        _ => "Ljava/util/Spliterator;",
+                    };
+                    let sp = host(vm, desc, HostState::Iter(std::rc::Rc::new(front), 0));
                     Some(Some(sp))
                 }
                 None => Some(Some(V::Ref(0))),
@@ -4531,6 +4613,45 @@ fn iter_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 _ => 0,
             };
             Some(Some(V::I32(n)))
+        }
+        "nextInt" | "nextLong" | "nextDouble" => {
+            // PrimitiveIterator.Of* accessors return raw primitive values.
+            // They share the same cursor shape as generic iterators but do
+            // not box and do not pass through live-list backing stores —
+            // primitive stream cursors are immutable snapshots.
+            let (pos, len) = match vm.heap.get(h) {
+                Some(Obj::Host {
+                    state: HostState::Iter(items, pos),
+                    ..
+                }) => (*pos, items.len()),
+                _ => (0, 0),
+            };
+            if pos >= len {
+                let e = vm.throw_builtin("Ljava/util/NoSuchElementException;", "iterator exhausted");
+                return Err(e);
+            }
+            let item = match vm.heap.get(h) {
+                Some(Obj::Host {
+                    state: HostState::Iter(items, _),
+                    ..
+                }) => items.get(pos).copied().unwrap_or(V::Ref(0)),
+                _ => V::Ref(0),
+            };
+            if let Some(Obj::Host {
+                state: HostState::Iter(_, posref),
+                ..
+            }) = vm.heap.get_mut(h)
+            {
+                *posref = pos + 1;
+            }
+            pseudo_set(vm, h, P_ITER_LAST, V::I32(pos as i32));
+            pseudo_set(vm, h, P_ITER_LASTV, item);
+            let out = match name {
+                "nextInt" => V::I32(i64v(item) as i32),
+                "nextLong" => V::I64(i64v(item)),
+                _ => V::F64(double_cursor_value(item)),
+            };
+            Some(Some(out))
         }
         "next" | "nextElement" => {
             if matches!(
@@ -4585,7 +4706,15 @@ fn iter_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 }
                 pseudo_set(vm, h, P_ITER_LAST, V::I32(at as i32));
                 pseudo_set(vm, h, P_ITER_LASTV, v);
-                return Ok(Some(Some(v)));
+                let desc = match vm.heap.get(h) {
+                    Some(Obj::Host { desc, .. }) => desc.clone(),
+                    _ => String::new(),
+                };
+                let out = match primitive_cursor_kind(&desc) {
+                    Some(kind) => box_cursor_value(vm, kind, v),
+                    None => v,
+                };
+                return Ok(Some(Some(out)));
             }
             let (v, ok) = match vm.heap.get_mut(h) {
                 Some(Obj::Host {
