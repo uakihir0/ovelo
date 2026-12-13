@@ -37431,3 +37431,9 @@ leak is unscoped.
 - askanimus.arbeitszeiterfassung2: PARTIAL — CONTINUE tap reaches embedded wizard content (data-transfer prompt section collapses) but wizard doesn't advance pages.
 - livio.rssreader: FAB shell. com.rama.mako: no window. com.nima.socketchat: probed.
 - probe binary rebuilt with lane perf work (alloc census tripwire, no-boxing instantiate).
+
+## cont.6340 — signalsense render; peakorama degradation
+
+- com.signalsense.app: polished network-monitor dark UI — circular gauge with correct "No Data / Mobile data is off" radio introspection, onboarding overlay, stats row.
+- org.woheller69.PeakOrama: AR peak viewer shell with info dialog.
+- com.abast.homebot: renders with overlap defects. com.simpledecredwidget/de.lukaspieper.gcam.services: no window.
