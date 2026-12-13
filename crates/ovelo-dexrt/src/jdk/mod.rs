@@ -663,6 +663,37 @@ pub(crate) fn jdynstr(vm: &mut Vm, t: &str) -> V {
     V::Ref(vm.heap.alloc_str(t))
 }
 
+/// Mint the IntStream backing CharSequence.chars()/codePoints(). Units
+/// are unsigned UTF-16 values; codepoint mode combines valid surrogate
+/// pairs while passing isolated surrogate units through unchanged, which
+/// is exactly java's CharSequence contract.
+pub(crate) fn utf16_stream(vm: &mut Vm, units: &[i32], codepoints: bool) -> V {
+    let mut items = Vec::with_capacity(units.len());
+    if codepoints {
+        let mut i = 0;
+        while i < units.len() {
+            let u = units[i] as u32;
+            if (0xD800..0xDC00).contains(&u) {
+                if let Some(&lo) = units.get(i + 1) {
+                    let lo = lo as u32;
+                    if (0xDC00..0xE000).contains(&lo) {
+                        items.push(V::I32(
+                            (0x10000 + ((u - 0xD800) << 10) + (lo - 0xDC00)) as i32,
+                        ));
+                        i += 2;
+                        continue;
+                    }
+                }
+            }
+            items.push(V::I32(u as i32));
+            i += 1;
+        }
+    } else {
+        items.extend(units.iter().map(|u| V::I32(*u)));
+    }
+    host(vm, "Ljava/util/stream/IntStream;", HostState::List(items))
+}
+
 pub(crate) fn arr(vm: &mut Vm, elem: &str, data: Vec<V>) -> V {
     V::Ref(vm.heap.alloc(Obj::Array {
         elem: elem.to_string(),
