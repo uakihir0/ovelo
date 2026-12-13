@@ -36905,3 +36905,5 @@ leak is unscoped.
 - jp.muo.syncmemories: renders, text overlap/clipping defects.
 - de.tobiasbielefeld.searchbar: engine-icon search bar renders (right edge clipped).
 - se.constructions.andraw: clean instruction + PICK IMAGE.
+
+- io.github.deweyreed.timer.other: FAB coordinate-tap (135,633 logical) injected cleanly but no transition — compose-clickable gap family, partial.
