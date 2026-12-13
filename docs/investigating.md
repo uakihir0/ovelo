@@ -37872,6 +37872,24 @@ leak is unscoped.
 - souch.smp (SicMu Player): music player with REAL track list — seed-tone-1/2/3 with 0:10 durations, star ratings, transport controls; first track shows pause-state icon (playback pipeline active). Media enumeration + playback state end-to-end.
 - com.smartfind.app: complete onboarding render (numbered how-it-works cards). com.example.poleidoscope: welcome dialog. com.zygisk_enc.RecorderX, com.oF2pks.jquarks: probed.
 
+## cont.1979 — matrix 32 classes; dialog-measure census harness deferred as harness-shaped (2026-12-13)
+
+- Constructor matrix extended to 32 classes (TextureView, WebView,
+  CompoundButton, AdapterView, AbsListView). All construct clean.
+  904+1 green.
+- Dialog-measure-path allocation census assessment: the measure path
+  runs INSIDE layout_dialog_root against live view trees — a unit
+  fixture would need the full dialog scaffold (popup root, pinned
+  frame, content children), and the allocations there are the same
+  frame/heap machinery already closed in cont.1976. Measurable only
+  through a probe-side GENDBG-style counter, not a unit census;
+  recorded as the exact shape required so no session re-derives it.
+- NEXT-SEGMENT mechanical resume note: the static-analysis lanes are
+  reaching diminishing returns — the highest-value remaining work is
+  a NEW app corpus probe (pie launcher or a fresh apk from
+  ~/.ovelo/store/apks) mining OVELO_STUBDBG output for unimplemented
+  framework surface, since KeePassDX's surface is exhausted.
+
 ## cont.6385 — nanji glyph corruption evidence (y→v-like substitution)
 
 - com.kazufukurou.nanji: settings list renders BUT text shows glyph corruption — "Svstem" for "System", "Toqgle" for "Toggle" — descender letters (y, g) render with wrong glyphs in this font path. New concrete text-fidelity defect family evidence (distinct from tofu).
