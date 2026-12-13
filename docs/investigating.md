@@ -41282,3 +41282,5 @@ cont.6655 — **conversations (major XMPP) onboarding chain verified** — rich 
 cont.6656 — **kanaquiz answer chain verified** — correct answer tap → new glyph question + Score label appears (quiz state machine end-to-end; score value rendering unclear — honest caveat). CJK glyph pipeline confirmed high quality.
 
 cont.6657 — toadua: compose shell renders incl. skeleton shimmer placeholders, but network data never materializes (async starvation family evidence). divoc.schedule: brand-color shell, body empty.
+
+cont.6658 — poker.odds: form renders with correct defaults but CALCULATE yields no result without card selection (partial). xpenc blank negative.
