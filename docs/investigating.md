@@ -34379,3 +34379,36 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
   (static analysis lane), not runtime stub observation. Also note the
   correct log tag is [stub-arm], not stubdbg — future probes grep
   accordingly.
+
+## cont.5991 — fossify.messages navigation chain VERIFIED
+
+- org.fossify.messages: VERIFIED — Start a conversation navigates to New conversation screen (contact input + correct empty state). Fossify-commons navigation family validated.
+- io.github.stardomains3.oxproxion: chat UI with robot vector renders.
+- fr.mobdev.blooddonation: French medical form renders with correct blood-type fields.
+
+## cont.5992 — chmupocasi live Czech weather, dib2qm render
+
+- cz.jirkovsky.lukas.chmupocasi: FLAGSHIP — live Czech meteorological forecast text (Předpověď na noc/neděli/pondělí/úterý — correct current-day sequence) rendered from network data; diacritics correct.
+- net.sourceforge.dibdib.android.dib2qm: quiz machine UI renders correctly (custom canvas with instructions).
+- org.supersane.wgcontrol: blank.
+
+## cont.5993 — musicsearch compose input gap
+
+- io.github.lydavid.musicsearch: full MusicBrainz UI renders (bottom nav icons correct); tapview focuses search field but typed text does not land — compose semantics indexing gap family again.
+- de.georgelsas.tuttocounter: toolbar renders, body blank. net.stargw.contacts: dark empty list correct degradation.
+
+## cont.5994 — ethicnotes render, tapview pitfall again
+
+- org.jpi59.ethicnotes: full correct UI (hamburger, search field, empty state, FAB). tapview "+" matched the hint text instead of FAB — substring-match artifact; coordinate tap untested.
+- eu.dorfbrunnen.momkin: teal toolbar only. pl.kuben.progressapp: splash.
+
+## cont.5995 — achie onboarding chain partial-verified
+
+- ru.ikkui.achie: VERIFIED-partial — type into Profile name + CREATE creates profile and advances; OK dismisses GPL warning; but main content area blank after onboarding (list not populating/rendering). Text clipping at right edge in warning screen (measure family).
+- de.nodomain.tobihille.seniorlauncher: launcher buttons render. opencontacts.open.com.opencontacts: setup screen renders.
+
+## cont.5996 — wave batch
+
+- io.krmanik.ankiimageocclusion: Cordova-style file:///android_asset/www/ load failure ("connection to server unsuccessful") + overlapping text collision — WebView asset-loading gap recorded.
+- fr.jnda.android.flashalert: welcome renders but illustration white-on-white washed out (theme family).
+- org.openbanners.overlay: settings list renders correctly.
