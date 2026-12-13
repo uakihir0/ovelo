@@ -35438,3 +35438,8 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 
 - nightlock.peppercarrot: comic reader grid structure renders (images unfetched — network lane).
 - net.ebt.muzei.miyazaki: muzei wallpaper color picker renders.
+
+## cont.6138 — sudoku onboarding chain + generator data-layer gap
+
+- org.secuso.privacyfriendlysudoku: SKIP advances onboarding to main menu (input chain verified). Honest blocker: "Levels available: 0" — GeneratorService reports all difficulties missing and never populates the level DB within probe time; NEW GAME can't enter. Likely interpreter-perf-family background generation (lane); recorded.
+- com.example.sekreto: Esperanto steganography app renders dark UI with correct diacritics.
