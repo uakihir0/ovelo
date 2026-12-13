@@ -39918,3 +39918,34 @@ cont.6542 — **Mastodon official welcome flagship render** — elephant mascot 
 cont.6543 — wave negatives: feedexfork appbar-only (async feed family), ringdroid dark-empty.
 
 cont.6544 — **astroclock absolute flagship** — live astronomical clock: correct date 13.12.2026 + time 21:12 (matches system), location 51.22N 12.32O, full star-chart canvas with constellation lines, Saturn labeled at correct position, 24h dial with cardinal points, sunrise/sunset 08:08/16:02 computationally correct for date+latitude, realtime controls. Custom astronomy computation + system time + canvas end-to-end.
+
+## cont.2026 — FilterOutputStream constructor shim landed (was silently swallowing all wrapper writes); gallery still empty — exif IOException escape is the final suspect (2026-12-13)
+
+- Found+fixed a REAL independently-correct defect: the output
+  wrapper delegation lane (io.rs:5835) requires P_DATA but NO
+  constructor shim existed for FilterOutputStream-shaped output
+  streams (only the input side had one at io.rs:1393) — every
+  write through any BufferedOutputStream/DataOutputStream chain
+  was silently swallowed. Added the symmetric shim storing P_DATA
+  + the `out` field. Regression test
+  buffered_output_stream_write_reaches_inner_file green.
+- RE-PROBE: gallery STILL zero writes / zero-length cache entry.
+  The shim is correct and necessary but not sufficient — meaning
+  writes never get ISSUED at all in the gallery flow. Final
+  logical suspect consistent with ALL evidence: the exif
+  orientation sniff throws `IOException: Invalid byte order:
+  ffff8950` as a host throwable; if that exception escapes past
+  glide's internal catch (catch-block type matching or the
+  exception propagation lane), the load aborts BEFORE the copy —
+  the editor-created tmp file then commits empty. This explains:
+  healthy sniff reads, zero copy writes, empty cache, everything.
+- Next exact step: probe the exception catch lane — does the
+  IOException from `y51.z()ByteOrder` get caught by glide's
+  catch(Exception/IOException) handler or unwind past it?
+  `OVELO_TRACE_THROW=1` full trace of where the throw unwinds TO
+  (the trace shows throw sites; check whether execution continues
+  after). If escapes: the catch-type-matching lane (catch block
+  type resolution for host throwables) is the defect — write the
+  failing-first test: throw host IOException inside try, catch
+  IOException in dex — assert caught.
+- Suite 925+1 green pending verify; disk 2.3Gi.
