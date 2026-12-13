@@ -37384,3 +37384,10 @@ leak is unscoped.
 - com.notecryptpro: PARTIAL CHAIN — CREATE opens embedded password form; both fields accept typed input correctly. Honest negatives: password text renders unmasked (input-type password masking fidelity defect); OK button doesn't fire via tapview OR coordinates (hit-routing gap in embedded layout) — crypto database creation unverified.
 - com.pcinpact: Ok dialog tap lands (back arrow appears) but dialog doesn't dismiss — dialog-window input routing family (lane).
 - com.adonai.manman, dev.margani.ghest (polished empty state), com.oF2pks.chairlock, it.collideorscopeapps.codename_hippopotamos, io.github.probecat.airplanescheduler: probed.
+
+## cont.6337 — wave: lnaddr2invoice render; cardsscorekeeper negative
+
+- ua.com.radiokot.lnaddr2invoice: rich scrolling tutorial renders (profile card + photo + npub key).
+- open.com.permissionsmanager: shell with correct "Apps with warnings:0" introspection count.
+- io.github.thachillera.cardsscorekeeper: BOEREN BRIDGE button renders but tap doesn't navigate (hit gap, honest negative).
+- phone.vishnu.dialogmusicplayer: no window (negative).
