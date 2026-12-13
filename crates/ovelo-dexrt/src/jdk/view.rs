@@ -3743,7 +3743,7 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
                 .or_else(|| crate::theme_color(vm, 0x0101_0036).map(|c| c as i32));
             if crate::dbg_flag("OVELO_TCOLORDBG") {
                 static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
-                if N.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 20 {
+                if N.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 200000 {
                     let xml = attr_find(vm, h, "textColor").map(|v| format!("{v:?}")).unwrap_or("-".into());
                     let sty = attr_find(vm, h, "style").map(|v| format!("{v:?}")).unwrap_or("-".into());
                     eprintln!(

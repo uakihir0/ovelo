@@ -38998,3 +38998,21 @@ bold in any fixture app, or instrument the typeface creation path
 for the row inflation context.
 
 cont.6489 — wave: **cpudefense flagship-grade menu render** — chip bitmap logo, circuit-trace vectors with solder joints, correct unlit seven-segment 8.8.8.8, DIP-switch bitmap; honest negative: START NEW GAME button dead (custom imagebutton hit family). **shareviahttp** correct PICK FILES render. **openbooksdownloader** empty shell.
+
+## cont.6525 — white-text resolution exists but hits gone views; deck-name extraction trace inconclusive — cap raised
+
+Correlating TCOLORDBG with viewdump in one boot: the ffffff
+resolutions belong to vis=8 GONE zero-frame views (h12553 — a
+toolbar subtitle slot), so the white-text resolution is not directly
+the deck-name leaf — though actionBarTextColor resolving WHITE in a
+light theme is semantically wrong on its own and worth a separate
+look. The deck-name view (text="Default") produced NO tcolordbg
+line at all — but the probe saturated its 2000-line cap before the
+rows inflate (rows appear only after collection load), so the
+absence is an artifact. Cap raised to 200000 for the next probe.
+Two live readings once the trace lands: (a) the extraction never
+runs for the name view — the paint path never executes for it at
+all — which would make this a draw-dispatch leaf rather than a
+color leaf; (b) it resolves transparent/white through the xmlattr
+branch, confirming the color-resolution leaf with the exact wrong
+value in hand.
