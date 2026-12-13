@@ -34882,3 +34882,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - com.meteocool: onboarding chain verified (CONTINUE → location permission page), but final radar map screen blank (WebView map lane). Honest partial.
 - com.commit451.gitlab: LabCoat welcome renders with correct fox logo decode.
 - a2dp.Vol: main UI renders.
+
+## cont.6060 — wave harvest
+
+- com.stoutner.privacybrowser.standard: loading screen with logo renders.
+- org.sorz.lab.tinykeepass: correct locked-database state with disabled RESET CONFIGURE.
+- io.gitlab.danielrparks.vibrato: DND permission dialog renders.
