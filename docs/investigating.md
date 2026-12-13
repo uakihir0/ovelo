@@ -41178,3 +41178,5 @@ cont.6645 — **plees_tracker sleep-tracking chain verified** — Start FAB → 
 cont.6646 — calculatorYou: keypad render full; digit/operator taps land and display updates live (input pipeline positive).
 
 cont.6647 — tickmate: correct empty-state render; tap-here chain no-op (negative). bmicalculator: severe measure-collapse overlap (negative). passandroid: correct empty state, FAB visually absent (render family).
+
+cont.6648 — quaap.primary: recording-dialog dismiss chain positive; full setup render (student/subject pickers with correct selection states). LOS GEHT'S start tap no-op so far (hit evidence).
