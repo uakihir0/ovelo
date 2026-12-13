@@ -37922,3 +37922,9 @@ leak is unscoped.
 ## cont.6391 — snapdrop splash render
 
 - com.fmsys.snapdrop: PairDrop onboarding splash renders correctly. rs.ltt.android: blank.
+
+## cont.6392 — regression sweep with rebuilt probe (lanes merged)
+
+- org.tasks: onboarding Continue → main screen re-verified on latest build (no crash).
+- app.chompass: Get started STILL doesn't advance even with latest lanes — persistent compose wizard-navigation gap (not the same as Tasks' fixed path).
+- com.github.cvzi.wallpaperexport: probed.
