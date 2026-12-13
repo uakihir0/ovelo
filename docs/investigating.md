@@ -34154,3 +34154,17 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 ## cont.5970 — blorpblorp input negative but live-data bonus evidence
 
 - xyz.blorpblorp.app: tapview None (compose indexing) + coordinate tap no navigation — honest input negative. BUT vote count changed 66→67 between probe runs minutes apart — live federated data revalidates in real time.
+
+
+## cont.1895 — frameless filter REVERTED: unsound discriminant (2026-12-13)
+
+- The cont.1894 frameless-debris filter broke 4 pseudo_edit key tests:
+  detached editors can legitimately be frameless (never laid out yet
+  key-receivable) — framelessness does NOT discriminate menu debris
+  from real detached editors. REVERTED both paths and deleted the
+  unsound test; the parenthood filter (cont.1889) stands. The menu
+  debris question returns to the lifecycle lane: stop the phantom
+  inflation or dedupe at the inflation site — scan-side filtering
+  cannot solve it without a sound discriminant. Suite 853+37 green.
+  Note: the cont.1894 commit briefly pushed the broken filter; this
+  revert is the fix-forward.
