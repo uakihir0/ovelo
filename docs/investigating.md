@@ -35076,3 +35076,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - org.sufficientlysecure.keychain: SKIP SETUP tap navigates setup wizard to main My Keys screen with correct empty state — major-app chain verified.
 - org.woheller69.spritpreise: onboarding wizard renders.
 - com.shatteredpixel.shatteredpixeldungeon: black window (GL game family).
+
+## cont.6089 — wave harvest
+
+- org.c_base.c_beam: detailed spacestation bitmap artwork renders with correct branding.
+- fr.gaulupeau.apps.InThePoche: wallabag wizard renders.
+- com.oasisfeng.island.fdroid: welcome renders with text overlap.
