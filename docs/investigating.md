@@ -38797,3 +38797,24 @@ may be memoized and served forever, since the cache key is spec-only
 and the adapter-count invalidation may not reach it; (3) compare
 against a minimal wrap→match RecyclerView repro fixture. The
 MATCHEXACT workaround stays env-gated as the bisection control.
+
+## cont.6519 — row-text leaf: color resolution eliminated, frame/clip anomalies are the remaining suspects
+
+TCOLORDBG probe: every container in the deck-picker chain resolves
+textColor to ff000000 (black) through the fallback chain — theme
+resolution is NOT the leaf. Meanwhile viewdump shows the deck-name
+FixedTextView DOES exist with vis=0 and text="Default" — but at
+frame=0,0,64,48: a 64px-wide clip for a 20sp bold string needing
+~90px. The counts render (faintly) at the right while the name at
+the left shows nothing at all. Remaining hypotheses in order: (a)
+the row's dex layout pass assigns broken frames — name view clipped
+to a sliver or positioned outside the visible row (RelativeLayout
+rule resolution in the item layout: deck_name_linear_layout sits
+toEndOf indent_view and toStartOf counts_layout — if either anchor
+resolves wrong the row content compresses); (b) maxLines/ellipsize
+measure interplay collapsing the measured width; (c) text paint
+alpha/color-filter state leaking into these specific draws. The
+faintness of the counts (correct-position, wrong intensity) remains
+unexplained by any theory so far and may be a third independent
+rendering leaf — direct pixel-level comparison of the count glyphs
+against a healthy capture is the cheap discriminator.
