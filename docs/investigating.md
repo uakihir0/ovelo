@@ -35883,3 +35883,7 @@ leak is unscoped.
 ## cont.6197 — wave harvest
 
 - org.droidupnp: UPnP browser renders with correct no-device degradation and transport controls. eu.veldsoft.vitosha.blackjack: game table renders (Deck:104/104 counter accurate) but layout overlapped — measure-collapse family sample.
+
+## cont.6198 — wave harvest
+
+- com.sleeptimer: timer UI with number-picker columns renders accurately.
