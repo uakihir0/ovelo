@@ -6062,6 +6062,20 @@ pub(crate) fn natural_cmp(vm: &mut Vm, a: V, b: V) -> i32 {
 // Optional
 
 fn optional_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V>> {
+    // Primitive optionals carry raw scalars in the slot — zero is a real
+    // value there, so only the reference-null shape means empty.
+    // Reference optionals keep the lenient test because dex untyped
+    // registers blur null and integer zero in object contexts.
+    let primitive = class.contains("OptionalInt")
+        || class.contains("OptionalLong")
+        || class.contains("OptionalDouble");
+    let empty_slot = |v: V| {
+        if primitive {
+            matches!(v, V::Ref(0))
+        } else {
+            is_null(v)
+        }
+    };
     match name {
         "of" | "ofNullable" => Some(host(vm, class, HostState::Slot(args[0]))),
         "empty" => Some(host(vm, class, HostState::Slot(V::Ref(0)))),
@@ -6071,7 +6085,7 @@ fn optional_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Opt
                 V::Ref(h) => slot_of(vm, h).unwrap_or(V::Ref(0)),
                 x => x,
             };
-            if name != "get" && is_null(v) {
+            if name != "get" && empty_slot(v) {
                 let e = vm.throw_builtin("Ljava/util/NoSuchElementException;", "Optional empty");
                 // orElseThrow may return the supplier's exception; be simple
                 let _ = e;
@@ -6085,14 +6099,14 @@ fn optional_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Opt
                 V::Ref(h) => slot_of(vm, h).unwrap_or(V::Ref(0)),
                 x => x,
             };
-            Some(if is_null(v) { args[1] } else { v })
+            Some(if empty_slot(v) { args[1] } else { v })
         }
         "isPresent" | "isEmpty" => {
             let v = match args[0] {
                 V::Ref(h) => slot_of(vm, h).unwrap_or(V::Ref(0)),
                 x => x,
             };
-            let empty = is_null(v);
+            let empty = empty_slot(v);
             Some(V::I32(
                 if name == "isPresent" { !empty } else { empty } as i32
             ))
@@ -6105,7 +6119,7 @@ fn optional_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Opt
                 V::Ref(h) => slot_of(vm, h).unwrap_or(V::Ref(0)),
                 x => x,
             };
-            let present = !is_null(v);
+            let present = !empty_slot(v);
             match name {
                 "ifPresent" | "ifPresentOrElse" => {
                     if present {

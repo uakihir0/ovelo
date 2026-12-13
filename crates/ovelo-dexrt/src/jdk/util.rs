@@ -49,6 +49,9 @@ const P_STATS_COMP: u32 = u32::MAX - 1144;
 const P_STATS_SIMPLE: u32 = u32::MAX - 1145;
 const P_STREAM_FMAP_SRC: u32 = u32::MAX - 1131;
 const P_STREAM_FMAP_FN: u32 = u32::MAX - 1132;
+const P_STREAM_FMAP_MULTI: u32 = u32::MAX - 1133;
+const P_MAPMULTI_COLLECT: u32 = u32::MAX - 1134;
+const P_STREAM_CHAIN: u32 = u32::MAX - 1135;
 
 const P_TIMER_TARGET: u32 = u32::MAX - 827;
 const P_TIMER_PERIOD: u32 = u32::MAX - 828;
@@ -213,9 +216,9 @@ fn optional_stream_value(vm: &mut Vm, kind: &str, v: V) -> V {
 
 fn map_target_kind(source: &str, name: &str) -> &'static str {
     match name {
-        "mapToInt" | "flatMapToInt" => "int",
-        "mapToLong" | "flatMapToLong" => "long",
-        "mapToDouble" | "flatMapToDouble" => "double",
+        "mapToInt" | "flatMapToInt" | "mapMultiToInt" => "int",
+        "mapToLong" | "flatMapToLong" | "mapMultiToLong" => "long",
+        "mapToDouble" | "flatMapToDouble" | "mapMultiToDouble" => "double",
         "mapToObj" => "ref",
         // flatMap stays in the source family for primitive streams in
         // the shapes guests actually exercise; reference flatMap is ref.
@@ -343,7 +346,7 @@ fn sort_stream_items(vm: &mut Vm, items: &mut Vec<V>, cmp: Option<u32>) -> Rt<()
 /// carries its upstream plus mapper until a downstream operation observes
 /// it. Ordinary terminals force the whole stage; short-circuiting users
 /// can evaluate only a prefix through eval_flatmap_prefix.
-fn stream_flatmap_parts(vm: &Vm, this: V) -> Option<(V, u32)> {
+fn stream_flatmap_parts(vm: &Vm, this: V) -> Option<(V, u32, bool)> {
     let V::Ref(h) = this else { return None };
     let src = pseudo_get(vm, h, P_STREAM_FMAP_SRC)?;
     let f = match pseudo_get(vm, h, P_STREAM_FMAP_FN) {
@@ -353,37 +356,410 @@ fn stream_flatmap_parts(vm: &Vm, this: V) -> Option<(V, u32)> {
     if crate::jdk::is_null(src) {
         None
     } else {
-        Some((src, f))
+        let multi = pseudo_get(vm, h, P_STREAM_FMAP_MULTI).is_some();
+        Some((src, f, multi))
     }
+}
+
+/// Downstream stage composition for deferred streams. Java streams are
+/// lazy end-to-end: `stream.mapMulti(f).filter(p).findFirst()` must not
+/// invoke the mapper past the first matching element, no matter how many
+/// element-wise or positional stages sit between. Rather than forcing
+/// evaluation at each intermediate call, those stages append themselves
+/// to a chain on the deferred stream; the terminal-side walkers below
+/// expand source elements through the whole chain one at a time.
+///
+/// Entries are flattened triples in a host list: opcode, argument, and
+/// the output-kind code (0 ref, 1 int, 2 long, 3 double).
+const CHAIN_FILTER: i32 = 1;
+const CHAIN_MAP: i32 = 2;
+const CHAIN_FLATMAP: i32 = 3;
+const CHAIN_MAPMULTI: i32 = 4;
+const CHAIN_PEEK: i32 = 5;
+const CHAIN_LIMIT: i32 = 6;
+const CHAIN_SKIP: i32 = 7;
+const CHAIN_TAKEWHILE: i32 = 8;
+const CHAIN_DROPWHILE: i32 = 9;
+
+fn chain_kind_code(kind: &str) -> i32 {
+    match kind {
+        "int" => 1,
+        "long" => 2,
+        "double" => 3,
+        _ => 0,
+    }
+}
+
+fn chain_code_kind(code: i32) -> &'static str {
+    match code {
+        1 => "int",
+        2 => "long",
+        3 => "double",
+        _ => "ref",
+    }
+}
+
+/// Read the deferred composition chain of a stream, if any: the upstream
+/// plus every stage in application order. The first entry is the original
+/// flatMap/mapMulti stage; later entries were appended by downstream
+/// element-wise or positional intermediate operations.
+fn stream_chain_parts(vm: &Vm, this: V) -> Option<(V, Vec<(i32, V, i32)>)> {
+    let V::Ref(h) = this else { return None };
+    let src = pseudo_get(vm, h, P_STREAM_FMAP_SRC)?;
+    if crate::jdk::is_null(src) {
+        return None;
+    }
+    let entries = match pseudo_get(vm, h, P_STREAM_CHAIN) {
+        Some(V::Ref(ch)) => match vm.heap.get(ch) {
+            Some(Obj::Host {
+                state: HostState::List(items),
+                ..
+            }) => items
+                .chunks_exact(3)
+                .filter_map(|t| {
+                    let op = match t[0] {
+                        V::I32(o) => o,
+                        _ => return None,
+                    };
+                    let kind = match t[2] {
+                        V::I32(k) => k,
+                        _ => 0,
+                    };
+                    Some((op, t[1], kind))
+                })
+                .collect(),
+            _ => Vec::new(),
+        },
+        _ => Vec::new(),
+    };
+    if entries.is_empty() {
+        // Legacy shape without a chain list: synthesize the first stage
+        // from the original flatMap metadata.
+        let f = pseudo_get(vm, h, P_STREAM_FMAP_FN)?;
+        let multi = pseudo_get(vm, h, P_STREAM_FMAP_MULTI).is_some();
+        let op = if multi { CHAIN_MAPMULTI } else { CHAIN_FLATMAP };
+        let kind = chain_kind_code(stream_kind(vm, "", this));
+        return Some((src, vec![(op, f, kind)]));
+    }
+    Some((src, entries))
+}
+
+/// Append one downstream stage to a deferred stream's composition chain,
+/// minting the new output stream. Returns None when the receiver is not
+/// a deferred stream — the caller then runs its ordinary eager logic.
+fn chain_append_stage(vm: &mut Vm, this: V, op: i32, arg: V, out_kind: &str) -> Option<V> {
+    let (src, mut entries) = stream_chain_parts(vm, this)?;
+    entries.push((op, arg, chain_kind_code(out_kind)));
+    let mut flat = Vec::with_capacity(entries.len() * 3);
+    for (o, a, k) in &entries {
+        flat.push(V::I32(*o));
+        flat.push(*a);
+        flat.push(V::I32(*k));
+    }
+    let deferred = stream_obj_kind(vm, out_kind, Vec::new());
+    if let V::Ref(oh) = deferred {
+        let chain = host(vm, "Ljava/util/stream/Stream;", HostState::List(flat));
+        pseudo_set(vm, oh, P_STREAM_FMAP_SRC, src);
+        pseudo_set(vm, oh, P_STREAM_CHAIN, chain);
+        if let V::Ref(th) = this {
+            for key in [P_STREAM_FMAP_FN, P_STREAM_FMAP_MULTI] {
+                if let Some(v) = pseudo_get(vm, th, key) {
+                    pseudo_set(vm, oh, key, v);
+                }
+            }
+        }
+    }
+    Some(deferred)
+}
+
+/// Terminal-side sink for chain evaluation: either collect emitted
+/// elements up to a budget, or drive a match terminal per element.
+enum ChainSink {
+    Collect { out: Vec<V>, budget: usize },
+    Match {
+        pred: u32,
+        terminal: &'static str,
+        result: Option<i32>,
+    },
+}
+
+fn chain_sink_emit(vm: &mut Vm, item: V, sink: &mut ChainSink) -> Rt<bool> {
+    match sink {
+        ChainSink::Collect { out, budget } => {
+            out.push(item);
+            Ok(out.len() >= *budget)
+        }
+        ChainSink::Match {
+            pred,
+            terminal,
+            result,
+        } => {
+            let yes = vm
+                .call_virtual_rt(*pred, "test", &[item])?
+                .map(|v| i32v(v) != 0)
+                .unwrap_or(false);
+            match (*terminal, yes) {
+                ("anyMatch", true) => {
+                    *result = Some(1);
+                    Ok(true)
+                }
+                ("noneMatch", true) => {
+                    *result = Some(0);
+                    Ok(true)
+                }
+                ("allMatch", false) => {
+                    *result = Some(0);
+                    Ok(true)
+                }
+                _ => Ok(false),
+            }
+        }
+    }
+}
+
+/// Push one element through the composition chain starting at stage
+/// `idx`, emitting leaf items into the sink. Returns true when evaluation
+/// must stop entirely — either the sink is satisfied or a downstream
+/// limit cut the stream off. Positional stages thread their counters
+/// through `state`, indexed by chain position.
+fn chain_expand(
+    vm: &mut Vm,
+    item: V,
+    entries: &[(i32, V, i32)],
+    idx: usize,
+    state: &mut Vec<usize>,
+    sink: &mut ChainSink,
+) -> Rt<bool> {
+    if idx == entries.len() {
+        return chain_sink_emit(vm, item, sink);
+    }
+    let (op, arg, outcode) = entries[idx];
+    let out_kind = chain_code_kind(outcode);
+    match op {
+        CHAIN_FILTER => {
+            let f = match arg {
+                V::Ref(f) if f != 0 => f,
+                _ => return chain_expand(vm, item, entries, idx + 1, state, sink),
+            };
+            let keep = vm
+                .call_virtual_rt(f, "test", &[item])?
+                .map(|v| i32v(v) != 0)
+                .unwrap_or(false);
+            if keep {
+                chain_expand(vm, item, entries, idx + 1, state, sink)
+            } else {
+                Ok(false)
+            }
+        }
+        CHAIN_MAP => {
+            let f = match arg {
+                V::Ref(f) if f != 0 => f,
+                _ => return Ok(false),
+            };
+            let method = if out_kind == "ref" {
+                "apply"
+            } else {
+                primitive_apply_name(out_kind).unwrap_or("apply")
+            };
+            if let Some(mapped) = vm.call_virtual_rt(f, method, &[item])? {
+                let mapped = primitive_value_from_guest(vm, out_kind, mapped);
+                chain_expand(vm, mapped, entries, idx + 1, state, sink)
+            } else {
+                Ok(false)
+            }
+        }
+        CHAIN_FLATMAP => {
+            let f = match arg {
+                V::Ref(f) if f != 0 => f,
+                _ => return Ok(false),
+            };
+            let Some(mapped) = vm.call_virtual_rt(f, "apply", &[item])? else {
+                return Ok(false);
+            };
+            if crate::jdk::is_null(mapped) {
+                return Ok(false);
+            }
+            force_stream_sort(vm, mapped)?;
+            for flat in stream_items(vm, mapped) {
+                let flat = primitive_value_from_guest(vm, out_kind, flat);
+                if chain_expand(vm, flat, entries, idx + 1, state, sink)? {
+                    return Ok(true);
+                }
+            }
+            Ok(false)
+        }
+        CHAIN_MAPMULTI => {
+            let f = match arg {
+                V::Ref(f) if f != 0 => f,
+                _ => return Ok(false),
+            };
+            for flat in eval_mapmulti_step(vm, f, item, out_kind)? {
+                if chain_expand(vm, flat, entries, idx + 1, state, sink)? {
+                    return Ok(true);
+                }
+            }
+            Ok(false)
+        }
+        CHAIN_PEEK => {
+            if let V::Ref(f) = arg {
+                if f != 0 {
+                    vm.call_virtual_rt(f, "accept", &[item])?;
+                }
+            }
+            chain_expand(vm, item, entries, idx + 1, state, sink)
+        }
+        CHAIN_LIMIT => {
+            let n = i64num(arg).max(0) as usize;
+            state[idx] += 1;
+            if state[idx] > n {
+                // Defensive: pulling stopped at the n-th item already, so
+                // an (n+1)-th arrival should never happen — but if the
+                // chain shape changes, downstream stays closed.
+                return Ok(true);
+            }
+            let stop = chain_expand(vm, item, entries, idx + 1, state, sink)?;
+            // Java's limit short-circuits upstream: once the n-th element
+            // has passed through, no further upstream elements are pulled
+            // at all, whether or not downstream kept this one.
+            Ok(stop || state[idx] == n)
+        }
+        CHAIN_SKIP => {
+            let n = i64num(arg).max(0) as usize;
+            state[idx] += 1;
+            if state[idx] <= n {
+                Ok(false)
+            } else {
+                chain_expand(vm, item, entries, idx + 1, state, sink)
+            }
+        }
+        CHAIN_TAKEWHILE => {
+            // state 0 open, 1 closed. The first failing element closes
+            // the stream entirely — java pulls nothing further upstream.
+            if state[idx] == 1 {
+                return Ok(true);
+            }
+            let keep = match arg {
+                V::Ref(f) if f != 0 => vm
+                    .call_virtual_rt(f, "test", &[item])?
+                    .map(|v| i32v(v) != 0)
+                    .unwrap_or(false),
+                _ => false,
+            };
+            if keep {
+                chain_expand(vm, item, entries, idx + 1, state, sink)
+            } else {
+                state[idx] = 1;
+                Ok(true)
+            }
+        }
+        CHAIN_DROPWHILE => {
+            // state 0 dropping, 1 passing. Once one element fails the
+            // predicate every later element passes untested — the
+            // predicate must not fire again, matching java exactly.
+            if state[idx] == 0 {
+                let drop_it = match arg {
+                    V::Ref(f) if f != 0 => vm
+                        .call_virtual_rt(f, "test", &[item])?
+                        .map(|v| i32v(v) != 0)
+                        .unwrap_or(false),
+                    _ => false,
+                };
+                if drop_it {
+                    return Ok(false);
+                }
+                state[idx] = 1;
+            }
+            chain_expand(vm, item, entries, idx + 1, state, sink)
+        }
+        _ => chain_expand(vm, item, entries, idx + 1, state, sink),
+    }
+}
+
+/// Drive the composition chain over the upstream elements one at a time.
+/// This is the single evaluation engine behind full forcing, prefix
+/// evaluation, and match terminals, so every terminal observes the same
+/// lazy expansion order java specifies.
+fn chain_eval(vm: &mut Vm, this: V, sink: &mut ChainSink) -> Rt<Option<()>> {
+    let Some((src, entries)) = stream_chain_parts(vm, this) else {
+        return Ok(None);
+    };
+    chain_eval_inner(vm, src, &entries, sink)?;
+    Ok(Some(()))
+}
+
+fn chain_eval_inner(vm: &mut Vm, src: V, entries: &[(i32, V, i32)], sink: &mut ChainSink) -> Rt<()> {
+    // A limit(0) anywhere in the chain means no element can ever pass:
+    // java pulls nothing upstream at all, so a throwing mapper must
+    // never run. The stream evaluates as empty for every terminal.
+    if entries
+        .iter()
+        .any(|&(op, arg, _)| op == CHAIN_LIMIT && i64num(arg).max(0) == 0)
+    {
+        return Ok(());
+    }
+    force_stream_sort(vm, src)?;
+    let source_items = stream_items(vm, src);
+    let mut state = vec![0usize; entries.len()];
+    for item in source_items {
+        if chain_expand(vm, item, entries, 0, &mut state, sink)? {
+            break;
+        }
+    }
+    Ok(())
+}
+
+/// One mapMulti expansion step: hand the guest mapper a fresh collector
+/// consumer and drain whatever it pushed, normalized to the target kind.
+/// The collector is receiver-shape dispatched — see
+/// mapmulti_collector_call — because the guest invokes accept on it.
+fn eval_mapmulti_step(vm: &mut Vm, f: u32, item: V, kind: &str) -> Rt<Vec<V>> {
+    let consumer_desc = match kind {
+        "int" => "Ljava/util/function/IntConsumer;",
+        "long" => "Ljava/util/function/LongConsumer;",
+        "double" => "Ljava/util/function/DoubleConsumer;",
+        _ => "Ljava/util/function/Consumer;",
+    };
+    let coll = host(vm, consumer_desc, HostState::List(Vec::new()));
+    if let V::Ref(ch) = coll {
+        pseudo_set(vm, ch, P_MAPMULTI_COLLECT, V::I32(1));
+    }
+    vm.call_virtual_rt(f, "accept", &[item, coll])?;
+    let pushed = if let V::Ref(ch) = coll {
+        match vm.heap.get(ch) {
+            Some(Obj::Host {
+                state: HostState::List(items),
+                ..
+            }) => items.clone(),
+            _ => Vec::new(),
+        }
+    } else {
+        Vec::new()
+    };
+    Ok(pushed
+        .into_iter()
+        .map(|v| primitive_value_from_guest(vm, kind, v))
+        .collect())
 }
 
 /// Force one deferred flatMap stage completely. Null mapped streams are
 /// skipped per the JDK implementation; mapped streams themselves are
 /// forced so nested stages flatten in order.
 fn force_stream_flatmap(vm: &mut Vm, this: V) -> Rt<()> {
-    let Some((src, f)) = stream_flatmap_parts(vm, this) else {
+    let Some((src, entries)) = stream_chain_parts(vm, this) else {
         return Ok(());
     };
     let V::Ref(out_h) = this else { return Ok(()) };
     // Clear before evaluation: a mapper exception ends the pipeline, and
     // recursive nested stages must never re-enter this object.
     pseudo_set(vm, out_h, P_STREAM_FMAP_SRC, V::Ref(0));
-    force_stream_sort(vm, src)?;
-    let source_items = stream_items(vm, src);
-    let kind = stream_kind(vm, "", this);
-    let mut out = stream_items(vm, this);
-    for item in source_items {
-        let Some(mapped) = vm.call_virtual_rt(f, "apply", &[item])? else {
-            continue;
-        };
-        if crate::jdk::is_null(mapped) {
-            continue;
-        }
-        force_stream_sort(vm, mapped)?;
-        for flat in stream_items(vm, mapped) {
-            out.push(primitive_value_from_guest(vm, kind, flat));
-        }
-    }
+    let mut sink = ChainSink::Collect {
+        out: Vec::new(),
+        budget: usize::MAX,
+    };
+    chain_eval_inner(vm, src, &entries, &mut sink)?;
+    let ChainSink::Collect { out, .. } = sink else {
+        return Ok(());
+    };
     if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(out_h) {
         *state = HostState::List(out);
     }
@@ -395,31 +771,20 @@ fn force_stream_flatmap(vm: &mut Vm, this: V) -> Rt<()> {
 /// findFirst/findAny and a downstream limit: mapper invocation stops as
 /// soon as the requested prefix is satisfied.
 fn eval_flatmap_prefix(vm: &mut Vm, this: V, want: usize) -> Rt<Option<Vec<V>>> {
-    let Some((src, f)) = stream_flatmap_parts(vm, this) else {
+    if stream_chain_parts(vm, this).is_none() {
         return Ok(None);
-    };
+    }
     if want == 0 {
         return Ok(Some(Vec::new()));
     }
-    force_stream_sort(vm, src)?;
-    let source_items = stream_items(vm, src);
-    let kind = stream_kind(vm, "", this);
-    let mut out = Vec::new();
-    'source: for item in source_items {
-        let Some(mapped) = vm.call_virtual_rt(f, "apply", &[item])? else {
-            continue;
-        };
-        if crate::jdk::is_null(mapped) {
-            continue;
-        }
-        force_stream_sort(vm, mapped)?;
-        for flat in stream_items(vm, mapped) {
-            out.push(primitive_value_from_guest(vm, kind, flat));
-            if out.len() >= want {
-                break 'source;
-            }
-        }
-    }
+    let mut sink = ChainSink::Collect {
+        out: Vec::new(),
+        budget: want,
+    };
+    chain_eval(vm, this, &mut sink)?;
+    let ChainSink::Collect { out, .. } = sink else {
+        return Ok(Some(Vec::new()));
+    };
     Ok(Some(out))
 }
 
@@ -428,39 +793,28 @@ fn eval_flatmap_prefix(vm: &mut Vm, this: V, want: usize) -> Rt<Option<Vec<V>>> 
 /// allMatch, and noneMatch instead of forcing later mapper invocations
 /// whose results cannot affect the answer.
 fn eval_flatmap_match(vm: &mut Vm, this: V, pred: u32, name: &str) -> Rt<Option<i32>> {
-    let Some((src, f)) = stream_flatmap_parts(vm, this) else {
+    if stream_chain_parts(vm, this).is_none() {
+        return Ok(None);
+    }
+    let terminal: &'static str = match name {
+        "anyMatch" => "anyMatch",
+        "noneMatch" => "noneMatch",
+        _ => "allMatch",
+    };
+    let mut sink = ChainSink::Match {
+        pred,
+        terminal,
+        result: None,
+    };
+    chain_eval(vm, this, &mut sink)?;
+    let ChainSink::Match { result, .. } = sink else {
         return Ok(None);
     };
-    force_stream_sort(vm, src)?;
-    let source_items = stream_items(vm, src);
-    let kind = stream_kind(vm, "", this);
-    for item in source_items {
-        let Some(mapped) = vm.call_virtual_rt(f, "apply", &[item])? else {
-            continue;
-        };
-        if crate::jdk::is_null(mapped) {
-            continue;
-        }
-        force_stream_sort(vm, mapped)?;
-        for flat in stream_items(vm, mapped) {
-            let flat = primitive_value_from_guest(vm, kind, flat);
-            let yes = vm
-                .call_virtual_rt(pred, "test", &[flat])?
-                .map(|v| i32v(v) != 0)
-                .unwrap_or(false);
-            match (name, yes) {
-                ("anyMatch", true) => return Ok(Some(1)),
-                ("noneMatch", true) => return Ok(Some(0)),
-                ("allMatch", false) => return Ok(Some(0)),
-                _ => {}
-            }
-        }
-    }
-    Ok(Some(match name {
+    Ok(Some(result.unwrap_or(match name {
         "anyMatch" => 0,
         "noneMatch" => 1,
         _ => 1,
-    }))
+    })))
 }
 /// Math.min/Math.max double semantics for summary statistics: NaN
 /// contaminates either way and signed zeroes keep their ordering
@@ -945,6 +1299,24 @@ pub(crate) fn call(
     // just the static dispatch class, decides this small surface.
     if let Some(r) = stream_builder_call(vm, name, args)? {
         return Ok(Some(r));
+    }
+    // mapMulti collector consumers: the guest mapper invokes accept on
+    // the host-minted consumer — receiver shape decides because the
+    // static dispatch class is just the Consumer interface.
+    if name == "accept" {
+        if let Some(V::Ref(h)) = args.first().copied() {
+            if h != 0 && pseudo_get(vm, h, P_MAPMULTI_COLLECT).is_some() {
+                let item = args.get(1).copied().unwrap_or(V::Ref(0));
+                if let Some(Obj::Host {
+                    state: HostState::List(items),
+                    ..
+                }) = vm.heap.get_mut(h)
+                {
+                    items.push(item);
+                }
+                return Ok(Some(None));
+            }
+        }
     }
     Ok(
         if class == "Ljava/util/Timer;" || class == "Ljava/util/TimerTask;" {
@@ -1727,6 +2099,7 @@ pub(crate) fn call(
                 }
                 "collect" | "toList" | "toArray" | "count" | "forEach" | "forEachOrdered"
                 | "filter" | "map" | "flatMap" | "flatMapToInt" | "flatMapToLong" | "flatMapToDouble" | "mapToInt" | "mapToLong" | "mapToDouble" | "mapToObj"
+                | "mapMulti" | "mapMultiToInt" | "mapMultiToLong" | "mapMultiToDouble"
                 | "reduce" | "findFirst" | "findAny" | "anyMatch" | "allMatch" | "noneMatch"
                 | "min" | "max" | "sorted" | "distinct" | "limit" | "skip" | "peek" | "onClose"
                 | "close" | "isParallel" | "sequential" | "parallel" | "unordered"
@@ -1734,16 +2107,42 @@ pub(crate) fn call(
                 | "summaryStatistics" | "takeWhile" | "dropWhile"
                 | "iterator0" | "spliterator" => {
                     let this = args.first().copied().unwrap_or(V::Ref(0));
+                    // Java performs Objects.requireNonNull on the mapper
+                    // inside the flatMap/mapMulti method bodies — the NPE
+                    // therefore fires BEFORE any deferred sorted comparator
+                    // is forced by the prologue below.
+                    if name.starts_with("flatMap") || name.starts_with("mapMulti") {
+                        if crate::jdk::is_null(args.get(1).copied().unwrap_or(V::Ref(0))) {
+                            return Err(vm.throw_builtin(
+                                "Ljava/lang/NullPointerException;",
+                                "flatMap/mapMulti mapper is null",
+                            ));
+                        }
+                    }
                     if matches!(name, "findFirst" | "findAny") {
                         if let Some(prefix) = eval_flatmap_prefix(vm, this, 1)? {
-                            let v = prefix.first().copied().unwrap_or(V::Ref(0));
                             let kind = stream_kind(vm, class, this);
-                            return Ok(Some(Some(optional_stream_value(vm, kind, v))));
-                        }
-                    } else if name == "limit" && stream_flatmap_parts(vm, this).is_some() {
-                        let n = i64num(args.get(1).copied().unwrap_or(V::I64(0))).max(0) as usize;
-                        if let Some(prefix) = eval_flatmap_prefix(vm, this, n)? {
-                            return Ok(Some(Some(stream_like(vm, class, this, prefix))));
+                            match prefix.first().copied() {
+                                Some(v) => {
+                                    // JDK: Optional.of(null) — the terminal
+                                    // throws NPE for a null element rather
+                                    // than answering an empty Optional.
+                                    // Reference streams only: the runtime's
+                                    // null test also fires on scalar zero
+                                    // (dex reuses the zero slot for null),
+                                    // and a primitive 0 is a real element.
+                                    if kind == "ref" && crate::jdk::is_null(v) {
+                                        return Err(vm.throw_builtin(
+                                            "Ljava/lang/NullPointerException;",
+                                            "findFirst element is null",
+                                        ));
+                                    }
+                                    return Ok(Some(Some(optional_stream_value(vm, kind, v))));
+                                }
+                                None => {
+                                    return Ok(Some(Some(optional_stream_value(vm, kind, V::Ref(0)))));
+                                }
+                            }
                         }
                     } else if matches!(name, "anyMatch" | "allMatch" | "noneMatch") {
                         if let Some(V::Ref(pred)) = args.get(1).copied() {
@@ -1751,6 +2150,41 @@ pub(crate) fn call(
                                 if let Some(r) = eval_flatmap_match(vm, this, pred, name)? {
                                     return Ok(Some(Some(V::I32(r))));
                                 }
+                            }
+                        }
+                    }
+                    // Lazy composition contract: element-wise and
+                    // positional intermediate operations applied to a
+                    // deferred stream extend its chain instead of forcing
+                    // evaluation. This is what keeps java's short-circuit
+                    // order across stage boundaries — e.g. mapMulti
+                    // followed by filter and findFirst only invokes the
+                    // mapper until the first surviving element.
+                    if stream_chain_parts(vm, this).is_some() {
+                        let in_kind = stream_kind(vm, class, this);
+                        let composed: Option<(i32, V, &str)> = match name {
+                            "filter" => Some((CHAIN_FILTER, args.get(1).copied().unwrap_or(V::Ref(0)), in_kind)),
+                            "map" | "mapToInt" | "mapToLong" | "mapToDouble" | "mapToObj" => {
+                                Some((CHAIN_MAP, args.get(1).copied().unwrap_or(V::Ref(0)), map_target_kind(in_kind, name)))
+                            }
+                            "flatMap" | "flatMapToInt" | "flatMapToLong" | "flatMapToDouble" => {
+                                Some((CHAIN_FLATMAP, args.get(1).copied().unwrap_or(V::Ref(0)), map_target_kind(in_kind, name)))
+                            }
+                            "mapMulti" | "mapMultiToInt" | "mapMultiToLong" | "mapMultiToDouble" => {
+                                Some((CHAIN_MAPMULTI, args.get(1).copied().unwrap_or(V::Ref(0)), map_target_kind(in_kind, name)))
+                            }
+                            "peek" => Some((CHAIN_PEEK, args.get(1).copied().unwrap_or(V::Ref(0)), in_kind)),
+                            "takeWhile" => Some((CHAIN_TAKEWHILE, args.get(1).copied().unwrap_or(V::Ref(0)), in_kind)),
+                            "dropWhile" => Some((CHAIN_DROPWHILE, args.get(1).copied().unwrap_or(V::Ref(0)), in_kind)),
+                            "limit" | "skip" => {
+                                let op = if name == "limit" { CHAIN_LIMIT } else { CHAIN_SKIP };
+                                Some((op, args.get(1).copied().unwrap_or(V::I64(0)), in_kind))
+                            }
+                            _ => None,
+                        };
+                        if let Some((op, arg, out_kind)) = composed {
+                            if let Some(v) = chain_append_stage(vm, this, op, arg, out_kind) {
+                                return Ok(Some(Some(v)));
                             }
                         }
                     }
@@ -1786,7 +2220,8 @@ pub(crate) fn call(
                             }
                             Some(Some(stream_like(vm, class, this, out)))
                         }
-                        "map" | "mapToInt" | "mapToLong" | "mapToDouble" | "mapToObj" | "flatMap" | "flatMapToInt" | "flatMapToLong" | "flatMapToDouble" => {
+                        "map" | "mapToInt" | "mapToLong" | "mapToDouble" | "mapToObj" | "flatMap" | "flatMapToInt" | "flatMapToLong" | "flatMapToDouble"
+                        | "mapMulti" | "mapMultiToInt" | "mapMultiToLong" | "mapMultiToDouble" => {
                             let mut out = Vec::new();
                             let source_kind = stream_kind(vm, class, this);
                             let target_kind = map_target_kind(source_kind, name);
@@ -1800,26 +2235,38 @@ pub(crate) fn call(
                             } else {
                                 primitive_apply_name(target_kind).unwrap_or("apply")
                             };
-                            if name.starts_with("flatMap") {
-                                // Java performs Objects.requireNonNull on the
-                                // mapper eagerly — a null mapper faults the
-                                // flatMap call itself, distinct from a valid
-                                // mapper returning null streams (skipped).
-                                let mapper_arg = args.get(1).copied().unwrap_or(V::Ref(0));
-                                if crate::jdk::is_null(mapper_arg) {
-                                    return Err(vm.throw_builtin(
-                                        "Ljava/lang/NullPointerException;",
-                                        "flatMap mapper is null",
-                                    ));
-                                }
-                                // flatMap is lazy in Java. Do not invoke the
-                                // mapper here; carry the upstream and mapper on
-                                // an initially empty output stream until a
-                                // terminal or downstream stage observes it.
+                            if name.starts_with("flatMap") || name.starts_with("mapMulti") {
+                                // flatMap/mapMulti are lazy in Java. Do not
+                                // invoke the mapper here; carry the upstream
+                                // and mapper on an initially empty output
+                                // stream until a terminal or downstream stage
+                                // observes it. (The eager null-mapper NPE is
+                                // enforced in this arm's prologue, before the
+                                // deferred sort is forced.)
                                 let deferred = stream_obj_kind(vm, target_kind, Vec::new());
                                 if let V::Ref(oh) = deferred {
                                     pseudo_set(vm, oh, P_STREAM_FMAP_SRC, this);
-                                    pseudo_set(vm, oh, P_STREAM_FMAP_FN, mapper_arg);
+                                    pseudo_set(vm, oh, P_STREAM_FMAP_FN, args.get(1).copied().unwrap_or(V::Ref(0)));
+                                    let op = if name.starts_with("mapMulti") {
+                                        pseudo_set(vm, oh, P_STREAM_FMAP_MULTI, V::I32(1));
+                                        CHAIN_MAPMULTI
+                                    } else {
+                                        CHAIN_FLATMAP
+                                    };
+                                    // The composition chain starts with
+                                    // this stage; downstream element-wise
+                                    // and positional intermediates append
+                                    // rather than forcing evaluation.
+                                    let chain = host(
+                                        vm,
+                                        "Ljava/util/stream/Stream;",
+                                        HostState::List(vec![
+                                            V::I32(op),
+                                            args.get(1).copied().unwrap_or(V::Ref(0)),
+                                            V::I32(chain_kind_code(target_kind)),
+                                        ]),
+                                    );
+                                    pseudo_set(vm, oh, P_STREAM_CHAIN, chain);
                                 }
                                 Some(Some(deferred))
                             } else {

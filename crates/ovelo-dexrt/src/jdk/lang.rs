@@ -11395,6 +11395,763 @@ mod string_stream_tests {
     }
 
     #[test]
+    fn stream_mapmulti_expands_through_guest_consumer_calls() {
+        use ovelo_dex::testdex::{build, C, M};
+        let (bytes, ix) = build(&[
+            C {
+                ext: false,
+                class: "LD;",
+                sup: None,
+                ifaces: &[],
+                sfields: &[],
+                ifields: &[],
+                methods: vec![],
+            },
+            C {
+                ext: false,
+                class: "Ltest/MMDouble;",
+                sup: None,
+                ifaces: &["Ljava/util/function/BiConsumer;"],
+                sfields: &[],
+                ifields: &[],
+                methods: vec![M {
+                    name: "accept",
+                    lits: &[],
+                    ret: "V",
+                    params: &["Ljava/lang/Object;", "Ljava/lang/Object;"],
+                    is_virtual: true,
+                    regs: 4,
+                    ins: 3,
+                    outs: 2,
+                    // consumer.accept(item) twice — each source element
+                    // expands into two output elements.
+                    insns: vec![
+                        0x2072, 0x7E01, 0x0023, // invoke-interface {v3,v2},accept (patched)
+                        0x2072, 0x7E01, 0x0023,
+                        0x000e, // return-void
+                    ],
+                    tries: vec![],
+                }],
+            },
+            C {
+                ext: false,
+                class: "Ltest/MMLazyWitness;",
+                sup: None,
+                ifaces: &["Ljava/util/function/BiConsumer;"],
+                sfields: &[],
+                ifields: &[],
+                methods: vec![M {
+                    name: "accept",
+                    lits: &[],
+                    ret: "V",
+                    params: &["Ljava/lang/Object;", "Ljava/lang/Object;"],
+                    is_virtual: true,
+                    regs: 4,
+                    ins: 3,
+                    outs: 2,
+                    // non-null item -> consumer.accept(item); null item
+                    // divides by zero. A lazy findFirst consumes only the
+                    // first non-null input and never reaches the throw.
+                    insns: vec![
+                        0x0238, 0x0006, // if-eqz v2(param1),+6 (null -> throw path)
+                        0x2072, 0x7E01, 0x0023, // invoke-interface {v3,v2},accept
+                        0x000e, // return-void
+                        0x1012, // const/4 v0,1
+                        0x0112, // const/4 v1,0
+                        0x0093, 0x0100, // div-int v0,v0,v1
+                        0x000e, // unreachable return-void
+                    ],
+                    tries: vec![],
+                }],
+            },
+            C {
+                ext: false,
+                class: "Ltest/MMIntDouble;",
+                sup: None,
+                ifaces: &["Ljava/util/stream/IntStream$IntMapMultiConsumer;"],
+                sfields: &[],
+                ifields: &[],
+                methods: vec![M {
+                    name: "accept",
+                    lits: &[],
+                    ret: "V",
+                    params: &["I", "Ljava/util/function/IntConsumer;"],
+                    is_virtual: true,
+                    regs: 4,
+                    ins: 3,
+                    outs: 2,
+                    insns: vec![
+                        0x2072, 0x7E02, 0x0023, // invoke-interface {v3,v2},accept (patched)
+                        0x2072, 0x7E02, 0x0023,
+                        0x000e, // return-void
+                    ],
+                    tries: vec![],
+                }],
+            },
+            C {
+                ext: true,
+                class: "Ljava/util/function/Consumer;",
+                sup: None,
+                ifaces: &[],
+                sfields: &[],
+                ifields: &[],
+                methods: vec![M {
+                    name: "accept",
+                    lits: &[],
+                    ret: "V",
+                    params: &["Ljava/lang/Object;"],
+                    is_virtual: true,
+                    regs: 0,
+                    ins: 0,
+                    outs: 0,
+                    insns: vec![],
+                    tries: vec![],
+                }],
+            },
+            C {
+                ext: true,
+                class: "Ljava/util/function/IntConsumer;",
+                sup: None,
+                ifaces: &[],
+                sfields: &[],
+                ifields: &[],
+                methods: vec![M {
+                    name: "accept",
+                    lits: &[],
+                    ret: "V",
+                    params: &["I"],
+                    is_virtual: true,
+                    regs: 0,
+                    ins: 0,
+                    outs: 0,
+                    insns: vec![],
+                    tries: vec![],
+                }],
+            },
+        ]);
+        // Patch every invoke-interface against the right interface method:
+        // reference mappers hit Consumer.accept, primitive mappers hit
+        // IntConsumer.accept — positions in the method table differ.
+        let ref_accept = ix.m("Ljava/util/function/Consumer;", "accept") as u16;
+        let int_accept = ix.m("Ljava/util/function/IntConsumer;", "accept") as u16;
+        let mut bytes = bytes;
+        for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+            if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x2072 {
+                // Distinct placeholders per invoke kind — occurrence
+                // counting miscounts whenever unrelated dex bytes match
+                // the opcode pattern.
+                let marker = u16::from_le_bytes([bytes[i + 2], bytes[i + 3]]);
+                let idx = match marker {
+                    0x7E01 => ref_accept,
+                    0x7E02 => int_accept,
+                    _ => continue,
+                };
+                bytes[i + 2..i + 4].copy_from_slice(&idx.to_le_bytes());
+            }
+        }
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+
+        // oracle: Stream.of(1,2).mapMulti(doubling) yields [1,1,2,2] — four
+        // elements through the guest-invoked consumer.
+        let boxed = |vm: &mut crate::Vm, x: i32| -> V {
+            crate::jdk::host(vm, "Ljava/lang/Integer;", HostState::Slot(V::I32(x)))
+        };
+        let fun = V::Ref(vm.instantiate("Ltest/MMDouble;").expect("mapMulti function instantiate"));
+        let one = boxed(&mut vm, 1);
+        let two = boxed(&mut vm, 2);
+        let source = match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/Stream;",
+            "of",
+            "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/util/stream/Stream;",
+            &[one, two],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("Stream.of must resolve"),
+        };
+        let out = match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/Stream;",
+            "mapMulti",
+            "(Ljava/util/function/BiConsumer;)Ljava/util/stream/Stream;",
+            &[source, fun],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("mapMulti must resolve"),
+        };
+        let count = crate::jdk::call(&mut vm, "Ljava/util/stream/Stream;", "count", "()J", &[out]);
+        assert!(matches!(count, Ok(Some(Some(V::I64(4))))), "oracle: each element expands to two consumer calls");
+
+        // oracle: mapMultiToInt produces a primitive IntStream — the same
+        // doubling expansion sums to 2*(1+2)=6.
+        let one = boxed(&mut vm, 1);
+        let two = boxed(&mut vm, 2);
+        let source = match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/Stream;",
+            "of",
+            "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/util/stream/Stream;",
+            &[one, two],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("fresh Stream.of must resolve"),
+        };
+        let fun = V::Ref(vm.instantiate("Ltest/MMDouble;").expect("mapMulti function instantiate"));
+        let out = match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/Stream;",
+            "mapMultiToInt",
+            "(Ljava/util/function/BiConsumer;)Ljava/util/stream/IntStream;",
+            &[source, fun],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("mapMultiToInt must resolve"),
+        };
+        if let V::Ref(h) = out {
+            match vm.heap.get(h) {
+                Some(Obj::Host { desc, .. }) => assert_eq!(desc, "Ljava/util/stream/IntStream;", "oracle: mapMultiToInt type"),
+                _ => panic!("stream must be host"),
+            }
+        }
+        let sum = crate::jdk::call(&mut vm, "Ljava/util/stream/IntStream;", "sum", "()I", &[out]);
+        assert!(matches!(sum, Ok(Some(Some(V::I32(6))))), "oracle: doubled expansion sums to 6");
+
+        // oracle: primitive IntStream.mapMulti uses IntMapMultiConsumer —
+        // the int arrives raw and the IntConsumer collects ints.
+        let intfun = V::Ref(vm.instantiate("Ltest/MMIntDouble;").expect("int mapMulti function instantiate"));
+        let source = match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/IntStream;",
+            "of",
+            "(II)Ljava/util/stream/IntStream;",
+            &[V::I32(2), V::I32(3)],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("IntStream.of must resolve"),
+        };
+        let out = match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/IntStream;",
+            "mapMulti",
+            "(Ljava/util/stream/IntStream$IntMapMultiConsumer;)Ljava/util/stream/IntStream;",
+            &[source, intfun],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("primitive mapMulti must resolve"),
+        };
+        let sum = crate::jdk::call(&mut vm, "Ljava/util/stream/IntStream;", "sum", "()I", &[out]);
+        assert!(matches!(sum, Ok(Some(Some(V::I32(10))))), "oracle: primitive doubling sums to 10");
+
+        // oracle: a null mapper faults the mapMulti call itself.
+        let one = boxed(&mut vm, 1);
+        let source = match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/Stream;",
+            "of",
+            "(Ljava/lang/Object;)Ljava/util/stream/Stream;",
+            &[one],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("fresh null-mapper source must resolve"),
+        };
+        let r = crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/Stream;",
+            "mapMulti",
+            "(Ljava/util/function/BiConsumer;)Ljava/util/stream/Stream;",
+            &[source, V::Ref(0)],
+        );
+        assert!(r.is_err(), "oracle: null mapMulti mapper throws NPE at the call");
+
+        // oracle: mapMulti is lazy enough for short-circuiting findFirst —
+        // the null second input would divide by zero if reached.
+        let lazyfun = V::Ref(vm.instantiate("Ltest/MMLazyWitness;").expect("lazy witness instantiate"));
+        let seven = boxed(&mut vm, 7);
+        let source = match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/Stream;",
+            "of",
+            "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/util/stream/Stream;",
+            &[seven, V::Ref(0)],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("fresh lazy source must resolve"),
+        };
+        let out = match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/Stream;",
+            "mapMulti",
+            "(Ljava/util/function/BiConsumer;)Ljava/util/stream/Stream;",
+            &[source, lazyfun],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("lazy mapMulti stage must resolve"),
+        };
+        let first = crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/Stream;",
+            "findFirst",
+            "()Ljava/util/Optional;",
+            &[out],
+        );
+        assert!(
+            matches!(first, Ok(Some(Some(V::Ref(h)))) if h != 0),
+            "oracle: lazy mapMulti findFirst stops before the throwing input"
+        );
+    }
+
+    #[test]
+    fn stream_chained_stages_compose_lazily() {
+        use ovelo_dex::testdex::{build, C, M};
+        let (bytes, ix) = build(&[
+            C {
+                ext: false,
+                class: "LD;",
+                sup: None,
+                ifaces: &[],
+                sfields: &[],
+                ifields: &[],
+                methods: vec![],
+            },
+            C {
+                ext: false,
+                class: "Ltest/MMLazyWitness2;",
+                sup: None,
+                ifaces: &["Ljava/util/function/BiConsumer;"],
+                sfields: &[],
+                ifields: &[],
+                methods: vec![M {
+                    name: "accept",
+                    lits: &[],
+                    ret: "V",
+                    params: &["Ljava/lang/Object;", "Ljava/lang/Object;"],
+                    is_virtual: true,
+                    regs: 4,
+                    ins: 3,
+                    outs: 2,
+                    // non-null item -> consumer.accept(item); null item
+                    // divides by zero. Any over-consumption throws.
+                    insns: vec![
+                        0x0238, 0x0006, // if-eqz v2(param1),+6 (null -> throw path)
+                        0x2072, 0x7E01, 0x0023, // invoke-interface {v3,v2},accept
+                        0x000e, // return-void
+                        0x1012, // const/4 v0,1
+                        0x0112, // const/4 v1,0
+                        0x0093, 0x0100, // div-int v0,v0,v1
+                        0x000e, // unreachable return-void
+                    ],
+                    tries: vec![],
+                }],
+            },
+            C {
+                ext: false,
+                class: "Ltest/MMPushTwice;",
+                sup: None,
+                ifaces: &["Ljava/util/function/BiConsumer;"],
+                sfields: &[],
+                ifields: &[],
+                methods: vec![M {
+                    name: "accept",
+                    lits: &[],
+                    ret: "V",
+                    params: &["Ljava/lang/Object;", "Ljava/lang/Object;"],
+                    is_virtual: true,
+                    regs: 4,
+                    ins: 3,
+                    outs: 2,
+                    // consumer.accept(item) twice — no dereference, so a
+                    // null item flows through as a null output element.
+                    insns: vec![
+                        0x2072, 0x7E01, 0x0023,
+                        0x2072, 0x7E01, 0x0023,
+                        0x000e, // return-void
+                    ],
+                    tries: vec![],
+                }],
+            },
+            C {
+                ext: false,
+                class: "Ltest/MMPassFilter;",
+                sup: None,
+                ifaces: &["Ljava/util/function/Predicate;"],
+                sfields: &[],
+                ifields: &[],
+                methods: vec![M {
+                    name: "test",
+                    lits: &[],
+                    ret: "Z",
+                    params: &["Ljava/lang/Object;"],
+                    is_virtual: true,
+                    regs: 2,
+                    ins: 2,
+                    outs: 0,
+                    // return 1 — every element survives the filter.
+                    insns: vec![
+                        0x1012, // const/4 v0,1
+                        0x000f, // return v0
+                    ],
+                    tries: vec![],
+                }],
+            },
+            C {
+                ext: false,
+                class: "Ltest/MMNullRej;",
+                sup: None,
+                ifaces: &["Ljava/util/function/Predicate;"],
+                sfields: &[],
+                ifields: &[],
+                methods: vec![M {
+                    name: "test",
+                    lits: &[],
+                    ret: "Z",
+                    params: &["Ljava/lang/Object;"],
+                    is_virtual: true,
+                    regs: 2,
+                    ins: 2,
+                    outs: 0,
+                    // non-null -> 1, null -> 0
+                    insns: vec![
+                        0x0138, 0x0004, // if-eqz v1(param1),+4
+                        0x1012, // const/4 v0,1
+                        0x000f, // return v0
+                        0x0012, // const/4 v0,0
+                        0x000f, // return v0
+                    ],
+                    tries: vec![],
+                }],
+            },
+            C {
+                ext: false,
+                class: "Ltest/MMIntZero;",
+                sup: None,
+                ifaces: &["Ljava/util/function/BiConsumer;"],
+                sfields: &[],
+                ifields: &[],
+                methods: vec![M {
+                    name: "accept",
+                    lits: &[],
+                    ret: "V",
+                    // Erased BiConsumer shape: the source here is a
+                    // reference stream, so javac emits accept(Object,
+                    // Object) with the IntConsumer as the second object —
+                    // the primitive IntMapMultiConsumer shape only exists
+                    // for IntStream sources, and the runtime's
+                    // signature-aware resolution rejects a reference
+                    // first argument against an int parameter.
+                    params: &["Ljava/lang/Object;", "Ljava/lang/Object;"],
+                    is_virtual: true,
+                    regs: 4,
+                    ins: 3,
+                    outs: 2,
+                    // out.accept(0) — every input expands to the primitive
+                    // zero element.
+                    insns: vec![
+                        0x0012, // const/4 v0,0
+                        0x2072, 0x7E02, 0x0003, // invoke-interface {v3,v0},accept
+                        0x000e, // return-void
+                    ],
+                    tries: vec![],
+                }],
+            },
+            C {
+                ext: true,
+                class: "Ljava/util/function/Consumer;",
+                sup: None,
+                ifaces: &[],
+                sfields: &[],
+                ifields: &[],
+                methods: vec![M {
+                    name: "accept",
+                    lits: &[],
+                    ret: "V",
+                    params: &["Ljava/lang/Object;"],
+                    is_virtual: true,
+                    regs: 0,
+                    ins: 0,
+                    outs: 0,
+                    insns: vec![],
+                    tries: vec![],
+                }],
+            },
+            C {
+                ext: true,
+                class: "Ljava/util/function/IntConsumer;",
+                sup: None,
+                ifaces: &[],
+                sfields: &[],
+                ifields: &[],
+                methods: vec![M {
+                    name: "accept",
+                    lits: &[],
+                    ret: "V",
+                    params: &["I"],
+                    is_virtual: true,
+                    regs: 0,
+                    ins: 0,
+                    outs: 0,
+                    insns: vec![],
+                    tries: vec![],
+                }],
+            },
+        ]);
+        let ref_accept = ix.m("Ljava/util/function/Consumer;", "accept") as u16;
+        let int_accept = ix.m("Ljava/util/function/IntConsumer;", "accept") as u16;
+        let mut bytes = bytes;
+        let mut seen = 0usize;
+        for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+            if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x2072 {
+                // Distinct placeholders per invoke kind — occurrence
+                // counting miscounts whenever unrelated dex bytes match
+                // the opcode pattern, silently aiming the primitive
+                // emitter at method zero.
+                let marker = u16::from_le_bytes([bytes[i + 2], bytes[i + 3]]);
+                let idx = match marker {
+                    0x7E01 => ref_accept,
+                    0x7E02 => int_accept,
+                    _ => continue,
+                };
+                bytes[i + 2..i + 4].copy_from_slice(&idx.to_le_bytes());
+            }
+        }
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let boxed = |vm: &mut crate::Vm, x: i32| -> V {
+            crate::jdk::host(vm, "Ljava/lang/Integer;", HostState::Slot(V::I32(x)))
+        };
+
+        // The review scenario: mapMulti -> filter -> findFirst must not
+        // invoke the mapper past the first surviving element. The null
+        // input would throw inside the witness if reached.
+        let seven = boxed(&mut vm, 7);
+        let source = match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/Stream;",
+            "of",
+            "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/util/stream/Stream;",
+            &[seven, V::Ref(0)],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("chained source must resolve"),
+        };
+        let lazyfun = V::Ref(vm.instantiate("Ltest/MMLazyWitness2;").expect("witness instantiate"));
+        let out = match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/Stream;",
+            "mapMulti",
+            "(Ljava/util/function/BiConsumer;)Ljava/util/stream/Stream;",
+            &[source, lazyfun],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("chained mapMulti must resolve"),
+        };
+        let pass_pred = V::Ref(vm.instantiate("Ltest/MMPassFilter;").expect("predicate instantiate"));
+        let filtered = match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/Stream;",
+            "filter",
+            "(Ljava/util/function/Predicate;)Ljava/util/stream/Stream;",
+            &[out, pass_pred],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("chained filter must resolve"),
+        };
+        let first = crate::jdk::call(&mut vm, "Ljava/util/stream/Stream;", "findFirst", "", &[filtered]);
+        assert!(
+            matches!(first, Ok(Some(Some(V::Ref(h)))) if h != 0),
+            "chained filter+findFirst must not over-consume the mapper"
+        );
+
+        // A chained limit short-circuits the same way: count == 1 without
+        // ever pulling the throwing input.
+        let seven = boxed(&mut vm, 7);
+        let source = match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/Stream;",
+            "of",
+            "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/util/stream/Stream;",
+            &[seven, V::Ref(0)],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("limit-chain source must resolve"),
+        };
+        let lazyfun = V::Ref(vm.instantiate("Ltest/MMLazyWitness2;").expect("witness instantiate"));
+        let out = match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/Stream;",
+            "mapMulti",
+            "(Ljava/util/function/BiConsumer;)Ljava/util/stream/Stream;",
+            &[source, lazyfun],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("limit-chain mapMulti must resolve"),
+        };
+        let limited = match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/Stream;",
+            "limit",
+            "(J)Ljava/util/stream/Stream;",
+            &[out, V::I64(1)],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("chained limit must resolve"),
+        };
+        let count = crate::jdk::call(&mut vm, "Ljava/util/stream/Stream;", "count", "", &[limited]);
+        assert!(
+            matches!(count, Ok(Some(Some(V::I64(1))))),
+            "chained limit counts one without consuming the throwing input"
+        );
+
+        // A null element selected by findFirst is an NPE in the JDK, not
+        // an empty Optional: the push-through mapper forwards the null.
+        let source = match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/Stream;",
+            "of",
+            "(Ljava/lang/Object;)Ljava/util/stream/Stream;",
+            &[V::Ref(0)],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("null-element source must resolve"),
+        };
+        let pushfun = V::Ref(vm.instantiate("Ltest/MMPushTwice;").expect("push mapper instantiate"));
+        let out = match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/Stream;",
+            "mapMulti",
+            "(Ljava/util/function/BiConsumer;)Ljava/util/stream/Stream;",
+            &[source, pushfun],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("null-element mapMulti must resolve"),
+        };
+        let r = crate::jdk::call(&mut vm, "Ljava/util/stream/Stream;", "findFirst", "", &[out]);
+        assert!(r.is_err(), "oracle: findFirst on a null element throws NPE");
+
+        // Primitive zero is a real element, not null: findFirst over a
+        // zero-emitting primitive mapMulti answers an occupied OptionalInt.
+        let seven = boxed(&mut vm, 7);
+        let source = match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/Stream;",
+            "of",
+            "(Ljava/lang/Object;)Ljava/util/stream/Stream;",
+            &[seven],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("primitive-zero source must resolve"),
+        };
+        let zerofun = V::Ref(vm.instantiate("Ltest/MMIntZero;").expect("zero mapper instantiate"));
+        let out = match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/Stream;",
+            "mapMultiToInt",
+            "(Ljava/util/function/BiConsumer;)Ljava/util/stream/IntStream;",
+            &[source, zerofun],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("primitive-zero mapMultiToInt must resolve"),
+        };
+        let first = crate::jdk::call(&mut vm, "Ljava/util/stream/IntStream;", "findFirst", "", &[out]);
+        assert!(
+            matches!(first, Ok(Some(Some(V::Ref(h)))) if h != 0),
+            "oracle: primitive zero is a real findFirst element, not null"
+        );
+        if let Ok(Some(Some(opt))) = first {
+            // The review example exactly: orElse(99) must answer the real
+            // zero element, and isPresent must agree it exists.
+            let or = crate::jdk::call(&mut vm, "Ljava/util/OptionalInt;", "orElse", "", &[opt, V::I32(99)]);
+            assert!(
+                matches!(or, Ok(Some(Some(V::I32(0))))),
+                "oracle: OptionalInt of zero orElse answers 0, not the default"
+            );
+            let present = crate::jdk::call(&mut vm, "Ljava/util/OptionalInt;", "isPresent", "", &[opt]);
+            assert!(
+                matches!(present, Ok(Some(Some(V::I32(1))))),
+                "oracle: OptionalInt of zero is present"
+            );
+        }
+
+        // limit(0) closes the stream without ever invoking the mapper —
+        // the witness input here is null, which throws if consumed.
+        let source = match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/Stream;",
+            "of",
+            "(Ljava/lang/Object;)Ljava/util/stream/Stream;",
+            &[V::Ref(0)],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("limit-zero source must resolve"),
+        };
+        let lazyfun = V::Ref(vm.instantiate("Ltest/MMLazyWitness2;").expect("witness instantiate"));
+        let out = match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/Stream;",
+            "mapMulti",
+            "(Ljava/util/function/BiConsumer;)Ljava/util/stream/Stream;",
+            &[source, lazyfun],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("limit-zero mapMulti must resolve"),
+        };
+        let limited = match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/Stream;",
+            "limit",
+            "(J)Ljava/util/stream/Stream;",
+            &[out, V::I64(0)],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("limit(0) must resolve"),
+        };
+        let count = crate::jdk::call(&mut vm, "Ljava/util/stream/Stream;", "count", "", &[limited]);
+        assert!(
+            matches!(count, Ok(Some(Some(V::I64(0))))),
+            "oracle: limit(0) counts zero without invoking the mapper"
+        );
+
+        // takeWhile composes into the chain too: the two expansions of 7
+        // pass, the first null expansion fails and closes the stream.
+        let seven = boxed(&mut vm, 7);
+        let source = match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/Stream;",
+            "of",
+            "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/util/stream/Stream;",
+            &[seven, V::Ref(0)],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("takeWhile-chain source must resolve"),
+        };
+        let pushfun = V::Ref(vm.instantiate("Ltest/MMPushTwice;").expect("push mapper instantiate"));
+        let out = match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/Stream;",
+            "mapMulti",
+            "(Ljava/util/function/BiConsumer;)Ljava/util/stream/Stream;",
+            &[source, pushfun],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("takeWhile-chain mapMulti must resolve"),
+        };
+        let nullrej = V::Ref(vm.instantiate("Ltest/MMNullRej;").expect("null-rejecting predicate instantiate"));
+        let taken = match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/Stream;",
+            "takeWhile",
+            "(Ljava/util/function/Predicate;)Ljava/util/stream/Stream;",
+            &[out, nullrej],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("chained takeWhile must resolve"),
+        };
+        let count = crate::jdk::call(&mut vm, "Ljava/util/stream/Stream;", "count", "", &[taken]);
+        assert!(
+            matches!(count, Ok(Some(Some(V::I64(2))))),
+            "oracle: chained takeWhile keeps the passing prefix only"
+        );
+    }
+
+    #[test]
     fn primitive_stream_iterators_and_spliterators_have_specialized_types() {
         let mut vm = empty_vm();
         let st = match crate::jdk::call(
