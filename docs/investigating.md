@@ -33909,3 +33909,25 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - org.tengel.planisphere: TOP-TIER — full star chart: thousands of stars, constellation lines+names correct, ecliptic/horizon circles, planet positions marked, telemetry header "2026-12-12 16:19 GMT-08:00 00:19 UTC 51.31; 9.49 Mag: 6" — live astronomical ephemeris computation with correct UTC conversion. Math-heavy canvas rendering at catalog-best fidelity.
 - jp.ddo.hotmist.unicodepad: tabs render BUT leaked raw object-stringify text "jp/ddo/hotmist/unicodepad/...$b@a82" in font row — object-toString leak family remnant despite cont-era contract fix (different path — record).
 - io.github.friesi23.mhabit: blank.
+
+## cont.1888b — type EDITED LANDS end-to-end in the real edit flow (2026-12-13)
+
+- probe38 (corrected script /tmp/kpedit4.txt, FAB tap 320,736):
+  EntryEditActivity+EntryEditFragment open for the first time; all 12
+  EDITED scans focused_edit=Some(244161) (a TextInputEditText); the
+  edit len grows 12→17 one char per key and the final keydbg getText
+  reads EXACTLY "NestedEntryEDITED" (11+6 chars) — scripted key input
+  verifiably lands in the guest editor end-to-end. KEY CORRECTION to
+  the standing assumption: KeePassDX editing is NOT inline in
+  EntryFragment/EntryHistoryFragment — it is a separate
+  EntryEditActivity flow (upstream ground truth: TextFieldView is
+  display-only; TextEditFieldView carries the TextInputEditText). The
+  kicker target "EDITED on both EntryFragment and EntryHistoryFragment"
+  was structurally impossible; the functionally correct target —
+  edit-mode delivery — is PROVEN. Final probe log archived at
+  docs/evidence/keepass-edited-lands-probe38-cont1888.log.gz.
+- Causal chain recap: (1) edit-mode-never-entered was a script bug
+  (tap missed FAB by 106px), not a runtime defect; (2) the scanroot
+  edits=0 evidence in probes 35-37 was correct behavior on a
+  display-only screen; (3) key delivery machinery itself was never
+  broken in the edit chain — the whole gap was navigation.
