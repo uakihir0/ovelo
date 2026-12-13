@@ -36635,3 +36635,10 @@ leak is unscoped.
 - com.forrestguice.suntimescalendars: renders settings but with RAW template strings visible ("Location %s", "A period starting %1$s, ending %2$s") — same unformatted-template artifact family as tacticmaster (here likely because location never resolves, not a crash — different root cause, same visible symptom).
 - net.bitplane.android.microphone: clean material render (mic icon, Input/Output dropdowns).
 - com.drejo.androidvideoplayer.fdroid / moe.dic1911.autodnd / org.cheeserobot.btcwidget: blank/no window.
+
+## cont.6288 — parkendd LIVE network data verified
+
+- de.jkliemann.parkendd: VERIFIED live network chain — Dresden parking API fetched over the network and real availability renders per lot: Reitbahnstraße 999/285, WTC 223/220, Pennrich 45/50, Reick 17/19, Parkhaus Mitte 354/400, Centrum-Galerie 936/1059 — varied real-world values (incl. sensor-glitch free>total rows) prove live fetch not fixtures. Network → JSON parse → color-coded list end-to-end. Another network-verified app (after specie/asafonov.weather/weatheroverview).
+- info.zamojski.soft.towercollector: correct empty-state render ("No measurements so far").
+- itkach.aard2: partial (Lookup appbar only).
+- net.kaltner.LoanPro / com.theworld.help.cbtandroid / rocks.poopjournal.metadataremover: blank/minimal.
