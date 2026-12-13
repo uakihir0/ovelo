@@ -39835,6 +39835,38 @@ cont.6537 — **traductor flagship live-translation chain** — typed "hola amig
 
 cont.6538 — **secuso ludo SKIP chain verified (10th secuso)** — onboarding SKIP → main screen with ludo board preview bitmap (4-player colored pieces), own-dice toggle, NEW GAME + correctly-disabled CONTINUE. Honest note: NEW GAME navigates but player-setup content measure-collapses (same family as recknoningskills exercise screen).
 
+## cont.2024 — deep mechanism analysis: reset-delegation fallthrough + read-returns-0 anomaly banked (2026-12-13)
+
+- Re-analysis of existing STREAMDBG evidence (no new probe needed):
+  `reset BufferedInputStream -> Lz63` delegates and returns
+  `Some(Ref(0))` while host-lane resets return `None` — the guest
+  chain resolution shape differs observably. Mechanism read of the
+  delegation lane (io.rs:~6585): `call_virtual_rt(inner, name)` —
+  when the delegate produces NO value the code FALLS THROUGH to
+  the bottom fallback answering silent void — so a resolution miss
+  anywhere in the guest chain is invisible as a clean no-op.
+- SECOND ANOMALY: `read DataInputStream -> ByteArrayInputStream`
+  repeatedly returns I32(0) — zero-byte reads on a host Bytes
+  stream, which the lane logic says is impossible for avail>0 —
+  implies want==0 (zero-length dest array or len arg) in these
+  calls. If glide's copy loop shape hits the same zero-want shape,
+  the copy writes nothing even though data is available — a
+  concrete alternative to the reset theory that explains ALL
+  evidence including the working orientation sniff.
+- R8-renamed-reset theory weakened: java.io.InputStream.reset
+  overrides cannot be renamed by R8 (library method override
+  contract), so the resolution-miss shape is unlikely for reset
+  itself — but read(byte[],int,int) overload resolution vs the
+  read(byte[]) shorthand IS a slot/signature mismatch candidate
+  (the kicker's overloaded same-name shape).
+- Next exact step: instrument the delegation lane to log dargs
+  (want/len values) — one-line change to the sdbg delegate print:
+  `eprintln!("[sdbg] delegate {name} inner#{inner} dargs={dargs:?}
+  -> {v:?}")` — rebuild, probe, and read whether copy-loop reads
+  carry len=0. That decisively splits read-returns-0-because-
+  zero-want vs stream-state corruption.
+- Suite 924+1 green; disk 2.3Gi; all fixes pushed.
+
 cont.6539 — yxn decision chain verified (v4lpt) — big red button → fullscreen NO. daily_you blank negative.
 
 ## cont.6535 — measure leaf CLOSED: RelativeLayout match→EXACTLY semantics (AOSP-private spec computation)
