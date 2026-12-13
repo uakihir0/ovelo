@@ -34655,3 +34655,7 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 
 - xyz.mordorx.sicmu: VERIFIED — CLOSE dismisses changelog revealing full player: seeded media files enumerated (1001. seed-tone-1 etc), transport controls + rating stars render. Dialog-dismiss + media-store enumeration chain alive.
 - com.pindroid: perfect sign-in form. foehnix.widget: correct instructions.
+
+## cont.6024 — wave batch
+
+- com.subtitlescreen: correct settings UI. ru.seva.finder: dialogs render. zatrit.skinbread: dialog renders.
