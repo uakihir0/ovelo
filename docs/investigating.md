@@ -34571,3 +34571,7 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - Fix: `resource_reference_shaped` predicate — package 0x7f with nonzero type byte, or package 0x01 with type byte > 0x01 (type 0x01 is the attr table, never a reference).
 - Verification: checkTextAppearance throws 16+/boot → 0; NavTabLayout init throws → 0; setOverlayDot NPEs → 0; lifecycle crashes 5/boot → 0; `MainActivity.HOME.show` executes. Regression-clean boots fossify contacts/filemanager/messages + k9 + aegis (all material); 853+4 oracle tests green.
 - Note: a pre-existing silent process death ~10s into wikipedia boot persists on main WITHOUT this fix (bisected) — separate lane, likely threading/native substrate.
+
+## cont.6019 — wave batch
+
+- app.starpath: correct permission-status degradation screen. ch.bubendorf.locusaddon.gsakdatabase: full settings list correct. a2dp.Vol: correct UI.
