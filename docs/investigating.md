@@ -37240,3 +37240,7 @@ leak is unscoped.
 - org.debian.eugen.headingcalculator: CHAIN verified — digit entry 120→TC, 90→TAS, computed output TH 120 GS 90 — CORRECT aviation wind-triangle math (zero wind: TH=TC, GS=TAS). Input→compute→render end-to-end.
 - com.kaeruct.gotosleep: WebView renders raw unstyled HTML with stacked links (stardoll-style asset/css failure, deep-webview lane).
 - com.kanedias.vanilla.audiotag: empty tag dialog.
+
+## cont.6324 — ListPreference %s substitution runtime fix (verified)
+
+- ROOT CAUSE + FIX: legacy preference screens render XML summaries directly, skipping AOSP's ListPreference entry interpolation. Implemented entries/entryValues join + persisted/default value resolution + getPersisted*/persist* bridge. poke.notifier verified: "Floating menu position" now shows "Top left" (was raw "%s"). Systemic — affects all legacy ListPreference apps (tacticmaster/suntimescalendars families partially). Tests 898 green.
