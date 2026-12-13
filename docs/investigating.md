@@ -34235,3 +34235,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 
 - com.sleeptimer: scroll-wheel time picker renders.
 - com.maxistar.textpad/com.easwareapps.baria: chrome.
+
+## cont.5978 — forecastie live weather data flagship (with honest theme defect)
+
+- cz.martykan.forecastie: TOP-TIER data pipeline — live London forecast rows with correct current date (Sat 12.12.2026 19:00/22:00), rain probability, wind, pressure, humidity, temps. HONEST DEFECT: top summary text renders white-on-white nearly invisible (theme/contrast gap) though data present.
+- com.knirirr.beecount: changelog version history renders correct (inline-dialog family).
+- com.owncloud.android: dark chrome cramped.
