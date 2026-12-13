@@ -35679,3 +35679,7 @@ site regardless of how the divergence arises.
 ## cont.6168 — voyagerfiles file-browser chain (flagship)
 
 - com.voyagerfiles: full file manager chain VERIFIED — home (accurate storage stats 120.3/122.5 GB) → tap Internal storage → real /storage/emulated/0 listing with accurate per-folder timestamps, breadcrumb path bar, filter chips. Input → filesystem enumeration → render end-to-end.
+
+## cont.6169 — wave harvest
+
+- eu.quelltext.gita: Bhagavad Gita chapter list renders from database. vocabletrainer: main menu renders but beta dialog doesn't dismiss on TLDR tap — dialog-input-routing family (lane-adjacent, recorded).
