@@ -34748,3 +34748,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - de.goraran.astroclock: FLAGSHIP — live astronomical clock: correct current date/time (13.12.2026 03:21), 24h dial with star field, planets Mars/Jupiter labeled with rise times, ECHTZEIT mode, location 51.22°N 12.32°E. Ephemeris math pipeline end-to-end alive.
 - dev.corruptedark.diditakemymeds: dark compose UI renders correctly with FAB.
 - xyz.yeikoff.librebible: blank.
+
+## cont.6040 — blackjack table renders
+
+- crypto.o0o0o0o0o.games.blackjack: game table renders with correct initial bankroll 10000$, Place Bet controls.
+- net.moasdawiki.app: correct first-run server-config prompt.
+- com.gabm.screenrotationcontrol: full intro/config UI renders.
