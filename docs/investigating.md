@@ -34684,3 +34684,7 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - com.gitlab.mudlej.MjPdfReader: polished onboarding correct (icons decode).
 - de.miraisoft.wadoku: update dialog double-rendered overlapping.
 - com.dosse.clock31: no window.
+
+## cont.6030 — wave batch
+
+- org.birthdayadapter: correct structured wizard. com.zarathustra.mnemosyne / de.live.gdev.cherrymusic: blank.
