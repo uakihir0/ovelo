@@ -35499,3 +35499,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 ## cont.6146 — wave harvest
 
 - org.noise_planet.noisecapture: privacy dialog renders with justified text; CONTINUE does not dismiss (dialog-input routing, lane).
+
+## cont.6147 — thunderbird boots, wave harvest
+
+- net.thunderbird.android: Thunderbird boots into "Upgrading databases…" — db migration running (slow interpreter family, lane-adjacent).
+- com.bookstash.app: gorgeous dark AO3 client UI renders fully.
+- com.streamatico.polymarketviewer: renders with category chips + loading spinner (network).
