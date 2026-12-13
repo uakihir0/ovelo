@@ -39347,3 +39347,5 @@ its own fix; sampling during a stall shows the main thread burning
 frames in has_custom_draw -> find_method_on_chain_sig hash lookups
 every frame (unmemoized method resolution — a performance leaf worth
 fixing independently).
+
+cont.6512 — **websiterss flagship live-network feed** — L'Équipe RSS: real French articles with correct today's timestamps (18:53 etc), photo thumbnails decoded (handball/ski/Gasperini) — network→XML parse→image pipeline→list render end-to-end. **VLC skip chain** (cont.6511).
