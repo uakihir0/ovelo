@@ -35711,3 +35711,8 @@ site regardless of how the divergence arises.
 ## cont.6171 — wave harvest
 
 - net.cyclestreets: splash/intro renders; com.iyps: password-strength tester shell with correct tab icons.
+
+## cont.6172 — shipcaptainandcrew full game chain (flagship)
+
+- com.alaskalinuxuser.shipcaptainandcrew: deep game chain VERIFIED — splash → Tap to enter → player select (dice bitmaps decoded with correct pips) → game screen (ship/captain/crew icons, cargo crates) → ROLL! tap: rolls decrement 3→2, ship icon gains green checkmark after rolling a 6, RESET GAME appears. Random dice state machine end-to-end.
+- com.averi.worldscribe: privacy policy screen renders accurately.
