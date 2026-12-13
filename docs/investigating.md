@@ -37132,6 +37132,25 @@ leak is unscoped.
 - freemap.hikar: landscape AR hiker — camera black (expected), HUD alive "Elevation 0.000m Hfov 40.000".
 - org.epstudios.morbidmeter: blank.
 
+## cont.1957 — defStyle orange census: residue inventory (2026-12-13)
+
+- probe72 census of framed views with bg resting-guess 0xfff57c00
+  (amber): (a) h239060-class FABs — verified CORRECT accent rendering;
+  (b) h237106 AppCompatImageButton (toolbar, frame 164,0,196,32,
+  bgd=-) — possibly the last true positive: a toolbar action button
+  whose selectable/ripple background still mines amber instead of
+  resolving transparent-at-rest, plausibly reached through the
+  defStyle path (no XML background attr); (c) small ImageViews with
+  VectorDrawableCo — icon tiles, correct. The (b) lane is the only
+  surviving orange candidate; decisive next step is checking whether
+  the amber square is visible in the current capture at all — the
+  probe77 appbar zoom shows NO stray amber boxes in the toolbar, so
+  the lane may already be dead code firing on invisible/offscreen
+  views. Verdict: insufficient evidence of a user-visible defect —
+  closed unless a capture shows otherwise; recorded here so no future
+  session re-chases it blindly.
+- Suite state: 896+1 green after the closure pins.
+
 ## cont.6315 — botox onboarding chain; battery temperature live sensor
 
 - com.destructo.botox: CHAIN verified — NEXT x3 advances through onboarding (illustrations render beautifully) to subscription page. Honest fidelity: "Sub…" title clipped, sparse layout (measure-collapse).
