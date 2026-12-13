@@ -34548,3 +34548,8 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 
 - cloud.valetudo.companion: correct mDNS-discovery degradation with troubleshooting list.
 - btools.routingapp: dir-picker prompt renders. android.jonas.fakestandby: blank.
+
+## cont.6016 — wave batch
+
+- atm.nasaimages: viewer chrome renders; image not loading (network-dependent, unverified).
+- ademar.bitac: welcome correct. app.slauncher: black.
