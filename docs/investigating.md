@@ -37418,6 +37418,17 @@ leak is unscoped.
 - io.github.thachillera.cardsscorekeeper: BOEREN BRIDGE button renders but tap doesn't navigate (hit gap, honest negative).
 - phone.vishnu.dialogmusicplayer: no window (negative).
 
+## cont.1966 — guest-subclass constructor smoke + artifact compression (2026-12-13)
+
+- constructor_chain_guest_subclass_smoke landed: guest-extends-
+  framework direction now pinned both ways — a dex subclass of
+  TextView instantiates clean/nonzero; a subclass of Object must NOT
+  gain P_IS_VIEW host state. 902+1 green.
+- docs/evidence housekeeping: uncompressed .log artifacts gzipped in
+  place (14 files); disk 714→734Mi free. PNGs are already compressed
+  — no gain there. Release benchmark still deferred: needs ~1.2GB
+  free (currently 734Mi) or a dedicated strip bench profile.
+
 ## cont.6338 — anothermonitor live introspection
 
 - org.anothermonitor: system monitor renders process tree (AnotherMonitor Pid: 1 — correct self-introspection), memory rows, interval sliders, and a live toast "Reading values in the background" — monitoring service started. Overlap measure defects present.
