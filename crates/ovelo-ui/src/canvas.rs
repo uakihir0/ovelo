@@ -75,6 +75,10 @@ pub struct Paint {
     pub text_size: f32,
     /// Porter-Duff CLEAR: erase destination pixels in the drawn shape.
     pub clear: bool,
+    /// Porter-Duff DST_OUT for a solid-color shape: multiply destination
+    /// alpha by (1 - shape alpha). RGB is preserved (straight-alpha
+    /// approximation of the composite).
+    pub dst_out: bool,
 }
 
 impl Paint {
@@ -84,6 +88,7 @@ impl Paint {
             color,
             text_size: 16.0,
             clear: false,
+            dst_out: false,
         }
     }
 }
@@ -260,6 +265,11 @@ impl<'a> Canvas<'a> {
         }
         if p.clear {
             self.erase_with_mask(|mc| mc.draw_rect(r, Paint { clear: false, ..p }));
+            return;
+        }
+        if p.dst_out {
+            let keep = 255u32 - ((p.color.a as f32 * self.alpha).round() as u32).min(255);
+            self.surf.fade_rect_alpha(self.tr(r), keep);
             return;
         }
         self.surf.fill_rect(self.tr(r), self.scaled_color(p.color));

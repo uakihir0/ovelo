@@ -13054,8 +13054,12 @@ pub(crate) fn call(
             // what lets the bg-sync machinery paint the surface at all
             // (fossify dialog panels: white window base showing through
             // instead of the material-you colorSurface fill, cont.5585).
-            if class_of(vm, V::Ref(this)) == WINDOW {
+            if class_of(vm, V::Ref(this)) == WINDOW && !crate::dbg_flag("OVELO_NO_WINMIRROR") {
                 if let Some(decor) = decor_of(vm, this) {
+                    if crate::dbg_flag("OVELO_BGWRITE") {
+                        let mined = pseudo_get(vm, match bg { V::Ref(dh) => dh, _ => 0 }, P_DRAW_COLOR);
+                        eprintln!("[bgwrite] window-mirror decor=h{decor} drawable={bg:?} mined={mined:?}");
+                    }
                     pseudo_set(vm, decor, P_BACKGROUND_DRAWABLE, bg);
                     bump_invalid_seq(vm, decor);
                 }
