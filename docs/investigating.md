@@ -34159,3 +34159,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 
 - de.mwvb.blockpuzzle: VERIFIED 3-level chain — STONE WARS menu → story screen → game navigation screen with live generated game state ("Position G=Y C=1 Q=c X=6 Y=5, Planet #1, Gravitation 5"). Menu+navigation+game-state-machine chain alive.
 - fr.mobdev.goblim/com.mdiqentw.lifedots: shells.
+
+## cont.5972 — arsovreme live Slovenian weather flagship
+
+- com.julij.arsovreme: TOP-TIER — live ARSO weather for Ljubljana: correct current date (NED. 13. 12.) + time (16:00), condition, -3°C, wind/humidity, sun times, hourly forecast. Network+localization pipeline alive.
+- dev.cosmoslab.boxbreathing: renders but disclaimer inline-overlap family.
+- com.tananaev.calculator: blank-ish.
