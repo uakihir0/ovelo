@@ -25694,6 +25694,11 @@ pub(crate) fn detach(vm: &mut Vm, parent: u32, child: V, notify: bool) {
             view_animator_sync(vm, parent);
         }
         if let V::Ref(ch) = child {
+            if crate::dbg_flag("OVELO_FRAGDBG")
+                && pseudo_get(vm, ch, P_POPUP_ROOT).is_some()
+            {
+                eprintln!("[fragdbg]   DETACH popup-root h{ch} from parent h{parent}");
+            }
             pseudo_set(vm, ch, P_PARENT, V::Ref(0));
             // Mirror onViewAdded: dex parents unregister the child here
             // (ConstraintLayout drops it from mChildrenById; adapters
