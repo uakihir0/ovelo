@@ -36542,3 +36542,56 @@ leak is unscoped.
 - NOTE the negframe noise floor: RecyclerView layoutChunk legitimately
   writes negative frames for offscreen rows — the watchpoint stays
   opt-in (OVELO_NEGFRAMEDBG).
+
+## cont.6274 — mines popup hit-frame mismatch evidence
+
+- cos.premy.mines (Mines 3D): menu renders (START 5X5..15X15 rows). STRUCTURAL FINDING: tapview matches the START 5X5 button with frame=0,0,360,0 — ZERO HEIGHT hit-frame while rows paint at visibly correct positions: a measure/hit-frame mismatch instance (rows paint but measure zero). Coordinate tap at the visual row position also doesn't register — consistent with the rows living in a spinner/dropdown POPUP window that input routing doesn't reach (dialog/popup input family). GL game untestable until either lane lands.
+- org.secuso.privacyfriendlypasswordgenerator: onboarding renders correctly (Welcome, SKIP/NEXT pager dots).
+- swimminsparrow.ricordamelo: green SOS alarm UI renders with overlap defects (SOS/AlarmsSOS Contacts overlap).
+- simbio.se.nheengare: blank.
+
+## cont.6275 — isitprime input lands, how2vote fidelity
+
+- com.bbzone.isitprime: input VERIFIED landing — typed "97" replaces "?" in the display field exactly. Honest partial: no primality verdict appears (app likely needs a trigger our input doesn't fire, or async compute too slow — unverified).
+- au.how2vote.app: high-fidelity render — serif display type, segmented year tabs (Next/2025/2022/2019), checkmark bullet list, structured cards. Honest negative: "See how my views compare" tap doesn't advance — compose clickable gap (lane).
+- godau.fynn.moodledirect: login form renders correctly.
+- com.decred.decredaddressscanner: no window (camera scanner expected).
+
+## cont.6275b — blank wave
+
+- com.noto / de.thefeiter.xournalviewer / com.metalshard.projectwave / com.kolloware.hypezigapp: blank or minimal renders at 12s (xournalviewer shows only a FAB — possible lazy-load stall).
+
+## cont.6276 — wifisetup logo, dhizuku dialog negative
+
+- nl.eventinfra.wifisetup: 37C3 logo bitmap decodes correctly, full setup copy renders.
+- com.rosan.dhizuku: Material3 render correct (Waiting for activation state, activation cards) but the Policy dialog shows the dialog-inline-render overlap defect AND the Agree tap doesn't dismiss — compose dialog input gap (lane), honest negative.
+- com.rafapps.earthviewformuzei / anysoftkeyboard packs: no window / blank (wallpaper+pack apps expected).
+
+## cont.6277 — shopt2 seeded demo data verified
+
+- eu.domob.shopt2: VERIFIED database seeding + grouped-list render — first-boot demo data populates correctly: "Grocery Store (3)" group with Milk/Eggs/Cookies checkboxes, "Hardware Store (1)" with Nails, FAB, per-group undo. SQLite seed → expandable list pipeline end-to-end. Honest negative: tapping Milk doesn't toggle the checkbox (row-click handling gap or opens unrendered edit screen). Minor fidelity defect: overlapping scrambled text at top-left (measure overlap).
+- info.metadude.android.rc3.schedule: correct themed shell (CCC yellow/blue) but body empty — schedule fetch is network-worker lane.
+- info.aario.mywifipasswords / com.msapps.touchdetector / de.pritcloud.scalelauncher: minimal/blank.
+
+## cont.6278 — circuittraining SKIP chain, cathunt landscape game
+
+- org.secuso.privacyfriendlycircuittraining: VERIFIED SKIP chain — onboarding skip → full trainer config screen: Workout 01:00 / Rest 00:30 steppers, exercise-sets toggle + count 6, block periodization, START. Honest partial: START tap changes the appbar (back arrow appears — navigation reacts) but no workout timer screen rendered.
+- io.github.xtratter.cathunt: LANDSCAPE-orientation game renders correctly — potted-plant and cardboard-box sprites correct, score 0, settings gear, orientation correct. Sprite/landscape game evidence.
+- de.kromke.andreas.unpopmusicplayerfree: media enumeration correct — "(4 albums)" matches seed count, vinyl icons, "(3 tracks)" rows. MediaStore pipeline consistent with sicmu/opus1.
+- com.termux.tasker / cc.chenhe.qqnotifyevo: no window (service apps).
+
+## cont.6279 — chairlock unicode escape is NOT a runtime defect
+
+- org.andstatus.game2048 / ch.logixisland.anuto / com.imi.smartedge.sidebar.panel: blank at 12s.
+- RETRACTION of the cont.6267 chairlock "string unescaping defect": dex inspection shows the literal backslash-u2019 sequence is baked into the dex string pool itself (you\\u2019re as 6 ASCII chars) — on-device it would also render literally unless the app unescapes at runtime. NOT an ovelo defect; removed from the defect list.
+
+## cont.6280 — miroir polished render, biometricbypass/outfield forms
+
+- com.miroir: polished dark UI renders beautifully — STOPPED status card, SIMPLE/ADVANCED segmented control, preset chips (PRESENTATION/GAMING/DASHBOARD/LOW BW), auth spinner. Honest negative: START STREAMING tap has no visible effect — MediaProjection permission/system-dialog surface unimplemented (expected; lane-adjacent system surface).
+- eu.rafareborn.biometricbypass: minimal test activity renders (Tap me).
+- com.matt.outfield: correct websocket form with ws:// hostname and port 4444 defaults.
+- com.ciphernotes.twa / de.quaddyservices.dynamicnightlight: blank/no window.
+
+## cont.6281 — blank wave
+
+- de.taymaerz.cubit / github.daneren2005.dsub / org.softeg.slartus.forpdaplus / space.kraut.schluessel / com.autismprime.fall: blank or no window at 12s.
