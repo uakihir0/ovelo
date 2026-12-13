@@ -36385,3 +36385,7 @@ leak is unscoped.
 
 - de.micmun.android.nextcloudcookbook: SKIP FOR LOCAL STORAGE chain VERIFIED — login screen transitions to main recipe UI (search bar, sort/account actions, correct empty state).
 - io.github.aoc_normal: desk clock renders accurate live-ticking current datetime.
+
+## cont.6264 — markor first-run renders
+
+- net.gsantner.markor: major editor first-run screen renders with embedded UI illustration and accurate explanatory text.
