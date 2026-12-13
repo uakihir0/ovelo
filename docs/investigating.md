@@ -35124,3 +35124,8 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - com.kasette.app: polished music library UI with correct time-aware "Good afternoon" greeting.
 - eu.veldsoft.house.of.cards: game table renders with overlapping buttons (measure).
 - com.zoffcc.applications.cpuspy: sparse render (cpuinfo reads empty).
+
+## cont.6094 — wattz live battery stats
+
+- dubrowgn.wattz: battery stats render with plausible host-derived values (5.0V, 30°C, 100% ac).
+- com.rama.tui: music player transport UI renders.
