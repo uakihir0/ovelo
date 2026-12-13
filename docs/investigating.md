@@ -37544,3 +37544,10 @@ leak is unscoped.
 - omegacentauri.mobi.simplestopwatch: huge-digit stopwatch renders; START tap doesn't start timer (hit gap, honest negative).
 - io.github.codeg0blin.videowallpaper: polished picker UI with playback-speed slider.
 - com.vincentengelsoftware.vesandroidimagecompare, org.fitchfamily.android.gsmlocation: probed.
+
+## cont.6348 — wallapp network image pipeline verified
+
+- com.debojit.wallapp: NETWORK IMAGE — photographic wallpaper (Iron Man scene) fetched and displayed in polished wallpaper UI with shuffle/sort chips + bottom nav — network→decode→render pipeline verified again.
+- uk.org.retallack.claymodeler: 3D sculpting tool UI renders.
+- grmpl.mk.stepandheightcounter: sensor stats render (overlap defects).
+- org.voidsink.anewjkuapp: no window. io.github.nyxar77.pulse: probed.
