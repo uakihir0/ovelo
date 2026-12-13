@@ -40620,6 +40620,8 @@ cont.6598 — **secscanqr deep generator chain** — menu (4 colored action circ
 
 cont.6599 — **spritpreise full wizard chain** — NEXT pager advances through onboarding → OKAY → main Gas Prices app with correct empty state. woheller69 family chain #3 (arity/PeakOrama prior).
 
+cont.6600 — **ViewPager swipe interaction CONFIRMED WORKING** — easyfitness onboarding pager advances page-by-page through 4+ swipes with sliding animation (mid-transition captures). Corrects the Wikipedia-arrow negative: pager swipe is fine; the arrow-button path is separate.
+
 ## cont.2042 — write-handles absent from img2 scans even for CORRECTLY-RENDERED large tiles: the disjointness evidence was MEANINGLESS — img2 scan does not cover the real tile render path (2026-12-13)
 
 - Checked cont.2037 write dsts (55501/55512/55519/55526/55533 —
@@ -40681,3 +40683,5 @@ cont.6599 — **spritpreise full wizard chain** — NEXT pager advances through 
   render pipeline. Locate the lane via the existing OVELO_FILEDBG
   fos-open logging (paths contain image_manager_disk_cache).
 - Suite 926+1 green; UNPUSHED 0; disk 1.9Gi.
+
+cont.6601 — sensorkraken renders but PROBE SENSORS no navigation; button bitmaps swap positions across captures (bitmap-state oddity noted).
