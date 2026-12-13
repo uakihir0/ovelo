@@ -40819,3 +40819,5 @@ cont.6606 — apollo music player enumerates media store (Download album + place
   of valid content confirmed and the hunt returns to the render
   lane with fresh eyes.
 - Suite 926+1 green; UNPUSHED 0; disk 1.9Gi.
+
+cont.6607 — **libretube (major YouTube client) shell renders** — appbar/search/"Nothing here"+instance buttons materialize. Honest: button text dark-on-dark (theme fidelity) + buttons no-fire (hit family). Structure alive.
