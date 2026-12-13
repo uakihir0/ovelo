@@ -5854,6 +5854,33 @@ fn hash_inner(vm: &Vm, v: V) -> V {
 }
 
 /// java.util.Comparator-like ordering on primitive/string values.
+// Java's floating compare is a total ordering, not Rust's partial
+// numeric order: NaN is above every ordinary number, all NaNs tie after
+// canonicalization, and -0.0 orders below +0.0.
+pub(crate) fn java_double_cmp_values(a: f64, b: f64) -> i32 {
+    if a < b {
+        return -1;
+    }
+    if a > b {
+        return 1;
+    }
+    let ab = if a.is_nan() { 0x7ff8_0000_0000_0000u64 } else { a.to_bits() } as i64;
+    let bb = if b.is_nan() { 0x7ff8_0000_0000_0000u64 } else { b.to_bits() } as i64;
+    ab.cmp(&bb) as i32
+}
+
+pub(crate) fn java_float_cmp_values(a: f32, b: f32) -> i32 {
+    if a < b {
+        return -1;
+    }
+    if a > b {
+        return 1;
+    }
+    let ab = if a.is_nan() { 0x7fc0_0000u32 } else { a.to_bits() } as i32;
+    let bb = if b.is_nan() { 0x7fc0_0000u32 } else { b.to_bits() } as i32;
+    ab.cmp(&bb) as i32
+}
+
 pub(crate) fn natural_cmp(vm: &mut Vm, a: V, b: V) -> i32 {
     match (a, b) {
         (V::Ref(0), V::Ref(0)) => 0,
@@ -5884,12 +5911,20 @@ pub(crate) fn natural_cmp(vm: &mut Vm, a: V, b: V) -> i32 {
                                 slot_of(vm, x).unwrap_or(V::I32(0)),
                                 slot_of(vm, y).unwrap_or(V::I32(0)),
                             );
+                            if ca == cb && ca == "Ljava/lang/Double;" {
+                                return java_double_cmp_values(f64v(va), f64v(vb));
+                            }
+                            if ca == cb && ca == "Ljava/lang/Float;" {
+                                return java_float_cmp_values(f64v(va) as f32, f64v(vb) as f32);
+                            }
                             (f64v(va) - f64v(vb)).signum() as i32
                         }
                     }
                 }
             }
         }
+        (V::F64(x), V::F64(y)) => java_double_cmp_values(x, y),
+        (V::F32(x), V::F32(y)) => java_float_cmp_values(x, y),
         _ => (f64v(a) - f64v(b)).signum() as i32,
     }
 }

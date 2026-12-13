@@ -1097,20 +1097,33 @@ pub(crate) fn call(
                         // receiver's class; items are boxed numerics or
                         // raw scalars in the runtime model.
                         "sum" => {
-                            let mut isum: i64 = 0;
-                            let mut fsum: f64 = 0.0;
-                            for it in &items {
-                                let (iv, fv) = num_pair(vm, *it);
-                                isum += iv;
-                                fsum += fv;
-                            }
                             let kind = stream_kind(vm, class, this);
-                            if kind == "int" {
-                                Some(Some(V::I32(isum as i32)))
-                            } else if kind == "double" {
-                                Some(Some(V::F64(fsum)))
-                            } else {
-                                Some(Some(V::I64(isum)))
+                            match kind {
+                                // Integral stream sums wrap in their own
+                                // width; double sums must never perform
+                                // the integer accumulation side channel
+                                // that can panic in debug builds.
+                                "int" => {
+                                    let mut sum = 0i32;
+                                    for it in &items {
+                                        sum = sum.wrapping_add(num_pair(vm, *it).0 as i32);
+                                    }
+                                    Some(Some(V::I32(sum)))
+                                }
+                                "double" => {
+                                    let mut sum = 0.0f64;
+                                    for it in &items {
+                                        sum += num_pair(vm, *it).1;
+                                    }
+                                    Some(Some(V::F64(sum)))
+                                }
+                                _ => {
+                                    let mut sum = 0i64;
+                                    for it in &items {
+                                        sum = sum.wrapping_add(num_pair(vm, *it).0);
+                                    }
+                                    Some(Some(V::I64(sum)))
+                                }
                             }
                         }
                         "average" => {
@@ -1299,17 +1312,27 @@ pub(crate) fn call(
                             Some(Some(out))
                         }
                         "distinct" => {
-                            // Pass-through never deduplicated. Equality
-                            // follows natural_cmp for orderables and
-                            // handle identity otherwise.
+                            // Pass-through never deduplicated. Reference
+                            // equality follows natural compare; primitive
+                            // double equality is Double.equals semantics —
+                            // signed zeroes remain distinct and NaNs are
+                            // canonicalized together.
+                            let kind = stream_kind(vm, class, this);
                             let mut out: Vec<V> = Vec::new();
                             'items: for item in items {
                                 for kept in out.iter().copied() {
-                                    let same = match (kept, item) {
-                                        (V::Ref(a), V::Ref(b)) => {
-                                            a == b || collect::natural_cmp(vm, kept, item) == 0
+                                    let same = if kind == "double" {
+                                        collect::java_double_cmp_values(
+                                            num_pair(vm, kept).1,
+                                            num_pair(vm, item).1,
+                                        ) == 0
+                                    } else {
+                                        match (kept, item) {
+                                            (V::Ref(a), V::Ref(b)) => {
+                                                a == b || collect::natural_cmp(vm, kept, item) == 0
+                                            }
+                                            _ => kept == item,
                                         }
-                                        _ => kept == item,
                                     };
                                     if same {
                                         continue 'items;
@@ -1780,19 +1803,24 @@ pub(crate) fn call(
                         _ => {
                             // range/rangeClosed(start, end)
                             let lo = i64num(args.first().copied().unwrap_or(V::I64(0)));
-                            let mut hi = i64num(args.get(1).copied().unwrap_or(V::I64(0)));
-                            if name == "rangeClosed" {
-                                hi += 1;
-                            }
+                            let hi = i64num(args.get(1).copied().unwrap_or(V::I64(0)));
+                            let inclusive = name == "rangeClosed";
                             let mut out = Vec::new();
                             let mut x = lo;
-                            while x < hi && out.len() < 1_000_000 {
-                                if stream_kind_desc(class) == "long" {
-                                    out.push(V::I64(x));
+                            while out.len() < 1_000_000 {
+                                if x < hi || (inclusive && x == hi) {
+                                    if stream_kind_desc(class) == "long" {
+                                        out.push(V::I64(x));
+                                    } else {
+                                        out.push(V::I32(x as i32));
+                                    }
+                                    if inclusive && x == hi {
+                                        break;
+                                    }
+                                    x = x.wrapping_add(1);
                                 } else {
-                                    out.push(V::I32(x as i32));
+                                    break;
                                 }
-                                x += 1;
                             }
                             out
                         }
