@@ -33976,3 +33976,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 
 - io.nightdavisao.multilocale: permission chooser with radio buttons renders (Shizuku gap correct-degradation).
 - de.schlikk.calls/systems.sieber.droid_scep: shells only.
+
+## cont.5958 — cdlcplayer empty state; tumblrdownloader onboarding
+
+- eu.tilk.cdlcplayer: correct empty-state guidance text.
+- io.github.akarimarisa.tumblrdownloader: onboarding pager renders.
+- org.mult.daap: blank.
