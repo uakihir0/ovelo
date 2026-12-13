@@ -34845,3 +34845,8 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - com.urbandroid.dontkillmyapp: full explanation UI renders; device properties report ovelo/Android 15 correctly.
 - com.simplemobiletools.flashlight: flashlight UI renders (SOS button correct).
 - nl.patrickkostjens.kandroid: full login form renders.
+
+## cont.6057 — ir_remote correct degradation
+
+- us.spotco.ir_remote: correct no-IR-transmitter degradation dialog.
+- it.diab: glucose tracker empty-state renders. org.gnosco.share2archivetoday: no window.
