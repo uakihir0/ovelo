@@ -34224,3 +34224,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - com.aradar.vibecheck: onboarding high-fidelity (lock emoji correct not tofu) but tapview None — compose indexing.
 - com.dfa.hubzilla_android: hub domain list renders behind inline license dialog.
 - com.jkuester.unlauncher: blank.
+
+## cont.5976 — brainf IDE render; easynoise chrome
+
+- com.fredhappyface.brainf: full IDE UI renders (editor/input/output/run).
+- com.cliambrown.easynoise: noise-player chrome renders.
+- com.nunosempere.distributioncalculator: blank.
