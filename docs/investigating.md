@@ -36352,3 +36352,7 @@ leak is unscoped.
 
 - com.k2040.geojoystick: welcome dialog renders correctly MODAL with scrim dimming over the main joystick UI (dialog-window family positive evidence).
 - com.zappbrannigan34.runnnpebridge: fitness-sensor bridge renders accurate degradation introspection (RUNN/HR sensor disconnected states, permissions-completed accurate).
+
+## cont.6262 — wave harvest
+
+- org.xolatgames.burgers: Godot engine fails to initialize (accurate error dialog) — native GL lane as expected.
