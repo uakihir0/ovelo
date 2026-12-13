@@ -41194,3 +41194,19 @@ cont.6643 — secuso circuit training SKIP chain verified (#12) — full timer-c
   check what allocation instrumentation exists (grep ALLOC or
   count_alloc in lib.rs) before writing anything new.
 - Suite 931+1 integration green; UNPUSHED 0.
+
+cont.6644 — catima: high-quality welcome render (mascot bitmap, correct empty state, FAB); FAB tap no-op (view-FAB negative instance). privacybrowser: blank negative.
+
+cont.6645 — **plees_tracker sleep-tracking chain verified** — Start FAB → "Sleeping since 2026-12-13 15:29" correct live timestamp + Start→Stop state transition. FAB works when tapped via tapview here.
+
+cont.6646 — calculatorYou: keypad render full; digit/operator taps land and display updates live (input pipeline positive).
+
+cont.6647 — tickmate: correct empty-state render; tap-here chain no-op (negative). bmicalculator: severe measure-collapse overlap (negative). passandroid: correct empty state, FAB visually absent (render family).
+
+cont.6648 — quaap.primary: recording-dialog dismiss chain positive; full setup render (student/subject pickers with correct selection states). LOS GEHT'S start tap no-op so far (hit evidence).
+
+cont.6649 — blitzmail preference-chain verified — full settings render (sections/summaries correct), SMTP Auth tap toggles OFF→ON with live summary update. opencontacts/manman caps pending.
+
+cont.6650 — superproductivity: flagship-quality Today render (empty state, tooltip bubble, correct bottomnav selection) — webview-family UI renders but + button hit no-op (webview hit family evidence).
+
+cont.6651 — simpill deep chain verified — welcome Ok dismiss → ADD navigation → full pill-form render (bitmap icons, correct disabled Create). honest caveat: label overlap measure defects.
