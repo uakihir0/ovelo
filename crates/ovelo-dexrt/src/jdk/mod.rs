@@ -281,6 +281,11 @@ pub(crate) const P_BBUF_DIRECT: u64 = 0xFFFD_FF06;
 // than the read-only variant — a distinct contract from read-only heap
 // buffers, which DO have arrays.
 pub(crate) const P_BBUF_NOARRAY: u64 = 0xFFFD_FF24;
+/// Absolute alignment phase of backing index zero. This is deliberately
+/// separate from P_BBUF_BASE: BASE selects bytes inside the backing array,
+/// while ALIGN_BASE carries external memory context such as a file
+/// mapping's positional offset and participates only in alignment math.
+pub(crate) const P_BBUF_ALIGN_BASE: u64 = 0xFFFD_FF25;
 /// `Message` routing: target `Handler`, payload `obj`, `callback`
 /// `Runnable` — and a `Handler`'s own `Handler.Callback` — so
 /// `obtainMessage(...).sendToTarget()`/`sendMessage` actually deliver
