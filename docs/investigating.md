@@ -35407,3 +35407,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 
 - com.rafapps.simplenotes: coordinate tap on FAB navigates to New Note editor (title/note fields). Input chain verified.
 - com.gianlu.dnshero: superhero mascot + search UI render.
+
+## cont.6134 — openpetfoodfacts onboarding chain verified
+
+- org.openpetfoodfacts.scanner: SKIP advances onboarding through pages to analytics consent (dialog-input routing works here). Honest defect: later pages show overlapping/cropped layout.
+- net.diffengine.romandigitalclock: NO dismisses upgrade dialog (correct modal); clock face itself renders black (custom canvas).
+- org.ligi.survivalmanual: content renders but massive text overlap (measure-collapse family, lane).
