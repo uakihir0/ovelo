@@ -37108,3 +37108,9 @@ leak is unscoped.
 
 - org.fossify.paint: CHAIN verified — swipe on canvas draws thick green brush stroke in correct brush color AND undo button appears reactively. Custom-canvas MotionEvent→stroke→undo chain (2nd paint app after littlepainter). Honest fidelity notes: stroke is segmented/dotted rather than continuous (motion coalescing), tools row overlaps appbar region.
 - NOTE: examples/probe.rs is NOT the runner — ovelo-probe = cp of target/release/ovelo main CLI binary. Confirmed after build confusion.
+
+## cont.6314 — tomato potato clock timer chain verified
+
+- v4lpt.vpt.c016.TPC: CHAIN verified — START TIMER → live pomodoro pie chart: red work segment, dark-red elapsed sweep, teal break arc, white dial hand. Custom canvas arc rendering with live timer state.
+- freemap.hikar: landscape AR hiker — camera black (expected), HUD alive "Elevation 0.000m Hfov 40.000".
+- org.epstudios.morbidmeter: blank.
