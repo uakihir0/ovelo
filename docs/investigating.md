@@ -38146,3 +38146,14 @@ cont.6419 — harvest wave: **x653.bullseye (darts scorer) scoring chain verifie
 cont.6420 — harvest wave: com.manuelmaly.hn (Hacker News reader) shell renders but feed never populates — spinner persists 30s; cache-miss FileNotFoundException is benign first-run but no subsequent network fetch evidence — async-loader gap (family: silent network initiation failure). com.redtrigger/com.documentsui.shortcut/com.grocerymanager/lu.knaff.alain.saf_sftp/com.kolktech.linxshare/in.blogspot.anselmbros.torchie/com.example.barcodescanner captured.
 
 cont.6417 — **menu-NPE leaf: menu XML + onCreateOptionsMenu bytecode fully mapped**: `res/menu/deck_picker.xml` (0x7f0f000a) — action_sync (0x7f0a00d9) declares `app:actionProviderClass="com.ichi2.anki.SyncActionProvider"`. Bytecode of DeckPicker.onCreateOptionsMenu: v6 is THE SAME menu object throughout (inflate at 0058, all findItems, G0 at 03fa) — so the multiple menu-object identities seen in methmenu traces (Ln55 vs Lgu7 instances) come from recreation across invalidate cycles, not from within one pass. Two NPE candidates: (1) 02e0-02e8 `findItem(action_sync)` followed by UNGUARDED `invoke-interface getActionView` — if the item is absent the interface call itself NPEs (no Kotlin getClass check here, unlike other items); (2) inside G0/updateMenuFromState (per the dialog evidence). Timing-sensitive + fires early in boot ⇒ interleaving theory: a single dex inflation pass should be atomic on one thread, but ovelo host primitives reached mid-inflation (reflection instantiation of the action provider, resource loading) can pump/nested-drain the runnable queue — a coroutine resumption observing the half-built or mid-clear menu would see findItem null even though inflation is 'synchronous' in dex terms. Probe design (post-gates): METHDBG window capturing findItem RETURN VALUES plus menu object identity + a marker when inflation starts/ends (`MenuInflater;->inflate` entry/exit) during an NPE-reproducing boot; if the null-result findItem lands between inflate-entry and inflate-exit of the same menu object, the interleaving theory is confirmed and the fix is to make menu mutation + inflation non-reentrant (defer nested main-queue dispatch while a menu build is in flight, or complete dex inflation atomically host-side).
+
+## cont.1989 — FairEmail reaches real UI end-to-end; zero stubs (2026-12-13)
+
+- probe3 with corrected `clickview I AGREE`: the license click LANDS
+  and the app progresses into the Settings screen — title bar, back
+  arrow, search/overflow icons, Add-or-change-accounts wizard text all
+  painted correctly (evidence fairemail-settings-probe3-cont1989.png).
+  Zero stub hits across the log. FairEmail is the third large app in
+  the corpus lane verified deep into its real UI. compat.md updated.
+  The "no suitable internet connection" red hint at the bottom is the
+  app's own connectivity check — expected in the sandbox, not a defect.
