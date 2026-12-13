@@ -41091,3 +41091,5 @@ era) plus boot-variance caps. The settle margin is a symptom of runtime
 input→paint latency (drain quantization family) — trimming it without
 fixing runtime latency trades for flake. Evidence needed: actual
 input-event→stable-paint latency in current gates before any trim.
+
+cont.6631 — **Fossify Gallery folder-navigation chain verified** — Pictures folder opens to media grid; some bitmaps decode (gradient+circle tile), others black/green-striped (decode family evidence). Media-store enumeration correct (folder count 4).
