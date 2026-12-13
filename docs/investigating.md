@@ -33889,3 +33889,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - org.tengel.planisphere: TOP-TIER — full star chart: thousands of stars, constellation lines+names correct, ecliptic/horizon circles, planet positions marked, telemetry header "2026-12-12 16:19 GMT-08:00 00:19 UTC 51.31; 9.49 Mag: 6" — live astronomical ephemeris computation with correct UTC conversion. Math-heavy canvas rendering at catalog-best fidelity.
 - jp.ddo.hotmist.unicodepad: tabs render BUT leaked raw object-stringify text "jp/ddo/hotmist/unicodepad/...$b@a82" in font row — object-toString leak family remnant despite cont-era contract fix (different path — record).
 - io.github.friesi23.mhabit: blank.
+
+## cont.5950 — delta.foss dialog-dismiss chain VERIFIED
+
+- website.leifs.delta.foss: VERIFIED — version dialog (materialdialogs MDButton) CLOSE dismisses cleanly revealing full home: forest photo+pastel logo decode, description, Apply/Donate cards. Dialog-dismiss chain alive for materialdialogs family.
+- org.codeberg.genericpers0n.soundrecorderplus: red recorder UI renders.
+- fr.nihilus.music: blank.
