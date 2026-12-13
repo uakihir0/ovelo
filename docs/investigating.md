@@ -35625,3 +35625,8 @@ site regardless of how the divergence arises.
 ## cont.6161 — wave harvest
 
 - com.vanillify.app: renders with correct no-Shizuku degradation and "Checking apps…" scan state.
+
+## cont.6162 — c3nav indoor map + photo editor (flagship-class renders)
+
+- de.c3nav.droid: full indoor navigation renders — detailed venue floor plan (Hall 3/Hall H), zoom controls, floor selector (4/3/2/1/0/-1), scale bar, grid coordinates, search bar. Complex map pipeline alive.
+- com.burhanrashid52.photoediting: full photo editor renders — sample Eiffel tower photo decoded perfectly, editing toolbar (Shape/Text/Eraser/Filter/Emoji/Stickers), undo/redo, save.
