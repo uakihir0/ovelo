@@ -38633,3 +38633,30 @@ everything fills; in ovelo the chain bottoms out at one row of
 content height. All the remaining visual gaps (row visibility, fade
 geometry, summary position) reduce to this single measure-fidelity
 leaf.
+
+## cont.6514 — measure-spec leaf: analysis of the wrap→match negotiation chain
+
+Host measure driving (guest.rs ~3880) is correct per AOSP at the root:
+wrap axes get AT_MOST of the offer, match/exact get EXACTLY. The
+collapse therefore happens INSIDE the dex measure propagation through
+the chain: deckpicker_view LinearLayout (match_parent height) →
+SwipeRefreshLayout (wrap_content!) → FrameLayout (match_parent) →
+BottomFadeFrameLayout (match_parent) → RecyclerView (match_parent).
+
+AOSP SwipeRefreshLayout.onMeasure re-measures its target child with
+EXACTLY of its OWN measured dimensions — so the whole question reduces
+to what the SwipeRefreshLayout itself measures to under the AT_MOST
+offer it receives from the LinearLayout, and how the LinearLayout's
+vertical measure pass treats the wrap child. On-device the chain
+resolves full-height (the list fills the screen); in ovelo it bottoms
+out at 48px. Candidate divergence points, in order: (a) LinearLayout
+vertical measure of a wrap child without weight — the exact spec mode
+and remaining-space arithmetic handed down; (b) SwipeRefreshLayout
+self-measurement under AT_MOST (default View measurement uses
+suggested-minimum, so any deviation in how ovelo seeds or reads
+measured dimensions matters); (c) the host re-drive/second-pass
+machinery interfering with mid-pass dimension reads. Decisive next
+probe: MSRDBG-style tracing of the exact spec modes and results at
+each chain level (the existing msrdbg instrumentation covers
+CoordinatorLayout-family only — extend the filter to
+SwipeRefreshLayout/LinearLayout/FrameLayout for this tree).
