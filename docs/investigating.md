@@ -37837,3 +37837,10 @@ leak is unscoped.
 - New scripted `dumpview` diagnostic split data flow from layout/rendering: the logical tree existed, but both `deckPickerContent` and `noDecksPlaceholder` remained `vis=8` with zero frames. Lifecycle/flow collection was working (the studied-today text had already been delivered), isolating visibility application rather than backend or adapter materialization.
 - Root cause: AnkiDroid's `fadeIn` chains `animate().alpha(1f).setDuration(...).withStartAction { visibility = VISIBLE }`. ovelo auto-started the animator synchronously when `alpha` was armed, before the chained start action was installed; the action was then never run, so the placeholder stayed GONE forever. End actions had already been fixed to read live animator state, but start actions had the same chain-ordering defect.
 - Fix: a start action installed while its animation is active now fires once (unless a delayed start task is already pending or the action already fired), with a dex regression test proving the chained action executes after auto-start. AnkiDroid.A now renders the correct empty-collection state: star illustration, "Collection is empty", "Start adding cards using the + icon.", toolbar, and Add FAB. Evidence: `docs/evidence/ankidroid-empty-collection-cont6379.png`; focused regression green.
+
+## cont.1978 — R8 overloaded same-name lookup shape pinned (2026-12-13)
+
+- find_method_by_name_disambiguates_overloaded_shapes landed: obfuscated
+  overloads at distinct slot shapes resolve distinctly by exact slot
+  count; undeclared shapes and absent obfuscated names resolve None.
+  Both directions pinned against the real resolution seam. 904+1 green.
