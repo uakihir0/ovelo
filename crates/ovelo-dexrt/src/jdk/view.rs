@@ -35697,7 +35697,7 @@ mod tests {
         let pkg = crate::jdk::ifield(&vm, info, owner, "packageName").and_then(|v| sv(&vm, v));
         assert_eq!(pkg.as_deref(), Some("com.google.android.webview"));
         let version = crate::jdk::ifield(&vm, info, owner, "versionName").and_then(|v| sv(&vm, v));
-        assert_eq!(version.as_deref(), Some("120.0.6099.193"));
+        assert_eq!(version.as_deref(), Some("137.0.7151.68"));
         assert_eq!(
             crate::jdk::ifield(&vm, info, owner, "longVersionCode"),
             Some(V::I64(609_919_333))

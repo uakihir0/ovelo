@@ -24655,3 +24655,47 @@ theory generalizes; if not, the poisoning is specific to initial-composition-ins
 transition, pointing at the pausable-composition resume path. Either outcome localizes
 the ovelo dex-execution defect to a small, enumerable set of compose internals
 (movable content relocation / paused composition resume / invalidation delegation).
+
+## cont.1904 — roundtrip control: seeded home survives repeated navigation transitions fully reactive — firstboot specificity narrowed to composing-DURING-settling
+
+Seeded roundtrip probe (seed-rt.log): home→editor→type→save→back→FAB again — the editor
+re-opened perfectly (screenshot verified: task name field, priority row all rendered),
+setTask ×3, performRecompose ×133. Home composes from scratch on back-navigation and is
+fully functional — steady-state composition machinery is completely healthy through
+repeated navigation.
+
+IMPLICATION: the firstboot leaf is not about transitions/movable-content in general.
+The remaining firstboot-specific context: home's INITIAL composition executes WHILE the
+boot-settling write storm (WorkManager, account setup, caldav writes) is still
+invalidating scopes — invalidations arriving mid-initial-composition hit the
+isComposing/DEFERRED + tryImminentInvalidation redirect path (Composition.kt:1429) —
+the prime remaining dex-execution suspect. DISCRIMINATING PROBE RUNNING: delayed
+welcome tap (60s) so home composes in a quiet post-settling system — if navigation then
+works in firstboot, the leaf is purely timing/interleaving, not structural.
+
+## cont.1905 — firstboot leaf: delayed-timing test kills the settling-storm theory; the navigation mechanism is ListDetailPaneScaffold/LaunchedEffect — repointing at SeekableTransitionState
+
+DELAYED-TAP EXPERIMENT (fb-delayed.log): welcome tap delayed to 60s so home composes in
+a quiet post-settling system — setTask still fired, editor still never opened, home
+inert. The boot-settling-write-storm timing theory is DEAD: timing quietness does not
+matter. Remaining firstboot-vs-seeded structural difference is only the conditional
+`if (hasAccount != true) return@composable` early-return shape: in firstboot the home
+content first-composes inside a recomposition (after hasAccount flips), in seeded it
+composes in the initial pass.
+
+CRITICAL STRUCTURAL CORRECTION (MainActivity.kt:612-640): the "navigation" is NOT a
+NavHost destination change — HomeDestination is a ListDetailPaneScaffold:
+  val state = viewModel.state.collectAsStateWithLifecycle().value
+  val navigator = rememberListDetailPaneScaffoldNavigator(...)
+  LaunchedEffect(state.task) { navigator.navigateTo(if (state.task == null) Secondary else Primary) }
+The chain has THREE dependent links after the state write: (1) observation invalidation
+-> recompose of the HomeDestination scope, (2) LaunchedEffect restart with the new
+state.task key, (3) navigator.navigateTo -> SeekableTransitionState-driven pane
+animation (the cont.278 leaf machinery!). Any of the three can be the dead link — the
+observation-absence evidence (keyobs=0) currently indicts link 1, but links 2/3 are
+independent candidates in seeded-vs-firstboot differentiation and cheaper to probe
+(navigateTo/LaunchedEffect are directly traceable methods).
+
+NEXT PROBE: methdbg on navigateTo + LaunchedEffect restart in firstboot — if navigateTo
+never fires even when recomposes happen, the leaf shifts to the scaffold animation
+machinery (SeekableTransitionState park — same family as the ancient cont.278 blocker).
