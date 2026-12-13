@@ -36389,3 +36389,7 @@ leak is unscoped.
 ## cont.6264 — markor first-run renders
 
 - net.gsantner.markor: major editor first-run screen renders with embedded UI illustration and accurate explanatory text.
+
+## cont.6265 — rechnen compose input verified
+
+- com.rechnen.app: Create-user bottom-sheet chain — tap fires sheet with focused name field, typed "tester" lands accurately with cursor (compose text input WORKS in this app — counter-evidence to universal compose input gap). Honest defects: scrim mis-renders as opaque gray block covering content; sheet Create overlaps.
