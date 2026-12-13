@@ -35367,3 +35367,44 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
   pump is reentrancy-unsafe because the dex pass runs guest code —
   future borrow sites in this file must try_borrow or prove they
   cannot reenter. probe55 validates end-to-end.
+
+## cont.6126 — wave harvest
+
+- com.alexkang.loopboard: polished loop-sampler UI renders fully.
+- tranquvis.simplesmsremote: renders with tour overlay (dialog-inline-render family).
+
+## cont.6127 — regexcrossword deep chain + datum leaflet map
+
+- io.github.cuso4deposit.regexcrossword: deep navigation chain verified: menu → Easy → level chooser (40 levels) → Continue → game screen with 5x5 grid, custom alphabet keyboard, hint/givens/notes/clear. Compose input works in this app.
+- org.freemaps.datum: Leaflet map renders real satellite/topo tiles (second Leaflet success after lidar); correct modal onboarding dialog, but Got it tap does not dismiss (dialog-input routing, lane).
+- io.github.rinoprogram.audiovisualizer: gorgeous dark audio UI renders fully.
+
+## cont.6128 — wave harvest
+
+- me.ocv.partyup: renders with inline tutorial screenshots.
+- com.corphish.nightlight.generic: correct no-root degradation dialog.
+
+## cont.6129 — coffee toggle chain verified
+
+- com.github.muellerma.coffee: TOGGLE COFFEE flips state "Turned off"→"Turned on" — input→state-machine→render chain verified.
+- xyz.hisname.fireflyiii: sign-in screen renders.
+- org.woheller69.TimeLapseCam: full settings render (inline dialog overlap noted).
+
+## cont.6130 — wave harvest
+
+- com.akexorcist.ruammij: device privacy scanner runs scan with progress bar.
+- straw.berry: game UI renders with counter.
+
+## cont.6131 — jiten webview chain verified
+
+- dev.obfusk.jiten_webview: OK tap on server picker navigates into the app and the full Jiten Japanese Dictionary web UI renders in the WebView: kanji logo, regex search form, JLPT level filters, language checkboxes — WebView content rendering confirmed working in this app. Server URL was correctly prefilled in the picker.
+- de.westnordost.luftlinie: crow vector art renders perfectly.
+## cont.6019 toast overlays never rendered — the two-pass compositing cracks + dialog-rescue re-attach churn
+
+- Symptom: `Toast.makeText(...).show()` never produced visible output in any app — fossify contacts' dialer-pad tap correctly threw/caught ActivityNotFoundException and called the toast, but nothing ever drew.
+- Probe chain: POPDBG showed `toast_show` DID construct the overlay TextView and rescue-measure sized it correctly (149x34) — everything worked except final pixels. fossify commons `toast()` swallows exceptions silently, masking the failure domain.
+- Root cause (structural, two interlocking skip rules): the inline materialize walk skips popup-tagged children "because the overlay pass composites them" (guest.rs child loop), while the framework overlay pass skips in-tree roots lacking a WindowManager owner "because they render in place" (kp587 double-draw guard). `toast_show` attached the root INTO the activity tree (for hit-testing) and tagged it P_POPUP_ROOT — so it fell through BOTH cracks and never drew.
+- Fix 1: toasts are AOSP TYPE_TOAST windows — non-touchable independent overlays. Removed the attach entirely; frame + pinned geometry now in absolute window coordinates. Bonus correctness: toast pixels no longer hit-test.
+- Root cause 2 (latent, exposed by fix 1): `attach_pending_dialog_roots` sweeps view_roots every pass and re-attaches any DETACHED popup-tagged root as a dialog panel — the newly detached toast was re-attached and re-framed centered 200+ times per boot, fighting the pinned frame and re-breaking the compositing invariant. Fixed by excluding toast_overlays members from the dialog-rescue sweep.
+- Verification: full lifecycle visual — toast "No valid app found" renders bottom-centered ABOVE the FABs (correct z-order) at t+1.5s and is completely gone after the 2s expiry; re-tag churn 208/boot → 0; oracle `toast_overlay_root_stays_detached` pins the never-attach invariant + parentless detach safety; 872+1 tests green.
+- Note: toast expiry depends on drain boundaries — idle apps drain rarely, so expiry can lag the 2s deadline; cosmetic, matches fire-and-forget semantics closely enough for now.
