@@ -40558,3 +40558,5 @@ cont.6594 — openchaoschess board tiles custom-canvas hit family confirmed (pie
 cont.6595 — manglish convert pipeline fires (output box materializes after CONVERT tap) but text dark-on-dark invisible (theme fidelity). notificationlog correct empty-state+permission render. souvenirs minimal + button.
 
 cont.6596 — drinkable high-quality compose render (welcome dialog + ingredient list populating async) but compose-dialog hit family confirmed (Select tapview-None). dailydozen blank body.
+
+cont.6597 — syncopoli renders correct but FAB no-fire (view-FAB hit family negative side).
