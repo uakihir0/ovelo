@@ -37366,3 +37366,8 @@ leak is unscoped.
 - io.github.leonidius20.recorder.lite: clean bottom-nav shell renders.
 - de.adminforge.app.fdroid: black blank (negative).
 - au.id.colby.nfcquicksettings, com.Sommerlichter.social: probed.
+
+## cont.6335 — wave: redmineclient shell, blanks
+
+- jp.redmine.redmineclient: dark shell with tab row renders (overlap defects).
+- us.spotco.malwarescanner, de.k4ever.k4android, com.librelynx.lite, com.oryanmat.trellowidget: blank or near-blank (negatives).
