@@ -39122,6 +39122,23 @@ resolution — the tcin probe instrumentation is in tree but couldn't
 answer before the boot stall blocked row inflation. TADBG getColor
 tracing (with stack frames) is the other armed probe.
 
+## cont.2009 — exists-probe: fossify stat-checks files 131 times; lane active (2026-12-13)
+
+- METHDBG=exists probe (evidence fossify-gallery-exists-methdbg
+  -cont2009.log.gz): java/io/File.exists fires 131 times during
+  gallery boot — fossify IS walking media paths through the File
+  lane. METHDBG does not print return values, so whether the
+  answers are correct is unverified by this probe — but the io
+  path-mapping lane is implemented (io.rs:7790) and unit-tested.
+  REMAINING decisive experiment: add return-value logging to
+  File.exists behind OVELO_FILEDBG (one-line eprintln in the exists
+  arm printing mapped path + result), rebuild, re-probe — wrong
+  answers pin the io lane; correct answers mean fossify-side logic
+  drops the media for a non-stat reason and the lane left is the
+  loader→UI-thread delivery. Exact edit: grep '"exists"' in
+  crates/ovelo-dexrt/src/jdk/io.rs, eprintln the fspath-mapped
+  result before returning.
+
 cont.6495 — wave: **smsforward correct render** (illustration bitmap, empty state); + tap shifts layout but no form materializes — partial. **simplekeyboard** correct IME-not-enabled degenerate dialog. **msggo** privacy policy render.
 
 ## cont.6527 — quantum tearing root-caused: attribution-aware preemption fixes fatal compose crash (2026-12-14)
