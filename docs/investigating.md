@@ -39261,3 +39261,5 @@ cont.6502 — F-Droid regression still present at cont.6527+ probe: window opens
 cont.6503 — wave: **RacketGhost rich render** (watermark bitmap, correct slider values 3/15/5000, green checkboxes); honest negative: GO! no response. **assistral** advanced blur-backdrop render + correct hyperlink styling; honest negative: compose dialog button dead (family reconfirmed at cont.6527+ build).
 
 cont.6504 — **web2pdf input chain verified** — URL lands correctly. **sonycamera high-fidelity diagnostics render** — correct connection introspection (Wifi enabled ✓ green, API ✗ red) + camera model selector.
+
+cont.6505 — wave: **hupl data render verified** — uploader entry w/ correct live timestamp (2026-12-13 10:55:11 — date introspection correct); row measure overlap. **butterfly** empty (Flutter EGL wall). **docspellshare** dark shell w/ broken FAB.
