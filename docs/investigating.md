@@ -39519,3 +39519,29 @@ With boot-stall dead, the likely cost sits in the input harness itself
 going idle) plus per-gate retry doubling — a harness throughput leaf,
 not a runtime boot leaf. Any future "stall" diagnosis must check the
 window content, not the log tail.
+
+## cont.2017 — fd-constructor defect FIXED with failing-first test (922+1 green); gallery probe unchanged, payload origin upstream is next (2026-12-13)
+
+- FAILING-FIRST confirmed then fixed: FileInputStream(FileDescriptor)
+  constructed from a consumed stream's fd was born empty because the
+  constructor copied `b[*p..]` (the REMAINING bytes). Real contract:
+  a fresh stream starts at the file head. Test
+  fileinputstream_from_fd_reads_full_payload_after_source_consumed
+  went red-then-green; fix reads the full payload in the fd
+  constructor lane (io.rs:1105). Suite 922+1 all green.
+- RE-PROBE: gallery decode outcomes STILL unchanged (4 born-empty).
+  The fd constructor was A defect (now fixed+tested) but not THE
+  gallery lane: the gallery chain never involves host FileInputStream
+  reads for image bytes at all — every image read executes inside
+  guest-instance streams (Lz63/Lna2/Li51) whose bottom delegate is
+  invisible to sdbg. The payload must enter through a lane that
+  produces guest-side or fd-side EMPTY bytes upstream:
+  ContentResolver.openFileDescriptor/openAssetFileDescriptor or
+  ParcelFileDescriptor creation — the next suspects in order.
+- Next exact probe: `OVELO_METHDBG=openFileDescriptor,openAssetFileDescriptor,openInputStream,createInputStream
+  OVELO_PICKER_CANCEL=1 /tmp/ovelo-safe run org.fossify.gallery` —
+  identify how image bytes enter the glide chain at all; then
+  instrument the lane that creates the fd payload. The born-empty
+  stream bottom MUST be a host object — find why its Bytes payload
+  is empty for the >1.5K files but correct for the 95-byte ones
+  (or whether the small ones take a different lane entirely).
