@@ -34506,3 +34506,7 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 
 - com.gravityplay: FLAGSHIP-visual — landscape space game with starfield, parallax nebula, full HUD (lives/score/gems counters) and decoded sprites rendering correctly.
 - com.developerfromjokela.motioneyeclient: correct empty state. app.fedilab.openmaps: no window.
+
+## cont.6010 — wave batch
+
+- cl.coders.faketraveler / com.frabon.captainslog / com.gmail.anubhavdas54.whatsdeleted: sparse or blank.
