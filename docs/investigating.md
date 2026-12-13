@@ -34422,3 +34422,8 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 ## cont.5998 — wave batch
 
 - eu.auct.twitter2nitter: info screen correct. org.videomator: correct dark empty state. uk.org.ngo.squeezer: blank.
+
+## cont.5999 — tip_calculator full math chain VERIFIED
+
+- quest.faraday.tip_calculator: VERIFIED — input 100/10 into two fields, CALCULATE produces Tip $20.00 / Total $130.00 / saved $2.00 — correct arithmetic + currency formatting end-to-end.
+- godau.fynn.usagedirect.system: tabs render. org.mosad.seil0.projectlaogai: no window.
