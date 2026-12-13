@@ -22,7 +22,7 @@ pkill -f "ovelo run" 2>/dev/null
 sleep 2
 # host-side fast path: the write must have landed in sqlite
 DB=$(echo ~/.ovelo/store/apps/org.fossify.notes*/data/files/data/local/ovelo/databases/notes.db)
-if ! sqlite3 "$DB" "select value from notes limit 1" 2>/dev/null | grep -q "$MARK"; then
+if ! sqlite3 "$DB" "select value from notes where instr(value, '$MARK') > 0 limit 1" 2>/dev/null | grep -q "$MARK"; then
     echo "FAIL: marker not in sqlite after pause (write path broken)"
     exit 1
 fi

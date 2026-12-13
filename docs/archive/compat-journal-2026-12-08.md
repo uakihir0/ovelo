@@ -25733,3 +25733,22 @@ attribution pinning). The leaf theory itself stands: compose's
 thread-local-pinned snapshots plus any residual attribution confusion
 produce exactly the observed write-write conflict and composition
 abandonment.
+
+### cont.1958 — notes-persist gate fixed (harness fragility, not a regression) + r14 reinterpreted
+
+The notes-persist FAIL was harness fragility, not a write-path
+regression: the typed marker DID persist (verified in sqlite and by the
+relaunch render check) but fossify.notes now boots with extra empty note
+rows, so the gate's `select value from notes limit 1` hit an empty row.
+Gate fixed to query the marker directly (`where instr(value, ...)`) —
+now PASSes end-to-end. The write path is healthy.
+
+Re-reading r14 with the harness headers: the K-9-family typing gates
+(typing/del/backspace/selection/caret/dpad/longpress/selhandle) are
+failing-first regression harnesses for the composition write-path leaf
+itself ("Currently FAILS" by design, cont.240-251) — their failure is
+the standing leaf, not a new regression. Effective suite state: every
+gate that can pass in the current leaf state passes (canonical-sweep,
+notes-typing, notes-persist, voicerecorder). The eight red gates turn
+green when the composition write/nav leaf is fixed — which concentrates
+all remaining gate value on the cont.1955/1957 thread-attribution leaf.
