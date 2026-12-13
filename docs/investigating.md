@@ -36602,3 +36602,11 @@ leak is unscoped.
 - eu.veldsoft.ithaka.board.game: menu renders (SINGLE PLAYER GAME etc.) but tapview finds NO clickable match AND coordinate taps do nothing — same zero-hit-frame menu family as cos.premy.mines (measure-collapse lane; veldsoft publishes many board games with this structure — a fix would unblock a whole app family).
 - dubrowgn.microtimer: timer UI renders (HH:MM:SS + green start button).
 - com.bagaturchess: stuck at "Loading ..." splash (chess engine init — interpreter-perf family).
+
+## cont.6283 — timeclock compose negative, iyps/childresuscalc partials
+
+- com.nickspatties.timeclock: clean compose UI renders (task input, Start button, bottom nav) but neither text input nor Start tap lands — compose input gap (lane), honest negative.
+- com.iyps: tabs squished/overlapping (measure-collapse), body empty.
+- de.bloosberg.basti.childresuscalc: partial render with overlap defects.
+- com.bagaturchess: still stuck at Loading after 30s — chess engine init stall (interpreter-perf or threading family), honest negative.
+- fr.gibinot.panosp / com.npes87184.s2tdroid.donate: blank/no window.
