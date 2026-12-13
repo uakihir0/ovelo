@@ -39393,3 +39393,5 @@ cont.6515 — **randomname generate chain verified** — tapview 生成 fires Ma
 cont.6516 — wave negatives: heliodos severe measure-collapse (permission text giant/clipped); mindustry libgdx black+glyph-strip.
 
 cont.6517 — boilr dialog-dismiss chain — Release-notes AlertDialog OK (view Button) fires → main interface materializes (dark appbar, search/refresh/add actions, correct empty alarm list). packlist FAB negative: coordinate tap on FAB no-op — view-FAB hit family reconfirmed (knightstalker/osmtracker/haven consistent). neumorphic.calculator blank.
+
+cont.6518 — **Transdroid add-server chain verified — major app** — Add server fires → full New-server form: Xirvik seedbox card, Client-type dropdown (Transmission), Web interface URL, Detected-settings section, correct vector icons throughout. Deep material form navigation end-to-end.
