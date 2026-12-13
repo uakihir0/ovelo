@@ -35417,3 +35417,38 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
   skip/defer semantics (touch host dispatch, scroll apply, invalidate,
   refresh, attach-drain, traversal). probe56 validates: EDITED must
   land, idem-miss stays ~1, zero panics.
+
+## cont.6132 — wave harvest
+
+- eu.mrogalski.saidit: echo audio recorder renders with device-aware memory calculation ("Memory is limited at 4 hours and 37 minutes").
+- com.biglybt.android.client: splash renders (slight text overlap).
+
+## cont.6133 — simplenotes FAB chain verified
+
+- com.rafapps.simplenotes: coordinate tap on FAB navigates to New Note editor (title/note fields). Input chain verified.
+- com.gianlu.dnshero: superhero mascot + search UI render.
+
+## cont.6134 — openpetfoodfacts onboarding chain verified
+
+- org.openpetfoodfacts.scanner: SKIP advances onboarding through pages to analytics consent (dialog-input routing works here). Honest defect: later pages show overlapping/cropped layout.
+- net.diffengine.romandigitalclock: NO dismisses upgrade dialog (correct modal); clock face itself renders black (custom canvas).
+- org.ligi.survivalmanual: content renders but massive text overlap (measure-collapse family, lane).
+
+## cont.6135 — wave harvest
+
+- org.wentura.getflow: pomodoro timer renders 25:00; coordinate tap on start did not visibly start countdown (negative/flaky, recorded).
+
+## cont.6136 — plees_tracker sleep chain verified
+
+- hu.vmiklos.plees_tracker: Start tap begins sleep tracking: status transitions to "Sleeping since 2026-12-12 20:43" (accurate current timestamp), button morphs to Stop. Input→SQLite/session state→render chain verified.
+- eu.veldsoft.politrics: full board game renders with piece art.
+
+## cont.6137 — wave harvest
+
+- nightlock.peppercarrot: comic reader grid structure renders (images unfetched — network lane).
+- net.ebt.muzei.miyazaki: muzei wallpaper color picker renders.
+
+## cont.6138 — sudoku onboarding chain + generator data-layer gap
+
+- org.secuso.privacyfriendlysudoku: SKIP advances onboarding to main menu (input chain verified). Honest blocker: "Levels available: 0" — GeneratorService reports all difficulties missing and never populates the level DB within probe time; NEW GAME can't enter. Likely interpreter-perf-family background generation (lane); recorded.
+- com.example.sekreto: Esperanto steganography app renders dark UI with correct diacritics.
