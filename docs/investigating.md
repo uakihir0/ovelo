@@ -35707,3 +35707,7 @@ site regardless of how the divergence arises.
 ## cont.6170 — ugaday number-game chain verified
 
 - ru.zxalexis.ugaday: full game-loop chain VERIFIED — typed guess 50 → "Undershoot!" feedback → typed 75/88 → "Overshoot!" — input → random target state machine → comparative feedback rendering end-to-end.
+
+## cont.6171 — wave harvest
+
+- net.cyclestreets: splash/intro renders; com.iyps: password-strength tester shell with correct tab icons.
