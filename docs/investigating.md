@@ -40049,3 +40049,35 @@ cont.6556 — **freedombox FAB chain** — FAB coordinate tap fires → Setup fo
 cont.6557 — wave: skinbread view-dialog dismiss verified (OK fires, dialog gone) but body black (GL/canvas skin viewer). boinc splash renders logo but never transitions (splash-transition family). cifrasoletras blank-grey; worldmap landscape shell, map canvas blank; bettercounter/heartbeat shell-only.
 
 cont.6558 — probe rebuilt at 12:38 with lane's RelativeLayout measure fix. **windvolt live-data flagship** — German renewable energy: wind turbine bitmap + live hourly solar/wind bar chart with correct today's date 13.12.26, legend+axis, network fetch+chart canvas working. **joeld.minesweeper New Game chain** — difficulty cards → game screen with mine counter 8/timer/mode toggles; board tiles undrawn (custom canvas family). heliodos still giant-text measure-collapse (different leaf than RelativeLayout fix). waterquality blank.
+
+## cont.2029 — artifact forensics: stripes NOT in source PNGs; tile-color census pins exact black/missing tiles (2026-12-13)
+
+- Source PNGs verified smooth: forest row0 r-spread 15 (gentle),
+  sunset/test-red perfectly uniform. The on-screen diagonal striping
+  and noise are introduced downstream of the file bytes. Decode
+  uses the standard `image` crate (correct); blit lanes in
+  surface.rs (blit/blit_scaled) and gfx.rs (bitmap_blit_affine) and
+  getPixels/setPixels (android.rs 28315-28395) all verified
+  stride-correct by reading.
+- Tile census from the capture (PIL pixel sampling): r1t1 BLACK,
+  r1t2 BLACK, r1t3 forest-green(27,140,40), r2t1 ocean-blue
+  (71,121,174, 391 distinct colors — noisy), r2t2 saturated blue
+  (25,70,194), r2t3 sunset-red (246,49,71, 187 distinct). test-red
+  (solid 255,0,0) renders as NO solid-red tile — either black or
+  noise-contaminated. Gradient sunset renders with per-pixel noise
+  (187 colors in a region that should have few).
+- Noise in uniform/gradient sources = uninitialized-or-misaligned
+  memory reads in SOME lane. Since all read-verified lanes are
+  correct, the remaining suspect is the glide center-crop transform
+  path: Canvas-as-host bitmap creation + matrix drawBitmap where
+  the CANVAS backing bitmap may be created with different dims than
+  the draw assumes, OR the Bitmap.createBitmap(int[] colors, ...)
+  lane (colors-array constructor — NOT yet verified).
+- Next exact steps: (1) read the Bitmap.createBitmap(int[],offset,
+  stride,w,h) arm in android.rs — stride/index math against the
+  getPixels contract; (2) OVELO_BMPDUMP probe for test-red/blue
+  (32x32 ≤64, stretched wide qualifies) — inspect /tmp/bmpdump-*.ppm
+  whether corruption is baked into the raster pre-blit; (3)
+  failing-first test: createBitmap from a uniform red int array,
+  assert bitmap pixels uniform red.
+- Suite 925+1 green; UNPUSHED 0; disk 2.2Gi.
