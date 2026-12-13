@@ -34427,3 +34427,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 
 - quest.faraday.tip_calculator: VERIFIED — input 100/10 into two fields, CALCULATE produces Tip $20.00 / Total $130.00 / saved $2.00 — correct arithmetic + currency formatting end-to-end.
 - godau.fynn.usagedirect.system: tabs render. org.mosad.seil0.projectlaogai: no window.
+
+## cont.6000 — wave batch
+
+- de.dennisguse.opentracks: onboarding renders (orange button unlabeled — white-on-white family); clickview next hit=false.
+- app.chompass: beautiful onboarding fully correct; Get started navigates but next screen blank (compose content).
+- com.forrestguice.suntimeswidget: blank.
