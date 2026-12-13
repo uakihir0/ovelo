@@ -38592,3 +38592,5 @@ tasks.org boots 4/4 with zero violations (baseline ~1 in 3) and zero
 InternalError throws (previously present every boot); oracle
 reentrant_activation_defers_instead_of_dispatching; regression boots
 wikipedia/contacts/anki clean.
+
+cont.6481 — wave: klingonassistant correct Klingon-red render; search tap fired (appbar back-arrow state change) but SearchView doesn't expand materialize — partial, SearchView expansion lane-adjacent evidence.
