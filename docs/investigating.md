@@ -35283,3 +35283,12 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 
 - com.foxdebug.acode: serves assets via in-app localhost HTTP server (https://localhost/index.html) — distinct from file:// Cordova family, connection fails (localhost server bind or webview-to-localhost path).
 - net.sourceforge.solitaire_cg: game canvas renders with live timer (0:16).
+
+## cont.1918 — pin-keyed idempotency (2026-12-13)
+
+- probe52 showed ordering alone insufficient (14553 misses): dex
+  layout() itself writes (0,0,w,h) on every re-layout, so the live
+  frame can never be the settle signal. Idempotency now keys off the
+  PIN — the intended frame — matching want means geometry unchanged
+  and the whole measure/layout churn skips. Suite 878+37 green.
+  probe53 validates the collapse.

@@ -30289,7 +30289,24 @@ pub(crate) fn layout_dialog_root(vm: &mut Vm, dialog: u32, root: u32) {
         pint(vm, root, P_BOTTOM),
     ];
     let want = [x - pl, y - pt, x - pl + width, y - pt + height];
-    if sig == want {
+    // Idempotency keys off the PIN when present (cont.1917): the
+    // view_roots walker resets overlay frames at the origin between
+    // sweeps and dex layout() writes (0,0,w,h) as part of every
+    // re-layout, so the live frame is unreliable as a settle signal.
+    // The pin is the frame we INTENDED; matching it means nothing
+    // about the dialog's geometry changed and the entire measure/
+    // layout churn can be skipped.
+    let pin_match = match pseudo_get(vm, root, P_PINNED_FRAME) {
+        Some(V::I64(packed)) => {
+            let l = ((packed >> 48) & 0xFFFF) as i32;
+            let t = ((packed >> 32) & 0xFFFF) as i32;
+            let rr = ((packed >> 16) & 0xFFFF) as i32;
+            let bb = (packed & 0xFFFF) as i32;
+            [l, t, rr, bb] == want
+        }
+        _ => false,
+    };
+    if sig == want || pin_match {
         vm.dialog_layout_active.remove(&root);
         return;
     }
