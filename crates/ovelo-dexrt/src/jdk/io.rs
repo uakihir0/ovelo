@@ -6006,6 +6006,44 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             _ => {}
         }
     }
+    // mark/reset on byte-backed input streams honour the JDK mark
+    // contract: reset rewinds to the most recent mark (default 0), not
+    // unconditionally to zero — glide's DataRewinder marks after its
+    // sniffing pass and resets back to it, so reset-to-zero corruption
+    // made recycled streams serve wrong bytes for every later image.
+    if matches!(name, "mark" | "reset")
+        && matches!(
+            vm.heap.get(this),
+            Some(Obj::Host {
+                desc,
+                state: HostState::Bytes(..),
+                ..
+            }) if !desc.ends_with("OutputStream;") && !desc.ends_with("Writer;")
+        )
+    {
+        if name == "mark" {
+            let pos = match vm.heap.get(this) {
+                Some(Obj::Host {
+                    state: HostState::Bytes(_, p),
+                    ..
+                }) => *p,
+                _ => 0,
+            };
+            pseudo_set(vm, this, P_STREAM_MARK, V::I32(pos as i32));
+        } else {
+            let marked = pseudo_get(vm, this, P_STREAM_MARK)
+                .map(|v| i32v(v).max(0) as usize)
+                .unwrap_or(0);
+            if let Some(Obj::Host {
+                state: HostState::Bytes(data, pos),
+                ..
+            }) = vm.heap.get_mut(this)
+            {
+                *pos = marked.min(data.len());
+            }
+        }
+        return Ok(Some(None));
+    }
     // Byte-backed streams (raw resources, assets): real reads.
     if let Some(Obj::Host {
         desc: stream_desc,
@@ -6072,11 +6110,7 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 *pos += took;
                 return Ok(Some(Some(V::I64(took as i64))));
             }
-            "reset" => {
-                *pos = 0;
-                return Ok(Some(None));
-            }
-            "mark" | "close" => return Ok(Some(None)),
+            "close" => return Ok(Some(None)),
             "markSupported" => return Ok(Some(Some(V::I32(1)))),
             _ => {}
         }
@@ -20685,6 +20719,7 @@ pub(crate) fn stream_arg_path(vm: &Vm, v: V) -> Option<String> {
 
 const P_INET_HOST: u32 = u32::MAX - 919;
 const P_INET_PORT: u32 = u32::MAX - 920;
+const P_STREAM_MARK: u32 = u32::MAX - 6102;
 const P_SOCKET_TLS: u32 = u32::MAX - 921;
 const P_SOCKET_PEER: u32 = u32::MAX - 922;
 const P_SESSION_PEER_CERTS: u32 = u32::MAX - 923;
@@ -28456,6 +28491,77 @@ mod currency_format_tests {
         // Non-currency patterns are untouched.
         assert_eq!(decimal_format("#,##0%", 0.85).as_deref(), Some("85%"));
         assert_eq!(decimal_format("#,##0.00", -42.5).as_deref(), Some("-42.50"));
+    }
+}
+
+#[cfg(test)]
+mod stream_mark_reset_tests {
+    use super::*;
+
+    fn test_vm() -> Vm {
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    fn bais_with(vm: &mut Vm, data: &[u8]) -> u32 {
+        let bais = vm.alloc_host("Ljava/io/ByteArrayInputStream;", HostState::Empty);
+        let payload = arr(vm, "B", data.iter().map(|b| V::I32(*b as i8 as i32)).collect());
+        let _ = call(vm, "Ljava/io/ByteArrayInputStream;", "<init>", "", &[V::Ref(bais), payload]);
+        bais
+    }
+
+    fn read1(vm: &mut Vm, h: u32) -> i32 {
+        match stream_call(vm, "read", &[V::Ref(h)]) {
+            Ok(Some(Some(V::I32(n)))) => n,
+            _ => panic!("read failed"),
+        }
+    }
+
+    fn okcall(vm: &mut Vm, name: &str, args: &[V]) {
+        assert!(stream_call(vm, name, args).is_ok(), "call {name} failed");
+    }
+
+    #[test]
+    fn reset_rewinds_to_mark_not_zero() {
+        let mut vm = test_vm();
+        let s = bais_with(&mut vm, &[1, 2, 3, 4, 5, 6]);
+        assert_eq!(read1(&mut vm, s), 1);
+        assert_eq!(read1(&mut vm, s), 2);
+        okcall(&mut vm, "mark", &[V::Ref(s), V::I32(6)]);
+        assert_eq!(read1(&mut vm, s), 3);
+        assert_eq!(read1(&mut vm, s), 4);
+        okcall(&mut vm, "reset", &[V::Ref(s)]);
+        assert_eq!(read1(&mut vm, s), 3, "reset must rewind to the mark");
+        assert_eq!(read1(&mut vm, s), 4);
+        assert_eq!(read1(&mut vm, s), 5);
+    }
+
+    #[test]
+    fn reset_without_mark_rewinds_to_zero() {
+        let mut vm = test_vm();
+        let s = bais_with(&mut vm, &[9, 8, 7]);
+        assert_eq!(read1(&mut vm, s), 9);
+        okcall(&mut vm, "reset", &[V::Ref(s)]);
+        assert_eq!(read1(&mut vm, s), 9, "no mark means position zero");
+    }
+
+    #[test]
+    fn output_stream_reset_still_clears_buffer() {
+        let mut vm = test_vm();
+        let baos = vm.alloc_host("Ljava/io/ByteArrayOutputStream;", HostState::Bytes(std::rc::Rc::new(vec![]), 0));
+        let payload = arr(&mut vm, "B", vec![V::I32(1), V::I32(2)]);
+        let _ = stream_call(&mut vm, "write", &[V::Ref(baos), payload]);
+        let _ = stream_call(&mut vm, "reset", &[V::Ref(baos)]);
+        let r = stream_call(&mut vm, "size", &[V::Ref(baos)]);
+        assert!(matches!(r, Ok(Some(Some(V::I32(0))))), "BAOS reset must clear");
     }
 }
 

@@ -39430,6 +39430,42 @@ cont.6516 — wave negatives: heliodos severe measure-collapse (permission text 
 
 cont.6517 — boilr dialog-dismiss chain — Release-notes AlertDialog OK (view Button) fires → main interface materializes (dark appbar, search/refresh/add actions, correct empty alarm list). packlist FAB negative: coordinate tap on FAB no-op — view-FAB hit family reconfirmed (knightstalker/osmtracker/haven consistent). neumorphic.calculator blank.
 
+## cont.2016 — mark/reset semantics fixed (921+1 green); gallery root cause disproven for that lane, constructor lane insight banked (2026-12-13)
+
+- Implemented real InputStream mark/reset semantics for byte-backed
+  host streams (io.rs): mark stores pos in P_STREAM_MARK pseudo slot
+  (u32::MAX - 6102 — FIRST attempt collided with P_WINDOW_TOKEN at
+  MAX-926, caught by the pseudo_slot_uniqueness integration test;
+  always grep existing slots before allocating), reset rewinds to
+  the most recent mark (default 0); OutputStream/Writer descs
+  excluded so BAOS reset still clears. 3 regression tests in
+  stream_mark_reset_tests: reset-to-mark, reset-no-mark-to-zero,
+  BAOS-reset-clears — suite 921+1 all green.
+- RE-PROBE RESULT: gallery decode outcomes UNCHANGED (4 born-empty
+  streams, 2 working 95-byte). mark/reset was NOT the gallery
+  defect — refuted with measurement, fix kept as independently
+  correct JDK semantics.
+- Constructor lane insight (io.rs:1101): FileInputStream reads the
+  file EAGERLY into HostState::Bytes and throws FNFE when missing —
+  a successfully constructed stream cannot be empty UNLESS (a) it
+  was built from a FileDescriptor whose copied pos was already at
+  end (`b[*p..]` empty — the getFD pos-copy lane), or (b) built
+  from an arg that is neither path nor bytes (silent Vec::new()!).
+  The (b) silent-empty lane is a defect amplifier: it should throw
+  FNFE too.
+- REVISED top hypotheses for the born-empty streams: (1) the
+  fd-bytes constructor lane — glide opens ParcelFileDescriptor,
+  reads it once for sniffing, getFD() then copies pos=END, and the
+  decode-time FileInputStream(fd) is born empty — matches the
+  exact evidence; (2) the innermost Li51 sharing may be glide's
+  DataRewinder legitimately reusing ONE rewound stream, which is
+  empty for reason (1).
+- Next exact step: probe with OVELO_METHDBG='getFD,openFileDescriptor'
+  + add fd-pos eprintln in the constructor lane; then write the
+  failing-first test: fully-read Bytes stream -> getFD -> new
+  FileInputStream(fd) -> read must yield file head, not EOF.
+  Pinned both directions.
+
 cont.6518 — **Transdroid add-server chain verified — major app** — Add server fires → full New-server form: Xirvik seedbox card, Client-type dropdown (Transmission), Web interface URL, Detected-settings section, correct vector icons throughout. Deep material form navigation end-to-end.
 
 ## cont.6529 — perf leaf fixed: superclass-chain method resolution memoized
@@ -39467,3 +39503,21 @@ cont.6521 — NitroShare SKIP chain — onboarding (phone-mockup bitmap, indigo 
 cont.6522 — wave notes: slideshow partial — media-store file enumeration working (A2DPVol/hikar/LoopBoard real entries) + changelog dialog content correct, BUT z-order collapse: dialog+list+version text all overlap without dimming (transition/window-layering family evidence, cf jrbpsurvey). ownCloud negative: bottom-nav labels jammed without spacing at top-left, body empty (measure-collapse).
 
 cont.6523 — todotree input chain partial — INSERT fires → Node-text dialog materializes, typed "Buy milk" lands correctly; Next dialog buttons fire and dismiss, but tree node never appears in body (insertion or re-render gap). priceperunit/chemistrylab measure-collapse negatives.
+
+## cont.6531 — correction: the ProfileInstaller "boot stall" was a misdiagnosis
+
+Direct evidence against the cont.6526/6529 stall theory: three
+consecutive quiet boots (log frozen at `[D/ProfileInstaller] Installing
+profile`, 4.7KB) all show the FULLY RENDERED deck picker in window
+captures — deck name, counts, summary, FAB. The boot completes; the
+log simply goes quiet because ProfileInstaller is the app's last
+boot-time log line. Log-quiet is not a stall, and the disk-pressure
+causation in the cont.6529 addendum is retracted — the disk cleanup
+was still necessary for build health (the build dir genuinely held
+6-8G of probe objects), but it was never the cause of a boot hang.
+What remains true: the r15 gate suite ran unusually slowly (~45min).
+With boot-stall dead, the likely cost sits in the input harness itself
+— the documented waitidle deadlock family (frame generation never
+going idle) plus per-gate retry doubling — a harness throughput leaf,
+not a runtime boot leaf. Any future "stall" diagnosis must check the
+window content, not the log tail.
