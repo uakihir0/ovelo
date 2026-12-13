@@ -40768,3 +40768,31 @@ cont.6604 — moekadu metronome renders correct 120bpm default + circular contro
   items (>32-class constructor matrix, R8-renamed descriptors,
   overload slot-mismatch — pure unit tests, no probes).
 - Suite 926+1 green; UNPUSHED 0; disk 1.9Gi.
+
+## cont.2047 — PARKDBG probe: parks fire 121x from one frame (Lny2;.run — glide/coroutine worker idle loop) with zero vmerr and zero deadlock-error — park lane looks HEALTHY, worker-death theory weakened (2026-12-13)
+
+- PARKDBG probe: 121 parkraise from Lny2;.run()V + 2 from
+  Le5;.run()V, ZERO vmerr this run, zero deadlock errors. Pattern
+  matches normal idle-repark of a worker that keeps being resumed
+  correctly — if workers died on first park, the count wouldn't
+  accumulate from the same frame. The park lane is very probably
+  healthy; the earlier vmerr lines in the cont.2022 throwtrace
+  were normal unwind logging noise.
+- Black-tile defect theory-space after ~15 refutations: everything
+  from scan through canvas-write is proven correct pixel-wise for
+  all 6 images, cache/park/stride/transform/blit all refuted. The
+  residual defect is in the post-write delivery specific to the
+  two small images — remaining unverified: the guest-side
+  completion callback lane for these loads (glide's
+  RequestListener/target setImageDrawable path — possibly an
+  R8-resolution miss in a wrapper class only used in the small-
+  image shape — e.g. a fixed-size or fitCenter-vs-centerCrop
+  strategy class difference).
+- Next-segment opener banked: rather than more theory, capture
+  fossify's own glide error path — probe with a trace on the
+  target setter: METHDBG filter for setImageDrawable/
+  setImageBitmap per tile, verify all 6 tiles actually receive
+  their drawable; a missing call for positions 1/2 localizes to
+  guest-side delivery, a present call localizes to the drawable's
+  internal bitmap reference.
+- Suite 926+1 green; UNPUSHED 0; disk 1.9Gi.
