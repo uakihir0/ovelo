@@ -34380,3 +34380,8 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - cz.jirkovsky.lukas.chmupocasi: FLAGSHIP — live Czech meteorological forecast text (Předpověď na noc/neděli/pondělí/úterý — correct current-day sequence) rendered from network data; diacritics correct.
 - net.sourceforge.dibdib.android.dib2qm: quiz machine UI renders correctly (custom canvas with instructions).
 - org.supersane.wgcontrol: blank.
+
+## cont.5993 — musicsearch compose input gap
+
+- io.github.lydavid.musicsearch: full MusicBrainz UI renders (bottom nav icons correct); tapview focuses search field but typed text does not land — compose semantics indexing gap family again.
+- de.georgelsas.tuttocounter: toolbar renders, body blank. net.stargw.contacts: dark empty list correct degradation.
