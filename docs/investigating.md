@@ -37340,6 +37340,13 @@ leak is unscoped.
 - com.notecryptpro: encrypted-notes database picker renders (CREATE/OPEN chain candidate).
 - dev.danjackson.noisecancel: renders but raw "android/widget/ListView@501" toString leak in list area (same family as unicodepad).
 
+## cont.1963 — compat.md currency pass (2026-12-13)
+
+- keepass row updated: empty-dialog lane fixed end-to-end, churn
+  family fixed at root (24937→110), cosmetic lane family evidence-
+  closed. The row now reflects the verified state rather than the
+  mid-investigation one.
+
 ## cont.6331 — lnkshortener wizard chain; lectureFrancais art
 
 - de.hirtenstrasse.michael.lnkshortener: CHAIN — NEXT advances setup wizard radio-select page → TOS agreement page with BACK/NEXT (view wizard navigation).
