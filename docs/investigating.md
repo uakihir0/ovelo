@@ -40502,3 +40502,19 @@ The FAB icon leaf decomposed into three precise host-side facts:
 926+1 dexrt + 33 framework tests green. Visual verification against the
 AnkiDroid FAB deferred until the running gate suite finishes (boot
 probes corrupt input focus measurement).
+
+## cont.6588 — FAB corner-radius chain static map (runtime probe spec)
+
+Static arsc chain for the primary EFAB shape: shapeAppearance =
+`?attr/shapeAppearanceCornerLarge` → theme binds
+`ShapeAppearance.Material3.Corner.Large` → cornerSize =
+`?attr/shapeCornerSizeLarge` → `m3_sys_shape_corner_value_large` dimen.
+Every hop the runtime chain needs is handled in principle (shape
+indirection, corner indirection, dimen lookup all exist in
+view_corner_radius_inner and theme_attr_entry is layered). The 4px
+outcome therefore means either the chain never starts
+(themed_widget_style_in missing the FAB style) or the dimen
+lookup/scaling drops it. POST-GATES PROBE SPEC: boot with OVELO_FABDBG
+(the instrumentation already logs the terminal radius) plus a temporary
+step-by-step trace of each hop for FloatingActionButton — one boot
+decides which hop dies.
