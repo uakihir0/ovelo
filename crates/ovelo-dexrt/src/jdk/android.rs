@@ -18087,7 +18087,17 @@ fn typed_array_color(vm: &mut Vm, h: u32, index: i32) -> Option<i32> {
         }
     }
 
-    let theme = vm.theme_id;
+    // Per-context themes: a ContextThemeWrapper (MaterialThemeOverlay
+    // wrapping — every material3 widget constructor) records its overlay
+    // on the receiver, and the TypedArray captured the effective theme at
+    // creation. Resolving against the global vm.theme_id instead bypasses
+    // the overlay layer entirely — colorOnContainer missed through every
+    // layer and dex-side color resolution produced the transparent-zero
+    // default, the invisible AnkiDroid ExtendedFAB label (cont.6592).
+    let theme = match pseudo_get(vm, h, view::P_TA_THEME) {
+        Some(V::I32(t)) if t != 0 => t as u32,
+        _ => vm.theme_id,
+    };
     let res = vm.apk_res.as_ref()?;
     macro_rules! chase {
         ($ev:expr) => {{
@@ -25369,9 +25379,27 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
                 }
             }
         }
+        ("Landroid/content/res/Resources$Theme;", "applyStyle") => {
+            // MaterialThemeOverlay.wrap flows through here: the material3
+            // component styles bind `materialThemeOverlay` and the widget
+            // constructors wrap their context with it so overlay attrs
+            // (colorOnContainer → colorOn{Primary,…}Container indirections)
+            // resolve during construction-time dex color resolution. The
+            // no-op stub dropped the overlay entirely, so colorOnContainer
+            // missed through every layer and dex resolved text/icon colors
+            // to the transparent-zero default — the invisible AnkiDroid
+            // ExtendedFAB label (cont.6592). Layers compose in application
+            // order (latest wins, undefined attrs fall through), which is
+            // exactly the layered lookup's semantics.
+            let res_id = args.get(1).map(|v| i32v(*v) as u32).unwrap_or(0);
+            if res_id != 0 {
+                crate::push_theme_layer(vm, res_id);
+            }
+            Some(None)
+        }
         (
             "Landroid/content/res/Resources$Theme;",
-            "applyStyle" | "setTo" | "rebase" | "dump" | "getKey" | "newTheme",
+            "setTo" | "rebase" | "dump" | "getKey" | "newTheme",
         ) => Some(None),
         ("Landroid/content/res/Configuration;", "isNightModeActive") => {
             // fossify's isSystemInDarkMode → this; answer from the

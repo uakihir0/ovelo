@@ -40987,3 +40987,36 @@ cont.6623 — saidit: live audio-buffer introspection — "Memory holds the most
 cont.6624 — odyssey: correct empty playback render (transport controls, hand-drawn music-note vector artwork). tri.peaks: menu render; NEW GAME tap triggers relayout but no navigation (negative). socketchat: dark empty negative.
 
 cont.6625 — **vecturagames passwordgenerator GENERATE chain verified** — password regenerates with correct charset per checkbox config (lower+upper+numbers). Format leak "%s (~%d bits)" on entropy label (format family evidence). thunderbird: reaches UpgradeDatabaseActivity (sqlite migrations start) but activity destroyed mid-migration — stuck at "Upgrading databases…" (async/lifecycle evidence). cleantimer: cube-scramble render correct; tap-anywhere timer no start (full-screen-touch family). muellerma stopwatch: degraded fallback UI (raw package title).
+
+## cont.6592 — applyStyle implemented + per-context theme in typed_array_color; fab_main zero survives (non-overlay asymmetry)
+
+Two genuine correctness fixes landed while chasing the invisible-EFAB-label
+leaf:
+
+1. **`Resources$Theme.applyStyle` was a no-op stub** — MaterialThemeOverlay
+   wrapping (every material3 widget constructor) never entered the layer
+   stack. Now pushes the style onto theme_layers. Broad M3 impact.
+2. **`typed_array_color` resolved against global vm.theme_id**, bypassing
+   the per-context P_TA_THEME the TypedArray captured at creation — now
+   prefers the receiver-keyed effective theme, matching the documented
+   per-context design (ta_lookup already did).
+
+VERDICT on the leaf: NEITHER fix cures the fab_main zero — posdbg still
+`color=00000000`, tcolordbg still `direct-i32 00000000`. Critical
+asymmetry evidence: the HIDDEN sibling EFABs resolve nonzero
+(ff1d1b20 = colorOnSurface — the selector's stateless resting item)
+through the SAME machinery, pre-dating both fixes. So fab_main's zero is
+NOT an overlay-resolution failure at all: the sibling path resolves the
+same selector family fine. The zero lane is fab_main-specific and still
+unproven — candidates: (a) a different dex resolution lane for the
+visible FAB (explicit XML style attr vs default), (b) the Lvz4.c helper
+reading a different attribute (textAppearance-owned color lane), (c)
+state-enabled mismatch picking an unresolvable spec. The "transparent"
+resource getColor 0x7f06047b=0 is legit, dead end. NEXT probe: trace
+which TypedArray index/attribute the MaterialButton ctor reads for
+fab_main vs sibling — one instrumented boot comparing the two call
+shapes. COST NOTE: this cosmetic leaf has consumed very large depth;
+the remaining delta is one text label's visibility. Deprioritized in
+favor of functional leaves (menu-NPE drain scheduler, tasks.org
+persistence) — resume with the comparative probe when it becomes the
+top item.
