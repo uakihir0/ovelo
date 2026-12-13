@@ -36213,3 +36213,7 @@ leak is unscoped.
 ## cont.6237 — birthdaycountdown datepicker validation chain verified
 
 - de.drmaxnix.birthdaycountdown: multi-dialog chain VERIFIED — Select Date of Birth opens DatePicker dialog (correct 2026/3/1 default year-spinner values), OK dismisses and fires accurate validation logic: "You selected 2026 as your Year of Birth. Are you sure you were born this year?" with Change/Use-2026 — input → dialog → validation state machine end-to-end. Honest note: DatePicker spinner wheels render values but not their scrollable neighbor rows.
+
+## cont.6238 — wave harvest
+
+- com.ghstudios.android.mhgendatabase: MHGU database renders full structured changelog (2.3.6/2.3.5/2.3.1 nested bullet lists, stylized headers) — rich text pipeline solid. Honest note: header elements overlap (measure defect).
