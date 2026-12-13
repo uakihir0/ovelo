@@ -37,6 +37,16 @@ const P_DEP_FN: u32 = u32::MAX - 1074;
 const P_STREAM_SORTDEF: u32 = u32::MAX - 1104;
 const P_STREAM_SORTCMP: u32 = u32::MAX - 1105;
 const P_STREAM_BUILT: u32 = u32::MAX - 1130;
+// Summary-statistics accumulation state. Pseudo fields rather than
+// HostState: a dex subclass of IntSummaryStatistics instantiates as
+// Obj::Instance, and the inherited accept/getCount chain must persist
+// state on either object kind.
+const P_STATS_COUNT: u32 = u32::MAX - 1140;
+const P_STATS_SUM: u32 = u32::MAX - 1141;
+const P_STATS_MIN: u32 = u32::MAX - 1142;
+const P_STATS_MAX: u32 = u32::MAX - 1143;
+const P_STATS_COMP: u32 = u32::MAX - 1144;
+const P_STATS_SIMPLE: u32 = u32::MAX - 1145;
 const P_STREAM_FMAP_SRC: u32 = u32::MAX - 1131;
 const P_STREAM_FMAP_FN: u32 = u32::MAX - 1132;
 
@@ -500,8 +510,14 @@ fn summary_stats_kind(class: &str) -> Option<&'static str> {
 /// are kind-typed (int sums accumulate in the long field like the JDK).
 fn summary_stats_fresh(kind: &str) -> Vec<V> {
     match kind {
-        "int" => vec![V::I64(0), V::I64(0), V::I32(i32::MAX), V::I32(i32::MIN)],
-        "long" => vec![V::I64(0), V::I64(0), V::I64(i64::MAX), V::I64(i64::MIN)],
+        "int" => vec![
+            V::I64(0), V::I64(0), V::I32(i32::MAX), V::I32(i32::MIN),
+            V::F64(0.0), V::F64(0.0),
+        ],
+        "long" => vec![
+            V::I64(0), V::I64(0), V::I64(i64::MAX), V::I64(i64::MIN),
+            V::F64(0.0), V::F64(0.0),
+        ],
         // Double statistics carry the JDK's compensated-summation state:
         // [count, sum, min, max, compensation, simpleSum].
         _ => vec![
@@ -556,25 +572,49 @@ fn summary_stats_double_sum(items: &[V]) -> f64 {
     }
 }
 
-fn summary_stats_values(vm: &Vm, v: V) -> Vec<V> {
-    if let V::Ref(h) = v {
-        if let Some(Obj::Host {
-            state: HostState::List(items),
-            ..
-        }) = vm.heap.get(h)
-        {
-            if items.len() == 4 || items.len() == 6 {
-                return items.clone();
+/// Read the six logical slots [count, sum, min, max, compensation,
+/// simpleSum] off any object kind. Missing fields mean the constructor
+/// never ran — answer the kind's fresh defaults so inherited methods on
+/// guest subclasses still accumulate correctly.
+fn summary_stats_values(vm: &Vm, v: V, kind: &str) -> Vec<V> {
+    let fresh = summary_stats_fresh(kind);
+    let padded = |i: usize, default: V| -> V {
+        if let V::Ref(h) = v {
+            let key = match i {
+                0 => P_STATS_COUNT,
+                1 => P_STATS_SUM,
+                2 => P_STATS_MIN,
+                3 => P_STATS_MAX,
+                4 => P_STATS_COMP,
+                _ => P_STATS_SIMPLE,
+            };
+            if let Some(val) = pseudo_get(vm, h, key) {
+                return val;
             }
         }
+        default
+    };
+    let mut out = Vec::with_capacity(6);
+    for i in 0..6 {
+        let default = fresh.get(i).copied().unwrap_or(V::F64(0.0));
+        out.push(padded(i, default));
     }
-    Vec::new()
+    out
 }
 
 fn summary_stats_store(vm: &mut Vm, v: V, items: Vec<V>) {
-    if let V::Ref(h) = v {
-        if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(h) {
-            *state = HostState::List(items);
+    let V::Ref(h) = v else { return };
+    let keys = [
+        P_STATS_COUNT,
+        P_STATS_SUM,
+        P_STATS_MIN,
+        P_STATS_MAX,
+        P_STATS_COMP,
+        P_STATS_SIMPLE,
+    ];
+    for (i, key) in keys.iter().enumerate() {
+        if let Some(val) = items.get(i).copied() {
+            pseudo_set(vm, h, *key, val);
         }
     }
 }
@@ -623,9 +663,6 @@ fn summary_stats_accept_items(vm: &mut Vm, kind: &str, items: &mut Vec<V>, v: V)
             items[3] = V::I64(mx.max(iv));
         }
         _ => {
-            while items.len() < 6 {
-                items.push(V::F64(0.0));
-            }
             let simple = match items[5] {
                 V::F64(x) => x,
                 _ => 0.0,
@@ -647,7 +684,7 @@ fn summary_stats_accept_items(vm: &mut Vm, kind: &str, items: &mut Vec<V>, v: V)
 }
 
 fn summary_stats_combine_items(kind: &str, items: &mut Vec<V>, other: &[V]) {
-    if other.len() != 4 && other.len() != 6 {
+    if other.len() != 6 {
         return;
     }
     let oc = match other[0] {
@@ -679,9 +716,6 @@ fn summary_stats_combine_items(kind: &str, items: &mut Vec<V>, other: &[V]) {
             }
         }
         _ => {
-            while items.len() < 6 {
-                items.push(V::F64(0.0));
-            }
             let osimple = match other.get(5).copied().unwrap_or(other.get(1).copied().unwrap_or(V::F64(0.0))) {
                 V::F64(x) => x,
                 _ => 0.0,
@@ -1418,31 +1452,25 @@ pub(crate) fn call(
                     Some(None)
                 }
                 "accept" => {
-                    let mut items = summary_stats_values(vm, this);
-                    if items.len() != 4 && items.len() != 6 {
-                        items = summary_stats_fresh(kind);
-                    }
+                    let mut items = summary_stats_values(vm, this, kind);
                     let v = args.get(1).copied().unwrap_or(V::I32(0));
                     summary_stats_accept_items(vm, kind, &mut items, v);
                     summary_stats_store(vm, this, items);
                     Some(None)
                 }
                 "combine" => {
-                    let mut items = summary_stats_values(vm, this);
-                    if items.len() != 4 && items.len() != 6 {
-                        items = summary_stats_fresh(kind);
-                    }
-                    let other = summary_stats_values(vm, args.get(1).copied().unwrap_or(V::Ref(0)));
+                    let mut items = summary_stats_values(vm, this, kind);
+                    let other = summary_stats_values(vm, args.get(1).copied().unwrap_or(V::Ref(0)), kind);
                     summary_stats_combine_items(kind, &mut items, &other);
                     summary_stats_store(vm, this, items);
                     Some(None)
                 }
                 "getCount" => {
-                    let items = summary_stats_values(vm, this);
+                    let items = summary_stats_values(vm, this, kind);
                     Some(Some(items.first().copied().unwrap_or(V::I64(0))))
                 }
                 "getSum" => {
-                    let items = summary_stats_values(vm, this);
+                    let items = summary_stats_values(vm, this, kind);
                     if kind == "double" {
                         Some(Some(V::F64(summary_stats_double_sum(&items))))
                     } else {
@@ -1451,17 +1479,17 @@ pub(crate) fn call(
                     }
                 }
                 "getMin" => {
-                    let items = summary_stats_values(vm, this);
+                    let items = summary_stats_values(vm, this, kind);
                     let v = items.get(2).copied().unwrap_or(V::I32(0));
                     Some(Some(v))
                 }
                 "getMax" => {
-                    let items = summary_stats_values(vm, this);
+                    let items = summary_stats_values(vm, this, kind);
                     let v = items.get(3).copied().unwrap_or(V::I32(0));
                     Some(Some(v))
                 }
                 "getAverage" => {
-                    let items = summary_stats_values(vm, this);
+                    let items = summary_stats_values(vm, this, kind);
                     let count = match items.first().copied().unwrap_or(V::I64(0)) {
                         V::I64(c) => c,
                         _ => 0,
@@ -1483,7 +1511,7 @@ pub(crate) fn call(
                     // JDK: IntSummaryStatistics{count=2, sum=3, min=-2,
                     // average=1.500000, max=5}; double stats print all
                     // floating fields with %f-style six decimals.
-                    let items = summary_stats_values(vm, this);
+                    let items = summary_stats_values(vm, this, kind);
                     let count = match items.first().copied().unwrap_or(V::I64(0)) {
                         V::I64(c) => c,
                         _ => 0,
@@ -1914,7 +1942,9 @@ pub(crate) fn call(
                                 "long" => "Ljava/util/LongSummaryStatistics;",
                                 _ => "Ljava/util/DoubleSummaryStatistics;",
                             };
-                            Some(Some(host(vm, cls, HostState::List(vals))))
+                            let obj = host(vm, cls, HostState::Empty);
+                            summary_stats_store(vm, obj, vals);
+                            Some(Some(obj))
                         }
                         "toList" => {
                             Some(Some(host(vm, "Ljava/util/List;", HostState::List(items))))
@@ -3940,6 +3970,40 @@ mod currency_tests {
         let _ = crate::jdk::call(&mut vm, dsc, "accept", "", &[d, V::F64(f64::NEG_INFINITY)]);
         let sum = crate::jdk::call(&mut vm, dsc, "getSum", "", &[d]);
         assert!(matches!(sum, Ok(Some(Some(V::F64(x)))) if x.is_nan()), "oracle: opposite infinities sum NaN");
+    }
+
+    #[test]
+    fn summary_statistics_state_survives_on_dex_subclasses() {
+        // Review regression: `class Stats extends IntSummaryStatistics {}`
+        // instantiates as Obj::Instance — inherited accept/getCount must
+        // still accumulate through pseudo-field state.
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "Ltest/Stats;",
+            sup: Some("Ljava/util/IntSummaryStatistics;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let h = vm.instantiate("Ltest/Stats;").expect("subclass instantiate");
+        assert!(
+            matches!(vm.heap.get(h), Some(Obj::Instance { .. })),
+            "dex subclass allocates as a guest instance"
+        );
+        let sc = "Ljava/util/IntSummaryStatistics;";
+        let this = V::Ref(h);
+        let init = crate::jdk::call(&mut vm, sc, "<init>", "()V", &[this]);
+        assert!(matches!(init, Ok(Some(None))), "inherited constructor resolves on instance");
+        let _ = crate::jdk::call(&mut vm, sc, "accept", "(I)V", &[this, V::I32(7)]);
+        let _ = crate::jdk::call(&mut vm, sc, "accept", "(I)V", &[this, V::I32(3)]);
+        let count = crate::jdk::call(&mut vm, sc, "getCount", "()J", &[this]);
+        assert!(matches!(count, Ok(Some(Some(V::I64(2))))), "subclass instance accumulates count");
+        let sum = crate::jdk::call(&mut vm, sc, "getSum", "()J", &[this]);
+        assert!(matches!(sum, Ok(Some(Some(V::I64(10))))), "subclass instance accumulates sum");
+        let min = crate::jdk::call(&mut vm, sc, "getMin", "()I", &[this]);
+        assert!(matches!(min, Ok(Some(Some(V::I32(3))))), "subclass instance tracks min");
     }
 
     #[test]
