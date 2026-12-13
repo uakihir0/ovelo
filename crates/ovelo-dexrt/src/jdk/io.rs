@@ -1078,12 +1078,21 @@ pub(crate) fn call(
         let positional_rw = fd_flags & 2 != 0;
         if let Some(path) = stream_arg_path(vm, arg) {
             let path = fspath(vm, &path);
-            let file = std::fs::OpenOptions::new()
+            // Experiment flag: neuter the glide disk-cache write lane so
+            // every cache lookup misses — discriminates cache-poisoning
+            // from render-pipeline defects (cont.2043 black-tile probe).
+            let cache_neutered = std::env::var_os("OVELO_NOCACHE").is_some()
+                && path.to_string_lossy().contains("image_manager_disk_cache");
+            let file = if cache_neutered {
+                Err(std::io::Error::new(std::io::ErrorKind::PermissionDenied, "nocache"))
+            } else {
+            std::fs::OpenOptions::new()
                 .write(true)
                 .create(true)
                 .truncate(!append && !positional_rw)
                 .append(append)
-                .open(&path);
+                .open(&path)
+            };
             if crate::dbg_flag("OVELO_FILEDBG") {
                 match &file {
                     Ok(_) => eprintln!("[filedbg] fos-open ok path={}", path.display()),

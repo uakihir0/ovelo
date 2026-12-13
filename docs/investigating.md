@@ -40686,6 +40686,36 @@ cont.6600 — **ViewPager swipe interaction CONFIRMED WORKING** — easyfitness 
 
 cont.6601 — sensorkraken renders but PROBE SENSORS no navigation; button bitmaps swap positions across captures (bitmap-state oddity noted).
 
+## cont.2044 — NEW PRIME LEAD: repeated vmerr `DEX_UNSUPPORTED ovelo.park@lang` in coroutine run() loops + cache-poison theory REFUTED by NOCACHE probe (2026-12-13)
+
+- NOCACHE probe decisive negative: with image_manager_disk_cache
+  writes neutered (open fails), tiles 1/2 black IDENTICALLY —
+  cache poisoning is NOT the black-tile cause. Theory dead.
+- Throwtrace re-analysis found the real prime suspect:
+  `[vmerr] Lny2;.run()V +000b: DEX_UNSUPPORTED [dex_exec]
+  ovelo.park@lang` repeated constantly — LockSupport.park /
+  kotlinx-coroutines park is UNIMPLEMENTED and the worker-thread
+  run loop HARD-ERRORS (vmerr = thread-level failure) when a
+  coroutine worker tries to park. Load completion becomes
+  scheduling-dependent: whichever image loads are in flight when
+  the worker dies never deliver their callbacks — black tiles.
+  Explains stability (same scheduling each run) better than any
+  size-specific theory. Evidence:
+  docs/evidence/fossify-gallery-throwtrace-cont2022.log
+- Also present but probably unrelated: EOFException in gson
+  parseAlbumCovers (empty config), Invalid-byte-order IOException
+  in BaseConfig startup lanes, ClassNotFoundException
+  n22_LifecycleAdapter in onViewRecycled.
+- Next exact steps: (1) find the ovelo.park intrinsic reference —
+  grep crates for "park" in lang.rs/LockSupport lanes; implement
+  LockSupport.park/unpark as a no-op-or-yield (correct enough for
+  coroutine scheduling: park must at minimum NOT error; a no-op
+  park = busy-spin but correct progress) — failing-first test:
+  dex calling LockSupport.park returns normally; (2) re-probe
+  gallery — if black tiles resolve or CHANGE positions, the
+  scheduling theory is confirmed.
+- Suite 926+1 green; UNPUSHED 0; disk 1.9Gi.
+
 cont.6602 — **woheller69 level dialog-dismiss chain + correct instrument render** — crosshair canvas + centered bubble + live 00.0°/00.0° angle readouts (correct zero-sensor degradation). woheller69 chain #4. solitaire renders appbar but body empty (loading family).
 
 cont.6603 — **fossify contacts (major) full render + bottomnav chain** — search bar/empty state/dialer FAB/Contacts-Favorites-Groups nav all correct; Groups tab switch verified. Honest: + FAB no-fire (compose-backed FAB hit family).
