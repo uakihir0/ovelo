@@ -34979,3 +34979,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - org.secuso.privacyfriendlyfoodtracker: wizard renders with correct illustrations.
 - fr.guillaumevillena.opendnsupdater: welcome wizard renders.
 - com.androidscreentuner.extreme: mostly blank.
+
+## cont.6074 — glucowatch full medical dashboard visual showcase
+
+- io.github.antonkulaga.glucowatch: visual showcase — complete glucose dashboard: 6.2 mmol/L with trend arrow, live insulin/glucose chart, IOB/COB pills, correct relative timestamps.
+- ch.blinkenlights.android.vanilla: classic player structure correct (4 tabs).
+- duress.ultimate: correct package-state validation error (integrity logic alive).
