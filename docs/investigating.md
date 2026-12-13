@@ -34230,3 +34230,8 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - com.fredhappyface.brainf: full IDE UI renders (editor/input/output/run).
 - com.cliambrown.easynoise: noise-player chrome renders.
 - com.nunosempere.distributioncalculator: blank.
+
+## cont.5977 — sleeptimer picker render
+
+- com.sleeptimer: scroll-wheel time picker renders.
+- com.maxistar.textpad/com.easwareapps.baria: chrome.
