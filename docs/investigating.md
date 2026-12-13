@@ -34014,3 +34014,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - NEW defects visible in the same capture (structural hunt input):
   a white overlay slab mid-form (password-row region — popup remnant
   or wrong-background lane) and gray/washed bottom action buttons.
+
+## cont.5960 — geoshare reactive chain partial
+
+- page.ooooo.geoshare: PARTIAL-VERIFIED — Show coordinates tap triggers parsing+validation state change (field updates to coordinate text, red error border "Missing URL" validation reactive). Input+parse+reactive-validation chain alive; full success path untested.
+- org.asafonov.blockbuster: LANDSCAPE game menu high-fidelity (rainbow logo, sound toggle state, field-size selector green selection).
+- org.secuso.privacyfriendlyactivitytracker: onboarding full-bleed correct.
