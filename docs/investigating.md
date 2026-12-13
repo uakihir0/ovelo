@@ -38611,3 +38611,22 @@ violation so the upstream cause stays huntable in probes. Semantics
 unchanged in the common case (gap == 1 is exactly the old push).
 914+1 dexrt tests green; AnkiDroid boot survives past 30s with zero
 gens lines.
+
+## cont.6513 — deck-list layout leaf localized: RecyclerView measured to 48px instead of match_parent
+
+Viewdump frames in the settled deck picker: the RecyclerView
+(`@id/decks`) lays out at `frame=0,0,360,48` — exactly one row tall —
+instead of filling the ~700px content region. Because the list wraps
+short, the whole deck_picker_content chain (wrap_content inside the
+SwipeRefresh/FrameLayout match_parent sandwich) collapses upward and
+the review-summary TextView renders at the TOP of the content area —
+which in turn re-anchors the BottomFade fade band over the entire
+list and ghosts the rows (cont.6510's mechanism, now explained
+end-to-end). Root leaf is therefore measure-spec negotiation through
+the `wrap_content SwipeRefreshLayout → match_parent FrameLayout →
+match_parent BottomFadeFrameLayout → match_parent RecyclerView`
+chain: on AOSP the child match_parent chain propagates back up and
+everything fills; in ovelo the chain bottoms out at one row of
+content height. All the remaining visual gaps (row visibility, fade
+geometry, summary position) reduce to this single measure-fidelity
+leaf.
