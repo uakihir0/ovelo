@@ -36205,3 +36205,7 @@ leak is unscoped.
 ## cont.6235 — wave harvest
 
 - org.ligi.gobandroid_hd: falls back to minimal Tap-me screen — main activity never builds (negative).
+
+## cont.6236 — wave harvest
+
+- com.xtreak.notificationdictionary: dictionary shell renders with live "Downloading database for initial offline usage" progress state — network DB fetch pipeline initiated.
