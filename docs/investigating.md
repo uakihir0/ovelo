@@ -36744,3 +36744,25 @@ leak is unscoped.
 - nl.tsmeets.todotree: renders root node + MORE/GRAB/PLACE/INSERT action bar.
 - name.seguri.android.isphoneencrypted: custom red-blob status indicator draws (encryption introspection art).
 - nodom.darkfm.inventoryguimobile / de.devmil.muzei.bingimageofthedayartsource / fr.witchdoctors.c4ffein.oosfirmwareextractor: blank/no window.
+
+## cont.1946 — frame constant factors: pooling already landed; remaining cost is Rc-cached (2026-12-13)
+
+- Static audit of the invoke path (lib.rs exec_frame_inner_impl):
+  the register Vec is ALREADY pooled (reg_pool, cap 128 x 1024 slots)
+  and the code/insn-table/pcmap triple is ALREADY Rc-cached per midx
+  with hit-path clone — the cont.1900 "Vec alloc + 3x Rc clone" items
+  were partially landed in earlier work. What remains per frame: 3 Rc
+  refcount bump/drop pairs (cheap, non-atomic) + Frame struct stack
+  init. Eliminating the Rc bumps entirely requires reborrowing the
+  RefCell caches across the exec loop — a lifetime redesign with
+  reentrancy hazards (nested exec borrows the same caches), estimated
+  low single-digit ns/frame gain against the 251-270ns baseline for
+  high risk. DEPRIORITIZED: recorded as analysis-complete with the
+  cost/benefit verdict; revisit only if profiling shows the bumps hot.
+- FAB placement lane attribution (cont.1945 follow-up): the material3
+  FAB is rounded-square BY DESIGN (16dp corner, not a circle) — the
+  rasterize shape is likely correct; the true defect is the margin
+  lane (FAB or container layout_margin not honored — flush at x=0,
+  shadow inset pushing visible body offscreen). Margin-resolution in
+  the bottom-bar container layout is the next investigation target,
+  not the shape rasterizer.
