@@ -34923,3 +34923,8 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - org.woheller69.solxpect: wizard renders (solar panel illustration decoded).
 - freemap.hikar: landscape appbar renders, map content blank.
 - de.schliweb.bluesharpbendingapp: appbar only.
+
+## cont.6067 — paindiary SKIP chain VERIFIED
+
+- org.secuso.privacyfriendlypaindiary: VERIFIED — SKIP dismisses wizard → main diary with correct monthly calendar.
+- atm.nasaimages: shell renders, no image loaded (network). de.chagemann.regexcrossword: board blank.
