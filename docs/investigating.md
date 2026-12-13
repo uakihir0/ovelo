@@ -34871,3 +34871,8 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 
 - us.spotco.ir_remote: correct no-IR-transmitter degradation dialog.
 - it.diab: glucose tracker empty-state renders. org.gnosco.share2archivetoday: no window.
+
+## cont.6058 — enchantedfortress full gameplay chain VERIFIED (flagship)
+
+- hr.kravarscan.enchantedfortress: FLAGSHIP VERIFIED — menu → NEW GAME → setup (King Leopold default) → START GAME → live game state; END TURN x2 advances Turn 1→3 with correct arithmetic: Population 100→104 (+2/turn growth), Strength 100→104, Research 46→48. Complete turn-based game state machine end-to-end.
+- com.pocket_plan.j7_003: blank dark. ademar.bitac: welcome renders.
