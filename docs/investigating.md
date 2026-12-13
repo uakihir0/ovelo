@@ -34063,3 +34063,10 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 ## cont.5964 — batch shells
 
 - org.sw24softwares.starkeverben/org.eagsoftware.laundrynotes: shell chrome; net.basov.omn.fdroid: blank.
+## cont.5932 — fossify messages black-window root-caused: clinit observer degraded path now nested-pumps
+
+- Symptom: fossify messages booted to a black window with 5 lifecycle crashes (uncaught NPE inside kotlin-reflection machinery `Lzy;.d` — static Map field `b` null at first use).
+- Evidence chain: `Lzy;.<clinit>` builds a 23-class reflection table and only assigns `sput zy.b` after `jt1.X` returns — a chain heavy enough to exceed the activation quantum. The worker-coroutine clinit parks mid-run (cont.1855 quantum suspension); every main-thread lifecycle callback touching `Lzy;` in the window hit the state-1 observer arm, could not suspend (`cur=h0`, no yielder), and fell to the legacy degraded `return Ok(())` — proceeding with unassigned statics. NPE'd identically in onCreate/onStart/onResume; `Lzy; COMPLETED` eventually on the worker, far too late.
+- Discriminator proof: `OVELO_CLINIT_SUSPEND=0` boot renders fully (964 non-black samples, zero crashes) — isolating the suspension lane as the trigger.
+- Fix: JVM semantics say a thread observing a class mid-initialization on another thread BLOCKS until init completes. The cooperative equivalent for a non-suspendable observer is a bounded nested pump of the scheduler (`drain_worker_runnables`, 120ms cap): the owning worker's frozen coroutine resumes, clinit runs to completion, statics are fully assigned before any guest code observes them. Falling back to the legacy degraded path only if the pump can't complete it (no regression for genuinely stuck inits).
+- Verification: messages 3/3 clean cold boots + screenshot (search bar, empty-state, FAB); filemanager/contacts regression-free; 850+1 dexrt tests green.
