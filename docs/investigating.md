@@ -37964,3 +37964,19 @@ leak is unscoped.
 - Fix: main-thread identity now forces timed and untimed parks onto the drain-and-return-in-place path even when maincoro registered the runnable as a yielder. This is the robust discriminator because release builds can rename every coroutine frame. Regression coverage pins that main-thread parks with a registered yielder do not unwind into the worker requeue path.
 - End-to-end validation: after the fix `Lr71;->f` returns, `Li71;->r`, `Lx73;->A0`, `Llm5;->e`, `Lkj5;->i`, and `Lkj5;->g` execute in order; the logical view tree contains visible Front and Back `FieldEditText` rows, Type=Basic, Deck=Default, `Cards: Card 1`, and the formatting toolbar. Visual evidence: `docs/evidence/ankidroid-note-editor-fields-cont6395.png`. Focused regression green.
 
+
+## cont.1981 — org.tasks corpus probe: boots end-to-end, blank-window defect found (2026-12-13)
+
+- First post-KeePassDX corpus probe (org.tasks, 88-app inventory):
+  boots end-to-end — MainActivity lifecycle completes, window opens,
+  WorkManager jobs run to SUCCESS, sqlite JNI loads. Stub census: ONLY
+  ShortcutBadger.getSupportLaunchers (OEM badge library, harmless).
+  No crashes/exceptions in the log.
+- NEW DEFECT LANE: the window renders blank-white with zero content
+  (orgtasks-boot-probe1-cont1981.png). Boot-completion does not imply
+  rendering — the visual-verify-first principle catches what the log
+  cannot. This is now the highest-value open lane: a large modern
+  app whose entire lifecycle works but whose first frame never
+  paints. Evidence + exact probe command archived under
+  docs/evidence/orgtasks-*-cont1981.*.
+- constructor matrix 32 classes + 9-hop chain green (904+1).
