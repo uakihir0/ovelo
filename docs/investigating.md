@@ -35367,3 +35367,8 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - io.github.cuso4deposit.regexcrossword: deep navigation chain verified: menu → Easy → level chooser (40 levels) → Continue → game screen with 5x5 grid, custom alphabet keyboard, hint/givens/notes/clear. Compose input works in this app.
 - org.freemaps.datum: Leaflet map renders real satellite/topo tiles (second Leaflet success after lidar); correct modal onboarding dialog, but Got it tap does not dismiss (dialog-input routing, lane).
 - io.github.rinoprogram.audiovisualizer: gorgeous dark audio UI renders fully.
+
+## cont.6128 — wave harvest
+
+- me.ocv.partyup: renders with inline tutorial screenshots.
+- com.corphish.nightlight.generic: correct no-root degradation dialog.
