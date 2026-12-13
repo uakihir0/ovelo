@@ -36415,3 +36415,12 @@ leak is unscoped.
 ## cont.6266 — tacticmaster DB seeding now works; crash narrowed
 
 - com.tacticmaster: MAJOR progress — bundled 36MB puzzle.db now copies from assets and queries correctly (SELECT lichess_db_puzzle Rating 1550-1650 returns 5 rows with real FEN/moves data — DB seeding + asset copy pipeline end-to-end, fixed since the original "puzzle DB never populates" finding). REMAINING crash narrowed: "Invalid puzzle index" NoSuchElementException persists in cp.a() during onCreate despite data presence — not a data-layer problem anymore; likely cursor indexing/moveToPosition semantics or the puzzle-selection index logic (lane-adjacent cursor area). Doubled host path data/files/data/local/ovelo/files/puzzle.db is consistent between copy and open (harmless).
+
+## cont.6267 — wave: vouchercalc arithmetic verified
+
+- de.cryptobitch.muelli.vouchercalc: VERIFIED live arithmetic chain — default inputs (0 vouchers, price 12.51) produce correct derived math: "2 x 5.77 = 11.54 / 12.51 - 11.54 = -0.97 / 3 vouchers give +4.80 (17.31-12.51) / 38.37% tip" — all arithmetic correct (4.80/12.51=38.4%). Compute pipeline end-to-end. Honest caveat: input fields visually overlap at top (measure-collapse family); typed-input chain untested due to overlap.
+- org.ttrssreader: welcome screen renders correctly (copy, actionbar icons, Preferences button). Preferences tap fires and the welcome content IS dismissed — input reaches the app — but the preferences screen renders blank (honest negative, activity/fragment render gap).
+- com.oF2pks.chairlock: usage-access dialog renders with correct structure; fidelity defect: unicode escape "you\\u2019re" shows literally — string resource unescaping gap (new defect family, small).
+- org.traffxml.roadeagle: appbar renders, body dark/empty (speedcam map needs location).
+- luke.kfz: cordova-family failure dialog "connection to server unsuccessful (file:///android_asset/www/...)" — 7th member of the file://-WebView family (deep-WebView lane).
+- org.totschnig.myexpenses: splash spinner stuck at 12s (large complex app, interpreter-perf lane suspect).
