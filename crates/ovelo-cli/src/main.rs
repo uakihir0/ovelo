@@ -3999,6 +3999,16 @@ fn install_abort_tracer() {
         fn raise(sig: i32) -> i32;
     }
     const SIGABRT: i32 = 6;
+    const SIGBUS: i32 = 10;
+    extern "C" fn on_bus(_sig: i32) {
+        let bt = std::backtrace::Backtrace::force_capture();
+        let msg = format!("\n[sigbus] SIGBUS caught — backtrace:\n{bt}\n");
+        unsafe {
+            write(2, msg.as_ptr() as *const _, msg.len());
+            signal(SIGBUS, 0);
+            raise(SIGBUS);
+        }
+    }
     extern "C" fn on_abrt(_sig: i32) {
         let bt = std::backtrace::Backtrace::force_capture();
         // Raw write — stderr may be interlocked at the abort site.
@@ -4011,6 +4021,89 @@ fn install_abort_tracer() {
     }
     unsafe {
         signal(SIGABRT, on_abrt as *const () as usize);
+        signal(SIGBUS, on_bus as *const () as usize);
+    }
+    // SA_SIGINFO variant: capture faulting pc/lr/addr from ucontext so the
+    // crash instruction can be symbolicated offline (signal-delivered
+    // backtraces land on whatever thread the kernel picked, often not the
+    // faulting one).
+    #[cfg(target_os = "macos")]
+    unsafe {
+        use std::ffi::c_void;
+        extern "C" fn on_bus_sig(sig: i32, info: *mut libc::siginfo_t, ctx: *mut c_void) {
+            extern "C" {
+                fn write(fd: i32, buf: *const c_void, n: usize) -> isize;
+                fn raise(sig: i32) -> i32;
+                fn signal(sig: i32, f: usize) -> usize;
+                fn _exit(code: i32) -> !;
+            }
+            unsafe {
+                // macOS arm64 ucontext_t: uc_mcontext is a pointer at
+                // byte offset 16 within ucontext_t (after uc_onstack i32,
+                // uc_sigmask u32, uc_stack 24 bytes -> padded). Read the
+                // machine context defensively: the layout we need is
+                // __darwin_arm_thread_state64 at the mcontext start:
+                // x[0..29], fp(x29), lr(x30), sp, pc — actually:
+                // __ss: x[29] regs then fp, lr, sp, pc as u64 fields.
+                // ucontext64: onstack+sigmask 8B + sigaltstack 24B + link
+                // ptr 8B + mcsize 8B = uc_mcontext64 ptr at byte 48 (usize
+                // index 6). mcontext64: exception-state 16 bytes (2 u64),
+                // then thread state: x[29], fp@29, lr@30, sp@31, pc@32 —
+                // absolute u64 indices fp=31, lr=32, sp=33, pc=34.
+                let uc = ctx as *const usize;
+                let mctx = *uc.add(6) as *const u64;
+                let mut pc: u64 = 0;
+                let mut lr: u64 = 0;
+                let mut fpv: u64 = 0;
+                if !mctx.is_null() {
+                    fpv = *mctx.add(31);
+                    lr = *mctx.add(32);
+                    pc = *mctx.add(34);
+                }
+                let faddr = if info.is_null() { 0usize } else { (*info).si_addr as usize };
+                let base = &_mh_execute_header as *const _ as usize;
+                let msg = format!(
+                    "\n[sigbus-pc] pc={pc:#x} lr={lr:#x} fp={fpv:#x} fault_addr={faddr:#x} slide_base={base:#x} pc_off={:#x} lr_off={:#x}\n",
+                    pc.wrapping_sub(base as u64),
+                    lr.wrapping_sub(base as u64),
+                );
+                write(2, msg.as_ptr() as *const c_void, msg.len());
+                // Walk the frame-pointer chain captured in the interrupted
+                // context — each frame is [saved_fp, saved_lr], giving the
+                // true caller chain even when pc/lr are corrupted.
+                let mut fpcur = fpv as usize;
+                for depth in 0..24usize {
+                    if fpcur == 0 || fpcur & 7 != 0 || fpcur < 0x10000 {
+                        break;
+                    }
+                    let fpp = fpcur as *const usize;
+                    let next = unsafe { *fpp };
+                    let flr = unsafe { *fpp.add(1) } as u64;
+                    // mask ptrauth high bits — userland arm64e pointers
+                    // carry authentication bits above bit 39ish
+                    let flr_m = flr & 0x0000_00ff_ffff_ffff;
+                    let line = format!(
+                        "[sigbus-bt] #{depth:02} lr={flr_m:#x} off={:#x} fp={fpcur:#x}\n",
+                        flr_m.wrapping_sub(base as u64),
+                    );
+                    write(2, line.as_ptr() as *const c_void, line.len());
+                    if next as usize <= fpcur || next as usize - fpcur > 0x100000 {
+                        break;
+                    }
+                    fpcur = next as usize;
+                }
+                signal(sig, 0);
+                raise(sig);
+                _exit(138);
+            }
+        }
+        extern "C" {
+            static _mh_execute_header: c_void;
+        }
+        let mut sa: libc::sigaction = std::mem::zeroed();
+        sa.sa_sigaction = on_bus_sig as usize;
+        sa.sa_flags = libc::SA_SIGINFO;
+        libc::sigaction(SIGBUS, &sa, std::ptr::null_mut());
     }
 }
 
