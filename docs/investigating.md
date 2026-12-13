@@ -37352,3 +37352,10 @@ leak is unscoped.
 - com.yacgroup.yacguide.dev: empty-state shell.
 - app.starlingmap: blank white (negative).
 - fr.byped.bwarearea: probed.
+
+## cont.6333 — convertisseur %1$s leak root-caused to setHint chain, NOT formatting
+
+- fr.corenting.convertisseureurofranc: fields show RAW "Amount to convert (%1$s)" — but FMTDBG proves getString formatting works PERFECTLY: "Amount to convert (dollars)", "between 1913 and 2025" all format correctly. The formatted strings never reach the displayed fields — suspect programmatic setHint/setText override after inflation not landing (or landing on wrong view). Formatting pipeline itself is NOT the defect. Heavy overlap measure defects too.
+- de.mw136.tonuino: correct NFC-deactivated degradation error card.
+- com.rohitsuratekar.NCBSinfo: near-blank (negative).
+- com.spencerpages: probed.
