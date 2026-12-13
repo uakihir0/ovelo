@@ -41284,3 +41284,5 @@ cont.6656 — **kanaquiz answer chain verified** — correct answer tap → new 
 cont.6657 — toadua: compose shell renders incl. skeleton shimmer placeholders, but network data never materializes (async starvation family evidence). divoc.schedule: brand-color shell, body empty.
 
 cont.6658 — poker.odds: form renders with correct defaults but CALCULATE yields no result without card selection (partial). xpenc blank negative.
+
+cont.6659 — **secuso memory card-flip chain verified (secuso #13)** — NEW GAME → card-board with bitmap backs → tap flips card revealing Tux bitmap. honest caveat: card grid collapses to single column (measure family).
