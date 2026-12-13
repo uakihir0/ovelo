@@ -37710,3 +37710,26 @@ leak is unscoped.
   resolution by args, boxing checks) — a concrete measured lever
   surface for future work, recorded with exact numbers so the next
   optimization gets a before/after for free. 903+1 green.
+
+## cont.6365 — gravityplay LIVE game render (flagship)
+
+- com.gravityplay: landscape space game RENDERING LIVE — starfield with twinkling stars, purple nebula blobs, HUD counters (gems ×37500, planets ×137), pause/restart/settings chrome buttons. Game loop + canvas rendering + bitmap sprites end-to-end.
+- itkach.aard2: dictionary Lookup shell renders. org.mosad.teapod: blank. saschpe.contactevents: probed.
+
+## cont.6366 — view-based FAB non-firing pattern (motioneye + fatesheets)
+
+- link.standen.michael.fatesheets: welcome screen renders correctly (2 FABs: dice + add-character). FAB tap does NOT fire — SAME pattern as motioneye FAB. While compose FABs now work (Tasks.org), view-based FloatingActionButton taps consistently fail across apps, although plain Buttons in view apps DO work (BMI CALCULATE, Blitz clock). Hypothesis for lanes: ImageButton/ImageView clickability default or listener-attachment path differs from Button.
+- luke.kfz: Cordova file:///android_asset/www connection failure (localhost-WebView family member).
+- com.ubergeek42.WeechatAndroid: grey blank. com.yeapguy.volumescroll, com.securescreen.app: probed.
+
+## cont.6367 — wave paseo/opendrummer
+
+- ca.chancehorizon.paseo: step-counter dashboard renders with correct date (Dec 13, 2026) + week range, but the "Welcome to Paseo!" overlay and the dashboard are BOTH visible stacked (z-order/window-layering defect — welcome overlay should be opaque or the dashboard hidden beneath).
+- agrigolo.opendrummer: drum machine shell. com.opencamera_sensors.app: landscape blank. org.androidlabs.termuxvault, de.binary_kitchen.doorlock_app: probed.
+
+## cont.6368 — a_rithist 3-level chain; zero-size hit-frame on MaterialButton; babyphone/dnsfilter live
+
+- com.github.sourzo.a_rithist (Gaelic learning): 3-LEVEL NAVIGATION CHAIN VERIFIED — lesson menu → Numbers → Cardinal numbers options screen (correct radios DIGITS TO GAELIC selected, Check accents Yes, max-100 field, START LESSON MaterialButton). START LESSON did NOT fire: tapview matched the MaterialButton but frame=180,160,180,160 — a ZERO-SIZE hit frame (measure-collapse family, lane-owned). Second concrete zero-frame MaterialButton evidence after veldsoft menus.
+- com.serwylo.babyphone: LIVE CALL STATE — purple baby-phone UI with "Baby 0:02" counting timer, mute/dialpad/speaker buttons, red hangup. Timer ticking end-to-end.
+- dnsfilter.android: LIVE DNS TRAFFIC LOG — "[94.140.14.140]::53::UDP" entries visible in the scrollback behind the welcome dialog; ENABLE BLOCKING/AUTOSTART checked. VPN/DNS-filter service pipeline partially live (network introspection evidence).
+- life.furrer.l9, ir.mrahimy.conceal: probed.
