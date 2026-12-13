@@ -40851,6 +40851,33 @@ cont.6607 — **libretube (major YouTube client) shell renders** — appbar/sear
 
 cont.6608 — **gurgle (billthefarmer #11) full render + keyboard input positive** — 6x5 wordle grid + QWERTY keyboard; custom keyboard taps DO land letters in grid (R W captured) — custom-keyboard hit works unlike canvas-hit family. Honest: flaky/misses across cold boots.
 
+## cont.2050 — recbt funnel already exists for upscale-records; rebind-generation analysis consolidated (2026-12-13)
+
+- Found existing instrumentation: the [recbt] capture funnel in
+  gfx.rs rec() already flags bitmap ops recorded with dst vastly
+  larger than src (the exact small-image upscale shape: 32x32→178
+  fires it). A probe with default logging may already capture the
+  signature — the funnel prints a backtrace naming the producer.
+- Rebind-generation model consolidated: CanvasOp::Bitmap freezes
+  the rgba Rc at record time. With 51 rebind deliveries across 6
+  tiles, the pool-bitmap reuse across generations means each
+  record captures the generation live at that rebind — a tile
+  whose LAST record predates its write shows stale (pre-write =
+  zero) content. Whether this happens depends on write-vs-record
+  ordering per rebind, which is scheduling-sensitive — consistent
+  with everything observed including stability (same schedule
+  each run).
+- The failing-first test remains banked exactly: record bitmap op
+  → bitmap_commit new content → playback → assert playback shows
+  NEW content (expected RED proving frozen-generation semantics),
+  then the fix direction: store the bitmap HANDLE in the op and
+  resolve pixels at playback time. This is a real semantic
+  divergence from Android (where Canvas draws are immediate-mode
+  into a bitmap-backed surface, and display lists re-record on
+  invalidation) — invalidation timing is the honest fix, the
+  handle-resolve is the pragmatic one.
+- Suite 926+1 green; UNPUSHED 0; disk 1.9Gi.
+
 cont.6609 — cinelog partial (navigation artifacts but body empty). stately login form renders.
 
 cont.6610 — memento correct empty-state render; FAB no-fire.
@@ -40860,3 +40887,22 @@ cont.6611 — duorem: giant-card measure-collapse + "Can't access network" despi
 cont.6612 — tunerly renders + Play tap triggers reactive relayout (partial positive).
 
 cont.6613 — **birthdaycountdown datepicker chain verified** — Select Date of Birth → DatePickerDialog opens with correct current year 2026 → OK → year-confirm dialog ("You selected 2026…" with Change/Use-2026). Multi-dialog state machine end-to-end. timetracker blank.
+
+## cont.2051 — invalidation lane anatomy recorded: invalidate_bitmap_users scans live handles for P_IMAGE referencing the bitmap through value_references_bitmap — wrapper-walk fidelity is the verification target (2026-12-13)
+
+- view.rs:2931 invalidate_bitmap_users: iterates live handles,
+  invalidates those whose P_IMAGE value references the committed
+  bitmap. If the reference walk misses glide's BitmapDrawable
+  wrapper shape, the re-record never fires and a frozen pre-write
+  op replays forever — matches the black-tile stability. Why
+  large images escape: unknown — possibly their later write
+  completion ordering means the first record already captures
+  correct content (no invalidation needed), while small images
+  hit a window where an early record freezes empty content.
+- Exact next step: read value_references_bitmap — verify it walks
+  BitmapDrawable.mBitmapState.mBitmap and glide's wrapper classes;
+  a missing shape there is the defect, and the fix is extending
+  the walk. Failing-first test: bitmap → wrapper drawable in the
+  glide shape → P_IMAGE on a view → bitmap_commit → assert
+  invalid seq bumped. Both directions pinned.
+- Suite 926+1 green; UNPUSHED 0; disk 1.9Gi.
