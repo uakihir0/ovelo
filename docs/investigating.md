@@ -41151,6 +41151,18 @@ cont.6638 — tiddloid: GPL-accept dialog dismiss chain positive (→ correct em
 
 cont.6639 — buckwheat (compose): high-fidelity onboarding render; tapview resolves "Set up a budget" but no navigation (compose hit negative here). bluetoothlespam/codeword: shell renders, bodies empty (fragment-materialization family).
 
+## cont.2057 — narrow/wide same-arity overload pinned GREEN; 4/5 static shapes banked (2026-12-13)
+
+- `overloads_narrow_wide_same_arity_resolve_exactly` PASSES first
+  try: `a(II)` vs `a(IJ)` resolve exactly by runtime argument image —
+  the applicableness walk does not degrade to slot-count heuristics.
+  4/5 static-analysis shapes now pinned green (10-hop R8 chain,
+  wide-slot mismatch, 33-class constructor matrix, narrow/wide mix).
+  Remaining kicker shape: constructor-matrix vs R8-lookup vs hwaccel
+  cross-lane contradiction fixtures — needs the hwaccel lane anatomy
+  read first (grep hwaccel in gfx.rs; fixtures go in docs/evidence).
+- Suite 930+1 integration green; UNPUSHED 0; disk 1.8Gi.
+
 cont.6640 — fencing.scores: landscape pool-sheet structure renders (measure-collapse noise). vatcalculator: form renders; input doesn't land in Base field (negative).
 
 cont.6641 — **Fossify Calendar month-grid flagship render** — December grid correct (Dec 1 = Tuesday verified), today (13) correctly circled, weekday headers correct. Date arithmetic+introspection end-to-end. Tap fires an interaction (local-calendar setup dialog appears) but dialog z-order overlaps grid badly (z-order family evidence).
