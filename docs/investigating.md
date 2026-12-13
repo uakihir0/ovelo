@@ -35530,3 +35530,8 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 
 - com.mua.unmukto: Bengali keyboard settings render with correct Bengali script.
 - com.helloworld3003.livewallpaperdinogame: full wallpaper settings sheet renders.
+
+## cont.6153 — wave harvest
+
+- org.libreoffice.impressremote: LibreOffice remote renders with correct no-Bluetooth degradation.
+- com.gitlab.kreikenbaum.suntime.fdroid: sun-arc clock renders (partial clip).
