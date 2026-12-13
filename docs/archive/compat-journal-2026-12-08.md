@@ -24656,7 +24656,7 @@ transition, pointing at the pausable-composition resume path. Either outcome loc
 the ovelo dex-execution defect to a small, enumerable set of compose internals
 (movable content relocation / paused composition resume / invalidation delegation).
 
-## cont.1901 — roundtrip control: seeded home survives repeated navigation transitions fully reactive — firstboot specificity narrowed to composing-DURING-settling
+## cont.1904 — roundtrip control: seeded home survives repeated navigation transitions fully reactive — firstboot specificity narrowed to composing-DURING-settling
 
 Seeded roundtrip probe (seed-rt.log): home→editor→type→save→back→FAB again — the editor
 re-opened perfectly (screenshot verified: task name field, priority row all rendered),
