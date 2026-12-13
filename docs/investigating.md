@@ -36031,3 +36031,13 @@ leak is unscoped.
 ## cont.6213 — salmontracker chain partial
 
 - com.tripperdee.salmontracker: dialog dismiss + CHECK FOR NEW COUNTS chain PARTIAL — "Checking the official source…" state fires correctly, river cards (Kenai sockeye/king, Kaslof) accurate; fetch completion unverified in window. salmon vector decoded.
+
+## cont.1932 — overlay-lane tree dump instrumentation (2026-12-13)
+
+- The one-shot dump (/tmp/ovelo-dump-now) only ever dumped the ACTIVITY
+  root — dialog/popup overlay roots were invisible to every past probe
+  (probe62's dump included). Now extended: popup_view_roots_for entries
+  dump as `=== overlay root hN ===` sections. The one-shot path fires
+  WITHOUT OVELO_TREEDBG (the env var only gates the per-frame spam), so
+  probe65 runs cheap: FRAGDBG + one-shot dump at ~355s (post-back-key,
+  dialog visible), screen capture ~367s.
