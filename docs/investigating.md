@@ -35433,3 +35433,8 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 
 - hu.vmiklos.plees_tracker: Start tap begins sleep tracking: status transitions to "Sleeping since 2026-12-12 20:43" (accurate current timestamp), button morphs to Stop. Input→SQLite/session state→render chain verified.
 - eu.veldsoft.politrics: full board game renders with piece art.
+
+## cont.6137 — wave harvest
+
+- nightlock.peppercarrot: comic reader grid structure renders (images unfetched — network lane).
+- net.ebt.muzei.miyazaki: muzei wallpaper color picker renders.
