@@ -40856,3 +40856,5 @@ cont.6609 — cinelog partial (navigation artifacts but body empty). stately log
 cont.6610 — memento correct empty-state render; FAB no-fire.
 
 cont.6611 — duorem: giant-card measure-collapse + "Can't access network" despite working network (forecastie/rss fetch fine same-hour) — connectivity-introspection gap evidence: app's active-network check unimplemented path.
+
+cont.6612 — tunerly renders + Play tap triggers reactive relayout (partial positive).
