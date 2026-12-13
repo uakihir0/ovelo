@@ -37551,3 +37551,8 @@ leak is unscoped.
 - uk.org.retallack.claymodeler: 3D sculpting tool UI renders.
 - grmpl.mk.stepandheightcounter: sensor stats render (overlap defects).
 - org.voidsink.anewjkuapp: no window. io.github.nyxar77.pulse: probed.
+
+## cont.6349 — actualizadoropendns navigation + form input chain
+
+- pc.javier.actualizadoropendns: PARTIAL CHAIN — ¡ACTUALIZAR! navigates to credentials form; testuser/testpass type correctly into Usuario/Clave fields. Honest gaps: Perfil field tap missed, GUARDAR never fired (tapview unmatched) — save/network-update unverified.
+- audio.omgsoundboard: dark blank. de.nellessen.usercontrolleddecryptionoperations: correct NFC-inactive degradation (German). com.rascarlo.adaptive.brightness.tile, com.dhangofa.networktoggle: probed.
