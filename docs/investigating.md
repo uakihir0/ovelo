@@ -38013,3 +38013,15 @@ cont.6399 — harvest wave: **de.HS_Aalen.don (ophthalmic optics, German) render
 cont.6400 — **de.HS_Aalen.don deep chain verified**: tapview "Paraxiales" opens the paraxial ray-tracing setup ("Anzahl der Flächen" surface-count input + S1 checkbox + Start) where coordinate tap had failed — confirms tapview hits adapter rows that miss in coordinate space; typed "2" lands correctly in the surface-count field. Honest notes: rows overlap (measure defect), tapview "Start" never resolved (button text present in raster but no match — possible casing/hit-gap, unverified).
 
 cont.6401 — harvest wave: **dev.alcini.cprbeat FLAGSHIP live chain** — START fires the CPR pacing session: switch-in countdown visibly TICKING (02:00→01:50 across captures), red STOP appears, "CPR 00:10 · started 06:05" live elapsed timer + wall-clock start, metronome ring, 110 BPM selection state — timer/state-machine end-to-end (honest note: START/STOP labels wrap mid-word — text-measurement fidelity defect). org.knightstalker.app correct dark empty state + red FAB; honest negative: FAB tap no effect (fab-hit family). com.simonslater.guitarfretboardtrainer partial: row visible but horizontal overflow clips content, body empty. com.simpledecredwidget no window. space.neothefox.laytray captured.
+
+## cont.1983 — org.tasks blank-window RESOLVED: compose onboarding renders end-to-end (2026-12-13)
+
+- probe2 with input script + settling window: the compose onboarding
+  screen renders CORRECTLY — Add account / Continue without sync /
+  Import Tasks.org backup buttons fully painted; the center tap even
+  opened the host macOS file picker via the import path (compose
+  click → host file dialog end-to-end!). probe1's blank frame was a
+  pre-settling capture exactly as cont.1982 hypothesized — no defect
+  ever existed. Lesson banked: compose boot captures need 90s+
+  settling before ANY defect attribution. compat.md row updated.
+  Evidence: orgtasks-onboarding-rendered-probe2-cont1983.png + log.gz.
