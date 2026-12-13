@@ -901,12 +901,17 @@ fn view_corner_radius_inner(vm: &Vm, h: u32, desc: &str) -> i32 {
     // shapeAppearance reference whose cornerSize is a dimension (px) or a
     // fraction (0.5 = stadium).
     let theme = view_theme(vm, h);
-    let style = themed_widget_style_in(vm, desc, theme).or_else(|| {
-        match attr_find(vm, h, "style") {
-            Some(V::I32(sid)) if sid > 0 => Some(sid as u32),
-            _ => None,
-        }
-    });
+    // AOSP precedence: the explicit XML `style` attribute wins over the
+    // constructor defStyleAttr/theme default — the inverted order resolved
+    // the ExtendedFAB's shape against the plain floatingActionButtonStyle
+    // instead of the ExtendedFloatingActionButton.Primary the layout
+    // actually carries (cont.6588: the corner chain then never matches
+    // the M3 EFAB shape and the radius falls to the host default).
+    let style = match attr_find(vm, h, "style") {
+        Some(V::I32(sid)) if sid > 0 => Some(sid as u32),
+        _ => None,
+    }
+    .or_else(|| themed_widget_style_in(vm, desc, theme));
     let res = vm.apk_res.as_ref();
     let Some(res) = res else { return 0 };
     let shape_attr = res.attr_id_named("shapeAppearance");
