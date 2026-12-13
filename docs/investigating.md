@@ -34678,3 +34678,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 ## cont.6028 — wave batch
 
 - ca.mudar.fairphone.peaceofmind: polished onboarding correct. io.rebble.charon: permission dialog inline family. com.denytheflowerpot.scrunch: blank body.
+
+## cont.6029 — wave batch
+
+- com.gitlab.mudlej.MjPdfReader: polished onboarding correct (icons decode).
+- de.miraisoft.wadoku: update dialog double-rendered overlapping.
+- com.dosse.clock31: no window.
