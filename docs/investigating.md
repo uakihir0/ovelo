@@ -34557,3 +34557,12 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 ## cont.6017 — wave batch
 
 - app.cliphistory: correct helper-app degradation UI. cc.calliope.mini: sparse. com.Sommerlichter.social: blank dark.
+## cont.5965 wikipedia material ThemeEnforcement: framework non-attr resource references misread as inline integers
+
+- Symptom: wikipedia booted with 4+ lifecycle crashes per boot — `NavTabLayout.setOverlayDot` NPE on `findViewById(tab.id)` because the bottom-nav item views were never materialized.
+- Chain: `NavTabLayout.<init>` died inside material `ThemeEnforcement.checkTextAppearance` (IllegalArgumentException "valid TextAppearance") before the init block's `menu.add` loop ran, so no menu items, no item views.
+- Bytecode ground truth: constructor passes varargs `[17,15]` = `itemTextAppearanceInactive`(0x7f040312)/`Active`(0x7f040310); arsc independently parsed — both attrs exist in the style chain (parse was never the defect). Yet probes showed some constructions taking the ZERO-LENGTH fallback path reading `android:textAppearance` instead of the vararg positions.
+- Root cause: the theme binding for `android:textAppearance` materializes as a direct `@android:style/` reference `0x0103xxxx` (framework package 0x01, type 0x03). The typed-array reference detection only recognized app refs (0x7f) and framework ATTR ids (0x0101/0102 with theme indirection) — framework non-attr resources fell through as "inline integers", so `getResourceId` answered the caller's default -1 and the enforcement check threw.
+- Fix: `resource_reference_shaped` predicate — package 0x7f with nonzero type byte, or package 0x01 with type byte > 0x01 (type 0x01 is the attr table, never a reference).
+- Verification: checkTextAppearance throws 16+/boot → 0; NavTabLayout init throws → 0; setOverlayDot NPEs → 0; lifecycle crashes 5/boot → 0; `MainActivity.HOME.show` executes. Regression-clean boots fossify contacts/filemanager/messages + k9 + aegis (all material); 853+4 oracle tests green.
+- Note: a pre-existing silent process death ~10s into wikipedia boot persists on main WITHOUT this fix (bisected) — separate lane, likely threading/native substrate.

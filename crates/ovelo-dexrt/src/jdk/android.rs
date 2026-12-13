@@ -24066,6 +24066,62 @@ fn fill_typed_value_ev(vm: &mut Vm, tv: V, ev: &ovelo_apk::arsc::EntryValue, res
     }
 }
 
+/// Resource-id shape heuristic for typed-array values (cont.1885): the
+/// arsc type byte is lost when a typed value materializes as `V::I32`,
+/// so reference detection falls back on id geometry. App resources sit
+/// in package 0x7f with a nonzero type byte; framework resources live in
+/// package 0x01 — where type 0x01 is the ATTR table (an attr id is not
+/// itself a reference) and types 0x02+ are real resources (styles are
+/// 0x0103xxxx, colors/dimens/... higher). A theme binding such as
+/// `android:textAppearance` materializes as a direct `@android:style/`
+/// reference — treating the id as an inline integer made `getResourceId`
+/// answer the caller's default, and material ThemeEnforcement's
+/// zero-vararg fallback read -1 for a perfectly valid TextAppearance,
+/// throwing and killing every BottomNavigationView construction
+/// (wikipedia NavTabLayout → missing menu items → setOverlayDot NPEs).
+pub(crate) fn resource_reference_shaped(id: i32) -> bool {
+    let u = id as u32;
+    let package = u >> 24;
+    let type_byte = (u >> 16) & 0xff;
+    (package == 0x7f && type_byte != 0) || (package == 0x01 && type_byte > 0x01)
+}
+
+#[cfg(test)]
+mod resource_reference_shape_tests {
+    use super::resource_reference_shaped;
+
+    #[test]
+    fn framework_style_reference_is_reference_shaped() {
+        // The exact wikipedia defect: @android:style/TextAppearance
+        // materialized as 0x01030063 and was read as an inline integer.
+        assert!(resource_reference_shaped(0x01030063));
+        assert!(resource_reference_shaped(0x01030063u32 as i32));
+    }
+
+    #[test]
+    fn framework_attr_ids_are_not_references() {
+        // Type 0x01 in package 0x01 is the attr table — an attr id is a
+        // key for theme indirection, never a resource reference itself.
+        assert!(!resource_reference_shaped(0x01010034));
+        assert!(!resource_reference_shaped(0x01010000));
+    }
+
+    #[test]
+    fn app_resources_are_reference_shaped() {
+        assert!(resource_reference_shaped(0x7f040310u32 as i32));
+        assert!(resource_reference_shaped(0x7f140519u32 as i32));
+    }
+
+    #[test]
+    fn literal_integers_are_not_references() {
+        assert!(!resource_reference_shaped(0));
+        assert!(!resource_reference_shaped(-1));
+        assert!(!resource_reference_shaped(42));
+        assert!(!resource_reference_shaped(0x7f00_00ffu32 as i32));
+        assert!(!resource_reference_shaped(0x0100_0001u32 as i32));
+    }
+}
+
 fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     Ok(match (class, name) {
         ("Landroid/content/res/Resources$Theme;", "getResources") => {
@@ -24218,7 +24274,7 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
                     // type byte is 0 (e.g. color 0x7f00_0000) is a
                     // value, not a reference.
                     V::I32(id)
-                        if ((id as u32) >> 24 == 0x7f && (id as u32) >> 16 & 0xff != 0)
+                        if resource_reference_shaped(id)
                             || (0x0101_0000..0x0102_0000).contains(&(id as u32))
                                 && view::resolve_ta_id(vm, id as u32).is_some() =>
                     {
