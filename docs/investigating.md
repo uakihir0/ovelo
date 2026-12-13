@@ -37502,3 +37502,10 @@ leak is unscoped.
 - eu.veldsoft.svarka.odds.calculator: renders CALCULATE + odds fields with ad banner bitmaps decoding correctly.
 - dubrowgn.microtimer: timer shell renders; green start button tap produces no change (hit gap or needs duration input first).
 - moe.dic1911.urlsanitizer: blank (negative).
+
+## cont.6346 — ripple onboarding render; slauncher still dark
+
+- info.guardianproject.ripple: panic-button onboarding renders vector art + instructions.
+- io.github.poretsky.tuningfork: chromatic scale shell.
+- app.slauncher: black — launcher family still blocked (androidx NavController lane).
+- com.concept1tech.instalate, es.ideotec.t16fling: probed.
