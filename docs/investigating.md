@@ -40554,3 +40554,5 @@ color chain already had the correct order (xml style first). Swapped;
 926+1 tests green. Visual verification post-gates.
 
 cont.6594 — openchaoschess board tiles custom-canvas hit family confirmed (piece taps no-op).
+
+cont.6595 — manglish convert pipeline fires (output box materializes after CONVERT tap) but text dark-on-dark invisible (theme fidelity). notificationlog correct empty-state+permission render. souvenirs minimal + button.
