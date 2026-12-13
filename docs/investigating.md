@@ -35792,3 +35792,7 @@ leak is unscoped.
 
 - io.github.keco216.clockwork: Insert test key chain VERIFIED — test TOTP secret → live 6-digit code "303 513" with 23s countdown and next-code preview "406 233", SHA-1/6digits/30s parameters displayed. javax.crypto HMAC + RFC 6238 time-step computation end-to-end — cryptographic pipeline alive.
 - com.DartChecker: dartboard bitmap renders with correct segments; honest note — player-name text renders as tofu boxes (font defect family, recorded).
+
+## cont.6181 — wave harvest
+
+- com.gorden.dayexam: Chinese exam app renders CJK correctly (permission-explainer dialog accurate); de.wellenvogel.bonjourbrowser: scanner UI live in scanning state.
