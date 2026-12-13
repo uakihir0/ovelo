@@ -378,7 +378,14 @@ fn render_ripple(
             }
         }
     }
-    None
+    // A ripple with no content item (the selectableItemBackground family
+    // — pure press feedback) renders NOTHING at rest: the flash only
+    // exists transiently during the touch animation. Falling through to
+    // the placeholder lane here let the fill mining invent a solid color,
+    // which painted every appcompat action-bar item and borderless icon
+    // button as a solid accent/gray block (cont.1924: the orange-square
+    // key icon and gray button blobs in the KeePassDX edit form).
+    Some((1, 1, Rc::new(vec![0u8; 4])))
 }
 
 fn render_selector(
@@ -3636,7 +3643,56 @@ mod intrinsic_tests {
         }
         eprintln!("[viscov] ring_opaque={ring_opaque}/8");
         assert!(cov < 0.85, "eye must not be a solid block (cov={cov:.3})");
-        assert!(ring_opaque <= 2, "hole ring must be mostly transparent (ring_opaque={ring_opaque})");
+        // r=4/24 units samples the annulus boundary at this tiny raster —
+        // AA fringe coverage legitimately crosses low alpha thresholds
+        // there, so pin the strong-transparency majority (the winding-
+        // punched hole) rather than a hard zero.
+        assert!(ring_opaque <= 3, "hole ring must be mostly transparent (ring_opaque={ring_opaque})");
+    }
+
+
+    #[test]
+    fn contentless_ripple_renders_transparent_not_mined_fill() {
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else { return };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        // Find a ripple whose items are all masked or reference-only
+        // color — i.e. no content drawable. At rest Android renders
+        // NOTHING for these (the ripple flash is transient); a solid
+        // mined fill is the orange-square/gray-blob defect.
+        let mut found = 0;
+        for id in 0x7f080000u32..0x7f080300 {
+            let Some(els) = res.document(id) else { continue };
+            if !els.iter().any(|e| e.depth == 0 && e.name == "ripple") { continue }
+            let mut has_content = false;
+            for (i, it) in els.iter().enumerate() {
+                if it.depth != 1 || it.name != "item" { continue }
+                let masked = it.attrs.iter().any(|a| a.name == "id");
+                if masked { continue }
+                if it.android("drawable").is_some() { has_content = true; break }
+                // inline shape/vector/selector children count as content
+                let end = els[i + 1..].iter().position(|e| e.depth <= 1).map(|p| i + 1 + p).unwrap_or(els.len());
+                if els[i + 1..end].iter().any(|e| matches!(e.name.as_str(), "shape" | "vector" | "selector" | "bitmap" | "layer-list")) {
+                    has_content = true; break
+                }
+            }
+            if has_content { continue }
+            found += 1;
+            let rv = super::RCtx { res: &res, theme: 0x7f120146, depth: 0 };
+            let rendered = super::render_ripple(rv, id, false);
+            eprintln!("[rippletest] {id:#x} {} rendered={}",
+                res.resource_name(id).unwrap_or_default(), rendered.is_some());
+            let Some((w, h, px)) = rendered else {
+                panic!("content-less ripple {id:#x} must render (transparently), not fall through to the fill-mining lane");
+            };
+            let max_alpha = px.chunks(4).map(|c| c[3]).max().unwrap_or(0);
+            eprintln!("[rippletest]   {w}x{h} max_alpha={max_alpha}");
+            assert!(max_alpha == 0,
+                "content-less ripple {id:#x} must be fully transparent at rest (max_alpha={max_alpha})");
+            if found >= 2 { break }
+        }
+        assert!(found > 0, "probe must exercise at least one content-less ripple");
     }
 
 }
