@@ -37207,3 +37207,10 @@ leak is unscoped.
 - com.github.niqdev.ipcam: menu list renders with overlap; lib version correct (v1.6.0).
 - org.hollowbamboo.chordreader2: dark empty shell.
 - starcom.snd, com.example.hochi.nextcompanion: minimal/blank.
+
+## cont.6321 — gctools caesar chain; hktransport CJK
+
+- de.baswil.gctools: CHAIN verified — Caesar Cipher grid item → tool detail with full description + info/tools/settings tab bar. Deeper: wrench-tab coordinate tap did not switch tabs (tab-icon hit gap noted).
+- app.hkTransport: bilingual welcome renders CJK perfectly (歡迎 Welcome, 正體中文/ENGLISH buttons) — compose though, tapview unmatched.
+- site.leos.setter: translator settings list.
+- com.chesire.pushie: minimal. com.aragaer.jtt: no window.
