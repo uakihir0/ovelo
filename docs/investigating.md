@@ -39922,3 +39922,5 @@ cont.6544 — **astroclock absolute flagship** — live astronomical clock: corr
 cont.6545 — monly high-fidelity finance render (green theme, zero-state accounts/budgets/transactions) — compose, add-transaction tapview-None. piratedice compass-rose canvas render correct (German cardinal labels).
 
 cont.6546 — wave negatives: broker menu rows don't respond (tapview-None + coordinate), wavelines shell-only. tempo blank.
+
+cont.6547 — F-Droid regression precise evidence at current build: zero exceptions, activity lifecycle completes (onCreate→onPostResume), window opens, but ZERO compose-log lines — composition never even starts (vs compose apps like vibecheck which render fine). F-Droid's ComposeView-in-view-hierarchy attach trigger gap — distinct from general compose rendering, points at view-tree attach lane.
