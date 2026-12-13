@@ -38396,3 +38396,5 @@ cont.6464 — **gruzzolo flagship-grade render** — multi-stop gradient backgro
 cont.6465 — **MYC (Memorize Your Classics) POEMS chain verified** — red oval button fired → poem collection list with rows (Der Handschuh/Schiller + 001 badges). Honest notes: rows duplicated 4x (adapter duplication defect suspect), initial screen had z-order defect (hidden quick-draw dialog bleeding through), badge black boxes. NCBSinfo degenerate empty.
 
 cont.6466 — **privacyhelper START QUIZ navigation chain verified** — home screen correct render (eye+hand bitmap logo, Previous Result N/A correct empty state) → quiz screen materializes with question + NO button. Honest: severe measure-collapse on quiz screen (everything squished top-left overlapping).
+
+cont.6467 — **birthdayadapter Preferences tab chain verified** — tab switched, real preference content renders (Events-with-reminders correct summary "Birthdays, Anniversaries, Other events, Custom events", Custom Labels format examples "Jane Doe: Birthday"). Main tab correct numbered-setup render. Honest: severe row overlap measure-collapse in preferences.
