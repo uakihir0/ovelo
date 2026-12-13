@@ -30352,30 +30352,26 @@ pub(crate) fn layout_dialog_root(vm: &mut Vm, dialog: u32, root: u32) {
     // pin already matches the live frame, nothing the measure could
     // feed back has changed: skip the entire chain. Any mutation bumps
     // view_gen and re-arms exactly one honest measure.
-    if let Some(V::I64(packed)) = pseudo_get(vm, root, P_PINNED_FRAME) {
-        let l = ((packed >> 48) & 0xFFFF) as i32;
-        let t = ((packed >> 32) & 0xFFFF) as i32;
-        let rr = ((packed >> 16) & 0xFFFF) as i32;
-        let bb = (packed & 0xFFFF) as i32;
-        let cur = [
-            pint(vm, root, P_LEFT),
-            pint(vm, root, P_TOP),
-            pint(vm, root, P_RIGHT),
-            pint(vm, root, P_BOTTOM),
-        ];
-        if cur == [l, t, rr, bb] {
-            let key = (root as u64) << 32;
-            static DIALOG_LAYOUT_GEN: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<u64, u64>>> =
-                std::sync::LazyLock::new(|| std::sync::Mutex::new(std::collections::HashMap::new()));
-            let mut g = DIALOG_LAYOUT_GEN.lock().unwrap();
-            let settled = g.get(&key).copied() == Some(vm.view_gen);
-            if settled {
-                vm.dialog_layout_active.remove(&root);
-                return;
-            }
-            g.insert(key, vm.view_gen);
-            drop(g);
+    // cont.1950: compare nothing against the live frame — the view_roots
+    // walker clobbers overlay frames to the origin EVERY pass and the
+    // re-pin in sweep_popup_frames races this driver, so a cur==pin gate
+    // read the clobbered state on virtually every pass and the skip
+    // never engaged (probe74: 24937 measures, one per sweep pass). The
+    // pin IS the authoritative frame for a pinned dialog — its whole
+    // purpose is overriding the walker — so the correct settled test is
+    // pin-exists AND tree-generation unchanged.
+    if pseudo_get(vm, root, P_PINNED_FRAME).is_some() {
+        let key = (root as u64) << 32;
+        static DIALOG_LAYOUT_GEN: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<u64, u64>>> =
+            std::sync::LazyLock::new(|| std::sync::Mutex::new(std::collections::HashMap::new()));
+        let mut g = DIALOG_LAYOUT_GEN.lock().unwrap();
+        let settled = g.get(&key).copied() == Some(vm.view_gen);
+        if settled {
+            vm.dialog_layout_active.remove(&root);
+            return;
         }
+        g.insert(key, vm.view_gen);
+        drop(g);
     }
     let (ww, wh) = vm.window_size;
     let max_width = (ww * 4 / 5).clamp(240, 680).min(ww);

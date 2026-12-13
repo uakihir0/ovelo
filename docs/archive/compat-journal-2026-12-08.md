@@ -25636,3 +25636,70 @@ internals, (b) dex primitive audit at tasks.org scale, (c) treating the
 leaf as a downstream of the memory-corruption mega-root after all
 (despite the maincoro-independence evidence) and re-verifying after the
 lane's fixes land.
+
+### cont.1955 — firstboot without quantum override: worse, plus a concrete smoking gun
+
+Post-#985 (foreign-stack-suspend guard) verification of the kicker
+success criterion — firstboot with NO OVELO_WORKER_QUANTUM override,
+real-mouse clicks on "Continue without sync": window pixel-identical
+across three clicks, never leaves the welcome screen. Without the
+override the system is MORE broken than with it (with the override home
+is reached).
+
+But the boot log yields the first instrumentation-free smoking gun of
+the entire investigation:
+
+```
+[E/ComposeInternal] Error was captured in composition.
+IllegalStateException: Unsupported concurrent change during composition.
+A state object was modified by composition as well as being modified
+outside composition.
+  at Recomposer.applyAndCheck(MutableSnapshot) ... composeInitial ...
+```
+
+A snapshot write-write conflict DURING THE INITIAL COMPOSITION — the
+composition is abandoned at birth, which is a complete explanation for
+every downstream symptom (partial tree renders, observations dead,
+recompose passes consume but nothing re-executes). The error is
+intermittent (0/2 in quantum-override logs, 0/2 in later boots, fires
+in some cold no-quantum boots) — timing-dependent, preemption-shaped.
+
+Mechanism hypothesis (strong): compose snapshot state is THREAD-LOCAL
+pinned; ovelo's `ThreadLocal` keys on `cur_thread`, whose attribution
+depends on the runnable-activation bookkeeping — the SAME bookkeeping
+the lane proved leaky in cont.6132 (the foreign-stack-suspend guard
+#985 treats the memory-safety symptom; the "which nested-activation
+path leaks cur_runnable" logic-level follow-up is still open). A
+misattributed write lands in the wrong thread's snapshot table and the
+apply-time conflict check fires. Note the existing choreographer-drain
+pin (lib.rs:5998-6029) already pins cur_thread to main during frame
+callbacks "because compose's snapshot state is thread-local" — evidence
+the attribution problem class was already known to bite this exact
+machinery; the leak is wider than that one pin covers.
+
+This converts the leaf from "compose internals misexecute invisibly"
+to a concrete ovelo runtime defect family: coroutine thread attribution
+fidelity. Next steps: (a) catch the conflict in the act with
+TLSDBG+thread census and prove/disprove misattribution at the conflict
+instant, (b) find the nested-activation restore leak (shared root with
+the lane's open follow-up), (c) re-verify both the quantum-override
+leaf and the no-override boot after the attribution fix.
+
+### cont.1956 — K-9 deterministic SIGBUS repro: 3/3 survival post-#985
+
+The cont.1916 deterministic memory-corruption repro (database_version_cache.xml
+seeded K-9 data, previously 4/4 SIGBUS) now survives 3/3 (timeout-alive at
+40s, lifecycle reaching onResume, zero crash) on the binary with the
+cont.6132 foreign-stack-suspend guard. Zero guard refusals logged — either
+the vector does not arise in these runs or the corruption chain is broken
+upstream of it; either way the deterministic repro no longer crashes.
+The lane's memory-corruption mega-root fix is validated against the
+forensic specimen.
+
+Gate suite r14 telemetry (same binary): canonical-sweep, notes-typing,
+voicerecorder PASS; K-9-family typing gates (typing/del/backspace/selection/
+caret/dpad/longpress/selhandle) FAIL with a shared signature — boot lands
+on the Thundermail account-setup wizard and navigation never reaches the
+field — plus notes-persist FAIL (marker not in sqlite). The K-9-family
+signature reads as a boot-state/store interaction rather than eight
+independent regressions; investigation deferred behind the nav leaf.

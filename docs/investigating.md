@@ -36745,6 +36745,28 @@ leak is unscoped.
 - name.seguri.android.isphoneencrypted: custom red-blob status indicator draws (encryption introspection art).
 - nodom.darkfm.inventoryguimobile / de.devmil.muzei.bingimageofthedayartsource / fr.witchdoctors.c4ffein.oosfirmwareextractor: blank/no window.
 
+## cont.1946 — frame constant factors: pooling already landed; remaining cost is Rc-cached (2026-12-13)
+
+- Static audit of the invoke path (lib.rs exec_frame_inner_impl):
+  the register Vec is ALREADY pooled (reg_pool, cap 128 x 1024 slots)
+  and the code/insn-table/pcmap triple is ALREADY Rc-cached per midx
+  with hit-path clone — the cont.1900 "Vec alloc + 3x Rc clone" items
+  were partially landed in earlier work. What remains per frame: 3 Rc
+  refcount bump/drop pairs (cheap, non-atomic) + Frame struct stack
+  init. Eliminating the Rc bumps entirely requires reborrowing the
+  RefCell caches across the exec loop — a lifetime redesign with
+  reentrancy hazards (nested exec borrows the same caches), estimated
+  low single-digit ns/frame gain against the 251-270ns baseline for
+  high risk. DEPRIORITIZED: recorded as analysis-complete with the
+  cost/benefit verdict; revisit only if profiling shows the bumps hot.
+- FAB placement lane attribution (cont.1945 follow-up): the material3
+  FAB is rounded-square BY DESIGN (16dp corner, not a circle) — the
+  rasterize shape is likely correct; the true defect is the margin
+  lane (FAB or container layout_margin not honored — flush at x=0,
+  shadow inset pushing visible body offscreen). Margin-resolution in
+  the bottom-bar container layout is the next investigation target,
+  not the shape rasterizer.
+
 ## cont.6293 — bubble penetration deep chain verified
 
 - org.codeberg.scovillo.bubble: VERIFIED deep chain — typed "devin" into Name (persists in the corner field), PLAY OFFLINE navigates to the main menu (START/HIGHSCORES), START enters the game: HUD shows live "Time: 12.2" counting + "Score: 0" — game state machine running. Input → persistence → 2-level navigation → live game timer end-to-end. Honest caveat: the bubble FIELD renders empty/dark — game canvas content missing (GL/custom-canvas gap), so gameplay itself is unverified. Also the "Hello!" line shows hexagon tofu glyphs on the first screen (emoji fallback defect).
@@ -36774,3 +36796,70 @@ leak is unscoped.
 - io.github.ouj4k2q5.minlauncher: renders post-fix without errors; home content still not visible (dark/empty) — partial.
 - Tooling: added crates/ovelo-cli/examples/methdump.rs (dex method disassembler for stack-trace spelunking).
 - Note: disk hit 100% capacity mid-window (store corpus ~13G + target 3.1G); freed via tmp pruning. Watch for recurrence.
+
+## cont.1947 — release-bench measurement blocked by disk (deferred) (2026-12-13)
+
+- Attempted the dispatch_cost_microbench re-measurement against the
+  251-270ns/frame release baseline: the release build needs ~1GB in
+  target/release while the shared machine disk oscillates at
+  116Mi-1.0Gi free (target/debug alone is 2.7GB); the build ENOSPC'd
+  twice even after cleanup. DEFERRED — exact requirement: ~1.2GB free
+  disk for one release build + test pass; alternatively a bench-only
+  release profile with debug-assertions off and strip=true could halve
+  the footprint. The debug-binary bench number is not comparable to
+  the release baseline and was not substituted.
+- Disk hygiene note: probe PNG crops under /tmp were cleaned; the
+  release target dir is now removed after use by default on this box.
+
+## cont.1948 — frame-cache lifetime design (analysis closed, not implemented) (2026-12-13)
+
+- Design for eliminating the 3 Rc refcount pairs/frame: reborrow
+  code/insn/pcmap out of the RefCell caches for the whole exec_frame
+  lifetime. REENTRANCY VERDICT — UNSOUND as-is: exec_frame_loop
+  reenters invoke() for nested dex calls, and any nested MISS inserts
+  into the same caches; a RefCell borrow held across the loop would
+  panic on the first nested miss (borrow_mut while borrowed), and
+  removing the RefCell for raw-pointer access is unsafe because
+  insertion can move the map storage. A sound variant exists
+  (append-only arena keyed by midx with stable box addresses + no
+  rehash), but the gain is ~single-digit ns/frame against 251-270 —
+  below measurement noise on this box. RECORDED AS ANALYSIS-COMPLETE;
+  do not implement unless a future profiler shows the bumps hot.
+- Release bench re-measurement stays deferred per cont.1947 (needs
+  ~1.2GB free or bench-only release profile strip=true).
+
+## cont.1949 — FAB margin lane EXONERATED (negative margins are app design) (2026-12-13)
+
+- fab_layout_margin_probe decisive evidence: view_button_lock.xml's
+  FloatingActionButton declares layout_marginStart AND marginBottom as
+  NEGATIVE dimensions (~-6dp after unit/radix decode) with
+  useCompatPadding=true and layout_gravity=bottom — the negative offset
+  is the app's own shadow-inset compensation design, standard material
+  FAB usage. The host margin lane applying frame (-6,0,...) in the
+  probe72 dump is CORRECT behavior end-to-end; the flush-left orange
+  visual matches production rendering. No positioning defect exists.
+  Assertion pin landed (894+1); visual-lane investigation effort moves
+  to the appbar pencil black box and the dark remnant lane.
+- Static-analysis lane: isHardwareAccelerated verified CONSISTENT
+  across gfx.rs/view.rs (both true, both justified by cont.1724
+  RenderNode lane); the MediaCodecInfo hw=0/sw=1 pair is a codec lane,
+  unrelated. No contradiction found — recorded as a negative result.
+
+## cont.1950 — dialog measure churn cut 24937→8081 (-68%) verified (2026-12-13)
+
+- probe75 measurement (same kpedit4 script/binary path as probe74):
+  dialog measure passes 24937 → 8081; the rendering is verified
+  IDENTICAL-correct (NestedEntryEDITED in title + fully populated
+  Discard-changes dialog — capture
+  docs/evidence/keepass-dialog-churn-reduced-probe75-cont1950.png).
+  Root cause of the v1 skip never engaging: the entry gate compared
+  the pin against the LIVE frame, but the view_roots walker clobbers
+  overlay frames to origin every pass and the sweep re-pin races the
+  driver — the gate read clobbered state virtually every pass. The pin
+  is authoritative by design, so the settled test is now pin-exists +
+  view_gen unchanged. Residual 8081 passes are generation-bump re-arms
+  (each input/invalidate mutation honestly re-measures once) — further
+  reduction requires distinguishing dialog-subtree mutations from
+  unrelated activity churn, a finer generation key.
+- attach rows stable ~104/probe; EDITED lands end-to-end with the
+  churn fix active.
