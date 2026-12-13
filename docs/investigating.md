@@ -37003,3 +37003,10 @@ leak is unscoped.
 - com.secuso.privacyFriendlyCodeScanner: secuso-family onboarding (Welcome + QR graphic + SKIP/NEXT).
 - com.marceljurtz.lifecounter: polished onboarding.
 - me.lucky.wasted: near-blank.
+
+## cont.6307 — maceditor GENERATE RANDOM MAC chain verified
+
+- io.github.jqssun.maceditor: CHAIN verified — GENERATE RANDOM MAC tap fills Standby MAC field with "88:03:50:ED:E2:F3" (RNG→field update). Full settings UI + honest hw introspection (System/Active MAC "Unknown").
+- com.ericlowry.dnstoggle: settings list renders; toggle drawables show dashed-arc defect (vector/toggle fidelity note).
+- ru.henridellal.patolli: yellow HOW TO PLAY header only.
+- io.github.jqssun.maceditor w=622 also captured maceditor window naming variant (io.github.jqssun.maceditor).
