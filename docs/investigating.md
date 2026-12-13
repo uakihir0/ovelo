@@ -38841,3 +38841,28 @@ capture the exact pixels of the count glyphs and measure their
 alpha vs the healthy white background — if glyphs are black at ~15%
 alpha it is an alpha leak, if they are light-grey solid it is a
 color resolution divergence after all.
+
+## cont.6521 — pixel forensics: counts render in CORRECT colors but microscopically — leaf is text-size scaling, not alpha/color
+
+Pixel census of the count glyphs in the MATCHEXACT capture: core
+pixels include (48,63,159) — full-strength material indigo, the
+correct new-count color — alongside large counts of (224,224,224)-
+family light greys. Full-strength core pixels rule out a uniform
+alpha fade (which would attenuate every pixel); the dominance of
+light-grey edge pixels is the signature of glyphs rendered so small
+that anti-aliasing dominates — the counts are painting in the right
+colors at a tiny fraction of their intended size, and the 20sp
+"Default" name collapses below visibility entirely. The summary
+text in the same capture renders normal-sized and black, so sp
+scaling is not globally broken — the divergence is specific to the
+adapter-inflated row subtree. Prime suspect: the rows inflate under
+a context whose display density/scaledDensity resolves to ~0 or a
+tiny fraction — sp→px conversion collapses exactly this way, and
+inflation-context density is a per-inflation-context property,
+explaining why the summary (inflated with the main layout) is
+unaffected. Next probe: trace the sp→px arithmetic for a row
+textSize — the value chain is attr parse (20sp) → TypedValue
+complex units → applyDimension with the context metrics — and log
+the density/metrics the row inflation context carries. All three
+residual visual defects (missing name, ghost counts) reduce to
+this one scaling leaf if confirmed.
