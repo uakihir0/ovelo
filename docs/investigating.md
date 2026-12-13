@@ -39429,3 +39429,18 @@ cont.6515 — **randomname generate chain verified** — tapview 生成 fires Ma
 cont.6516 — wave negatives: heliodos severe measure-collapse (permission text giant/clipped); mindustry libgdx black+glyph-strip.
 
 cont.6517 — boilr dialog-dismiss chain — Release-notes AlertDialog OK (view Button) fires → main interface materializes (dark appbar, search/refresh/add actions, correct empty alarm list). packlist FAB negative: coordinate tap on FAB no-op — view-FAB hit family reconfirmed (knightstalker/osmtracker/haven consistent). neumorphic.calculator blank.
+
+## cont.6529 — perf leaf fixed: superclass-chain method resolution memoized
+
+Sampling a live boot showed the main thread burning frames inside
+`has_custom_draw` -> `has_dex_virtual` -> `find_method_on_chain_sig` —
+up-to-64-link superclass walks with per-link hashmap lookups, re-asked
+for the same classes every frame. Resolution answers are permanent
+(class hierarchies and method tables freeze at load), so the chain
+walk is now memoized keyed by (class, name+params) in both directions,
+following the existing coll_kind_memo/bc_init_memo pattern. 918+1
+tests green. Also cont.6528 addendum: the disk-full death was root-
+caused to `target/debug/build/ovelo-dexrt` accumulating 6-8G of probe
+object files across stale hash dirs — clearing the build dir freed 10G
+and the boot stalls have not recurred since; the ProfileInstaller
+"flake" was very likely disk pressure all along.
