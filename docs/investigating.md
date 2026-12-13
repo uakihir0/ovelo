@@ -36267,3 +36267,20 @@ leak is unscoped.
 ## cont.6245 — geoportail live map flagship
 
 - fr.ign.geoportail: FLAGSHIP — French national geo portal renders live map tiles of France with accurate city labels (Paris/Lille/Rouen/Caen/Amiens/Dieppe), road network, search bar, layer controls, seasonal promo card with illustration. Network map-tile + complex cartography rendering end-to-end. Honest negative: "Plus tard" promo dismissal tap does not fire (compose clickable family — lane).
+
+## cont.1937 — orange-block defect FIXED end-to-end; visual verification (2026-12-13)
+
+- probe69 detail view: copy glyphs render as proper outlined
+  overlapping-rectangles, visibility-off eye as a clean eye-with-slash
+  glyph — zero solid blocks (zoom archived:
+  docs/evidence/keepass-icons-zoom-probe69-cont1936.png). Edit form:
+  NestedEntryEDITED lands end-to-end; no orange square at the password
+  row. The CTL key icon renders as a saturated circle — CORRECT per
+  cont.1051/1138 semantics (content-item ripples paint at rest).
+- The white box in the edit-form capture is the KNOWN empty-dialog
+  populate defect (script's trailing back keys fire DiscardChanges at
+  capture time) — separate open lane, not a regression.
+- Remaining cosmetic lane: bottom-bar gray button blobs — selector
+  resting-state lane (the lane audit in cont.1927 stands: stated items
+  must not contribute fills at rest, uniform_rounded_silhouette fails
+  to reject small-drawable upscales).
