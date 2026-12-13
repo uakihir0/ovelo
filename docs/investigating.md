@@ -39991,6 +39991,27 @@ cont.6552 — **resumebuilder input chain** — form renders fully (6 floating-l
 
 cont.6553 — **fossify musicplayer deep navigation chain** — folder list (media store enumeration correct: Download 1/Music 3) → tap Music → track list with correct metadata (seed-tone-1/2/3, 00:10, <unknown>•Music) → tap track → now-playing UI materializes (seekbar, speed 1x, shuffle/skip). Honest: playback position stays 00:00 — audio pipeline progress unproven.
 
+## cont.2027b — BREAKTHROUGH: gallery images RENDER — 4/6 tiles show real decoded pixels (2026-12-13)
+
+- Tap probe (`30000 tap 150 200` on the Pictures tile) opened the
+  directory: 4/6 thumbnails render REAL image content — blue
+  gradient (ocean/test-blue), red-orange gradient (sunset), green
+  (forest). 2 tiles black (the larger forest/mountain PNGs most
+  likely — size or cache-corruption dependence TBD). Images appear
+  dithered/noisy — possible color-depth or stride artifact, worth
+  investigating but non-blocking. Evidence:
+  docs/evidence/fossify-gallery-images-render-cont2027.png
+- Interpretation: the fd-constructor + mark/reset + FilterOutputStream
+  shim fixes collectively unblocked the decode lane end-to-end.
+  The gallery pipeline now works modulo the black-tile remainder.
+- Next exact steps: (1) correlate black tiles with file size/hash —
+  probe imgdbg for the black tiles' decode byte counts; if zero,
+  the DiskLruCache zero-length poison still applies to SOME entries
+  (single-journal-entry anomaly) — cache-clear + reprobe; (2) the
+  dithered/noisy rendering — inspect pixel-format conversion in
+  the bitmap→surface lane (RGB565 vs 8888 stride).
+- Suite 925+1 green; UNPUSHED 0; disk 2.2Gi.
+
 cont.6554 — **Kore (Kodi remote, major) wizard+discovery chain** — NEXT fires → wizard advances and performs real network media-center discovery, correctly degrading to "No media center found" + SEARCH AGAIN. Input→wizard state→network scan→degradation end-to-end. Honest: hero bitmap overlaps body text (z-order), NEXT button glyph glitched. opendrummer shell-only negative.
 
 cont.6555 — **DozeOff GET STARTED chain + live system introspection flagship** — onboarding MaterialButton fires → main screen with correct real system state: Battery Unrestricted/Notifications Allowed green checks, Phone setup 3 of 4, Background service Stopped+Fix, Protection Paused while charging with live "Last pulse: just now". Deep permission/battery introspection rendering correctly. thud: compose clickable family confirmed (tapview None + coordinate tap no-op); onboarding render itself flagship-quality. whohasmystuff shell-only.
