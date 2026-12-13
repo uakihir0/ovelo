@@ -33792,3 +33792,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 
 - fr.mobdev.peertubelive: correct empty-state degradation (octopus mascot, no-account guidance).
 - io.mrarm.irc: appbar+FAB chrome renders. com.vedroid.events: search+FAB.
+
+## cont.5941 — retherm input partial (focus-timing), zaelio empty-state
+
+- me.danb.retherm: RTD calculator form renders; input partially lands (".5" of "138.5" — early chars lost before focus settled) and CALCULATE no-ops without radio selection. Honest partial.
+- com.zaelio.app: session-list empty state renders cleanly.
+- de.niendo.ImapNotes3: chrome renders.
