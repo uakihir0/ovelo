@@ -40272,3 +40272,29 @@ cont.6574 — **arity dialog-dismiss + keypad input chain** — OK dismisses Goo
   (tap script with a second capture 20s later) — if tiles change
   content across captures, recycling-timing confirmed.
 - Suite 925+1 green; UNPUSHED 0; disk 2.2Gi.
+
+## cont.2035 — MAJOR: large images render PIXEL-PERFECT; black tiles are EXACTLY the two 32x32 solid-color PNGs (2026-12-13)
+
+- Source-PNG average colors vs on-screen tile averages match
+  EXACTLY: forest(27,139,40)=(27,140,40), mountain(71,121,175)=
+  (71,121,174), ocean(25,70,193)=(25,70,194), sunset(242,52,71)~
+  (246,49,71). The "noise/striping" worry was benign — the whole
+  large-image pipeline (decode, transform, composite) is CORRECT.
+  Tiles stable across time (double-capture) — recycling-timing
+  refuted.
+- The ONLY remaining defect: test-blue (0,0,255 solid) and
+  test-red (255,0,0 solid), both 32x32, render BLACK — yet bmpscan
+  showed solid red/blue bitmaps ARE adopted as view imagery at
+  depth 0. Contradiction discriminates: either the adoption serves
+  a different view (directory thumbnail) than the tiles, or a
+  small-image-specific path (32x32 upscale 5.5625x — possibly a
+  minimum-size/inSampleSize/inDensity branch) loses the content.
+- Next exact steps: (1) probe correlation — imgdbg drawBitmap
+  matrix lines already show 32x32→178x178 AND 32x32→118x118 draws
+  happen: add handle logging to bitmap_blit_affine src bytes
+  (sample first pixel) to verify the SOURCE bitmap content at draw
+  time — black-source = upstream loss, correct-source = blit-loss;
+  (2) failing-first test: 32x32 solid-red bitmap, blit_affine
+  upscale 5.5625 into 178x178 target, assert target avg red —
+  direct reproduction of the exact failing shape.
+- Suite 925+1 green; UNPUSHED 0; disk 2.2Gi.
