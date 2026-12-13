@@ -34806,3 +34806,8 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 
 - org.woheller69.dumpseeker: VERIFIED — NEXT taps advance wizard (dots reach page 4, button transitions NEXT→OKAY). Honest caveat: wizard page content blank on later pages.
 - com.anoopknr.pastebin: full paste form renders. com.noto: blank.
+
+## cont.6050 — spacevertex landscape menu, input negative
+
+- fr.arnaudguyon.spacevertex: landscape multiplayer menu renders correctly; CREATE GAME tap does not transition — negative.
+- org.decsync.flym: welcome screen renders. uk.ac.swansea.eduroamcat: correct empty-state.
