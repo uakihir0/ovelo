@@ -38231,3 +38231,5 @@ cont.6436 — **agrigolo.chubbyclick metronome START→STOP chain verified** —
 cont.6437 — wave: com.tunerly correct tuner render (Guitar/Standard dropdowns, play controls, logo). chubbyclick reported separately.
 
 cont.6438 — wave: com.futurice.android.reservator correct account-less degenerate (Select Google Account card + Go to account settings). redtrigger dark empty, vertretungsplan empty white.
+
+cont.6439 — **ademar.bitac CHECK ADDRESS navigation chain verified** — welcome → check-address form with input field + CANCEL/CHECK. Deep chain partial: address typed + CHECK fired, flow auto-returned to welcome with new appbar icons appearing (consistent with save cycle but result screen not captured — timing). Persistence across relaunch unverified conclusively. Honest note: capture-overwrite harness lesson — multiple capture commands in one script target same file.
