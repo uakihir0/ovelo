@@ -40619,3 +40619,35 @@ cont.6597 — syncopoli renders correct but FAB no-fire (view-FAB hit family neg
 cont.6598 — **secscanqr deep generator chain** — menu (4 colored action circles correct) → Generate → generator-type menu (Barcode/Text/Location/Contact/Wifi cards) → Text → input form (Format QR_CODE spinner) → "hello world" types into field. 3-level navigation + input end-to-end. Honest: generate action itself not yet triggered (button off-screen/unfound).
 
 cont.6599 — **spritpreise full wizard chain** — NEXT pager advances through onboarding → OKAY → main Gas Prices app with correct empty state. woheller69 family chain #3 (arity/PeakOrama prior).
+
+## cont.2042 — write-handles absent from img2 scans even for CORRECTLY-RENDERED large tiles: the disjointness evidence was MEANINGLESS — img2 scan does not cover the real tile render path (2026-12-13)
+
+- Checked cont.2037 write dsts (55501/55512/55519/55526/55533 —
+  including the correctly-rendered large-image writes) against the
+  cont.2038 img2 scan log: ZERO present. Since large tiles render
+  pixel-perfect, the img2 direct/deepscan lanes cannot be the path
+  the tiles actually render through — the "disjoint handle sets"
+  smoking gun is void. h118/h178 were probably placeholder/
+  scrollbar fast-scroller bitmaps, not tile content.
+- Reset defect model with everything still proven: decode correct
+  for all 6, transform matrices correct, canvas write into target
+  correct for all 6 (blit_affine src nonzero proof). Large tiles
+  render perfectly through the REAL render path (unlogged — likely
+  the CanvasOp recording playback: BitmapDrawable.draw() records
+  drawBitmap into the view-root canvas which plays back onto the
+  window surface). The small-tile failure is therefore in the
+  RECORDING or PLAYBACK of the bitmap draw op — e.g. the op
+  captures the bitmap by value at record time BEFORE the
+  transform write lands (generation/copy capture), or playback
+  skips bitmaps below a size threshold.
+- Next exact steps: (1) read the BitmapDrawable draw() lane —
+  does it record CanvasOp::Bitmap with a COPY of the rgba bytes at
+  record time or a handle reference resolved at playback? A copy
+  captured pre-transform = exactly this defect (stale/zero content
+  for late-written bitmaps — and large images might coincidentally
+  write BEFORE their first record while small write after —
+  ordering-dependent); (2) if copy-at-record confirmed, the fix is
+  handle-reference capture; failing-first test: record drawBitmap,
+  THEN bitmap_commit new content, play back — assert playback
+  shows the NEW content.
+- Suite 926+1 green; UNPUSHED 0; disk 2.2Gi.
