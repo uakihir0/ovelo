@@ -3411,14 +3411,18 @@ impl Vm {
         self.mark_view_alloc(h, ty);
         let slots = arg_reg_slots(args);
         let mut midx = self.find_method_by_name(class_desc, "<init>", slots, Some(args))?;
-        let eff_args;
-        if midx.is_none() && args.iter().any(|v| !matches!(v, V::Ref(_))) {
-            eff_args = self.box_scalars(args);
+        // cont.1965: borrow the caller's args in the common (no boxing)
+        // path — the unconditional to_vec copy cost one allocation per
+        // instantiate for zero benefit.
+        let boxed;
+        let eff_args: &[V] = if midx.is_none() && args.iter().any(|v| !matches!(v, V::Ref(_))) {
+            boxed = self.box_scalars(args);
             midx =
-                self.find_method_by_name(class_desc, "<init>", eff_args.len(), Some(&eff_args))?;
+                self.find_method_by_name(class_desc, "<init>", boxed.len(), Some(&boxed))?;
+            &boxed
         } else {
-            eff_args = args.to_vec();
-        }
+            args
+        };
         if let Some(midx) = midx {
             let mut a = Vec::with_capacity(eff_args.len() + 1);
             a.push(V::Ref(h));
@@ -22506,6 +22510,47 @@ fn dispatch_cost_microbench() {
     let el = t0.elapsed().as_nanos() as f64 / n as f64;
     let allocs = (alloctrace::ALLOCS.load(std::sync::atomic::Ordering::Relaxed) - a0) as f64 / n as f64;
     eprintln!("[bench] trivial static dispatch: {el:.0} ns/frame, {allocs:.1} allocs/frame over {n} iterations");
+}
+
+/// Allocation census for instantiate (cont.1965): regression tripwire
+/// for the args-copy elision — instantiate of a no-arg class must not
+/// allocate the removed per-call args copy. Not a strict count assert
+/// (heap object + frame internals legitimately allocate); the census
+/// prints allocs/instantiate for docs/evidence comparisons.
+#[test]
+fn instantiate_alloc_census() {
+    let cls = C {
+        ext: false,
+        class: "Lbench/C;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "<init>",
+            lits: &[],
+            ret: "V",
+            params: &[],
+            is_virtual: true,
+            regs: 1,
+            ins: 1,
+            outs: 0,
+            insns: vec![0x000e], // return-void (no super chain in fixture)
+            tries: vec![],
+        }],
+    };
+    let (bytes, _ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    for _ in 0..100 {
+        let _ = vm.instantiate("Lbench/C;");
+    }
+    let n = 2000u32;
+    let a0 = alloctrace::ALLOCS.load(std::sync::atomic::Ordering::Relaxed);
+    for _ in 0..n {
+        let _ = vm.instantiate("Lbench/C;");
+    }
+    let allocs = (alloctrace::ALLOCS.load(std::sync::atomic::Ordering::Relaxed) - a0) as f64 / n as f64;
+    eprintln!("[bench] instantiate: {allocs:.2} allocs/call over {n} iterations");
 }
 
 // The desugared `ConcurrentHashMap.k` (tabAt) host fast path must read
