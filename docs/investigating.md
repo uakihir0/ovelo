@@ -37346,3 +37346,35 @@ leak is unscoped.
   family fixed at root (24937→110), cosmetic lane family evidence-
   closed. The row now reflects the verified state rather than the
   mid-investigation one.
+
+## cont.6331 — lnkshortener wizard chain; lectureFrancais art
+
+- de.hirtenstrasse.michael.lnkshortener: CHAIN — NEXT advances setup wizard radio-select page → TOS agreement page with BACK/NEXT (view wizard navigation).
+- org.malinux.lectureFrancais.actLecture: beautiful bitmap-illustration menu (bird/rabbit/cat + phoneme speech bubbles) — high-fidelity image decode evidence; Niveau row taps don't navigate (list-row hit gap, honest negative).
+- io.github.project_kaat.gpsdrelay, app.snapfade: render with overlap defects (snapfade measure-collapse family).
+
+## cont.6332 — prevo esperanto shaping; yacguide/starlingmap blanks
+
+- uk.co.busydoingnothing.prevo: Esperanto dictionary language picker — full language list materialized with correct Esperanto diacritics (Ĉefaj/abĥaza/azerbajĝana/baŝkira/ĉeĥa/eŭska/fiĝia) — complex-script shaping evidence.
+- com.yacgroup.yacguide.dev: empty-state shell.
+- app.starlingmap: blank white (negative).
+- fr.byped.bwarearea: probed.
+
+## cont.6333 — convertisseur %1$s leak root-caused to setHint chain, NOT formatting
+
+- fr.corenting.convertisseureurofranc: fields show RAW "Amount to convert (%1$s)" — but FMTDBG proves getString formatting works PERFECTLY: "Amount to convert (dollars)", "between 1913 and 2025" all format correctly. The formatted strings never reach the displayed fields — suspect programmatic setHint/setText override after inflation not landing (or landing on wrong view). Formatting pipeline itself is NOT the defect. Heavy overlap measure defects too.
+- de.mw136.tonuino: correct NFC-deactivated degradation error card.
+- com.rohitsuratekar.NCBSinfo: near-blank (negative).
+- com.spencerpages: probed.
+
+## cont.6334 — wave: booklisting photo decode, recorder shell
+
+- com.example.booklistingapk: large bookshelf photograph decodes perfectly — bitmap decode evidence.
+- io.github.leonidius20.recorder.lite: clean bottom-nav shell renders.
+- de.adminforge.app.fdroid: black blank (negative).
+- au.id.colby.nfcquicksettings, com.Sommerlichter.social: probed.
+
+## cont.6335 — wave: redmineclient shell, blanks
+
+- jp.redmine.redmineclient: dark shell with tab row renders (overlap defects).
+- us.spotco.malwarescanner, de.k4ever.k4android, com.librelynx.lite, com.oryanmat.trellowidget: blank or near-blank (negatives).
