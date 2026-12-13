@@ -13836,7 +13836,7 @@ pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
         // REMAINING elements — never consume positions, never match across
         // element types. hashCode: h = 1; for i = limit-1 downTo position:
         // h = 31*h + element (oracle-verified: [1,2,3] -> 32737).
-        "equals" | "hashCode" | "compareTo" => {
+        "equals" | "hashCode" | "compareTo" | "mismatch" => {
             // endianness-aware element extraction as i64
             let elem_at = |vm: &Vm, h: u32, idx: usize| -> Option<i64> {
                 let es = i32v(pseudo_get(vm, h, P_BBUF_ESZ).unwrap_or(V::I32(1)))
@@ -13925,6 +13925,8 @@ pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                     .clamp(1, 8) as usize;
                 let pos = i32v(pseudo_get(vm, h, P_BBUF_POS).unwrap_or(V::I32(0)))
                     .max(0) as usize;
+                let base = i32v(pseudo_get(vm, h, P_BBUF_BASE).unwrap_or(V::I32(0)))
+                    .max(0) as usize;
                 let lim = pseudo_get(vm, h, P_BBUF_LIM)
                     .or_else(|| pseudo_get(vm, h, P_BBUF_CAP))
                     .map(|v| i32v(v).max(0) as usize)
@@ -13933,12 +13935,112 @@ pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                             state: HostState::Slot(V::Ref(b)),
                             ..
                         }) => match vm.heap.get(*b) {
-                            Some(Obj::Array { data, .. }) => data.len(),
+                            // Byte-backed typed buffers store es bytes per
+                            // element; their implicit bound is an ELEMENT
+                            // count, not the backing byte count.
+                            Some(Obj::Array { data, .. }) => data.len().saturating_sub(base) / es,
                             _ => 0,
                         },
                         _ => 0,
                     });
                 (es, pos, lim)
+            };
+            let buf_family = |vm: &Vm, h: u32| -> &'static str {
+                let d = match vm.heap.get(h) {
+                    Some(Obj::Host { desc, .. }) => desc.clone(),
+                    _ => String::new(),
+                };
+                if d.contains("ByteBuffer") || d.contains("MappedByteBuffer") {
+                    "byte"
+                } else if d.contains("IntBuffer") {
+                    "int"
+                } else if d.contains("FloatBuffer") {
+                    "float"
+                } else if d.contains("LongBuffer") {
+                    "long"
+                } else if d.contains("DoubleBuffer") {
+                    "double"
+                } else if d.contains("ShortBuffer") {
+                    "short"
+                } else if d.contains("CharBuffer") {
+                    "char"
+                } else {
+                    "other"
+                }
+            };
+            // Buffer floating equality is neither bit identity nor plain
+            // numeric equality: +0/-0 compare equal and every NaN compares
+            // equal to every other NaN. Element extraction carries bits as
+            // integers across representations, so decode before comparing.
+            let elem_eq = |vm: &Vm, h1: u32, i1: usize, h2: u32, i2: usize| -> bool {
+                let av = elem_at(vm, h1, i1).unwrap_or(0);
+                let bv = elem_at(vm, h2, i2).unwrap_or(0);
+                match buf_family(vm, h1) {
+                    "float" => {
+                        let a = f32::from_bits(av as u32);
+                        let b = f32::from_bits(bv as u32);
+                        a == b || (a.is_nan() && b.is_nan())
+                    }
+                    "double" => {
+                        let a = f64::from_bits(av as u64);
+                        let b = f64::from_bits(bv as u64);
+                        a == b || (a.is_nan() && b.is_nan())
+                    }
+                    _ => av == bv,
+                }
+            };
+            // Ordering follows the buffer contract rather than raw bits:
+            // numeric order with signed zeros equal, NaN above all ordinary
+            // numbers, and all NaNs tying with each other.
+            let elem_cmp = |vm: &Vm, h1: u32, i1: usize, h2: u32, i2: usize| -> i32 {
+                let av = elem_at(vm, h1, i1).unwrap_or(0);
+                let bv = elem_at(vm, h2, i2).unwrap_or(0);
+                match buf_family(vm, h1) {
+                    "float" => {
+                        let a = f32::from_bits(av as u32);
+                        let b = f32::from_bits(bv as u32);
+                        if a == b || (a.is_nan() && b.is_nan()) {
+                            0
+                        } else if a.is_nan() {
+                            1
+                        } else if b.is_nan() {
+                            -1
+                        } else if a < b {
+                            -1
+                        } else {
+                            1
+                        }
+                    }
+                    "double" => {
+                        let a = f64::from_bits(av as u64);
+                        let b = f64::from_bits(bv as u64);
+                        if a == b || (a.is_nan() && b.is_nan()) {
+                            0
+                        } else if a.is_nan() {
+                            1
+                        } else if b.is_nan() {
+                            -1
+                        } else if a < b {
+                            -1
+                        } else {
+                            1
+                        }
+                    }
+                    _ => {
+                        if av < bv { -1 } else if av > bv { 1 } else { 0 }
+                    }
+                }
+            };
+            // Buffer element hashing narrows floating values numerically
+            // (oracle: 1.0 contributes 1, NaN contributes 0) rather than
+            // mixing their representation bits.
+            let elem_hash = |vm: &Vm, h: u32, idx: usize| -> i64 {
+                let raw = elem_at(vm, h, idx).unwrap_or(0);
+                match buf_family(vm, h) {
+                    "float" => (f32::from_bits(raw as u32) as i32) as i64,
+                    "double" => (f64::from_bits(raw as u64) as i32) as i64,
+                    _ => raw,
+                }
             };
             match name {
                 "hashCode" => {
@@ -13947,7 +14049,7 @@ pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                     let mut i = lim;
                     while i > pos {
                         i -= 1;
-                        let e = elem_at(vm, this, i).unwrap_or(0);
+                        let e = elem_hash(vm, this, i);
                         h = h.wrapping_mul(31).wrapping_add(e);
                         h = h as i32 as i64;
                     }
@@ -14014,12 +14116,25 @@ pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                     let (_, bp, bl) = window(vm, oh);
                     let an = al.saturating_sub(ap);
                     let bn = bl.saturating_sub(bp);
+                    if name == "mismatch" {
+                        // oracle: mismatch is RELATIVE to the current
+                        // positions and consumes neither. Equal windows
+                        // answer -1; a prefix relationship answers the
+                        // shorter remaining length.
+                        let n = an.min(bn);
+                        for k in 0..n {
+                            if !elem_eq(vm, this, ap + k, oh, bp + k) {
+                                return Ok(Some(Some(V::I32(k as i32))));
+                            }
+                        }
+                        return Ok(Some(Some(V::I32(if an == bn { -1 } else { n as i32 }))));
+                    }
                     if name == "equals" {
                         if an != bn {
                             return Ok(Some(Some(V::I32(0))));
                         }
                         for k in 0..an {
-                            if elem_at(vm, this, ap + k) != elem_at(vm, oh, bp + k) {
+                            if !elem_eq(vm, this, ap + k, oh, bp + k) {
                                 return Ok(Some(Some(V::I32(0))));
                             }
                         }
@@ -14028,10 +14143,9 @@ pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                     // compareTo — lexicographic over remaining, shorter prefix is less
                     let n = an.min(bn);
                     for k in 0..n {
-                        let av = elem_at(vm, this, ap + k).unwrap_or(0);
-                        let bv = elem_at(vm, oh, bp + k).unwrap_or(0);
-                        if av != bv {
-                            return Ok(Some(Some(V::I32(if av < bv { -1 } else { 1 }))));
+                        let c = elem_cmp(vm, this, ap + k, oh, bp + k);
+                        if c != 0 {
+                            return Ok(Some(Some(V::I32(c))));
                         }
                     }
                     let c = if an == bn {
@@ -29715,6 +29829,153 @@ mod nio_buffer_oracle_tests {
         let _ = call(&mut vm, bc, "compareTo", "", &[c1, c2]);
         let pos = call(&mut vm, bc, "position", "", &[c1]);
         assert!(matches!(pos, Ok(Some(Some(V::I32(0))))), "oracle: compareTo consumes nothing");
+        // oracle (OpenJDK): mismatch answers the RELATIVE index of the
+        // first differing element in the remaining windows, or the shorter
+        // remaining length when one window is a prefix of the other. It
+        // consumes neither position.
+        let ma = mk(&mut vm, &[1, 2, 3, 4]);
+        let mb = mk(&mut vm, &[1, 9, 3]);
+        let mm = call(&mut vm, bc, "mismatch", "", &[ma, mb]);
+        assert!(matches!(mm, Ok(Some(Some(V::I32(1))))), "oracle: first differing element");
+        let mp = mk(&mut vm, &[1, 2, 3, 4]);
+        let mq = mk(&mut vm, &[1, 2, 3]);
+        let mm2 = call(&mut vm, bc, "mismatch", "", &[mp, mq]);
+        assert!(matches!(mm2, Ok(Some(Some(V::I32(3))))), "oracle: prefix length answers shorter remaining");
+        let mr = mk(&mut vm, &[9, 1, 2, 4]);
+        let ms = mk(&mut vm, &[8, 1, 3]);
+        let _ = call(&mut vm, bc, "position", "", &[mr, V::I32(1)]);
+        let _ = call(&mut vm, bc, "position", "", &[ms, V::I32(1)]);
+        let mm3 = call(&mut vm, bc, "mismatch", "", &[mr, ms]);
+        assert!(matches!(mm3, Ok(Some(Some(V::I32(1))))), "oracle: index is relative to position");
+        let mmpos = call(&mut vm, bc, "position", "", &[mr]);
+        assert!(matches!(mmpos, Ok(Some(Some(V::I32(1))))), "oracle: mismatch consumes nothing");
+        let me1 = mk(&mut vm, &[1, 2]);
+        let me2 = mk(&mut vm, &[9, 1, 2]);
+        let _ = call(&mut vm, bc, "position", "", &[me2, V::I32(1)]);
+        let mm4 = call(&mut vm, bc, "mismatch", "", &[me1, me2]);
+        assert!(matches!(mm4, Ok(Some(Some(V::I32(-1))))), "oracle: equal remaining windows mismatch -1");
+    }
+
+    // mismatch review oracle — typed capacities and floating equality semantics
+    #[test]
+    fn buffer_mismatch_typed_capacity_and_float_semantics() {
+        let mut vm = test_vm();
+        let bc = "Ljava/nio/ByteBuffer;";
+        let ic = "Ljava/nio/IntBuffer;";
+        let fc = "Ljava/nio/FloatBuffer;";
+        let dc = "Ljava/nio/DoubleBuffer;";
+        // oracle: IntBuffer.allocate(1).mismatch(IntBuffer.allocate(2)) == 1
+        let a1 = match call(&mut vm, ic, "allocate", "", &[V::I32(1)]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("IntBuffer.allocate unresolved"),
+        };
+        let a2 = match call(&mut vm, ic, "allocate", "", &[V::I32(2)]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("IntBuffer.allocate unresolved"),
+        };
+        let mm = call(&mut vm, ic, "mismatch", "", &[a1, a2]);
+        assert!(matches!(mm, Ok(Some(Some(V::I32(1))))), "oracle: allocated typed capacity is element-counted");
+        // oracle: allocate(1) and wrap(new int[]{0}) have identical content -> -1
+        let arr = vm.heap.alloc(Obj::Array {
+            elem: "I".into(),
+            data: vec![V::I32(0)],
+        });
+        let wrapped = match call(&mut vm, ic, "wrap", "", &[V::Ref(arr)]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("IntBuffer.wrap unresolved"),
+        };
+        let mm = call(&mut vm, ic, "mismatch", "", &[a1, wrapped]);
+        assert!(matches!(mm, Ok(Some(Some(V::I32(-1))))), "oracle: same allocated/wrapped content matches");
+        // oracle: equal negative floats match across element-backed and
+        // byte-backed representations.
+        let farr = vm.heap.alloc(Obj::Array {
+            elem: "F".into(),
+            data: vec![V::F32(-1.0)],
+        });
+        let fw = match call(&mut vm, fc, "wrap", "", &[V::Ref(farr)]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("FloatBuffer.wrap unresolved"),
+        };
+        let bytes = alloc_bb(&mut vm, 4);
+        let _ = call(&mut vm, bc, "putFloat", "", &[bytes, V::F32(-1.0)]);
+        let _ = call(&mut vm, bc, "flip", "", &[bytes]);
+        let fv = match call(&mut vm, bc, "asFloatBuffer", "", &[bytes]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("asFloatBuffer unresolved"),
+        };
+        let mm = call(&mut vm, fc, "mismatch", "", &[fw, fv]);
+        assert!(matches!(mm, Ok(Some(Some(V::I32(-1))))), "oracle: equal negative floats match");
+        // oracle: +0/-0 and different-bit NaNs match for mismatch semantics.
+        let zarr = vm.heap.alloc(Obj::Array {
+            elem: "F".into(),
+            data: vec![V::F32(0.0), V::F32(f32::from_bits(0x7fc00001))],
+        });
+        let nzarr = vm.heap.alloc(Obj::Array {
+            elem: "F".into(),
+            data: vec![V::F32(-0.0), V::F32(f32::from_bits(0x7fc00002))],
+        });
+        let z1 = match call(&mut vm, fc, "wrap", "", &[V::Ref(zarr)]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("float wrap unresolved"),
+        };
+        let z2 = match call(&mut vm, fc, "wrap", "", &[V::Ref(nzarr)]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("float wrap unresolved"),
+        };
+        let mm = call(&mut vm, fc, "mismatch", "", &[z1, z2]);
+        assert!(matches!(mm, Ok(Some(Some(V::I32(-1))))), "oracle: zeros and NaNs match");
+        // oracle: double zeros obey the same value semantics.
+        let darr = vm.heap.alloc(Obj::Array {
+            elem: "D".into(),
+            data: vec![V::F64(0.0)],
+        });
+        let dnarr = vm.heap.alloc(Obj::Array {
+            elem: "D".into(),
+            data: vec![V::F64(-0.0)],
+        });
+        let d1 = match call(&mut vm, dc, "wrap", "", &[V::Ref(darr)]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("double wrap unresolved"),
+        };
+        let d2 = match call(&mut vm, dc, "wrap", "", &[V::Ref(dnarr)]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("double wrap unresolved"),
+        };
+        let mm = call(&mut vm, dc, "mismatch", "", &[d1, d2]);
+        assert!(matches!(mm, Ok(Some(Some(V::I32(-1))))), "oracle: double zeros match");
+
+        // The same value semantics govern equals/compareTo: signed zeros
+        // tie, NaNs tie with each other, and NaN orders above ordinary
+        // numbers. Hashing narrows the numeric value to int rather than
+        // mixing representation bits.
+        let eq = call(&mut vm, fc, "equals", "", &[z1, z2]);
+        assert!(matches!(eq, Ok(Some(Some(V::I32(1))))), "oracle: float zeros/NaNs equals true");
+        let cmp = call(&mut vm, fc, "compareTo", "", &[z1, z2]);
+        assert!(matches!(cmp, Ok(Some(Some(V::I32(0))))), "oracle: float zeros/NaNs compare equal");
+        let narr = vm.heap.alloc(Obj::Array {
+            elem: "F".into(),
+            data: vec![V::F32(f32::NAN)],
+        });
+        let onearr = vm.heap.alloc(Obj::Array {
+            elem: "F".into(),
+            data: vec![V::F32(1.0)],
+        });
+        let nan = match call(&mut vm, fc, "wrap", "", &[V::Ref(narr)]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("nan wrap unresolved"),
+        };
+        let one = match call(&mut vm, fc, "wrap", "", &[V::Ref(onearr)]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("one wrap unresolved"),
+        };
+        let ncmp = call(&mut vm, fc, "compareTo", "", &[nan, one]);
+        assert!(matches!(ncmp, Ok(Some(Some(V::I32(1))))), "oracle: NaN compares above numbers");
+        let rcmp = call(&mut vm, fc, "compareTo", "", &[one, nan]);
+        assert!(matches!(rcmp, Ok(Some(Some(V::I32(-1))))), "oracle: numbers compare below NaN");
+        let h = call(&mut vm, fc, "hashCode", "", &[one]);
+        assert!(matches!(h, Ok(Some(Some(V::I32(32))))), "oracle: float hash narrows 1.0 to 1");
+        let nh = call(&mut vm, fc, "hashCode", "", &[nan]);
+        assert!(matches!(nh, Ok(Some(Some(V::I32(31))))), "oracle: NaN hash narrows to zero");
     }
 
     // ninth battery — endianness-preserving copies and array-access truth
