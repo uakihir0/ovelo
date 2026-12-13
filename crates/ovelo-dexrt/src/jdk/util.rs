@@ -36,6 +36,7 @@ const P_DEP_KIND: u32 = u32::MAX - 1073;
 const P_DEP_FN: u32 = u32::MAX - 1074;
 const P_STREAM_SORTDEF: u32 = u32::MAX - 1104;
 const P_STREAM_SORTCMP: u32 = u32::MAX - 1105;
+const P_STREAM_BUILT: u32 = u32::MAX - 1130;
 
 const P_TIMER_TARGET: u32 = u32::MAX - 827;
 const P_TIMER_PERIOD: u32 = u32::MAX - 828;
@@ -75,6 +76,68 @@ fn num_pair(vm: &mut Vm, v: V) -> (i64, f64) {
             }
         }
         _ => (0, 0.0),
+    }
+}
+
+/// Stateful java.util.stream.*Stream.Builder implementation. Builders
+/// are list-backed until build(), which snapshots their contents into the
+/// corresponding stream flavor and permanently seals the builder.
+fn stream_builder_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+    if !matches!(name, "add" | "accept" | "build") {
+        return Ok(None);
+    }
+    let (this, desc) = match args.first().copied() {
+        Some(V::Ref(h)) if h != 0 => match vm.heap.get(h) {
+            Some(Obj::Host { desc, .. }) if desc.starts_with("Ljava/util/stream/") && desc.contains("$Builder;") => (h, desc.clone()),
+            _ => return Ok(None),
+        },
+        _ => return Ok(None),
+    };
+    if pseudo_get(vm, this, P_STREAM_BUILT).is_some() {
+        return Err(vm.throw_builtin(
+            "Ljava/lang/IllegalStateException;",
+            "stream builder already built",
+        ));
+    }
+    match name {
+        "add" => {
+            let item = args.get(1).copied().unwrap_or(V::Ref(0));
+            if let Some(Obj::Host {
+                state: HostState::List(items),
+                ..
+            }) = vm.heap.get_mut(this)
+            {
+                items.push(item);
+            }
+            Ok(Some(Some(args[0])))
+        }
+        "accept" => {
+            let item = args.get(1).copied().unwrap_or(V::Ref(0));
+            if let Some(Obj::Host {
+                state: HostState::List(items),
+                ..
+            }) = vm.heap.get_mut(this)
+            {
+                items.push(item);
+            }
+            Ok(Some(None))
+        }
+        _ => {
+            let items = match vm.heap.get(this) {
+                Some(Obj::Host {
+                    state: HostState::List(items),
+                    ..
+                }) => items.clone(),
+                _ => Vec::new(),
+            };
+            pseudo_set(vm, this, P_STREAM_BUILT, V::I32(1));
+            let kind = stream_kind_desc(&desc);
+            let items: Vec<V> = items
+                .into_iter()
+                .map(|v| primitive_value_from_guest(vm, kind, v))
+                .collect();
+            Ok(Some(Some(stream_obj_kind(vm, kind, items))))
+        }
     }
 }
 
@@ -451,6 +514,12 @@ pub(crate) fn call(
     sig: &str,
     args: &[V],
 ) -> Rt<Option<Option<V>>> {
+    // Builder methods can be reached through their inherited Consumer
+    // owner as well as the Stream$Builder interface; receiver shape, not
+    // just the static dispatch class, decides this small surface.
+    if let Some(r) = stream_builder_call(vm, name, args)? {
+        return Ok(Some(r));
+    }
     Ok(
         if class == "Ljava/util/Timer;" || class == "Ljava/util/TimerTask;" {
             match name {
@@ -901,9 +970,15 @@ pub(crate) fn call(
                     let source = args.first().copied().unwrap_or(V::Ref(0));
                     force_stream_sort(vm, source)?;
                     let items = stream_items(vm, source);
+                    let desc = match stream_kind(vm, class, source) {
+                        "int" => "Ljava/util/PrimitiveIterator$OfInt;",
+                        "long" => "Ljava/util/PrimitiveIterator$OfLong;",
+                        "double" => "Ljava/util/PrimitiveIterator$OfDouble;",
+                        _ => "Ljava/util/Iterator;",
+                    };
                     Some(Some(host(
                         vm,
-                        "Ljava/util/Iterator;",
+                        desc,
                         HostState::Iter(std::rc::Rc::new(items), 0),
                     )))
                 }
@@ -1786,10 +1861,17 @@ pub(crate) fn call(
                             } else if name == "spliterator" {
                                 // Head fallback answered the STREAM —
                                 // tryAdvance/forEachRemaining on it hit
-                                // nothing. Real cursor over the items.
+                                // nothing. Real cursor over the items,
+                                // specialized for primitive stream families.
+                                let desc = match stream_kind(vm, class, this) {
+                                    "int" => "Ljava/util/Spliterator$OfInt;",
+                                    "long" => "Ljava/util/Spliterator$OfLong;",
+                                    "double" => "Ljava/util/Spliterator$OfDouble;",
+                                    _ => "Ljava/util/Spliterator;",
+                                };
                                 Some(Some(host(
                                     vm,
-                                    "Ljava/util/Spliterator;",
+                                    desc,
                                     HostState::Iter(std::rc::Rc::new(items), 0),
                                 )))
                             } else {
@@ -1927,11 +2009,15 @@ pub(crate) fn call(
                     }
                     Some(Some(stream_obj_kind(vm, kind, out)))
                 }
-                "builder" => Some(Some(host(
-                    vm,
-                    "Ljava/util/stream/Stream;",
-                    HostState::Empty,
-                ))),
+                "builder" => {
+                    let (desc, items) = match stream_kind_desc(class) {
+                        "int" => ("Ljava/util/stream/IntStream$Builder;", vec![]),
+                        "long" => ("Ljava/util/stream/LongStream$Builder;", vec![]),
+                        "double" => ("Ljava/util/stream/DoubleStream$Builder;", vec![]),
+                        _ => ("Ljava/util/stream/Stream$Builder;", vec![]),
+                    };
+                    Some(Some(host(vm, desc, HostState::List(items))))
+                }
                 "supplyAsync" | "runAsync" | "completedFuture" => {
                     // Empty-stub futures never completed and chained
                     // continuations never ran — the whole CompletableFuture
@@ -3044,6 +3130,94 @@ mod currency_tests {
         // oracle: unlock without ownership throws IllegalMonitorState
         let r = crate::jdk::call(&mut vm, lc, "unlock", "()V", &[lock]);
         assert!(r.is_err(), "unlock of free lock throws");
+    }
+
+    #[test]
+    fn stream_builders_accumulate_and_seal_after_build() {
+        let mut vm = test_vm();
+        let sc = "Ljava/util/stream/Stream;";
+        let bc = "Ljava/util/stream/Stream$Builder;";
+        let b = match crate::jdk::call(&mut vm, sc, "builder", "()Ljava/util/stream/Stream$Builder;", &[]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("Stream.builder unresolved"),
+        };
+        let one = crate::jdk::boxed_integer(&mut vm, 1);
+        let ret = crate::jdk::call(&mut vm, bc, "add", "(Ljava/lang/Object;)Ljava/util/stream/Stream$Builder;", &[b, one]);
+        assert!(matches!(ret, Ok(Some(Some(v))) if v == b), "oracle: add returns the same builder");
+        let two = crate::jdk::boxed_integer(&mut vm, 2);
+        let acc = crate::jdk::call(&mut vm, bc, "accept", "(Ljava/lang/Object;)V", &[b, two]);
+        assert!(matches!(acc, Ok(Some(None))), "oracle: accept returns void");
+        let st = match crate::jdk::call(&mut vm, bc, "build", "()Ljava/util/stream/Stream;", &[b]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("builder.build unresolved"),
+        };
+        let count = crate::jdk::call(&mut vm, sc, "count", "()J", &[st]);
+        assert!(matches!(count, Ok(Some(Some(V::I64(2))))), "oracle: builder accumulates add+accept");
+        assert!(crate::jdk::call(&mut vm, bc, "add", "", &[b, one]).is_err(), "oracle: add after build throws");
+        assert!(crate::jdk::call(&mut vm, bc, "accept", "", &[b, one]).is_err(), "oracle: accept after build throws");
+        assert!(crate::jdk::call(&mut vm, bc, "build", "", &[b]).is_err(), "oracle: second build throws");
+
+        // Builder objects implement Consumer; an invocation through the
+        // Consumer owner still mutates the same builder.
+        assert!(crate::jdk::desc_is_a(bc, "Ljava/util/function/Consumer;"), "oracle: Stream.Builder is a Consumer");
+        let b2 = match crate::jdk::call(&mut vm, sc, "builder", "", &[]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("second Stream.builder unresolved"),
+        };
+        let acc = crate::jdk::call(&mut vm, "Ljava/util/function/Consumer;", "accept", "(Ljava/lang/Object;)V", &[b2, one]);
+        assert!(matches!(acc, Ok(Some(None))), "oracle: Consumer-owner accept dispatches to builder");
+        let st2 = match crate::jdk::call(&mut vm, bc, "build", "", &[b2]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("second build unresolved"),
+        };
+        let count = crate::jdk::call(&mut vm, sc, "count", "", &[st2]);
+        assert!(matches!(count, Ok(Some(Some(V::I64(1))))), "oracle: Consumer-owner accept accumulated");
+
+        // Primitive builders keep their stream flavor and accumulated values.
+        let ic = "Ljava/util/stream/IntStream;";
+        let ibc = "Ljava/util/stream/IntStream$Builder;";
+        let ib = match crate::jdk::call(&mut vm, ic, "builder", "()Ljava/util/stream/IntStream$Builder;", &[]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("IntStream.builder unresolved"),
+        };
+        let _ = crate::jdk::call(&mut vm, ibc, "add", "(I)Ljava/util/stream/IntStream$Builder;", &[ib, V::I32(4)]);
+        let _ = crate::jdk::call(&mut vm, ibc, "accept", "(I)V", &[ib, V::I32(5)]);
+        let is = match crate::jdk::call(&mut vm, ibc, "build", "()Ljava/util/stream/IntStream;", &[ib]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("int builder build unresolved"),
+        };
+        let sum = crate::jdk::call(&mut vm, ic, "sum", "()I", &[is]);
+        assert!(matches!(sum, Ok(Some(Some(V::I32(9))))), "oracle: IntStream builder sums accumulated ints");
+
+        let lc = "Ljava/util/stream/LongStream;";
+        let lbc = "Ljava/util/stream/LongStream$Builder;";
+        let lb = match crate::jdk::call(&mut vm, lc, "builder", "()Ljava/util/stream/LongStream$Builder;", &[]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("LongStream.builder unresolved"),
+        };
+        let _ = crate::jdk::call(&mut vm, lbc, "add", "", &[lb, V::I64(6)]);
+        let _ = crate::jdk::call(&mut vm, lbc, "accept", "", &[lb, V::I64(7)]);
+        let ls = match crate::jdk::call(&mut vm, lbc, "build", "", &[lb]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("long builder build unresolved"),
+        };
+        let sum = crate::jdk::call(&mut vm, lc, "sum", "()J", &[ls]);
+        assert!(matches!(sum, Ok(Some(Some(V::I64(13))))), "oracle: LongStream builder sums accumulated longs");
+
+        let dc = "Ljava/util/stream/DoubleStream;";
+        let dbc = "Ljava/util/stream/DoubleStream$Builder;";
+        let db = match crate::jdk::call(&mut vm, dc, "builder", "()Ljava/util/stream/DoubleStream$Builder;", &[]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("DoubleStream.builder unresolved"),
+        };
+        let _ = crate::jdk::call(&mut vm, dbc, "add", "", &[db, V::I64(1.5f64.to_bits() as i64)]);
+        let _ = crate::jdk::call(&mut vm, dbc, "accept", "", &[db, V::F64(2.5)]);
+        let ds = match crate::jdk::call(&mut vm, dbc, "build", "", &[db]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("double builder build unresolved"),
+        };
+        let sum = crate::jdk::call(&mut vm, dc, "sum", "()D", &[ds]);
+        assert!(matches!(sum, Ok(Some(Some(V::F64(x)))) if (x - 4.0).abs() < 1e-9), "oracle: DoubleStream builder sums accumulated doubles");
     }
 
     // oracle: ReentrantReadWriteLock views are identity-stable and share

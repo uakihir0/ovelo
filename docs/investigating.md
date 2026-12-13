@@ -34489,3 +34489,39 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
   a doubled frame height proves (a), equal heights prove (b).
 - probe42 note: scanroot counts were 1-4 THROUGHOUT (never 23) — the
   prune drops debris before it ever accumulates into scan sets.
+
+## cont.6004 — wave batch
+
+- com.helddertierwelt.mentalmath: custom segmented controls render but labels invisible (white-on-white family).
+- cityfreqs.com.pilfershushjammer: toolbar+tabs render. com.flauschcode.broccoli: blank body.
+
+## cont.6005 — wave batch
+
+- com.aurora.adroid: store skeleton-shimmer loading state renders correctly with proper bottom nav — awaiting network content.
+- com.gimranov.zandy.app: sparse legacy menu renders. com.sakusaku3939.datranslator: blank.
+
+## cont.6006 — frenchcalendar flagship live republican computation
+
+- ca.rmen.android.frenchcalendar: FLAGSHIP — live French Republican calendar: "Equinox 21/3/235" correct conversion of 2026-12-12, plant of the day "Érable à sucre" correct, Gregorian date row correct. Complex calendar math end-to-end.
+- com.gbeatty.arxiv: donate dialog inline-render family; bottom nav correct.
+- com.demizo.daily_you: blank (compose).
+
+## cont.6007 — wave batch
+
+- com.nicobrailo.pianoli: landscape rainbow piano keyboard renders correctly.
+- com.DartChecker: dartboard canvas correct colors; white-on-white labels in fields/toggles (theme family).
+- com.easwareapps.g2l: permission dialog inline-render family.
+
+## cont.6008 — wave batch
+
+- com.github.gianlucanitti.expreval: form renders; type did not land (focus/timing family) — negative.
+- biz.binarysolutions.mindfulnessmeditation: correct empty-state with bottom nav. ac.robinson.mediaphone: correct empty state.
+
+## cont.6009 — gravityplay flagship game render
+
+- com.gravityplay: FLAGSHIP-visual — landscape space game with starfield, parallax nebula, full HUD (lives/score/gems counters) and decoded sprites rendering correctly.
+- com.developerfromjokela.motioneyeclient: correct empty state. app.fedilab.openmaps: no window.
+
+## cont.6010 — wave batch
+
+- cl.coders.faketraveler / com.frabon.captainslog / com.gmail.anubhavdas54.whatsdeleted: sparse or blank.

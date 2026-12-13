@@ -6909,6 +6909,22 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
         | "Ljava/util/RandomAccess;"
         | "Ljava/lang/Cloneable;" => &[OBJ],
         "Ljava/util/ListIterator;" => &["Ljava/util/Iterator;", OBJ],
+        "Ljava/util/PrimitiveIterator;" => &["Ljava/util/Iterator;", OBJ],
+        "Ljava/util/PrimitiveIterator$OfInt;"
+        | "Ljava/util/PrimitiveIterator$OfLong;"
+        | "Ljava/util/PrimitiveIterator$OfDouble;" => &[
+            "Ljava/util/PrimitiveIterator;",
+            "Ljava/util/Iterator;",
+            OBJ,
+        ],
+        "Ljava/util/Spliterator$OfPrimitive;" => &["Ljava/util/Spliterator;", OBJ],
+        "Ljava/util/Spliterator$OfInt;"
+        | "Ljava/util/Spliterator$OfLong;"
+        | "Ljava/util/Spliterator$OfDouble;" => &[
+            "Ljava/util/Spliterator$OfPrimitive;",
+            "Ljava/util/Spliterator;",
+            OBJ,
+        ],
         "Ljava/util/Map$Entry;" => &[OBJ],
         "Ljava/util/AbstractMap$SimpleEntry;" => {
             &["Ljava/util/Map$Entry;", "Ljava/io/Serializable;", OBJ]
@@ -6948,11 +6964,18 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
         | "Ljava/util/function/Function;"
         | "Ljava/util/function/BiFunction;"
         | "Ljava/util/function/Consumer;"
+        | "Ljava/util/function/IntConsumer;"
+        | "Ljava/util/function/LongConsumer;"
+        | "Ljava/util/function/DoubleConsumer;"
         | "Ljava/util/function/BiConsumer;"
         | "Ljava/util/function/Predicate;"
         | "Ljava/util/function/BiPredicate;"
         | "Ljava/util/function/UnaryOperator;"
         | "Ljava/util/function/BinaryOperator;" => &[OBJ],
+        "Ljava/util/stream/Stream$Builder;" => &["Ljava/util/function/Consumer;", OBJ],
+        "Ljava/util/stream/IntStream$Builder;" => &["Ljava/util/function/IntConsumer;", OBJ],
+        "Ljava/util/stream/LongStream$Builder;" => &["Ljava/util/function/LongConsumer;", OBJ],
+        "Ljava/util/stream/DoubleStream$Builder;" => &["Ljava/util/function/DoubleConsumer;", OBJ],
         // ----- java.util.date/calendar
         "Ljava/util/Date;" => &[
             "Ljava/io/Serializable;",

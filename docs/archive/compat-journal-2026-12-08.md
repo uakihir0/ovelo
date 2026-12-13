@@ -24699,3 +24699,24 @@ independent candidates in seeded-vs-firstboot differentiation and cheaper to pro
 NEXT PROBE: methdbg on navigateTo + LaunchedEffect restart in firstboot — if navigateTo
 never fires even when recomposes happen, the leaf shifts to the scaffold animation
 machinery (SeekableTransitionState park — same family as the ancient cont.278 blocker).
+
+## cont.1906 — chain-level localization complete: write produces ZERO recomposes in firstboot vs 133 in seeded — link-1 (observation/invalidation) confirmed dead, links 2/3 irrelevant
+
+navigateTo probe pair (nav-fb.log / nav-seed.log):
+- SEEDED: performRecompose pre-write=5, post-write=133 — the write triggers the full
+  recompose storm, editor opens (screenshot-verified in roundtrip probe)
+- FIRSTBOOT: performRecompose pre-write=23, post-write=0 — absolute zero after setTask
+- navigateTo never fires in EITHER boot (method inlined or scaffold path differs) — the
+  pane-navigation layer is untraceable this way but now irrelevant: with zero
+  recomposes post-write, nothing downstream can run regardless
+
+The leaf is firmly link-1: the write finds no live observation / the invalidation never
+schedules. Remaining open question narrowed to a single branch point: in the DELAYED
+firstboot (home composed in a quiet system, still dead) — does keyobs=0 still hold
+(observation genuinely absent) or does keyobs=1 with no recompose (invalidation link
+itself dead)? bio-delayed probe running. Note the structural model correction: both
+firstboot and seeded early-return at first composition (hasAccount starts null in
+both); firstboot differs in that setup-destination navigation intervenes before home
+composes with content — possibly via navigateClearingBackStack — the exact
+pre-history of the home composition instance differs even though the final compose
+shape is the same.

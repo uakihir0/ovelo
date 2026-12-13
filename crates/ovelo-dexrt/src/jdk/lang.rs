@@ -10837,6 +10837,321 @@ mod string_stream_tests {
     }
 
     #[test]
+    fn primitive_stream_iterators_and_spliterators_have_specialized_types() {
+        let mut vm = empty_vm();
+        let st = match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/IntStream;",
+            "of",
+            "(I)Ljava/util/stream/IntStream;",
+            &[V::I32(65)],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("IntStream.of must resolve"),
+        };
+        let it = match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/IntStream;",
+            "iterator",
+            "()Ljava/util/PrimitiveIterator$OfInt;",
+            &[st],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("IntStream.iterator must resolve"),
+        };
+        if let V::Ref(h) = it {
+            match vm.heap.get(h) {
+                Some(Obj::Host { desc, .. }) => assert_eq!(desc, "Ljava/util/PrimitiveIterator$OfInt;", "oracle: IntStream.iterator is OfInt"),
+                _ => panic!("iterator must be a host object"),
+            }
+        }
+        assert!(crate::jdk::desc_is_a(
+            "Ljava/util/PrimitiveIterator$OfInt;",
+            "Ljava/util/PrimitiveIterator;"
+        ), "oracle: OfInt is a PrimitiveIterator for check-cast/instanceof");
+        let n = crate::jdk::call(
+            &mut vm,
+            "Ljava/util/PrimitiveIterator$OfInt;",
+            "nextInt",
+            "()I",
+            &[it],
+        );
+        assert!(matches!(n, Ok(Some(Some(V::I32(65))))), "oracle: OfInt.nextInt returns the raw int");
+        // The inherited Object next() boxes the same primitive stream value.
+        let st = match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/IntStream;",
+            "of",
+            "(I)Ljava/util/stream/IntStream;",
+            &[V::I32(65)],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("IntStream.of must resolve"),
+        };
+        let it = match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/IntStream;",
+            "iterator",
+            "()Ljava/util/PrimitiveIterator$OfInt;",
+            &[st],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("IntStream.iterator must resolve"),
+        };
+        let boxed = match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/PrimitiveIterator$OfInt;",
+            "next",
+            "()Ljava/lang/Integer;",
+            &[it],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("OfInt.next must resolve"),
+        };
+        if let V::Ref(h) = boxed {
+            match vm.heap.get(h) {
+                Some(Obj::Host { desc, state, .. }) => {
+                    assert_eq!(desc, "Ljava/lang/Integer;", "oracle: primitive iterator next() boxes");
+                    assert!(matches!(state, crate::jdk::HostState::Slot(V::I32(65))));
+                }
+                _ => panic!("boxed value must be host Integer"),
+            }
+        }
+        // Long/Double primitive accessors keep their wide runtime types.
+        let ls = match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/LongStream;",
+            "of",
+            "(J)Ljava/util/stream/LongStream;",
+            &[V::I64(7)],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("LongStream.of must resolve"),
+        };
+        let lit = match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/LongStream;",
+            "iterator",
+            "()Ljava/util/PrimitiveIterator$OfLong;",
+            &[ls],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("LongStream.iterator must resolve"),
+        };
+        let n = crate::jdk::call(
+            &mut vm,
+            "Ljava/util/PrimitiveIterator$OfLong;",
+            "nextLong",
+            "()J",
+            &[lit],
+        );
+        assert!(matches!(n, Ok(Some(Some(V::I64(7))))), "oracle: OfLong.nextLong returns raw long");
+        let ds = match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/DoubleStream;",
+            "of",
+            "(D)Ljava/util/stream/DoubleStream;",
+            &[V::I64(1.5f64.to_bits() as i64)],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("DoubleStream.of must resolve"),
+        };
+        let dit = match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/DoubleStream;",
+            "iterator",
+            "()Ljava/util/PrimitiveIterator$OfDouble;",
+            &[ds],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("DoubleStream.iterator must resolve"),
+        };
+        let n = crate::jdk::call(
+            &mut vm,
+            "Ljava/util/PrimitiveIterator$OfDouble;",
+            "nextDouble",
+            "()D",
+            &[dit],
+        );
+        assert!(matches!(n, Ok(Some(Some(V::F64(x)))) if (x - 1.5).abs() < 1e-9), "oracle: OfDouble.nextDouble returns raw double");
+        // Spliterators are specialized too, and trySplit preserves the family.
+        let st = match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/IntStream;",
+            "of",
+            "(II)Ljava/util/stream/IntStream;",
+            &[V::I32(1), V::I32(2)],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("IntStream.of must resolve"),
+        };
+        let sp = match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/IntStream;",
+            "spliterator",
+            "()Ljava/util/Spliterator$OfInt;",
+            &[st],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("IntStream.spliterator must resolve"),
+        };
+        if let V::Ref(h) = sp {
+            match vm.heap.get(h) {
+                Some(Obj::Host { desc, .. }) => assert_eq!(desc, "Ljava/util/Spliterator$OfInt;", "oracle: IntStream.spliterator is OfInt"),
+                _ => panic!("spliterator must be host"),
+            }
+        }
+        let split = match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/Spliterator$OfInt;",
+            "trySplit",
+            "()Ljava/util/Spliterator$OfInt;",
+            &[sp],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("trySplit must resolve"),
+        };
+        if let V::Ref(h) = split {
+            match vm.heap.get(h) {
+                Some(Obj::Host { desc, .. }) => assert_eq!(desc, "Ljava/util/Spliterator$OfInt;", "oracle: trySplit preserves OfInt"),
+                _ => panic!("split must be host"),
+            }
+        } else {
+            panic!("two-element spliterator must split");
+        }
+    }
+
+    #[test]
+    fn primitive_cursor_consumer_signature_selects_boxed_or_primitive_overload() {
+        // A guest object implementing both accept(Object) and accept(long)
+        // records the chosen overload in a static field. The two shapes are
+        // both runtime-applicable only after the cursor chooses boxed versus
+        // raw delivery, so the static invoke signature must decide.
+        let (mut bytes, ix) = build(&[C {
+            ext: false,
+            class: "Ltest/DualLongAccept;",
+            sup: None,
+            ifaces: &["Ljava/util/function/Consumer;", "Ljava/util/function/LongConsumer;"],
+            sfields: &[("I", "mark")],
+            ifields: &[],
+            methods: vec![
+                M {
+                    name: "accept",
+                    lits: &[],
+                    ret: "V",
+                    params: &["Ljava/lang/Object;"],
+                    is_virtual: true,
+                    regs: 3,
+                    ins: 2,
+                    outs: 0,
+                    // mark = 1; return-void
+                    insns: vec![0x1012, 0x0069, 0x0000, 0x000e],
+                    tries: vec![],
+                },
+                M {
+                    name: "accept",
+                    lits: &[],
+                    ret: "V",
+                    params: &["J"],
+                    is_virtual: true,
+                    regs: 4,
+                    ins: 3,
+                    outs: 0,
+                    // mark = 2; return-void
+                    insns: vec![0x2012, 0x0069, 0x0000, 0x000e],
+                    tries: vec![],
+                },
+                M {
+                    name: "mark",
+                    lits: &[],
+                    ret: "I",
+                    params: &[],
+                    is_virtual: false,
+                    regs: 1,
+                    ins: 0,
+                    outs: 0,
+                    // return mark
+                    insns: vec![0x0060, 0x0000, 0x000f],
+                    tries: vec![],
+                },
+            ],
+        }]);
+        let mark = ix.f("Ltest/DualLongAccept;", "mark") as u16;
+        for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+            match u16::from_le_bytes([bytes[i], bytes[i + 1]]) {
+                0x0069 | 0x0060 => bytes[i + 2..i + 4].copy_from_slice(&mark.to_le_bytes()),
+                _ => {}
+            }
+        }
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let consumer = V::Ref(vm.instantiate("Ltest/DualLongAccept;").expect("consumer instantiate"));
+        let ls = match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/LongStream;",
+            "of",
+            "(J)Ljava/util/stream/LongStream;",
+            &[V::I64(7)],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("LongStream.of must resolve"),
+        };
+        let sp = match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/LongStream;",
+            "spliterator",
+            "()Ljava/util/Spliterator$OfLong;",
+            &[ls],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("LongStream.spliterator must resolve"),
+        };
+        // The inherited Consumer overload receives a boxed Long and must
+        // select accept(Object), even though accept(long) also exists.
+        let adv = crate::jdk::call(
+            &mut vm,
+            "Ljava/util/Spliterator$OfLong;",
+            "tryAdvance",
+            "(Ljava/util/function/Consumer;)Z",
+            &[sp, consumer],
+        );
+        assert!(matches!(adv, Ok(Some(Some(V::I32(1))))), "consumer tryAdvance must resolve");
+        let markv = vm.run("Ltest/DualLongAccept;", "mark", &[]);
+        assert!(matches!(markv, Ok(Some(V::I32(1)))), "oracle: Consumer signature selects accept(Object)");
+        // The specialized primitive overload receives the raw long and
+        // selects accept(long) on the same object.
+        let ls = match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/LongStream;",
+            "of",
+            "(J)Ljava/util/stream/LongStream;",
+            &[V::I64(8)],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("LongStream.of must resolve"),
+        };
+        let sp = match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/LongStream;",
+            "spliterator",
+            "()Ljava/util/Spliterator$OfLong;",
+            &[ls],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("LongStream.spliterator must resolve"),
+        };
+        let adv = crate::jdk::call(
+            &mut vm,
+            "Ljava/util/Spliterator$OfLong;",
+            "tryAdvance",
+            "(Ljava/util/function/LongConsumer;)Z",
+            &[sp, consumer],
+        );
+        assert!(matches!(adv, Ok(Some(Some(V::I32(1))))), "primitive tryAdvance must resolve");
+        let markv = vm.run("Ltest/DualLongAccept;", "mark", &[]);
+        assert!(matches!(markv, Ok(Some(V::I32(2)))), "oracle: LongConsumer signature selects accept(long)");
+    }
+
+    #[test]
     fn custom_charsequence_streams_read_length_and_charat_not_tostring() {
         let (bytes, _ix) = build(&[C {
             ext: false,

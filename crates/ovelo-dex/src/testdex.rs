@@ -498,6 +498,9 @@ pub fn build(classes: &[C]) -> (Vec<u8>, Ix) {
             .position(|(a, b, d)| a == c3 && b == t && d == n)
             .unwrap() as u32
     };
+    // Compatibility lookup for annotation metadata, which is keyed only
+    // by class/name in the compact test DSL. Class-data emission below
+    // resolves exact protos independently so same-name overloads encode.
     let midx = |c3: &str, n: &str| {
         methods
             .iter()
@@ -619,7 +622,22 @@ pub fn build(classes: &[C]) -> (Vec<u8>, Ix) {
             b.extend(uleb(0));
         }
         let mut emit = |b: &mut Vec<u8>, m: &M, prev: &mut u32| {
-            let idx = midx(c.class, m.name);
+            // Method identity is class+proto+name, not class+name: the
+            // compact helper above is only a compatibility lookup, while
+            // class data must encode overloaded methods as distinct ids.
+            let sh = shorty(m.ret, m.params);
+            let pi = protos
+                .iter()
+                .position(|(s2, r, ps)| {
+                    s2 == &sh
+                        && r == m.ret
+                        && ps.iter().map(|x| x.as_str()).eq(m.params.iter().copied())
+                })
+                .unwrap();
+            let idx = methods
+                .iter()
+                .position(|(a, mpi, b)| a == c.class && *mpi == pi && b == m.name)
+                .unwrap() as u32;
             b.extend(uleb(idx - *prev));
             *prev = idx;
             b.extend(uleb(method_flags(c.class, m.name)));
