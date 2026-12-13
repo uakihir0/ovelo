@@ -37300,3 +37300,9 @@ leak is unscoped.
 - com.zola.bmi: CHAIN verified EXACT — 70kg + 175cm → "BMI Score = 22.9 — You are a healthy weight" (70/1.75²=22.857 correct). Input→arithmetic→classification→render end-to-end. Note: tapview hits label TextViews not the EditTexts — coordinate taps needed for multi-field forms (focus-by-proximity gap).
 - io.github.domi04151309.powerapp: full power menu list renders.
 - com.DartChecker: dartboard segment bitmap + settings form; player names tofu (recorded before).
+
+## cont.6328 — background.work.around chain; bote partial
+
+- background.work.around: CHAIN — Continue navigates intro → "Now give the administrator rights / Grant rights" wizard page (view navigation).
+- com.bote.app: FAB tap produces partial navigation evidence (title collapse + back arrow) but create-event screen never materializes — compose clickable family, lane.
+- ru.henridellal.fsassist: empty squad list (needs import).
