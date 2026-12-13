@@ -35781,3 +35781,34 @@ leak is unscoped.
   Next: identify whether those are selector items with state qualifiers
   being painted in resting state (the resting-state selection logic in
   render_selector skips state_enabled=false but maybe not other states).
+
+## cont.6174 — urlchecker chain verified
+
+- com.trianguloy.urlchecker: SKIP TUTORIAL chain VERIFIED — tutorial → main screen with sample URL and module buttons. Honest note: mild measure-collapse overlap on buttons (lane-adjacent, recorded).
+- com.github.dfa.diaspora_android: diaspora pod list enumerated from network/asset catalog; GPL dialog overlays inline (dialog family, recorded).
+
+## cont.6175 — wave harvest
+
+- de.syss.MifareClassicTool: NFC tool menu renders (READ/WRITE TAG, EDIT/ANALYZE) with warning notice. com.tananaev.passportreader: e-Passport form renders accurately. app.rapidsplit: proper modal language dialog with scrim — but Next doesn't advance (dialog-input-routing family, recorded).
+
+## cont.6176 — wave harvest
+
+- org.piepmeyer.gauguin: KenKen-style puzzle game renders with game grid and help overlay; honest note — top bar white-on-white theme family.
+
+## cont.6177 — pilldroid skip chain
+
+- net.foucry.pilldroid: SKIP onboarding chain VERIFIED — capsule bitmap decoded perfectly in onboarding → SKIP → main med-list screen (empty state + FAB). Honest note: title-bar theme gap family.
+- fr.shiningcat.simplehiit: correct "No user registered" empty state with guidance.
+
+## cont.6178 — wave harvest
+
+- de.ccc.events.badge.card10: card10 badge companion renders with correct no-pairing degradation. org.ietf.ietfsched: shell renders, content slow (interpreter-perf family).
+
+## cont.6179 — eatpoopyoucat full turn chain (flagship)
+
+- dev.develsinthedetails.eatpoopyoucat: complete game-turn chain VERIFIED — menu → Start Game → "Write Something!" screen → typed sentence into field → End My Turn → "Pass this device to the next player!" turn-transition state. Input → game state machine → render end-to-end.
+
+## cont.6180 — clockwork TOTP cryptographic chain (flagship)
+
+- io.github.keco216.clockwork: Insert test key chain VERIFIED — test TOTP secret → live 6-digit code "303 513" with 23s countdown and next-code preview "406 233", SHA-1/6digits/30s parameters displayed. javax.crypto HMAC + RFC 6238 time-step computation end-to-end — cryptographic pipeline alive.
+- com.DartChecker: dartboard bitmap renders with correct segments; honest note — player-name text renders as tofu boxes (font defect family, recorded).
