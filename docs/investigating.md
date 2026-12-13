@@ -41115,6 +41115,28 @@ cont.6632 — healthybatterycharging: live battery introspection correct (Chargi
 
 cont.6633 — bazarnote: FAB navigation chain positive (→ Session screen with appbar save action) — view-FAB hit positive instance. moviedb: sync-provider chooser renders with correct radio state (overlap measure). childresuscalc: partial render, form content collapsed (measure family).
 
+## cont.2056 — 33-class constructor matrix pinned GREEN after two fixture bugs isolated from engine behaviour (2026-12-13)
+
+- `constructor_chain_executes_across_thirty_three_classes` PASSES:
+  33-class chain LC0..LC32, each guest <init> invoke-directs its
+  super and iputs its depth — full matrix executes without error.
+  Two fixture bugs found and fixed during red-green isolation (both
+  fixture-side, NOT engine defects): (1) dex register layout — with
+  regs3/ins1 `this` is v2 not v0 (the NPE "null receiver" was correct
+  engine behaviour for the wrong register!); (2) depth-0 self-loop —
+  root constructor must not invoke-direct itself (stack overflow was
+  correct engine recursion). Notably the engine correctly diagnosed
+  BOTH fixture bugs with accurate error messages — itself a finding:
+  constructor-chain dispatch, register allocation and error reporting
+  are correct across >32 classes.
+- Static-analysis lane now 3/5 shapes pinned green: 10-hop R8 chain,
+  wide-slot overloads, 33-class constructor matrix. Remaining:
+  R8-renamed descriptor resolution edge shapes, cross-lane
+  contradiction fixtures — next segment.
+- Exact commands archived: build/patch pattern in the test itself
+  (occurrence-ordered patching of invoke-direct/iput indexes).
+- Suite 929+1 integration green; UNPUSHED 0; disk 1.8Gi.
+
 cont.6634 — **PackageExplorer installed-app enumeration verified** — real package rows render. Defect evidence: install/update dates all "1969-12-31 16:00:00" (epoch-zero + negative tz offset — install timestamps unset/zero). buran: gemini-browser home render faithful; address input lands but enter-key navigation doesn't fire (IME-action mapping evidence). vault: dark empty negative.
 
 cont.6635 — packageexplorer epoch-zero investigation: launcher-cache HAS correct updated-ms entries (verified 1796786265000), mint_package_info plumbs P_PKG_FIRST_INSTALL_MS, ifield arm exists — yet field reads as 0. pkgdbg shows the app never calls getPackageInfo at runtime; dates must come via getInstalledPackages-minted objects, so the zero implies pseudo-field lookup fails on that path or the values never reach the guest field read. Machine tz note: host is UTC-8, so 1969-12-31 16:00 == exact epoch zero. Bean-level evidence complete for lane.
