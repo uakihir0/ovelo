@@ -35993,3 +35993,7 @@ leak is unscoped.
 ## cont.6209 — wave harvest
 
 - org.asafonov.spass: password-manager UI renders (maze logo, backup/new-item, search). com.darshancomputing.BatteryIndicatorPro: shell renders, honest note — body white-on-white theme family.
+
+## cont.6210 — wave harvest
+
+- xdsopl.robot36: SSTV decoder shell renders (empty decode area correct).
