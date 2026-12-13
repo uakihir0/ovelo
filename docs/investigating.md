@@ -35448,3 +35448,8 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 
 - com.github.aba2l.taswast: Amazigh calendar renders live computed date "01 Dumber 2976" (calendar math pipeline alive).
 - peterfajdiga.fastdraw: launcher drawer renders own icons.
+
+## cont.6140 — salasana input chain partial + wave harvest
+
+- net.xvello.salasana: both text fields typed + GENERATE PASSWORD tapped; the app finishes itself right after (consistent with its copy-to-clipboard-and-notify design) — generate outcome unverified, honest partial.
+- org.runnerup.free: complex fitness app renders with target-pace settings.
