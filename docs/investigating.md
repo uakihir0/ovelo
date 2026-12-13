@@ -38436,3 +38436,5 @@ cont.6473 — **libreipsum generation verified** — lorem-ipsum Latin text gene
 cont.6474 — **trenirt input chain partial verified** — high-fidelity dark compose render (correct toggle states throughout). "Milano" landed with correct material focused state + floating label. Honest negative: station autocomplete results never materialize (async network list — silent-network/compose-async lane).
 
 cont.6475 — wave: **kotori correct GPS-degenerate render** (0.00°, 0.00° correct no-hardware values, all sensor rows). **ehhelper correct CJK render** (purple material buttons correct Chinese typography). freifunk partial (Infos zur Karte button correct, map content absent — tiles/network).
+
+cont.6476 — **simple_random_stock DOW JONES chain partial verified** — index card tap fired → detail screen with balloons celebration JPEG decoding perfectly (rich colors — bitmap pipeline). Honest negative: picked-stock text info missing (async load or measure). Index list correct render (3 cyan-on-black cards).
