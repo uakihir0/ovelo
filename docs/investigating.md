@@ -35920,6 +35920,30 @@ leak is unscoped.
 
 - pw.thedrhax.mosmetro: live update-check pipeline VERIFIED — app fetched real update manifest from network ("Сборка master-#438" with Russian changelog entries, TLSv1.2/OkHttp notes) and presents Install/Ignore/Later choices.
 
+## cont.1929 — empty-dialog populate lane: mechanism inventory (2026-12-13)
+
+- The DiscardChanges dialogs ARE legitimate upstream behavior: the input
+  script types EDITED then presses key back twice — back with unsaved
+  changes shows DiscardChangesDialogFragment. The defect is purely that
+  the dialog content never populates (white shell, 288x124).
+- androidx appcompat AlertDialog is DEX code: setTitle/setMessage/show
+  run in the interpreter and inflate abc_alert_dialog_material through
+  the real inflation lane (verified working at unit level by
+  abc_alert_dialog_material_inflates_with_parent_panel). KeePassDX uses
+  MaterialAlertDialogBuilder (material components layer on top).
+  Hypothesis ranking for the populate failure: (1) the dialog fragment's
+  onCreateDialog return value never reaches the show lane — the fragment
+  scans "no view lifecycle owner" and DialogFragment's dialog-show path
+  is dex-driven (mDialog.show in onStart/resume chain) — if the dex
+  fragment manager stalls the fragment at CREATED-ish ordinals, the
+  dialog object may be host-shown by the backstop WITHOUT the dex-side
+  content setup ever completing; (2) material theme resolution for the
+  dialog context yielding zero-sized content; (3) the inflation of the
+  dialog content throwing mid-way (TRACE_THROW probe needed).
+- Next probe shape: OVELO_TRACE_THROW=1 + FRAGDBG capture limited to
+  the back-key window (~300-360s), grep for throws inside
+  DialogFragment/AlertDialog/AlertController frames.
+
 ## cont.6200 — wave harvest
 
 - io.github.jens_3.socialdeductiongame: beautiful illustrated menu renders (village backdrop art decoded); honest negative — New game doesn't transition (compose input family, recorded).
@@ -35935,3 +35959,13 @@ leak is unscoped.
 ## cont.6203 — bahnvorhersage live clock, input gap
 
 - de.bahnvorhersage.app: polished train-delay predictor renders — ICE bitmap decoded, accurate current datetime ticking live (22:25→22:26), full form. Honest negative: station text input doesn't land (compose-input family). lu.fisch.canze: CanZE EV dashboard renders.
+
+## cont.1930 — probe64 TRACE_THROW hunt launched (2026-12-13)
+
+- probe64: same edit-form script, OVELO_TRACE_THROW=1 added, capture
+  scheduled at 340/370s. Question: does a throw inside the
+  DialogFragment/AlertDialog/AlertController/MaterialAlertDialog chain
+  coincide with the white-box window (~300s+). If yes: the throw IS
+  the populate failure — fix the throwing lane. If no throws: the
+  dex-side setup completes and the defect is in the host show/root
+  lane (content view never attached to the window root).
