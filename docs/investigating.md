@@ -34621,3 +34621,8 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
   KeePassDX ever intends a dialog on the edit screen at script time.
   The dialog measured 288x104 — small — consistent with a progress or
   alert fragment. Next step: trace which dex code shows it.
+
+## cont.6022 — portknocker two-field input verified
+
+- ca.andries.portknocker: PARTIAL — both fields filled correctly (example.com / 80) via tapview focus; KNOCK result not visible (button may not have fired or result invisible).
+- ch.bailu.aat: correct full menu. S.N.A.K.E: black.
