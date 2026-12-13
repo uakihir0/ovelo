@@ -39605,3 +39605,28 @@ instrumented trace of the dex measurement arithmetic. Note the
 retracted alternatives: SwipeRefresh target specs are correct
 (verified), spec propagation correct (verified twice), re-measure
 contract fires correctly (verified).
+
+## cont.2018 — content-resolver lanes ruled out; HostState::File invisible-read lane is the prime suspect (2026-12-13)
+
+- Probe: openFileDescriptor/openAssetFileDescriptor ZERO hits,
+  openInputStream 1x — image bytes do NOT enter through any content
+  resolver lane. decodeFile (direct path read, correct) fires 2x —
+  matching exactly the 2 WORKING decodes. The 4 failing decodes all
+  arrive through decodeStream on guest-instance chains.
+- Key structural insight: the Bytes-lane sdbg instrumentation never
+  shows host image-file reads, but HostState::File (lazy host-file)
+  reads at io.rs:~6093 have NO sdbg coverage — an invisible lane.
+  If the bottom of the guest chain is a lazy host-file stream whose
+  open path is wrong for the media-store paths, reads yield 0 →
+  guest EOF at birth, exactly matching the evidence. Small files
+  (95B) take the decodeFile/direct lane instead, which works.
+- Next exact steps: (1) add sdbg coverage to the HostState::File
+  read lane + constructor logging for RandomAccessFile/open lanes;
+  (2) probe `OVELO_STREAMDBG=1` again and read the bottom-stream
+  open paths directly; (3) failing-first test per finding. Also
+  candidate: glide may use java.io.RandomAccessFile or nio
+  FileChannel for large files — check the channel read lane too.
+- Suite 922+1 green; fixes landed this thread: mark/reset real
+  semantics, fd-constructor head-start. Both independently correct
+  with failing-first coverage even though the gallery root cause
+  is still open.
