@@ -36720,3 +36720,9 @@ leak is unscoped.
 - nl.tsmeets.todotree: renders root node + MORE/GRAB/PLACE/INSERT action bar.
 - name.seguri.android.isphoneencrypted: custom red-blob status indicator draws (encryption introspection art).
 - nodom.darkfm.inventoryguimobile / de.devmil.muzei.bingimageofthedayartsource / fr.witchdoctors.c4ffein.oosfirmwareextractor: blank/no window.
+
+## cont.6293 — bubble penetration deep chain verified
+
+- org.codeberg.scovillo.bubble: VERIFIED deep chain — typed "devin" into Name (persists in the corner field), PLAY OFFLINE navigates to the main menu (START/HIGHSCORES), START enters the game: HUD shows live "Time: 12.2" counting + "Score: 0" — game state machine running. Input → persistence → 2-level navigation → live game timer end-to-end. Honest caveat: the bubble FIELD renders empty/dark — game canvas content missing (GL/custom-canvas gap), so gameplay itself is unverified. Also the "Hello!" line shows hexagon tofu glyphs on the first screen (emoji fallback defect).
+- app.hkTransport: bilingual welcome renders correctly (正體中文/ENGLISH, correct CJK).
+- de.stefan_oltmann.kaesekaestchen / git.gay.gloocannon.forgetmenot: appbar only/blank.
