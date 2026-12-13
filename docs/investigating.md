@@ -36424,3 +36424,9 @@ leak is unscoped.
 - org.traffxml.roadeagle: appbar renders, body dark/empty (speedcam map needs location).
 - luke.kfz: cordova-family failure dialog "connection to server unsuccessful (file:///android_asset/www/...)" — 7th member of the file://-WebView family (deep-WebView lane).
 - org.totschnig.myexpenses: splash spinner stuck at 12s (large complex app, interpreter-perf lane suspect).
+
+## cont.6268 — dddmodel2 dialog chain works, asset listing gap
+
+- org.andresoviedo.dddmodel2 (3D model viewer): VERIFIED 3-level dialog navigation chain — Menu → Load Model → Repository → Samples → "Select file" dialog each transition correct (input reaches dialog rows fine). BLOCKER found: the Select file dialog body is EMPTY although the APK bundles 26 assets/ entries incl. assets/models/*.gltf — AssetManager.list IS implemented in android.rs and no stubs fire, so the suspect is either adapter-row materialization inside dialog-hosted lists (cf. closed-unmerged PR #161 family) or the app reading via a path list() doesn't cover. High-value open investigation: fixing this unblocks GL model rendering tests (Avocado/Fox gltf samples).
+- io.github.austriancanvassociety.firehoseremote / org.vpilo.babymonitor / news.androidtv.launchonboot: minimal/blank (TV/broadcast apps, expected).
+- com.akdev.nofbeventscraper: renders with measure-collapse overlap (PASTE button over logo).
