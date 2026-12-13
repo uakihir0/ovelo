@@ -36514,6 +36514,35 @@ leak is unscoped.
 - com.github.muellerma.prepaidbalance: correct empty-state instructions render.
 - de.lolo.rssreader / com.chaser.paintballnotificator: blank/no window.
 
+## cont.1942 — negative-frame writer identified; write-site enforcement + churn cut (2026-12-13)
+
+- probe73 NEGFRAMEDBG watchpoint captured the writes live:
+  FitWindowsFrameLayout frames (-36,-320,324,460) then (-36,-320,252,
+  -222) written during DialogFragment.onStart/lifecycle dispatch — the
+  appcompat dex layout chain positions the dialog decor in WINDOW
+  coordinates (the first write is full-window-sized) and compensates
+  the panel position by subtraction. In real Android the dialog decor
+  lives in its OWN window so window coords equal panel coords; in ovelo
+  the panel is centered inside the activity window, so the subtraction
+  shifts the fully-populated content outside the visible panel — the
+  empty-white-box defect mechanism, confirmed end-to-end.
+- FIX (view.rs frame_set write site): a negative-origin frame write on
+  the direct P_DIALOG_CONTENT child of a popup panel is never
+  legitimate — the content fills the panel from its own origin — so the
+  write is shifted back to zero keeping the size (positive offsets from
+  host-synthesized title/button layouts untouched). Write-site
+  enforcement mirrors the enforced_popup_frame precedent: dex layout
+  passes keep hammering, readers always see the corrected frame.
+- CHURN CUT: layout_dialog_root now skips the entire measure chain when
+  the pin matches the live frame AND view_gen has not moved since the
+  last layout (was 15-16k measure chains/dialog/probe). Any mutation
+  re-arms exactly one honest measure.
+- 893+1 green pre-probe; probe74 running for visual verification of the
+  populated dialog (watcher keyed on EDITED +10s/+25s).
+- NOTE the negframe noise floor: RecyclerView layoutChunk legitimately
+  writes negative frames for offscreen rows — the watchpoint stays
+  opt-in (OVELO_NEGFRAMEDBG).
+
 ## cont.6274 — mines popup hit-frame mismatch evidence
 
 - cos.premy.mines (Mines 3D): menu renders (START 5X5..15X15 rows). STRUCTURAL FINDING: tapview matches the START 5X5 button with frame=0,0,360,0 — ZERO HEIGHT hit-frame while rows paint at visibly correct positions: a measure/hit-frame mismatch instance (rows paint but measure zero). Coordinate tap at the visual row position also doesn't register — consistent with the rows living in a spinner/dropdown POPUP window that input routing doesn't reach (dialog/popup input family). GL game untestable until either lane lands.
