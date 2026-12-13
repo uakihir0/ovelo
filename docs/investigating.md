@@ -35203,3 +35203,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 
 - org.privacyhelper: START QUIZ navigates to quiz question screen — chain verified with honest caveat: question layout is clipped/broken.
 - com.apk.editor: welcome renders. io.paperterm.app: SSH client host screen renders.
+
+## cont.6107 — carrot menu renders, Play negative
+
+- io.github.acidefluorhydrique.carrot: game menu renders with level progress, Play tap doesn't navigate (negative).
+- com.hos_dvk.easyphone.full: senior phone UI renders with correct big buttons + photo decode.
+- org.t2.synconwifi: setup form renders.
