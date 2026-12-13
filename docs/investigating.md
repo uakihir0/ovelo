@@ -34173,3 +34173,18 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 
 - de.mwvb.blockpuzzle: VERIFIED 3-level chain — STONE WARS menu → story screen → game navigation screen with live generated game state ("Position G=Y C=1 Q=c X=6 Y=5, Planet #1, Gravitation 5"). Menu+navigation+game-state-machine chain alive.
 - fr.mobdev.goblim/com.mdiqentw.lifedots: shells.
+
+## cont.1896 — menu orphans are phantom COPIES: one sibling is properly adopted (2026-12-13)
+
+- probe39 treedbg cross-check: h251709 ActionMenuItemView sits IN the
+  real tree with frame=(0,14,129,42) — properly adopted and rendered —
+  while 30 other distinct handles scan as parentless orphans. So menu
+  items are inflated MULTIPLE times per logical entry (speculative/
+  measuring passes or re-inflation generations); exactly one copy gets
+  adopted and the rest rot in view_roots forever. The lifecycle fix
+  lane: identify the inflation call sites producing the unadopted
+  copies (appcompat MenuItemImpl.createItemView measurement vs real
+  placement are the classic pair in upstream) and either dedupe or
+  unregister on abandonment. Scan-side filtering is proven unsound
+  (cont.1895) — no discriminant separates debris from legitimate
+  detached frameless editors.
