@@ -34834,3 +34834,8 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 
 - godau.fynn.usagedirect: usage-stats pipeline alive — lists itself "currently in use" with accumulating time 18:42:48.
 - tmendes.com.analyticalbalancedroid: full form renders. wseemann.media.romote: blank.
+
+## cont.6055 — piggsy compose input negative
+
+- com.nvllz.piggsy: empty-state renders with correct vector piggy icon; FAB coordinate tap no-op (compose indexing family).
+- com.mehrphilalethes.claytablet: cuneiform tool buttons canvas-render. de.attarsherz.auvae: blank.
