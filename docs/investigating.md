@@ -41262,3 +41262,19 @@ cont.6653 — arxiv: donate-dialog dismiss positive; dashboard body empty (async
 cont.6654 — skytube: privacy-dialog render + OK dismiss positive; trending body empty (needs API key or async starvation). fennec: SEGV at startup (memory-healing family evidence, malloc-family corruption).
 
 cont.6655 — **conversations (major XMPP) onboarding chain verified** — rich intro render (logo bitmap, full copy) + CREATE NEW ACCOUNT → provider-picker step 2. faketraveler blank negative.
+
+## cont.2061 — census surfaces MEASURED: dispatch 348ns/1 alloc per frame; instantiate 3 base, 9-10 widget-shaped allocs/call (2026-12-13)
+
+- dispatch_cost_microbench (docs/evidence/dispatch-cost-bench-
+  cont2060.log): trivial static dispatch costs 348 ns/frame at 1.0
+  allocs/frame over 5000 iterations — baseline for any future
+  dispatch-path optimization.
+- instantiate_alloc_census (docs/evidence/instantiate-alloc-census-
+  cont2060.log): bare instantiate 3.00 allocs/call; 2-arg constructor
+  9.01; widget-shaped 2-arg 10.01. The +6 allocs of the 2-arg shapes
+  over base is the arg-marshalling/boxing surface — each boxed
+  argument costs ~3 allocs (Integer cache miss path + array + refs).
+  Optimization target banked: small-int boxing cache for the
+  marshalling lane, expected before/after 9.01→~7 with the same
+  bench; implement next segment.
+- Suite 931+1 green; UNPUSHED 0; disk 1.5Gi.
