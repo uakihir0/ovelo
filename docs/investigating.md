@@ -40877,3 +40877,11 @@ cont.6608 — **gurgle (billthefarmer #11) full render + keyboard input positive
   invalidation) — invalidation timing is the honest fix, the
   handle-resolve is the pragmatic one.
 - Suite 926+1 green; UNPUSHED 0; disk 1.9Gi.
+
+cont.6609 — cinelog partial (navigation artifacts but body empty). stately login form renders.
+
+cont.6610 — memento correct empty-state render; FAB no-fire.
+
+cont.6611 — duorem: giant-card measure-collapse + "Can't access network" despite working network (forecastie/rss fetch fine same-hour) — connectivity-introspection gap evidence: app's active-network check unimplemented path.
+
+cont.6612 — tunerly renders + Play tap triggers reactive relayout (partial positive).
