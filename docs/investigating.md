@@ -38994,3 +38994,22 @@ genuinely bold font resource rather than synthesis. Decisive probe:
 side-by-side render test of identical text with textStyle normal vs
 bold in any fixture app, or instrument the typeface creation path
 for the row inflation context.
+
+## cont.2007 — cursor iteration test written; execution blocked by concurrent-build binary truncation (2026-12-13)
+
+- media_cursor_iterates_all_rows_with_correct_data_paths written:
+  full guest-protocol iteration (getColumnIndex _data → moveToNext
+  loop → getString → getCount contract) over a seeded external_root
+  with 3 pngs. THE TEST IS UNVERIFIED — execution is blocked by the
+  concurrent-session build race truncating target binaries: both
+  target/debug/ovelo (3600 bytes, cont.2005) and the lib-test
+  binary (3472 bytes, "Permission denied" on exec — file truncated
+  mid-write losing the exec bit content). Recovery procedure once
+  the concurrent build settles: `touch crates/ovelo-cli/src/main.rs
+  crates/ovelo-dexrt/src/jdk/db.rs && cargo test -p ovelo-dexrt
+  --lib media_cursor` — if green, iteration is proven and the
+  gallery defect narrows to fossify-side logic or loader delivery;
+  if red, the defect is IN the iteration lane and the test is the
+  exact failing-first repro. Disk freed to ~186Mi by deleting
+  /tmp/ovelo-safe, raw probe logs/pngs (all already archived gz in
+  docs/evidence). df verified.
