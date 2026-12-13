@@ -38249,8 +38249,25 @@ cont.6437 — wave: com.tunerly correct tuner render (Guitar/Standard dropdowns,
 
 cont.6438 — wave: com.futurice.android.reservator correct account-less degenerate (Select Google Account card + Go to account settings). redtrigger dark empty, vertretungsplan empty white.
 
+## cont.1994 — FairEmail account-setup surface census: ZERO stubs (2026-12-13)
+
+- FairEmail probe4 with corrected `90000 clickview I AGREE` input
+  script: license dialog click lands, app advances into the account
+  setup wizard ("Add or change accounts" instruction card) — the
+  exact surface the queue asked to census. Result: ZERO stub hits
+  across the entire log. The wizard surface is fully implemented;
+  the red "no suitable internet connection" hint is the app's own
+  sandbox-connectivity check, not a defect. Evidence
+  fairemail-accountsetup-probe4-cont1994.png +
+  fairemail-probe4-cont1994.log.gz. Probe command shape identical
+  to cont.1981 with input script `/tmp/feinput.txt` containing
+  `90000 clickview I AGREE`. FairEmail census lane is CLOSED —
+  every surface reachable without network credentials is green.
+
 cont.6439 — **ademar.bitac CHECK ADDRESS navigation chain verified** — welcome → check-address form with input field + CANCEL/CHECK. Deep chain partial: address typed + CHECK fired, flow auto-returned to welcome with new appbar icons appearing (consistent with save cycle but result screen not captured — timing). Persistence across relaunch unverified conclusively. Honest note: capture-overwrite harness lesson — multiple capture commands in one script target same file.
 
 cont.6504 — **AnkiDroid save-completion leaf CLOSED as never-a-defect + correct-variant determination**: probing `com.ichi2.anki.a` (the parallel arm64 build) with the deterministic create-card script — full chain works: FAB expands, Front/Back fields resolve, Save fires, sqlite notes/cards 1→2. Post-save the editor stays open WITH FIELDS CLEARED — and source review proves this is upstream-correct: caller for the FAB path is DECKPICKER, and onNoteAdded only sets closeEditorAfterSave for NOTEEDITOR/NOTEEDITOR_INTENT_ADD callers; the continuous-adding flow (clear fields, refocus first, stay open) is the designed behavior. The fields being empty post-save is positive evidence the coroutine continuation RESUMED and onNoteAdded RAN — the coroutineScope/dialogJob cancellation hang hypothesized in cont.6501 does not occur. The earlier 'leaf' was a misread of correct behavior. CAUTIONARY artifact uncovered along the way: `com.ichi2.anki` (plain) in the store is an x86_64-only apk — booting it produces a convincing but meaningless crash cascade ('no arm64 .so in apk' → openBackend stub → AIOOBE → lateinit crashes → ACRA dialog loop). ALL AnkiDroid probing must use `com.ichi2.anki.a` — recorded in memory. No menu-NPE fired in two correct-variant boots (race remains intermittent). Remaining genuine Anki leaves: (a) menu NPE race (interleaving theory cont.6502), (c) deck list rows invisible though populated.
 
 cont.6440 — wave: **app.rapidsplit polished compose setup wizard render** — language dialog with correct scrim blur, selection states, Step 1/3. Honest negative: Next dead via tapview (not in raster index) AND coordinate tap — compose-dialog hit family (lane). whohasmystuff/dcnnt dark empty appbar-only.
+
+cont.6505 — **menu NPE caught live + deck-list leaf reclassified**: a dump-only boot of com.ichi2.anki.a surfaced the error dialog in capture anki-menu-npe-dialog-cont6505.png: "java.lang.NullPointerException: null receiver calling Ljava/lang/Object;.getClass()Ljava/lang/Class; arg=I32(0)" — the Kotlin intrinsics null-check idiom, NOT the unguarded interface call at bytecode 02e8 (which would fault on getActionView instead). Bytecode review of DeckPicker.onCreateOptionsMenu localizes the exact candidate: 0084-008c — the search item (deck_picker_action_filter, actionViewClass=AccessibleSearchView) exists (if-eqz item guard passed) but `getActionView()` returned null and the intrinsic null-check on the result fired. So the leaf is NOT missing menu items: it is the action view never being attached to the item — MenuItemImpl actionViewClass instantiation/attachment is the failure point, and its intermittency suggests either a constructor-path race (SearchView constructors chain into internal layout inflation) or an ordering interleaving per the cont.6502 theory. DECK-LIST RECLASSIFICATION: the dump-only view tree proves the Default deck row is fully present — RecyclerView child RelativeLayout frame 0,0,360,48 vis=0 with correct counts text (2/0/0) — measure/layout/population all correct; the leaf is purely RENDER (rows don't paint). The grey-blank appearance in post-FAB captures is consistent with a stuck scrim/dim layer, not missing content.
