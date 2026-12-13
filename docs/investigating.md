@@ -36322,3 +36322,7 @@ leak is unscoped.
 
 - com.abezb.thirukuraldaily: Tamil classical literature renders with accurate complex-script shaping — திருக்குறள் title, kural 1118 verse with full conjunct glyphs, no tofu. Complex-script text pipeline solid.
 - com.autismprime.krassesSpiel: MOTION/TOUCH game menu with accurate huge typography.
+
+## cont.6255 — bullseye darts scoring chain verified
+
+- x653.bullseye: full scoring chain VERIFIED — dartboard photo bitmap, custom keypad digit input (180 entered via coordinate taps), + commits score: HOME column shows "180 321" — correct subtraction arithmetic (501−180=321). Input → game arithmetic → display end-to-end.
