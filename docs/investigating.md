@@ -40160,3 +40160,5 @@ cont.6567 — activitydiary renders tabs+<No Activity> empty state+camera/edit F
 cont.6568 — **simplelogin (major) input chain** — login fully renders (SIGN IN/PROTON/version); typed test@example.com lands in email field. Honest: clear-icon overlap in field decoration.
 
 cont.6569 — **dontkillmyapp introspection verified** — MANUFACTURER ovelo/DEVICE ovelo/Android 15 correctly read from build properties + full explanation text render. System-property introspection end-to-end in major app.
+
+cont.6570 — **connectbot (major SSH) Add host chain verified** — full form materializes: Nickname/Protocol ssh dropdown/Username/Host red-focus/Port 22 prefilled/Color category/pubkey sections. SIGNIFICANT: tapview resolves on this compose app — raster indexing works here, proving compose-hit failure is app-structure-dependent, not universal.
