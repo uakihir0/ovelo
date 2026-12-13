@@ -37788,3 +37788,8 @@ leak is unscoped.
 
 - Disk hit 254Mi free (writes failing, waves blocked). Freed 3Gi by deleting regenerable CoreSimulator/Caches. NOTE: /Library/Developer/CoreSimulator/Profiles holds 33Gi of iOS simulator runtimes unused by this project — recommend user-approved deletion. Also host has os.update snapshots failing with Stale NFS handle.
 - com.feko.generictabletoprpg, com.darshancomputing.BatteryIndicator, om.sstvencoder, com.github.xfalcon.vhosts, x653.bullseye: wave lost to disk-full, needs re-probe.
+
+## cont.6376 — BatteryIndicator live sensor introspection
+
+- com.darshancomputing.BatteryIndicator: complete battery status render — 100%, Charging (AC) green, "Since 100%, 0h 0m ago", 30.0°C, 5.0V, Good Health with correct icons + VIEW BATTERY USE. BatteryManager introspection pipeline end-to-end.
+- om.sstvencoder: shell with empty image frame. com.feko.generictabletoprpg: near-blank with small pencil icon. com.github.xfalcon.vhosts, x653.bullseye: probed.
