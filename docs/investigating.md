@@ -39607,3 +39607,5 @@ instrumented trace of the dex measurement arithmetic. Note the
 retracted alternatives: SwipeRefresh target specs are correct
 (verified), spec propagation correct (verified twice), re-measure
 contract fires correctly (verified).
+
+cont.6526 — vibecheck high-fidelity welcome render (logo bitmap, privacy card, emoji lock, shadowed button) BUT Get started dead by tapview-None AND coordinate tap — compose clickable family again (now the dominant compose blocker: openpetfoodfacts/timeclock/vibecheck/FitTrack/shopwithmom). golem async-empty negative; smokingtracker measure-collapse.
