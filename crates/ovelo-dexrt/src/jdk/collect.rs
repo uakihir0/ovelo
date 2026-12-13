@@ -9573,6 +9573,41 @@ mod park_drain_tests {
             "oracle: summingDouble compensates — 0.1 ten times is exactly 1.0"
         );
 
+        // Infinity rescue: a lone +inf sums to Infinity, not the NaN the
+        // raw compensation math produces; mixed-sign infinities stay NaN.
+        for (xs, expect_bits) in [
+            (vec![f64::INFINITY], f64::INFINITY.to_bits()),
+            (vec![f64::INFINITY, 1.0], f64::INFINITY.to_bits()),
+            // Mixed-sign infinities are genuinely undefined: the oracle
+            // answers NaN. Compare bit patterns only in the infinite
+            // cases — hardware NaN payloads legitimately vary.
+            (vec![f64::INFINITY, f64::NEG_INFINITY], f64::INFINITY.to_bits()),
+        ] {
+            let dmapper = V::Ref(vm.instantiate("Ltest/ToDblId;").expect("double mapper"));
+            let coll = match crate::jdk::call(&mut vm, cc, "summingDouble", "", &[dmapper]) {
+                Ok(Some(Some(x))) => x,
+                _ => panic!("summingDouble factory unresolved"),
+            };
+            let ditems: Vec<V> = xs
+                .iter()
+                .map(|x| crate::jdk::host(&mut vm, "Ljava/lang/Double;", crate::value::HostState::Slot(V::F64(*x))))
+                .collect();
+            let st = crate::jdk::host(&mut vm, sc, crate::value::HostState::List(ditems));
+            let r = collect1(&mut vm, sc, st, coll).expect("summingDouble inf collect");
+            if xs.len() == 2 && xs[0] == f64::INFINITY && xs[1] == f64::NEG_INFINITY {
+                assert!(
+                    unbox_f64(&vm, r).is_some_and(|x| x.is_nan()),
+                    "oracle: mixed-sign infinities sum to NaN"
+                );
+            } else {
+                assert_eq!(
+                    unbox_f64(&vm, r).map(|x| x.to_bits()),
+                    Some(expect_bits),
+                    "oracle: summingDouble infinity rescue for {xs:?}"
+                );
+            }
+        }
+
         // summarizingInt over 3,1,4 -> count 3, sum 8, min 1, max 4.
         let idm = V::Ref(vm.instantiate("Ltest/ToIntId;").expect("id mapper"));
         let coll = match crate::jdk::call(&mut vm, cc, "summarizingInt", "", &[idm]) {

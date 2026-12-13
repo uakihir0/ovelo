@@ -2764,6 +2764,12 @@ pub(crate) fn call(
                                         // ten times at exactly 1.0.
                                         let mut dsum = 0.0f64;
                                         let mut dcomp = 0.0f64;
+                                        // Plain uncompensated total: the
+                                        // JDK rescues spurious NaN
+                                        // compensation results with the
+                                        // simple sum when infinities made
+                                        // the correction itself undefined.
+                                        let mut dsimple = 0.0f64;
                                         if let Some(V::Ref(f)) = arg {
                                             for it in items.iter().copied() {
                                                 // Generic erasure delivers
@@ -2790,13 +2796,24 @@ pub(crate) fn call(
                                                     let velvel = dsum + tmp;
                                                     dcomp = (velvel - dsum) - tmp;
                                                     dsum = velvel;
+                                                    dsimple += fv;
                                                     n += 1;
                                                 }
                                             }
                                         }
                                         // JDK getSum shape: compensated
-                                        // total for the double flavors.
-                                        let fsum = dsum - dcomp;
+                                        // total for the double flavors,
+                                        // rescued by the simple sum when
+                                        // the compensation went NaN
+                                        // through same-signed infinities
+                                        // (oracle: a lone +inf sums to
+                                        // Infinity, never NaN).
+                                        let tmp = dsum - dcomp;
+                                        let fsum = if tmp.is_nan() && dsimple.is_infinite() {
+                                            dsimple
+                                        } else {
+                                            tmp
+                                        };
                                         if averaging {
                                             let avg = if n == 0 {
                                                 0.0
