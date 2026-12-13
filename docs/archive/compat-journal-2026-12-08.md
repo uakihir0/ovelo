@@ -25097,3 +25097,45 @@ correlation:
   deterministic SIGBUS killed the guest at boot. The gate r13 typing
   gate reproduced the K-9 SIGBUS with the new instrumentation output
   (pc==lr==fault_addr in the coroutine-stack band, artifact archived).
+
+cont.1927 — firstboot nav leaf: IMMINENT-redirect loss hypothesis — the only model fitting all in-boot evidence (2026-12-13)
+
+Night-cap analysis of the combined census+gauntlet probe (/tmp/kill-fb.log,
+invalidateForResult/invalidateChecked/tryImminentInvalidation in filter):
+
+* invalidateForResult fires ×115, invalidateChecked ×201,
+  tryImminentInvalidation ×112 — the gauntlet methods are all dex-visible
+  and active. The big strips (103->24 at line 11955, 24->13 at 18199)
+  have invalidateForResult events nearby but the census at both kill
+  drains shows invn=0 invsc=0 with cinv=2-4 — conditional-invalidation
+  residue accumulating without graduating.
+* THE MODEL THAT FITS EVERYTHING: invalidate()'s tryImminentInvalidation
+  redirect. When a write lands while a composition is mid-compose
+  (ic=1 — measured live in the sibling composition during BOTH kill
+  windows), scopes invalidating in that window redirect IMMINENT into the
+  in-progress composer instead of the invalidations map. IMMINENT is
+  non-IGNORED, so invalidatedScopes fills and the strip proceeds — but
+  the invalidations map stays empty (invn=0 at every post-strip
+  recompose — measured) and the re-read obligation transfers to the
+  in-progress composition. If that composition's structural pass does
+  not actually re-enter the moved scope (movable-content relocation —
+  the scope's group now lives in a different slot storage than the
+  composer actively composing), the re-read never happens anywhere:
+  strip-without-reread with a completely empty invalidations map, no
+  anchor-prune needed. Only firstboot hits this because only firstboot
+  runs welcome->home transition composition overlapping the event-write
+  stream; seeded composes home in the quiet boot path where writes never
+  race an active composer.
+* Corollary prediction for the next probe: the scopes being stripped in
+  the kill windows should show tryImminentInvalidation returning true
+  (redirect taken) — method-entry census can't see return values, so the
+  discriminator needs either a return-value trace point or scope-level
+  field census on RecomposeScopeImpl (anchor validity + ownership) at
+  strip time. Also worth probing: whether the isComposing flag of the
+  sibling composition ever clears post-transition — a stuck ic=1 would
+  make EVERY subsequent write redirect IMMINENT into a dead composer,
+  permanently swallowing all invalidations — the simplest possible
+  mechanism matching the total post-transition invalidation death.
+* Control caveat discovered: seeded roundtrip strips (94->8) are
+  confounded by real navigation disposal — not comparable as a control
+  for strip-recovery analysis.
