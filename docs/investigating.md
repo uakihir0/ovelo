@@ -35829,3 +35829,7 @@ leak is unscoped.
 
 - dk.dustytales.sixshooter: Spin! chain VERIFIED — cylinder chamber arrangement rotates between spins (red/gold chambers repositioned, random spin state machine end-to-end) on textured western-themed UI.
 - org.primftpd: full FTP server UI with accurate runtime permission introspection (storage/media-location/notifications all reported true). dev.alexjyong.babbypaint: full paint UI renders; honest negative — swipe doesn't paint (custom-canvas touch family, recorded).
+
+## cont.6185 — wave harvest
+
+- net.slions.fulguris.full.fdroid: browser onboarding renders (lightning logo, accurate theming). org.itishka.pointim: login renders over decoded bokeh photo background.
