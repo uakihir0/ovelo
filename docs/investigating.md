@@ -36143,3 +36143,29 @@ leak is unscoped.
 
 - ademar.bitac: full chain VERIFIED — CHECK ADDRESS navigates to entry screen, genesis address types accurately into the EditText (view-based input works), CHECK fires network lookup (loading spinner in appbar). Input → navigation → network initiation end-to-end; fetch completion unverified (lane network).
 - ch.joshuah.bibleverseapp: verse shell renders, network fetch pending.
+
+## cont.1935 — tint-list lane was THE orange-block producer; guard fix (2026-12-13)
+
+- probe67 OVELO_BGDBG rows: CheckableImageButton instances resolve
+  intermediate bg_color=0x00ffffff (transparent) — yet probe66 treedbg
+  showed final bg=0xfff57c00 opaque orange on the same class. Audit of
+  every post-print lane: parent-content propagation (no), multiply-tint
+  (preserves base alpha — transparent stays transparent), P_BG_TINT_LIST
+  lane — THE ONLY lane that outputs a raw resting color with no alpha
+  guard, replacing the fill outright. The appcompat/material end-icon
+  style carries a backgroundTintList resting at the solid accent; SRC_IN
+  on real Android tints within the shape alpha — a content-less ripple
+  has no shape alpha, so nothing paints. The flattened model dropped
+  alpha and painted the whole widget solid orange.
+- FIX (view.rs): the tint-list lane is skipped when the view's
+  background resolves to a selectable-item reference (attr or one-level
+  style item) — same detection as the existing selectable_bg/chrome
+  logic. reddit's indicatorfastscroll thumb pill (the lane's original
+  use case) is a white rounded shape, not selectable — unaffected.
+  888+37 green pre-probe; probe68 running for visual verification
+  (captures at +200s/+330s).
+- DEFERRED again: unit-level failing-first (dex-instance+CSL+attr graph
+  in testdex remains heavy, same as cont.1928) — visual before/after
+  is the evidence, archived under docs/evidence.
+- DISK: 234Mi free crisis mid-turn — kped67.log was 158MB (gzipped to
+  1.7MB), target/ is 3.5GB, incremental/ removed. Freed back to 375Mi.
