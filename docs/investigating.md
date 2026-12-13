@@ -37200,3 +37200,10 @@ leak is unscoped.
 - v4lpt.vpt.f036.esw: CHAIN partial-verified — ADD EVENT! → entry form with correct current date preview "2026-12-13 (Sun) Today"; typing lands "New Year" perfectly in Title. Date field shows "20261-23-1" for typed "2026-12-31" — TextWatcher auto-dash insertion interacting with literal dashes (ambiguous whether runtime input-ordering defect or correct watcher behavior; noted).
 - mattecarra.accapp: correct "No Root / AccA requires ROOT" degradation + 3-tab bottom nav.
 - evil.spin: dark spin-wheel shell with ADD field.
+
+## cont.6320 — edifier remote / ipcam wave
+
+- ir.remote.edifier.rc10e: speaker remote control grid renders (power/mute/volume/L1/L2/OPT/COX/bluetooth/transport icons); minor glyph glitching.
+- com.github.niqdev.ipcam: menu list renders with overlap; lib version correct (v1.6.0).
+- org.hollowbamboo.chordreader2: dark empty shell.
+- starcom.snd, com.example.hochi.nextcompanion: minimal/blank.
