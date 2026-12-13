@@ -39888,3 +39888,5 @@ cont.6540 — ruammij partial — privacy scanner initiates "Scanning all apps" 
 cont.6541 — leafpad partial — German changelog content renders richly (bullets/sections) but z-order collapse: MAKE-A-NOTE button+header overlap content. anuto blank.
 
 cont.6542 — **Mastodon official welcome flagship render** — elephant mascot illustration bitmap (detailed cartoon), logo, Join/PICK-ANOTHER-SERVER/LEARN-MORE/LOG-IN buttons. Honest notes: some text white-on-white (theme fidelity); Join button dispatches (custom ProgressBarButton) but no visible progress — network-dependent join flow doesn't complete (async family).
+
+cont.6543 — wave negatives: feedexfork appbar-only (async feed family), ringdroid dark-empty.
