@@ -34369,6 +34369,17 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - io.github.wh201906.serialpipe: VERIFIED — START SERVER tap transitions button to STOP SERVER: UDP DatagramSocket bind+server state machine chain alive end-to-end.
 - com.matt.bolton: scanning state correct. hidden.protectedwp.safespace: black.
 
+## cont.1902 — stub surface exhausted in keepassdx probe (2026-12-13)
+
+- probe41 (OVELO_STUBDBG=1, 144k+ lines): ZERO [stub-arm] hits. The
+  unimplemented-framework-surface mine is exhausted for the KeePassDX
+  flows exercised — the hundreds of fix rounds have covered everything
+  these paths touch. Structural-defect hunting must switch lanes:
+  constructor-chain holes need dex-level bytecode-vs-host cross-checks
+  (static analysis lane), not runtime stub observation. Also note the
+  correct log tag is [stub-arm], not stubdbg — future probes grep
+  accordingly.
+
 ## cont.5991 — fossify.messages navigation chain VERIFIED
 
 - org.fossify.messages: VERIFIED — Start a conversation navigates to New conversation screen (contact input + correct empty state). Fossify-commons navigation family validated.
