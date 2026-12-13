@@ -36713,6 +36713,40 @@ mod compound_drawable_layout_tests {
     /// false Canvas answer (or vice versa) is the isHardwareAccelerated-
     /// style contradiction class: compose/apps branch on both and the two
     /// paths must agree on which composition model is live.
+    /// Static-analysis lane (cont.1966): constructor-chain holes can
+    /// also hide in the GUEST-extends-framework direction — a dex
+    /// subclass of a framework widget must instantiate cleanly; a
+    /// subclass of a non-view framework class must NOT gain view host
+    /// state. Both directions pinned.
+    #[test]
+    fn constructor_chain_guest_subclass_smoke() {
+        let mk = |class: &'static str, sup: &'static str| {
+            let (bytes, _ix) = td_build(&[ovelo_dex::testdex::C {
+                ext: false,
+                class,
+                sup: Some(sup),
+                ifaces: &[],
+                sfields: &[],
+                ifields: &[],
+                methods: vec![],
+            }]);
+            Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+        };
+        let mut vm = mk("Lcom/app/MyTextView;", "Landroid/widget/TextView;");
+        let h = vm
+            .instantiate("Lcom/app/MyTextView;")
+            .expect("guest widget subclass must instantiate without throwing");
+        assert!(h != 0, "guest widget subclass instance must be nonzero");
+        let mut vm2 = mk("Lcom/app/MyThing;", "Ljava/lang/Object;");
+        let h2 = vm2
+            .instantiate("Lcom/app/MyThing;")
+            .expect("plain subclass instantiates");
+        assert!(
+            pseudo_get(&vm2, h2, P_IS_VIEW).is_none(),
+            "non-view subclass must NOT gain view host state"
+        );
+    }
+
     #[test]
     fn hardware_acceleration_consistent_across_lanes() {
         let mut vm = bare_vm();
