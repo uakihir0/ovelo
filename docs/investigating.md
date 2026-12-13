@@ -39949,3 +39949,7 @@ cont.6544 — **astroclock absolute flagship** — live astronomical clock: corr
   failing-first test: throw host IOException inside try, catch
   IOException in dex — assert caught.
 - Suite 925+1 green pending verify; disk 2.3Gi.
+
+cont.6545 — monly high-fidelity finance render (green theme, zero-state accounts/budgets/transactions) — compose, add-transaction tapview-None. piratedice compass-rose canvas render correct (German cardinal labels).
+
+cont.6546 — wave negatives: broker menu rows don't respond (tapview-None + coordinate), wavelines shell-only. tempo blank.
