@@ -39764,3 +39764,5 @@ cont.6533 — dozencalc partial — dozenal keypad renders (correct base-12 arra
   Banked: `OVELO_TRACE_THROW=1 OVELO_STREAMDBG=1 OVELO_PICKER_CANCEL=1
   /tmp/ovelo-safe run org.fossify.gallery` — read exceptions first.
 - Suite 922+1 green; disk 2.3Gi.
+
+cont.6534 — spacetraderclassic flagship title render — starfield/planet/spaceship bitmap composition + pixel-font START. Honest negative: START dead by tapview-None (custom-drawn text) AND coordinate tap — custom canvas hit family (breakout/BodhiTimer consistent).
