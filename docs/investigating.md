@@ -35859,3 +35859,7 @@ leak is unscoped.
 ## cont.6191 — wave harvest
 
 - io.github.dlbeswick.kreuungching: localhost/index.html connection failure — sixth localhost-WebView-family confirmation (deep-webview lane). de.koelle.christian.trickytripper: main shell renders, changelog dialog-inline family.
+
+## cont.6192 — wave harvest
+
+- ch.pocketpc.nearbyglasses: BLE-scanner UI renders accurately. com.frabon.rememberthedate: shell renders but header icons glitch-decoded (bitmap defect family, recorded).
