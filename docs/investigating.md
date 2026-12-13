@@ -41228,3 +41228,29 @@ cont.6651 — simpill deep chain verified — welcome Ok dismiss → ADD navigat
 - Static-analysis lane is CLOSED (5/5 pinned green, cont.2058).
   Exact next: implement the sweep cache OR read hwaccel lane for
   remaining census surface. Suite 931+1 green; UNPUSHED 0.
+
+## cont.2060 — sweep-cache optimization REJECTED-WITH-MEASUREMENT: the clones are semantically load-bearing (2026-12-13)
+
+- Analysis of the 6 allocs/flooded-sweep: the scan-gen cache already
+  exists (popup_frame_scan_gen); the residual cost is the re-walk
+  itself. Two obvious cheap wins examined and REJECTED:
+  (1) merging the two view_roots.clone() passes — UNSAFE: the second
+      clone deliberately re-reads view_roots AFTER
+      attach_pending_dialog_roots mutates it; merging drops same-pass
+      sweep coverage for newly attached popup roots (behaviour change,
+      not a pure optimization);
+  (2) a persistent scratch Vec — UNSAFE without a reentrancy audit:
+      the walk calls back into guest code (measure/layout) which can
+      re-enter sweep paths or mutate view_roots; a shared scratch
+      buffer aliasing across reentrant frames corrupts iteration.
+- The remaining ~4 allocs live inside ensure_subtree_frames' child-
+  list cloning, which exists for the same mutation-versus-iteration
+  reason. Verdict: the 6-alloc flooded cost is the price of correct
+  mutation-safe iteration; reducing it requires a generation-keyed
+  child-list cache with invalidation plumbing — a dedicated segment,
+  banked as future work with exact measurements (564ns/6 allocs
+  flooded baseline in docs/evidence/sweep-allocs-bench-cont2058.log).
+- REJECT-WITH-MEASUREMENT recorded per kicker protocol. Suite 931+1
+  green; UNPUSHED 0; disk 1.5Gi. Next unmeasured surface: multi-method
+  widget resolution/boxing census — start by grepping box_/unbox
+  counters in lang.rs.
