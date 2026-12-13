@@ -40011,3 +40011,5 @@ cont.6553 — **fossify musicplayer deep navigation chain** — folder list (med
   dithered/noisy rendering — inspect pixel-format conversion in
   the bitmap→surface lane (RGB565 vs 8888 stride).
 - Suite 925+1 green; UNPUSHED 0; disk 2.2Gi.
+
+cont.6554 — **Kore (Kodi remote, major) wizard+discovery chain** — NEXT fires → wizard advances and performs real network media-center discovery, correctly degrading to "No media center found" + SEARCH AGAIN. Input→wizard state→network scan→degradation end-to-end. Honest: hero bitmap overlaps body text (z-order), NEXT button glyph glitched. opendrummer shell-only negative.
