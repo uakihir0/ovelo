@@ -37294,3 +37294,22 @@ leak is unscoped.
 - net.leodesouza.blitz: CHAIN verified — tap white side → white clock counts down live (04:43.7) while black stays frozen at 05:03.0 — EXACT chess-clock state semantics. Input→state machine→live render flagship.
 - ee.malt.diadem: correct "Can't reach Diadem Map" offline degradation over pin map.
 - de.andicodes.vergissnix, org.y20k.stayput, de.sirjofri.fingerlist: blank/minimal.
+
+## cont.1962 — constructor matrix extended to 14 widget classes (2026-12-13)
+
+- constructor_chain_host_state_smoke matrix now covers View,
+  ViewGroup, FrameLayout, LinearLayout, ScrollView, TextView,
+  EditText, ImageView, ImageButton, Button, CheckBox, ProgressBar —
+  every construction completes without throwing and leaves readable
+  host state; negative direction (garbage descriptor) still pinned.
+  900+1 green.
+- Residual 110 dialog measures analysis (churn lever assessment):
+  with structural_gen the remaining re-arms come from input-side
+  mutations during the dialog lifetime — in the probe these are the
+  back-key events and fragment lifecycle transitions, i.e. legitimate
+  re-measures. Further reduction would require distinguishing
+  dialog-subtree mutations from activity-side ones (a per-subtree
+  generation), but the residual cost is ~110 dex measure chains per
+  dialog LIFETIME — already noise-level. Verdict: measured and
+  dismissed, same as the popup-scan lever; recorded so no future
+  session re-chases it.
