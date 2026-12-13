@@ -34789,3 +34789,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - at.h4x.awhip: VERIFIED — UNDERSTOOD dismisses safety notice → main whip UI (dialog chain).
 - eu.veldsoft.vitosha.poker.odds: CALCULATE tap lands but no result without card selection — inconclusive.
 - org.herac.tuxguitar.android.application: appbar renders, body blank.
+
+## cont.6047 — geminiassist full Gemini web UI FLAGSHIP
+
+- io.github.acidefluorhydrique.geminiassist: FLAGSHIP — full Gemini web UI renders in-app: Nano Banana 3 promo with decoded imagery, chat input bar, Sign in. WebView content rendering fully alive for this app.
+- de.danoeh.antennapod: home renders with skeleton loading UX, bottom nav, Echo 2026 promo card — correct structure.
+- app.subster: polished compose onboarding renders correctly.
