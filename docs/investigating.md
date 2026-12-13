@@ -40536,3 +40536,27 @@ lookup/scaling drops it. POST-GATES PROBE SPEC: boot with OVELO_FABDBG
 (the instrumentation already logs the terminal radius) plus a temporary
 step-by-step trace of each hop for FloatingActionButton — one boot
 decides which hop dies.
+
+## cont.2040 — refined reading of the handle evidence: h118/h178 ARE pool-bitmap-shaped (dims exactly 118x118/178x178 = the bmpcreate dims) — two object populations with identical dimensions exist (2026-12-13)
+
+- Re-reading cont.2038: the render-scan hits h118 (118x118) and
+  h178 (178x178) — dims EXACTLY matching the bmpcreate pool bitmap
+  dims. So the view DOES scan pool-shaped bitmaps — but the canvas
+  writes land in high handles (20086/56265+) with the same dims.
+  TWO populations of same-dimension bitmaps: one rendered
+  (low/early handles), one written (high/late handles). The write
+  population is never scanned by the render lane.
+- Hypothesis to test first (cheapest): the inBitmap field read in
+  bitmap_decode_opts — if glide stores the pool bitmap in
+  options.inBitmap but our field read misses (field stored under a
+  different owner desc after R8 relayout), decode falls back to a
+  fresh bitmap — content correct but pool object NEVER written,
+  and glide renders the (empty) pool object it still holds.
+  Discriminator: whether decode_opts ever takes the in_bm branch
+  at runtime — instrument the branch with a counter/eprintln
+  (imgdbg) and probe: zero hits = field-read miss confirmed.
+- Exact next edit: in bitmap_decode_opts (android.rs:29783) add
+  `if crate::dbg_flag("OVELO_IMGDBG") { eprintln!("[imgdbg]
+  decode_opts inbm={} dims={:?}", in_bm.is_some(), dims) }` then
+  rebuild+probe. Red/green in one probe.
+- Suite 926+1 green; UNPUSHED 0; disk 2.2Gi.
