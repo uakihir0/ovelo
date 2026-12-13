@@ -36074,3 +36074,8 @@ leak is unscoped.
 
 - com.faltenreich.diaguard: diabetes dashboard renders with correct empty-state degradation (Today/Average/Trend structure intact).
 - io.github.vipaol.mobapp.game: game menu renders; honest negative — Play tap does not navigate (custom-view input routing gap family).
+
+## cont.6222 — tasks.org onboarding + transistor
+
+- org.tasks: major-app onboarding renders faithfully (logo, Add account/Continue without sync/Import backup). Honest negative: Continue-without-sync tap does not advance (compose clickable family — lane).
+- org.y20k.transistor: radio shell renders player transport bar.
