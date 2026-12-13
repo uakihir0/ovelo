@@ -38209,3 +38209,9 @@ cont.6503 — **gate suite r15 telemetry (post-firstboot-fix main, binary Dec 13
   STARTED tap → deck list (sqlite-heavy path) — the exact next probe
   command is cont.1981's shape with package com.ichi2.anki plus
   `90000 clickview GET STARTED` in the input script.
+
+cont.6428 — **io.timelimit.android.open deep wizard chain verified (3 levels)**: ACCEPT AND CONTINUE → NEXT ×2 all fired (MaterialButton tapview-confirmed) reaching "Please select a mode" page. Honest defect: mode-selection body renders as a solid BLACK BOX — fragment container content never materializes (lane) — and taps inside it do nothing. meshkachoutility partial: important-notice dialog renders over disconnected-status dashboard with correct GPL text + bottom nav. jsonlist/recordtimedroid/jquarks empty-body shells. com.chooloo.www.koler capture lost.
+
+cont.6429 — **yetzio.yetcalc expression input chain partial verification**: tapview 7/+/8 all fired and expression area shows "7+8" — multi-key compose calculator input works. Honest negatives: equals button (round compose FAB-style) doesn't fire via coordinate tap (265,587) — compose round-button hit family; result never computed; bottom-row digit glyphs render corrupted (tofu-scrambled zeros); tapview can't index the "=" glyph. Yetcalc remains input-partial.
+
+cont.6430 — harvest wave: **com.internalpositioning.find3 input chain partial** — "testfam" typed into Family field exactly; Scan button tapview matched at hit-frame (83,28) far from its visual position (hit-frame misplacement family — button never fires). Honest negatives: anupam.acrylic empty white, smsscheduler/boop minimal shells. Wave collision note: parallel sessions share /tmp/wave.txt — use unique filenames.
