@@ -34698,3 +34698,8 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 
 - de.szalkowski.activitylauncher: VERIFIED — OK dismisses disclaimer → main UI with tab bar (Favorites empty-state correct).
 - com.mbosse.gymloga: blank dark. net.nhiroki.bluelineconsole: splash correct.
+
+## cont.6033 — kouchat live time-aware chat log
+
+- net.usikkert.kouchat.android: chat log renders with correct timestamps and correct current date "Saturday, 12 December 2026"; correct not-connected degradation; user list panel correct.
+- audio.omgsoundboard: blank dark. es.eoinrul.ecwt: menu buttons render dark-on-dark (theme family).
