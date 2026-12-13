@@ -35298,3 +35298,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 
 - FIX: https://localhost Cordova origin now serves from extracted assets/www (matching WebViewAssetLoader semantics). Committed.
 - REFINED ROOT CAUSE: even with content served, the guest never receives onPageFinished/deviceready — the guest-side navigation callback + cordova exec bridge is the true blocker (deep-WebView lane). Splash auto-hide waits for deviceready, so occlusion+timeout are circular consequences.
+
+## cont.6119 — wave harvest
+
+- fr.nogafam.lifecounter: MTG life counter renders with correct 20/20.
+- com.babytouchlock: polished full settings UI renders.
+- com.minar.randomix: gradient splash renders.
