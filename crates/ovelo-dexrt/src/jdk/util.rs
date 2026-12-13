@@ -452,6 +452,198 @@ fn eval_flatmap_match(vm: &mut Vm, this: V, pred: u32, name: &str) -> Rt<Option<
         _ => 1,
     }))
 }
+/// Math.min/Math.max double semantics for summary statistics: NaN
+/// contaminates either way and signed zeroes keep their ordering
+/// (-0 for min, +0 for max).
+fn java_math_min(a: f64, b: f64) -> f64 {
+    if a.is_nan() || b.is_nan() {
+        f64::NAN
+    } else if a == b {
+        if a == 0.0 && (a.is_sign_negative() || b.is_sign_negative()) {
+            -0.0
+        } else {
+            a
+        }
+    } else if a < b {
+        a
+    } else {
+        b
+    }
+}
+
+fn java_math_max(a: f64, b: f64) -> f64 {
+    if a.is_nan() || b.is_nan() {
+        f64::NAN
+    } else if a == b {
+        if a == 0.0 && (a.is_sign_positive() || b.is_sign_positive()) {
+            0.0
+        } else {
+            a
+        }
+    } else if a > b {
+        a
+    } else {
+        b
+    }
+}
+
+fn summary_stats_kind(class: &str) -> Option<&'static str> {
+    match class {
+        "Ljava/util/IntSummaryStatistics;" => Some("int"),
+        "Ljava/util/LongSummaryStatistics;" => Some("long"),
+        "Ljava/util/DoubleSummaryStatistics;" => Some("double"),
+        _ => None,
+    }
+}
+
+/// Host layout: [count, sum, min, max] — count is always I64; the rest
+/// are kind-typed (int sums accumulate in the long field like the JDK).
+fn summary_stats_fresh(kind: &str) -> Vec<V> {
+    match kind {
+        "int" => vec![V::I64(0), V::I64(0), V::I32(i32::MAX), V::I32(i32::MIN)],
+        "long" => vec![V::I64(0), V::I64(0), V::I64(i64::MAX), V::I64(i64::MIN)],
+        _ => vec![
+            V::I64(0),
+            V::F64(0.0),
+            V::F64(f64::INFINITY),
+            V::F64(f64::NEG_INFINITY),
+        ],
+    }
+}
+
+fn summary_stats_values(vm: &Vm, v: V) -> Vec<V> {
+    if let V::Ref(h) = v {
+        if let Some(Obj::Host {
+            state: HostState::List(items),
+            ..
+        }) = vm.heap.get(h)
+        {
+            if items.len() == 4 {
+                return items.clone();
+            }
+        }
+    }
+    Vec::new()
+}
+
+fn summary_stats_store(vm: &mut Vm, v: V, items: Vec<V>) {
+    if let V::Ref(h) = v {
+        if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(h) {
+            *state = HostState::List(items);
+        }
+    }
+}
+
+fn summary_stats_accept_items(vm: &mut Vm, kind: &str, items: &mut Vec<V>, v: V) {
+    let (iv, fv) = num_pair(vm, v);
+    let count = match items[0] {
+        V::I64(c) => c,
+        _ => 0,
+    };
+    items[0] = V::I64(count + 1);
+    match kind {
+        "int" => {
+            let sum = match items[1] {
+                V::I64(x) => x,
+                _ => 0,
+            };
+            items[1] = V::I64(sum.wrapping_add(iv));
+            let x32 = iv as i32;
+            let mn = match items[2] {
+                V::I32(m) => m,
+                _ => i32::MAX,
+            };
+            let mx = match items[3] {
+                V::I32(m) => m,
+                _ => i32::MIN,
+            };
+            items[2] = V::I32(mn.min(x32));
+            items[3] = V::I32(mx.max(x32));
+        }
+        "long" => {
+            let sum = match items[1] {
+                V::I64(x) => x,
+                _ => 0,
+            };
+            items[1] = V::I64(sum.wrapping_add(iv));
+            let mn = match items[2] {
+                V::I64(m) => m,
+                _ => i64::MAX,
+            };
+            let mx = match items[3] {
+                V::I64(m) => m,
+                _ => i64::MIN,
+            };
+            items[2] = V::I64(mn.min(iv));
+            items[3] = V::I64(mx.max(iv));
+        }
+        _ => {
+            let sum = match items[1] {
+                V::F64(x) => x,
+                _ => 0.0,
+            };
+            items[1] = V::F64(sum + fv);
+            let mn = match items[2] {
+                V::F64(m) => m,
+                _ => f64::INFINITY,
+            };
+            let mx = match items[3] {
+                V::F64(m) => m,
+                _ => f64::NEG_INFINITY,
+            };
+            items[2] = V::F64(java_math_min(mn, fv));
+            items[3] = V::F64(java_math_max(mx, fv));
+        }
+    }
+}
+
+fn summary_stats_combine_items(kind: &str, items: &mut Vec<V>, other: &[V]) {
+    if other.len() != 4 {
+        return;
+    }
+    let oc = match other[0] {
+        V::I64(c) => c,
+        _ => 0,
+    };
+    let c = match items[0] {
+        V::I64(c) => c,
+        _ => 0,
+    };
+    items[0] = V::I64(c + oc);
+    match kind {
+        "int" | "long" => {
+            let s = match (items[1], other[1]) {
+                (V::I64(a), V::I64(b)) => a.wrapping_add(b),
+                _ => 0,
+            };
+            items[1] = V::I64(s);
+            match (items[2], other[2], items[3], other[3]) {
+                (V::I32(mn), V::I32(omn), V::I32(mx), V::I32(omx)) => {
+                    items[2] = V::I32(mn.min(omn));
+                    items[3] = V::I32(mx.max(omx));
+                }
+                (V::I64(mn), V::I64(omn), V::I64(mx), V::I64(omx)) => {
+                    items[2] = V::I64(mn.min(omn));
+                    items[3] = V::I64(mx.max(omx));
+                }
+                _ => {}
+            }
+        }
+        _ => {
+            let s = match (items[1], other[1]) {
+                (V::F64(a), V::F64(b)) => a + b,
+                _ => 0.0,
+            };
+            items[1] = V::F64(s);
+            if let (V::F64(mn), V::F64(omn), V::F64(mx), V::F64(omx)) =
+                (items[2], other[2], items[3], other[3])
+            {
+                items[2] = V::F64(java_math_min(mn, omn));
+                items[3] = V::F64(java_math_max(mx, omx));
+            }
+        }
+    }
+}
 
 /// `Stream.sorted` is lazy in Java. Store the comparator as a pending
 /// stage and force it when any downstream operation observes the stream;
@@ -1085,6 +1277,130 @@ pub(crate) fn call(
                 | "removeNodeChangeListener" | "removePreferenceChangeListener" | "<init>" => Some(None),
                 _ => None,
             }
+        } else if summary_stats_kind(class).is_some() {
+            let kind = summary_stats_kind(class).unwrap_or("int");
+            let this = args.first().copied().unwrap_or(V::Ref(0));
+            match name {
+                "<init>" => {
+                    summary_stats_store(vm, this, summary_stats_fresh(kind));
+                    Some(None)
+                }
+                "accept" => {
+                    let mut items = summary_stats_values(vm, this);
+                    if items.len() != 4 {
+                        items = summary_stats_fresh(kind);
+                    }
+                    let v = args.get(1).copied().unwrap_or(V::I32(0));
+                    summary_stats_accept_items(vm, kind, &mut items, v);
+                    summary_stats_store(vm, this, items);
+                    Some(None)
+                }
+                "combine" => {
+                    let mut items = summary_stats_values(vm, this);
+                    if items.len() != 4 {
+                        items = summary_stats_fresh(kind);
+                    }
+                    let other = summary_stats_values(vm, args.get(1).copied().unwrap_or(V::Ref(0)));
+                    summary_stats_combine_items(kind, &mut items, &other);
+                    summary_stats_store(vm, this, items);
+                    Some(None)
+                }
+                "getCount" => {
+                    let items = summary_stats_values(vm, this);
+                    Some(Some(items.first().copied().unwrap_or(V::I64(0))))
+                }
+                "getSum" => {
+                    let items = summary_stats_values(vm, this);
+                    let v = items.get(1).copied().unwrap_or(if kind == "double" { V::F64(0.0) } else { V::I64(0) });
+                    Some(Some(v))
+                }
+                "getMin" => {
+                    let items = summary_stats_values(vm, this);
+                    let v = items.get(2).copied().unwrap_or(V::I32(0));
+                    Some(Some(v))
+                }
+                "getMax" => {
+                    let items = summary_stats_values(vm, this);
+                    let v = items.get(3).copied().unwrap_or(V::I32(0));
+                    Some(Some(v))
+                }
+                "getAverage" => {
+                    let items = summary_stats_values(vm, this);
+                    let count = match items.first().copied().unwrap_or(V::I64(0)) {
+                        V::I64(c) => c,
+                        _ => 0,
+                    };
+                    let avg = if count <= 0 {
+                        0.0
+                    } else {
+                        match items.get(1).copied().unwrap_or(V::I64(0)) {
+                            V::I64(sum) => sum as f64 / count as f64,
+                            V::F64(sum) => sum / count as f64,
+                            _ => 0.0,
+                        }
+                    };
+                    Some(Some(V::F64(avg)))
+                }
+                "toString" => {
+                    // JDK: IntSummaryStatistics{count=2, sum=3, min=-2,
+                    // average=1.500000, max=5}; double stats print all
+                    // floating fields with %f-style six decimals.
+                    let items = summary_stats_values(vm, this);
+                    let count = match items.first().copied().unwrap_or(V::I64(0)) {
+                        V::I64(c) => c,
+                        _ => 0,
+                    };
+                    let avg = if count <= 0 {
+                        0.0
+                    } else {
+                        match items.get(1).copied().unwrap_or(V::I64(0)) {
+                            V::I64(sum) => sum as f64 / count as f64,
+                            V::F64(sum) => sum / count as f64,
+                            _ => 0.0,
+                        }
+                    };
+                    let fmt6 = |x: f64| -> String {
+                        if x.is_nan() {
+                            "NaN".into()
+                        } else if x.is_infinite() {
+                            if x.is_sign_positive() { "Infinity".into() } else { "-Infinity".into() }
+                        } else {
+                            format!("{x:.6}")
+                        }
+                    };
+                    let simple = class
+                        .trim_start_matches("Ljava/util/")
+                        .trim_end_matches(';');
+                    let body = if kind == "double" {
+                        let f = |i: usize| -> f64 {
+                            match items.get(i).copied().unwrap_or(V::F64(0.0)) {
+                                V::F64(x) => x,
+                                _ => 0.0,
+                            }
+                        };
+                        format!(
+                            "{simple}{{count={count}, sum={}, min={}, average={}, max={}}}",
+                            fmt6(f(1)),
+                            fmt6(f(2)),
+                            fmt6(avg),
+                            fmt6(f(3)),
+                        )
+                    } else {
+                        let mut i = |i: usize| -> i64 {
+                            num_pair(vm, items.get(i).copied().unwrap_or(V::I64(0))).0
+                        };
+                        format!(
+                            "{simple}{{count={count}, sum={}, min={}, average={}, max={}}}",
+                            i(1),
+                            i(2),
+                            fmt6(avg),
+                            i(3),
+                        )
+                    };
+                    Some(Some(jstr(vm, &body)))
+                }
+                _ => None,
+            }
         } else if class == "Ljava/util/ServiceLoader;"
             || class.starts_with("Ljava/util/stream/")
             || class.starts_with("Ljava/util/concurrent/locks/")
@@ -1219,7 +1535,7 @@ pub(crate) fn call(
                 | "min" | "max" | "sorted" | "distinct" | "limit" | "skip" | "peek" | "onClose"
                 | "close" | "isParallel" | "sequential" | "parallel" | "unordered"
                 | "sum" | "average" | "boxed" | "asLongStream" | "asDoubleStream"
-                | "takeWhile" | "dropWhile"
+                | "summaryStatistics" | "takeWhile" | "dropWhile"
                 | "iterator0" | "spliterator" => {
                     let this = args.first().copied().unwrap_or(V::Ref(0));
                     if matches!(name, "findFirst" | "findAny") {
@@ -1444,6 +1760,22 @@ pub(crate) fn call(
                             Some(Some(stream_like(vm, class, this, out)))
                         }
                         "count" => Some(Some(V::I64(items.len() as i64))),
+                        "summaryStatistics" => {
+                            // Primitive streams materialize full statistics
+                            // in one pass — same accumulation contract as
+                            // accept() on a mutable instance.
+                            let kind = stream_kind(vm, class, this);
+                            let mut vals = summary_stats_fresh(kind);
+                            for item in items.iter().copied() {
+                                summary_stats_accept_items(vm, kind, &mut vals, item);
+                            }
+                            let cls = match kind {
+                                "int" => "Ljava/util/IntSummaryStatistics;",
+                                "long" => "Ljava/util/LongSummaryStatistics;",
+                                _ => "Ljava/util/DoubleSummaryStatistics;",
+                            };
+                            Some(Some(host(vm, cls, HostState::List(vals))))
+                        }
                         "toList" => {
                             Some(Some(host(vm, "Ljava/util/List;", HostState::List(items))))
                         }
@@ -3296,6 +3628,121 @@ mod currency_tests {
         // oracle: unlock without ownership throws IllegalMonitorState
         let r = crate::jdk::call(&mut vm, lc, "unlock", "()V", &[lock]);
         assert!(r.is_err(), "unlock of free lock throws");
+    }
+
+    #[test]
+    fn primitive_summary_statistics_follow_oracle_value_semantics() {
+        let mut vm = test_vm();
+        let ic = "Ljava/util/stream/IntStream;";
+        let sc = "Ljava/util/IntSummaryStatistics;";
+        let st = match crate::jdk::call(
+            &mut vm,
+            ic,
+            "of",
+            "(II)Ljava/util/stream/IntStream;",
+            &[V::I32(1), V::I32(2)],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("IntStream.of must resolve"),
+        };
+        let stats = match crate::jdk::call(&mut vm, ic, "summaryStatistics", "()Ljava/util/IntSummaryStatistics;", &[st]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("summaryStatistics must resolve"),
+        };
+        if let V::Ref(h) = stats {
+            match vm.heap.get(h) {
+                Some(Obj::Host { desc, .. }) => assert_eq!(desc, sc, "oracle: IntStream summaries are IntSummaryStatistics"),
+                _ => panic!("summary statistics must be host"),
+            }
+        }
+        let count = crate::jdk::call(&mut vm, sc, "getCount", "()J", &[stats]);
+        assert!(matches!(count, Ok(Some(Some(V::I64(2))))), "oracle: count");
+        let sum = crate::jdk::call(&mut vm, sc, "getSum", "()J", &[stats]);
+        assert!(matches!(sum, Ok(Some(Some(V::I64(3))))), "oracle: int sum widens to long");
+        let min = crate::jdk::call(&mut vm, sc, "getMin", "()I", &[stats]);
+        assert!(matches!(min, Ok(Some(Some(V::I32(1))))), "oracle: int min");
+        let max = crate::jdk::call(&mut vm, sc, "getMax", "()I", &[stats]);
+        assert!(matches!(max, Ok(Some(Some(V::I32(2))))), "oracle: int max");
+        let avg = crate::jdk::call(&mut vm, sc, "getAverage", "()D", &[stats]);
+        assert!(matches!(avg, Ok(Some(Some(V::F64(x)))) if (x - 1.5).abs() < 1e-9), "oracle: average");
+
+        // Empty int summaries use the exact integer sentinels.
+        let empty = match crate::jdk::call(&mut vm, ic, "empty", "()Ljava/util/stream/IntStream;", &[]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("IntStream.empty must resolve"),
+        };
+        let stats = match crate::jdk::call(&mut vm, ic, "summaryStatistics", "", &[empty]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("empty summaryStatistics must resolve"),
+        };
+        let min = crate::jdk::call(&mut vm, sc, "getMin", "", &[stats]);
+        assert!(matches!(min, Ok(Some(Some(V::I32(i32::MAX))))), "oracle: empty int min sentinel");
+        let max = crate::jdk::call(&mut vm, sc, "getMax", "", &[stats]);
+        assert!(matches!(max, Ok(Some(Some(V::I32(i32::MIN))))), "oracle: empty int max sentinel");
+
+        // Constructors mint mutable empty statistics; accept and combine
+        // update count/sum/min/max with wrapping integral addition.
+        let a = crate::jdk::host(&mut vm, sc, HostState::Empty);
+        let init = crate::jdk::call(&mut vm, sc, "<init>", "()V", &[a]);
+        assert!(matches!(init, Ok(Some(None))), "constructor must initialize");
+        let _ = crate::jdk::call(&mut vm, sc, "accept", "(I)V", &[a, V::I32(5)]);
+        let _ = crate::jdk::call(&mut vm, sc, "accept", "(I)V", &[a, V::I32(-2)]);
+        let b = crate::jdk::host(&mut vm, sc, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, sc, "<init>", "", &[b]);
+        let _ = crate::jdk::call(&mut vm, sc, "accept", "", &[b, V::I32(10)]);
+        let comb = crate::jdk::call(&mut vm, sc, "combine", "(Ljava/util/IntSummaryStatistics;)V", &[a, b]);
+        assert!(matches!(comb, Ok(Some(None))), "combine must resolve");
+        let count = crate::jdk::call(&mut vm, sc, "getCount", "", &[a]);
+        assert!(matches!(count, Ok(Some(Some(V::I64(3))))), "oracle: combine count");
+        let sum = crate::jdk::call(&mut vm, sc, "getSum", "", &[a]);
+        assert!(matches!(sum, Ok(Some(Some(V::I64(13))))), "oracle: combine sum");
+        let min = crate::jdk::call(&mut vm, sc, "getMin", "", &[a]);
+        assert!(matches!(min, Ok(Some(Some(V::I32(-2))))), "oracle: combine min");
+        let max = crate::jdk::call(&mut vm, sc, "getMax", "", &[a]);
+        assert!(matches!(max, Ok(Some(Some(V::I32(10))))), "oracle: combine max");
+
+        // Long sum overflows by wrapping, exactly like the JDK accumulator.
+        let lc = "Ljava/util/stream/LongStream;";
+        let lsc = "Ljava/util/LongSummaryStatistics;";
+        let ls = match crate::jdk::call(&mut vm, lc, "of", "(JJ)Ljava/util/stream/LongStream;", &[V::I64(i64::MAX), V::I64(1)]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("LongStream.of must resolve"),
+        };
+        let stats = match crate::jdk::call(&mut vm, lc, "summaryStatistics", "", &[ls]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("long summaryStatistics must resolve"),
+        };
+        let sum = crate::jdk::call(&mut vm, lsc, "getSum", "", &[stats]);
+        assert!(matches!(sum, Ok(Some(Some(V::I64(i64::MIN))))), "oracle: long summary sum wraps");
+
+        // Double statistics use Math.min/max semantics: NaN contaminates
+        // min/max/sum, while signed zeroes keep their ordering.
+        let dc = "Ljava/util/stream/DoubleStream;";
+        let dsc = "Ljava/util/DoubleSummaryStatistics;";
+        let ds = match crate::jdk::call(&mut vm, dc, "of", "(DD)Ljava/util/stream/DoubleStream;", &[V::F64(f64::NAN), V::F64(1.0)]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("DoubleStream.of must resolve"),
+        };
+        let stats = match crate::jdk::call(&mut vm, dc, "summaryStatistics", "", &[ds]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("double summaryStatistics must resolve"),
+        };
+        let min = crate::jdk::call(&mut vm, dsc, "getMin", "", &[stats]);
+        assert!(matches!(min, Ok(Some(Some(V::F64(x)))) if x.is_nan()), "oracle: NaN contaminates min");
+        let max = crate::jdk::call(&mut vm, dsc, "getMax", "", &[stats]);
+        assert!(matches!(max, Ok(Some(Some(V::F64(x)))) if x.is_nan()), "oracle: NaN contaminates max");
+        let empty = match crate::jdk::call(&mut vm, dc, "empty", "()Ljava/util/stream/DoubleStream;", &[]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("DoubleStream.empty must resolve"),
+        };
+        let stats = match crate::jdk::call(&mut vm, dc, "summaryStatistics", "", &[empty]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("empty double summaryStatistics must resolve"),
+        };
+        let min = crate::jdk::call(&mut vm, dsc, "getMin", "", &[stats]);
+        assert!(matches!(min, Ok(Some(Some(V::F64(x)))) if x.is_infinite() && x.is_sign_positive()), "oracle: empty double min +inf");
+        let max = crate::jdk::call(&mut vm, dsc, "getMax", "", &[stats]);
+        assert!(matches!(max, Ok(Some(Some(V::F64(x)))) if x.is_infinite() && x.is_sign_negative()), "oracle: empty double max -inf");
     }
 
     #[test]
