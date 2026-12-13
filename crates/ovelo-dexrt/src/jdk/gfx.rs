@@ -2297,6 +2297,15 @@ fn bitmap_blit_affine(
     if bw == 0 || bh == 0 || sw == 0 || sh == 0 {
         return;
     }
+    if crate::dbg_flag("OVELO_IMGDBG") {
+        let nonzero = src.chunks(4).filter(|c| c[3] != 0 || c[0] != 0 || c[1] != 0 || c[2] != 0).count();
+        eprintln!(
+            "[imgdbg] blit_affine src={sw}x{sh} nonzero={nonzero}/{} first={:?} dst{}",
+            (sw * sh) as usize,
+            &src[..4.min(src.len())],
+            dst_h,
+        );
+    }
     let Some(inv) = mat_inv(m) else { return };
     let corners = [
         mat_point(m, 0.0, 0.0),
