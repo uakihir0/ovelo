@@ -34900,3 +34900,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - io.github.sspanak.tt9: full settings list renders with correct version info.
 - com.darshancomputing.BatteryIndicatorPro: appbar+tabs render, body blank.
 - askanimus.arbeitszeiterfassung2: backup search dialog renders correctly.
+
+## cont.6063 — studfinder visual showcase
+
+- org.bitanon.studfinder: visual showcase — photorealistic device render with magnet/crosshair/sensitivity slider.
+- fr.jnda.android.ipcalc: subnet slider renders with correct live computation /24 = 255.255.255.0 (minor label overlap defect).
+- info.metadude.android.divoc.schedule: appbar renders, schedule content blank (network lane).
