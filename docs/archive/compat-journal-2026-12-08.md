@@ -24811,3 +24811,46 @@ Probe-series results (fb-rc/fb-rec/fb-rel/fb-state/fb-ic, all deterministic repr
 4. **Multi-tap test: 4 FAB taps → 4 setTask → zero recomposes → frozen forever** — permanent stuck state, not a race.
 5. **Theory status**: pendingPausedComposition always null on every composition (never paused — pausable theory dead for the main composition); composer isComposing ic=I32(0) at every census point including all drains (not stuck-composing at least at drain time); zero composer-execution exceptions; zero recomposeScopeReleased (scope-release path quiet); 54 onForgotten events do occur in the ~40 lines pre-setTask.
 6. **What remains unexplained is now exactly one thing**: the ~111 scopes stripped by the tap's event-write drains got invalidated (their invalidations were registered — that's why they stripped), which means parent.invalidate ran and recompose should have been scheduled — 2 recomposes DID run in the window and re-executed 128 reads — but the nav-state-reading scope's re-execution never re-read it. Either the nav-state scope was not among the recomposed set (invalidated but skipped from re-execution), or its re-execution took a branch that no longer reads the object. This is a scope-identity-level question needing scope-address-level tracing (RecomposeScopeImpl instance tracking through invalidate→recompose), which is the next instrumentation step if pursued.
+## cont.1916 — K-9 SIGBUS: data-dependent deterministic memory-corruption repro + sigbus-pc instrumentation
+
+**tl;dr**: the K-9 canonical-sweep SIGBUS (r7/r9/r10 gate runs) is NOT a
+code regression — it is a *data-dependent deterministic* memory-corruption
+crash driven by one file in the app store: `shared_prefs/database_version_cache.xml`
+(`last_account_database_version=91`). With the file present, boot dies with
+SIGBUS 4/4 in FeatureLauncherActivity's routing window (after onPostResume,
+before the next activity starts); with it removed, K-9 survives 50s+ (fresh
+setup-wizard path). The sqlite `preferences_storage` db itself is innocent
+(crash reproduces with it deleted, header/pages internally consistent).
+
+**Forensic artifact preserved**: full store state at
+`~/ovelo-work/forensics/k9-data-sigbus-2026-12-12/` (24K, 5 files). Note the
+pathological nested layout `data/files/data/local/ovelo/{databases,files,shared_prefs}`
+— the recursion itself is a path-resolution bug fingerprint.
+
+**Crash signature (sigbus-pc instrumentation, this commit)**:
+`pc == lr == fault_addr == 0x88e6a8000` — a jump/call into the high mmap
+band (same band as the native.rs 128KB coroutine stacks). The control-flow
+transfer targets memory that was never code: corrupted function pointer or
+return address — the same family as the long-open vm_lock/SIGBUS corruption
+mega-leaf, but now DETERMINISTIC (4/4, ~40s to repro) instead of flaky.
+The fp-chain walk in the handler captures only corrupt frames (callers
+already executing garbage in the high band), so the corruption happens
+earlier; the value of this repro is that watchpoints/logging can now be
+iterated against a deterministic target instead of statistical luck.
+
+**Instrumentation added** (ovelo-cli main.rs, mirrors the existing abort
+tracer): SIGBUS SA_SIGINFO handler printing pc/lr/fp/fault_addr/slide plus
+a 24-frame fp-chain walk (`[sigbus-pc]`/`[sigbus-bt]` lines on stderr).
+atos-symbolizable via the printed slide base.
+
+**Why lldb was unavailable**: batch lldb hangs even on a trivial crasher on
+this machine (process never gets past `run` — likely developer-mode
+entitlement); in-process signal capture is the working replacement.
+
+**Gate impact**: r7/r9/r10 K-9 failures are all explained by the corrupted
+store state, not by any commit in the current window — no bisect needed.
+Store wiped fresh; suite re-running for clean telemetry. The migration-path
+crash itself remains a real open leaf: K-9 configured-account boots hit it
+deterministically (any user upgrading from a pre-migration install would
+too), so fixing the corruption family now has a deterministic target.
+
