@@ -38504,8 +38504,51 @@ the erase are approximated (no scratch-layer isolation), which is
 visually adequate here because the erased region sits over the window
 background.
 
+## cont.2003 — gallery silent-defect lane: evidence narrows to adapter-never-attached (2026-12-13)
+
+- media_cursor (db.rs) DOES scan external_root recursively with png
+  mime detection — the scan lane is implemented. Probe2 log tail
+  shows `[W/RecyclerView] No adapter attached; skipping layout`
+  repeatedly: the gallery grid never gets its adapter, meaning the
+  data pipeline never completes or a PERMISSION GATE sits in front
+  (fossify apps gate content behind runtime storage/media
+  permission grants). Log has zero permission denials visible —
+  consistent with the grant callback never firing either way.
+  Next exact step: METHDBG probe filtering
+  checkSelfPermission/requestPermissions/onRequestPermissionsResult
+  + shouldShowRequestPermissionRationale on org.fossify.gallery —
+  `pkill -9 -f ovelo-safe; cp target/debug/ovelo /tmp/ovelo-safe;
+  OVELO_METHDBG=Permission OVELO_PICKER_CANCEL=1 /tmp/ovelo-safe run
+  org.fossify.gallery > /tmp/galperm.log 2>&1 &` — then verify
+  whether the host auto-grants and whether the grant callback
+  reaches the activity. Pin with failing-first test.
+
 cont.6477 — **mastermindy raw "#%1$d" format-string leak** — direct evidence of the formatted-string-not-reaching-view family (convertisseur %1$s relative). Board colors render. FMTDBG run produced no output (stdout-buffered, lost on pkill — methodology note).
 
 cont.6478 — wave: audioanchor correct appbar+empty (no-audio degenerate plausible). singal partial (appbar+input+logo, body empty). dapnetmobile/disrootapp/yeeemp/unscopemydata recorded batch.
 
 cont.6479 — **secuso minesweeper deep chain verified (8th secuso)** — SKIP→menu (Easy selector correct, CONTINUE GAME correctly disabled-gray empty state)→NEW GAME→full minesweeper board renders: 6×7 blue tile grid, mine counter 7 in appbar, MARK MINES toggle. Honest negative: tile taps don't reveal (custom grid hit family — lane, consistent with custom canvas evidence).
+
+## cont.6510 — AnkiDroid deck-list post-DstOut state: layout-dependent faint-row leaf
+
+After the DstOut fix (cont.6509) and the getLocationOnScreen
+implementation, the settled deck-picker state is consistent across
+boots: the dark scrim is gone, but (a) the review-summary TextView
+lays out at the TOP of the content area instead of its
+alignParentBottom position (it rendered correctly at bottom in at
+least one boot — position is boot-dependent/flaky), and (b) deck-row
+content is faint-to-invisible: the counts render as light-grey ~10%
+ghosts and the deck name is illegible.
+
+Mechanism hypothesis with strong circular evidence: the fade band of
+BottomFadeFrameLayout is anchored at the summary view — with the
+anchor mislaid at the top, the DST_OUT erase band covers the ENTIRE
+list, wiping 90% of the alpha of every row. The faint counts are the
+10% remainder. If correct, the residual leaf is NOT the fade anymore
+but the RelativeLayout/alignParentBottom layout fidelity inside
+wrap_content parents (deck_picker_content is wrap_content inside a
+match_parent FrameLayout). Needs a dedicated layout probe comparing
+the dex frame assignments against AOSP expectations.
+
+Second residual: FAB paints as a plain blue square — icon bitmap and
+rounded/elevation chrome missing.
