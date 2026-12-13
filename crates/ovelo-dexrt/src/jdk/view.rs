@@ -914,6 +914,10 @@ fn view_corner_radius_inner(vm: &Vm, h: u32, desc: &str) -> i32 {
     let (Some(shape_attr), Some(corner_attr)) = (shape_attr, corner_attr) else {
         return 0;
     };
+    let fabdbg = crate::dbg_flag("OVELO_FABDBG") && desc.contains("FloatingActionButton");
+    if fabdbg {
+        eprintln!("[fabdbg] h{h} radius-chain style={style:?} shape_attr={shape_attr:?} corner_attr={corner_attr:?}");
+    }
     let Some(style) = style else { return 0 };
     // Material FABs (and several other widgets) encode their shape in
     // shapeAppearanceOverlay rather than shapeAppearance — the circle of
@@ -940,10 +944,16 @@ fn view_corner_radius_inner(vm: &Vm, h: u32, desc: &str) -> i32 {
     }
     // TYPE_ATTRIBUTE indirection: `shapeAppearance = ?attr/shapeAppearanceMedium`
     // compiles to type 2 — resolve through the theme to the style it names.
+    if fabdbg {
+        eprintln!("[fabdbg] h{h} radius-chain shape_ev={:?}", shape_ev.as_ref().map(|e| (e.data_type, e.data)));
+    }
     if shape_ev.as_ref().is_some_and(|e| e.data_type == 0x02) {
         let attr_target = shape_ev.as_ref().map(|e| e.data).unwrap_or(0);
         if let Some(resolved) = theme_attr_entry(vm, attr_target) {
             shape_ev = Some(resolved);
+        }
+        if fabdbg {
+            eprintln!("[fabdbg] h{h} radius-chain after-indirect shape_ev={:?}", shape_ev.as_ref().map(|e| (e.data_type, e.data)));
         }
     }
     let Some(shape_ev) = shape_ev else {
@@ -957,11 +967,17 @@ fn view_corner_radius_inner(vm: &Vm, h: u32, desc: &str) -> i32 {
     };
     // cornerSize itself is typically another theme-attr indirection in
     // M3 (`?attr/shapeCornerMedium` family) — resolve the same hop.
+    if fabdbg {
+        eprintln!("[fabdbg] h{h} radius-chain corner_raw dt={:#x} data={:#x}", corner_raw.data_type, corner_raw.data);
+    }
     let ev = if corner_raw.data_type == 0x02 {
         theme_attr_entry(vm, corner_raw.data).unwrap_or(corner_raw)
     } else {
         corner_raw
     };
+    if fabdbg {
+        eprintln!("[fabdbg] h{h} radius-chain final ev dt={:#x} data={:#x}", ev.data_type, ev.data);
+    }
     match ev.data_type {
         0x06 => {
             // TYPE_FRACTION — M3 buttons encode 50% (stadium).
