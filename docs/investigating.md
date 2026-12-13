@@ -34047,3 +34047,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - org.ghostrain: rich settings render — matrix-style HUD preview with live system stats inside, HOME/LOCK tab selection state correct.
 - eu.veldsoft.tuty.fruty.slot: casino bitmaps decode; landscape-in-portrait scrunch.
 - tk.al54.dev.badpixels: correct instructions render.
+
+## cont.5962 — siteswapgenerator navigation partial; sstv/ultrasonic
+
+- namlit.siteswapgenerator: PARTIAL-VERIFIED — GENERATE tap navigates away from form (input+navigation alive) but results area empty (computation running or render gap).
+- om.sstvencoder: teal-frame image picker renders.
+- org.moire.ultrasonic: dark shell only.
