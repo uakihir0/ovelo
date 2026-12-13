@@ -37815,3 +37815,25 @@ leak is unscoped.
 - constructor_chain_guest_subclass_smoke extended to a seven-level
   chain (D6→…→D0→TextView); construction stays clean with the
   framework parent seven hops up. 903+1 green.
+
+## cont.6377 — pebbledialer dialog chain + duress tamper detection correct
+
+- com.matejdro.pebbledialer: Pebble App Store install dialog DISMISSED via tapview "No" → full main UI (red degradation cards correctly detecting notification-service/do-not-disturb missing + bottom Phone Calls control card with toggle). 3rd view-dialog dismissal today.
+- duress.ultimate: anti-forensic duress app CORRECTLY detects "the application data was cleared or the package state was modified incorrectly" — accurate tamper introspection (we wipe data dirs each probe; the detection logic genuinely works).
+- org.bombusmod: blank. com.retekey, org.glpi.inventory.agent: probed.
+
+## cont.6378 — ConnectBot Add-host chain VERIFIED (major app)
+
+- org.connectbot (SSH client, major): empty-state "Add host" tap → complete host-configuration form materializes — Nickname/Protocol(ssh dropdown)/Username/Host(red-required)/Port 22/Show advanced options/Color category/Use pubkey authentication. Compose navigation + complex form rendering end-to-end in a major app.
+- com.blueapps.egyptianwriter: Egyptian-themed empty state renders with hieroglyph figure vectors (text overlaps figures — z-order). felixwiemuth.simplereminder: changelog. com.thirumalai.calllimiter, com.srkovnar.mediadatefixlegacy: probed.
+
+## cont.6379 — ConnectBot compose text input + reactive autofill VERIFIED
+
+- org.connectbot: typed "myserver" into Nickname via compose text input — LANDED correctly, and the app’s reactive form logic auto-mirrored it into Host (validation passed → pink save FAB enabled). Compose text input in a major app's complex form end-to-end. HONEST negative: the save FAB tap did not fire (possibly obscured by the dropdown above it or compose-FAB hit gap) — host save unverified.
+
+## cont.6379 — AnkiDroid blank DeckPicker root-caused to chained ViewPropertyAnimator start actions; fixed
+
+- AnkiDroid.A (`com.ichi2.anki.a`, the arm64-backend parallel variant) reached a blank white DeckPicker body even though the backend was healthy: arm64 `librsdroid.so` loaded, the collection opened, `DeckTreeNode`/`Deck` protobufs parsed, `currentDeckId: 1` logged, backup worker pthread ended, and `pthread_join` returned rc=0. `tapview Default` was a false lead: with an empty collection the app intentionally hides the deck list and shows the empty-collection placeholder instead.
+- New scripted `dumpview` diagnostic split data flow from layout/rendering: the logical tree existed, but both `deckPickerContent` and `noDecksPlaceholder` remained `vis=8` with zero frames. Lifecycle/flow collection was working (the studied-today text had already been delivered), isolating visibility application rather than backend or adapter materialization.
+- Root cause: AnkiDroid's `fadeIn` chains `animate().alpha(1f).setDuration(...).withStartAction { visibility = VISIBLE }`. ovelo auto-started the animator synchronously when `alpha` was armed, before the chained start action was installed; the action was then never run, so the placeholder stayed GONE forever. End actions had already been fixed to read live animator state, but start actions had the same chain-ordering defect.
+- Fix: a start action installed while its animation is active now fires once (unless a delayed start task is already pending or the action already fired), with a dex regression test proving the chained action executes after auto-start. AnkiDroid.A now renders the correct empty-collection state: star illustration, "Collection is empty", "Start adding cards using the + icon.", toolbar, and Add FAB. Evidence: `docs/evidence/ankidroid-empty-collection-cont6379.png`; focused regression green.
