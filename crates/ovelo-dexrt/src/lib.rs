@@ -5998,7 +5998,22 @@ impl Vm {
                 let prev_thread = self.cur_thread;
                 let prev_runnable = self.cur_runnable;
                 self.cur_thread = self.main_thread_h;
-                self.cur_runnable = cb;
+                // cur_runnable must NOT be the callback handle: compose's
+                // AndroidUiDispatcher$dispatchCallback implements both
+                // Runnable and FrameCallback, so the same object also
+                // travels the coroutine-backed runnable queue — and the
+                // inline doFrame invocation here executes on the native
+                // stack of whoever pumps the frame, OUTSIDE that
+                // coroutine. Attributing the execution to cb made the
+                // quantum machinery suspend through the parked
+                // coroutine's yielder from a foreign stack (cont.6132's
+                // suspend-context violation — the guard refuses it, but
+                // the refusal degrades legitimate frame work into a
+                // budget-exceeded InternalError for no reason). Zero
+                // attribution is the truth: this execution is inside no
+                // activation — the budget backstop behaves exactly as it
+                // does for other direct main-stack dex invocations.
+                self.cur_runnable = 0;
                 let cbcls = if dbg {
                     self.heap
                         .class_of(cb)
@@ -8016,6 +8031,13 @@ impl Vm {
             // as DateTimeException AND RuntimeException, or validation
             // error flows in guest apps escape their handlers.
             "Ljava/time/format/DateTimeParseException;" => &[
+                "Ljava/time/DateTimeException;",
+                "Ljava/lang/RuntimeException;",
+                "Ljava/lang/Exception;",
+                "Ljava/lang/Throwable;",
+                "Ljava/lang/Object;",
+            ],
+            "Ljava/time/temporal/UnsupportedTemporalTypeException;" => &[
                 "Ljava/time/DateTimeException;",
                 "Ljava/lang/RuntimeException;",
                 "Ljava/lang/Exception;",
@@ -11324,8 +11346,24 @@ impl Vm {
                                             | "addPendingInvalidationsLocked"
                                             | "drainPendingModificationsLocked"
                                             | "recordModificationsOf"
+                                            | "performRecompose"
                                     ) {
                                         let census_method = ms.1.clone();
+                                        // cont.1922: for performRecompose the
+                                        // receiver is the Recomposer and the
+                                        // composition under test is arg0 —
+                                        // re-point the census at it so the
+                                        // invalidations-map population is
+                                        // measured at the exact moment
+                                        // recomposition begins.
+                                        let recv = if census_method == "performRecompose" {
+                                            match args.get(1) {
+                                                Some(V::Ref(h)) if *h != 0 => *h,
+                                                _ => recv,
+                                            }
+                                        } else {
+                                            recv
+                                        };
                                         // cont.1751 revision: the compose
                                         // version inside tasks.org predates
                                         // the derivedStateDepth gate (the

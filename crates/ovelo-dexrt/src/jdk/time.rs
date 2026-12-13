@@ -1343,6 +1343,23 @@ fn zoneddatetime_call_as(vm: &mut Vm, zclass: &str, name: &str, args: &[V]) -> R
     let ms = millis_of(vm, args[0]);
     let (y, mo, d, h, mi, sec, _) = ms_fields(ms);
     Ok(match name {
+        "until" => match until_ms_family(vm, "zoned", args) {
+            Ok(v) => Some(Some(V::I64(v))),
+            Err(e) => return Err(e),
+        },
+        "truncatedTo" => match truncate_ms(vm, args) {
+            Ok(tms) => {
+                let zh = host(vm, zclass, HostState::Millis(tms));
+                if let (V::Ref(zhh), Some(V::Ref(src))) = (zh, args.first().copied()) {
+                    if let Some(off) = pseudo_get(vm, src, P_ZONED_OFF) {
+                        pseudo_set(vm, zhh, P_ZONED_OFF, off);
+                    }
+                }
+                Some(Some(zh))
+            }
+            Err(e) => return Err(e),
+        },
+
         "toLocalDate" => Some(Some(host(
             vm,
             "Ljava/time/LocalDate;",
@@ -1502,6 +1519,212 @@ fn zoneddatetime_call_as(vm: &mut Vm, zclass: &str, name: &str, args: &[V]) -> R
     })
 }
 
+/// ChronoUnit constant name carried in the enum host object's P_DATA.
+fn chrono_unit_name(vm: &Vm, v: V) -> String {
+    crate::jdk::gfx::enum_name(vm, v).unwrap_or_default()
+}
+
+/// oracle: fixed-unit conversion of a millis-carrier difference —
+/// truncating toward zero exactly like the JDK's per-unit integer
+/// division. The JDK's day/time-part decomposition in
+/// LocalDateTime.until is provably identical to direct truncating
+/// division of the total difference (the day multiple is always an
+/// exact multiple of every fixed unit), so one conversion serves
+/// every millis-backed family. Sub-milli units scale up from the
+/// millis precision the carriers hold.
+fn until_fixed(diff_ms: i64, uname: &str) -> i64 {
+    match uname {
+        "NANOS" => diff_ms.saturating_mul(1_000_000),
+        "MICROS" => diff_ms.saturating_mul(1_000),
+        "MILLIS" => diff_ms,
+        "SECONDS" => diff_ms / 1_000,
+        "MINUTES" => diff_ms / 60_000,
+        "HOURS" => diff_ms / 3_600_000,
+        "HALF_DAYS" => diff_ms / 43_200_000,
+        "DAYS" => diff_ms / 86_400_000,
+        "WEEKS" => diff_ms / 604_800_000,
+        _ => diff_ms,
+    }
+}
+
+/// Pure-date completed-months arithmetic — provisional month count
+/// adjusted by the day-of-month comparison so partial trailing months
+/// never count (oracle: Jan31→Feb29 is 0 MONTHS, Jan31→Mar2 is 1).
+fn months_between_days(start_day: i64, end_day: i64) -> i64 {
+    let (sy, sm, sd) = civil_from_days(start_day);
+    let (ey, em, ed) = civil_from_days(end_day);
+    let mut months = (ey - sy) * 12 + (em - sm);
+    if months > 0 && ed < sd {
+        months -= 1;
+    } else if months < 0 && ed > sd {
+        months += 1;
+    }
+    months
+}
+
+/// oracle: Temporal.until(end, unit) on millis-backed carriers.
+/// Supported units are per-family, matching the JDK exactly: Instant
+/// carries time-based units up to DAYS, LocalTime up to HALF_DAYS,
+/// LocalDate only date-based units, the date-time families everything
+/// but FOREVER — unsupported combinations throw
+/// UnsupportedTemporalTypeException. Fixed units divide the millis
+/// difference truncating toward zero; calendar units first adjust the
+/// end date by the time-of-day comparison (JDK LocalDateTime.until:
+/// a regressing time-of-day within a completed day-of-month span
+/// costs one day before the plain-date completed-months arithmetic).
+fn until_ms_family(vm: &mut Vm, family: &str, args: &[V]) -> Rt<i64> {
+    const DAY: i64 = 86_400_000;
+    let start_ms = millis_of(vm, args.first().copied().unwrap_or(V::I64(0)));
+    let end_v = args.get(1).copied().unwrap_or(V::Ref(0));
+    let uname = chrono_unit_name(vm, args.get(2).copied().unwrap_or(V::Ref(0)));
+    // oracle: the end temporal is accepted by what the receiver family
+    // can EXTRACT from it (JDK X.from semantics), not by exact type —
+    // LocalDate accepts any date-carrying end (LocalDateTime, zoned),
+    // LocalTime any time-carrying end, LocalDateTime any date+time end,
+    // Instant any instant-carrying end; zoned receivers accept only
+    // zone-carrying ends. Everything else throws DateTimeException.
+    let end_class = crate::jdk::class_of(vm, end_v);
+    let end_family = match end_class.as_str() {
+        "Ljava/time/Instant;" => "instant",
+        "Ljava/time/LocalTime;" => "time",
+        "Ljava/time/LocalDate;" | "Ljava/time/chrono/ChronoLocalDate;" => "date",
+        "Ljava/time/LocalDateTime;" | "Ljava/time/chrono/ChronoLocalDateTime;" => "datetime",
+        "Ljava/time/ZonedDateTime;" | "Ljava/time/OffsetDateTime;" => "zoned",
+        _ => "other",
+    };
+    let accepted = match family {
+        "instant" => matches!(end_family, "instant" | "zoned"),
+        "time" => matches!(end_family, "time" | "datetime" | "zoned"),
+        "date" => matches!(end_family, "date" | "datetime" | "zoned"),
+        "datetime" => matches!(end_family, "datetime" | "zoned"),
+        "zoned" => end_family == "zoned",
+        _ => false,
+    };
+    if !accepted {
+        return Err(vm.throw_builtin(
+            "Ljava/time/DateTimeException;",
+            "Unable to obtain temporal from TemporalAccessor",
+        ));
+    }
+    let time_based = matches!(
+        uname.as_str(),
+        "NANOS" | "MICROS" | "MILLIS" | "SECONDS" | "MINUTES" | "HOURS" | "HALF_DAYS"
+    );
+    let calendar = matches!(
+        uname.as_str(),
+        "MONTHS" | "YEARS" | "DECADES" | "CENTURIES" | "MILLENNIA" | "ERAS"
+    );
+    let fixed = time_based || uname == "DAYS" || uname == "WEEKS";
+    let supported = match family {
+        "instant" => time_based || uname == "DAYS",
+        "time" => time_based,
+        "date" => uname == "DAYS" || uname == "WEEKS" || calendar,
+        _ => fixed || calendar,
+    };
+    if !supported {
+        return Err(vm.throw_builtin(
+            "Ljava/time/temporal/UnsupportedTemporalTypeException;",
+            &format!("Unsupported unit: {uname}"),
+        ));
+    }
+    // oracle: conversion of the end reading into the receiver's own
+    // timeline. Date receivers read only the end's DATE part (floor to
+    // day — negative fractional differences discard the time entirely),
+    // time receivers only its TIME part; instant receivers read the
+    // zoned end's instant (wall minus offset); zoned receivers convert
+    // the end into their own zone preserving the instant (JDK
+    // withZoneSameInstant) — after which the local readings compare
+    // directly.
+    let zone_off_of = |vm: &Vm, v: V| -> i64 {
+        match v {
+            V::Ref(h) => match pseudo_get(vm, h, P_ZONED_OFF) {
+                Some(V::I64(o)) => o,
+                Some(V::I32(o)) => o as i64,
+                _ => 0,
+            },
+            _ => 0,
+        }
+    };
+    let mut end_ms = millis_of(vm, end_v);
+    match family {
+        "date" => end_ms = end_ms.div_euclid(DAY).saturating_mul(DAY),
+        "time" => end_ms = end_ms.rem_euclid(DAY),
+        "instant" => {
+            if end_family == "zoned" {
+                end_ms = end_ms.saturating_sub(zone_off_of(vm, end_v));
+            }
+        }
+        "zoned" => {
+            let recv_off = zone_off_of(vm, args.first().copied().unwrap_or(V::Ref(0)));
+            let end_off = zone_off_of(vm, end_v);
+            end_ms = end_ms.saturating_sub(end_off).saturating_add(recv_off);
+        }
+        _ => {}
+    }
+    let diff = end_ms.saturating_sub(start_ms);
+    if fixed {
+        return Ok(until_fixed(diff, &uname));
+    }
+    // calendar units — datetime families adjust the end date by the
+    // time-of-day comparison first (oracle: Jan31 10:30→Mar1 9:15 is
+    // 0 MONTHS because 9:15 regresses against 10:30).
+    let start_day = start_ms.div_euclid(DAY);
+    let mut end_day = end_ms.div_euclid(DAY);
+    if matches!(family, "datetime" | "zoned") {
+        let start_tod = start_ms.rem_euclid(DAY);
+        let end_tod = end_ms.rem_euclid(DAY);
+        if end_day > start_day && end_tod < start_tod {
+            end_day -= 1;
+        } else if end_day < start_day && end_tod > start_tod {
+            end_day += 1;
+        }
+    }
+    let months = months_between_days(start_day, end_day);
+    Ok(match uname.as_str() {
+        "YEARS" => months / 12,
+        "DECADES" => months / 120,
+        "CENTURIES" => months / 1200,
+        "MILLENNIA" => months / 12000,
+        "ERAS" => {
+            let era = |d: i64| if civil_from_days(d).0 >= 1 { 1i64 } else { 0 };
+            era(end_day) - era(start_day)
+        }
+        _ => months,
+    })
+}
+
+/// oracle: truncatedTo(unit) — the unit must have a fixed duration
+/// that divides into a standard day exactly (NANOS..DAYS; WEEKS and
+/// larger or calendar units throw UnsupportedTemporalTypeException).
+/// Truncation floors the time-of-day reading to the unit boundary —
+/// negative instants floor AWAY from zero (epoch -1500ms truncates to
+/// -2000ms at SECONDS). Carriers are millis-precision so sub-millis
+/// units are exact no-ops, matching the JDK at that precision.
+fn truncate_ms(vm: &mut Vm, args: &[V]) -> Rt<i64> {
+    const DAY: i64 = 86_400_000;
+    let ms = millis_of(vm, args.first().copied().unwrap_or(V::I64(0)));
+    let uname = chrono_unit_name(vm, args.get(1).copied().unwrap_or(V::Ref(0)));
+    let dur = match uname.as_str() {
+        "NANOS" | "MICROS" | "MILLIS" => 1,
+        "SECONDS" => 1_000,
+        "MINUTES" => 60_000,
+        "HOURS" => 3_600_000,
+        "HALF_DAYS" => 43_200_000,
+        "DAYS" => DAY,
+        _ => {
+            return Err(vm.throw_builtin(
+                "Ljava/time/temporal/UnsupportedTemporalTypeException;",
+                &format!("Unit is too large or does not divide a standard day: {uname}"),
+            ))
+        }
+    };
+    // floorDiv on the positive-euclid time-of-day reading — equivalent
+    // to the JDK's sign-of-dividend formula because the unit duration
+    // divides the day exactly (the +1day shift cancels in the delta).
+    let nod = ms.rem_euclid(DAY);
+    Ok(ms + (nod.div_euclid(dur) * dur - nod))
+}
+
 fn jtime_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     Ok(match (class, name) {
         ("Ljava/time/Instant;", "parse") => {
@@ -1639,6 +1862,16 @@ fn jtime_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
             }
             Some(Some(host(vm, class, HostState::Millis(ms))))
         }
+        ("Ljava/time/Instant;", "until") => {
+            match until_ms_family(vm, "instant", args) {
+                Ok(v) => Some(Some(V::I64(v))),
+                Err(e) => return Err(e),
+            }
+        }
+        ("Ljava/time/Instant;", "truncatedTo") => match truncate_ms(vm, args) {
+            Ok(ms) => Some(Some(host(vm, "Ljava/time/Instant;", HostState::Millis(ms)))),
+            Err(e) => return Err(e),
+        },
         ("Ljava/time/Instant;", "toEpochMilli") => Some(Some(V::I64(millis_of(vm, args[0])))),
         // Instant.atZone/atOffset — same zone-combination machinery as
         // LocalDateTime's, just no local-time shift on input (instants
@@ -2718,6 +2951,80 @@ fn localdate_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
     let ms = millis_of(vm, args[0]);
     let (y, mo, d, ..) = ms_fields(ms);
     Ok(match name {
+        "until" => {
+            // oracle: LocalDate carries TWO until overloads — the
+            // one-argument form computes a Period in the JDK's
+            // completed-months-then-days decomposition
+            // (Jan31 2024→Apr2 2025 is P1Y2M2D; negative spans split
+            // signs per component, Mar1→Jan31 is P-1M-1D).
+            if args.len() == 2 {
+                const DAY: i64 = 86_400_000;
+                let start_ms = millis_of(vm, args.first().copied().unwrap_or(V::I64(0)));
+                let end_v = args.get(1).copied().unwrap_or(V::Ref(0));
+                let end_family = match crate::jdk::class_of(vm, end_v).as_str() {
+                    "Ljava/time/LocalDate;" | "Ljava/time/chrono/ChronoLocalDate;" => "date",
+                    "Ljava/time/LocalDateTime;"
+                    | "Ljava/time/chrono/ChronoLocalDateTime;"
+                    | "Ljava/time/ZonedDateTime;"
+                    | "Ljava/time/OffsetDateTime;" => "datetime",
+                    _ => "other",
+                };
+                if !matches!(end_family, "date" | "datetime") {
+                    return Err(vm.throw_builtin(
+                        "Ljava/time/DateTimeException;",
+                        "Unable to obtain LocalDate from TemporalAccessor",
+                    ));
+                }
+                let end_ms = millis_of(vm, end_v).div_euclid(DAY).saturating_mul(DAY);
+                let (sy, sm, sd) = civil_from_days(start_ms.div_euclid(DAY));
+                let (ey, em, ed) = civil_from_days(end_ms.div_euclid(DAY));
+                let mut total_months = (ey - sy) * 12 + (em - sm);
+                let mut days = ed - sd;
+                if total_months > 0 && days < 0 {
+                    total_months -= 1;
+                    // calcDate = start.plusMonths(totalMonths) — the
+                    // proleptic month count must normalize before the
+                    // civil conversion, and the day clamps to the target
+                    // month length exactly like plusMonths.
+                    let tm = sy * 12 + (sm - 1) + total_months;
+                    let cy = tm.div_euclid(12);
+                    let cm = tm.rem_euclid(12) + 1;
+                    let dim = match cm {
+                        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+                        4 | 6 | 9 | 11 => 30,
+                        _ => {
+                            if (cy % 4 == 0 && cy % 100 != 0) || cy % 400 == 0 { 29 } else { 28 }
+                        }
+                    };
+                    let cd = sd.min(dim);
+                    let calc_ms = civil_ms(cy, cm, cd);
+                    days = (end_ms - calc_ms) / DAY;
+                } else if total_months < 0 && days > 0 {
+                    total_months += 1;
+                    let dim_end = match em {
+                        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+                        4 | 6 | 9 | 11 => 30,
+                        _ => {
+                            if (ey % 4 == 0 && ey % 100 != 0) || ey % 400 == 0 { 29 } else { 28 }
+                        }
+                    };
+                    days -= dim_end;
+                }
+                let years = total_months / 12;
+                let months = total_months % 12;
+                let h = host(vm, "Ljava/time/Period;", HostState::Millis(0));
+                if let V::Ref(hh) = h {
+                    pseudo_set(vm, hh, P_PERIOD_Y, V::I64(years));
+                    pseudo_set(vm, hh, P_PERIOD_M, V::I64(months));
+                    pseudo_set(vm, hh, P_PERIOD_D, V::I64(days));
+                }
+                return Ok(Some(Some(h)));
+            }
+            match until_ms_family(vm, "date", args) {
+                Ok(v) => Some(Some(V::I64(v))),
+                Err(e) => return Err(e),
+            }
+        }
         "getYear" => {
             if crate::dbg_flag("OVELO_TIMEDBG") {
                 eprintln!("[time] getYear ms={ms} -> {y}");
@@ -3024,6 +3331,14 @@ fn localtime_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
     // Stored as ms-of-day.
     let ms = millis_of(vm, args[0]);
     Ok(match name {
+        "until" => match until_ms_family(vm, "time", args) {
+            Ok(v) => Some(Some(V::I64(v))),
+            Err(e) => return Err(e),
+        },
+        "truncatedTo" => match truncate_ms(vm, args) {
+            Ok(tms) => Some(Some(host(vm, "Ljava/time/LocalTime;", HostState::Millis(tms)))),
+            Err(e) => return Err(e),
+        },
         "getHour" => Some(Some(V::I32((ms / 3_600_000) as i32))),
         "getMinute" => Some(Some(V::I32(((ms / 60_000) % 60) as i32))),
         "getSecond" => Some(Some(V::I32(((ms / 1000) % 60) as i32))),
@@ -3252,6 +3567,18 @@ fn localdatetime_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
         return Ok(Some(Some(V::I64((ms - off).div_euclid(1000)))));
     }
     Ok(match name {
+        "until" => match until_ms_family(vm, "datetime", args) {
+            Ok(v) => Some(Some(V::I64(v))),
+            Err(e) => return Err(e),
+        },
+        "truncatedTo" => match truncate_ms(vm, args) {
+            Ok(tms) => Some(Some(host(
+                vm,
+                "Ljava/time/LocalDateTime;",
+                HostState::Millis(tms),
+            ))),
+            Err(e) => return Err(e),
+        },
         "plusNanos" | "minusNanos" => {
             let s = if name.starts_with("plus") { 1 } else { -1 };
             Some(Some(host(
@@ -3571,6 +3898,296 @@ mod tests {
         let days = mkunit(&mut vm, "DAYS");
         if let Some(V::I64(v)) = call1(&mut vm, "Ljava/time/temporal/ChronoUnit;", "between", &[days, jan31, mar2]) {
             assert_eq!(v, 31, "31 days between");
+        }
+    }
+
+    // oracle: Temporal.until computes the amount to the end temporal in
+    // the given unit — fixed units divide exactly (truncating toward
+    // zero), calendar units count COMPLETED months/years; unsupported
+    // units per temporal family throw UnsupportedTemporalTypeException
+    // (Instant: no WEEKS/calendar; LocalDate: no sub-day; LocalTime: no
+    // DAYS+). truncatedTo floor-divides to the unit boundary — negative
+    // instants floor AWAY from zero — and rejects units that do not
+    // divide a standard day.
+    #[test]
+    fn javatime_until_truncatedto_oracle() {
+        let mut vm = tvm();
+        let mkunit = |vm: &mut Vm, n: &str| {
+            let nm = crate::jdk::jstr(vm, n);
+            call1(vm, "Ljava/time/temporal/ChronoUnit;", "valueOf", &[nm]).unwrap_or(V::Ref(0))
+        };
+        let minst = |vm: &mut Vm, ms: i64|
+            call1(vm, "Ljava/time/Instant;", "ofEpochMilli", &[V::I64(ms)]).unwrap_or(V::Ref(0));
+        let i1 = minst(&mut vm, 1000);
+        let i2 = minst(&mut vm, 90_001_500);
+        let until = |vm: &mut Vm, cls: &str, a: V, b: V, u: V|
+            crate::jdk::call(vm, cls, "until", "", &[a, b, u]);
+        // fixed-unit exact division on Instant
+        for (uname, want) in [
+            ("SECONDS", 90000i64),
+            ("MILLIS", 90_000_500),
+            ("MINUTES", 1500),
+            ("HOURS", 25),
+            ("DAYS", 1),
+            ("NANOS", 90_000_500_000_000),
+        ] {
+            let u = mkunit(&mut vm, uname);
+            match until(&mut vm, "Ljava/time/Instant;", i1, i2, u) {
+                Ok(Some(Some(V::I64(v)))) => assert_eq!(v, want, "instant until {uname}"),
+                _ => panic!("instant until {uname} unresolved"),
+            }
+        }
+        // reverse direction negates
+        let u = mkunit(&mut vm, "DAYS");
+        if let Ok(Some(Some(V::I64(v)))) = until(&mut vm, "Ljava/time/Instant;", i2, i1, u) {
+            assert_eq!(v, -1, "reverse DAYS negates");
+        } else {
+            panic!("reverse until unresolved");
+        }
+        // unsupported units throw on Instant
+        for uname in ["WEEKS", "MONTHS", "YEARS", "FOREVER"] {
+            let u = mkunit(&mut vm, uname);
+            let r = until(&mut vm, "Ljava/time/Instant;", i1, i2, u);
+            assert!(r.is_err(), "instant until {uname} must throw UnsupportedTemporalTypeException");
+        }
+        // LocalDate — calendar-aware completed units
+        let mkdate = |vm: &mut Vm, y: i32, m: i32, d: i32|
+            call1(vm, "Ljava/time/LocalDate;", "of", &[V::I32(y), V::I32(m), V::I32(d)]).unwrap_or(V::Ref(0));
+        let d1 = mkdate(&mut vm, 2024, 1, 31);
+        let d2 = mkdate(&mut vm, 2024, 3, 1);
+        let d3 = mkdate(&mut vm, 2024, 3, 31);
+        for (end, uname, want) in [
+            (d2, "DAYS", 30i64),
+            (d2, "MONTHS", 1),
+            (d2, "YEARS", 0),
+            (d3, "MONTHS", 2),
+            (d2, "WEEKS", 4),
+            (d2, "DECADES", 0),
+        ] {
+            let u = mkunit(&mut vm, uname);
+            match until(&mut vm, "Ljava/time/LocalDate;", d1, end, u) {
+                Ok(Some(Some(V::I64(v)))) => assert_eq!(v, want, "date until {uname}"),
+                _ => panic!("date until {uname} unresolved"),
+            }
+        }
+        // sub-day units throw on LocalDate
+        for uname in ["NANOS", "MILLIS", "HOURS", "HALF_DAYS"] {
+            let u = mkunit(&mut vm, uname);
+            let r = until(&mut vm, "Ljava/time/LocalDate;", d1, d2, u);
+            assert!(r.is_err(), "date until {uname} must throw");
+        }
+        // LocalTime — sub-day exact; DAYS+ throw
+        let mktime = |vm: &mut Vm, h: i32, mi: i32, s: i32|
+            call1(vm, "Ljava/time/LocalTime;", "of", &[V::I32(h), V::I32(mi), V::I32(s), V::I32(0)]).unwrap_or(V::Ref(0));
+        let t1 = mktime(&mut vm, 10, 30, 0);
+        let t2 = mktime(&mut vm, 12, 45, 30);
+        for (uname, want) in [("HOURS", 2i64), ("MINUTES", 135), ("NANOS", 8_130_000_000_000)] {
+            let u = mkunit(&mut vm, uname);
+            match until(&mut vm, "Ljava/time/LocalTime;", t1, t2, u) {
+                Ok(Some(Some(V::I64(v)))) => assert_eq!(v, want, "time until {uname}"),
+                _ => panic!("time until {uname} unresolved"),
+            }
+        }
+        for uname in ["DAYS", "MONTHS", "WEEKS"] {
+            let u = mkunit(&mut vm, uname);
+            let r = until(&mut vm, "Ljava/time/LocalTime;", t1, t2, u);
+            assert!(r.is_err(), "time until {uname} must throw");
+        }
+        // LocalDateTime — MONTHS compares time-of-day inside the day
+        let mkldt = |vm: &mut Vm, mo: i32, d: i32, h: i32, mi: i32|
+            call1(vm, "Ljava/time/LocalDateTime;", "of", &[V::I32(2024), V::I32(mo), V::I32(d), V::I32(h), V::I32(mi), V::I32(0), V::I32(0)]).unwrap_or(V::Ref(0));
+        let ldt1 = mkldt(&mut vm, 1, 31, 10, 30);
+        let ldt_early = mkldt(&mut vm, 3, 1, 9, 15);
+        let ldt_late = mkldt(&mut vm, 3, 1, 12, 45);
+        let u = mkunit(&mut vm, "MONTHS");
+        if let Ok(Some(Some(V::I64(v)))) = until(&mut vm, "Ljava/time/LocalDateTime;", ldt1, ldt_early, u) {
+            assert_eq!(v, 0, "time-of-day regression inside completed month does not count");
+        } else {
+            panic!("ldt until MONTHS unresolved");
+        }
+        let u = mkunit(&mut vm, "MONTHS");
+        if let Ok(Some(Some(V::I64(v)))) = until(&mut vm, "Ljava/time/LocalDateTime;", ldt1, ldt_late, u) {
+            assert_eq!(v, 1, "completed month counts");
+        } else {
+            panic!("ldt until MONTHS unresolved");
+        }
+        // negative direction
+        let u = mkunit(&mut vm, "MONTHS");
+        if let Ok(Some(Some(V::I64(v)))) = until(&mut vm, "Ljava/time/LocalDateTime;", ldt_late, ldt1, u) {
+            assert_eq!(v, -1, "reverse months negates");
+        } else {
+            panic!("ldt reverse until unresolved");
+        }
+        let u = mkunit(&mut vm, "DAYS");
+        if let Ok(Some(Some(V::I64(v)))) = until(&mut vm, "Ljava/time/LocalDateTime;", ldt1, ldt_late, u) {
+            assert_eq!(v, 30, "ldt DAYS exact");
+        } else {
+            panic!("ldt until DAYS unresolved");
+        }
+        let u = mkunit(&mut vm, "FOREVER");
+        assert!(until(&mut vm, "Ljava/time/LocalDateTime;", ldt1, ldt_late, u).is_err(), "FOREVER throws");
+        // truncatedTo — floor division, exact at millis precision
+        let trunc = |vm: &mut Vm, cls: &str, a: V, u: V|
+            crate::jdk::call(vm, cls, "truncatedTo", "", &[a, u]);
+        let it = minst(&mut vm, 90_001_500);
+        for (uname, want) in [
+            ("SECONDS", 90_001_000i64),
+            ("MINUTES", 90_000_000),
+            ("HOURS", 90_000_000),
+            ("MILLIS", 90_001_500),
+            ("HALF_DAYS", 86_400_000),
+        ] {
+            let u = mkunit(&mut vm, uname);
+            match trunc(&mut vm, "Ljava/time/Instant;", it, u) {
+                Ok(Some(Some(v))) => {
+                    let m = crate::jdk::time::millis_of(&vm, v);
+                    assert_eq!(m, want, "trunc {uname}");
+                }
+                _ => panic!("trunc {uname} unresolved"),
+            }
+        }
+        // negative instants floor AWAY from zero
+        let neg = minst(&mut vm, -1500);
+        let u = mkunit(&mut vm, "SECONDS");
+        if let Ok(Some(Some(v))) = trunc(&mut vm, "Ljava/time/Instant;", neg, u) {
+            assert_eq!(crate::jdk::time::millis_of(&vm, v), -2000, "negative truncation floors");
+        } else {
+            panic!("negative trunc unresolved");
+        }
+        let u = mkunit(&mut vm, "MINUTES");
+        if let Ok(Some(Some(v))) = trunc(&mut vm, "Ljava/time/Instant;", neg, u) {
+            assert_eq!(crate::jdk::time::millis_of(&vm, v), -60000, "negative minute truncation floors");
+        } else {
+            panic!("negative minute trunc unresolved");
+        }
+        // units not dividing a standard day throw
+        for uname in ["WEEKS", "MONTHS"] {
+            let u = mkunit(&mut vm, uname);
+            assert!(trunc(&mut vm, "Ljava/time/Instant;", it, u).is_err(), "trunc {uname} must throw");
+        }
+        // NANOS is a no-op at any precision
+        let u = mkunit(&mut vm, "NANOS");
+        assert!(trunc(&mut vm, "Ljava/time/Instant;", it, u).is_ok(), "trunc NANOS is a no-op");
+        // LocalTime truncation: HOURS zeroes smaller fields; DAYS → midnight
+        let u = mkunit(&mut vm, "HOURS");
+        if let Ok(Some(Some(v))) = trunc(&mut vm, "Ljava/time/LocalTime;", t2, u) {
+            assert_eq!(crate::jdk::time::millis_of(&vm, v), 12 * 3_600_000, "time trunc HOURS");
+        } else {
+            panic!("time trunc HOURS unresolved");
+        }
+        let u = mkunit(&mut vm, "DAYS");
+        if let Ok(Some(Some(v))) = trunc(&mut vm, "Ljava/time/LocalTime;", t2, u) {
+            assert_eq!(crate::jdk::time::millis_of(&vm, v), 0, "time trunc DAYS yields midnight");
+        } else {
+            panic!("time trunc DAYS must not throw");
+        }
+        // LocalDateTime trunc DAYS zeroes the time part
+        let u = mkunit(&mut vm, "DAYS");
+        if let Ok(Some(Some(v))) = trunc(&mut vm, "Ljava/time/LocalDateTime;", ldt_late, u) {
+            let s = sv_of(&mut vm, v);
+            assert!(s.contains("T00:00"), "ldt trunc DAYS zeroes time: {s}");
+        } else {
+            panic!("ldt trunc DAYS unresolved");
+        }
+    }
+
+    // Review regressions — the cross-type acceptance matrix is the
+    // JDK's X.from extraction semantics not exact-type equality:
+    // LocalDate accepts date-carrying ends of any family, LocalTime
+    // time-carrying ones; zoned receivers accept only zone-carrying
+    // ends and convert them into their own zone before comparing; the
+    // one-argument until computes a Period.
+    #[test]
+    fn javatime_until_review_regressions() {
+        let mut vm = tvm();
+        let mkunit = |vm: &mut Vm, n: &str| {
+            let nm = crate::jdk::jstr(vm, n);
+            call1(vm, "Ljava/time/temporal/ChronoUnit;", "valueOf", &[nm]).unwrap_or(V::Ref(0))
+        };
+        let mkdate = |vm: &mut Vm, y: i32, m: i32, d: i32|
+            call1(vm, "Ljava/time/LocalDate;", "of", &[V::I32(y), V::I32(m), V::I32(d)]).unwrap_or(V::Ref(0));
+        let mkldt = |vm: &mut Vm, d: i32, h: i32, mi: i32|
+            call1(vm, "Ljava/time/LocalDateTime;", "of", &[V::I32(2024), V::I32(1), V::I32(d), V::I32(h), V::I32(mi), V::I32(0), V::I32(0)]).unwrap_or(V::Ref(0));
+        let mktime = |vm: &mut Vm, h: i32, mi: i32|
+            call1(vm, "Ljava/time/LocalTime;", "of", &[V::I32(h), V::I32(mi), V::I32(0), V::I32(0)]).unwrap_or(V::Ref(0));
+        let mkzoned = |vm: &mut Vm, wall_ms: i64, off_ms: i64| {
+            let z = crate::jdk::host(vm, "Ljava/time/ZonedDateTime;", HostState::Millis(wall_ms));
+            if let V::Ref(zh) = z {
+                pseudo_set(vm, zh, P_ZONED_OFF, V::I64(off_ms));
+            }
+            z
+        };
+        let until = |vm: &mut Vm, cls: &str, a: V, b: V, u: V|
+            crate::jdk::call(vm, cls, "until", "", &[a, b, u]);
+        // finding 2: cross-type acceptance — date accepts datetime ends
+        let d1 = mkdate(&mut vm, 2024, 1, 1);
+        let ldt2 = mkldt(&mut vm, 2, 18, 0);
+        let u = mkunit(&mut vm, "DAYS");
+        match until(&mut vm, "Ljava/time/LocalDate;", d1, ldt2, u) {
+            Ok(Some(Some(V::I64(v)))) => assert_eq!(v, 1, "date.until(ldt) extracts the date part"),
+            _ => panic!("date.until(ldt, DAYS) must be accepted"),
+        }
+        // negative fractional discarding: end jan1 18:00 floored to jan1
+        let ldt_early = mkldt(&mut vm, 1, 18, 0);
+        let d2 = mkdate(&mut vm, 2024, 1, 2);
+        let u = mkunit(&mut vm, "DAYS");
+        match until(&mut vm, "Ljava/time/LocalDate;", d2, ldt_early, u) {
+            Ok(Some(Some(V::I64(v)))) => assert_eq!(v, -1, "date extraction floors — no fractional borrowing"),
+            _ => panic!("reverse date.until(ldt) must be accepted"),
+        }
+        // time accepts datetime ends — extracts the time part
+        let t1 = mktime(&mut vm, 10, 30);
+        let u = mkunit(&mut vm, "HOURS");
+        match until(&mut vm, "Ljava/time/LocalTime;", t1, ldt2, u) {
+            Ok(Some(Some(V::I64(v)))) => assert_eq!(v, 7, "time.until(ldt) extracts the time part"),
+            _ => panic!("time.until(ldt) must be accepted"),
+        }
+        // datetime rejects plain-date ends; zoned rejects non-zoned ends
+        let u = mkunit(&mut vm, "DAYS");
+        assert!(until(&mut vm, "Ljava/time/LocalDateTime;", ldt2, d1, u).is_err(), "ldt.until(date) throws");
+        let u = mkunit(&mut vm, "DAYS");
+        let z1 = mkzoned(&mut vm, civil_ms(2024, 1, 1) + 10 * 3_600_000, 2 * 3_600_000);
+        assert!(until(&mut vm, "Ljava/time/ZonedDateTime;", z1, ldt2, u).is_err(), "zdt.until(ldt) throws");
+        assert!(until(&mut vm, "Ljava/time/ZonedDateTime;", z1, d1, u).is_err(), "zdt.until(date) throws");
+        // finding 1: zoned until converts the end into the receiver's
+        // zone — same instant across offsets answers zero hours
+        // z1 = 10:00+02:00; z2 = 08:00Z — the same instant
+        let z2 = mkzoned(&mut vm, civil_ms(2024, 1, 1) + 8 * 3_600_000, 0);
+        let u = mkunit(&mut vm, "HOURS");
+        match until(&mut vm, "Ljava/time/ZonedDateTime;", z1, z2, u) {
+            Ok(Some(Some(V::I64(v)))) => assert_eq!(v, 0, "same instant across zones is zero hours"),
+            _ => panic!("zdt.until(zdt) must be accepted"),
+        }
+        // z3 = 12:00Z — 4h after the shared instant
+        let z3 = mkzoned(&mut vm, civil_ms(2024, 1, 1) + 12 * 3_600_000, 0);
+        let u = mkunit(&mut vm, "HOURS");
+        if let Ok(Some(Some(V::I64(v)))) = until(&mut vm, "Ljava/time/ZonedDateTime;", z1, z3, u) {
+            assert_eq!(v, 4, "instant-true hour difference across zones");
+        } else {
+            panic!("zdt.until(zdt) must compute");
+        }
+        // finding 3: one-argument until computes a Period
+        let jan1 = mkdate(&mut vm, 2024, 1, 1);
+        let jan2 = mkdate(&mut vm, 2024, 1, 2);
+        let r = crate::jdk::call(&mut vm, "Ljava/time/LocalDate;", "until", "", &[jan1, jan2]);
+        match r {
+            Ok(Some(Some(p))) => {
+                assert_eq!(sv_of(&mut vm, p), "P1D", "one-arg until is a Period");
+            }
+            _ => panic!("one-arg until must not throw"),
+        }
+        let jan31 = mkdate(&mut vm, 2024, 1, 31);
+        let apr2 = mkdate(&mut vm, 2025, 4, 2);
+        if let Ok(Some(Some(p))) = crate::jdk::call(&mut vm, "Ljava/time/LocalDate;", "until", "", &[jan31, apr2]) {
+            assert_eq!(sv_of(&mut vm, p), "P1Y2M2D", "completed months then days");
+        } else {
+            panic!("complex period must compute");
+        }
+        let mar1 = mkdate(&mut vm, 2024, 3, 1);
+        if let Ok(Some(Some(p))) = crate::jdk::call(&mut vm, "Ljava/time/LocalDate;", "until", "", &[mar1, jan31]) {
+            assert_eq!(sv_of(&mut vm, p), "P-1M-1D", "negative splits per component");
+        } else {
+            panic!("negative period must compute");
         }
     }
 
