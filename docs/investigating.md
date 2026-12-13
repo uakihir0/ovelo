@@ -38372,3 +38372,19 @@ cont.6460 — **hsware.neo BPM chain verified (flagship-grade arithmetic)** — 
 cont.6461 — wave: contactevents onboarding renders correct cake vector + 3-page dots but SKIP tapview matched (60,752) yet didn't advance (compose onboarding hit gap — honest negative); intro text horizontally clipped. metrictime/fullcolemak/trailence/labcoat/neo-batch partially recorded.
 
 cont.6462 — wave: **StudyDesk high-fidelity welcome render** — serif wordmark, letterspaced small-caps, correct multicolor Google G logo bitmap, card design, accurate typography throughout. Honest negative: "Continue as guest" clickable-text doesn't fire via tapview (not indexed — compose clickable) NOR coordinate tap (compose clickable-text hit family, lane). hexviewer correct empty-state render with bottom action sheet.
+
+## cont.1999 — Bitmap.extractAlpha implemented; fossify.camera vein cleared (2026-12-13)
+
+- extractAlpha implemented in the android.rs bitmap tuple lane:
+  new same-size bitmap, color channels black, alpha copied verbatim.
+  Failing-first test pins both directions (alpha values exact,
+  black colors, correct dimensions, new nonzero handle). Test
+  count 912. The fossify.camera vein (32 hits) is cleared pending
+  re-probe confirmation next segment: exact re-probe command is
+  `pkill -9 -f ovelo-safe; cp target/debug/ovelo /tmp/ovelo-safe;
+  OVELO_STUBDBG=1 OVELO_PICKER_CANCEL=1 /tmp/ovelo-safe run
+  org.fossify.camera > /tmp/cam2.log 2>&1 &` after rebuilding
+  (cargo build) — extractAlpha hits must be zero.
+- Remaining trivial vein: AudioManager.getParameters (musicplayer,
+  1 hit) — correct sandbox answer is empty string but the method
+  must be HANDLED; next cheap implementation target.

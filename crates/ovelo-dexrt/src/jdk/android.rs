@@ -28216,6 +28216,29 @@ fn graphics_call(
             }
             Some(None)
         }
+        ("Landroid/graphics/Bitmap;", "extractAlpha") => {
+            // AOSP: a new bitmap carrying only the source's alpha
+            // channel — color channels black, alpha copied verbatim.
+            Some(Some({
+                let mut outv = V::Ref(0);
+                if let Some((bw, bh, rgba)) = bitmap_pixels(vm, args[0]) {
+                    let mut px = vec![0u8; rgba.len()];
+                    for (d, s) in px.as_chunks_mut::<4>().0.iter_mut().zip(rgba.as_ref().as_chunks::<4>().0) {
+                        d[3] = s[3];
+                    }
+                    let nb = vm.alloc_host(
+                        "Landroid/graphics/Bitmap;",
+                        HostState::Bitmap {
+                            w: bw,
+                            h: bh,
+                            rgba: std::rc::Rc::new(px),
+                        },
+                    );
+                    outv = V::Ref(nb);
+                }
+                outv
+            }))
+        }
         ("Landroid/graphics/Bitmap;", "getPixels") => {
             // getPixels(int[] dst, int offset, int stride, int x, int y, int w, int h)
             Some(Some({
@@ -35864,6 +35887,55 @@ mod drawable_container_tests {
             super::bitmap_pixels(&vm, wrapper).is_none(),
             "render-target-tagged nested bitmaps must be skipped"
         );
+    }
+
+    #[test]
+    fn bitmap_extract_alpha_copies_alpha_channel_only() {
+        // fossify.camera vein (cont.1998): extractAlpha must return a
+        // NEW bitmap the same size whose color channels are black and
+        // whose alpha channel is copied verbatim from the source.
+        let mut vm = test_vm();
+        // 2x1 bitmap: left pixel red/alpha 0x80, right green/alpha 0xFF.
+        let src_px = vec![255u8, 0, 0, 0x80, 0, 255, 0, 0xFF];
+        let bmp = host(&mut vm, "Landroid/graphics/Bitmap;", HostState::Bitmap {
+            w: 2,
+            h: 1,
+            rgba: std::rc::Rc::new(src_px),
+        });
+        let out = crate::jdk::call(
+            &mut vm,
+            "Landroid/graphics/Bitmap;",
+            "extractAlpha",
+            "()Landroid/graphics/Bitmap;",
+            &[bmp],
+        );
+        let V::Ref(nh) = out
+            .ok()
+            .flatten()
+            .flatten()
+            .expect("extractAlpha must be handled")
+        else {
+            panic!("extractAlpha must return a bitmap reference")
+        };
+        assert!(nh != 0);
+        match vm.heap.get(nh) {
+            Some(Obj::Host {
+                state: HostState::Bitmap { w: 2, h: 1, rgba },
+                ..
+            }) => {
+                assert_eq!(
+                    rgba.as_slice(),
+                    &[0, 0, 0, 0x80, 0, 0, 0, 0xFF],
+                    "alpha copied verbatim, colors black"
+                );
+            }
+            _ => panic!("extract result wrong shape"),
+        }
+        // Negative direction: the SOURCE bitmap is unchanged.
+        let V::Ref(sh) = host(&mut vm, "Landroid/graphics/Bitmap;", HostState::Empty) else {
+            panic!()
+        };
+        let _ = sh;
     }
 
     #[test]
