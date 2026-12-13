@@ -7410,6 +7410,53 @@ pub(crate) fn call(
                 Some(V::Ref(h)) => pseudo_get(vm, *h, u32::MAX - 5203).unwrap_or(V::Ref(0)),
                 _ => V::Ref(0),
             })),
+            // Preference persistence bridge — AOSP reads/writes the
+            // default shared prefs keyed by the preference key; without
+            // this, values never materialize from storage and summaries
+            // that interpolate the entry (%s) stay unsubstituted even when
+            // a defaultValue was seeded (poke.notifier family).
+            "getPersistedString" | "getPersistedBoolean" | "getPersistedInt"
+            | "getPersistedLong" | "getPersistedFloat" | "getPersistedStringSet" => {
+                let fallback = args.get(1).copied().unwrap_or(V::Ref(0));
+                let out = match args.first() {
+                    Some(V::Ref(h)) => {
+                        let key = pseudo_get(vm, *h, P_PREF_KEY);
+                        match key {
+                            Some(k) => {
+                                let file = default_prefs_name(vm);
+                                let prefs = prefs_file(vm, &file);
+                                match prefs {
+                                    V::Ref(ph) if ph != 0 => {
+                                        map_get(vm, ph, k).unwrap_or(fallback)
+                                    }
+                                    _ => fallback,
+                                }
+                            }
+                            None => fallback,
+                        }
+                    }
+                    _ => fallback,
+                };
+                Some(Some(out))
+            }
+            "persistString" | "persistBoolean" | "persistInt" | "persistLong"
+            | "persistFloat" | "persistStringSet" => {
+                if let Some(V::Ref(h)) = args.first().copied() {
+                    let key = pseudo_get(vm, h, P_PREF_KEY);
+                    if let (Some(k), Some(v)) = (key, args.get(1).copied()) {
+                        let file = default_prefs_name(vm);
+                        let prefs = prefs_file(vm, &file);
+                        if let V::Ref(ph) = prefs {
+                            if ph != 0 {
+                                map_put(vm, ph, k, v);
+                                save_prefs(vm, &file, ph);
+                            }
+                        }
+                    }
+                }
+                Some(Some(V::I32(1)))
+            }
+            "shouldPersist" => Some(Some(V::I32(1))),
             // AOSP: entries[findIndexOfValue(getValue())] — the summary
             // of a list preference shows the human entry for the stored
             // value, so settings screens render blank summaries without
@@ -7543,15 +7590,65 @@ pub(crate) fn call(
                 Some(Some(v))
             }
             "getTitle" | "getSummary" | "getDialogTitle" => {
-                let v = args
-                    .first()
-                    .copied()
-                    .and_then(|a| match a {
-                        V::Ref(h) => pseudo_get(vm, h, P_PREF_TEXT),
-                        _ => None,
-                    })
-                    .unwrap_or(V::Ref(0));
-                Some(Some(v))
+                let h = match args.first() {
+                    Some(V::Ref(h)) => *h,
+                    _ => 0,
+                };
+                let v = pseudo_get(vm, h, P_PREF_TEXT).unwrap_or(V::Ref(0));
+                // AOSP ListPreference/EditTextPreference override getSummary
+                // to substitute %s with the current entry/value text; plain
+                // Preference returns the raw summary. Approximated here by
+                // substituting only when entries+value actually resolve —
+                // otherwise the raw text passes through exactly like AOSP
+                // with a null entry (unpersisted fresh installs).
+                if name == "getSummary" {
+                    if let Some(raw) = sv(vm, v) {
+                        if raw.contains("%s") {
+                            let val =
+                                pseudo_get(vm, h, u32::MAX - 5203).and_then(|vv| sv(vm, vv));
+                            let entries = match pseudo_get(vm, h, P_PREF_ENTRIES) {
+                                Some(V::Ref(eh)) => match vm.heap.get(eh) {
+                                    Some(Obj::Host {
+                                        state: HostState::List(l),
+                                        ..
+                                    }) => l.clone(),
+                                    _ => vec![],
+                                },
+                                _ => vec![],
+                            };
+                            let values = match pseudo_get(vm, h, P_PREF_ENTRY_VALUES) {
+                                Some(V::Ref(vh)) => match vm.heap.get(vh) {
+                                    Some(Obj::Host {
+                                        state: HostState::List(l),
+                                        ..
+                                    }) => l.clone(),
+                                    _ => vec![],
+                                },
+                                _ => vec![],
+                            };
+                            let idx = val.and_then(|want| {
+                                values.iter().position(|ev| {
+                                    sv(vm, *ev).map(|s| s == want).unwrap_or(false)
+                                })
+                            });
+                            let entry = idx
+                                .and_then(|i| entries.get(i).copied())
+                                .and_then(|ev| sv(vm, ev));
+                            if let Some(entry) = entry {
+                                let out = raw.replacen("%s", &entry, 1);
+                                Some(Some(jstr(vm, &out)))
+                            } else {
+                                Some(Some(v))
+                            }
+                        } else {
+                            Some(Some(v))
+                        }
+                    } else {
+                        Some(Some(v))
+                    }
+                } else {
+                    Some(Some(v))
+                }
             }
             "removeAll" => {
                 // PreferenceGroup.removeAll — drop every child entry.
@@ -30081,6 +30178,61 @@ fn preference_fragment_view(vm: &mut Vm, fragment: u32) -> V {
             .and_then(|v| pref_text_value(vm, v))
             .filter(|t| !t.is_empty())
         {
+            // AOSP ListPreference interpolates %s in the summary with the
+            // human entry for the current value (persisted, else the XML
+            // defaultValue). The XML-direct render path must reproduce the
+            // join or settings screens show the raw "%s" (poke.notifier).
+            let mut summary = summary;
+            if summary.contains("%s") && el.name.contains("ListPreference") {
+                let arr = |vm: &mut Vm, attr: &str| -> Vec<String> {
+                    match el.android(attr) {
+                        Some(ovelo_apk::manifest::Value::Reference(id)) => {
+                            let Some(res) = vm.apk_res.as_ref() else {
+                                return Vec::new();
+                            };
+                            res.array_items(*id)
+                                .iter()
+                                .filter_map(|it| match it.data_type {
+                                    0x03 => it.string.clone(),
+                                    0x01 => res.string_of(it.data).map(|s| s.to_string()),
+                                    _ => None,
+                                })
+                                .collect()
+                        }
+                        _ => Vec::new(),
+                    }
+                };
+                let entries = arr(vm, "entries");
+                let values = arr(vm, "entryValues");
+                let key = el
+                    .android("key")
+                    .and_then(|v| pref_text_value(vm, v))
+                    .unwrap_or_default();
+                let xml_default = el
+                    .android("defaultValue")
+                    .and_then(|v| pref_text_value(vm, v));
+                let persisted = if key.is_empty() {
+                    None
+                } else {
+                    let file = default_prefs_name(vm);
+                    let prefs = prefs_file(vm, &file);
+                    match prefs {
+                        V::Ref(ph) if ph != 0 => {
+                            let kv = jstr(vm, &key);
+                            map_get(vm, ph, kv).and_then(|v| sv(vm, v))
+                        }
+                        _ => None,
+                    }
+                };
+                let want = persisted.or(xml_default);
+                if let Some(want) = want {
+                    if let Some(i) = values.iter().position(|v| *v == want) {
+                        if let Some(entry) = entries.get(i) {
+                            summary = summary.replacen("%s", entry, 1);
+                        }
+                    }
+                }
+            }
             let summary_h = pref_text_view(vm, &summary, 13.0, 0xff75_7575u32 as i32);
             pseudo_set(vm, summary_h, view::P_PAD_T, V::I32(2));
             view::attach(vm, row, V::Ref(summary_h));
