@@ -36761,3 +36761,9 @@ leak is unscoped.
 
 - gal.sli.digalnet: Galician dictionary shell renders (search box, SLI logo decode).
 - org.proninyaroslav.opencomicvine / io.github.devhyper.openvideoeditor / org.cryptomator.lite / digital.ventral.ips / com.clicc: blank/no window at 12s (openvideoeditor is ffmpeg-heavy, cryptomator vault-locked).
+
+## cont.6296 — minimalsf dialog dismissal verified, launcher enumeration gap
+
+- io.github.dhiraj_j_s.minimalsf (launcher): PARTIAL verification — welcome dialog "later" tap DISMISSES correctly (dialog input works). But the launcher home shows NO app list — empty black with only the search box. Concrete lead: buge.appmanager enumerates packages fine, but launchers query MAIN+LAUNCHER intent resolution — suspect queryIntentActivities for the launcher category returns empty in our runtime (investigation-worthy, unblocks all launcher apps).
+- de.maniac103.squeezeclient: server-setup form renders (input fields, CONNECT).
+- jp.takke.datastats / com.lindevhard.android.raspfinder / org.ocsinventoryng.android.agent: blank/no window.
