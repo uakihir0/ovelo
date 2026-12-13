@@ -41158,3 +41158,5 @@ cont.6641 — **Fossify Calendar month-grid flagship render** — December grid 
 cont.6642 — **F-Droid regression substantially recovered** on current build — appbar, bottom nav (Discover/Search/My apps correct selection), "Fetching app repositories…" state, notice dialog all render. Was blank-body before. Lane composition-attach work is landing.
 
 cont.6643 — secuso circuit training SKIP chain verified (#12) — full timer-config screen (interval steppers, exercise-sets toggle, periodization). START tap unresolved in chain test (appbar icon mutation suggests partial dispatch). mhabit: blank negative.
+
+cont.6644 — catima: high-quality welcome render (mascot bitmap, correct empty state, FAB); FAB tap no-op (view-FAB negative instance). privacybrowser: blank negative.
