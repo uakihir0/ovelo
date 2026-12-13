@@ -38715,3 +38715,25 @@ only produces correct results when the parent's final size is
 derived non-circularly; ovelo's preseed-from-spec behavior makes
 mid-pass measured-dim reads diverge from AOSP (where they read 0
 until setMeasuredDimension), which can feed the circularity.
+
+## cont.6516 — measure leaf further narrowed: the RecyclerView itself reports tiny heights under a correct AT_MOST offer
+
+setMeasured census of h12753 (the deck RecyclerView) in the same boot:
+under correct AT-MOST-716 passes it reports heights 0x48/0x2e/0x30/0x0
+(72/46/48/0 — content-height-ish, sometimes ZERO) and never anything
+near the 716 offer; width always fills (0x168=360). So the leaf is
+INSIDE the RecyclerView/LinearLayoutManager measurement, not the
+ancestor chain (which we proved correct in cont.6515): either (a)
+LinearLayoutManager's measure arithmetic in dex misreads the spec
+mode/size or child dimensions — the intermittent ZERO heights are a
+strong hint of the mid-pass dimension-read divergence the preseed
+commentary warns about — or (b) AOSP genuinely reports content height
+here too and the on-device fill comes from a re-measure contract
+higher up that ovelo breaks — in which case the missing piece is the
+wrap-parent/match-child EXACTLY re-measure at final parent size.
+The decisive experiment for (a) vs (b): force the RV chain exact by
+changing nothing but the measure spec — e.g. hack-drive the
+BottomFade/RecyclerView with EXACTLY-716 in a probe build; if the
+list then fills and renders rows correctly, the runtime machineries
+below the spec layer are all healthy and the fix belongs in the
+wrap→match re-measure contract.
