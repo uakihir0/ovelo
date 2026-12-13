@@ -39964,6 +39964,29 @@ cont.6550 — unitconverter input lands in field (append behavior, no clear-on-f
 
 cont.6551 — **secuso passwordgenerator SKIP chain** (11th secuso) — onboarding SKIP fires → main materializes: app bar+search+FAB+cards. Honest: card bodies black with bare "S" (content/theme-collapse partial).
 
+## cont.2027 — VISUAL CONFIRMATION: gallery grid populates correctly (Pictures, 6 items) — tile renders BLACK; defect now purely pixel-decode/render (2026-12-13)
+
+- Window capture (swift tools/input-harness/cap.swift list +
+  screencapture -l): fossify gallery grid shows the Pictures
+  directory tile labeled "6" — item count CORRECT, directory lane
+  and adapter/bind fully working. The tile's thumbnail area is
+  solid BLACK — either the decoded bitmap pixels are zeroed or a
+  black placeholder renders. Evidence:
+  docs/evidence/fossify-gallery-pictures6-blackthumb-cont2027.png
+- All prior lanes proven: data/cursor/bind/layout correct. The
+  defect surface is now minimal: either (a) the thumbnail decode
+  still fails and fossify renders black placeholder, or (b) the
+  bitmap decodes but renders black (alpha channel / pixel format
+  lane — note the extractAlpha alpha-only fix earlier this
+  session; RGB channels may zero in some decode path).
+- Next exact steps in order: (1) TAP the Pictures tile (input
+  script `30000 tap 150 200`) — the directory opens and shows the
+  6 images directly, bypassing the directory-thumbnail lane — if
+  images render there, the defect is only the directory-thumbnail
+  load; (2) else probe decode output pixels: imgdbg already logs
+  bytes — extend to log decoded bitmap dims + first pixel color.
+- Suite 925+1 green; disk 2.2Gi; evidence gzipped (21 probe logs).
+
 cont.6552 — **resumebuilder input chain** — form renders fully (6 floating-label fields); typed "John Doe" lands in field. notificationdictionary renders feature cards + live "Downloading database" snackbar (network fetch initiating; appbar READ toggles duplicated/overlapping — measure).
 
 cont.6553 — **fossify musicplayer deep navigation chain** — folder list (media store enumeration correct: Download 1/Music 3) → tap Music → track list with correct metadata (seed-tone-1/2/3, 00:10, <unknown>•Music) → tap track → now-playing UI materializes (seekbar, speed 1x, shuffle/skip). Honest: playback position stays 00:00 — audio pipeline progress unproven.
