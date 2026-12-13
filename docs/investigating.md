@@ -39265,3 +39265,5 @@ cont.6504 — **web2pdf input chain verified** — URL lands correctly. **sonyca
 cont.6505 — wave: **hupl data render verified** — uploader entry w/ correct live timestamp (2026-12-13 10:55:11 — date introspection correct); row measure overlap. **butterfly** empty (Flutter EGL wall). **docspellshare** dark shell w/ broken FAB.
 
 cont.6506 — **voicemailplayer dialog-dismiss chain verified** — OK → main: play triangle + "No media read" empty state + filmstrip pattern background. **makesomenoise** soundboard render (5 buttons+bitmap).
+
+cont.6507 — wave: **randomix beautiful splash render** (purple-teal gradient + ornate vector logo) — honest negative: stuck on splash, auto-advance never fires (splash-transition family). **paseo** correct live date (Dec 13 2026) + step counter; z-order overlap defects. **scrumchatter** empty.
