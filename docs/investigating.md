@@ -36251,3 +36251,7 @@ leak is unscoped.
 ## cont.6246 — wave harvest
 
 - de.metaviewsoft.chordprogressionhelper: song-structure editor renders (Section 1 card, Add Section, playback transport with volume slider).
+
+## cont.6247 — hashdroid input negative
+
+- com.hobbyone.HashDroid: hash-calculator shell renders (MD5 selected, tabs) but layout collapses on input focus and typed text never lands — measure + input routing defects (honest negative).
