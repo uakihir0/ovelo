@@ -35409,6 +35409,15 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - Verification: full lifecycle visual — toast "No valid app found" renders bottom-centered ABOVE the FABs (correct z-order) at t+1.5s and is completely gone after the 2s expiry; re-tag churn 208/boot → 0; oracle `toast_overlay_root_stays_detached` pins the never-attach invariant + parentless detach safety; 872+1 tests green.
 - Note: toast expiry depends on drain boundaries — idle apps drain rarely, so expiry can lag the 2s deadline; cosmetic, matches fire-and-forget semantics closely enough for now.
 
+## cont.1921 — all pump ui2 borrows reentrancy-guarded (2026-12-13)
+
+- probe55 crashed at a THIRD site (touch-path borrow line 3477):
+  whack-a-mole confirmed the structural shape — EVERY ui2 borrow in
+  the pump is reentrancy-unsafe. All sites now try_borrow with
+  skip/defer semantics (touch host dispatch, scroll apply, invalidate,
+  refresh, attach-drain, traversal). probe56 validates: EDITED must
+  land, idem-miss stays ~1, zero panics.
+
 ## cont.6132 — wave harvest
 
 - eu.mrogalski.saidit: echo audio recorder renders with device-aware memory calculation ("Memory is limited at 4 hours and 37 minutes").
