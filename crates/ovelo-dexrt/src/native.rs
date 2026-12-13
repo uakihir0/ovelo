@@ -2014,6 +2014,15 @@ fn cstr_at(_base: usize, strtab: usize, off: u32) -> String {
 fn host_dlsym(name: &str) -> Option<usize> {
     // dlsym prepends the Mach-O '_' itself — pass the ELF name verbatim
     // (`_Znwm` resolves to `__Znwm`, `malloc` to `_malloc`).
+    // Bionic stdin/stdout/stderr are real data symbols; Darwin hides them
+    // behind the __stdinp/__stdoutp/__stderrp spelling.
+    #[cfg(target_os = "macos")]
+    let name = match name {
+        "stdin" => "__stdinp",
+        "stdout" => "__stdoutp",
+        "stderr" => "__stderrp",
+        other => other,
+    };
     let c = CString::new(name).ok()?;
     if name.starts_with("gl") {
         ensure_gl_framework();
@@ -3189,6 +3198,28 @@ extern "C" fn sh_system_property_get(name: *const i8, value: *mut i8) -> i32 {
         return 2;
     }
     unsafe { *value = 0 };
+    0
+}
+/// Bionic `__system_property_find` returns a `prop_info*` or null when
+/// the property does not exist. Almost every property is absent in this
+/// runtime, so null is the honest answer — and it keeps ELF loaders that
+/// merely reference the symbol (Flutter) from failing to link.
+extern "C" fn sh_system_property_find(name: *const i8) -> usize {
+    let n = crate::jni::cstr_ro(name as u64);
+    if crate::dbg_flag("OVELO_NATIVEDBG") {
+        eprintln!("[sysprop] find {n}");
+    }
+    0
+}
+/// `__system_property_read` reads a prop_info; we never hand out a
+/// prop_info (find returns null), so this is a defensive stub.
+extern "C" fn sh_system_property_read(_pi: usize, serial: *mut u32, value: *mut i8) -> i32 {
+    if !serial.is_null() {
+        unsafe { *serial = 0 };
+    }
+    if !value.is_null() {
+        unsafe { *value = 0 };
+    }
     0
 }
 /// Bionic `pthread_once_t` is a bare int — handing it to Darwin's
@@ -9483,7 +9514,10 @@ fn builtin_shim(name: &str) -> Option<usize> {
         #[cfg(target_os = "macos")]
         "fstat" | "fstat64" => sh_fstat as *const () as usize,
         "__system_property_get" => sh_system_property_get as *const () as usize,
+        "__system_property_find" => sh_system_property_find as *const () as usize,
+        "__system_property_read" => sh_system_property_read as *const () as usize,
         "sched_getaffinity" => sh_getaffinity as *const () as usize,
+        "sched_getcpu" => sh_null0 as *const () as usize,
         "lseek64" => lseek as *const () as usize,
         "__memcpy_chk" => sh_memcpy_chk as *const () as usize,
         "__memset_chk" => sh_memset_chk as *const () as usize,
@@ -9502,6 +9536,8 @@ fn builtin_shim(name: &str) -> Option<usize> {
         "AAsset_seek" | "AAsset_seek64" => sh_asset_seek as *const () as usize,
         #[cfg(target_os = "macos")]
         "AAsset_close" => sh_asset_close as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "AAsset_isAllocated" => sh_one as *const () as usize,
         #[cfg(target_os = "macos")]
         "ANativeWindow_fromSurface" => sh_native_window_from_surface as *const () as usize,
         #[cfg(target_os = "macos")]
