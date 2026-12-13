@@ -34557,3 +34557,8 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 ## cont.6017 — wave batch
 
 - app.cliphistory: correct helper-app degradation UI. cc.calliope.mini: sparse. com.Sommerlichter.social: blank dark.
+
+## cont.6018 — unicodepad leak confirmed still present
+
+- jp.ddo.hotmist.unicodepad: font row still leaks obfuscated dex class stringification "jp/ddo/hotmist/unicodepad/l\$b@a91" — dex-class toString override not winning for this object; deep, parked.
+- app.shosetsu.android.fdroid: reaches onResume + window open cleanly but compose content blank — compose lane.
