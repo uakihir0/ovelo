@@ -35246,3 +35246,8 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 
 - rasel.lunar.launcher: live clock + welcome dialog render.
 - com.yassirh.digitalocean: appbar with overlapping empty-state text.
+
+## cont.6114 — sdbviewer song detail chain verified
+
+- org.zephyrsoft.sdbviewer: Test Song tap navigates to full chord-sheet detail — chords positioned over bilingual lyrics, verse structure, attribution footer — list-detail with complex formatted content end-to-end.
+- org.birthdayadapter: full setup UI renders.
