@@ -33949,3 +33949,8 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - org.windvolt: renewable-energy chart renders with correct current date (13.12.26) + legend; bars present.
 - org.codeberg.quecomet.oshi: high-fidelity form (checkbox states correct, spinner, bottom nav).
 - net.pejici.easydice: shell renders.
+
+## cont.5957 — multilocale radio render; blanks
+
+- io.nightdavisao.multilocale: permission chooser with radio buttons renders (Shizuku gap correct-degradation).
+- de.schlikk.calls/systems.sieber.droid_scep: shells only.
