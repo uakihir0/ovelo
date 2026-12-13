@@ -35150,3 +35150,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 
 - org.anothermonitor: process monitor UI renders with process rows, memory legend, interval sliders.
 - de.uwepost.android.deltacam: landscape camera delta UI (camera-less degradation).
+
+## cont.6097 — yetcalc calculator chain partial
+
+- yetzio.yetcalc: programmer calculator renders fully, digit taps all match; 78+2 shows correct 80 but with a NaN artifact line (possible double-evaluation or secondary-display defect — honest partial).
+- org.gateshipone.malp: no-profiles dialog renders correctly.
+- org.decsync.sparss.floss: welcome renders.
