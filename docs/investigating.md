@@ -36527,3 +36527,7 @@ leak is unscoped.
 - au.how2vote.app: high-fidelity render — serif display type, segmented year tabs (Next/2025/2022/2019), checkmark bullet list, structured cards. Honest negative: "See how my views compare" tap doesn't advance — compose clickable gap (lane).
 - godau.fynn.moodledirect: login form renders correctly.
 - com.decred.decredaddressscanner: no window (camera scanner expected).
+
+## cont.6275b — blank wave
+
+- com.noto / de.thefeiter.xournalviewer / com.metalshard.projectwave / com.kolloware.hypezigapp: blank or minimal renders at 12s (xournalviewer shows only a FAB — possible lazy-load stall).
