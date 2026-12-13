@@ -34951,3 +34951,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 
 - com.minar.birday: welcome screen with correct vector bird illustration.
 - net.daverix.urlforward: correct empty-state. hans.b.skewy1_0: no window.
+
+## cont.6072 — saschpe.poker DISMISS chain VERIFIED
+
+- saschpe.poker: VERIFIED — DISMISS dismisses how-to dialog → main planning poker screen.
+- org.fossify.voicerecorder: fossify recorder UI renders correctly.
+- org.kknickkk.spider: ssh connect form renders.
