@@ -35521,3 +35521,7 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 
 - org.scid.android: chess board grid renders but pieces fall back to plain letters instead of chess glyphs (font-fallback defect, recorded).
 - org.billthefarmer.notes: full toolbar renders.
+
+## cont.6151 — weatheroverview live weather verified
+
+- app.weatheroverview: live network weather renders: 3°C, feels-like 0°C, humidity 51%, wind 13 km/h, hourly forecast row with sun icon. Network fetch→parse→render pipeline alive.
