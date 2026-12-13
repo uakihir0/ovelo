@@ -3935,8 +3935,32 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
     // thumb pill tints its white rounded shape exactly this way — the
     // write was recorded in P_BG_TINT_LIST but no lane ever consumed
     // it). A husk list resting at 0 overrides nothing.
+    // A selectable-item/ripple background has no rest fill AT ALL — the
+    // tint recolors the press feedback, never a resting surface. The
+    // flattened model dropping alpha means applying the resting tint
+    // color here paints the whole widget solid (KeePassDX end-icon
+    // buttons rendering as orange blocks, cont.1935: the appcompat
+    // end-icon style carries a backgroundTintList whose resting color
+    // is the solid accent, and this lane was the only one that could
+    // override a correct transparent base with a raw opaque color).
+    let selectable_bg_here = {
+        let xml_hit = attr_find(vm, h, "background")
+            .map(|v| matches!(v, V::I32(id) if id == 0x0101_045c as i32 || id == 0x0101_030e as i32))
+            .unwrap_or(false);
+        xml_hit
+            || match attr_find(vm, h, "style") {
+                Some(V::I32(style)) if style > 0 => vm
+                    .apk_res
+                    .as_ref()
+                    .and_then(|r| r.style_item(style as u32, 0x0101_00d4))
+                    .is_some_and(|ev| {
+                        matches!(ev.data_type, 0x02 if ev.data == 0x0101_045c || ev.data == 0x0101_030e)
+                    }),
+                _ => false,
+            }
+    };
     let bg_color = match pseudo_get(vm, h, P_BG_TINT_LIST) {
-        Some(V::Ref(csl)) if csl != 0 => {
+        Some(V::Ref(csl)) if csl != 0 && !selectable_bg_here => {
             match super::android::color_state_list_resting_color(vm, csl) {
                 Some(V::I32(c)) if c != 0 => Some(c),
                 _ => bg_color,
