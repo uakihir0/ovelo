@@ -37228,3 +37228,23 @@ leak is unscoped.
 - app.hkTransport: bilingual welcome renders CJK perfectly (歡迎 Welcome, 正體中文/ENGLISH buttons) — compose though, tapview unmatched.
 - site.leos.setter: translator settings list.
 - com.chesire.pushie: minimal. com.aragaer.jtt: no window.
+
+## cont.1960 — constructor-chain smoke harness landed (2026-12-13)
+
+- constructor_chain_host_state_smoke test: construct-then-read-host
+  -state across View/FrameLayout/LinearLayout/TextView/ImageView/
+  Button — every constructor chain must complete without throwing AND
+  leave readable host pseudo state; negative direction pinned (garbage
+  descriptor fails cleanly, no phantom mint). 899+1 green. This is the
+  hole-detector harness shape: any future constructor-chain hole in
+  these families trips it immediately, and extending the matrix is a
+  one-line change per class.
+- R8 lookup detector design refined while implementing: the harness
+  is reflection-resolution of a source-level method name on host
+  classes (getDeclaredMethod fallbacks); implementation requires the
+  reflection lane's exact API surface — the precise seam is the
+  canon_method/method resolution fallback in lib.rs (lines ~2599-2632
+  exact-then-name-only resolution). A unit test pinning THAT fallback
+  directly (resolve a method by exact name+type, then by name-only
+  after simulating the R8-stripped signature case) is the cheaper and
+  more precise harness — noted for the next context.
