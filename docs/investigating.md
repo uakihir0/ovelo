@@ -35736,3 +35736,8 @@ tests green. RESIDUAL CLASS documented: a rarer second violation shape
 cur_runnable names parked coroutine B, dex frames in kotlinx.flow emission)
 remains open; the guard covers it memory-safety-wise while the attribution
 leak is unscoped.
+
+## cont.6173 — billthefarmer tuner render
+
+- org.billthefarmer.tuner: full chromatic tuner UI — musical staff (treble/bass clefs), cents scale, Hz readouts, reference-frequency line. Canvas instrumentation rendering at high fidelity. Audio input unverifiable in VM (noted honestly).
+- de.kromke.andreas.musictagger: enumerates real storage tree (SAF URIs visible — honest raw-URI presentation noted).
