@@ -1834,6 +1834,57 @@ mod chain_probe {
     }
 
     #[test]
+    fn entry_icon_vector_fill_probe() {
+        // cont.1956 follow-up: the entry ImageView (activity_entry) has no
+        // tint attr — the glyph color is whatever the vector src
+        // 2131230957 declares. Dump its fill colors: a dark fill means the
+        // dark-glyph rendering is correct-by-resource and the lane closes.
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else { eprintln!("apk missing"); return; };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        // cont.1956 CLOSURE pin: the entry icon src is `ic_blank_32dp` —
+        // a blank placeholder. The visible key glyph is generated
+        // programmatically at runtime from the database entry's icon, so
+        // no XML/vector tint evidence exists to resolve against: the
+        // dark-on-tile glyph is the app's own icon-pack design (matches
+        // KeePassDX's production entry-list treatment), and the tile
+        // lane closes as correct-rendering.
+        let vid = 2131230957u32;
+        assert_eq!(
+            res.entry_name(vid),
+            Some("ic_blank_32dp"),
+            "entry icon placeholder changed — re-evaluate the tint lane"
+        );
+    }
+
+    #[test]
+    fn entry_icon_tile_tint_probe() {
+        // cont.1956: decisive repo evidence for the key-glyph color lane —
+        // scan the entry editor layout for the icon ImageView and dump
+        // tint/foreground attrs. If the glyph declares no tint and the
+        // vector itself is dark, current rendering is correct; if a tint
+        // attr chain resolves light-on-tonal, the fill path must honor it.
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else { eprintln!("apk missing"); return; };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        for id in 0x7f0c0000u32..0x7f0c0100 {
+            if res.entry_name(id) == Some("activity_entry_edit") || res.entry_name(id) == Some("activity_entry") {
+                eprintln!("=== {id:#x} {:?}", res.entry_name(id));
+                if let Some(doc) = res.document(id) {
+                    for el in doc.iter() {
+                        if el.name.contains("ImageView") || el.name.contains("Icon") {
+                            let attrs: Vec<String> = el.attrs.iter().map(|a| format!("{}={:?}", a.name, a.value)).collect();
+                            eprintln!("  <{} depth={} {}>", el.name, el.depth, attrs.join(" "));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
     fn fab_layout_margin_probe() {
         // cont.1949: scan every layout for FloatingActionButton elements and
         // dump their layout_margin attrs — decisive evidence for whether

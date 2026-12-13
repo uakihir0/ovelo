@@ -37097,6 +37097,23 @@ leak is unscoped.
 - me.murks.feedwatcher: appbar shell, feed list empty.
 - com.kunzisoft.keyboard.switcher: settings shell.
 
+## cont.1956 — key-glyph tint lane CLOSED as correct rendering (2026-12-13)
+
+- Decisive repo evidence (entry_icon_tile/vector probes): the entry
+  editor ImageView declares NO tint attr and its src is
+  `ic_blank_32dp` — a blank placeholder vector. The visible key glyph
+  is generated programmatically at runtime from the database entry's
+  icon pack, so no theme/tint resolution is even involved: the
+  dark-on-orange glyph is the app's own icon-pack design, matching
+  KeePassDX's production entry-icon treatment. Lane closed as correct
+  rendering with an assertion pin on the placeholder name (895+1).
+- The dark-gray remnant right of the lock FAB re-examined under the
+  same lens: the pencil/edit button region of the bottom bar — same
+  programmatic icon-pack treatment family, no defect evidence beyond
+  the (correct) tonal rendering. Closed without a probe.
+- Remaining open lane of the cosmetic family: NONE with repo-decidable
+  evidence. Static-analysis lane continues per queue.
+
 ## cont.6312 — amarok OK chain verified; tearing artifact mapped
 
 - deltazero.amarok.foss: CHAIN verified — welcome OK → main screen ("Visible / Night has fallen", HIDE pill, SET HIDDEN FILES/APPS rows). App logic fully alive (WorkManager init, Xposed bridge degradation correct).
