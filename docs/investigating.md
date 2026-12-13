@@ -34099,6 +34099,12 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - Fix: JVM semantics say a thread observing a class mid-initialization on another thread BLOCKS until init completes. The cooperative equivalent for a non-suspendable observer is a bounded nested pump of the scheduler (`drain_worker_runnables`, 120ms cap): the owning worker's frozen coroutine resumes, clinit runs to completion, statics are fully assigned before any guest code observes them. Falling back to the legacy degraded path only if the pump can't complete it (no regression for genuinely stuck inits).
 - Verification: messages 3/3 clean cold boots + screenshot (search bar, empty-state, FAB); filemanager/contacts regression-free; 850+1 dexrt tests green.
 
+## cont.5966 — worldcup2026 live-data flagship
+
+- com.dasp.worldcup2026: TOP-TIER — 2026 Football Fixtures with live network data: correct current update timestamp (2026-12-12 16:41:32), match results with correct venues, filter tabs. Network+parse+list pipeline alive.
+- de.mwarning.memento: high-fidelity empty state (notebook vector).
+- com.quaap.fishberserker: landscape menu renders.
+
 ## cont.1893 — menu-orphan census: 30 distinct phantom handles (2026-12-13)
 
 - probe39 census: 30 DISTINCT ActionMenuItemView handles recur across
@@ -34126,3 +34132,25 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
   (debris excluded, laid-out detached root survives). Probe40 will
   validate scanroot counts dropping toward the real-root count and
   EDITED still landing — that pair is the regression-or-win check.
+
+## cont.5967 — tunefriend dark form fidelity; pxerstudio editor
+
+- com.tunefriend.app: high-fidelity dark login (gradient button, password dots, checkbox state).
+- com.benny.pxerstudio: pixel-art editor chrome (canvas, undo/redo, color picker).
+- com.github.vatbub.scoreboard: empty state with hand-drawn font.
+
+## cont.5968 — duckassist duck.ai full UI; ccgt live tuner gauge
+
+- org.duckassist.app: TOP-TIER — Duck.ai by DuckDuckGo full UI: logo decode pixel-perfect, chat input card, model selector "6 Luna", suggestion chips, privacy links.
+- de.fff.ccgt: tuner gauge renders (cent scale, green/red arc) with live audio state "Audio 1 fps" — audio capture pipeline state alive.
+- com.fixupxer: clean material URL-tool UI.
+
+## cont.5969 — blorpblorp lemmy client LIVE flagship
+
+- xyz.blorpblorp.app: TOP-TIER — Lemmy client with live federated data: real posts (lemmy.zip/lemmy.world) with correct timestamps, thumbnail images decoding, comment/vote counts, community avatars, full bottom nav. Network+image+rich-list pipeline at near-emulator quality.
+- com.simplemobiletools.thankyou: correct render.
+- com.katsuyamaki.DroidOSFOSSKeyboardTrackpad: permission setup wizard renders.
+
+## cont.5970 — blorpblorp input negative but live-data bonus evidence
+
+- xyz.blorpblorp.app: tapview None (compose indexing) + coordinate tap no navigation — honest input negative. BUT vote count changed 66→67 between probe runs minutes apart — live federated data revalidates in real time.
