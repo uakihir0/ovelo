@@ -38739,3 +38739,5 @@ BottomFade/RecyclerView with EXACTLY-716 in a probe build; if the
 list then fills and renders rows correctly, the runtime machineries
 below the spec layer are all healthy and the fix belongs in the
 wrap→match re-measure contract.
+
+cont.6485 — wave: **photobackup high-fidelity legacy preference render** (Service/OFF blue links, correct two-line rows); Configure-a-server tap no navigation (preference-row click family — honest negative). **vlcfreemote** rich render with correct server-error introspection (VlcPath invalid detection) + overlap defects. **warmongr** compose shell+search FAB render; FAB no response (compose FAB hit family). **discreetlauncher/wikianime/an2linuxclient** empty/black shells.
