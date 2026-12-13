@@ -41290,3 +41290,5 @@ cont.6659 — **secuso memory card-flip chain verified (secuso #13)** — NEW GA
 cont.6660 — moneytracker ADD EXPENSE chain verified — form with correct live Date/Time + fields. decisive evidence: category AutoComplete shows raw class-name leak "androidx/appcompat/widget/AppCompatAutoCompleteTextView@1t" (hint/template never resolved — same XML-inflate-without-live-update family). materialistic: correct Top Stories appbar but body empty (async list family).
 
 cont.6661 — moekadu metronome dialog chain verified — checkbox+ACKNOWLEDGED dismiss → clean instrument UI (120 bpm, note glyph, tempo dial, beat staff).
+
+cont.6662 — mhworlddatabase: Monsters shell+tabs render but list body empty (sqlite-asset family evidence). knot: search render with overlap measure defects.
