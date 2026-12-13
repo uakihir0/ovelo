@@ -37248,3 +37248,19 @@ leak is unscoped.
   directly (resolve a method by exact name+type, then by name-only
   after simulating the R8-stripped signature case) is the cheaper and
   more precise harness — noted for the next context.
+
+## cont.6322 — poke notifier SKIP chain verified
+
+- com.tomer.poke.notifier: CHAIN verified — team-select SKIP → full settings screen (Floating menu/Overlay/Dim/Auto pocket/Battery saver with correct ON/OFF states). Honest fidelity: team names clip to MY/VA/IN on cards; "Floating menu position" shows raw "%s" — unsubstituted-format family.
+- de.kromke.andreas.cameradatefolders: shell + bottom nav.
+- com.darshancomputing.BatteryIndicatorPro: tab bar renders, content blank.
+
+## cont.6323 — heading calculator aviation math chain verified
+
+- org.debian.eugen.headingcalculator: CHAIN verified — digit entry 120→TC, 90→TAS, computed output TH 120 GS 90 — CORRECT aviation wind-triangle math (zero wind: TH=TC, GS=TAS). Input→compute→render end-to-end.
+- com.kaeruct.gotosleep: WebView renders raw unstyled HTML with stacked links (stardoll-style asset/css failure, deep-webview lane).
+- com.kanedias.vanilla.audiotag: empty tag dialog.
+
+## cont.6324 — ListPreference %s substitution runtime fix (verified)
+
+- ROOT CAUSE + FIX: legacy preference screens render XML summaries directly, skipping AOSP's ListPreference entry interpolation. Implemented entries/entryValues join + persisted/default value resolution + getPersisted*/persist* bridge. poke.notifier verified: "Floating menu position" now shows "Top left" (was raw "%s"). Systemic — affects all legacy ListPreference apps (tacticmaster/suntimescalendars families partially). Tests 898 green.
