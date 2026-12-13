@@ -39387,3 +39387,39 @@ cont.6512 — **websiterss flagship live-network feed** — L'Équipe RSS: real 
 cont.6513 — minimalcurconv input+nav chain — currency names USD/EUR typed into fields land correctly (visible as labels on conversion screen), GO MaterialButton fires navigation to conversion view (= sign, Amount fields, GO BACK). Honest notes: radio buttons white-on-white (theme fidelity), conversion arithmetic unverified (amount fields empty).
 
 cont.6514 — wave notes: asteroidos.sync accurate BLE-absent degradation (correct introspection+BT vector render); se.arctosoft.vault degenerate (label only, body never materializes — compose body family).
+
+## cont.2015 — SINGLE stream object shared across all image decodes; stream identity conflation is the defect (2026-12-13)
+
+- STREAMDBG probe (OVELO_STREAMDBG=1) reveals the full delegation
+  chain: BufferedInputStream -> Lz63 -> Lna2 -> Li51 (R8 glide
+  chain; glide present — FileInputStream#15871 read the 2699-byte
+  DiskLruCache journal header successfully, so plain file reads work).
+- DECISIVE: the innermost object Li51#19276 is ONE SINGLE shared
+  stream used for EVERY image decode. Its read history: returned
+  95 bytes exactly once (= test-blue.png, the first decoded image),
+  then I32(0) 3x and EOF(-1) 9x for everything after. Every other
+  image's decode chain bottoms out in the SAME dead test-blue
+  stream — explaining born-empty decodes for forest/mountain/ocean/
+  sunset. The 95-byte images decode fine only because they were
+  first (or go through the fresh FileDescriptor lane).
+- DEFECT: stream identity conflation — object Li51#19276 gets
+  reused across independent image loads. Candidates in priority
+  order: (a) glide's BufferedInputStream/DataRewinder recycling
+  lane relies on mark/reset semantics ovelo violates — note the
+  probe line `delegate mark inner#19281 -> Some(Ref(0))`: mark()
+  is VOID but the delegation returned a null REF — suspicious
+  dispatch lane; (b) ovelo's host stream construction caching
+  keyed wrongly (ruled out preliminarily: no stream cache in
+  io.rs); (c) glide's stream pool lane — glide recycles streams
+  via a byte-array pool / DataRewinder, and reset() must rewind
+  to the MARK not zero — io.rs Bytes lane implements reset as
+  `*pos = 0` and mark as NO-OP (line ~6075): if glide marks at
+  nonzero positions or relies on readlimit invalidation, the
+  reuse corrupts.
+- STRONGEST LEAD: fix the Bytes-lane mark/reset to real semantics
+  (store mark position; reset-to-mark; markSupported already 1).
+  Failing-first test: host Bytes stream, read 10, mark, read 10,
+  reset, read must yield byte at position 10 (currently yields 0).
+  Pinned both directions. Files: io.rs Bytes input lane ~line 6075.
+- Evidence logs: /tmp/gals.log (STREAMDBG), /tmp/gali3.log (IMGDBG
+  fallback) — copy essentials into docs/evidence/ next segment.
