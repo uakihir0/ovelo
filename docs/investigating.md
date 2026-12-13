@@ -39854,3 +39854,5 @@ Residual minor gaps (all cosmetic, independent): summary text/counts clipped at 
 cont.6540 — ruammij partial — privacy scanner initiates "Scanning all apps" with progress bar but no visible progress at 20s (package-scan iteration stall or 2153-package slowness). sepia blank, fedilab openmaps window never appeared.
 
 cont.6541 — leafpad partial — German changelog content renders richly (bullets/sections) but z-order collapse: MAKE-A-NOTE button+header overlap content. anuto blank.
+
+cont.6542 — **Mastodon official welcome flagship render** — elephant mascot illustration bitmap (detailed cartoon), logo, Join/PICK-ANOTHER-SERVER/LEARN-MORE/LOG-IN buttons. Honest notes: some text white-on-white (theme fidelity); Join button dispatches (custom ProgressBarButton) but no visible progress — network-dependent join flow doesn't complete (async family).
