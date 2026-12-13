@@ -1450,7 +1450,7 @@ pub(crate) fn call(
         file_call(vm, name, args)
     } else if class == "Ljava/util/regex/Pattern;" {
         pattern_call(vm, name, args)
-    } else if class == "Ljava/util/regex/Matcher;" {
+    } else if class == "Ljava/util/regex/Matcher;" || class == "Ljava/util/regex/MatchResult;" {
         matcher_call(vm, name, args)?
     } else if vm.assignable_desc(class, "Ljava/text/SimpleDateFormat;")
         || vm.assignable_desc(class, "Ljava/text/DateFormat;")
@@ -8563,6 +8563,8 @@ fn pattern_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                 // a fresh interned copy per compile would leak VM heap
                 // in apps that compile dynamic patterns in a loop.
                 pseudo_set(vm, ph, P_RX_ORIG, args[0]);
+                // flags() echoes the compile bitmask exactly.
+                pseudo_set(vm, ph, P_RX_FLAGS, V::I32(flags));
             }
             Some(Some(obj))
         }
@@ -8615,6 +8617,62 @@ fn pattern_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
             Some(Some(arr(vm, STRING, parts)))
         }
         "quote" => Some(args.first().copied()),
+        "flags" => {
+            // oracle: echoes the exact compile bitmask (CASE_INSENSITIVE
+            // |MULTILINE reads back 10), zero when no flags were given.
+            let f = match args.first() {
+                Some(V::Ref(h)) => pseudo_get(vm, *h, P_RX_FLAGS).map(|v| i32v(v)).unwrap_or(0),
+                _ => 0,
+            };
+            Some(Some(V::I32(f)))
+        }
+        "splitAsStream" => {
+            // oracle: java 8 stream form of split with limit 0 —
+            // trailing empty fields drop, middle empties stay. The
+            // input is immutable so eager materialization is exact.
+            let pat = s(
+                vm,
+                match args[0] {
+                    V::Ref(h) => h,
+                    _ => 0,
+                },
+            )
+            .unwrap_or_default();
+            let t = sv(vm, args[1]).unwrap_or_default();
+            let parts: Vec<V> = rx::regex_split(&pat, &t, 0)
+                .into_iter()
+                .map(|x| jstr(vm, &x))
+                .collect();
+            Some(Some(host(vm, "Ljava/util/stream/Stream;", HostState::List(parts))))
+        }
+        "asPredicate" | "asMatchPredicate" => {
+            // oracle: asPredicate (java 8) tests FIND semantics — xabc
+            // passes `(abc)+`; asMatchPredicate (java 11) tests
+            // full-match semantics — xabc fails. The predicate carries
+            // the pattern's compiled text exactly like the Pattern
+            // object does; evaluation lives in the Predicate.test
+            // intercept (util.rs) keyed on the mode slot.
+            let mangled = match args.first() {
+                Some(V::Ref(h)) => match vm.heap.get(*h) {
+                    Some(Obj::Host {
+                        state: HostState::Regex(rxtext),
+                        ..
+                    }) => rxtext.clone(),
+                    _ => String::new(),
+                },
+                _ => String::new(),
+            };
+            let mode = if name == "asMatchPredicate" { 1 } else { 0 };
+            let pred = host(
+                vm,
+                "Ljava/util/function/Predicate;",
+                HostState::Regex(mangled),
+            );
+            if let V::Ref(ph) = pred {
+                pseudo_set(vm, ph, P_RX_PRED_MODE, V::I32(mode));
+            }
+            Some(Some(pred))
+        }
         _ => None,
     }
 }
@@ -8628,6 +8686,10 @@ const P_RX_FROM: u64 = 0xFFFD_FEF7;
 const P_RX_APPEND_POS: u64 = 0xFFFD_FEF8;
 const P_RX_PATTERN: u64 = 0xFFFD_FE60;
 const P_RX_ORIG: u64 = 0xFFFD_FE61;
+const P_RX_FLAGS: u64 = 0xFFFD_FE62;
+/// Regex-backed predicate mode: 0 = find semantics (asPredicate),
+/// 1 = full-match semantics (asMatchPredicate).
+pub(crate) const P_RX_PRED_MODE: u64 = 0xFFFD_FE63;
 
 /// Persist a search result on the matcher: `Ref(0)` = searched, no
 /// match; `Ref([I)` = flat slot array `[g0s, g0e, g1s, g1e, …]`, -1 for
@@ -9153,6 +9215,92 @@ fn matcher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             Some(Some(out))
         }
         "requireEnd" | "hasAnchoringBounds" | "hasTransparentBounds" => Some(Some(V::I32(0))),
+        "hitEnd" => {
+            // oracle: true when the last match attempt consumed the
+            // input end (`\d+` on "123" yes, on "123abc" no). The
+            // match-end-is-region-end approximation covers the parser
+            // use cases; hit-end reporting on FAILED matches (anchors
+            // examining the end) is beyond the NFA's tracking.
+            let end_hit = match rx_spans(vm, h) {
+                Some(sp) if sp.len() >= 2 && sp[1] >= 0 => sp[1] as usize == hi,
+                _ => false,
+            };
+            Some(Some(V::I32(end_hit as i32)))
+        }
+        "toMatchResult" => {
+            // oracle: an immutable SNAPSHOT of the current match state —
+            // later matcher operations must not mutate it. The read-only
+            // query surface (group/start/end/groupCount) shares the
+            // matcher's storage shape exactly, so copying the slots and
+            // routing the class through matcher_call answers everything.
+            let inp = match vm.heap.get(h) {
+                Some(Obj::Host {
+                    state: HostState::Slot(inp),
+                    ..
+                }) => *inp,
+                _ => V::Ref(0),
+            };
+            let mr = V::Ref(vm.alloc_host("Ljava/util/regex/MatchResult;", HostState::Slot(inp)));
+            if let V::Ref(mh) = mr {
+                if let Some(spans) = pseudo_get(vm, h, P_RX_SPANS) {
+                    pseudo_set(vm, mh, P_RX_SPANS, spans);
+                }
+                if let Some(pat) = pseudo_get(vm, h, P_ACTION) {
+                    pseudo_set(vm, mh, P_ACTION, pat);
+                }
+                if let Some(pp) = pseudo_get(vm, h, P_RX_PATTERN) {
+                    pseudo_set(vm, mh, P_RX_PATTERN, pp);
+                }
+            }
+            Some(Some(mr))
+        }
+        "results" => {
+            // oracle (java 9): a stream of MatchResults, one per
+            // non-overlapping match from the current position — the
+            // input is immutable so eager materialization is exact, and
+            // empty matches advance by one like find() does.
+            let mut out: Vec<V> = Vec::new();
+            let mut pos = pseudo_get(vm, h, P_RX_FROM)
+                .map(|v| i32v(v).max(0) as usize)
+                .unwrap_or(lo);
+            if let Some(compiled) = rx() {
+                while pos <= hi {
+                    let Some(m) = compiled.find(&t, lo, pos, hi) else {
+                        break;
+                    };
+                    let st = m[0].unwrap_or(0);
+                    let en = m[1].unwrap_or(0);
+                    // snapshot into a MatchResult host — same storage
+                    // shape as the matcher, routed through matcher_call.
+                    let inp = match vm.heap.get(h) {
+                        Some(Obj::Host {
+                            state: HostState::Slot(inp),
+                            ..
+                        }) => *inp,
+                        _ => V::Ref(0),
+                    };
+                    let mr = V::Ref(vm.alloc_host("Ljava/util/regex/MatchResult;", HostState::Slot(inp)));
+                    if let V::Ref(mh) = mr {
+                        let flat: Vec<V> = m
+                            .iter()
+                            .map(|o| V::I32(o.map(|x| x as i32).unwrap_or(-1)))
+                            .collect();
+                        let a = arr(vm, "I", flat);
+                        pseudo_set(vm, mh, P_RX_SPANS, a);
+                        if let Some(pat) = pseudo_get(vm, h, P_ACTION) {
+                            pseudo_set(vm, mh, P_ACTION, pat);
+                        }
+                        if let Some(pp) = pseudo_get(vm, h, P_RX_PATTERN) {
+                            pseudo_set(vm, mh, P_RX_PATTERN, pp);
+                        }
+                    }
+                    out.push(mr);
+                    pos = if en > st { en } else { en + 1 };
+                }
+            }
+            Some(Some(host(vm, "Ljava/util/stream/Stream;", HostState::List(out))))
+        }
+
         "namedGroups" => {
             let names: Vec<V> = rx()
                 .map(|r| {
@@ -26661,6 +26809,115 @@ mod regex_matcher_tests {
     }
 
     #[test]
+    // oracle: the regex surface beyond matching — Pattern.flags echoes
+    // the compile bitmask; asPredicate is FIND semantics while
+    // asMatchPredicate (java 11) is full-match semantics; splitAsStream
+    // drops trailing empties like split with limit 0; toMatchResult
+    // snapshots the live match; results() streams every non-overlapping
+    // match; hitEnd reports whether the last match consumed the input
+    // end.
+    #[test]
+    fn regex_surface_oracle() {
+        let c = ovelo_dex::testdex::C {
+            ext: false,
+            class: "LDummy;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        };
+        let (bytes, _) = ovelo_dex::testdex::build(&[c]);
+        let mut vm = Vm::new(DexFile::open(bytes).unwrap()).unwrap();
+        // flags roundtrip — CASE_INSENSITIVE|MULTILINE = 2|8 = 10
+        let pat = jstr(&mut vm, "abc");
+        let p = pattern_call(&mut vm, "compile", &[pat, V::I32(10)]).unwrap().unwrap();
+        let f = pattern_call(&mut vm, "flags", &[p]).unwrap().unwrap();
+        assert_eq!(i32v(f), 10, "flags echoes the compile bitmask");
+        let pat2 = jstr(&mut vm, "x");
+        let p2 = pattern_call(&mut vm, "compile", &[pat2]).unwrap().unwrap();
+        let f2 = pattern_call(&mut vm, "flags", &[p2]).unwrap().unwrap();
+        assert_eq!(i32v(f2), 0, "no flags is zero");
+        // asPredicate — FIND semantics (oracle: all of abc/abcabc/xabc pass)
+        let ppat = jstr(&mut vm, "(abc)+");
+        let pp = pattern_call(&mut vm, "compile", &[ppat]).unwrap().unwrap();
+        let pred = pattern_call(&mut vm, "asPredicate", &[pp]).unwrap().unwrap();
+        for (input, want) in [("abc", 1), ("abcabc", 1), ("xabc", 1), ("xbc", 0)] {
+            let iv = jstr(&mut vm, input);
+            let r = crate::jdk::call(&mut vm, "Ljava/util/function/Predicate;", "test", "", &[pred, iv]);
+            match r {
+                Ok(Some(Some(v))) => assert_eq!(i32v(v), want, "asPredicate find-semantics on {input}"),
+                other => panic!("asPredicate test unresolved for {input}: {:?}", other.is_ok()),
+            }
+        }
+        // asMatchPredicate — MATCHES semantics (oracle: xabc fails)
+        let mpred = pattern_call(&mut vm, "asMatchPredicate", &[pp]).unwrap().unwrap();
+        for (input, want) in [("abc", 1), ("abcabc", 1), ("xabc", 0), ("abcx", 0)] {
+            let iv = jstr(&mut vm, input);
+            let r = crate::jdk::call(&mut vm, "Ljava/util/function/Predicate;", "test", "", &[mpred, iv]);
+            match r {
+                Ok(Some(Some(v))) => assert_eq!(i32v(v), want, "asMatchPredicate full-match on {input}"),
+                other => panic!("asMatchPredicate test unresolved for {input}: {:?}", other.is_ok()),
+            }
+        }
+        // splitAsStream — trailing empties dropped, middle empties kept
+        let spat = jstr(&mut vm, ",");
+        let sp = pattern_call(&mut vm, "compile", &[spat]).unwrap().unwrap();
+        let input = jstr(&mut vm, "a,b,,c");
+        let stm = pattern_call(&mut vm, "splitAsStream", &[sp, input]).unwrap().unwrap();
+        let cnt = crate::jdk::call(&mut vm, "Ljava/util/stream/Stream;", "count", "", &[stm]);
+        match cnt {
+            Ok(Some(Some(V::I64(n)))) => assert_eq!(n, 4, "splitAsStream keeps middle empties"),
+            other => panic!("splitAsStream stream count unresolved: {:?}", other.is_ok()),
+        }
+        let input2 = jstr(&mut vm, "a,b,");
+        let stm2 = pattern_call(&mut vm, "splitAsStream", &[sp, input2]).unwrap().unwrap();
+        let cnt2 = crate::jdk::call(&mut vm, "Ljava/util/stream/Stream;", "count", "", &[stm2]);
+        match cnt2 {
+            Ok(Some(Some(V::I64(n)))) => assert_eq!(n, 2, "splitAsStream drops trailing empties"),
+            other => panic!("splitAsStream trailing count unresolved"),
+        }
+        // toMatchResult — snapshots group data at find time
+        let tpat = jstr(&mut vm, "(\\w)(\\d)");
+        let tp = pattern_call(&mut vm, "compile", &[tpat]).unwrap().unwrap();
+        let text = jstr(&mut vm, "x7yz");
+        let m_obj = pattern_call(&mut vm, "matcher", &[tp, text]).unwrap().unwrap();
+        let _ = matcher_call(&mut vm, "find", &[m_obj, V::I32(0)]);
+        let mr = matcher_call(&mut vm, "toMatchResult", &[m_obj]).ok().flatten().flatten().unwrap();
+        let g0 = matcher_call(&mut vm, "group", &[mr, V::I32(0)]).ok().flatten().flatten().unwrap();
+        assert_eq!(sv(&vm, g0).as_deref(), Some("x7"), "match result group 0");
+        let g1 = matcher_call(&mut vm, "group", &[mr, V::I32(1)]).ok().flatten().flatten().unwrap();
+        assert_eq!(sv(&vm, g1).as_deref(), Some("x"), "match result group 1");
+        let st = matcher_call(&mut vm, "start", &[mr]).ok().flatten().flatten().unwrap();
+        assert_eq!(i32v(st), 0, "match result start");
+        let en = matcher_call(&mut vm, "end", &[mr]).ok().flatten().flatten().unwrap();
+        assert_eq!(i32v(en), 2, "match result end");
+        // results() — one element per non-overlapping match
+        let rpat = jstr(&mut vm, "\\d");
+        let rp = pattern_call(&mut vm, "compile", &[rpat]).unwrap().unwrap();
+        let rtext = jstr(&mut vm, "a1b2c3");
+        let rm = pattern_call(&mut vm, "matcher", &[rp, rtext]).unwrap().unwrap();
+        let stream = matcher_call(&mut vm, "results", &[rm]).ok().flatten().flatten().unwrap();
+        let cnt3 = crate::jdk::call(&mut vm, "Ljava/util/stream/Stream;", "count", "", &[stream]);
+        match cnt3 {
+            Ok(Some(Some(V::I64(n)))) => assert_eq!(n, 3, "results yields every match"),
+            other => panic!("results stream count unresolved: {:?}", other.is_ok()),
+        }
+        // hitEnd — true when the match consumed the input end
+        let hp_str = jstr(&mut vm, "\\d+");
+        let hp = pattern_call(&mut vm, "compile", &[hp_str]).unwrap().unwrap();
+        let h123 = jstr(&mut vm, "123");
+        let hm = pattern_call(&mut vm, "matcher", &[hp, h123]).unwrap().unwrap();
+        let _ = matcher_call(&mut vm, "find", &[hm, V::I32(0)]);
+        let he = matcher_call(&mut vm, "hitEnd", &[hm]).ok().flatten().flatten().unwrap();
+        assert_eq!(i32v(he), 1, "consuming the end sets hitEnd");
+        let h123abc = jstr(&mut vm, "123abc");
+        let hm2 = pattern_call(&mut vm, "matcher", &[hp, h123abc]).unwrap().unwrap();
+        let _ = matcher_call(&mut vm, "find", &[hm2, V::I32(0)]);
+        let he2 = matcher_call(&mut vm, "hitEnd", &[hm2]).ok().flatten().flatten().unwrap();
+        assert_eq!(i32v(he2), 0, "stopping mid-input clears hitEnd");
+    }
+
     fn matcher_named_groups_resolve_and_expand() {
         let c = ovelo_dex::testdex::C {
             ext: false,

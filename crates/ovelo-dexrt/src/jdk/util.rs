@@ -1300,6 +1300,41 @@ pub(crate) fn call(
     if let Some(r) = stream_builder_call(vm, name, args)? {
         return Ok(Some(r));
     }
+    // Regex-backed predicates minted by Pattern.asPredicate /
+    // asMatchPredicate: the guest (or the stream machinery) invokes
+    // test on the host-minted predicate — receiver shape decides,
+    // exactly like the mapMulti consumer intercept. asPredicate is
+    // FIND semantics (oracle: `(abc)+` passes "xabc"); asMatchPredicate
+    // is full-match semantics.
+    if name == "test" {
+        if let Some(V::Ref(h)) = args.first().copied() {
+            if h != 0 {
+                if let Some(mode) = pseudo_get(vm, h, crate::jdk::io::P_RX_PRED_MODE) {
+                    let pat = match vm.heap.get(h) {
+                        Some(Obj::Host {
+                            state: HostState::Regex(rxtext),
+                            ..
+                        }) => rxtext.clone(),
+                        _ => String::new(),
+                    };
+                    let text = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+                    let t: Vec<char> = text.chars().collect();
+                    let found = match crate::jdk::rx::Rx::compile_cached(&pat) {
+                        Some(rx) => {
+                            let hi = t.len();
+                            if i32v(mode) == 1 {
+                                rx.matches(&t, 0, hi).is_some()
+                            } else {
+                                rx.find(&t, 0, 0, hi).is_some()
+                            }
+                        }
+                        None => crate::jdk::io::literal_match(&pat, &text),
+                    };
+                    return Ok(Some(Some(V::I32(found as i32))));
+                }
+            }
+        }
+    }
     // mapMulti collector consumers: the guest mapper invokes accept on
     // the host-minted consumer — receiver shape decides because the
     // static dispatch class is just the Consumer interface.
