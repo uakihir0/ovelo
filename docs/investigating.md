@@ -38899,3 +38899,27 @@ complex units → applyDimension with the context metrics — and log
 the density/metrics the row inflation context carries. All three
 residual visual defects (missing name, ghost counts) reduce to
 this one scaling leaf if confirmed.
+
+## cont.6522 — correction/refinement of cont.6521: count glyphs are near-normal height, mixed-strength pixels
+
+Direct measurement of the indigo count digit in the capture: bbox
+~3x9px (9px glyph height vs ~12-14px expected at 12sp), only 13/27
+pixels at full color strength. This WEAKENS the pure tiny-text
+theory — the digits are smaller than expected but not microscopic —
+and the mixed full/light pixel strengths do not fit a uniform alpha
+fade either. The composite signature (mildly shrunken glyphs +
+heavy anti-alias dominance) now suggests rasterization at a
+slightly wrong scale or hinting/AA-coverage divergence in the font
+pipeline rather than a unit-conversion collapse. The "Default" name
+remaining completely invisible is still not explained by this —
+20sp bold at even half scale would be plainly visible — so the name
+and the counts may be separate leaves after all, or the name's view
+clips its content (its 64px frame in a 290px parent slot is itself
+wrong — the wrap_content measure of a 20sp string should be ~85px,
+suggesting the text MEASURE is also reading the wrong scale —
+consistent with one broken scale factor in the row inflation
+context). Both symptoms still fit a single scale divergence in the
+row-inflation context's metrics, just at a lesser magnitude than
+cont.6521 hypothesized. Decisive cheap probe: log the actual
+P_TSIZE values and the density/metrics of the row inflation context
+versus the summary textview's.
