@@ -40331,6 +40331,33 @@ cont.6577 — accapp correct root-absence degradation render (No Root + bottom n
   assert uniform red — 5 minutes, decisive for suspect (1).
 - Suite 926+1 green; UNPUSHED 0; disk 2.2Gi.
 
+## cont.2037 — DECISIVE: blit_affine sources pixel-perfect even for 32x32 — defect is handle-identity/generation downstream of the canvas write (2026-12-13)
+
+- Instrumented bitmap_blit_affine with src-content logging
+  ([imgdbg] blit_affine src= nonzero= first=) — KEPT in tree as
+  permanent imgdbg instrumentation. Probe result: every drawBitmap
+  carries correct pixels — 32x32 solid blue [0,0,255,255]
+  1024/1024 nonzero, solid red [255,0,0,255], all four 96x64 with
+  correct first-pixels matching the source PNGs. Evidence:
+  docs/evidence/fossify-gallery-blitaffine-cont2037.log
+- bitmap_commit verified correct by reading: writes in place into
+  the same handle + invalidates users. So the pool bitmaps contain
+  correct content post-write, yet the tiles are black.
+- The defect surface is now minimal and precise: the bitmap object
+  the ImageView render lane READS is not the object the canvas
+  WROTE (or the view reads before/regenerates). Note the probe
+  shows TWO blue draws (dst18428, dst55127) — multiple generations
+  of pool bitmaps exist; if the view binds generation A while the
+  canvas writes generation B, black results. Also the adoption
+  scan evidence (bmpscan solid adopted) may serve the directory
+  thumbnail lane, not the tiles.
+- Next exact step: instrument the view render adoption
+  (view.rs image_pixels direct_bitmap hit) with the bitmap handle
+  + first pixel, probe, and diff the written dst handles vs the
+  rendered handles — a mismatch is the proof, a match with correct
+  pixels incriminates the final surface blit for small dims.
+- Suite 926+1 green; UNPUSHED 0; disk 2.2Gi.
+
 cont.6578 — **memetro registration chain** — high-fidelity login render (logo vector+multicolor strip) → REGISTRARSE fires → full registration form (3 fields+País/Ciudad+captcha region). vibrator/others pending review.
 
 cont.6579 — debitum bottom-nav+FAB render but body empty + tap no-op. quitsmoking teal onboarding render.
