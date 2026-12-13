@@ -39353,3 +39353,5 @@ cont.6512 — **websiterss flagship live-network feed** — L'Équipe RSS: real 
 cont.6513 — minimalcurconv input+nav chain — currency names USD/EUR typed into fields land correctly (visible as labels on conversion screen), GO MaterialButton fires navigation to conversion view (= sign, Amount fields, GO BACK). Honest notes: radio buttons white-on-white (theme fidelity), conversion arithmetic unverified (amount fields empty).
 
 cont.6514 — wave notes: asteroidos.sync accurate BLE-absent degradation (correct introspection+BT vector render); se.arctosoft.vault degenerate (label only, body never materializes — compose body family).
+
+cont.6515 — **randomname generate chain verified** — tapview 生成 fires MaterialButton → generated CJK name 班:琪 appears (surname:given format correct), replacing 还没有呀 empty-state. Input→random generation→CJK render end-to-end. mindustry negative: black screen + corrupted glyph strip (libgdx native GL family — thin texture-atlas row rasterizes, rest dead).
