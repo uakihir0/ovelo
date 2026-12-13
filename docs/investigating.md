@@ -38077,3 +38077,21 @@ cont.6406 — **AnkiDroid post-save host segfault root-caused and FIXED (invoke-
 cont.6410 — harvest wave: **nl.hansdezwart.bgclock flagship render** — backgammon dual clock: top face correctly rotated 180° for opponent (canvas rotation transforms verified!), bottom 3:00, Moves counters, control bar. Honest negative: clock-surface tap doesn't start the timer (custom-canvas hit family — same as breakout). **com.pvcodes.debtcalc input chain partial** — "1000" lands in amount field; interest field tap missed (label-overlap measure defect), CALCULATE unverified. eu.veldsoft.complica4 stuck on sponsor splash (veldsoft splash-advance blocker family). one.zagura.IonLauncher/com.akshayaap.touchdroid/si.uni_lj.fe.lablog/com.oF2pks.chairlock captured.
 
 cont.6411 — harvest wave: **saschpe.poker (Planning Poker) dialog+swipe chain verified** — DISMISS (support-v7 AppCompatButton) clears help dialog, then a horizontal swipe drives the card pager: card "3" slides in mid-transition — swipe→pager→card-render end-to-end. miccah.mpvremote renders remote-control UI (ytsearch field, LIBRARY, subtitles checked, seekbar). com.jkcarino.ankieditor/com.keithvassallo.ncmediaprovider/com.github.timboode.statefulspeedometer/com.torrents_csv_android/com.cg.lrceditor/com.amnesica.clearclipboard captured.
+
+## cont.1986 — SQLiteDatabase.create IMPLEMENTED (FairEmail stub mine item 1) (2026-12-13)
+
+- The create arm opens a PRIVATE in-memory database per call, keyed
+  :memory:create<N> with db_logical/open_raw extended to prefix-match
+  :memory: — AOSP semantics (independent scratch databases, never
+  shared). sqlite_create_yields_private_memory_databases pins it both
+  directions: distinct handles per call, contents never leak across,
+  memory-backed (nothing reaches disk). 908+1 green. This unblocks
+  FairEmail's scratch-query workspaces (16 probe hits); the db lanes
+  reuse the full existing rusqlite machinery so execSQL/rawQuery/
+  transactions work on create()d databases for free.
+- Remaining stub-mine item: ThreadPoolExecutor.newTaskFor /
+  RunnableFuture.run (15 hits each). NEXT-SEGMENT mechanical step:
+  check how util.rs threads ThreadPoolExecutor — the AOSP default
+  newTaskFor returns new FutureTask(runnable, value); if the host
+  executor lane already materializes FutureTask elsewhere, the arm
+  is a few lines. Probe-verify against fair1.log pattern after.
