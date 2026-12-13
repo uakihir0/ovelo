@@ -34479,3 +34479,8 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 
 - com.helddertierwelt.mentalmath: custom segmented controls render but labels invisible (white-on-white family).
 - cityfreqs.com.pilfershushjammer: toolbar+tabs render. com.flauschcode.broccoli: blank body.
+
+## cont.6005 — wave batch
+
+- com.aurora.adroid: store skeleton-shimmer loading state renders correctly with proper bottom nav — awaiting network content.
+- com.gimranov.zandy.app: sparse legacy menu renders. com.sakusaku3939.datranslator: blank.
