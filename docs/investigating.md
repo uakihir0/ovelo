@@ -37694,3 +37694,8 @@ leak is unscoped.
 - de.determapp.android: startup package-source dialog renders with NO/YES buttons, but tapview "YES" resolved to frame=188,4,276,52 (a zero-height strip near the appbar, NOT the rendered button position ~(230,480) logical) — dialog hit-frame mismatch evidence. Combined with PeakOrama (where tapview OK hit correctly), suggests: dialog buttons whose hit frames are correct CAN fire, but in determapp the frame is misplaced. Lane: hit-frame/decor.
 - de.thefeiter.liedgutverzeichnis: German songbook renders (green appbar, search bar, API-token dialog overlapping main view — z-order/measure issue) + blue random-song FAB.
 - com.malarm: alarm app compose shell with FAB.
+
+## cont.6365 — gravityplay LIVE game render (flagship)
+
+- com.gravityplay: landscape space game RENDERING LIVE — starfield with twinkling stars, purple nebula blobs, HUD counters (gems ×37500, planets ×137), pause/restart/settings chrome buttons. Game loop + canvas rendering + bitmap sprites end-to-end.
+- itkach.aard2: dictionary Lookup shell renders. org.mosad.teapod: blank. saschpe.contactevents: probed.
