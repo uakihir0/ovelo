@@ -37638,6 +37638,14 @@ leak is unscoped.
 - com.oF2pks.adbungfu: correct root-absent degradation.
 - com.redcoracle.episodes: appbar only. de.yaacc, ch.ihdg.calendarcolor: probed.
 
+## cont.1971 — R8-obfuscated owner lookup shape pinned (2026-12-13)
+
+- field_keys_named_survives_obfuscated_owners landed: resolution is
+  owner-name-independent — obfuscated owner La/a/a; does not hide the
+  field, wrong-type queries fall back cleanly under obfuscation, and
+  absent names stay empty. Both directions pinned against the real
+  resolution seam. 903+1 green.
+
 ## cont.6357 — regis_cat OSM tile network pipeline
 
 - com.example.regis_cat: OSM TILE NETWORK evidence — map tiles fetched over network and rendered in tiled map view; tiles show the OSM server's own "403 Access blocked — tile usage policy" response images (server-side rejection, not runtime defect). Honest defect: magenta noise corruption blocks across tiles (same family as marswallpaper GL noise — tile/bitmap decode corruption).
@@ -37662,3 +37670,8 @@ leak is unscoped.
 
 - com.tunerly: guitar tuner UI renders (instrument/tuning selectors).
 - de.simon.dankelmann.bluetoothlespam: bottom-tab shell. org.poul.bits.android: dark shell. com.github.cvzi.wallpaperexport, com.series.anlight: probed.
+
+## cont.1972 — constructor matrix 28 classes (2026-12-13)
+
+- Matrix extended with SeekBar, RatingBar, VideoView, SurfaceView —
+  all construct clean, negative direction intact. 903+1 green.

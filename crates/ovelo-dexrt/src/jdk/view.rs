@@ -36692,6 +36692,10 @@ mod compound_drawable_layout_tests {
             "Landroid/widget/NestedScrollView;",
             "Landroid/widget/Toolbar;",
             "Landroidx/appcompat/widget/Toolbar;",
+            "Landroid/widget/SeekBar;",
+            "Landroid/widget/RatingBar;",
+            "Landroid/widget/VideoView;",
+            "Landroid/view/SurfaceView;",
         ] {
             let v = host(&mut vm, desc, HostState::Empty);
             let V::Ref(h) = v else { panic!("host mint failed for {desc}") };
