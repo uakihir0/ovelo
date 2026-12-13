@@ -34777,3 +34777,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - org.hwyl.sexytopo: bluetooth setup workflow renders with correct no-device degradation (PAIR/UNPAIR/device log).
 - link.standen.michael.slideshow: changelog dialog double-rendered over content (dialog-inline family).
 - net.seqular.network: blank white.
+
+## cont.6045 — morse input chain partial
+
+- rocks.poopjournal.morse: text input chain live — "SOS" typed into field; morse conversion output not visible, honest partial.
+- net.pmarks.chromadoze: noise-generator UI renders with spectrum bars.
+- im.fdx.v2ex: appbar + FAB render, body blank (network lane).
