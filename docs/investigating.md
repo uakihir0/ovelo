@@ -34390,3 +34390,8 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 
 - org.jpi59.ethicnotes: full correct UI (hamburger, search field, empty state, FAB). tapview "+" matched the hint text instead of FAB — substring-match artifact; coordinate tap untested.
 - eu.dorfbrunnen.momkin: teal toolbar only. pl.kuben.progressapp: splash.
+
+## cont.5995 — achie onboarding chain partial-verified
+
+- ru.ikkui.achie: VERIFIED-partial — type into Profile name + CREATE creates profile and advances; OK dismisses GPL warning; but main content area blank after onboarding (list not populating/rendering). Text clipping at right edge in warning screen (measure family).
+- de.nodomain.tobihille.seniorlauncher: launcher buttons render. opencontacts.open.com.opencontacts: setup screen renders.
