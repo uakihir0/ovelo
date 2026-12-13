@@ -37067,3 +37067,10 @@ leak is unscoped.
 - om.sstvencoder: dark SSTV shell with image frame.
 - livio.rssreader: News Reader shell + RSS FAB, feed list empty (network not exercised).
 - com.harshalbhatia.whatsopen: measure-collapse bottom overlap ("By Number/Card/Logs/Clipboard").
+
+## cont.6311 — simplecleanup / opencamera introspection wave
+
+- com.emmanuelmess.simplecleanup: clean-state UI — teal appbar, big green checkmark vector, "We'll keep checking automagically ;P".
+- net.sourceforge.opencamera: camera preview black (expected on VM, no camera) but HUD alive — accurate date/time ticking, real 0.7GB free-storage readout, tutorial dialog (text overlap defect: title string collides with body).
+- me.murks.feedwatcher: appbar shell, feed list empty.
+- com.kunzisoft.keyboard.switcher: settings shell.
