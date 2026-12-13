@@ -33915,3 +33915,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - website.leifs.delta.foss: VERIFIED — version dialog (materialdialogs MDButton) CLOSE dismisses cleanly revealing full home: forest photo+pastel logo decode, description, Apply/Donate cards. Dialog-dismiss chain alive for materialdialogs family.
 - org.codeberg.genericpers0n.soundrecorderplus: red recorder UI renders.
 - fr.nihilus.music: blank.
+
+## cont.5951 — materialos adapter counts render
+
+- org.materialos.icons: icon category counts render (New 161/Google 82/All 447 — adapter data alive).
+- dev.patri9ck.a2ln: permission dialog inline-render family.
+- ru.netstatus.app: blank.
