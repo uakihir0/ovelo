@@ -34059,3 +34059,7 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - ro.bucharest.transit: TOP-TIER — full live OSM map of Bucharest with correct Romanian diacritics street labels, zoom controls, attribution, MAP/LINES tabs. Network tiles + map renderer chain alive.
 - io.mainframe.hacs: German door-control UI renders with umlauts correct.
 - io.github.dorumrr.privacyflip: blank.
+
+## cont.5964 — batch shells
+
+- org.sw24softwares.starkeverben/org.eagsoftware.laundrynotes: shell chrome; net.basov.omn.fdroid: blank.
