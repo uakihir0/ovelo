@@ -35887,3 +35887,7 @@ leak is unscoped.
 ## cont.6198 — wave harvest
 
 - com.sleeptimer: timer UI with number-picker columns renders accurately.
+
+## cont.6199 — mosmetro live update check
+
+- pw.thedrhax.mosmetro: live update-check pipeline VERIFIED — app fetched real update manifest from network ("Сборка master-#438" with Russian changelog entries, TLSv1.2/OkHttp notes) and presents Install/Ignore/Later choices.
