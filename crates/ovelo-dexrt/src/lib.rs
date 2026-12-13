@@ -7468,24 +7468,27 @@ impl Vm {
             }
             let p = d.proto(mid.proto_idx as u32)?;
             let mut slots = 0usize;
-            let mut ptypes = Vec::new();
+            // cont.1975: compare against Rc-cached descriptors — the
+            // String materialization below is reserved for actual
+            // matches instead of every scanned method.
+            let mut ptypes_rc = Vec::new();
             for t in d.proto_params(p)? {
-                let ty = d.type_descriptor(t as u32)?;
+                let ty = d.type_descriptor_rc(t as u32)?;
                 slots += if ty.starts_with('J') || ty.starts_with('D') {
                     2
                 } else {
                     1
                 };
-                ptypes.push(ty);
+                ptypes_rc.push(ty);
             }
             if slots != nslots {
                 continue;
             }
             if let Some(av) = args {
-                let fits = ptypes.len() == av.len()
-                    && ptypes.iter().zip(av.iter()).all(|(ty, a)| match a {
-                        V::I64(_) => ty == "J",
-                        V::F64(_) => ty == "D",
+                let fits = ptypes_rc.len() == av.len()
+                    && ptypes_rc.iter().zip(av.iter()).all(|(ty, a)| match a {
+                        V::I64(_) => &**ty == "J",
+                        V::F64(_) => &**ty == "D",
                         // Host callback args are typed values, not raw dex
                         // registers: a scalar must not satisfy a reference
                         // overload in the unboxed pass (the boxed retry in
@@ -7495,15 +7498,15 @@ impl Vm {
                         // deliberately not guessed here: the invocation image
                         // carries no converted value, so treating an I32 as a
                         // float would hand the callee raw integer bits.
-                        V::I32(_) => matches!(ty.as_str(), "Z" | "B" | "S" | "C" | "I"),
-                        V::F32(_) => ty == "F",
+                        V::I32(_) => matches!(&**ty, "Z" | "B" | "S" | "C" | "I"),
+                        V::F32(_) => &**ty == "F",
                         V::Ref(_) => ty.starts_with('L') || ty.starts_with('['),
                     });
                 if !fits {
                     continue;
                 }
             }
-            out.push((gx(di, m.method_idx), ptypes));
+            out.push((gx(di, m.method_idx), ptypes_rc.iter().map(|t| t.to_string()).collect()));
         }
         Ok(out)
     }
