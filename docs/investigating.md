@@ -36209,3 +36209,7 @@ leak is unscoped.
 ## cont.6236 — wave harvest
 
 - com.xtreak.notificationdictionary: dictionary shell renders with live "Downloading database for initial offline usage" progress state — network DB fetch pipeline initiated.
+
+## cont.6237 — birthdaycountdown datepicker validation chain verified
+
+- de.drmaxnix.birthdaycountdown: multi-dialog chain VERIFIED — Select Date of Birth opens DatePicker dialog (correct 2026/3/1 default year-spinner values), OK dismisses and fires accurate validation logic: "You selected 2026 as your Year of Birth. Are you sure you were born this year?" with Change/Use-2026 — input → dialog → validation state machine end-to-end. Honest note: DatePicker spinner wheels render values but not their scrollable neighbor rows.
