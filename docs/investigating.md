@@ -37606,3 +37606,8 @@ leak is unscoped.
 - swati4star.createpdf: DEEP CHAIN — Skip onboarding → home grid (correct vector icons) → Text To PDF → full creation form (SELECT TEXT FILE/CREATE PDF/Font Color/Font Family TIMES_ROMAN/Font Size 11/Page Color/Set Page Size/Set Password) → CREATE PDF opens "Creating PDF — Enter file name" dialog and typed text lands in the dialog field. Honest gaps: input truncated ("testpdf"→"test" — focus/timing), OK dialog button doesn't fire (dialog-window input routing lane) — actual PDF generation unverified.
 - eu.veldsoft.fish.rings: gorgeous custom game canvas — colored bubble rings + rotation arrows at high fidelity.
 - org.billthefarmer.editor: dark editor shell. com.odiousapps.weewxweather: probed.
+
+## cont.6354 — prayertimemuter navigation + search input chain
+
+- com.prayertimemuter: CHAIN — correct Turkish UI (diacritics exact: Şehir seçilmedi/Servis pasif/Açıklama) → SELECT CITY navigates to Şehir Seç search screen → "istanbul" types correctly into search field. Honest gap: no city results materialize (city data network load unverified).
+- tibarj.tranquilstopwatch: black blank. org.amoradi.syncopoli: shell. app.solyto: probed.
