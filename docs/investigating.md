@@ -40121,6 +40121,30 @@ cont.6562 — batterytool CONTINUE chain partial (onboarding → main shell, bod
 
 cont.6563 — **simplecooking WebView content renders** — full HTML page: hyperlinks (Home/Tags/About blue), SVG github-cat silhouette, recipe list link, search box — WebView pipeline positive evidence (contradicts blanket WebView-blank assumption; hit-testing links unproven — tap missed). **billthefarmer solver render** (9th billthefarmer) — Wordle solver state grid green/yellow rows + GREY input. temperature shell-only.
 
+## cont.2031 — ByteBuffer position/limit semantics verified correct; copyPixels roundtrip theory WEAKENED (2026-12-13)
+
+- Read io.rs buffer lanes: flip (limit=pos,pos=0), rewind (pos=0),
+  clear (pos=0,lim=cap), position/limit setters with IAE contracts
+  and mark invalidation — ALL correct java semantics. copyPixels
+  To/FromBuffer byte lanes are symmetric (sign-extended write,
+  truncating read round-trips losslessly) and position advance is
+  element-correct. The roundtrip-noise theory is therefore weak —
+  do not write the roundtrip test expecting red; if written,
+  expect green.
+- Remaining suspect for the noise/black tiles, now primary:
+  Canvas-on-bitmap write identity — glide center-crop transforms
+  draw via Canvas backed by the pool bitmap; if the Canvas host
+  object writes into a COPY (or a different object generation)
+  rather than committing back into the exact bitmap glide later
+  renders, output = the pool bitmap's stale/zero pixels (black) or
+  partially-written content (noise). Verify: createBitmap(w,h) ->
+  Canvas(bitmap) -> drawBitmap/smooth fill -> read back the bitmap
+  pixels; assert writes landed. Failing-first both directions.
+- Secondary: decode_opts inBitmap commit path — bitmap_commit(vm,
+  in_bm) must update the SAME handle the render lane reads
+  (generation/copy question in gfx::bitmap_commit).
+- Suite 925+1 green; UNPUSHED 0; disk 2.2Gi.
+
 cont.6564 — **ulogger full CRUD chain** — New track → dialog with correct auto timestamp name → SUBMIT → "Current track Auto_2026.12.13_12.51.58" created+displayed. input→dialog→time introspection→persistence→re-render end-to-end. swiftp blank.
 
 ## cont.6564 — gate r16: full suite 12/12 green on first try post-measure-fix
