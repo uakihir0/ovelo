@@ -33839,3 +33839,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
   typed-catch test green (harness arity + nibble lessons banked),
   Nbvcxz ~510ms wall-clock measurement + probe35 treedbg archive in
   docs/evidence. 851+37 green.
+
+## cont.5941 — retherm input partial (focus-timing), zaelio empty-state
+
+- me.danb.retherm: RTD calculator form renders; input partially lands (".5" of "138.5" — early chars lost before focus settled) and CALCULATE no-ops without radio selection. Honest partial.
+- com.zaelio.app: session-list empty state renders cleanly.
+- de.niendo.ImapNotes3: chrome renders.
