@@ -38229,3 +38229,5 @@ cont.6435 — **me.hackerchick.catima (MAJOR loyalty-card app) FAB chain verifie
 cont.6436 — **agrigolo.chubbyclick metronome START→STOP chain verified** — START fired and became STOP (button state machine end-to-end); correct rich render: BPM 100 display, Beats stepper, increment buttons, TAP TEMPO, bottom nav Home/Practice/Setlist. Compose-material button hit works here.
 
 cont.6437 — wave: com.tunerly correct tuner render (Guitar/Standard dropdowns, play controls, logo). chubbyclick reported separately.
+
+cont.6438 — wave: com.futurice.android.reservator correct account-less degenerate (Select Google Account card + Go to account settings). redtrigger dark empty, vertretungsplan empty white.
