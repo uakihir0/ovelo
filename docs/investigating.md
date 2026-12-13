@@ -40886,6 +40886,8 @@ cont.6611 — duorem: giant-card measure-collapse + "Can't access network" despi
 
 cont.6612 — tunerly renders + Play tap triggers reactive relayout (partial positive).
 
+cont.6613 — **birthdaycountdown datepicker chain verified** — Select Date of Birth → DatePickerDialog opens with correct current year 2026 → OK → year-confirm dialog ("You selected 2026…" with Change/Use-2026). Multi-dialog state machine end-to-end. timetracker blank.
+
 ## cont.2051 — invalidation lane anatomy recorded: invalidate_bitmap_users scans live handles for P_IMAGE referencing the bitmap through value_references_bitmap — wrapper-walk fidelity is the verification target (2026-12-13)
 
 - view.rs:2931 invalidate_bitmap_users: iterates live handles,
@@ -40929,3 +40931,13 @@ cont.6612 — tunerly renders + Play tap triggers reactive relayout (partial pos
   of work).
 - Pivot per kicker: static-analysis lane next.
 - Suite 926+1 green; UNPUSHED 0; disk 1.9Gi.
+
+cont.6614 — **eatpoopyoucat FULL GAME LOOP verified (compose!)** — Start Game → Write Something screen → type "the cat flies" lands → End My Turn → game advances to "Draw this sentence!" with the EXACT sentence in a card + drawing canvas + toolbar. Compose navigation+input+game-state-machine end-to-end. Third compose-positive app structure (connectbot/attendance family).
+
+cont.6615 — **eatpoopyoucat DRAWING CANVAS WORKS** — swipe draws thick black stroke on canvas; undo button reactively activates (correct state). Compose drawing pipeline end-to-end: drag-input→stroke-model→canvas-render.
+
+cont.6616 — hotdeath: retro flaming logo + menu canvas faithful; menu tap lands and opens full legacy preferences (Game speed/Two decks/Face up/Cheat/per-seat Skill+Aggression) — custom-menu hit WORKS here unlike pure-canvas games. malp: "No profiles found" explanation dialog full render.
+
+cont.6617 — hotdeath NEW GAME chain: lands on game table — green felt texture, DRAW/PASS/HELP buttons, flaming card back. Canvas-menu hit fully working in this app (menu AND game navigation). Cards-in-hand not visible at this snapshot (deal anim or partial).
+
+cont.6618 — simplenotes: amber material shell full render (appbar/FAB/empty-state); FAB tap no-op (view-FAB hit family). urlforward: shell render correct; FAB tap no-op (same family). FAB hit confirmed app-dependent-negative in these two.
