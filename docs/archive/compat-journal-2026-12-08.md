@@ -25636,3 +25636,51 @@ internals, (b) dex primitive audit at tasks.org scale, (c) treating the
 leaf as a downstream of the memory-corruption mega-root after all
 (despite the maincoro-independence evidence) and re-verifying after the
 lane's fixes land.
+
+### cont.1955 — firstboot without quantum override: worse, plus a concrete smoking gun
+
+Post-#985 (foreign-stack-suspend guard) verification of the kicker
+success criterion — firstboot with NO OVELO_WORKER_QUANTUM override,
+real-mouse clicks on "Continue without sync": window pixel-identical
+across three clicks, never leaves the welcome screen. Without the
+override the system is MORE broken than with it (with the override home
+is reached).
+
+But the boot log yields the first instrumentation-free smoking gun of
+the entire investigation:
+
+```
+[E/ComposeInternal] Error was captured in composition.
+IllegalStateException: Unsupported concurrent change during composition.
+A state object was modified by composition as well as being modified
+outside composition.
+  at Recomposer.applyAndCheck(MutableSnapshot) ... composeInitial ...
+```
+
+A snapshot write-write conflict DURING THE INITIAL COMPOSITION — the
+composition is abandoned at birth, which is a complete explanation for
+every downstream symptom (partial tree renders, observations dead,
+recompose passes consume but nothing re-executes). The error is
+intermittent (0/2 in quantum-override logs, 0/2 in later boots, fires
+in some cold no-quantum boots) — timing-dependent, preemption-shaped.
+
+Mechanism hypothesis (strong): compose snapshot state is THREAD-LOCAL
+pinned; ovelo's `ThreadLocal` keys on `cur_thread`, whose attribution
+depends on the runnable-activation bookkeeping — the SAME bookkeeping
+the lane proved leaky in cont.6132 (the foreign-stack-suspend guard
+#985 treats the memory-safety symptom; the "which nested-activation
+path leaks cur_runnable" logic-level follow-up is still open). A
+misattributed write lands in the wrong thread's snapshot table and the
+apply-time conflict check fires. Note the existing choreographer-drain
+pin (lib.rs:5998-6029) already pins cur_thread to main during frame
+callbacks "because compose's snapshot state is thread-local" — evidence
+the attribution problem class was already known to bite this exact
+machinery; the leak is wider than that one pin covers.
+
+This converts the leaf from "compose internals misexecute invisibly"
+to a concrete ovelo runtime defect family: coroutine thread attribution
+fidelity. Next steps: (a) catch the conflict in the act with
+TLSDBG+thread census and prove/disprove misattribution at the conflict
+instant, (b) find the nested-activation restore leak (shared root with
+the lane's open follow-up), (c) re-verify both the quantum-override
+leaf and the no-override boot after the attribution fix.
