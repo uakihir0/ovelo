@@ -38215,3 +38215,20 @@ cont.6428 — **io.timelimit.android.open deep wizard chain verified (3 levels)*
 cont.6429 — **yetzio.yetcalc expression input chain partial verification**: tapview 7/+/8 all fired and expression area shows "7+8" — multi-key compose calculator input works. Honest negatives: equals button (round compose FAB-style) doesn't fire via coordinate tap (265,587) — compose round-button hit family; result never computed; bottom-row digit glyphs render corrupted (tofu-scrambled zeros); tapview can't index the "=" glyph. Yetcalc remains input-partial.
 
 cont.6430 — harvest wave: **com.internalpositioning.find3 input chain partial** — "testfam" typed into Family field exactly; Scan button tapview matched at hit-frame (83,28) far from its visual position (hit-frame misplacement family — button never fires). Honest negatives: anupam.acrylic empty white, smsscheduler/boop minimal shells. Wave collision note: parallel sessions share /tmp/wave.txt — use unique filenames.
+
+## cont.1993 — Anki GET STARTED tap census: JSONStringer vein found + implemented (2026-12-13)
+
+- Anki probe2 with `90000 clickview GET STARTED` input script: the
+  deck-list surface census hit a REAL vein — org.json.JSONStringer
+  key/value 24 hits each (the JSON writer builder), plus
+  NativeMethods.openBackend (Anki's rust JNI — genuinely impossible
+  without the bundled native lib, expected/deferred) and
+  ProcessBuilder.start (host process spawning — deferred, security
+  surface). Evidence anki-probe2-cont1993.log.gz, capture
+  anki-decklist-probe2-cont1993.png.
+- Implemented JSONStringer in io.rs adjacent to the JSONObject lane:
+  StrBuf-backed buffer with derivation-from-buffer comma insertion
+  (JSON is self-delimiting: comma needed exactly when last byte is
+  not one of `{[:,`). object/array/endObject/endArray/key/value/
+  toString all pinned with roundtrip tests (object+key+value+long,
+  array-of-scalars comma placement). Test count 911.
