@@ -35193,3 +35193,8 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - org.secuso.privacyfriendlyruler: precision ruler renders with correct cm/inch dual scales.
 - de.yaacc: full UPnP client UI with playback controls and correct no-devices degradation.
 - org.disrupted.rumble: login renders.
+
+## cont.6105 — tacticmaster raw %d root-caused to data layer, not format bug
+
+- com.tacticmaster: raw "%d" templates visible because onCreate crashes with NoSuchElementException "Invalid puzzle index" — the puzzle DATABASE never populates, so the rating-formatting code never runs and layout templates stay raw. NOT a String.format defect; the format machinery itself works. Data-layer root cause open. Same family likely explains passwordgenerator raw-format artifact.
+- com.iyps: tab strip only. com.quaap.dodatheexploda: character artwork renders.
