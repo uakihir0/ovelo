@@ -37010,3 +37010,9 @@ leak is unscoped.
 - com.ericlowry.dnstoggle: settings list renders; toggle drawables show dashed-arc defect (vector/toggle fidelity note).
 - ru.henridellal.patolli: yellow HOW TO PLAY header only.
 - io.github.jqssun.maceditor w=622 also captured maceditor window naming variant (io.github.jqssun.maceditor).
+
+## cont.6308 — geo2articlesmap partial; fediphoto blank
+
+- de.k3b.android.geo2articlesmap: service dialog + "Using Berlin, Germany(52.51,13.35)" location fallback correct; VIEW tap registered but no transition (partial).
+- com.fixupxer: re-confirmed polished UI (prior PROCESS URL chain verified).
+- com.fediphoto.lineage: near-blank.
