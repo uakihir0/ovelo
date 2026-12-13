@@ -36896,3 +36896,12 @@ leak is unscoped.
 - com.lithium.leona.openstud: dark-red themed Student ID form renders (cramped — measure fidelity note).
 - nl.sonck.streamplayer: blank.
 - Launcher post-fix census: com.slate.launcher FULL drawer (flagship). app.olauncher + app.slauncher die on androidx NavController ("does not have a NavController set" in onCreate — Navigation lane). com.jkuester.unlauncher same NavController crash. amirz.rootless.nexuslauncher: ContentProviderClient.getLocalContentProvider() on null (provider acquisition unimplemented). Also stub hit: IntentFilter.addDataSchemeSpecificPart.
+
+## cont.6300 — openDSP flagship WebView UI; harvest wave
+
+- net.opendsp.x4x4: FLAGSHIP — full DSP config UI (preset chips 1-7, Connect DSP button, In A-D→Out 1-4 routing matrix with colored channels + active cells, System section, honest "WebHID isn't available" degradation notice, footer links). Bundled-web-app-in-WebView complex UI.
+- miccah.mpvremote: dark remote UI (ytsearch field, LIBRARY, SUBTITLES toggle, volume slider) renders well.
+- io.github.deweyreed.timer.other: TimeR Machine purple appbar + FAB + empty list — chain candidate.
+- jp.muo.syncmemories: renders, text overlap/clipping defects.
+- de.tobiasbielefeld.searchbar: engine-icon search bar renders (right edge clipped).
+- se.constructions.andraw: clean instruction + PICK IMAGE.
