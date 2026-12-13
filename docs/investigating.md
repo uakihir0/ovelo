@@ -36134,3 +36134,12 @@ leak is unscoped.
   h28801-classed CheckableImageButtons. Then the fix is surgical:
   ripple-typed resolution targets yield no color in color_v (mirror
   the drawable_flat_color rule: content item or nothing).
+
+## cont.6225 — wave harvest
+
+- de.jl.notificationlog: correct empty-state degradation with notification-access ALLOW prompt.
+
+## cont.6226 — bitac address-input chain verified
+
+- ademar.bitac: full chain VERIFIED — CHECK ADDRESS navigates to entry screen, genesis address types accurately into the EditText (view-based input works), CHECK fires network lookup (loading spinner in appbar). Input → navigation → network initiation end-to-end; fetch completion unverified (lane network).
+- ch.joshuah.bibleverseapp: verse shell renders, network fetch pending.
