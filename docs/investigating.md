@@ -35177,3 +35177,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 ## cont.6101 — Cordova TIMEOUT root-caused to native bridge (lane evidence)
 
 - friimaind.piholedroid + eu.ryuu.screeps both Cordova: assets extract correctly, file:///android_asset load fires, but Cordova's own loader reports TIMEOUT — deviceready never fires because the cordova.js↔native exec bridge is unimplemented (deep-WebView lane). org.gateshipone.odyssey: music player UI with artwork renders.
+
+## cont.6102 — wave harvest
+
+- com.DartChecker: dartboard canvas + full game setup renders.
+- org.asdtm.fas: movie browser structure renders.
+- org.lichess.mobileV2: blank (Flutter lane).
