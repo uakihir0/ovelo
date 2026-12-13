@@ -34795,3 +34795,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - io.github.acidefluorhydrique.geminiassist: FLAGSHIP — full Gemini web UI renders in-app: Nano Banana 3 promo with decoded imagery, chat input bar, Sign in. WebView content rendering fully alive for this app.
 - de.danoeh.antennapod: home renders with skeleton loading UX, bottom nav, Echo 2026 promo card — correct structure.
 - app.subster: polished compose onboarding renders correctly.
+
+## cont.6048 — wave harvest
+
+- nl.baasmail.weathergrid: correct empty-state widget UI.
+- org.vinaygopinath.launchchat: full form renders (phone field, WHATSAPP/SIGNAL/TELEGRAM tabs).
+- com.asdoi.mebis: login dialog renders over appbar.
