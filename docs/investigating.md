@@ -36478,3 +36478,9 @@ leak is unscoped.
 - com.manimarank.websitemonitor: clean app shell (appbar, FAB, empty state).
 - com.tananaev.logcat: correct adb-enable degradation dialog (More info/Close).
 - com.prayertimemuter / com.anysoftkeyboard.languagepack.belarusian: no window (language pack / service apps, expected).
+
+## cont.6273 — littlepainter FLAGSHIP: PIN chain + working canvas paint
+
+- io.github.marietetbc.littlepainter: VERIFIED flagship chain, TWO stages — (1) multi-field PIN setup: typed 1234 into Enter PIN + Confirm PIN (view-based AppCompatEditText fields receive input correctly), SAVE AND START PAINTING transitions to the painting canvas. (2) swipe on the canvas PAINTS a correct thick red stroke exactly along the swipe path — the FIRST working custom-canvas paint app, counter-evidence to the babbypaint/yam custom-input negatives: MotionEvent streams do reach canvas onTouchEvent in this app. Honest caveats: palette swatches all render black (swatch color-fill defect) and the selected-color bar shows blue while the stroke is red (color-state fidelity unclear).
+- com.github.muellerma.prepaidbalance: correct empty-state instructions render.
+- de.lolo.rssreader / com.chaser.paintballnotificator: blank/no window.
