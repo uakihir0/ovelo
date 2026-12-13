@@ -40854,3 +40854,5 @@ cont.6608 — **gurgle (billthefarmer #11) full render + keyboard input positive
 cont.6609 — cinelog partial (navigation artifacts but body empty). stately login form renders.
 
 cont.6610 — memento correct empty-state render; FAB no-fire.
+
+cont.6611 — duorem: giant-card measure-collapse + "Can't access network" despite working network (forecastie/rss fetch fine same-hour) — connectivity-introspection gap evidence: app's active-network check unimplemented path.
