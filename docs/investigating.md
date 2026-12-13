@@ -37611,3 +37611,8 @@ leak is unscoped.
 
 - com.prayertimemuter: CHAIN — correct Turkish UI (diacritics exact: Şehir seçilmedi/Servis pasif/Açıklama) → SELECT CITY navigates to Şehir Seç search screen → "istanbul" types correctly into search field. Honest gap: no city results materialize (city data network load unverified).
 - tibarj.tranquilstopwatch: black blank. org.amoradi.syncopoli: shell. app.solyto: probed.
+
+## cont.6355 — FAB navigation-starts-but-content-never-materializes pattern
+
+- tech.bogomolov.incomingsmsgateway: FAB tap produces the SAME signature as com.bote.app — back/up arrow appears in appbar (navigation event fires) but destination content never materializes, list still visible. SYSTEMIC PATTERN across compose apps: FAB navigation starts but destination composable never composes/attaches. High-value target — affects create-forms broadly (lane input).
+- com.razielo.boutscoring: blank. com.xargsgrep.portknocker: correct empty state + FAB. anonvpn.anon_next.android: probed.
