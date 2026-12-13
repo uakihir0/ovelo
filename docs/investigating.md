@@ -39465,3 +39465,21 @@ cont.6520 — siggen flagship-grade landscape render (billthefarmer 6th) — 100
 cont.6521 — NitroShare SKIP chain — onboarding (phone-mockup bitmap, indigo theme) SKIP fires → main interface: appbar+hamburger, accurate "No transfers in progress" empty state, pink share FAB. vadret partial: bottom nav renders but body empty (async load family).
 
 cont.6522 — wave notes: slideshow partial — media-store file enumeration working (A2DPVol/hikar/LoopBoard real entries) + changelog dialog content correct, BUT z-order collapse: dialog+list+version text all overlap without dimming (transition/window-layering family evidence, cf jrbpsurvey). ownCloud negative: bottom-nav labels jammed without spacing at top-left, body empty (measure-collapse).
+
+## cont.6531 — correction: the ProfileInstaller "boot stall" was a misdiagnosis
+
+Direct evidence against the cont.6526/6529 stall theory: three
+consecutive quiet boots (log frozen at `[D/ProfileInstaller] Installing
+profile`, 4.7KB) all show the FULLY RENDERED deck picker in window
+captures — deck name, counts, summary, FAB. The boot completes; the
+log simply goes quiet because ProfileInstaller is the app's last
+boot-time log line. Log-quiet is not a stall, and the disk-pressure
+causation in the cont.6529 addendum is retracted — the disk cleanup
+was still necessary for build health (the build dir genuinely held
+6-8G of probe objects), but it was never the cause of a boot hang.
+What remains true: the r15 gate suite ran unusually slowly (~45min).
+With boot-stall dead, the likely cost sits in the input harness itself
+— the documented waitidle deadlock family (frame generation never
+going idle) plus per-gate retry doubling — a harness throughput leaf,
+not a runtime boot leaf. Any future "stall" diagnosis must check the
+window content, not the log tail.
