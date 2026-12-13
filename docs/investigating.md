@@ -37103,3 +37103,8 @@ leak is unscoped.
 - FIDELITY DEFECT: severe torn/blocky glitch rectangles around buttons/rows while wolf PNG (512x512 color-type 6) renders perfectly. Palette (type 3) / gray+alpha (type 4) PNGs present in res/ (RI.png/hN.png 512x512 type 3). Decode uses image crate (handles palette); tearing pattern (horizontal scanline displacement in localized rects) points at dirty-region repaint/compositing — gfx-pipeline lane.
 - timur.webrtc.check: intro renders but "Active WebView version:" blank — WebView version introspection unpopulated.
 - org.kde.bettercounter: empty dark shell.
+
+## cont.6313 — fossify paint swipe chain verified
+
+- org.fossify.paint: CHAIN verified — swipe on canvas draws thick green brush stroke in correct brush color AND undo button appears reactively. Custom-canvas MotionEvent→stroke→undo chain (2nd paint app after littlepainter). Honest fidelity notes: stroke is segmented/dotted rather than continuous (motion coalescing), tools row overlaps appbar region.
+- NOTE: examples/probe.rs is NOT the runner — ovelo-probe = cp of target/release/ovelo main CLI binary. Confirmed after build confusion.
