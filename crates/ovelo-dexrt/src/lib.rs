@@ -19071,6 +19071,58 @@ mod tests {
         assert_eq!(out, Some(V::I32(6)));
     }
 
+    // Overloaded same-name wide-register shapes: two overloads whose
+    // parameter lists differ only in wide/narrow arrangement
+    // (`a(IJ)` vs `a(JI)`). Dalvik register allocation gives longs two
+    // slots, so the arg-marshalling width arithmetic must agree with
+    // the declared signature or the wrong overload wins / garbage is
+    // read. Pins both directions: correct resolution returns each
+    // overload's marker constant.
+    #[test]
+    fn overloads_with_wide_slot_mismatch_resolve_by_signature() {
+        let (bytes, _ix) = build(&[C {
+            class: "LW;",
+            sup: Some("Ljava/lang/Object;"),
+            methods: vec![
+                M {
+                    name: "a",
+                    lits: &[],
+                    ret: "I",
+                    params: &["I", "J"],
+                    is_virtual: true,
+                    regs: 5,
+                    ins: 4,
+                    outs: 0,
+                    insns: vec![0x1012, 0x000f], // const/4 v0,1; return v0
+                    tries: vec![],
+                },
+                M {
+                    name: "a",
+                    lits: &[],
+                    ret: "I",
+                    params: &["J", "I"],
+                    is_virtual: true,
+                    regs: 5,
+                    ins: 4,
+                    outs: 0,
+                    insns: vec![0x2012, 0x000f], // const/4 v0,2; return v0
+                    tries: vec![],
+                },
+            ],
+            ..cls("LW;", vec![])
+        }]);
+        let mut vm = vm(bytes);
+        let target = vm.instantiate("LW;").unwrap();
+        let out = vm
+            .call_virtual(target, "a", &[V::I32(7), V::I64(9)])
+            .unwrap();
+        assert_eq!(out, Some(V::I32(1)), "a(IJ) must win for (i32,i64) args");
+        let out = vm
+            .call_virtual(target, "a", &[V::I64(9), V::I32(7)])
+            .unwrap();
+        assert_eq!(out, Some(V::I32(2)), "a(JI) must win for (i64,i32) args");
+    }
+
     // R8-renamed ten-hop chain: ProGuard/R8 collapse override names to
     // the same short identifier across a deep hierarchy (`a` here).
     // Dispatch must walk the whole chain and resolve the deepest

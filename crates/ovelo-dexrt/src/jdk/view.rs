@@ -13630,6 +13630,10 @@ pub(crate) fn call(
             if crate::dbg_flag("OVELO_TCDBG") {
                 eprintln!("[tcin] h{this} arg={arg1:?} -> {color:?}");
             }
+            if matches!(color, Some(0)) && crate::dbg_flag("OVELO_TCDBG") {
+                let frames: Vec<String> = vm.describe_stack().into_iter().rev().take(12).collect();
+                eprintln!("[tcin] ZERO h{this} {} arg={arg1:?} {}", vm.dbg_class_of(this), frames.join(" <- "));
+            }
             if let Some(c) = color {
                 if crate::dbg_flag("OVELO_TCDBG") {
                     eprintln!(
