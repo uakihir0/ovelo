@@ -39700,3 +39700,5 @@ cont.6529 — **bookcase full create chain verified** — MANUAL ENTRY → form 
 cont.6530 — **melodeon flagship render (billthefarmer 7th)** — mother-of-pearl accordion texture bitmap + pearl button rows (correct melodeon layout) + bellows slider. Custom instrument UI high fidelity.
 
 cont.6531 — wave notes: house.of.cards partial — green felt + trophy bitmap render but menu buttons overlap/jam (measure-collapse). distributioncalculator blank.
+
+cont.6532 — awhip UNDERSTOOD chain verified (safety notice dismisses → main whip screen). 
