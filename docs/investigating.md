@@ -36005,3 +36005,7 @@ leak is unscoped.
 ## cont.6212 — yetcalc input negative
 
 - yetzio.yetcalc: programmer-mode keypad renders fully; honest negative — digit taps never enter expression, NaN persists (compose-input indexing family — highest-frequency input blocker reconfirmed).
+
+## cont.6213 — salmontracker chain partial
+
+- com.tripperdee.salmontracker: dialog dismiss + CHECK FOR NEW COUNTS chain PARTIAL — "Checking the official source…" state fires correctly, river cards (Kenai sockeye/king, Kaslof) accurate; fetch completion unverified in window. salmon vector decoded.
