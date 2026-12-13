@@ -310,10 +310,13 @@ enum Ast {
     /// Pike-VM (see `needs_bt`).
     Backref(usize, bool),
     /// Atomic group `(?>…)` — matches its body once and never yields
-    /// it back. Possessive quantifiers desugar into it exactly
-    /// (`X++` ≡ `(?>X)+`), so the executor only implements atomicity
-    /// in one place.
+    /// it back.
     Atomic(Box<Ast>),
+    /// Possessive repetition — NOT the atomic desugaring: oracle shows
+    /// `(?>X{2})` matches `aa` by shrinking inside, while `X{2}+` does
+    /// not. Possessive iterations commit one at a time as they complete
+    /// and the count commits at its greedy maximum.
+    Possessive(Box<Ast>),
     Bol,
     WordB(bool),
     /// Zero-width lookaround assertion. `ahead` selects lookahead vs
@@ -560,7 +563,7 @@ impl<'a> Parser<'a> {
             let poss = !lazy && self.eat('+');
             a = Ast::Rep(Box::new(a), min, max, lazy);
             if poss {
-                a = Ast::Atomic(Box::new(a));
+                a = Ast::Possessive(Box::new(a));
             }
         }
         Ok(a)
@@ -1144,7 +1147,7 @@ fn parse_uclass(p: &mut Parser) -> Option<(u8, bool)> {
 /// stays on the linear-time engine.
 fn needs_bt(a: &Ast) -> bool {
     match a {
-        Ast::Backref(..) | Ast::Atomic(..) => true,
+        Ast::Backref(..) | Ast::Atomic(..) | Ast::Possessive(..) => true,
         Ast::Group(_, inner) | Ast::Rep(inner, ..) => needs_bt(inner),
         Ast::Cat(v) | Ast::Alt(v) => v.iter().any(needs_bt),
         Ast::Look { inner, .. } => needs_bt(inner),
@@ -1166,8 +1169,12 @@ enum CNode<'a> {
     Commit,
     /// Remaining concatenation siblings, then the `next` continuation.
     Seq(&'a [Ast], usize),
-    /// Close capture group `g` at the current position.
-    GEnd(usize, usize),
+    /// Close capture group `g` — the start position travels in the
+    /// continuation rather than the slot array, so a partially-entered
+    /// group never exposes a torn start/end pair. Backreferences then
+    /// see the group's last COMPLETE capture — exactly the JDK rule
+    /// that makes `(?:(a|\1b),){2}` match `a,ab,`.
+    GEnd(usize, usize, usize),
     /// One iteration of a repetition just completed.
     RepStep {
         inner: &'a Ast,
@@ -1277,7 +1284,10 @@ impl<'a> Bt<'a> {
             }
             CNode::Commit => Some(pos),
             CNode::Seq(nodes, next) => self.seq(nodes, next, pos, caps),
-            CNode::GEnd(g, next) => {
+            CNode::GEnd(g, start, next) => {
+                // Both slots land together — the pair is never visible
+                // half-written, so `len = end - start` cannot underflow.
+                caps[2 * g] = Some(start);
                 caps[2 * g + 1] = Some(pos);
                 self.kont(next, pos, caps)
             }
@@ -1321,11 +1331,13 @@ impl<'a> Bt<'a> {
         let can_iter = more && (progressed || !can_exit);
         if lazy {
             if can_exit {
+                let wm = self.conts.len();
                 let snap: Vec<Option<usize>> = caps.to_vec();
                 if let Some(e) = self.kont(next, pos, caps) {
                     return Some(e);
                 }
                 caps.copy_from_slice(&snap);
+                self.conts.truncate(wm);
             }
             if can_iter {
                 let nx = self.push_cont(CNode::RepStep {
@@ -1342,6 +1354,7 @@ impl<'a> Bt<'a> {
             None
         } else {
             if can_iter {
+                let wm = self.conts.len();
                 let snap: Vec<Option<usize>> = caps.to_vec();
                 let nx = self.push_cont(CNode::RepStep {
                     inner,
@@ -1356,6 +1369,7 @@ impl<'a> Bt<'a> {
                     return Some(e);
                 }
                 caps.copy_from_slice(&snap);
+                self.conts.truncate(wm);
             }
             if can_exit {
                 return self.kont(next, pos, caps);
@@ -1459,18 +1473,27 @@ impl<'a> Bt<'a> {
             }
             Ast::Cat(nodes) => self.seq(nodes, cx, pos, caps),
             Ast::Alt(arms) => {
+                // Watermark-truncate the continuation arena on failure —
+                // nodes reference only older indices, so everything the
+                // dead branch pushed is reclaimable. Without this the
+                // arena grows monotonically across backtracking and
+                // adversarial patterns allocate without bound.
+                let wm = self.conts.len();
                 for arm in arms {
                     let snap: Vec<Option<usize>> = caps.to_vec();
                     if let Some(e) = self.one(arm, pos, caps, cx) {
                         return Some(e);
                     }
                     caps.copy_from_slice(&snap);
+                    self.conts.truncate(wm);
                 }
                 None
             }
             Ast::Group(g, inner) => {
-                caps[2 * g] = Some(pos);
-                let nx = self.push_cont(CNode::GEnd(*g, cx));
+                // No slot write at entry — java keeps the PREVIOUS
+                // complete capture visible while a re-entered group is
+                // still matching, and the backreference inside reads it.
+                let nx = self.push_cont(CNode::GEnd(*g, pos, cx));
                 self.one(inner, pos, caps, nx)
             }
             Ast::Backref(g, ci) => {
@@ -1514,38 +1537,99 @@ impl<'a> Bt<'a> {
                     None
                 }
             }
+            Ast::Possessive(inner) => {
+                // Oracle-verified semantics distinct from atomic groups:
+                // each iteration is matched in isolation and commits as
+                // it completes — failure downstream may not re-enter it
+                // or shrink an earlier one — and the iteration count
+                // commits at its greedy maximum. `(?:aa|a){2}+` fails
+                // on `aa` where the atomic `(?>(?:aa|a){2})` matches.
+                let Ast::Rep(body, min, max, _lazy) = &**inner else {
+                    // parser only wraps Rep — defensive transparent pass
+                    return self.one(inner, pos, caps, cx);
+                };
+                let wm = self.conts.len();
+                let snap0: Vec<Option<usize>> = caps.to_vec();
+                let mut cur = pos;
+                let mut count = 0u32;
+                loop {
+                    if max.is_some_and(|m| count >= m) {
+                        break;
+                    }
+                    let done = self.push_cont(CNode::Commit);
+                    match self.one(body, cur, caps, done) {
+                        Some(e) if e != cur => {
+                            cur = e;
+                            count += 1;
+                        }
+                        Some(_) => break, // empty iteration — stop, like the JDK guard
+                        None => break,
+                    }
+                }
+                // Dead continuations from the exploration — nothing
+                // downstream references them.
+                self.conts.truncate(wm);
+                if count >= *min {
+                    let r = self.kont(cx, cur, caps);
+                    if r.is_none() {
+                        caps.copy_from_slice(&snap0);
+                    }
+                    r
+                } else {
+                    caps.copy_from_slice(&snap0);
+                    None
+                }
+            }
             Ast::Rep(inner, min, max, lazy) => {
                 if Self::simple_atom(inner) {
-                    // Iterative exact fast path — deterministic atoms
-                    // have one endpoint per length, so collecting the
-                    // munch positions and trying the continuation from
-                    // longest (greedy) or shortest (lazy) down/up IS
-                    // the backtracking order.
+                    if *lazy {
+                        // Lazy expansion retries the continuation at
+                        // each length starting from the minimum — walk
+                        // positions incrementally so the common
+                        // early-completion case never scans ahead.
+                        let mut k = 0u32;
+                        let mut cur = pos;
+                        // mandatory iterations first — the exit is not
+                        // offered before `min` chars are consumed.
+                        while k < *min {
+                            if max.is_some_and(|m| k >= m) || !self.atom_hit(inner, cur) {
+                                return None;
+                            }
+                            cur += 1;
+                            k += 1;
+                        }
+                        loop {
+                            let snap: Vec<Option<usize>> = caps.to_vec();
+                            if let Some(e) = self.kont(cx, cur, caps) {
+                                return Some(e);
+                            }
+                            caps.copy_from_slice(&snap);
+                            if max.is_some_and(|m| k >= m) || !self.atom_hit(inner, cur) {
+                                return None;
+                            }
+                            cur += 1;
+                            k += 1;
+                        }
+                    }
+                    // Greedy — deterministic atoms have one endpoint per
+                    // length, so collecting the munch positions and
+                    // trying the continuation from longest down IS the
+                    // backtracking order. The iterative path keeps `.*`
+                    // over long inputs off the call stack.
                     let mut ends = vec![pos];
                     let mut cur = pos;
                     while (ends.len() as u32 - 1) < max.unwrap_or(u32::MAX) && self.atom_hit(inner, cur) {
                         cur += 1;
                         ends.push(cur);
                     }
-                    if *lazy {
-                        for k in (*min as usize)..ends.len() {
-                            let snap: Vec<Option<usize>> = caps.to_vec();
-                            if let Some(e) = self.kont(cx, ends[k], caps) {
-                                return Some(e);
-                            }
-                            caps.copy_from_slice(&snap);
+                    for k in (*min as usize..ends.len()).rev() {
+                        let snap: Vec<Option<usize>> = caps.to_vec();
+                        if let Some(e) = self.kont(cx, ends[k], caps) {
+                            return Some(e);
                         }
-                        None
-                    } else {
-                        for k in (*min as usize..ends.len()).rev() {
-                            let snap: Vec<Option<usize>> = caps.to_vec();
-                            if let Some(e) = self.kont(cx, ends[k], caps) {
-                                return Some(e);
-                            }
-                            caps.copy_from_slice(&snap);
-                        }
-                        None
+                        caps.copy_from_slice(&snap);
                     }
+                    None
                 } else {
                     self.rep_choice(inner, *min, *max, *lazy, 0, true, pos, caps, cx)
                 }
@@ -1708,7 +1792,7 @@ fn emit(a: &Ast, out: &mut Vec<Inst>) {
         // arms exist so lookaround bodies containing them still compile
         // for the nested assertion VM, degraded — the assertion itself
         // remains zero-width either way.
-        Ast::Atomic(inner) => emit(inner, out),
+        Ast::Atomic(inner) | Ast::Possessive(inner) => emit(inner, out),
         Ast::Backref(..) => {},
         Ast::Group(i, inner) => {
             out.push(Inst::Save(2 * i));
@@ -2775,6 +2859,47 @@ mod tests {
         // Odd lengths never halve — no match anywhere.
         let input3 = "x".repeat(2999);
         assert_eq!(find_span("^(x+)\\1$", &input3), None);
+    }
+
+    #[test]
+    fn possessive_distinct_from_atomic_oracle() {
+        use super::Rx;
+        fn full(pat: &str, input: &str) -> bool {
+            let rx = Rx::compile(pat).unwrap();
+            let chars = t(input);
+            rx.matches(&chars, 0, chars.len()).is_some()
+        }
+        // JDK 21: atomic groups backtrack inside until their FIRST
+        // completion — the inner shrink to a,a succeeds. Possessive
+        // iterations commit one at a time, so iteration1 stays `aa`,
+        // iteration2 starves, and the exact-count repetition fails.
+        assert!(full("(?>(?:aa|a){2})", "aa"), "atomic inner-shrink matches");
+        assert!(!full("(?:aa|a){2}+", "aa"), "possessive never shrinks");
+        assert!(full("(?:aa|a){2}+", "aaa"));
+        assert!(full("(?:aa|a){2}+", "aaaa"));
+        // the count commits at greedy maximum too — `b` can never be
+        // reached by giving iterations back
+        assert!(!full("(?:ab|a)++b", "aab"));
+        assert!(!full("(?>(?:ab|a)+)b", "aab"), "atomic commit also fails here");
+        assert!(full("(?:ab|a)+b", "aab"), "greedy control backtracks");
+    }
+
+    #[test]
+    fn capture_pair_atomicity_oracle() {
+        use super::Rx;
+        // The review scenario: re-entering a group inside a repetition
+        // must not tear the capture pair — `\\1` in iteration 2 reads
+        // the PREVIOUS complete capture `a`, so `\\1b` matches `ab`
+        // and the whole match succeeds with g1=ab (JDK 21 oracle).
+        let rx = Rx::compile("(?:(a|\\1b),){2}").unwrap();
+        let chars = t("a,ab,");
+        let m = rx.matches(&chars, 0, chars.len()).expect("oracle matches");
+        assert_eq!(m[2], Some(2), "g1 covers the second capture ab");
+        assert_eq!(m[3], Some(4));
+        // no panic on the torn-pair input that indexed backwards before
+        let rx = Rx::compile("(a)(?:\\1x|(b))+").unwrap();
+        let chars = t("aaxb");
+        assert!(rx.find(&chars, 0, 0, chars.len()).is_some());
     }
 
     #[test]
