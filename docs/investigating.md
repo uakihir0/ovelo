@@ -34539,3 +34539,7 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - app.weatheroverview: live weather — 5°C feels-like-2, humidity 49%, wind 15km/h, hourly forecast row. Network pipeline alive.
 - com.colnix.fta: welcome dialog + nav buttons render (minor text clipping).
 - com.blazecode.tsviewer: blank.
+
+## cont.6014 — wave batch
+
+- code.name.monkey.retromusic: nav bar sparse-render. app.shosetsu.android.fdroid: blank. com.app.missednotificationsreminder: sparse.
