@@ -38686,6 +38686,37 @@ each chain level (the existing msrdbg instrumentation covers
 CoordinatorLayout-family only — extend the filter to
 SwipeRefreshLayout/LinearLayout/FrameLayout for this tree).
 
+## cont.2005 — PERMDEBUG probe: media permissions GRANTED; permission-gate theory refuted (2026-12-13)
+
+- permdbg instrumentation added to the Context check lane (it only
+  existed in the PackageManager lane). Probe evidence
+  fossify-gallery-permdbg-cont2005.log.gz: READ_MEDIA_IMAGES=true,
+  READ_MEDIA_VIDEO=true, ACCESS_MEDIA_LOCATION=true — every media
+  permission the gallery gates on IS granted. Permission-gate
+  theory REFUTED. READ_EXTERNAL_STORAGE=false is correct AOSP
+  behavior (maxSdkVersion=32, host reports 33+) and irrelevant to
+  the media gate. READ_EXTERNAL_STORAGE/ACCESS_NETWORK_STATE=false
+  because they are not in the seed — the seed has 13 entries and
+  uses-permission-sdk-23 IS parsed (manifest.rs:768 covers both
+  tag names).
+- Also this segment: recovered from a CORRUPT target/debug/ovelo
+  (3600-byte truncated file that cargo considered fresh — `file`
+  said "data", probes ran as shell scripts!). Recovery: `touch
+  crates/ovelo-cli/src/main.rs && cargo build` forces the relink;
+  ALWAYS verify with `file /tmp/ovelo-safe | grep Mach-O` after
+  copying — size alone is not enough. Suspected cause: concurrent
+  session builds racing in the same target dir.
+- Remaining defect candidates in priority order: (1) loader/
+  executor thread dying silently before delivering rows (adapter
+  never attaches); (2) query routed via provider_authorities
+  instead of the media_cursor lane. Next exact step: DRAINDBG
+  probe — media_cursor has an OVELO_DRAINDBG eprintln printing
+  row counts per query: `OVELO_DRAINDBG=1 OVELO_PICKER_CANCEL=1
+  /tmp/ovelo-safe run org.fossify.gallery > /tmp/gald.log 2>&1 &` —
+  if NO [media_cursor] lines appear, the app never reaches the
+  query (candidate 1); if rows>0 appear, the defect is in the
+  cursor-read or adapter-delivery lane (candidate 2 refined).
+
 ## cont.6515 — measure-spec chain traced: correct AT_MOST propagation, then a cementing EXACTLY-48 re-measure
 
 MEASDBG probe of the deck-picker chain (hex: 0x4...=EXACTLY,
@@ -38870,3 +38901,98 @@ residual visual defects (missing name, ghost counts) reduce to
 this one scaling leaf if confirmed.
 
 cont.6488 — **ttlchanger stepper chain verified** — taps decrement 64→62 correctly (stepper arithmetic+re-render); coordinate precision hit minus instead of plus. **proximitysensorfix checkbox toggle chain verified** — USE ALSO THE LIGHT SENSOR green-checked. **jrbpsurvey START chain verified** — navigates to route form (Tablet/Sensor ID fields, SELECT, SAVE/START); honest caveat: severe z-order defect — new form overlaps previous screen content (window/fragment transition painting, lane evidence). **ameixa** same menu as monochrome variant.
+
+## cont.2006 — DRAINDBG probe: queries fire 64x with correct rows; scan+path lanes all refuted (2026-12-13)
+
+- DRAINDBG evidence fossify-gallery-draindbg-cont2006.log.gz:
+  media_cursor fires 64 times, consistently rows=9, projection
+  mostly ["_data"]. The app DOES query and rows ARE correct. _data
+  values are correct guest paths (/storage/emulated/0/<rel>,
+  db.rs:633) and the File-exists mapping lane exists (io.rs:7790).
+  Scan, permission, and path-mapping theories ALL refuted.
+- Remaining candidates in priority order: (1) cursor ITERATION
+  protocol — fossify's moveToNext loop may never yield rows (e.g.
+  position/close semantics, count mismatch) even though the data
+  sits in the cursor; (2) fossify-side filtering on columns we
+  zero-fill (width/height are always 0 — some gallery versions
+  filter invalid-dimension media); (3) loader delivery to the UI
+  thread dying silently. Next exact step: write the failing-first
+  unit test iterating a media_cursor result through the cursor
+  method lane (moveToFirst/moveToNext/getString column _data) and
+  verify all 9 rows iterate with correct values — if green, probe
+  fossify's actual iteration with METHDBG=moveToNext or examine
+  width/height filtering by patching w/h to nonzero in db.rs and
+  re-probing gallery (the cheap decisive experiment: sed the
+  V::I64(w)/V::I64(h) to 100/100, rebuild, re-probe — if the grid
+  populates, the zero-dimension filter is the defect and the real
+  fix is parsing image dimensions).
+
+## cont.6522 — correction/refinement of cont.6521: count glyphs are near-normal height, mixed-strength pixels
+
+Direct measurement of the indigo count digit in the capture: bbox
+~3x9px (9px glyph height vs ~12-14px expected at 12sp), only 13/27
+pixels at full color strength. This WEAKENS the pure tiny-text
+theory — the digits are smaller than expected but not microscopic —
+and the mixed full/light pixel strengths do not fit a uniform alpha
+fade either. The composite signature (mildly shrunken glyphs +
+heavy anti-alias dominance) now suggests rasterization at a
+slightly wrong scale or hinting/AA-coverage divergence in the font
+pipeline rather than a unit-conversion collapse. The "Default" name
+remaining completely invisible is still not explained by this —
+20sp bold at even half scale would be plainly visible — so the name
+and the counts may be separate leaves after all, or the name's view
+clips its content (its 64px frame in a 290px parent slot is itself
+wrong — the wrap_content measure of a 20sp string should be ~85px,
+suggesting the text MEASURE is also reading the wrong scale —
+consistent with one broken scale factor in the row inflation
+context). Both symptoms still fit a single scale divergence in the
+row-inflation context's metrics, just at a lesser magnitude than
+cont.6521 hypothesized. Decisive cheap probe: log the actual
+P_TSIZE values and the density/metrics of the row inflation context
+versus the summary textview's.
+
+## cont.6523 — count-glyph size is actually near-normal: text-scale theory weakened further, alpha/coverage back in focus
+
+Reference measurement in the same capture: summary-text digits render
+at ~10-12px glyph height; the count digit measured 9px — nearly the
+same scale. The text-size-scaling theory (cont.6521) is therefore
+largely refuted for the counts: they render at close to correct size
+but with most pixels weak — returning the prime suspect to paint
+alpha attenuation or coverage/rasterization divergence in the
+typeface path used by the row subtree (the counts ARE visibly
+anti-aliased-grey rather than solid). Open questions for the next
+probe, in order: (1) does the row subtree inherit a fractional
+view-alpha (viewdbg alpha census on the row subtree — the FAB-menu
+alpha=0.5f machinery writes alpha on deckpicker_view ancestors when
+toggling; a partial application or a stale multiply could ghost the
+entire list contents — this ALSO explains the invisible "Default"
+name: dark-grey text at half alpha on white is still visible though,
+so not sufficient alone); (2) typeface bold-synthesis — the name is
+textStyle=bold; if the bold path renders empty/broken glyphs the
+name vanishes while regular-weight counts paint — CHECK: the counts
+are NOT bold, the name IS — this is now the cleanest single
+discriminator for the name/count asymmetry; (3) maxLines=2/ellipsize
+measure interplay clipping the name paint. Fastest decisive probe
+for (2): capture text rendering of any bold vs regular text in a
+controlled fixture or grep the boot log for typeface creation
+warnings in the row inflation path.
+
+## cont.6524 — alpha-leak theory dead; counts may be near-correct — the true residual is the missing bold deck name
+
+Alpha census across the entire boot (VIEWDBG): every view is either
+a=1.00 (3354 reads) or a=0.00 (38) — zero fractional alphas. The
+FAB-menu half-alpha leak hypothesis is dead. Combined with the
+near-normal glyph sizes (cont.6523), the counts likely render CLOSE
+TO CORRECT — small colored numbers look sparse at this resolution,
+and the capture's light pixels are mostly AA edges of legitimately
+small glyphs. The residual leaf narrows to a single defect: the
+deck NAME ("Default", textStyle=bold, 20sp) does not render at all.
+Prime suspect is now the bold typeface synthesis path — the name is
+the only bold text in the row subtree, and bold synthesis (fake
+bold or bold font resolution) producing empty/broken glyphs is the
+cleanest explanation for a total absence while regular-weight text
+in the same row paints. The toolbar title renders but may resolve a
+genuinely bold font resource rather than synthesis. Decisive probe:
+side-by-side render test of identical text with textStyle normal vs
+bold in any fixture app, or instrument the typeface creation path
+for the row inflation context.
