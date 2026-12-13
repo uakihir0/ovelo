@@ -34839,3 +34839,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 
 - com.nvllz.piggsy: empty-state renders with correct vector piggy icon; FAB coordinate tap no-op (compose indexing family).
 - com.mehrphilalethes.claytablet: cuneiform tool buttons canvas-render. de.attarsherz.auvae: blank.
+
+## cont.6056 — dontkillmyapp host properties
+
+- com.urbandroid.dontkillmyapp: full explanation UI renders; device properties report ovelo/Android 15 correctly.
+- com.simplemobiletools.flashlight: flashlight UI renders (SOS button correct).
+- nl.patrickkostjens.kandroid: full login form renders.
