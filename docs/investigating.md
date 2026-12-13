@@ -39801,3 +39801,7 @@ cont.6534 — spacetraderclassic flagship title render — starfield/planet/spac
   if red, the dispatch defect is reproduced and fixable.
 - Suite green; disk 2.3Gi; probes archived in /tmp (galx.log is
   the TRACE_THROW evidence — copy to docs/evidence next segment).
+
+cont.6535 — fossify.voicerecorder renders (search bar, green record button, bottom nav) but record tap no-op (no permission dialog/state change — recording activation gap). mastodon.moshinda blank negative.
+
+cont.6536 — opensudoku (Kotlin Multiplatform compose!) What's-New renders rich changelog — KMP compose app rendering at all is notable. crossword render (billthefarmer 8th) — Letters:7 custom letter-slot grids green/yellow.
