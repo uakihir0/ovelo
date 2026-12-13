@@ -38132,3 +38132,13 @@ cont.6416 — **AnkiDroid save-completion-navigation leaf: concrete suspect iden
 cont.6418 — harvest wave: **de.syss.MifareClassicTool dialog-dismiss chain verified** — warning notice OK (view Button) dismisses to clean main menu grid (READ/WRITE TAG, EDIT/ANALYZE DUMP, TOOLS, HELP). com.wa2c.android.cifsdocumentsprovider/rocks.mucke/org.videomator/com.kn.paper_foss_theme blank or minimal at capture.
 
 cont.6419 — harvest wave: **x653.bullseye (darts scorer) scoring chain verified** — keypad input commits score 43 and HOME column shows "43 458" (501−43=458 exact subtraction) — input→game-arithmetic→render end-to-end; honest note: dense-keypad coordinate precision imperfect (intended digits differed from landed — conversion accuracy caveat in dense grids). in.sunilpaulmathew.ashell renders welcome/features/permissions correctly incl. accurate "Shizuku support not found" introspection; emoji glyphs tofu (coverage gap). com.github.vgaj.proxy/com.oF2pks.jquarks/com.robertmengual.open_pros_cons/ml.vivekthazhathattil.chalachithram/com.mikifus.padland/io.github.rajnishkmehta.dhwanicontrol captured.
+
+## cont.1988 — FairEmail re-probe: stub mine VERIFIED CLEARED (zero hits) (2026-12-13)
+
+- Post-fix re-probe: ZERO stub hits across the entire log — probe1's
+  46 hits (create 16 + newTaskFor 15 + RunnableFuture.run 15) all
+  gone. The cont.1986/1987 implementations are probe-verified, not
+  just unit-tested. License dialog still up at capture: clickview
+  AGREE is a label mismatch (button text is "I AGREE" with leading
+  I — clickview matches exact labels); recorded the correct syntax
+  in docs/evidence/fairemail-probe2-command-cont1988.txt. 909+1 green.

@@ -1,0 +1,14 @@
+probe command (cont.1988):
+cp target/debug/ovelo /tmp/ovelo-safe
+OVELO_STUBDBG=1 OVELO_INPUT_SCRIPT=/tmp/fairinput.txt /tmp/ovelo-safe run eu.faircode.email
+input script: 90000 clickview AGREE / 30000 clickview AGREE
+
+result: ZERO stub hits in the entire log — cont.1986's
+SQLiteDatabase.create and cont.1987's newTaskFor/RunnableFuture
+implementations eliminated all 46 stub hits from probe1 (16+15+15).
+The license dialog was still visible at capture: the clickview AGREE
+match did not land (text is "I AGREE" — clickview matching is exact-
+label, not substring; correct script line is clickview I AGREE or a
+coordinate tap). Not an implementation defect — input-harness syntax.
+NEXT-SEGMENT: re-probe with `90000 clickview I AGREE` (exact label
+with space) or tap coordinates, then census the account-setup surface.
