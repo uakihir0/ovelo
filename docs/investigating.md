@@ -37359,3 +37359,10 @@ leak is unscoped.
 - de.mw136.tonuino: correct NFC-deactivated degradation error card.
 - com.rohitsuratekar.NCBSinfo: near-blank (negative).
 - com.spencerpages: probed.
+
+## cont.6334 — wave: booklisting photo decode, recorder shell
+
+- com.example.booklistingapk: large bookshelf photograph decodes perfectly — bitmap decode evidence.
+- io.github.leonidius20.recorder.lite: clean bottom-nav shell renders.
+- de.adminforge.app.fdroid: black blank (negative).
+- au.id.colby.nfcquicksettings, com.Sommerlichter.social: probed.
