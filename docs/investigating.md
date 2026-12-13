@@ -34031,3 +34031,25 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - probe38 evidence footnote: scanroot counts still 21-42 in-probe
   because it ran the pre-parenthood-filter binary; probe39 (running)
   validates the filter — expect low single-digit scanroots n=.
+
+## cont.1892 — probe39: EDITED reproducible post-filter; debris is parentless menu orphans (2026-12-13)
+
+- probe39 (parenthood-filter binary): EDITED lands identically —
+  getText reads "NestedEntryEDITED" again; the filter causes no key
+  delivery regression. BUT scanroot counts unchanged (21-23): the
+  parenthood filter is correct hygiene yet insufficient — the
+  ActionMenuItemView debris is genuinely PARENTLESS (707 rows in this
+  probe too): orphaned items from repeated menu inflation generations
+  that were never adopted by ANY path. Parenthood cannot see them
+  because they never gained parents. The real lever is the menu-item
+  lifecycle: why populateOptionsMenu generations leave their inflated
+  items as permanent view_roots orphans, and whether invisible+
+  parentless+frameless roots can be safely scan-pruned. NEXT EXACT
+  STEP: count menu-item inflation events vs adoption events in one
+  probe (creation census vs attach census for ActionMenuItemView) —
+  if adoption never happens for most, the inflation site itself
+  (speculative menu building) is the defect.
+- attachController IllegalStateException in EntryEditActivity frag
+  rows: consistent with the AOSP double-attach guard firing — the
+  edit flow completes regardless; recorded as a noted anomaly, not
+  yet a confirmed defect.
