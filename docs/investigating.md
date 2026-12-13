@@ -38315,6 +38315,16 @@ cont.6447 — wave: **org.ghostrain strong themed settings render** — matrix-g
 
 cont.6448 — **shaarlier checkbox toggle chain verified** — NEW LINKS ARE PRIVATE BY DEFAULT went unchecked→green-checked on tapview: input→preference state→redraw end-to-end. Strong correct render overall: shaarli logo with reflection effect (bitmap+transform), correct checkbox states throughout, Version 1.8.0. Honest note: two-line preference rows slightly overlap (measure defect). terminightor partial (purple bg + gear + white square placeholder, content not materialized).
 
+## cont.1997 — 10-hop guest constructor chain green (2026-12-13)
+
+- constructor_chain_guest_subclass_smoke extended from the 9-hop to
+  a 10-hop guest chain (D9→…→D0→TextView) — construction stays
+  clean at depth 10, test green. The chain-depth lane is now pinned
+  an order of magnitude past any realistic app hierarchy (deepest
+  observed real-world guest widget chains are 4-6 levels).
+- fossify batch probe running (9 apps sequential, 95s settle each):
+  math done zero stubs. Results + captures archived on completion.
+
 cont.6449 — wave: **screenshotassistant strong settings render** — accurate inactive-assistant introspection (correctly detects it's not the default assistant), Image Format radio row, Save folder preference, correct orange accent theme. Honest note: bottom checkbox row clipped/overlapping (measure). **goodecho partial** — NumberPicker wheel renders correct values (10s/20s) but several labels white-on-light (theme fidelity negative, dark-on-dark family inverted).
 
 cont.6450 — **livewallpaperit EDIT SOURCES chain verified** — navigated to Subreddits management screen (back arrow, add icon, correct empty state "You have not added any subreddits."). Main screen correct material render. **virtualsoftkeys mixed** — wizard content renders including embedded CJK screenshot bitmap (decode pipeline) but severe measure-collapse overlapping throughout.
