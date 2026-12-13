@@ -36326,3 +36326,7 @@ leak is unscoped.
 ## cont.6255 — bullseye darts scoring chain verified
 
 - x653.bullseye: full scoring chain VERIFIED — dartboard photo bitmap, custom keypad digit input (180 entered via coordinate taps), + commits score: HOME column shows "180 321" — correct subtraction arithmetic (501−180=321). Input → game arithmetic → display end-to-end.
+
+## cont.6256 — wave harvest
+
+- site.leos.apps.lespas: Nextcloud gallery welcome renders (logo bitmap accurate) though body text low-contrast theme defect.
