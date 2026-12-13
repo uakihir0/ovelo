@@ -37393,3 +37393,9 @@ leak is unscoped.
   reentrancy risk (same trap as cont.1948 frame-cache). The census
   harness itself is the deliverable: any future allocation lever
   gets before/after numbers for free. 900+1 green.
+
+## cont.6336 — notecryptpro partial chain; pcinpact dialog negative
+
+- com.notecryptpro: PARTIAL CHAIN — CREATE opens embedded password form; both fields accept typed input correctly. Honest negatives: password text renders unmasked (input-type password masking fidelity defect); OK button doesn't fire via tapview OR coordinates (hit-routing gap in embedded layout) — crypto database creation unverified.
+- com.pcinpact: Ok dialog tap lands (back arrow appears) but dialog doesn't dismiss — dialog-window input routing family (lane).
+- com.adonai.manman, dev.margani.ghest (polished empty state), com.oF2pks.chairlock, it.collideorscopeapps.codename_hippopotamos, io.github.probecat.airplanescheduler: probed.
