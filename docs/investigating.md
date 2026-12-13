@@ -34876,3 +34876,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 
 - hr.kravarscan.enchantedfortress: FLAGSHIP VERIFIED — menu → NEW GAME → setup (King Leopold default) → START GAME → live game state; END TURN x2 advances Turn 1→3 with correct arithmetic: Population 100→104 (+2/turn growth), Strength 100→104, Research 46→48. Complete turn-based game state machine end-to-end.
 - com.pocket_plan.j7_003: blank dark. ademar.bitac: welcome renders.
+
+## cont.6059 — meteocool onboarding chain partial
+
+- com.meteocool: onboarding chain verified (CONTINUE → location permission page), but final radar map screen blank (WebView map lane). Honest partial.
+- com.commit451.gitlab: LabCoat welcome renders with correct fox logo decode.
+- a2dp.Vol: main UI renders.
