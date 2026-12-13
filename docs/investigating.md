@@ -36275,3 +36275,7 @@ leak is unscoped.
 ## cont.6247 — hashdroid input negative
 
 - com.hobbyone.HashDroid: hash-calculator shell renders (MD5 selected, tabs) but layout collapses on input focus and typed text never lands — measure + input routing defects (honest negative).
+
+## cont.6248 — F-Droid current state (regression crosscheck)
+
+- org.fdroid.fdroid: shell renders correctly (bottom nav Discover/Search/My apps, appbar icons) but sits at "Fetching app repositories…" — FDroidDatabase initial setup completes, WorkManager schedules the sync job, but the index never lands (worker/network lane territory). Crosschecking the user-reported regression: app-list visibility depends on index completion; the shell itself is not regressed.
