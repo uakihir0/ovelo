@@ -1,0 +1,562 @@
+warning: unused field `repository` in `workspace.package`
+  --> Cargo.toml:20:1
+   |
+20 | repository = "https://github.com/uakihir0/ovelo"
+   | ^^^^^^^^^^
+   |
+   = note: `cargo::unused_workspace_package_fields` is set to `warn` by default
+help: consider removing the field `workspace.package.repository`
+warning: workspace (manifest) generated 1 warning
+warning: missing documentation for a method
+   --> crates/ovelo-dex/src/lib.rs:392:5
+    |
+392 |     pub fn type_descriptor(&self, idx: u32) -> Result<String> {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: requested on the command line with `-W missing-docs`
+
+warning: `ovelo-dex` (lib) generated 1 warning
+warning: unused import: `backing_handle`
+    --> crates/ovelo-dexrt/src/jdk/collect.rs:8676:22
+     |
+8676 |     use crate::jdk::{backing_handle, pseudo_set, V};
+     |                      ^^^^^^^^^^^^^^
+     |
+     = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: duplicated attribute
+     --> crates/ovelo-dexrt/src/jdk/io.rs:23279:5
+      |
+23279 |     #[test]
+      |     ^^^^^^^
+      |
+      = note: `#[warn(duplicate_macro_attributes)]` on by default
+
+warning: usage of an `unsafe` block
+     --> crates/ovelo-dexrt/src/jdk/io.rs:29567:5
+      |
+29567 | /     unsafe {
+29568 | |         let mut ifas: *mut libc::ifaddrs = std::ptr::null_mut();
+29569 | |         if libc::getifaddrs(&mut ifas) != 0 {
+29570 | |             return (8, None);
+...     |
+29605 | |         out
+29606 | |     }
+      | |_____^
+      |
+      = note: requested on the command line with `-W unsafe-code`
+
+warning: unused import: `M`
+    --> crates/ovelo-dexrt/src/jdk/lang.rs:8971:40
+     |
+8971 |     use ovelo_dex::testdex::{build, C, M};
+     |                                        ^
+
+warning: duplicated attribute
+    --> crates/ovelo-dexrt/src/jdk/math.rs:1855:5
+     |
+1855 |     #[test]
+     |     ^^^^^^^
+
+warning: duplicated attribute
+    --> crates/ovelo-dexrt/src/jdk/math.rs:1989:5
+     |
+1989 |     #[test]
+     |     ^^^^^^^
+
+warning: unnecessary parentheses around closure body
+   --> crates/ovelo-dexrt/src/jdk/view.rs:941:41
+    |
+941 |     if shape_ev.as_ref().is_none_or(|e| (e.data_type == 0x01 && e.data == 0)) {
+    |                                         ^                                  ^
+    |
+    = note: `#[warn(unused_parens)]` (part of `#[warn(unused)]`) on by default
+help: remove these parentheses
+    |
+941 -     if shape_ev.as_ref().is_none_or(|e| (e.data_type == 0x01 && e.data == 0)) {
+941 +     if shape_ev.as_ref().is_none_or(|e| e.data_type == 0x01 && e.data == 0) {
+    |
+
+warning: usage of an `unsafe` block
+    --> crates/ovelo-dexrt/src/jdk/mod.rs:1811:22
+     |
+1811 |             let vm = unsafe { &mut *ptr };
+     |                      ^^^^^^^^^^^^^^^^^^^^
+
+warning: usage of an `unsafe` block
+    --> crates/ovelo-dexrt/src/jdk/mod.rs:2120:26
+     |
+2120 |                 let vm = unsafe { &mut *ptr };
+     |                          ^^^^^^^^^^^^^^^^^^^^
+
+warning: duplicated attribute
+    --> crates/ovelo-dexrt/src/res.rs:5692:5
+     |
+5692 |     #[test]
+     |     ^^^^^^^
+
+warning: usage of an `unsafe` block
+     --> crates/ovelo-dexrt/src/lib.rs:18761:5
+      |
+18761 |     unsafe { std::env::set_var(SET_FLAG, "1") };
+      |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: duplicated attribute
+     --> crates/ovelo-dexrt/src/lib.rs:21698:5
+      |
+21698 |     #[test]
+      |     ^^^^^^^
+
+warning: implementation of an `unsafe` trait
+     --> crates/ovelo-dexrt/src/lib.rs:23190:5
+      |
+23190 | /     unsafe impl GlobalAlloc for Counting {
+23191 | |         unsafe fn alloc(&self, l: Layout) -> *mut u8 {
+23192 | |             ALLOCS.fetch_add(1, Ordering::Relaxed);
+23193 | |             unsafe { System.alloc(l) }
+...     |
+23198 | |     }
+      | |_____^
+
+warning: implementation of an `unsafe` method
+     --> crates/ovelo-dexrt/src/lib.rs:23191:9
+      |
+23191 | /         unsafe fn alloc(&self, l: Layout) -> *mut u8 {
+23192 | |             ALLOCS.fetch_add(1, Ordering::Relaxed);
+23193 | |             unsafe { System.alloc(l) }
+23194 | |         }
+      | |_________^
+
+warning: usage of an `unsafe` block
+     --> crates/ovelo-dexrt/src/lib.rs:23193:13
+      |
+23193 |             unsafe { System.alloc(l) }
+      |             ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: implementation of an `unsafe` method
+     --> crates/ovelo-dexrt/src/lib.rs:23195:9
+      |
+23195 | /         unsafe fn dealloc(&self, p: *mut u8, l: Layout) {
+23196 | |             unsafe { System.dealloc(p, l) }
+23197 | |         }
+      | |_________^
+
+warning: usage of an `unsafe` block
+     --> crates/ovelo-dexrt/src/lib.rs:23196:13
+      |
+23196 |             unsafe { System.dealloc(p, l) }
+      |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused variable: `rid`
+     --> crates/ovelo-dexrt/src/jdk/android.rs:24732:31
+      |
+24732 |                         Some((rid, ev)) if matches!(ev.data_type, 0x1c..=0x1f) => {
+      |                               ^^^ help: if this is intentional, prefix it with an underscore: `_rid`
+      |
+      = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: variable does not need to be mutable
+    --> crates/ovelo-dexrt/src/jdk/collect.rs:3302:9
+     |
+3302 |     let mut push_char = |units: &mut Vec<u16>, c: char| {
+     |         ----^^^^^^^^^
+     |         |
+     |         help: remove this `mut`
+     |
+     = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused variable: `qh`
+     --> crates/ovelo-dexrt/src/jdk/collect.rs:11692:23
+      |
+11692 |         if let V::Ref(qh) = q {
+      |                       ^^ help: if this is intentional, prefix it with an underscore: `_qh`
+
+warning: unused variable: `ph`
+     --> crates/ovelo-dexrt/src/jdk/collect.rs:11719:23
+      |
+11719 |         if let V::Ref(ph) = pq {
+      |                       ^^ help: if this is intentional, prefix it with an underscore: `_ph`
+
+warning: unused variable: `lh`
+     --> crates/ovelo-dexrt/src/jdk/collect.rs:11758:23
+      |
+11758 |         if let V::Ref(lh) = lq {
+      |                       ^^ help: if this is intentional, prefix it with an underscore: `_lh`
+
+warning: unused variable: `bneg`
+     --> crates/ovelo-dexrt/src/jdk/io.rs:10221:23
+      |
+10221 |                 Some((bneg, bend)) if end > bend => (negative, end),
+      |                       ^^^^ help: if this is intentional, prefix it with an underscore: `_bneg`
+
+warning: unused variable: `bneg`
+     --> crates/ovelo-dexrt/src/jdk/io.rs:10222:23
+      |
+10222 |                 Some((bneg, bend)) if end == bend && !negative => (false, bend),
+      |                       ^^^^ help: if this is intentional, prefix it with an underscore: `_bneg`
+
+warning: unused variable: `sig`
+     --> crates/ovelo-dexrt/src/jdk/io.rs:11562:43
+      |
+11562 | fn json_stringer(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+      |                                           ^^^ help: if this is intentional, prefix it with an underscore: `_sig`
+
+warning: unused variable: `other_es`
+     --> crates/ovelo-dexrt/src/jdk/io.rs:14281:25
+      |
+14281 |                     let other_es = i32v(pseudo_get(vm, oh, P_BBUF_ESZ).unwrap_or(V::I32(1)))
+      |                         ^^^^^^^^ help: if this is intentional, prefix it with an underscore: `_other_es`
+
+warning: unused variable: `other`
+     --> crates/ovelo-dexrt/src/jdk/io.rs:28719:13
+      |
+28719 |             other => panic!("read failed"),
+      |             ^^^^^ help: if this is intentional, prefix it with an underscore: `_other`
+
+warning: unused variable: `other`
+     --> crates/ovelo-dexrt/src/jdk/io.rs:30582:13
+      |
+30582 |             other => panic!("FileChannel.map unresolved"),
+      |             ^^^^^ help: if this is intentional, prefix it with an underscore: `_other`
+
+warning: variable does not need to be mutable
+     --> crates/ovelo-dexrt/src/jdk/lang.rs:11900:13
+      |
+11900 |         let mut seen = 0usize;
+      |             ----^^^^
+      |             |
+      |             help: remove this `mut`
+
+warning: unused variable: `seen`
+     --> crates/ovelo-dexrt/src/jdk/lang.rs:11900:13
+      |
+11900 |         let mut seen = 0usize;
+      |             ^^^^^^^^ help: if this is intentional, prefix it with an underscore: `_seen`
+
+warning: unreachable pattern
+    --> crates/ovelo-dexrt/src/jdk/math.rs:1405:21
+     |
+1405 |                     _ => Ok(Dec::zero()),
+     |                     ^ no value can reach this
+     |
+note: multiple earlier patterns match some of the same values
+    --> crates/ovelo-dexrt/src/jdk/math.rs:1405:21
+     |
+1382 |                     V::F64(f) => Ok(Dec::from_double_exact(f)),
+     |                     --------- matches some of the same values
+1383 |                     V::F32(f) => Ok(Dec::from_double_exact(f as f64)),
+     |                     --------- matches some of the same values
+1384 |                     V::I32(i) => Ok(Dec { unscaled: num_bigint::BigInt::from(i), scale: 0 }),
+     |                     --------- matches some of the same values
+1385 |                     V::I64(i) => Ok(Dec { unscaled: num_bigint::BigInt::from(i), scale: 0 }),
+     |                     --------- matches some of the same values
+...
+1405 |                     _ => Ok(Dec::zero()),
+     |                     ^ ...and 1 other patterns collectively make this unreachable
+     = note: `#[warn(unreachable_patterns)]` (part of `#[warn(unused)]`) on by default
+
+warning: unreachable pattern
+    --> crates/ovelo-dexrt/src/jdk/time.rs:1846:68
+     |
+1730 |         ("Ljava/time/Instant;", "parse") => {
+     |                                 ------- matches all the relevant values
+...
+1846 |         ("Ljava/time/Instant;", "ofEpochMilli" | "ofEpochSecond" | "parse") => {
+     |                                                                    ^^^^^^^ no value can reach this
+
+warning: unused variable: `mi`
+    --> crates/ovelo-dexrt/src/jdk/time.rs:3741:26
+     |
+3741 |         let (_, _, _, h, mi, _, _) = pattern_parse_temporal("HH:mm", "24:00").unwrap_or((0,0,0,0,0,0,0));
+     |                          ^^ help: if this is intentional, prefix it with an underscore: `_mi`
+
+warning: value assigned to `in_shape` is never read
+    --> crates/ovelo-dexrt/src/jdk/vector.rs:2153:17
+     |
+2153 |                 in_shape = true;
+     |                 ^^^^^^^^^^^^^^^
+     |
+     = help: maybe it is overwritten before being read?
+     = note: `#[warn(unused_assignments)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused variable: `data`
+    --> crates/ovelo-dexrt/src/jdk/vector.rs:3305:21
+     |
+3305 |                 let data = super::path_attr(el).map(|d| d.chars().take(40).collect::<String>());
+     |                     ^^^^ help: if this is intentional, prefix it with an underscore: `_data`
+
+warning: unused variable: `fill_raw`
+    --> crates/ovelo-dexrt/src/jdk/vector.rs:3306:21
+     |
+3306 |                 let fill_raw = el.android("fillColor").map(|v| format!("{v:?}"));
+     |                     ^^^^^^^^ help: if this is intentional, prefix it with an underscore: `_fill_raw`
+
+warning: unused variable: `sig`
+     --> crates/ovelo-dexrt/src/jdk/view.rs:29018:13
+      |
+29018 |         let sig = if sub {
+      |             ^^^ help: if this is intentional, prefix it with an underscore: `_sig`
+
+warning: unreachable pattern
+    --> crates/ovelo-dexrt/src/lib.rs:8151:15
+     |
+8101 |             "Ljava/time/DateTimeException;" => &[
+     |             ------------------------------- matches all the relevant values
+...
+8151 |             | "Ljava/time/DateTimeException;"
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no value can reach this
+
+warning: unused variable: `key`
+     --> crates/ovelo-dexrt/src/lib.rs:14047:62
+      |
+14047 | ...                   if let (Some(V::Ref(recv)), Some(key @ V::Ref(kh))) =
+      |                                                        ^^^ help: if this is intentional, prefix it with an underscore: `_key`
+
+warning: unused variable: `ow`
+     --> crates/ovelo-dexrt/src/lib.rs:12208:85
+      |
+12208 | ...                   let ow = if let Some(V::Ref(sc)) = sv {
+      |                           ^^ help: if this is intentional, prefix it with an underscore: `_ow`
+
+warning: unused variable: `other`
+     --> crates/ovelo-dexrt/src/lib.rs:20273:13
+      |
+20273 |             other => panic!("super Object.toString recursion or error"),
+      |             ^^^^^ help: if this is intentional, prefix it with an underscore: `_other`
+
+warning: variable does not need to be mutable
+     --> crates/ovelo-dexrt/src/lib.rs:22055:13
+      |
+22055 |         let mut m0 = dir(
+      |             ----^^
+      |             |
+      |             help: remove this `mut`
+
+warning: type `MessageNumberLocale` is more private than the item `message_number_locale`
+    --> crates/ovelo-dexrt/src/jdk/io.rs:3471:1
+     |
+3471 | pub(crate) fn message_number_locale(tag: &str) -> MessageNumberLocale {
+     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ function `message_number_locale` is reachable at visibility `pub(crate)`
+     |
+note: but type `MessageNumberLocale` is only usable at visibility `pub(self)`
+    --> crates/ovelo-dexrt/src/jdk/io.rs:3447:1
+     |
+3447 | struct MessageNumberLocale {
+     | ^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = note: `#[warn(private_interfaces)]` on by default
+
+warning: constant `P_ASYNC_PROGRESS` is never used
+   --> crates/ovelo-dexrt/src/jdk/mod.rs:414:18
+    |
+414 | pub(crate) const P_ASYNC_PROGRESS: u64 = 0xFFFD_FE2D;
+    |                  ^^^^^^^^^^^^^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: constant `SHOW_DATE` is never used
+    --> crates/ovelo-dexrt/src/jdk/android.rs:4953:23
+     |
+4953 |                 const SHOW_DATE: i64 = 0x10;
+     |                       ^^^^^^^^^
+
+warning: function `unbox_i64` is never used
+    --> crates/ovelo-dexrt/src/jdk/collect.rs:9505:12
+     |
+9505 |         fn unbox_i64(vm: &Vm, v: V) -> Option<i64> {
+     |            ^^^^^^^^^
+
+warning: function `stream_write_bytes_gzip_roundtrip_into_baos` is never used
+     --> crates/ovelo-dexrt/src/jdk/io.rs:23324:8
+      |
+23324 |     fn stream_write_bytes_gzip_roundtrip_into_baos() {
+      |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `bd_of` is never used
+   --> crates/ovelo-dexrt/src/jdk/math.rs:562:15
+    |
+562 | pub(crate) fn bd_of(vm: &Vm, h: u32) -> Option<f64> {
+    |               ^^^^^
+
+warning: function `value_string` is never used
+   --> crates/ovelo-dexrt/src/jdk/math.rs:590:4
+    |
+590 | fn value_string(vm: &Vm, v: V) -> Option<String> {
+    |    ^^^^^^^^^^^^
+
+warning: function `num` is never used
+   --> crates/ovelo-dexrt/src/jdk/math.rs:594:4
+    |
+594 | fn num(vm: &Vm, v: V) -> f64 {
+    |    ^^^
+
+warning: function `apply_mc` is never used
+   --> crates/ovelo-dexrt/src/jdk/math.rs:776:4
+    |
+776 | fn apply_mc(vm: &Vm, args: &[V], f: f64) -> f64 {
+    |    ^^^^^^^^
+
+warning: function `stream_flatmap_parts` is never used
+   --> crates/ovelo-dexrt/src/jdk/util.rs:349:4
+    |
+349 | fn stream_flatmap_parts(vm: &Vm, this: V) -> Option<(V, u32, bool)> {
+    |    ^^^^^^^^^^^^^^^^^^^^
+
+warning: function `keepass_named_res_probe` is never used
+    --> crates/ovelo-dexrt/src/jdk/vector.rs:3389:8
+     |
+3389 |     fn keepass_named_res_probe() {
+     |        ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: constant `P_IMAGE_PLACEHOLDER` is never used
+   --> crates/ovelo-dexrt/src/jdk/view.rs:100:7
+    |
+100 | const P_IMAGE_PLACEHOLDER: u32 = u32::MAX - 5010;
+    |       ^^^^^^^^^^^^^^^^^^^
+
+warning: function `hs_raw_spec_mode_exact_zero` is never used
+    --> crates/ovelo-dexrt/src/jdk/view.rs:3016:4
+     |
+3016 | fn hs_raw_spec_mode_exact_zero(vm: &mut Vm, this: u32) -> bool {
+     |    ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `ws_raw_spec_mode_exact_zero` is never used
+    --> crates/ovelo-dexrt/src/jdk/view.rs:3023:4
+     |
+3023 | fn ws_raw_spec_mode_exact_zero(vm: &mut Vm, this: u32) -> bool {
+     |    ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `set_instance_field_typed` is never used
+     --> crates/ovelo-dexrt/src/jdk/view.rs:15037:15
+      |
+15037 | pub(crate) fn set_instance_field_typed(vm: &mut Vm, target: u32, value: u32) -> bool {
+      |               ^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `theme_parent_chain_probe` is never used
+    --> crates/ovelo-dexrt/src/res.rs:3260:8
+     |
+3260 |     fn theme_parent_chain_probe() {
+     |        ^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `ctl_ripple_effect_color_probe` is never used
+    --> crates/ovelo-dexrt/src/res.rs:3300:8
+     |
+3300 |     fn ctl_ripple_effect_color_probe() {
+     |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `overflow_style_chain_probe` is never used
+    --> crates/ovelo-dexrt/src/res.rs:4081:8
+     |
+4081 |     fn overflow_style_chain_probe() {
+     |        ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `vector_raster_probe` is never used
+    --> crates/ovelo-dexrt/src/res.rs:4248:8
+     |
+4248 |     fn vector_raster_probe() {
+     |        ^^^^^^^^^^^^^^^^^^^
+
+warning: function `ctl_toolbar_layout_probe` is never used
+    --> crates/ovelo-dexrt/src/res.rs:4283:8
+     |
+4283 |     fn ctl_toolbar_layout_probe() {
+     |        ^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `probe_anki_theme_layers` is never used
+    --> crates/ovelo-dexrt/src/res.rs:6006:8
+     |
+6006 |     fn probe_anki_theme_layers() {
+     |        ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `empty_string_char_at_throws_index_out_of_bounds` is never used
+     --> crates/ovelo-dexrt/src/lib.rs:21976:8
+      |
+21976 |     fn empty_string_char_at_throws_index_out_of_bounds() {
+      |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `assignable_walks_missing_intermediate` is never used
+     --> crates/ovelo-dexrt/src/lib.rs:22103:8
+      |
+22103 |     fn assignable_walks_missing_intermediate() {
+      |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a method
+    --> crates/ovelo-dexrt/src/lib.rs:6800:5
+     |
+6800 |     pub fn popup_view_roots(&self) -> Vec<u32> {
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = note: requested on the command line with `-W missing-docs`
+
+warning: missing documentation for a function
+    --> crates/ovelo-dexrt/src/jdk/mod.rs:4116:1
+     |
+4116 | pub fn class_of(vm: &Vm, v: V) -> String {
+     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused `std::result::Result` that must be used
+     --> crates/ovelo-dexrt/src/jdk/collect.rs:12210:9
+      |
+12210 | /         crate::jdk::call(
+12211 | |             &mut vm,
+12212 | |             "Ljava/util/Properties;",
+12213 | |             "setProperty",
+12214 | |             "",
+12215 | |             &[V::Ref(props), V::Ref(k), V::Ref(v)],
+12216 | |         );
+      | |_________^
+      |
+      = note: this `Result` may be an `Err` variant, which should be handled
+      = note: `#[warn(unused_must_use)]` (part of `#[warn(unused)]`) on by default
+help: use `let _ = ...` to ignore the resulting value
+      |
+12210 |         let _ = crate::jdk::call(
+      |         +++++++
+
+warning: unused `std::result::Result` that must be used
+     --> crates/ovelo-dexrt/src/jdk/collect.rs:12223:9
+      |
+12223 | /         crate::jdk::call(
+12224 | |             &mut vm,
+12225 | |             "Ljava/util/Properties;",
+12226 | |             "store",
+12227 | |             "",
+12228 | |             &[V::Ref(props), V::Ref(fos)],
+12229 | |         );
+      | |_________^
+      |
+      = note: this `Result` may be an `Err` variant, which should be handled
+help: use `let _ = ...` to ignore the resulting value
+      |
+12223 |         let _ = crate::jdk::call(
+      |         +++++++
+
+warning: missing documentation for a method
+   --> crates/ovelo-dexrt/src/res.rs:583:5
+    |
+583 |     pub fn entry_name(&self, res_id: u32) -> Option<&str> {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a function
+    --> crates/ovelo-dexrt/src/res.rs:1192:1
+     |
+1192 | pub fn framework_attr_color(attr_id: u32) -> Option<u32> {
+     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a function
+    --> crates/ovelo-dexrt/src/res.rs:1248:1
+     |
+1248 | pub fn framework_color(res_id: u32) -> Option<u32> {
+     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: `ovelo-dexrt` (lib test) generated 72 warnings (run `cargo fix --lib -p ovelo-dexrt --tests` to apply 24 suggestions)
+    Finished `test` profile [optimized] target(s) in 0.36s
+     Running unittests src/lib.rs (target/2060/debug/build/ovelo-dexrt/dfe7c340d75550ad/out/ovelo_dexrt-dfe7c340d75550ad)
+
+running 1 test
+[bench] instantiate: 3.00 allocs/call over 2000 iterations
+[bench] instantiate 2-arg: 9.01 allocs/call over 2000 iterations
+[bench] instantiate 2-arg widget-shaped: 10.01 allocs/call over 2000 iterations
+test tests::instantiate_alloc_census ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 931 filtered out; finished in 0.01s
+
