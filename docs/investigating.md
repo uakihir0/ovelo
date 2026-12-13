@@ -34651,6 +34651,17 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
   toward the number of distinct dialogs, and the edit-form capture
   shows whether content now settles (white slab gone or populated).
 
+## cont.1910 — dialog idempotency: partial win, 19782 -> 9485 attach rows (-52%) (2026-12-13)
+
+- probe44: attach rows halve but do not collapse — the signature must
+  be unstable for the remaining half (parent pl/pt drift, measure
+  flip-flop, or multiple distinct dialogs churning). EDITED still
+  lands (3 rows), scanroots stay at 4 — no regression. Evidence:
+  docs/evidence/keepass-dialog-idem-probe44-cont1909.log.gz. Next
+  step: instrument the early-out path (print sig vs want on miss) to
+  identify which component drifts. First probe44 launch died with an
+  empty log — cold-boot flake again; retry booted fine.
+
 ## cont.6023 — sicmu music player chain VERIFIED
 
 - xyz.mordorx.sicmu: VERIFIED — CLOSE dismisses changelog revealing full player: seeded media files enumerated (1001. seed-tone-1 etc), transport controls + rating stars render. Dialog-dismiss + media-store enumeration chain alive.
