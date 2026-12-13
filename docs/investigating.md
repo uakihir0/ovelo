@@ -37194,3 +37194,9 @@ leak is unscoped.
 - org.covolunablu.marswallpaper: GL live wallpaper — sphere renders as plain white disc, starmap background is RGB NOISE instead of stars (4K JPEG texture decode/upload corruption — gl/gfx lane). Definitive screenshot evidence.
 - net.viggers.zade.wallpaper: settings buttons render with overlap; version string correct (15.9 (24)).
 - mkg20001.net.samremote: blank.
+
+## cont.6319 — esw form input chain (partial); accapp root degradation
+
+- v4lpt.vpt.f036.esw: CHAIN partial-verified — ADD EVENT! → entry form with correct current date preview "2026-12-13 (Sun) Today"; typing lands "New Year" perfectly in Title. Date field shows "20261-23-1" for typed "2026-12-31" — TextWatcher auto-dash insertion interacting with literal dashes (ambiguous whether runtime input-ordering defect or correct watcher behavior; noted).
+- mattecarra.accapp: correct "No Root / AccA requires ROOT" degradation + 3-tab bottom nav.
+- evil.spin: dark spin-wheel shell with ADD field.
