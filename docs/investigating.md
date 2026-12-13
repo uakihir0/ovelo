@@ -34693,3 +34693,8 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 
 - de.wuapps.moredays: VERIFIED — SKIP navigates onboarding → main app with bottom nav. Onboarding-chain family.
 - org.woheller69.eggtimer: same woheller69 dialog family. cat.mvmike.minimalcalendarwidget: no window.
+
+## cont.6032 — activitylauncher chain VERIFIED
+
+- de.szalkowski.activitylauncher: VERIFIED — OK dismisses disclaimer → main UI with tab bar (Favorites empty-state correct).
+- com.mbosse.gymloga: blank dark. net.nhiroki.bluelineconsole: splash correct.
