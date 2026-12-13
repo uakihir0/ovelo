@@ -34703,3 +34703,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 
 - net.usikkert.kouchat.android: chat log renders with correct timestamps and correct current date "Saturday, 12 December 2026"; correct not-connected degradation; user list panel correct.
 - audio.omgsoundboard: blank dark. es.eoinrul.ecwt: menu buttons render dark-on-dark (theme family).
+
+## cont.6034 — tiddloid Accept chain VERIFIED
+
+- top.donmor.tiddloid: VERIFIED — Accept dismisses GPL dialog → main empty state with correct toolbar icons.
+- it.danieleverducci.lunatracker: tofu glyph boxes for icon font (font fallback defect).
+- com.mkulesh.onpc: correct not-connected degradation.
