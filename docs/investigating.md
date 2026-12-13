@@ -35215,3 +35215,8 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - Chain: the guest teardown calls kotlin's `MutableList.removeAll(predicate)` on a `CopyOnWriteArrayList` the app itself installs as a static listener registry. kotlin's filterInPlace picks the indexed removal path for RandomAccess lists and only falls back to `Iterator.remove` — which a COW snapshot iterator must reject per JDK — for sequential-access lists. The host supers table omitted `RandomAccess` (and Cloneable/Serializable) from the COW entry, so instanceof fell through to the iterator path and threw.
 - Fix: complete the COW interface set to the JDK declaration (`List, RandomAccess, Cloneable, Serializable`); oracle pins the marker trio plus the LinkedList negative control.
 - Verify: anki boot UOE 1+ → 0, lifecycle crashes → 0; fossify.contacts/wikipedia boots unchanged; 871+1 dexrt tests green.
+
+## cont.6108 — habsgleich third Cordova confirmation
+
+- de.codecivil.habsgleich: same Cordova TIMEOUT pattern (third confirmation of the cordova-bridge lane blocker).
+- net.xisberto.timerpx: correct empty state. com.utyf.pmetro: appbar only.
