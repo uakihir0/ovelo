@@ -40242,3 +40242,5 @@ cont.6574 — **arity dialog-dismiss + keypad input chain** — OK dismisses Goo
   OVELO_OPSDBG; (3) failing-first test: decode 32x32 solid PNG
   with inBitmap reuse — assert pixels land.
 - Suite 925+1 green; UNPUSHED 0; disk 2.2Gi.
+
+cont.6575 — **quickcalculation full game loop chain** — STARTS NOW → generated question 26+83 with correct answer 109 among distractors → answer tap + SUBMIT → DONE! feedback and NEW question 68×45 (=3060 present). Arithmetic generation+validation+game-state machine end-to-end.
