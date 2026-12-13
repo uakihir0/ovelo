@@ -36001,3 +36001,7 @@ leak is unscoped.
 ## cont.6211 — wave harvest
 
 - de.deftk.openww.android: WebDAV shell renders.
+
+## cont.6212 — yetcalc input negative
+
+- yetzio.yetcalc: programmer-mode keypad renders fully; honest negative — digit taps never enter expression, NaN persists (compose-input indexing family — highest-frequency input blocker reconfirmed).
