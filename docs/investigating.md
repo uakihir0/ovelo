@@ -34765,3 +34765,24 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 
 - it.feio.android.omninotes.foss: onboarding renders beautifully (logo, illustration, page dots), but neither swipes nor coordinate taps on the arrow advance the pager — input negative recorded.
 - de.luhmer.owncloudnewsreader: blank white. rodrigodavy.com.github.pixelartist: toolbar + color palette render.
+
+## cont.1911 — idem-miss anatomy: member=false 100%, dialog root detached between passes (2026-12-13)
+
+- probe45 instrumentation decisive: every idempotency miss has
+  member=false — the dialog root is NOT a member of its parent at the
+  next pass despite attach_at reporting member=true right after.
+  Something detaches it between layout passes. Position diffs are
+  constant ((36,328,36,328) dominant) — position is NOT the drift;
+  membership is. Suspect lanes: (a) view_roots re-push at the end of
+  layout_dialog_root makes the root visible to sweeps that treat
+  view_roots entries as stray attachments to clean up; (b) fragment/
+  decor container churn rebuilding the parent's children list;
+  (c) the generation prune — RULED OUT for parented entries but the
+  detach would make it parentless+frameless — check ordering.
+  Discriminator: grep probe45 for detach/removal rows naming the
+  dialog root handle between consecutive layout passes. EDITED still
+  lands (3 rows) — no regression from instrumentation. Note: probe45
+  first two launches silently no-op'd — the script file was written
+  during the disk-full window and never existed; recreated after the
+  ENOSPC cleanup. Disk-full corrupts probe scripts too — verify file
+  existence after writing when disk was recently full.
