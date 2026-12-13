@@ -35292,3 +35292,28 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
   PIN — the intended frame — matching want means geometry unchanged
   and the whole measure/layout churn skips. Suite 878+37 green.
   probe53 validates the collapse.
+
+## cont.6116 — lidar interactive Leaflet map flagship
+
+- uk.megalith.lidar: FLAGSHIP — full interactive Leaflet map with real OSM tiles of England, LiDAR hillshade overlay, archaeological site markers, "28379 sites" real count, layer controls — complex WebView+Leaflet+live-data pipeline end-to-end.
+- org.thosp.yourlocalweather: polished permission-setup wizard renders with correct grant states.
+
+## cont.6117 — trailence landing renders
+
+- trailence.org: polished landing renders via WebView.
+- info.metadude.android.bitsundbaeume.schedule: appbar only. com.quaap.launchtime: black.
+
+## cont.6118 — cordova www-root fix landed, guest-callback chain is the true blocker
+
+- FIX: https://localhost Cordova origin now serves from extracted assets/www (matching WebViewAssetLoader semantics). Committed.
+- REFINED ROOT CAUSE: even with content served, the guest never receives onPageFinished/deviceready — the guest-side navigation callback + cordova exec bridge is the true blocker (deep-WebView lane). Splash auto-hide waits for deviceready, so occlusion+timeout are circular consequences.
+
+## cont.6119 — wave harvest
+
+- fr.nogafam.lifecounter: MTG life counter renders with correct 20/20.
+- com.babytouchlock: polished full settings UI renders.
+- com.minar.randomix: gradient splash renders.
+
+## cont.6120 — wave harvest
+
+- io.github.domi04151309.home: smart home UI renders with photo decode.
