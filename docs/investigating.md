@@ -34307,3 +34307,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - org.mattvchandler.progressbars: timer-creation form pre-populates correct current timestamps (2026-12-12 17:07:47) + correct timezone — live time-awareness in forms.
 - pt.joaomneto.titancompanion: savegame migration dialog inline family.
 - com.agateau.catgenerator: dark blank.
+
+## cont.5986 — geoperion flag fidelity + compose negative
+
+- com.vulnerabbity.geoperion: flag bitmaps decode perfectly (Samoa/North Korea/Croatia with coat-of-arms detail) in game-card layout; tapview None — compose indexing.
+- nl.privacydragon.bookwyrm: dark login form renders.
+- de.niendo.ImapNotes3: shell.
