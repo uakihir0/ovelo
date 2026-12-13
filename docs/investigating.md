@@ -35048,3 +35048,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 
 - com.antonok.warpclock: sleep-duration picker renders correctly.
 - se.arctosoft.vault: nearly blank. org.voidptr.swpieview: appbar only.
+
+## cont.6084 — soulcalc compose indexing negative
+
+- net.tigr.soulcalc: full calculator keypad renders, zero tapview matches (compose indexing family).
+- de.grobox.blitzmail: full SMTP settings form renders.
+- org.transdroid.search: appbar only.
