@@ -38768,3 +38768,30 @@ fade band now correctly anchors at the bottom, the erase no longer
 covers the rows — so the ghosting is a DISTINCT text-rendering leaf
 (color resolution or alpha in count/name TextViews), not the fade
 and not the layout. Evidence: docs/evidence/ankidroid-matchexact-cont6517.png
+
+## cont.6518 — measure leaf final analysis: the re-measure contract EXISTS and fires — the leaf is inside RecyclerView measurement
+
+Correction to the cont.6517 framing: group_measure_fallback already
+implements the AOSP measureMatchParentChildren second pass (view.rs
+~19728), and the EXACTLY-48 re-measure observed in cont.6515 IS that
+pass firing — but with the already-collapsed parent size. The
+circularity resolves differently on-device, which means the true
+divergence is the FIRST-pass measurement of the match_parent chain:
+on-device, the RecyclerView under AT_MOST 716 must report (close to)
+the full offer — either via LinearLayoutManager fill behavior or
+resolveSize semantics — so no collapse ever occurs and the second
+pass is a no-op. In ovelo the RV reports 72/48/46/0 instead, the
+collapse cements, and the second pass propagates the collapsed size
+correctly-but-uselessly. The intermittent ZERO heights are the
+strongest clue: they point at mid-pass dimension reads inside the
+dex LinearLayoutManager measure arithmetic diverging (reads of
+not-yet-final child/parent dims, the preseed-from-spec behavior, or
+the measure memo cache serving stale zero results across the boot
+sequence). Next probes in order: (1) trace what spec the RV's own
+children/rows receive and report — a row measuring 0 propagates up
+as content height 0; (2) check the measure memo cache for the RV —
+a first measurement taken before layout/adapter attach (count 0)
+may be memoized and served forever, since the cache key is spec-only
+and the adapter-count invalidation may not reach it; (3) compare
+against a minimal wrap→match RecyclerView repro fixture. The
+MATCHEXACT workaround stays env-gated as the bisection control.
