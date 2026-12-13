@@ -34940,3 +34940,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - io.github.hathibelagal.eidetic: memory game grid renders mid-game with number cards + heart lives in appbar.
 - pl.ascendit.onetimealarm: correct empty-state with FAB.
 - com.yinmik.waterquality: blank.
+
+## cont.6070 — moneytracker renders
+
+- com.blogspot.e_kanivets.moneytracker: week summary UI renders with correct color-coded income/expense.
+- com.emacberry.uuid0xfd6fscan: correct location-service degradation.
+- eu.halaser.beamctrl: blank.
