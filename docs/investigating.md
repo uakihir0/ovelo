@@ -38594,3 +38594,20 @@ reentrant_activation_defers_instead_of_dispatching; regression boots
 wikipedia/contacts/anki clean.
 
 cont.6481 — wave: klingonassistant correct Klingon-red render; search tap fired (appbar back-arrow state change) but SearchView doesn't expand materialize — partial, SearchView expansion lane-adjacent evidence.
+
+## cont.6512 — heap generation-table invariant crash: robust fix + diagnostic
+
+An AnkiDroid boot died with `Abort trap: 6` — a bounds-check panic in
+`encode_handle` (value.rs) with `len == index` (e.g. len 40089 index
+40089, then len 40090 index 40090 — the heap kept growing between
+panics, i.e. two separate alloc threads hit it). The fresh-slot path
+assumed `gens.len() + 1 == objs.len()` so that a single `gens.push(0)`
+always covers the new slot; the crash proves the invariant can already
+be broken upstream by the time a fresh alloc runs (exact breakage path
+unknown — candidates: sweep truncation bookkeeping or a reuse-path
+edge). Fix: close the gap with a `while` loop so encode can never
+index out of bounds, and log a `[gens] invariant gap` line once per
+violation so the upstream cause stays huntable in probes. Semantics
+unchanged in the common case (gap == 1 is exactly the old push).
+914+1 dexrt tests green; AnkiDroid boot survives past 30s with zero
+gens lines.
