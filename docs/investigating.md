@@ -34053,3 +34053,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - namlit.siteswapgenerator: PARTIAL-VERIFIED — GENERATE tap navigates away from form (input+navigation alive) but results area empty (computation running or render gap).
 - om.sstvencoder: teal-frame image picker renders.
 - org.moire.ultrasonic: dark shell only.
+
+## cont.5963 — bucharest.transit full OSM flagship
+
+- ro.bucharest.transit: TOP-TIER — full live OSM map of Bucharest with correct Romanian diacritics street labels, zoom controls, attribution, MAP/LINES tabs. Network tiles + map renderer chain alive.
+- io.mainframe.hacs: German door-control UI renders with umlauts correct.
+- io.github.dorumrr.privacyflip: blank.
