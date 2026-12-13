@@ -35397,3 +35397,8 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - Root cause 2 (latent, exposed by fix 1): `attach_pending_dialog_roots` sweeps view_roots every pass and re-attaches any DETACHED popup-tagged root as a dialog panel — the newly detached toast was re-attached and re-framed centered 200+ times per boot, fighting the pinned frame and re-breaking the compositing invariant. Fixed by excluding toast_overlays members from the dialog-rescue sweep.
 - Verification: full lifecycle visual — toast "No valid app found" renders bottom-centered ABOVE the FABs (correct z-order) at t+1.5s and is completely gone after the 2s expiry; re-tag churn 208/boot → 0; oracle `toast_overlay_root_stays_detached` pins the never-attach invariant + parentless detach safety; 872+1 tests green.
 - Note: toast expiry depends on drain boundaries — idle apps drain rarely, so expiry can lag the 2s deadline; cosmetic, matches fire-and-forget semantics closely enough for now.
+
+## cont.6132 — wave harvest
+
+- eu.mrogalski.saidit: echo audio recorder renders with device-aware memory calculation ("Memory is limited at 4 hours and 37 minutes").
+- com.biglybt.android.client: splash renders (slight text overlap).
