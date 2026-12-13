@@ -24720,3 +24720,16 @@ both); firstboot differs in that setup-destination navigation intervenes before 
 composes with content — possibly via navigateClearingBackStack — the exact
 pre-history of the home composition instance differs even though the final compose
 shape is the same.
+
+## cont.1907 — firstboot leaf: the strip-without-reread mechanism captured in a quiet system — drain strips observations 132→21, recomposes run, nav-state never re-read
+
+The delayed-quiet firstboot probe (bio-delayed.log, taps at T+60s/T+120s so home composes in a fully settled system) reproduces the leaf with zero timing noise, and the finer census answers the record-vs-strip question definitively:
+
+1. **The observation IS recorded.** The composition h16783224 reads the nav-state object h50381532 at L10389 during its initial composition pass (cc=0, correct instance), and its obs count grows monotonically 0→132 across the pass with no drops. Recording is not gated, token-desynced, or dropped at record time.
+2. **The strip is real and happens inside a drain.** h16783224's obs count is 132 at drain entries L11663/L12071/L12072, then 21 at drain entries L12263/12264 — i.e. one of the drains in that window stripped ~111 observations including the nav-state's. At write time the object is absent from all 9 propagated compositions (keyobs=0 keyder=0 ×9, including h16783224 itself at obs=21).
+3. **Recomposes DO run after the strip — 2 in the strip→write window — but the nav-state is never re-read** (zero recordReadOf hits on h50381532 in the entire window, and zero anywhere after L12190-equivalent boot phase). The composition's own scopes re-execute (64-object re-read burst pattern seen in the normal-timing boot), yet the nav-state read never recurs.
+4. This is identical in shape to the normal-timing boot (cont.1900): the leaf is structural, not settling-storm timing. The delayed boot also confirms the downstream chain is healthy — the write propagation reaches all 9 compositions correctly; there is simply nothing to match.
+
+Remaining mechanism candidates, in order: (a) the stripped scopes belong to a region that recompose re-executes but SKIPS (skippable groups with unchanged inputs) — observations stripped per invalidatedScopes but re-execution never re-reads them because the skip elides the reads; in real compose the invalidated scope itself is force-restarted, but child scopes inside it may skip legally — meaning the observation loss is only possible if ovelo's skip machinery treats a read-bearing group as skippable when the runtime would not, or if the invalidation that triggered the drain never reaches the reading scope's restart path; (b) the nav-state read lives in a scope that is disposed/restructured during the strip window (a recomposition that replaces the reading region wholesale, making re-read impossible because the reader no longer exists — yet the composition keeps drawing the home UI that depends on it, which argues against).
+
+Next probe: instrument RecomposeScopeImpl.start/skip decisions (tok-fb showed ZERO scopeSkipped hits in an entire boot — itself suspicious and worth re-verifying with correct filters) plus per-scope compose() drains in the strip window to determine whether the reading scope re-executes and skips, or never re-executes at all.
