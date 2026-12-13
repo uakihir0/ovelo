@@ -39158,3 +39158,5 @@ cont.6495 — wave: **smsforward correct render** (illustration bitmap, empty st
   content handles) — the tree exists and measures. The empty-draw failure
   is downstream: placement, layer recording, or RenderNode op emission.
   Next probes: whether LayoutNode.draw/place execute on content handles.
+
+cont.6496 — **forro_lyrics navigation chain verified** — SEARCH BY TRACK NAME → search screen w/ appbar search icon. Honest negative: search field doesn't take input — SearchView doesn't expand (second app after klingonassistant: SearchView expansion family, lane evidence).
