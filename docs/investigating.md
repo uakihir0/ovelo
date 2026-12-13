@@ -34742,3 +34742,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - com.cyb3rko.flashdim: correct no-flashlight degradation dialog.
 - de.rampro.activitydiary: full main UI renders (tabs, FABs, empty state).
 - fr.rhaz.ipfs.sweet: correct "Could not connect" + START DAEMON degradation.
+
+## cont.6039 — astroclock FLAGSHIP live ephemeris
+
+- de.goraran.astroclock: FLAGSHIP — live astronomical clock: correct current date/time (13.12.2026 03:21), 24h dial with star field, planets Mars/Jupiter labeled with rise times, ECHTZEIT mode, location 51.22°N 12.32°E. Ephemeris math pipeline end-to-end alive.
+- dev.corruptedark.diditakemymeds: dark compose UI renders correctly with FAB.
+- xyz.yeikoff.librebible: blank.
