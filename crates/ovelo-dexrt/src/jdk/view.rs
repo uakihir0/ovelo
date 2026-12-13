@@ -18289,7 +18289,14 @@ fn measure_child(
         if parent_h.is_none() {
             parent_h = attr_find(vm, parent, "layout_height").map(|f| len_v(vm, f));
         }
-        if parent_h == Some(-2) && (ph >> 30) != 1 {
+        // AOSP RelativeLayout never rewrites the child's lp: its private
+        // spec computation hands match_parent children EXACTLY(available)
+        // outright, so the match must survive to the spec computation
+        // below or wrap-in-match list layouts collapse content-sized
+        // (the AnkiDroid deck-picker leaf, cont.6534).
+        let parent_is_relative =
+            vm.extends_named(&class_of(vm, V::Ref(parent)), "RelativeLayout");
+        if parent_h == Some(-2) && (ph >> 30) != 1 && !parent_is_relative {
             lp_h = -2;
         }
     }
@@ -18360,7 +18367,7 @@ fn measure_child(
     if crate::dbg_flag("OVELO_MCDBG") {
         let cdc = class_of(vm, V::Ref(child));
         let pcd = class_of(vm, V::Ref(parent));
-        if cdc.contains("ConstraintLayout") || vm.extends_named(&cdc, "ConstraintLayout") || cdc.contains("TextInputLayout") || cdc.contains("SelectionView") || cdc.contains("LinearLayout") || cdc.contains("Credential") || cdc.contains("CardView") || cdc.contains("TextView") || cdc.contains("ScrollView") || (cdc.contains("RelativeLayout") && crate::dbg_flag("OVELO_RLSPEC")) {
+        if cdc.contains("ConstraintLayout") || vm.extends_named(&cdc, "ConstraintLayout") || cdc.contains("TextInputLayout") || cdc.contains("SelectionView") || cdc.contains("BottomFade") || cdc.contains("RecyclerView") || cdc.contains("LinearLayout") || cdc.contains("Credential") || cdc.contains("CardView") || cdc.contains("TextView") || cdc.contains("ScrollView") || (cdc.contains("RelativeLayout") && crate::dbg_flag("OVELO_RLSPEC")) {
             eprintln!(
                 "[mcdbg] speccomp h{child} p= h{parent} child={cdc} pcls={pcd} pw={pw:#x} pad_w={pad_w} ml={ml} mr={mr} w_used={w_used} lp_w={lp_w} -> ws={ws:#x} | ph={ph:#x} pad_h={pad_h} mt={mt} mb={mb} h_used={h_used} lp_h={lp_h} -> hs={hs:#x}"
             );
@@ -18385,6 +18392,29 @@ fn measure_child(
         // axis. Capping them at the viewport makes one tall row exactly as
         // tall as the list itself, leaving nothing to scroll.
         hs = 0;
+    }
+    // AOSP RelativeLayout measures match_parent children with its
+    // PRIVATE spec computation, not the shared ViewGroup contract: a
+    // match child receives EXACTLY(available) under any bounded parent
+    // spec — even when the RelativeLayout itself is wrap_content
+    // measured AT_MOST. This is what fills match-in-wrap list layouts:
+    // the child reports the full offer upward instead of collapsing to
+    // the content's intrinsic height (the AnkiDroid deck-picker
+    // collapse, cont.6534). Unspecified parent specs stay untouched,
+    // matching AOSP's isUnspecified branch.
+    if parent_desc.contains("RelativeLayout") || vm.extends_named(&parent_desc, "RelativeLayout") {
+        if lp_w == -1 && (pw & MODE_BITS) != 0 {
+            let inner = (pw & !MODE_BITS) - pad_w - ml - mr - w_used;
+            if inner >= 0 {
+                ws = EXACTLY_BIT | inner;
+            }
+        }
+        if lp_h == -1 && (ph & MODE_BITS) != 0 {
+            let inner = (ph & !MODE_BITS) - pad_h - mt - mb - h_used;
+            if inner >= 0 {
+                hs = EXACTLY_BIT | inner;
+            }
+        }
     }
     if crate::dbg_flag("OVELO_VIEWDBG") {
         eprintln!(
@@ -19011,6 +19041,13 @@ fn view_text_size(vm: &mut Vm, this: u32) -> f32 {
 /// fill) — Framework containers must report their content extent
 /// there or every ancestor's measured height collapses to padding.
 fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
+    if crate::dbg_flag("OVELO_MEASDBG") {
+        let d = class_of(vm, V::Ref(this));
+        if d.contains("RelativeLayout") || d.contains("BottomFade") {
+            let ks = children(vm, this);
+            eprintln!("[measdbg] gmf h{this} {d} kids={} spec={pw:#x},{ph:#x}", ks.len());
+        }
+    }
     // Start/end padding resolves to physical left/right in LTR layouts;
     // XML that only uses paddingStart/End otherwise measures a padded
     // TextView as if it had no horizontal padding at all.

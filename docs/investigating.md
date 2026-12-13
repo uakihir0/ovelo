@@ -39806,8 +39806,47 @@ cont.6535 — fossify.voicerecorder renders (search bar, green record button, bo
 
 cont.6536 — opensudoku (Kotlin Multiplatform compose!) What's-New renders rich changelog — KMP compose app rendering at all is notable. crossword render (billthefarmer 8th) — Letters:7 custom letter-slot grids green/yellow.
 
+## cont.2023 — markSupported contract fix landed (JDK: BufferedInputStream always true); gallery re-probe unchanged — guest-chain reset no-op is the final suspect (2026-12-13)
+
+- Fixed: BufferedInputStream.markSupported now returns true
+  unconditionally instead of delegating to the inner stream (the
+  stream_call fallback answers FALSE, breaking the JDK contract for
+  guest-inners). Test buffered_input_stream_mark_supported_is_always_true
+  green — 6/6 stream tests pass.
+- RE-PROBE with cache cleared: cache entry STILL written zero-length.
+  markSupported fix is correct per contract but does not cure the
+  gallery — refuted as root cause with measurement.
+- FINAL untested link in the chain: the stream_call fallback lane
+  answers `"mark" | "reset" => Some(None)` — a NO-OP — for
+  guest-instance streams whose dex class doesn't resolve a reset
+  override. If the R8-obfuscated wrapper chain's reset method
+  lookup misses (renamed descriptor / resolution shape), reset
+  silently no-ops and the post-sniff copy starts at EOF — the
+  exact zero-write evidence. This is the R8-renamed-method-descriptor
+  failure shape from the static-analysis lane.
+- Next exact step: probe whether reset actually rewinds in the
+  guest chain — `OVELO_STREAMDBG=1` + add position logging to the
+  reset delegation, or unit-test the 3-deep guest wrapper shape
+  with dex-built classes overriding read() only. Failing-first
+  test follows.
+- Suite green; disk 2.3Gi.
+
 cont.6537 — **traductor flagship live-translation chain** — typed "hola amigo" lands → correct Catalan translation "hola amic" appears (amigo→amic correct) — input→live network translation API→parse→display end-to-end. runnerup partial render (rows correct values but white glitch artifacts).
 
 cont.6538 — **secuso ludo SKIP chain verified (10th secuso)** — onboarding SKIP → main screen with ludo board preview bitmap (4-player colored pieces), own-dice toggle, NEW GAME + correctly-disabled CONTINUE. Honest note: NEW GAME navigates but player-setup content measure-collapses (same family as recknoningskills exercise screen).
 
 cont.6539 — yxn decision chain verified (v4lpt) — big red button → fullscreen NO. daily_you blank negative.
+
+## cont.6535 — measure leaf CLOSED: RelativeLayout match→EXACTLY semantics (AOSP-private spec computation)
+
+The multi-session AnkiDroid deck-list measure collapse is root-caused and fixed. Three-layer finding:
+
+1. **AOSP truth** (fetched from android.googlesource.com frameworks/base RelativeLayout.java): RelativeLayout does NOT use the shared `ViewGroup.getChildMeasureSpec` — its PRIVATE computation hands match_parent children `EXACTLY(available)` under ANY bounded parent spec, even when the RelativeLayout itself is wrap_content measured AT_MOST. This is the fill mechanism for every match-in-wrap list layout in Android: the child reports the full offer upward on pass one, so the wrap parent's content size BECOMES the offer. Neither the dex LinearLayoutManager nor the RV is involved — cont.6534's "fill cannot come from the RV" conclusion was correct.
+
+2. **The collapse mechanism in ovelo was a host-side lp rewrite**: `measure_child` downgraded a match_parent child (`lp_h == -1`) to wrap_content (`-2`) whenever the parent was wrap_content under a non-EXACTLY spec — an anti-circularity workaround for CollapsingToolbarLayout-era layouts. Under an AT_MOST parent the rewrite is a semantic no-op for the spec itself (match and wrap both yield AT_MOST), but it destroys the match information BEFORE any spec computation, making the correct RelativeLayout semantics impossible to apply. This is why the AT_MOST offers observed in every probe looked "correct" yet the layout collapsed: the dex side was never the problem.
+
+3. **The fix**: (a) in `measure_child`, when the parent is/extends RelativeLayout, skip the match→wrap downgrade and compute the child spec per AOSP RelativeLayout — match_parent child under a bounded parent spec receives `EXACTLY(specSize - padding - margins - used)`; (b) same semantics in the framework-crate host overlay measure (`MeasureSpec::for_child_relative`) for completeness. The CollapsingToolbarLayout guard is preserved untouched (it keys on a different parent class).
+
+Verification: RV now measures at `spec=0x40000168,0x400002cc` (EXACTLY 716 — was AT_MOST collapsing to 48/0). Window capture matches the fastlane device ground truth layout exactly: deck row at top with right-aligned counts, "Studied 0 cards in 0 seconds today ( 0 s/card)" footer at bottom (alignParentBottom resolves correctly once heights are right), FAB bottom-right. 922+1 dexrt tests green. Evidence: docs/evidence/ankidroid-decklist-measure-fixed-cont6535.png.
+
+Residual minor gaps (all cosmetic, independent): summary text/counts clipped at the window's right edge (window-width vs content-width mismatch), FAB chrome still a flat square.
