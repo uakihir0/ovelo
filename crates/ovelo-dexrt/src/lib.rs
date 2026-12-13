@@ -11860,6 +11860,76 @@ impl Vm {
                                                                 " {ctag}={ccv:?}"
                                                             ));
                                                         }
+                                                        // cont.1946: the current
+                                                        // recompose scope handle —
+                                                        // scope-level lifecycle
+                                                        // correlation (which scope
+                                                        // reads the nav state; does
+                                                        // invalidateForResult ever
+                                                        // fire on it again).
+                                                        if census_method == "recordReadOf" {
+                                                            // cont.1946 rev:
+                                                            // currentRecomposeScope is
+                                                            // a GETTER — invalidateStack
+                                                            // .peek() when cc==0. Walk
+                                                            // the compose Stack backing
+                                                            // (ArrayList elementData)
+                                                            // for the top element.
+                                                            let isfid = self.find_field_by_name(
+                                                                *gc, "invalidateStack", false, None,
+                                                            );
+                                                            if let Some(V::Ref(ist)) = isfid
+                                                                .and_then(|f| gfields.get(&f).copied())
+                                                            {
+                                                                if let Some(Obj::Instance {
+                                                                    class_idx: ici,
+                                                                    fields: ifields,
+                                                                    ..
+                                                                }) = self.heap.get(ist)
+                                                                {
+                                                                    // Stack.backing (ArrayList)
+                                                                    let bfid = self.find_field_by_name(
+                                                                        *ici, "backing", false, None,
+                                                                    );
+                                                                    if let Some(V::Ref(bk)) = bfid
+                                                                        .and_then(|f| ifields.get(&f).copied())
+                                                                    {
+                                                                        if let Some(Obj::Instance {
+                                                                            class_idx: bci,
+                                                                            fields: bfields,
+                                                                            ..
+                                                                        }) = self.heap.get(bk)
+                                                                        {
+                                                                            let mut arr = 0u32;
+                                                                            let mut sz = 0i64;
+                                                                            for (nm, _) in [("elementData", 0), ("size", 0)] {
+                                                                                let fid = self.find_field_by_name(
+                                                                                    *bci, nm, false, None,
+                                                                                );
+                                                                                if let Some(v) = fid.and_then(|f| bfields.get(&f).copied()) {
+                                                                                    match v {
+                                                                                        V::Ref(r) => arr = r,
+                                                                                        V::I32(n) => sz = n as i64,
+                                                                                        _ => {}
+                                                                                    }
+                                                                                }
+                                                                            }
+                                                                            if arr != 0 && sz > 0 {
+                                                                                if let Some(Obj::Array { data: ed, .. }) =
+                                                                                    self.heap.get(arr)
+                                                                                {
+                                                                                    if let Some(V::Ref(top)) = ed.get((sz - 1) as usize) {
+                                                                                        if *top != 0 {
+                                                                                            stat.push_str(&format!(" sc=h{top}"));
+                                                                                        }
+                                                                                    }
+                                                                                }
+                                                                            }
+                                                                        }
+                                                                    }
+                                                                }
+                                                            }
+                                                        }
                                                     }
                                                 }
                                             }
