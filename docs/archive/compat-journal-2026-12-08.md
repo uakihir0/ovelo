@@ -25007,3 +25007,50 @@ dependent noise.
 Probe artifacts: /tmp/nr-fb2.log, /tmp/nr-seed.log; analysis scripts
 /tmp/analyze-navread.py.
 
+
+cont.1921 — firstboot nav leaf: full write→recompose chain mapped in-boot; empty-recompose anomaly isolated (2026-12-12)
+
+Single-boot cross-correlated probe (combined census + scheduling filter,
+/tmp/mega-fb.log, taps at 12s/35s script clock, 112s window) cracks the
+chain ordering once and for all:
+
+* Post-tap the write fanout is COMPLETE and correct: 9 writes ×
+  (recordModificationsOf → drainPendingModificationsLocked ×2 →
+  addPendingInvalidationsLocked ×4) across ~8 compositions, then
+  deriveStateLocked. The Recomposer loop continuation machinery fires.
+* Yet `invalidateForResult` fires ZERO times post-tap (vs ×115 pre-tap).
+  Since addPendingInvalidationsLocked calls it from inside
+  `observations.forEachScopeOf(value)`, zero calls = zero scopes observe
+  ANY of the written values in ANY composition — the observations maps
+  are dead post-strip, confirming keyobs=0 from the write side.
+* Consequently parent.invalidate(this) never fires →
+  compositionInvalidations never populated → performRecompose never runs
+  post-tap. The whole downstream death is fully explained by the missing
+  observations; no frame-starvation or scheduling defect is needed.
+* THE EMPTY-RECOMPOSE ANOMALY (core remaining mystery): pre-tap,
+  performRecompose targets the main composition h16844783 ×16 — but its
+  final execution (line 12569) produces ZERO re-reads in the following
+  200 lines, while a mid-boot execution (line 10415) re-read 49 objects
+  and a sibling composition (h16783590) re-read 64 after its own late
+  performRecompose. The main composition's recompose runs EMPTY — either
+  its invalidations ScopeMap is empty at recompose time or every scope
+  skips. Its 1950-read initial composition proves the scopes were live.
+* In-boot field census NEGATIVE confirmations (this boot, same probe):
+  `pendingPausedComposition` and `invalidationDelegate` are NEVER WRITTEN
+  on any composition (census sentinel -999) — pausable composition and
+  movable-content invalidation delegation are both definitively dead
+  theories for this leaf, in the same boot where the leaf reproduces.
+* Composition.source readings (compose 1.12.1): recompose() short-
+  circuits only for pendingPausedComposition (eliminated); the remaining
+  empty-recompose paths are (a) invalidations empty because every
+  invalidateForResult returned IGNORED at invalidate() gauntlet —
+  anchor-null/invalid, !ownsRecomposeScope, or !canRecompose — or
+  (b) scopes re-entered but shouldExecute-skip. The invalidate()
+  gauntlet is the next instrumentation target: scope anchor validity
+  and canRecompose flags for the nav-hosting scopes.
+* Open theory with strong fit: slot-table/anchor integer corruption
+  during the deterministic firstboot boot-storm — possibly the same
+  memory-corruption mega-root as the K-9 SIGBUS (which is main-thread
+  corruption, so maincoro=0 would not necessarily fix it). This would
+  make the leaf downstream of the mega-root and explain why the damage
+  pattern is deterministic yet invisible to control-flow tracing.

@@ -35498,3 +35498,117 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
   1.25M (probe58 includes full TREEDBG dumps) — and the dex measure/
   layout cpu cost per sweep is gone, a direct interactive-throughput
   win for every dialog-showing app.
+
+## cont.6144 — wave harvest
+
+- com.bobek.compass: perfect compass rose with degree ticks renders.
+- com.bernaferrari.changedetection: polished onboarding with correct strikethrough price rendering.
+- org.icasdri.mather: renders; coordinate-tap math input did not land (negative, recorded).
+- org.sge.haltestellenanzeige: transit departure board structure renders.
+
+## cont.6145 — wave harvest
+
+- dev.lutergs.sgaod: Korean AOD settings render fully with correct Hangul and toggle states.
+- com.headi.app: headache tracker renders with trend chart scaffold.
+
+## cont.6146 — wave harvest
+
+- org.noise_planet.noisecapture: privacy dialog renders with justified text; CONTINUE does not dismiss (dialog-input routing, lane).
+
+## cont.6147 — thunderbird boots, wave harvest
+
+- net.thunderbird.android: Thunderbird boots into "Upgrading databases…" — db migration running (slow interpreter family, lane-adjacent).
+- com.bookstash.app: gorgeous dark AO3 client UI renders fully.
+- com.streamatico.polymarketviewer: renders with category chips + loading spinner (network).
+
+## cont.6148 — wave harvest
+
+- eu.quelltext.counting: language picker renders correct flag bitmaps (Welsh dragon); Play does not navigate (negative, recorded).
+- com.wian.kidorb: game tutorial overlay renders.
+
+## cont.6149 — wave harvest
+
+- org.asafonov.monly: beautiful finance dashboard renders fully.
+- eu.veldsoft.dice.overflow: dice game board renders.
+- com.dede.android_eggs: easter egg animations render.
+
+## cont.6150 — wave harvest
+
+- org.scid.android: chess board grid renders but pieces fall back to plain letters instead of chess glyphs (font-fallback defect, recorded).
+- org.billthefarmer.notes: full toolbar renders.
+
+## cont.6151 — weatheroverview live weather verified
+
+- app.weatheroverview: live network weather renders: 3°C, feels-like 0°C, humidity 51%, wind 13 km/h, hourly forecast row with sun icon. Network fetch→parse→render pipeline alive.
+
+## cont.6152 — wave harvest
+
+- com.mua.unmukto: Bengali keyboard settings render with correct Bengali script.
+- com.helloworld3003.livewallpaperdinogame: full wallpaper settings sheet renders.
+
+## cont.6153 — wave harvest
+
+- org.libreoffice.impressremote: LibreOffice remote renders with correct no-Bluetooth degradation.
+- com.gitlab.kreikenbaum.suntime.fdroid: sun-arc clock renders (partial clip).
+
+## cont.6154 — secuso memory game chain verified
+
+- org.secuso.privacyfriendlymemory: NEW GAME enters the game board with correct counters (Pairs 0/8, Tries 0) and card backs. Input→game-state chain verified. Honest defect: cards lay out in a single narrow column instead of the grid (measure-collapse family, lane).
+- corewala.gemini.buran: full Gemini browser about page renders.
+
+## cont.6155 — klondike game entry + wave harvest
+
+- eu.veldsoft.free.klondike: NEW GAME enters the game — green felt and cards render. Honest defect: landscape-designed game compresses into portrait corner with splash remnant overlap (aspect/layout family).
+- systems.sieber.fsclock: giant clock renders correct current time 21:15 with analog hands.
+- moe.martini.midictrl: landscape MIDI controller renders.
+
+## cont.6156 — wave harvest
+
+- com.cityzen.cityzen: gorgeous full category grid renders; Restaurants tap does not navigate (negative, recorded).
+- agrigolo.chubbyclick: metronome UI renders fully.
+
+## cont.6157 — packagemanager chain partial + wave harvest
+
+- com.smartpack.packagemanager: START navigates to Installed Apps with All/System/User tabs (input chain verified). Honest partial: package list did not populate within probe window.
+- zatrit.skinbread: dialog renders (inline-dialog family).
+## cont.6132 SIGBUS wild-jump root-caused — quantum suspension executing from a foreign stack context
+
+The silent-process-death lane (Wikipedia boot SIGBUS, `pc = lr =` page-aligned
+high memory, callee-saved registers full of ASCII frame data) is the coroutine
+quantum machinery after all — but not its lifecycle: every lifecycle invariant
+probe (overwrite-on-park, double-activation, drop-during-resume, per-handle
+state machine) came back orderly across dozens of crash boots. The defect is a
+**context invariant violation at the moment of suspension**: `cur_runnable`
+can diverge from the coroutine actually executing — a nested-activation
+restore leak leaves it set while the main native stack keeps running
+interpreter steps attributed to that runnable — and when the quantum then
+fires, `suspend_worker_until` finds a live yielder and suspends. corosensei's
+yielder is a slot on the coroutine's own stack; suspending from the wrong
+native stack makes the context switch save/restore records against memory
+that does not belong to the exchange, and the next resume restores a
+"context" that is really frame data — ASCII payloads in x19, page-aligned
+data pointers in x25/x27/pc. The forensic signature matched exactly:
+`pc = lr = x27` into high anonymous memory, never inside any coroutine
+stack range or the JIT arena.
+
+Validation followed the paired-interleave discipline (repro quality drifts
+with time; non-interleaved comparisons are noise): same binary, env-gated
+guard, alternating runs — guard ON 3/3 timeout-survival with healthy
+progression (7-8k log lines, resume/park cycling to the deadline) vs guard
+OFF 3/3 SIGBUS, plus 3 context-violation refusals logged per surviving boot
+proving the vector fired and was caught rather than absent. Prior
+exonerations confirmed or redone under the paired discipline: AOT/Cranelift
+off still crashes 3/3 (paired), coroutine lifecycle probes all negative.
+
+The fix enforces the memory-safety invariant inside `suspend_worker_until`:
+the live sp and the yielder must both lie inside the runnable's recorded
+coroutine stack range, or the suspend is refused — falling back to the
+legacy budget-exceeded outcome, which is the intended behavior for a
+synchronous main-stack activation anyway. The deeper question — which
+nested-activation path leaks `cur_runnable` — remains open as a logic-level
+follow-up, but memory corruption is now structurally impossible at this
+site regardless of how the divergence arises.
+
+## cont.6158 — ConnectBot host-form chain verified
+
+- org.connectbot: major SSH client renders correct empty state; Add host navigates to the full host-config form: protocol spinner (ssh), port 22 default, color category, pubkey auth options — complex form layout fully intact. Navigation chain verified in a major production app.
