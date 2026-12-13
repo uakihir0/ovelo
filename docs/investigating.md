@@ -35443,3 +35443,8 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 
 - org.secuso.privacyfriendlysudoku: SKIP advances onboarding to main menu (input chain verified). Honest blocker: "Levels available: 0" — GeneratorService reports all difficulties missing and never populates the level DB within probe time; NEW GAME can't enter. Likely interpreter-perf-family background generation (lane); recorded.
 - com.example.sekreto: Esperanto steganography app renders dark UI with correct diacritics.
+
+## cont.6139 — wave harvest
+
+- com.github.aba2l.taswast: Amazigh calendar renders live computed date "01 Dumber 2976" (calendar math pipeline alive).
+- peterfajdiga.fastdraw: launcher drawer renders own icons.
