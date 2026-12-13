@@ -37033,3 +37033,12 @@ leak is unscoped.
 - de.k3b.android.geo2articlesmap: service dialog + "Using Berlin, Germany(52.51,13.35)" location fallback correct; VIEW tap registered but no transition (partial).
 - com.fixupxer: re-confirmed polished UI (prior PROCESS URL chain verified).
 - com.fediphoto.lineage: near-blank.
+
+## cont.6309 — windvolt flagship chart; wasgeht webview-input gap
+
+- org.windvolt: HIGH-FIDELITY — renewable energy Germany chart: wind turbine vector art, hourly Solar/Wind prognosis bars with legend (Solar orange/Wind blue/Prognose grey), axis labels, correct date "13.12.26". Canvas charting flagship.
+- de.cyberit.wasgeht: city-selection UI correct (radius seekbar, city links) but cookie consent overlay is a WebView — tapview/coordinate taps don't reach it (WebView input forwarding lane).
+- com.torchclient.game (Minecraft client): landscape "Mojang assets must be downloaded" installer with accurate Minecraft typeface, install-audio toggle; assets download not exercised (disk risk).
+- com.sunilpaulmathew.debloater: START tap registered, transitions to splash logo but never completes (loading stall).
+- com.vsmartcard.remotesmartcardreader.app: correct "Enable NFC" degradation dialog.
+- it.danieleverducci.nextcloudmaps: CHOOSE ACCOUNT welcome.
