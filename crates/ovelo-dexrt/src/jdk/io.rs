@@ -14414,7 +14414,17 @@ pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
             let abs0 = align0 + base0;
             let mis_start = (abs0 + pos) % unit;
             let start = pos + if mis_start == 0 { 0 } else { unit - mis_start };
-            let end = lim.saturating_sub((abs0 + lim) % unit);
+            let mis_end = (abs0 + lim) % unit;
+            // When no aligned boundary exists inside the remaining
+            // window, java anchors the empty view at the ORIGINAL
+            // position rather than at the rounded-forward boundary.
+            // When a boundary does exist, both ends may still collapse
+            // onto it (a zero-capacity but aligned view).
+            let (start, end) = if start > lim || mis_end > lim.saturating_sub(pos) {
+                (pos, pos)
+            } else {
+                (start, lim - mis_end)
+            };
             let cap = end.saturating_sub(start);
             let desc = match vm.heap.get(this) {
                 Some(Obj::Host { desc, .. }) => desc.clone(),
@@ -30156,6 +30166,8 @@ mod nio_buffer_oracle_tests {
         };
         let cap = call(&mut vm, bc, "capacity", "", &[empty]);
         assert!(matches!(cap, Ok(Some(Some(V::I32(0))))), "oracle: inward rounding clamps empty");
+        let eoff = call(&mut vm, bc, "alignmentOffset", "", &[empty, V::I32(0), V::I32(8)]);
+        assert!(matches!(eoff, Ok(Some(Some(V::I32(0))))), "oracle: empty view with an in-range boundary keeps aligned phase");
 
         // oracle: heap buffers do not support alignment units above 8.
         let heap = alloc_bb(&mut vm, 32);
@@ -30211,6 +30223,24 @@ mod nio_buffer_oracle_tests {
         assert!(matches!(cap, Ok(Some(Some(V::I32(8))))), "oracle: mapped aligned slice rounds from file-position base");
         let first = call(&mut vm, bc, "get", "", &[ms, V::I32(0)]);
         assert!(matches!(first, Ok(Some(Some(V::I32(8))))), "oracle: mapped aligned slice starts at backing index 7/file byte 8");
+        let tiny = match crate::jdk::call(
+            &mut vm,
+            "Ljava/nio/channels/FileChannel;",
+            "map",
+            "(Ljava/nio/channels/FileChannel$MapMode;JJ)Ljava/nio/MappedByteBuffer;",
+            &[V::Ref(ch), V::Ref(0), V::I64(1), V::I64(2)],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("tiny FileChannel.map unresolved"),
+        };
+        let ts = match call(&mut vm, bc, "alignedSlice", "", &[tiny, V::I32(8)]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("tiny alignedSlice unresolved"),
+        };
+        let cap = call(&mut vm, bc, "capacity", "", &[ts]);
+        assert!(matches!(cap, Ok(Some(Some(V::I32(0))))), "oracle: tiny mapped slice is empty");
+        let off = call(&mut vm, bc, "alignmentOffset", "", &[ts, V::I32(0), V::I32(8)]);
+        assert!(matches!(off, Ok(Some(Some(V::I32(1))))), "oracle: boundaryless empty mapped slice keeps original position phase");
         let _ = std::fs::remove_file(&tmp);
     }
 
