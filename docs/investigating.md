@@ -36347,3 +36347,8 @@ leak is unscoped.
 ## cont.6260 — openchaoschess solo chain verified
 
 - dev.corruptedark.openchaoschess: SOLO PLAY chain VERIFIED — menu transitions to fully rendered chess board with all 32 pieces in correct starting positions (accurate piece bitmaps, red/black theme), Player/Computer points. Board touch input received: pawn tap fires selection highlight (custom-canvas touch works here — unlike babbypaint family).
+
+## cont.6261 — wave harvest
+
+- com.k2040.geojoystick: welcome dialog renders correctly MODAL with scrim dimming over the main joystick UI (dialog-window family positive evidence).
+- com.zappbrannigan34.runnnpebridge: fitness-sensor bridge renders accurate degradation introspection (RUNN/HR sensor disconnected states, permissions-completed accurate).
