@@ -37320,3 +37320,9 @@ leak is unscoped.
 - com.clicc: CHAIN partial — ACCEPT dismisses info dialog AND game auto-starts (Yellow/circle + Score/Record). Honest: pre-game menu button coords went stale after transition, in-game taps untested; "0Score" label overlap measure defect.
 - com.notecryptpro: encrypted-notes database picker renders (CREATE/OPEN chain candidate).
 - dev.danjackson.noisecancel: renders but raw "android/widget/ListView@501" toString leak in list area (same family as unicodepad).
+
+## cont.6331 — lnkshortener wizard chain; lectureFrancais art
+
+- de.hirtenstrasse.michael.lnkshortener: CHAIN — NEXT advances setup wizard radio-select page → TOS agreement page with BACK/NEXT (view wizard navigation).
+- org.malinux.lectureFrancais.actLecture: beautiful bitmap-illustration menu (bird/rabbit/cat + phoneme speech bubbles) — high-fidelity image decode evidence; Niveau row taps don't navigate (list-row hit gap, honest negative).
+- io.github.project_kaat.gpsdrelay, app.snapfade: render with overlap defects (snapfade measure-collapse family).
