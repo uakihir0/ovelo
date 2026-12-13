@@ -41184,3 +41184,5 @@ cont.6648 — quaap.primary: recording-dialog dismiss chain positive; full setup
 cont.6649 — blitzmail preference-chain verified — full settings render (sections/summaries correct), SMTP Auth tap toggles OFF→ON with live summary update. opencontacts/manman caps pending.
 
 cont.6650 — superproductivity: flagship-quality Today render (empty state, tooltip bubble, correct bottomnav selection) — webview-family UI renders but + button hit no-op (webview hit family evidence).
+
+cont.6651 — simpill deep chain verified — welcome Ok dismiss → ADD navigation → full pill-form render (bitmap icons, correct disabled Create). honest caveat: label overlap measure defects.
