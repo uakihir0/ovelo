@@ -39459,3 +39459,5 @@ the exact-substring "world" check. caret-detect.py now accepts one
 substitution in the "world" window; the original r15 capture passes
 under the corrected detector. Runtime caret placement was never broken
 — the suite is effectively 12/12 on current main.
+
+cont.6520 — siggen flagship-grade landscape render (billthefarmer 6th) — 1000.00Hz/-20.00dB readouts, SIN/SQU/SAW selector, big rotary knob custom control, level sliders. virtuosity blank negative.
