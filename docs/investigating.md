@@ -40244,3 +40244,37 @@ cont.6574 — **arity dialog-dismiss + keypad input chain** — OK dismisses Goo
 - Suite 925+1 green; UNPUSHED 0; disk 2.2Gi.
 
 cont.6575 — **quickcalculation full game loop chain** — STARTS NOW → generated question 26+83 with correct answer 109 among distractors → answer tap + SUBMIT → DONE! feedback and NEW question 68×45 (=3060 present). Arithmetic generation+validation+game-state machine end-to-end.
+
+## cont.2034 — pool bitmaps created CORRECT dims; solid red/blue bitmaps DO reach the render adoption lane (2026-12-13)
+
+- OPSDBG probe: bmpcreate dims all correct (6x 118x118 + 1x 178x178
+  — no 0x0 pool fallback). bmpdec: all four 96x64 PNGs decode with
+  zero white pixels (healthy). bmpscan CRITICAL: solid-color bitmaps
+  ARE adopted as view imagery at depth 0 — 178x178 pure blue
+  (0000ffff), 118x118 pure red (ff0000ff), 118x118 pure blue —
+  test-red/test-blue content is flowing INTO the render lane with
+  correct pixels. Evidence:
+  docs/evidence/fossify-gallery-opsdbg-cont2034.log
+- Yet on screen: no pure red/blue tile, 2 tiles black, red-ish tile
+  is contaminated (246,49,71 instead of 255,0,0). Since bitmaps in
+  memory are correct when adopted, the corruption/blackness is
+  introduced in the LAST mile: surface blit of the adopted bitmap
+  (view.rs image lane → surface.rs) OR the adoption happens for a
+  DIFFERENT frame/generation than the visible one (recycling
+  timing: glide reuses pool bitmaps across binds — a bitmap scanned
+  as solid-red in generation N may be re-zeroed/reused by
+  generation N+1 for a different image).
+- Next exact steps: (1) OVELO_SURFDBG probe — the surfdbg blit avg
+  line fires for large blits (>300x400) — too big for tiles, lower
+  the threshold or add a tile-sized variant, then compare the avg
+  colors per blit position against expectation; (2) failing-first
+  test for the RECYCLING theory: decode A into pool bitmap, render,
+  then decode B into SAME pool handle, assert the view shows B not
+  stale-A or zero; (3) cheaper: screenshot-probe twice in one run
+  (tap script with a second capture 20s later) — if tiles change
+  content across captures, recycling-timing confirmed.
+- Suite 925+1 green; UNPUSHED 0; disk 2.2Gi.
+
+## cont.6568 — FAB text sub-leaf: host Button DOES draw text — so the missing "Add" is color/position fidelity, not structure
+
+Closing the structural question on the FAB content: the materialize chain matches `desc.contains("Button")` → GuestView::Btn for ExtendedFloatingActionButton, and Button.draw paints the round-rect face (radius plumbed from corner_radius=4, cont.6567) followed by the TextView text — the machinery for text rendering is all present. The missing "Add" therefore narrows to: (a) text color resolves transparent/wrong (colorOnPrimary theme attr — same resolution family as the cont.6527 getColor leaf, and the tcin probe NEVER fires anywhere confirming colors don't flow through setTextColor interception at all for these views — loose end now confirmed structural, not probe artifact), or (b) text baseline/position lands outside the small 88x48 frame. No further probe investment — cosmetic leaf fully localized, fix estimate small once (a) vs (b) is split with one targeted tcolordbg-on-Button boot in a future cycle.
