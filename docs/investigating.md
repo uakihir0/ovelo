@@ -35879,3 +35879,7 @@ leak is unscoped.
 ## cont.6196 — wave harvest
 
 - net.i2p.android.router: I2P console with language picker rendering all native script names correctly (Arabic/CJK/Greek/Korean). io.github.ronynn.karui: interesting launcher concept stuck at "INITIALIZING RONYNN OS" (init family, recorded).
+
+## cont.6197 — wave harvest
+
+- org.droidupnp: UPnP browser renders with correct no-device degradation and transport controls. eu.veldsoft.vitosha.blackjack: game table renders (Deck:104/104 counter accurate) but layout overlapped — measure-collapse family sample.
