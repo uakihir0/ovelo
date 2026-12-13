@@ -34283,3 +34283,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - no.falkp.vario: dual aviation instruments high-fidelity — altimeter dial + variometer with correct scales/needles.
 - io.coinos.fdroid: clean welcome renders.
 - evil.spin: spinner shell renders.
+
+## cont.5984 — ustravelconverter photo-background fidelity; input negative
+
+- uscartools.USTravelConverter: full-bleed photo backgrounds decode (money/workshop); coordinate tap+type input no change — honest negative.
+- io.github.u_20240816.trovepass: password-manager form high-fidelity (visibility toggles, bottom nav states correct).
+- org.ttrssreader: welcome renders.
