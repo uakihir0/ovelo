@@ -2201,7 +2201,10 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
             // of strings (NewPipe view-count parsing depends on this).
             let out = if let Some(rx) = super::rx::Rx::compile_cached(&pat) {
                 let chars: Vec<char> = t.chars().collect();
-                super::io::rx_replace(&rx, &chars, &rep, name == "replaceFirst")
+                match super::io::rx_replace(&rx, &chars, &rep, name == "replaceFirst") {
+                    Ok(o) => o,
+                    Err(err) => return Err(super::io::rep_err_throw(vm, err)),
+                }
             } else if name == "replaceFirst" {
                 t.replacen(&pat, &rep, 1)
             } else {

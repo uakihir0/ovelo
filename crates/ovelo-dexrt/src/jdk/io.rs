@@ -8606,72 +8606,129 @@ fn append_to_strbuf(vm: &mut Vm, mut h: u32, add: &str) {
     }
 }
 
-fn rx_expand_replacement(t: &[char], m: &[Option<usize>], rep: &str, rx: Option<&Rx>) -> String {
+/// Replacement-language errors — java.util.regex throws exactly these
+/// for malformed replacement text; the expansion used to swallow them
+/// into silent partial output.
+#[derive(Debug)]
+pub(crate) enum RepErr {
+    /// Trailing lone backslash — "character to be escaped is missing".
+    MissingEscape,
+    /// `$` not followed by a digit or `{` (or end of string after `$`).
+    IllegalRef,
+    /// `$n` resolving to a group the pattern does not have —
+    /// IndexOutOfBoundsException in java.
+    MissingGroup(usize),
+    /// `${1}` — the braced form is named-group-only; a digit-led name
+    /// is rejected even when the number names a real group.
+    DigitBraceName,
+    /// `${name}` for a name the pattern never declared.
+    MissingName(String),
+    /// `${` with no closing brace.
+    UnclosedBrace,
+    /// `${}` — empty group name.
+    EmptyBraceName,
+}
+
+fn rx_expand_replacement(
+    t: &[char],
+    m: &[Option<usize>],
+    rep: &str,
+    rx: Option<&Rx>,
+) -> Result<String, RepErr> {
     let mut out: Vec<char> = Vec::new();
     let rep_chars: Vec<char> = rep.chars().collect();
     let mut i = 0;
     while i < rep_chars.len() {
-        // Backslash escapes the next character literally — Java's
-        // replacement-language quoting, produced by quoteReplacement.
-        if rep_chars[i] == '\\' && i + 1 < rep_chars.len() {
+        if rep_chars[i] == '\\' {
+            // Backslash quotes the next character literally — and a
+            // trailing lone backslash is an error in java, not a
+            // literal backslash.
+            if i + 1 >= rep_chars.len() {
+                return Err(RepErr::MissingEscape);
+            }
             out.push(rep_chars[i + 1]);
             i += 2;
             continue;
         }
-        if rep_chars[i] == '$' && i + 1 < rep_chars.len() {
+        if rep_chars[i] == '$' {
+            if i + 1 >= rep_chars.len() {
+                return Err(RepErr::IllegalRef);
+            }
             if rep_chars[i + 1] == '{' {
-                if let Some(close) = rep_chars[i + 2..].iter().position(|c| *c == '}') {
-                    let name: String = rep_chars[i + 2..i + 2 + close].iter().collect();
-                    // `${n}` is numeric, `${name}` resolves through the
-                    // pattern's named captures — java.util.regex accepts
-                    // both in replacement text.
-                    let g = name
-                        .parse::<usize>()
-                        .ok()
-                        .or_else(|| rx.and_then(|r| r.group_index(&name)));
-                    if let Some(g) = g {
-                        if 2 * g + 1 < m.len() {
-                            if let (Some(a), Some(b)) = (m[2 * g], m[2 * g + 1]) {
-                                out.extend_from_slice(&t[a..b]);
-                            }
-                        }
-                    }
-                    i += 3 + close;
-                    continue;
+                let Some(close) = rep_chars[i + 2..].iter().position(|c| *c == '}') else {
+                    return Err(RepErr::UnclosedBrace);
+                };
+                let name: String = rep_chars[i + 2..i + 2 + close].iter().collect();
+                if name.is_empty() {
+                    return Err(RepErr::EmptyBraceName);
                 }
-            } else if rep_chars[i + 1].is_ascii_digit() {
+                // The braced form is named-group-ONLY in java — `${1}`
+                // throws even with a real group 1.
+                if name.chars().next().is_some_and(|c| c.is_ascii_digit()) {
+                    return Err(RepErr::DigitBraceName);
+                }
+                let g = rx.and_then(|r| r.group_index(&name));
+                let Some(g) = g else {
+                    return Err(RepErr::MissingName(name));
+                };
+                if 2 * g + 1 < m.len() {
+                    if let (Some(a), Some(b)) = (m[2 * g], m[2 * g + 1]) {
+                        out.extend_from_slice(&t[a..b]);
+                    }
+                }
+                i += 3 + close;
+                continue;
+            }
+            if rep_chars[i + 1].is_ascii_digit() {
                 let mut j = i + 1;
                 while j < rep_chars.len() && rep_chars[j].is_ascii_digit() {
                     j += 1;
                 }
+                // Longest valid group number wins; remaining digits are
+                // literal text — `$12` with two groups is `$1` then '2'.
                 let mut k = j;
-                loop {
+                let mut resolved = None;
+                while k > i + 1 {
                     let g: usize = rep_chars[i + 1..k]
                         .iter()
                         .collect::<String>()
                         .parse()
                         .unwrap_or(usize::MAX);
-                    if 2 * g + 1 < m.len() || k <= i + 2 {
-                        if 2 * g + 1 < m.len() {
-                            if let (Some(a), Some(b)) = (m[2 * g], m[2 * g + 1]) {
-                                out.extend_from_slice(&t[a..b]);
-                            }
-                        }
-                        out.extend_from_slice(&rep_chars[k..j]);
+                    if 2 * g + 1 < m.len() {
+                        resolved = Some((g, k));
                         break;
                     }
                     k -= 1;
                 }
+                let Some((g, k)) = resolved else {
+                    // Even the single digit names nothing — java throws
+                    // IndexOutOfBoundsException rather than emitting the
+                    // reference literally.
+                    let g: usize = rep_chars[i + 1..j]
+                        .iter()
+                        .collect::<String>()
+                        .parse()
+                        .unwrap_or(0);
+                    return Err(RepErr::MissingGroup(g));
+                };
+                // An unset-but-existing group substitutes empty — java
+                // throws only for groups the pattern never declares.
+                if let (Some(a), Some(b)) = (m[2 * g], m[2 * g + 1]) {
+                    out.extend_from_slice(&t[a..b]);
+                }
+                out.extend_from_slice(&rep_chars[k..j]);
                 i = j;
                 continue;
             }
+            // `$` followed by anything else (`$$`, `$x`) is malformed —
+            // never a literal dollar.
+            return Err(RepErr::IllegalRef);
         }
         out.push(rep_chars[i]);
         i += 1;
     }
-    out.into_iter().collect()
+    Ok(out.into_iter().collect())
 }
-
 fn matcher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     let V::Ref(h) = args.first().copied().unwrap_or(V::Ref(0)) else {
         return Ok(None);
@@ -8913,7 +8970,10 @@ fn matcher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
         "replaceAll" | "replaceFirst" => {
             let rep = sv(vm, args[1]).unwrap_or_default();
             let out = if let Some(rx) = rx() {
-                rx_replace(&rx, &t, &rep, name == "replaceFirst")
+                match rx_replace(&rx, &t, &rep, name == "replaceFirst") {
+                    Ok(o) => o,
+                    Err(err) => return Err(rep_err_throw(vm, err)),
+                }
             } else if pat.is_empty() {
                 text.clone()
             } else if name == "replaceFirst" {
@@ -8990,7 +9050,10 @@ fn matcher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                             m.push(None);
                         }
                     }
-                    let expanded = rx_expand_replacement(&t, &m, &rep, rx().as_deref());
+                    let expanded = match rx_expand_replacement(&t, &m, &rep, rx().as_deref()) {
+                        Ok(e) => e,
+                        Err(err) => return Err(rep_err_throw(vm, err)),
+                    };
                     append_to_strbuf(vm, sb, &(before + &expanded));
                     pseudo_set(vm, h, P_RX_APPEND_POS, V::I32(me as i32));
                 }
@@ -9030,14 +9093,50 @@ fn matcher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
 /// `Matcher.replaceAll/First` over real match spans, expanding `$g` and
 /// `${g}` references in the replacement (Java semantics minus quoting —
 /// callers pass `quoteReplacement` output through already).
-pub(crate) fn rx_replace(rx: &Rx, t: &[char], rep: &str, first_only: bool) -> String {
+/// Map a replacement-language error onto the java exception family —
+/// group-index overflow is IndexOutOfBounds, everything else
+/// IllegalArgumentException (oracle-verified per case).
+pub(crate) fn rep_err_throw(vm: &mut Vm, err: RepErr) -> crate::E {
+    match err {
+        RepErr::MissingGroup(g) => vm.throw_builtin(
+            "Ljava/lang/IndexOutOfBoundsException;",
+            &format!("No group {g}"),
+        ),
+        RepErr::MissingEscape => vm.throw_builtin(
+            "Ljava/lang/IllegalArgumentException;",
+            "character to be escaped is missing",
+        ),
+        RepErr::IllegalRef => vm.throw_builtin(
+            "Ljava/lang/IllegalArgumentException;",
+            "Illegal group reference",
+        ),
+        RepErr::DigitBraceName => vm.throw_builtin(
+            "Ljava/lang/IllegalArgumentException;",
+            "capturing group name starts with digit",
+        ),
+        RepErr::MissingName(n) => vm.throw_builtin(
+            "Ljava/lang/IllegalArgumentException;",
+            &format!("No group with name {{{n}}}"),
+        ),
+        RepErr::UnclosedBrace => vm.throw_builtin(
+            "Ljava/lang/IllegalArgumentException;",
+            "named capturing group is missing trailing '}'",
+        ),
+        RepErr::EmptyBraceName => vm.throw_builtin(
+            "Ljava/lang/IllegalArgumentException;",
+            "named capturing group has 0 length name",
+        ),
+    }
+}
+
+pub(crate) fn rx_replace(rx: &Rx, t: &[char], rep: &str, first_only: bool) -> Result<String, RepErr> {
     let mut out: Vec<char> = Vec::new();
     let mut pos = 0usize;
     let hi = t.len();
     while let Some(m) = rx.find(t, 0, pos, hi) {
         let (ms, me) = (m[0].unwrap_or(pos), m[1].unwrap_or(pos));
         out.extend_from_slice(&t[pos..ms]);
-        out.extend(rx_expand_replacement(t, &m, rep, Some(rx)).chars());
+        out.extend(rx_expand_replacement(t, &m, rep, Some(rx))?.chars());
         if first_only {
             pos = me;
             break;
@@ -9061,7 +9160,75 @@ pub(crate) fn rx_replace(rx: &Rx, t: &[char], rep: &str, first_only: bool) -> St
     if pos <= hi {
         out.extend_from_slice(&t[pos.min(hi)..]);
     }
-    out.into_iter().collect()
+    Ok(out.into_iter().collect())
+}
+
+#[cfg(test)]
+mod replacement_tests {
+    use super::{rx_expand_replacement, rx_replace, RepErr};
+    use crate::jdk::rx::Rx;
+
+    fn expand(pat: &str, input: &str, rep: &str) -> Result<String, RepErr> {
+        let rx = Rx::compile(pat).unwrap();
+        let t: Vec<char> = input.chars().collect();
+        let m = rx.find(&t, 0, 0, t.len()).expect("match");
+        rx_expand_replacement(&t, &m, rep, Some(&rx))
+    }
+
+    fn replace(pat: &str, input: &str, rep: &str) -> Result<String, RepErr> {
+        let rx = Rx::compile(pat).unwrap();
+        let t: Vec<char> = input.chars().collect();
+        rx_replace(&rx, &t, rep, false)
+    }
+
+    // JDK 21 oracle battery — every expectation probed against
+    // java.util.regex directly.
+    #[test]
+    fn replacement_happy_oracle() {
+        assert_eq!(expand("(a)(b)", "ab", "$2$1").unwrap(), "ba");
+        assert_eq!(expand("(a)+", "aaa", "[$1]").unwrap(), "[a]");
+        assert_eq!(expand("(a)", "a", "$1$1").unwrap(), "aa");
+        assert_eq!(expand("(?<n>a)", "a", "${n}").unwrap(), "a");
+        // escaped dollar is literal; the digit after it stays literal too
+        assert_eq!(replace("x", "axb", "\\$1").unwrap(), "a$1b");
+        // leading zeros and digit greediness
+        assert_eq!(expand("(a)", "a", "$01").unwrap(), "a");
+        assert_eq!(expand("(a)(b)", "ab", "$12").unwrap(), "a2");
+        // $0 is the whole match
+        assert_eq!(replace("x", "axb", "$0").unwrap(), "axb");
+        // unset participating group substitutes empty
+        assert_eq!(expand("(a)|(b)", "b", "[$1]").unwrap(), "[]");
+    }
+
+    #[test]
+    fn replacement_throw_oracle() {
+        // nonexistent group — IndexOutOfBounds in java
+        assert!(matches!(expand("x", "axb", "$3"), Err(RepErr::MissingGroup(3))));
+        assert!(matches!(expand("(a)", "a", "$5"), Err(RepErr::MissingGroup(5))));
+        // bare trailing dollar
+        assert!(matches!(expand("x", "axb", "$"), Err(RepErr::IllegalRef)));
+        // `$$` and `$x` — a dollar never literals itself
+        assert!(matches!(expand("(a)", "a", "$$1"), Err(RepErr::IllegalRef)));
+        assert!(matches!(expand("(a)", "a", "$x"), Err(RepErr::IllegalRef)));
+        // lone trailing backslash
+        assert!(matches!(expand("x", "axb", "\\"), Err(RepErr::MissingEscape)));
+        // braced-numeric rejected even with a real group 1
+        assert!(matches!(expand("(a)", "a", "${1}"), Err(RepErr::DigitBraceName)));
+        // unknown named group
+        assert!(matches!(
+            expand("(?<n>a)", "a", "${missing}"),
+            Err(RepErr::MissingName(_))
+        ));
+        // unclosed / empty braces
+        assert!(matches!(expand("(a)", "a", "${n"), Err(RepErr::UnclosedBrace)));
+        assert!(matches!(expand("(a)", "a", "${}"), Err(RepErr::EmptyBraceName)));
+    }
+
+    #[test]
+    fn replacement_end_positions_oracle() {
+        // empty pattern splices between every char
+        assert_eq!(replace("", "ab", "X").unwrap(), "XaXbX");
+    }
 }
 
 // ---------------------------------------------------------------------
