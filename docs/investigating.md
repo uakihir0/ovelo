@@ -34446,3 +34446,8 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - de.dennisguse.opentracks: onboarding renders (orange button unlabeled — white-on-white family); clickview next hit=false.
 - app.chompass: beautiful onboarding fully correct; Get started navigates but next screen blank (compose content).
 - com.forrestguice.suntimeswidget: blank.
+
+## cont.6001 — gpstest.osmdroid chain VERIFIED
+
+- com.android.gpstest.osmdroid: VERIFIED — NO tap advances dialog chain to correct no-GNSS degradation message; live clock ticks correctly in status panel (05:30:28→05:31:14 across probes); satellite table structure correct. Major app functional in degraded-hardware environment.
+- com.noto: blank. com.binaryunit.aodled: correct permission-status degradation UI.
