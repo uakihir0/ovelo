@@ -35956,6 +35956,10 @@ leak is unscoped.
 
 - org.secuso.privacyfriendlysketching: SKIP onboarding chain VERIFIED — tutorial → main Sketches list with FAB (third secuso-family onboarding chain sample).
 
+## cont.6203 — bahnvorhersage live clock, input gap
+
+- de.bahnvorhersage.app: polished train-delay predictor renders — ICE bitmap decoded, accurate current datetime ticking live (22:25→22:26), full form. Honest negative: station text input doesn't land (compose-input family). lu.fisch.canze: CanZE EV dashboard renders.
+
 ## cont.1930 — probe64 TRACE_THROW hunt launched (2026-12-13)
 
 - probe64: same edit-form script, OVELO_TRACE_THROW=1 added, capture
@@ -35987,3 +35991,43 @@ leak is unscoped.
   trees (probe62's dump only covered the activity root; the dialog
   roots h17028126/h342347 internals were never dumped — the one-shot
   dump must be verified to include overlay-lane roots).
+
+## cont.6204 — wave harvest
+
+- danielmeek32.compass: compass renders with sensor reading (270° default). org.moire.opensudoku: modern KMP sudoku — changelog renders accurately (dialog-inline family note).
+
+## cont.6205 — wave harvest
+
+- eu.quelltext.memory: audio-memory level cards render with parchment textures; honest negative — level tap doesn't enter game. com.tharunbirla.fetchit: downloader UI renders, platform icons glitch-decoded (bitmap defect family).
+
+## cont.6206 — wave harvest
+
+- org.billthefarmer.crossword: crossword/anagram solver UI renders (letter grid + count controls accurate). net.ktnx.mobileledger: MoLe hledger client onboarding renders accurately.
+
+## cont.6207 — wave harvest
+
+- com.pindroid: Pinboard login renders accurately.
+
+## cont.6208 — fdroidbuildstatus download chain
+
+- de.storchp.fdroidbuildstatus: DOWNLOAD chain PARTIAL — dialog dismisses correctly (dialog-input works here), large repo-index download initiates (loading spinner); data population unverified in probe window. Honest note: bottom-tab labels glitch-decoded.
+
+## cont.6209 — wave harvest
+
+- org.asafonov.spass: password-manager UI renders (maze logo, backup/new-item, search). com.darshancomputing.BatteryIndicatorPro: shell renders, honest note — body white-on-white theme family.
+
+## cont.6210 — wave harvest
+
+- xdsopl.robot36: SSTV decoder shell renders (empty decode area correct).
+
+## cont.6211 — wave harvest
+
+- de.deftk.openww.android: WebDAV shell renders.
+
+## cont.6212 — yetcalc input negative
+
+- yetzio.yetcalc: programmer-mode keypad renders fully; honest negative — digit taps never enter expression, NaN persists (compose-input indexing family — highest-frequency input blocker reconfirmed).
+
+## cont.6213 — salmontracker chain partial
+
+- com.tripperdee.salmontracker: dialog dismiss + CHECK FOR NEW COUNTS chain PARTIAL — "Checking the official source…" state fires correctly, river cards (Kenai sockeye/king, Kaslof) accurate; fetch completion unverified in window. salmon vector decoded.
