@@ -35225,3 +35225,8 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 
 - nodomain.xabd.privacyscanner: SCAN APPS tap starts live scan "Scanning… (2146/2153)" — PackageManager installed-app enumeration end-to-end verified (count matches the 2153-app store exactly), live scan progress rendering.
 - com.geauxweather.app: weather dashboard structure renders (no location data).
+
+## cont.6110 — diatronome tuner gauge live
+
+- org.kalinisa.diatronome: tuner gauge renders beautifully — live needle, cent scale arc, note readout (mic pipeline active; pitch reads noise at 19999 Hz in VM, honest caveat).
+- org.sensorkraken: sensor app structure renders.
