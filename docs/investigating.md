@@ -35339,3 +35339,7 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - org.phramusca.jamuz: dense music-remote UI renders fully (transport controls, playlist filters).
 - dev.konraditurbe.osmosis: camera scanner UI renders.
 - be.humanoids.webthingify: overlapping text collision (measure-collapse family, lane).
+
+## cont.6125 — uNote full CRUD chain verified
+
+- app.varlorg.unote: FULL note-creation chain verified end-to-end: ADD NOTE navigates to editor, both fields typed (title "Shopping list", body "milk eggs bread"), SAVE persists and returns to list with the note rendered. Input→typing→SQLite persistence→list render chain complete.
