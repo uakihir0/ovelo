@@ -40470,3 +40470,19 @@ Static arsc probe corrections to earlier beliefs:
 - The foreground text color resolution itself is FIXED (cont.6585):
   correct dark onSecondaryContainer where the Secondary style applies.
 - Icon still unpainted — separate unsplit sub-leaf.
+
+## cont.2039 — big-images-only probe inconclusive (capture failed — full app-store wipe forces slow media rescan; do not wipe the whole store again, target only the glide cache) (2026-12-13)
+
+- Attempted the 4-large-images-only probe by deleting test-red/
+  test-blue; capture failed (no window) because the whole
+  org.fossify.gallery store was wiped, forcing a slow rebuild.
+  Test images RESTORED. Procedure note: delete only
+  image_manager_disk_cache and the two files, never the whole app
+  store; correct command banked:
+  `rm -f ~/.ovelo/store/shared-storage/emulated/0/Pictures/test-*.png;
+   rm -rf ~/.ovelo/store/apps/org.fossify.gallery*/data/files/data/
+   local/ovelo/cache/image_manager_disk_cache` then the standard
+  tap probe + cap.swift capture.
+- The handle-generation-mismatch evidence (cont.2038) stands as
+  the smoking gun; all lanes through canvas-write proven correct.
+- Suite 926+1 green; UNPUSHED 0; disk 2.2Gi.
