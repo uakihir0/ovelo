@@ -36868,3 +36868,11 @@ leak is unscoped.
 
 - FIX: `mint_resolve_info` stores package/class in real ComponentInfo/packageName object FIELDS while `item_info_call`'s loadLabel/loadIcon only walked pseudo slots — every ResolveInfo-based label/icon lookup fell through to the literal "app" fallback. New `pkg_link_of` resolves package through BOTH conventions (pseudo chain + named-field hops activityInfo/serviceInfo/providerInfo/applicationInfo). loadLabel last-resort now prefers the real class name over "app". Flagship evidence: com.slate.launcher renders the FULL real app drawer — hundreds of correct labels alphabetically (10-bit Clock Widget / Acode / activeTAN / AdGuard Content Blocker / AFWall+ …).
 - io.github.ouj4k2q5.minlauncher: post-myUserHandle fix no crashes; home still dark-empty (likely async populate or different listing path) — partial.
+
+## cont.6299 — live itch.io WebView; launcher post-fix status
+
+- ua.gardenapple.itchupdater: FLAGSHIP live-network WebView — real itch.io storefront rendered in-app (Top Games for Android, 151,523 results, tag chips, game cover art, prices, platform badges, YouTube subscribe banner). Second live-external-WebView proof after whatsappwebtogo.
+- horse.amazin.my.stratum0.statuswidget: hackerspace status UI (Space is closed / Lock Door / Open Space) renders correctly.
+- com.lithium.leona.openstud: dark-red themed Student ID form renders (cramped — measure fidelity note).
+- nl.sonck.streamplayer: blank.
+- Launcher post-fix census: com.slate.launcher FULL drawer (flagship). app.olauncher + app.slauncher die on androidx NavController ("does not have a NavController set" in onCreate — Navigation lane). com.jkuester.unlauncher same NavController crash. amirz.rootless.nexuslauncher: ContentProviderClient.getLocalContentProvider() on null (provider acquisition unimplemented). Also stub hit: IntentFilter.addDataSchemeSpecificPart.
