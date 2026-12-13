@@ -25199,3 +25199,91 @@ cont.1929 — restore-path negative + token/snapshot-id mechanism as next lead (
   behavior (the forget=true drain only clears when pendingModifications
   is non-empty at recompose time); the accumulation is a symptom, not
   necessarily the defect.
+
+cont.1930 — movable-content machinery confirmed active in firstboot; adoption verification blocked by inlining (2026-12-13)
+
+* Substring probe: performInitialMovableContentInserts ×15 and
+  reportFreeMovableContent ×11 in firstboot — movable content IS
+  extracted, moved and freed during the boot (lines 53-69, very early —
+  the welcome->home transition machinery). The movable-content theory
+  family is alive; transitions that discard/reinsert content are running.
+* adoptedBy zero hits — INCONCLUSIVE: adoptedBy is a trivial field-setter
+  (owner = newOwner) almost certainly inlined by R8/kotlinc; absence of
+  trace hits cannot distinguish never-called from inlined. Method-tracing
+  has hit its noise floor for this question.
+* The full scope-ownership design extracted from compose 1.12 source:
+  extraction adopts scopes to an intermediate owner that FIRST delegates
+  to the original composition.invalidate and — only when IGNORED —
+  records the invalidation into reference.invalidations which travels
+  with the content. Insertion adopts scopes to the destination
+  composition. THE MEASUREMENT THAT CRACKS THIS: census the actual owner
+  field of the nav-reading scope objects post-transition — owner should
+  be the live composition; if it is the dead original composition or an
+  orphaned intermediate owner, invalidations route into the void.
+  Implementation: extend obsdbg census — at addPendingInvalidationsLocked
+  for the nav object write, walk each composition's observations values
+  (the scopes), read their owner field, compare against live composition
+  handles. This is the next probe.
+* Session state: all analysis artifacts in /tmp/{mega,prc,kill,reread,
+  adopt,mov}-fb*.log; journal cont.1921-1930 has the full evidence chain.
+
+## cont.1931 — firstboot nav leaf: owner census negative; write-target objects identified; read-but-never-registered anomaly is the leaf core
+
+Probe `/tmp/own-fb.log` (firstboot, quantum override, owner-census build, fb-fast-input). Three decisive facts:
+
+1. **Owner census uniform — movable-content adoption failure ELIMINATED.** Every scope in every observations map is owned by its own live composition (owners=h<comp>xN self-owned in all fanout compositions). No stranded/orphaned owners. The movable-adoption theory (cont.1930 prime suspect) is dead.
+2. **Post-tap write targets identified.** The setTask chain writes exactly two state objects: h16847338 and h50381664 (both fan out to all ~8 compositions, keyobs=0 everywhere). h16847338 has ZERO recordReadOf hits in the entire boot — never read by any composition ever. h50381664 IS read 10 times mid-boot — including post-strip re-reads at line 10464 with ic=1 in compositions h16845180/h83951068 that ARE in the write fanout — yet keyobs is NEVER 1 at any write, even pre-tap.
+3. **Reads-during-composition never become observations.** h50381664 is read with ic=1 (composer actively composing) in compositions that later receive the write — in correct compose those reads MUST register observations. They never do. The leaf is therefore exactly inside the record-read path: either (a) the reading happens in a scope that is invalid-anchor pruned before the write, (b) the recompose pass that re-reads ABORTS before apply, discarding all re-recorded observations (consistent with the double strip 103→24→13: second strip never re-read), or (c) the reads occur in a context where the composer has no current recording scope (e.g. reads inside snapshot observers or measure passes misattributed as composing).
+
+Also confirmed pre-tap mechanism health: the boot-healthy object h16831877 shows keyobs=1 ×4 pre-tap, each followed by performRecompose ×2 and re-reads — the machinery works when observations exist. Post-tap performRecompose count is exactly ZERO and all 534 nav-fanout addPending events are pre-tap.
+
+Next decisive measurement: instrument the inside of recordReadOf — specifically whether the read scope lookup (composer current recompose scope) succeeds for h50381664 reads, and whether the composing pass that re-reads it ever reaches apply (performRecompose completion vs abandonment). Compose 1.12 source: reads are recorded through the composer into the current RecomposeScopeImpl; a read with no current scope goes only to the global snapshot observer. If h50381664's reads are all attributed to scopes in compositions whose pass later aborts, the fix target is the abort, not the read.
+
+## cont.1932 — LEAF MECHANISM CONFIRMED: stale childrenComposing gate skips observation re-registration
+
+Decisive evidence chain from `/tmp/own-fb.log` (owner-census build, firstboot, quantum override):
+
+1. **Recomposition is ALIVE pre-tap** — performRecompose runs right up to the tap (lines 12208-12213 of 12418, tap at 12344), recordReadOf fires until 12341. The system is not dead; the death is exactly in observation registration for the nav write targets.
+2. **Reads enter recordReadOf but the observation add never executes.** h16845180 re-reads the stripped nav object h50381664 at line 10464 (ic=1, actively composing) — then a long run of consecutive recordReadOf events (10464-10540+) with obs FROZEN at exactly 24. Since h50381664 was stripped (103→24 kill strip), its re-read cannot be alreadyRead — the observations.add inside recordReadOf is being skipped.
+3. **The skip gate is identified.** compose 1.12 recordReadOf: `if (!areChildrenComposing) { composer.currentRecomposeScope?.let { ... observations.add(value, scope) } }`. The census `cc` field IS the childrenComposing field — and the failing re-reads all fire with cc=I32(1). Reads entering h16845180's OWN recordReadOf while its cc=1 means the gate attributes them to a "composing child" — but a read inside the parent's own scope cannot coincide with a child mid-pass; cc=1 during those reads is stale-wrong.
+4. **The flag leak is directly observable**: h16845180 shows 50 events of ic=0 with cc=1 (starting line 6545) — childrenComposing nonzero while no composition pass is running at all, which is impossible in correct compose (children can only compose inside a parent pass). h33616206 shows the same at lines 1155-1157.
+5. Pre-tap health contrast: object h16831877 keyobs=1 ×4 pre-tap each followed by performRecompose+re-reads — registration works when cc is correct.
+
+**Mechanism summary**: boot-time abort of a nested/child composition pass leaks childrenComposing=true in the parent (the endCompose/reset path never executes — exception abort or dex execution defect). From then on every re-read in the parent is gated off, so stripped observations never re-register; writes fan out correctly but match zero keys (keyobs=0) and navigation never fires. Consistent with everything: kill strips firing with zero invalidation activity, obs frozen during active re-read passes, movable-content era onset (transition children), seeded-boot immunity (no transition children → no abort → no leak).
+
+Next: find the exact compose 1.12 write sites of childrenComposing/areChildrenComposing (composeContent / endCompose / abortComposing paths) and determine why the reset is lost — exception-in-pass (TRACE_THROW was negative earlier, re-verify scoped to the pass) vs dex control-flow defect. The fix target is whoever fails to reset the flag on pass abort.
+
+## cont.1933 — leaf refined: nav states are read inside derivedStateOf (cc oscillation is legitimate); the break is in the derivedStates dependency pipeline
+
+Correction to cont.1932's "stuck flag" framing: cc (GapComposer.childrenComposing) OSCILLATES 0↔1↔2 with 144 transitions and returns to 0 constantly — it is NOT a monotonic leak. childrenComposing++/-- brackets DERIVED STATE evaluation (GapComposer.derivedStateObserver start/done, lines 254/258). The cc=1 during nav-object reads means those reads happen INSIDE derivedStateOf calculations — where recordReadOf intentionally skips observation registration. That part is correct compose behavior.
+
+The real break, now sharply localized: h50381664 is a plain ParcelableSnapshotMutableState read only inside derivedStateOf calculations. In correct compose, write propagation for such a state goes: write → derivedStates map lookup (dependency → DerivedState objects) → derived state re-evaluation → if policy.equivalent fails, scopes observing the derived state invalidate. The census shows keyder=0 for the nav objects in every composition at write time — NO derived state is registered as depending on them.
+
+derivedStates entries are created in recordReadOf when a scope reads the DerivedState object itself: `record = value.currentRecord; record.dependencies.forEachKey { derivedStates.add(dependency, value) }`. The dependency set comes from the derived state's calculation record — populated by the ReaderKind bit machinery (StateObjectImpl.recordReadIn — atomic int CAS bit ops) during calculation. **Prime suspect: the ReaderKind/dependency recording in derived state evaluation produces empty dependency sets in ovelo** (atomic CAS/bit manipulation dex execution defect — the cont.1743-era hypothesis returns with much sharper evidence), so derivedStates stays empty even though everything upstream (reads, evaluation, scopes) runs.
+
+This also finally explains cinv persistence (cont.1928): conditional invalidations of derived states can never graduate because the dependency tracking they need is absent — checkDerivedStateChanged has no recorded dependencies to compare.
+
+Next decisive measurement: census a live DerivedState object's currentRecord.dependencies mid-boot — empty vs populated settles it. If empty, the bug is in StateObjectImpl.recordReadIn / ReaderKind bit ops execution; if populated, the break is in the derivedStates.add path inside recordReadOf.
+
+## cont.1934 — CRITICAL MEASUREMENT CORRECTION: recordModificationsOf takes values:Set<Any> — the keyobs/keyder census was testing the SET object, not its elements
+
+compose 1.12 source settles it: `override fun recordModificationsOf(values: Set<Any>)`. The ScatterSetWrapper seen as a1 in every write census line pre- AND post-tap (330 pre / 9 post in /tmp/der-fb.log) is the CORRECT argument — the method receives the whole modified-object set. The keyobs/keyder instrumentation (cont.1921-1933) checked whether the SET ITSELF is a key in observations/derivedStates — which by design it never is. **All keyobs=0/keyder=0 evidence is void** (the occasional keyobs=1 hits in earlier boots were presumably writes where a state object was passed directly through a different path, or measurement noise).
+
+What remains valid (independent of the flawed check): (1) performRecompose count post-tap is exactly ZERO while pre-tap recomposes fire right up to the tap — recomposition genuinely stops being scheduled after the tap writes; (2) invalidateForResult fires zero times post-tap; (3) drainPendingModificationsLocked DOES fire post-tap; (4) the derivedStates maps are populated (der=2..18) — dependency recording works in general; (5) cc/childrenComposing oscillates legitimately.
+
+Corrected leaf model: the drain iterates the write set's ELEMENTS and looks each up in observations/derivedStates. The measurement must iterate the scatter set elements and test EACH against the maps. Two live candidates remain: (a) elements genuinely match nothing (observations for the nav states never registered or were stripped — back to the strip-without-reread model but needing re-verification with element-level census); (b) the pendingModifications atomic-CAS drain machinery (pendingModifications.compareAndSet loop in recordModificationsOf — atomic reference CAS on a custom atomic type in dex) misbehaves — e.g. sets merged into arrays are drained out of order or partially, dropping the nav-state elements. Note drain firing is consistent with both since the drain fires whenever old==null regardless of what later merges.
+
+ALSO key insight from the source: `if (old == null) { synchronized(lock) { drainPendingModificationsLocked() } }` — drain only fires on the FIRST write after a drain; later writes CAS-merge into pendingModifications and rely on the NEXT drain. If the tap writes arrive while pendingModifications is non-null-stuck (a previous incomplete drain leaving residue), they merge silently and the drain for them may never fire with the right content.
+
+Next measurement: element-level census — iterate the scatter set elements in the write/drain census and test each element against observations/derivedStates keys; plus census pendingModifications content shape (null / Set / Array) across the drain boundary.
+
+## cont.1935 — element-level census confirms leaf is real; derivedStates strip 32→7 ACROSS THE TAP is the new crime scene
+
+Element-level census implemented (the write set is a ScatterSetWrapper — targets are its elements, cont.1934 correction). Results from `/tmp/el-fb.log`:
+
+1. **The leaf is real with correct measurement.** Pre-tap keyobs=1 ×68 + keyder=1 ×14 — writes constantly match observations/derivedStates through the whole boot, right up to lines 12171-12177 (tap at 12344). Post-tap: 18 addPending lines, ALL keyobs=0 keyder=0, performRecompose exactly zero. The correct measurement confirms the core anomaly — invalidation matching dies exactly at the tap.
+2. **derivedStates strip across the tap.** The big healthy composition h16785125 (obs=132, 115 scope owners) grows der steadily 0→32 through line 12233 — then post-tap at line 12409 der=7. The tap's drain activity stripped 25 of 32 derivedStates entries with NO following recompose to rebuild them. This is a strip-without-reread at the exact crime moment, now measured with correct element-level tooling.
+3. **Six early compositions (incl. h33615799 with 356 reads — the welcome-era composition) read states but never appear in any write fanout** — but their reads end by line 2289, consistent with being disposed welcome-era compositions; probably not the leaf itself, though their fanout absence is unexplained (compositions dispose → Recomposer unregisters — needs verification).
+4. Recompose loop is alive right up to the tap (last performRecompose line 12213, 130 lines before tap) — the system is healthy pre-tap by every measure. The death is IN the tap event processing itself: the writes fan out, the drain strips observations/derivedStates (invalidation consumes them, the normal pre-recompose strip), and then the recompose that should rebuild everything never gets scheduled — because invn stays 0 post-tap, meaning the invalidation registration itself failed even though the strip consumed the entries.
+
+**The razor edge**: strips consume observations/derivedStates entries (which only happens when invalidateForResult returns non-IGNORED — successful invalidation!) yet invalidations/invalidatedScopes stay EMPTY (invn=0 invsc=0) and no recompose is scheduled. In correct compose a successful invalidation MUST land in invalidations. The entries are consumed but never registered — the gap between invalidateForResult success and invalidations.add. Re-read compose 1.12 invalidateScopeOfLocked/invalidateChecked with this exact question: after a scope invalidates successfully, what path adds it to the composition invalidations and notifies the Recomposer — the parent.invalidate(this) chain (Composition.kt ~1436) is the prime suspect — the invalidation may be escaping UP to the parent Recomposer but the composition-to-recomposer registration of the invalidation is lost (the zombie-adjacent path), or invalidateForResult itself returns a corrupt/wrong enum value in dex execution so the IMMINENT/SCHEDULED branches misfire.

@@ -35840,3 +35840,82 @@ leak is unscoped.
   fragments inflate content through the Dialog, not the fragment view
   lane). Also: should these dialogs be visible at all while the edit
   form is still open? Upstream they only show on back-navigation.
+
+## cont.6181 — wave harvest
+
+- com.gorden.dayexam: Chinese exam app renders CJK correctly (permission-explainer dialog accurate); de.wellenvogel.bonjourbrowser: scanner UI live in scanning state.
+
+## cont.6182 — wave harvest
+
+- app.starpath: smartwatch-nav companion renders with accurate permission-status reporting (Notification Access OFF ✗ / Notifications ON ✓ — correct runtime permission introspection).
+
+## cont.6183 — wave harvest
+
+- io.jozo.prayerbook: polished gradient-header UI renders accurately.
+
+## cont.6184 — sixshooter spin chain verified
+
+- dk.dustytales.sixshooter: Spin! chain VERIFIED — cylinder chamber arrangement rotates between spins (red/gold chambers repositioned, random spin state machine end-to-end) on textured western-themed UI.
+- org.primftpd: full FTP server UI with accurate runtime permission introspection (storage/media-location/notifications all reported true). dev.alexjyong.babbypaint: full paint UI renders; honest negative — swipe doesn't paint (custom-canvas touch family, recorded).
+
+## cont.6185 — wave harvest
+
+- net.slions.fulguris.full.fdroid: browser onboarding renders (lightning logo, accurate theming). org.itishka.pointim: login renders over decoded bokeh photo background.
+
+## cont.6186 — wave harvest
+
+- me.tsukanov.counter: counter UI renders; honest negative — center taps don't increment (click-hit family, recorded). com.nononsenseapps.wanidoku: settings screen renders.
+
+## cont.6187 — chubbyclick metronome chain verified
+
+- agrigolo.chubbyclick: START chain VERIFIED — button transitions START→STOP, beat-row indicator pill inverts showing active-beat progression. Metronome timer/audio state machine end-to-end.
+- org.exarhteam.iitc_mobile: IITC Ingress onboarding renders accurately. org.woheller69.lavatories: onboarding renders.
+
+## cont.6188 — maze_squirrel sprite-game render (flagship-class)
+
+- com.maze_squirrel: landscape maze game renders spectacularly — squirrel sprites, acorn/star/key collectibles, HUD counters (x5/x0), dual D-pads, grass tiles. Sprite/tilemap game rendering at highest fidelity.
+- com.quaap.primary: educational app setup wizard renders with correct flow.
+
+## cont.6189 — wave harvest
+
+- subins2000.manglish: transliterator UI renders; honest negative — input doesn't land in custom field (input family, recorded). com.github.whyrising.flashyalarm: accurate no-flashlight degradation dialog (hardware introspection correct).
+
+## cont.6190 — wave harvest
+
+- felixwiemuth.lincal / com.example.harisont.librery: changelog/tab content renders but overlapping — dialog-inline-render family samples (lane-adjacent, recorded). org.dystopia.email: setup checklist renders accurately.
+
+## cont.6191 — wave harvest
+
+- io.github.dlbeswick.kreuungching: localhost/index.html connection failure — sixth localhost-WebView-family confirmation (deep-webview lane). de.koelle.christian.trickytripper: main shell renders, changelog dialog-inline family.
+
+## cont.6192 — wave harvest
+
+- ch.pocketpc.nearbyglasses: BLE-scanner UI renders accurately. com.frabon.rememberthedate: shell renders but header icons glitch-decoded (bitmap defect family, recorded).
+
+## cont.6193 — wave harvest
+
+- com.klee.volumelockr: accurate runtime AudioManager introspection — Media/Call/Ring volume levels 7/15 with sliders reflect real audio stream state. Honest note: lock-button bitmaps glitch-decoded. com.tachibana.downloader: download manager UI with correct empty state.
+
+## cont.6194 — wave harvest
+
+- nya.kitsunyan.foxydroid: F-Droid-client shell renders, empty list — same interpreter-perf/index-download family as F-Droid. com.vaudibert.canidrive: BAC calculator onboarding renders with form controls (mild clip overlaps recorded honestly).
+
+## cont.6195 — wave harvest
+
+- com.bmco.cratesiounofficial: crates.io client shell with correct tabs; content loading family. io.oversec.one: accurate accessibility-service requirement degradation.
+
+## cont.6196 — wave harvest
+
+- net.i2p.android.router: I2P console with language picker rendering all native script names correctly (Arabic/CJK/Greek/Korean). io.github.ronynn.karui: interesting launcher concept stuck at "INITIALIZING RONYNN OS" (init family, recorded).
+
+## cont.6197 — wave harvest
+
+- org.droidupnp: UPnP browser renders with correct no-device degradation and transport controls. eu.veldsoft.vitosha.blackjack: game table renders (Deck:104/104 counter accurate) but layout overlapped — measure-collapse family sample.
+
+## cont.6198 — wave harvest
+
+- com.sleeptimer: timer UI with number-picker columns renders accurately.
+
+## cont.6199 — mosmetro live update check
+
+- pw.thedrhax.mosmetro: live update-check pipeline VERIFIED — app fetched real update manifest from network ("Сборка master-#438" with Russian changelog entries, TLSv1.2/OkHttp notes) and presents Install/Ignore/Later choices.
