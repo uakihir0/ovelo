@@ -36747,6 +36747,43 @@ mod compound_drawable_layout_tests {
             .instantiate("Lcom/app/MyTextView;")
             .expect("guest widget subclass must instantiate without throwing");
         assert!(h != 0, "guest widget subclass instance must be nonzero");
+        // deeper chain (cont.1969): three levels of guest subclassing —
+        // construction must remain clean when the framework parent is
+        // two hops up the chain, not one.
+        let (bytes3, _ix3) = td_build(&[
+            ovelo_dex::testdex::C {
+                ext: false,
+                class: "Lcom/app/Base1;",
+                sup: Some("Landroid/widget/TextView;"),
+                ifaces: &[],
+                sfields: &[],
+                ifields: &[],
+                methods: vec![],
+            },
+            ovelo_dex::testdex::C {
+                ext: false,
+                class: "Lcom/app/Base2;",
+                sup: Some("Lcom/app/Base1;"),
+                ifaces: &[],
+                sfields: &[],
+                ifields: &[],
+                methods: vec![],
+            },
+            ovelo_dex::testdex::C {
+                ext: false,
+                class: "Lcom/app/Leaf3;",
+                sup: Some("Lcom/app/Base2;"),
+                ifaces: &[],
+                sfields: &[],
+                ifields: &[],
+                methods: vec![],
+            },
+        ]);
+        let mut vm3 = Vm::new(ovelo_dex::DexFile::open(bytes3).unwrap()).unwrap();
+        let h3 = vm3
+            .instantiate("Lcom/app/Leaf3;")
+            .expect("three-level guest chain must instantiate");
+        assert!(h3 != 0, "three-level chain instance must be nonzero");
         let mut vm2 = mk("Lcom/app/MyThing;", "Ljava/lang/Object;");
         let h2 = vm2
             .instantiate("Lcom/app/MyThing;")
