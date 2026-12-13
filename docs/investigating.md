@@ -34341,3 +34341,30 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
   test BEFORE implementation.
 - Bench baseline now: 251-270 ns/frame release (was 328 pre-memoize;
   408 at the original cont-era benchmark).
+
+## cont.5986 — geoperion flag fidelity + compose negative
+
+- com.vulnerabbity.geoperion: flag bitmaps decode perfectly (Samoa/North Korea/Croatia with coat-of-arms detail) in game-card layout; tapview None — compose indexing.
+- nl.privacydragon.bookwyrm: dark login form renders.
+- de.niendo.ImapNotes3: shell.
+
+## cont.5987 — mct warning inline family
+
+- de.syss.MifareClassicTool: button grid renders behind inline warning dialog.
+- inc.flide.vi8: blank. org.fitchfamily.android.dejavu: no window.
+
+## cont.5988 — hugassist modal correct + compose negative; wagebit live-computed dashboard
+
+- org.woheller69.hugassist: welcome dialog renders as proper MODAL with scrim dimming (contrast to inline-render family); tapview None — compose indexing.
+- com.wagebit.app: data-rich dashboard with live-computed finance stats — Time Capsule hours/BTC, Freedom Clock date+age, efficiency percent "since 2026-12-12" correct current date. Complex computed dashboard alive.
+- me.velc.devqs: blank.
+
+## cont.5989 — bluelinesolarinfo epoch-zero render
+
+- net.nhiroki.bluelinesolarinfo: renders but "Timezone: UTC (1969-12-31 16:00:00)" epoch-zero — likely correct no-GPS degradation (timestamp 0) or time-field gap; recorded.
+- player.efis.pfd.ink: blank. dev.vulcanlauncher: no window.
+
+## cont.5990 — serialpipe UDP server chain VERIFIED
+
+- io.github.wh201906.serialpipe: VERIFIED — START SERVER tap transitions button to STOP SERVER: UDP DatagramSocket bind+server state machine chain alive end-to-end.
+- com.matt.bolton: scanning state correct. hidden.protectedwp.safespace: black.
