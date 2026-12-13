@@ -37761,3 +37761,10 @@ leak is unscoped.
 - de.yaacc: UPnP/DLNA controller renders Servers/Receivers sections — "this device" receiver row with play/pause/stop transport + 47% volume slider, correct empty state "No other receivers found yet", UPnP server toggle bar.
 - one.zagura.IonLauncher: home renders with correct date but clock digits are giant pixelated fragments (typeface/raster corruption).
 - io.gitlab.pycpim.marxist: shell. com.oF2pks.chairlock, anupam.acrylic: probed.
+
+## cont.6374 — fallasleep permission dialog chain VERIFIED + circular dial render
+
+- me.gloeckl.fallasleep: permission-needed dialog's Continue button FIRES via tapview (view-based dialog confirmation again) → main screen: circular sleep-timer dial "15 MIN" with peach progress arc + draggable handle dot — custom circular seekbar canvas rendering beautifully. Dialog-dismissal chain + custom canvas end-to-end.
+- de.eknoes.inofficialgolem: shell renders but article content blank (network or list materialization).
+- me.testcase.ognarviewer: correct GPS-disabled degradation card with CONTINUE, but content renders DUPLICATED (two overlapping copies — window/decor layering defect).
+- com.oF2pks.classyshark3xodus, gallery.memories: probed.
