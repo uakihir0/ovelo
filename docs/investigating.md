@@ -41210,3 +41210,21 @@ cont.6649 — blitzmail preference-chain verified — full settings render (sect
 cont.6650 — superproductivity: flagship-quality Today render (empty state, tooltip bubble, correct bottomnav selection) — webview-family UI renders but + button hit no-op (webview hit family evidence).
 
 cont.6651 — simpill deep chain verified — welcome Ok dismiss → ADD navigation → full pill-form render (bitmap icons, correct disabled Create). honest caveat: label overlap measure defects.
+
+## cont.2059 — sweep sub-phase census MEASURED: flooded regime allocates 6/sweep at 564ns vs settled 0/sweep at 1ns (2026-12-13)
+
+- Ran sweep_cost_microbench (docs/evidence/sweep-allocs-bench-
+  cont2058.log): settled sweeps cost ~1 ns with 0.00 allocs/sweep;
+  the view_gen-flooded regime — the COMMON case in busy apps where
+  frame output writes bump view_gen nearly every sweep — costs 564
+  ns/sweep with 6.00 allocs/sweep. The allocation delta is entirely
+  in the dirty-tree re-walk the flood forces.
+- Optimization target banked: cache the popup-frame list keyed on
+  (view_gen, popup_root_gen) so repeated sweeps inside one frame
+  reuse the settled walk; expected before/after = 6.00→~0 allocs
+  and 564→single-digit ns in the flooded column, measured by the
+  same bench. This is a measured-defer, not a reject: implement next
+  segment if no higher-value defect lane surfaces.
+- Static-analysis lane is CLOSED (5/5 pinned green, cont.2058).
+  Exact next: implement the sweep cache OR read hwaccel lane for
+  remaining census surface. Suite 931+1 green; UNPUSHED 0.
