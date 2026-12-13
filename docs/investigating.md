@@ -39349,3 +39349,41 @@ cont.6507 — wave: **randomix beautiful splash render** (purple-teal gradient +
   Then write the failing-first test: construct FileInputStream on a
   >1.5K file in external_root, read fully, assert non-empty (pinned
   both directions).
+
+cont.6508 — wave: **datastopwatch** dark shell + bottom nav; config content unmaterialized (compose family). **buddhaquotes** appbar-only empty body.
+
+cont.6509 — **orrery flagship** — live ephemeris: correct date (13 Dec 2026), moon phase calc (Waxing Crescent 26%), orbital canvas; tour AUTO-ANIMATES (zoom to inner planets, sun disk, time 11:05→11:06) — animated canvas+camera transforms end-to-end. **materialteatimer flagship countdown chain** — tap starts timer 2m30→2m20 (10s matching script timing), correct pause→play state toggle, tea photo bitmap decode. input→timer arithmetic→live render end-to-end.
+
+cont.6510 — **simpletextcrypt unlock chain verified** — type 1111 + Unlock → passcode accepted, lock screen dismissed, navigation occurs; honest negative: main content unmaterialized (empty body). **eidetic** memory-game tile render (cramped).
+
+cont.6511 — **VLC SKIP chain verified — major app milestone** — onboarding (cone bitmap, navy theme) → SKIP fires → full main interface: appbar+search, VIDEOS/PLAYLISTS tabs, bottom nav Video/Audio/Browse/Playlists/More. Body empty = correct no-media state.
+
+## cont.6528 — gate suite r15 post-getColor-fix: 11/12 PASS — the K-9 typing family is green
+
+Full gate suite telemetry on the getColor-fix binary (r15):
+
+PASS canonical-sweep, typing, del, backspace, selection, dpad,
+longpress, selhandle, notes-typing, notes-persist, voicerecorder.
+FAIL caret (empty failure line — needs a repro look; possibly flake or
+a residual caret-positioning leaf).
+
+Contrast with r14 (pre-fix era): the entire K-9 typing gate family
+(typing/del/backspace/selection/dpad/longpress/selhandle) was red with
+the account-setup-wizard stagnation signature. Seven of those eight are
+now green — whether by the getColor fix itself (wizard field labels/
+hints painting in garbage colors would gate any input flow) or the
+accumulated runtime fixes since r14, the typing-corruption harnesses
+now pass end-to-end. This is the largest single-suite telemetry jump
+of the project. Total runtime ~45 minutes — dominated by K-9 boot
+costs and the one failing gate's retry — the boot-stall flake at
+ProfileInstaller (cont.6527) also inflated individual gates and needs
+its own fix; sampling during a stall shows the main thread burning
+frames in has_custom_draw -> find_method_on_chain_sig hash lookups
+every frame (unmemoized method resolution — a performance leaf worth
+fixing independently).
+
+cont.6512 — **websiterss flagship live-network feed** — L'Équipe RSS: real French articles with correct today's timestamps (18:53 etc), photo thumbnails decoded (handball/ski/Gasperini) — network→XML parse→image pipeline→list render end-to-end. **VLC skip chain** (cont.6511).
+
+cont.6513 — minimalcurconv input+nav chain — currency names USD/EUR typed into fields land correctly (visible as labels on conversion screen), GO MaterialButton fires navigation to conversion view (= sign, Amount fields, GO BACK). Honest notes: radio buttons white-on-white (theme fidelity), conversion arithmetic unverified (amount fields empty).
+
+cont.6514 — wave notes: asteroidos.sync accurate BLE-absent degradation (correct introspection+BT vector render); se.arctosoft.vault degenerate (label only, body never materializes — compose body family).
