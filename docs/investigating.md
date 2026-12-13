@@ -40908,3 +40908,5 @@ cont.6613 — **birthdaycountdown datepicker chain verified** — Select Date of
 - Suite 926+1 green; UNPUSHED 0; disk 1.9Gi.
 
 cont.6614 — **eatpoopyoucat FULL GAME LOOP verified (compose!)** — Start Game → Write Something screen → type "the cat flies" lands → End My Turn → game advances to "Draw this sentence!" with the EXACT sentence in a card + drawing canvas + toolbar. Compose navigation+input+game-state-machine end-to-end. Third compose-positive app structure (connectbot/attendance family).
+
+cont.6615 — **eatpoopyoucat DRAWING CANVAS WORKS** — swipe draws thick black stroke on canvas; undo button reactively activates (correct state). Compose drawing pipeline end-to-end: drag-input→stroke-model→canvas-render.
