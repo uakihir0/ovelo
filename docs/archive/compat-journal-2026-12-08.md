@@ -25811,3 +25811,28 @@ so name-based field census of compose internals is blind. The next
 methodological step has to be dex-level: analyze the actual bytecode of
 RecomposeScopeImpl/skipping in the app's own dex (tools exist from the
 cont.228 era), or instrument positionally rather than by name.
+
+### cont.1961 — positional scope-field census banked; repro comparison blocked by build asymmetry
+
+Positional (name-independent) small-int field dump of scopes at
+consumption time in firstboot: entries carry `4558=156 4559=1`
+constant across all censused entries — a boolean-ish field stuck at 1.
+Without the healthy baseline the semantics are undecidable, and the
+baseline is unavailable: NavRepro's R8 build does not emit
+recomposeToGroupEnd as a census-visible method at all (zero hits in a
+healthy boot that verifiably recomposes — the census coverage itself is
+build-dependent, asymmetry confirmed). The positional-dump
+instrumentation is banked in the tree for any future pair of comparable
+builds.
+
+Session-state summary of the leaf at this checkpoint: recomposition
+machinery fully exonerated; scopes re-execute in the correct live
+composition; the vacuity of re-execution (no re-reads, no effects) is
+the irreducible fact; the suspect class is the skip/requiresRecompose
+flag logic inside composable prologues, but compose runtime internals
+are R8-renamed and version-skewed so name-based analysis is blind and
+build asymmetry blocks differential measurement. The next productive
+method is positional dex analysis of the re-execution path in
+tasks.org's own dex — or an ovelo-level trace of whether re-executed
+bodies reach their state reads (startRestartGroup/endRestartGroup
+census pair asymmetry would show skipping without needing field names).
