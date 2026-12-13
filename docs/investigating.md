@@ -35293,3 +35293,8 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 
 - trailence.org: polished landing renders via WebView.
 - info.metadude.android.bitsundbaeume.schedule: appbar only. com.quaap.launchtime: black.
+
+## cont.6118 — cordova www-root fix landed, guest-callback chain is the true blocker
+
+- FIX: https://localhost Cordova origin now serves from extracted assets/www (matching WebViewAssetLoader semantics). Committed.
+- REFINED ROOT CAUSE: even with content served, the guest never receives onPageFinished/deviceready — the guest-side navigation callback + cordova exec bridge is the true blocker (deep-WebView lane). Splash auto-hide waits for deviceready, so occlusion+timeout are circular consequences.
