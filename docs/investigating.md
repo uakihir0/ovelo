@@ -34525,3 +34525,23 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 ## cont.6010 — wave batch
 
 - cl.coders.faketraveler / com.frabon.captainslog / com.gmail.anubhavdas54.whatsdeleted: sparse or blank.
+
+## cont.1906 — white slab IDENTIFIED: mispositioned AlertDialog, not a field background (2026-12-13)
+
+- probe43 TREEDBG anatomy: the slab region contains a
+  FitWindowsFrameLayout with frame (-36,-328,252,-224) — NEGATIVE
+  origin — wrapping ContentFrameLayout -> AlertDialogLayout ->
+  DialogTitle. The white slab is an AlertDialog window positioned
+  with negative/wrong coordinates so it lands on top of the password
+  row instead of centered; its content measures 288x104. The orange
+  block at the slab's right edge is the password visibility end-icon
+  rendering THROUGH/behind the mispositioned dialog. The defect lane
+  is dialog window positioning: FitWindowsFrameLayout frames should
+  never go negative for a centered dialog — inspect the dialog
+  window layout params path (WindowManager.LayoutParams x/y or
+  gravity handling in the host window lane). Failing-first test
+  shape: layout a dialog, assert its root frame origin is non-negative
+  and centered within the parent bounds.
+- probe43 (1.4M lines) also carries full TIL frame data: text field
+  rows measure 96-114px tall uniformly — the row heights are uniform,
+  so the slab was never a field-height defect.
