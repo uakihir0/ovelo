@@ -40912,3 +40912,5 @@ cont.6614 — **eatpoopyoucat FULL GAME LOOP verified (compose!)** — Start Gam
 cont.6615 — **eatpoopyoucat DRAWING CANVAS WORKS** — swipe draws thick black stroke on canvas; undo button reactively activates (correct state). Compose drawing pipeline end-to-end: drag-input→stroke-model→canvas-render.
 
 cont.6616 — hotdeath: retro flaming logo + menu canvas faithful; menu tap lands and opens full legacy preferences (Game speed/Two decks/Face up/Cheat/per-seat Skill+Aggression) — custom-menu hit WORKS here unlike pure-canvas games. malp: "No profiles found" explanation dialog full render.
+
+cont.6617 — hotdeath NEW GAME chain: lands on game table — green felt texture, DRAW/PASS/HELP buttons, flaming card back. Canvas-menu hit fully working in this app (menu AND game navigation). Cards-in-hand not visible at this snapshot (deal anim or partial).
