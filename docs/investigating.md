@@ -38768,3 +38768,5 @@ fade band now correctly anchors at the bottom, the erase no longer
 covers the rows — so the ghosting is a DISTINCT text-rendering leaf
 (color resolution or alpha in count/name TextViews), not the fade
 and not the layout. Evidence: docs/evidence/ankidroid-matchexact-cont6517.png
+
+cont.6486 — **shoppinglistcalc flagship arithmetic chain** — +Item materializes item row (name/price/qty stepper); typed Milk + 3.50 → **Total $3.50/Subtotal $3.50 correctly updated** — input→parse→arithmetic→reactive re-render end-to-end. **tremotesf** (Qt-based) empty shell. **drgassistant** correct maroon DRG render with Builds/Wiki tabs.
