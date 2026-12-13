@@ -39986,3 +39986,7 @@ cont.6551 — **secuso passwordgenerator SKIP chain** (11th secuso) — onboardi
   load; (2) else probe decode output pixels: imgdbg already logs
   bytes — extend to log decoded bitmap dims + first pixel color.
 - Suite 925+1 green; disk 2.2Gi; evidence gzipped (21 probe logs).
+
+cont.6552 — **resumebuilder input chain** — form renders fully (6 floating-label fields); typed "John Doe" lands in field. notificationdictionary renders feature cards + live "Downloading database" snackbar (network fetch initiating; appbar READ toggles duplicated/overlapping — measure).
+
+cont.6553 — **fossify musicplayer deep navigation chain** — folder list (media store enumeration correct: Download 1/Music 3) → tap Music → track list with correct metadata (seed-tone-1/2/3, 00:10, <unknown>•Music) → tap track → now-playing UI materializes (seekbar, speed 1x, shuffle/skip). Honest: playback position stays 00:00 — audio pipeline progress unproven.
