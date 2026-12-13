@@ -25495,3 +25495,49 @@ must keep recomposing on state writes, with `MVREPRO` log lines for
 both compose and click events. If the leaf reproduces in 40 lines of
 Kotlin, the leaf becomes a bisectable deterministic test instead of a
 multi-hour black-box probe.
+
+### cont.1951 — the leaf in one sentence: recompose passes consume invalidations but `RecomposeScopeImpl.compose` NEVER fires
+
+Decisive method-census experiment (`RecomposeScopeImpl` filter, same boot
++input as before): in tasks.org firstboot the ONLY scope methods that
+ever execute are `getValid`/`invalidateForResult`/`release` — across nine
+`performRecompose` passes that consume non-empty invalidation sets
+(invn up to 10), **`compose` fires zero times, `recordRead` zero,
+`end` zero**. Control on the same binary+instrumentation: the healthy
+MovableRepro app shows `compose`×1181 plus the full method family
+(`recordRead`/`end`/`setUsed`/`isInvalidFor`…) — so the tracer covers
+the dispatch and the absence is real. (Small-getter absence in
+tasks.org could be R8 inlining, but `compose` is a large method that
+cannot inline.) All visible boot progress in firstboot is therefore
+initial composition; no scope recomposition ever executes, from the
+very start of the boot — the nav death is not a post-transition
+corruption but a never-once-working recomposition path, and the
+"mass strip is always fatal" law follows trivially (nothing ever
+re-reads because nothing ever re-executes).
+
+The consumption-without-execution mechanism therefore lives between
+`invalidations` consumption in `doCompose` and the `scope.compose(this)`
+call in `recomposeToGroupEnd`: either (a) `firstInRange` never matches —
+the composer's invalidations list is sorted by `sortWith` into a
+host-implemented `List.sort` (insertion sort through guest comparator
+dispatch, cont.1951 review: algorithm correct *if* `comparator_dispatch`
+and `write_sorted_list` are) and then scanned by binary search
+`findInsertLocation` — any ordering corruption makes every lookup miss;
+or (b) the recompose walk never descends (root `skipCurrentGroup`
+skips instead of re-invoking — but the skip path itself calls
+`recomposeToGroupEnd` when invalidations are non-empty, so this alone
+cannot explain zero fires unless firstInRange also misses).
+
+Supporting negative evidence banked this cycle: host monitor
+`cur == 0` unattributed-entry census fired ZERO times across a full
+firstboot (MONDBG) — the monitor-attribution hole is dead for this
+leaf. MovableRepro iterations v1-v5 (plain movableContentOf move,
+AnimatedContent transition, +boot-storm churn+derivedStateOf, +classic
+Button write path, +MutableStateFlow collection hop) are ALL healthy
+in ovelo — the simple machinery works; the repro harness
+(~/ovelo-work/fixture-build, AGP 9.4.1, compose BOM 2026.09) builds in
+~1min per iteration and remains the bisect asset; the missing
+ingredient is either scale (large invalidation lists where a sort/ordering
+defect would actually bite — victim passes show invn up to 10 and the
+composer-level list accumulates more) or the older compose runtime
+tasks.org bundles (1.12.1 vs repro's 2026.09).

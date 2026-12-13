@@ -36328,3 +36328,46 @@ leak is unscoped.
   target after visual confirmation of the blob fix. Also 0xfffb8c00/
   0xff835500 rows need a correctness audit (may be legitimate chip
   colors). The empty-dialog host attach lane remains the top defect.
+
+## cont.6251 — wave harvest
+
+- org.bobstuff.bobball: game canvas renders mid-gameplay (ball + paddle pixels visible) but tiny — measure/scale defect family.
+
+## cont.6252 — webmini introspects our WebView version
+
+- com.webmini.app: WebView Manager correctly introspects the runtime-reported WebView — "com.google.android.webview 137.0.7151.68 (609919333)" exactly matching the version we report since the starlingmap fix, proving the version-reporting pipeline is accurately visible to third-party apps. Honest note: it flags the implementation as unsupported (correct — it is not real Chrome).
+- ai.agent1c.hitomi.open: accurate degradation introspection (Termux-not-installed detection, overlay permission state).
+
+## cont.6253 — pile onboarding negative
+
+- es.pile: onboarding renders accurately; honest negative — Skip tap does not advance (compose clickable family, lane).
+
+## cont.6254 — thirukural Tamil script rendering verified
+
+- com.abezb.thirukuraldaily: Tamil classical literature renders with accurate complex-script shaping — திருக்குறள் title, kural 1118 verse with full conjunct glyphs, no tofu. Complex-script text pipeline solid.
+- com.autismprime.krassesSpiel: MOTION/TOUCH game menu with accurate huge typography.
+
+## cont.6255 — bullseye darts scoring chain verified
+
+- x653.bullseye: full scoring chain VERIFIED — dartboard photo bitmap, custom keypad digit input (180 entered via coordinate taps), + commits score: HOME column shows "180 321" — correct subtraction arithmetic (501−180=321). Input → game arithmetic → display end-to-end.
+
+## cont.6256 — wave harvest
+
+- site.leos.apps.lespas: Nextcloud gallery welcome renders (logo bitmap accurate) though body text low-contrast theme defect.
+
+## cont.6257 — Aurora Store onboarding
+
+- com.aurora.store: major-app onboarding renders faithfully (icon list, accurate strings). Honest negative: Next tap does not advance (compose clickable family — lane).
+
+## cont.6258 — wave harvest
+
+- de.monocles.translator: translation UI renders (Enter text field, Auto/English language selectors, swap button).
+- peterfajdiga.fastdraw: launcher grid renders app enumeration (package-manager query pipeline).
+
+## cont.6259 — rsyncserver negative
+
+- com.github.ktsr42.rsyncserver: server config renders; honest negative — START tap produces no state change.
+
+## cont.6260 — openchaoschess solo chain verified
+
+- dev.corruptedark.openchaoschess: SOLO PLAY chain VERIFIED — menu transitions to fully rendered chess board with all 32 pieces in correct starting positions (accurate piece bitmaps, red/black theme), Player/Computer points. Board touch input received: pawn tap fires selection highlight (custom-canvas touch works here — unlike babbypaint family).
