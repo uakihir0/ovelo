@@ -41046,3 +41046,18 @@ top item.
 cont.6627 — rechnen (compose): Create user opens modal bottom sheet (drag handle, focused field) and typed text lands — fifth compose-positive structure. Fidelity defect: sheet scrim renders as opaque grey slab instead of translucent dim. Create-in-sheet tap unresolved (further chain untested).
 
 cont.6628 — **STARGW FX live-data flagship** — ECB rates fetched live: timestamp 14:56 13/12/26 [ECB], currency rows with correct flag bitmaps and inverse-rate arithmetic verified (1/44.003=0.023). network→parse→arithmetic→list+bitmap render end-to-end.
+
+## cont.2054 — wide-slot overload test pinned GREEN; two static-lane detectors banked (2026-12-13)
+
+- `overloads_with_wide_slot_mismatch_resolve_by_signature` PASSES
+  first try: `a(IJ)` vs `a(JI)` resolve correctly by runtime argument
+  image through call_virtual — the wide-register marshalling lane is
+  correct for the tested shape and now pinned permanently.
+- Static-analysis lane status: 2/5 kicker shapes pinned green
+  (10-hop R8 chain, wide-slot overloads) — both are detectors, not
+  defect finds. Remaining: >32-class constructor matrix and the
+  cross-lane contradiction fixtures (constructor-matrix vs R8-lookup
+  vs hwaccel) — next segment.
+- Suite now 928+1 integration green. Exact next: write the >32-class
+  constructor-matrix fixture with `build(&[...33 classes...])` and
+  per-class <init> side effects.
