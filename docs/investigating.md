@@ -34104,3 +34104,18 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - com.dasp.worldcup2026: TOP-TIER — 2026 Football Fixtures with live network data: correct current update timestamp (2026-12-12 16:41:32), match results with correct venues, filter tabs. Network+parse+list pipeline alive.
 - de.mwarning.memento: high-fidelity empty state (notebook vector).
 - com.quaap.fishberserker: landscape menu renders.
+
+## cont.1893 — menu-orphan census: 30 distinct phantom handles (2026-12-13)
+
+- probe39 census: 30 DISTINCT ActionMenuItemView handles recur across
+  scans (705 rows total = repetition per key event); zero attach/addView
+  evidence for the class anywhere in the log. They are permanently
+  orphaned inflation roots — inflated during menu setup and never
+  adopted through any host-visible path. NEXT EXACT STEP: probe with
+  OVELO_VIEWDBG=1 or a menu-inflation-targeted methdbg filter to catch
+  the inflation site — whether appcompat menu building inflates items
+  via inflate_res (registering roots) and then adopts them through a
+  dex-internal lane that bypasses host attachment entirely, or whether
+  the adoption happens and the roots are stale duplicates from repeated
+  menu generations. The fix shape depends on which: scan-side pruning
+  of never-visible parentless roots vs lifecycle deduplication.
