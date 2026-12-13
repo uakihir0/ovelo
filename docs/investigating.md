@@ -37932,3 +37932,7 @@ leak is unscoped.
 ## cont.6393 — lichess blank (Flutter)
 
 - org.lichess.mobileV2: white blank — Flutter JNI lane territory. fr.nuage.souvenirs: blue + button renders (partial Flutter?). com.zakreviews.ceilingbounce, de.hohnepeople.keepadb: probed.
+
+## cont.6394 — Flutter blocker pinpointed: __system_property_find
+
+- org.lichess.mobileV2: libflutter.so fails to load with elf.unresolved: __system_property_find — Android libc system-properties API missing from the ELF loader's symbol table. Concrete symbol-level evidence for the native-ELF lane: implementing __system_property_find/__system_property_get/__system_property_read family may unblock ALL Flutter apps (lichess, souvenirs, etc).
