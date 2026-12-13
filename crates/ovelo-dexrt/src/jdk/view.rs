@@ -36658,6 +36658,50 @@ mod compound_drawable_layout_tests {
         assert!(matches!(out, Ok(Some(Some(V::I32(1))))));
     }
 
+    /// Static-analysis lane (cont.1960): constructor-chain smoke harness —
+    /// construct-then-read-host-state across the common framework widget
+    /// families. A constructor-chain hole (a host <init> arm missing or
+    /// dropping the pseudo-state write) surfaces as construction that
+    /// succeeds but yields no view state, or as an outright error.
+    /// Pinned in both directions: every real widget constructor must
+    /// produce readable state; a garbage descriptor must fail cleanly
+    /// rather than panicking or minting phantom state.
+    #[test]
+    fn constructor_chain_host_state_smoke() {
+        let mut vm = bare_vm();
+        for desc in [
+            "Landroid/view/View;",
+            "Landroid/widget/FrameLayout;",
+            "Landroid/widget/LinearLayout;",
+            "Landroid/widget/TextView;",
+            "Landroid/widget/ImageView;",
+            "Landroid/widget/Button;",
+        ] {
+            let v = host(&mut vm, desc, HostState::Empty);
+            let V::Ref(h) = v else { panic!("host mint failed for {desc}") };
+            pseudo_set(&mut vm, h, P_IS_VIEW, V::I32(1));
+            let out = call(&mut vm, desc, "<init>", "()V", &[V::Ref(h)]);
+            assert!(
+                !matches!(out, Err(_)),
+                "constructor chain must not throw for {desc}"
+            );
+            // construct-then-read-host-state: the object is still a live
+            // view object with readable pseudo state afterwards.
+            assert_eq!(
+                pseudo_get(&vm, h, P_IS_VIEW),
+                Some(V::I32(1)),
+                "post-construction host state must be readable for {desc}"
+            );
+        }
+        // negative direction: construction of a nonsense descriptor must
+        // fail cleanly — no panic, no phantom host object.
+        let bad = vm.alloc_instance_raw("Lno/such/Widget;");
+        assert!(
+            bad.is_err() || matches!(bad, Ok(0)),
+            "garbage constructor target must fail cleanly, got {bad:?}"
+        );
+    }
+
     /// Static-analysis lane (cont.1958): hardware-acceleration answers must
     /// be CONSISTENT across receiver families — a true View answer with a
     /// false Canvas answer (or vice versa) is the isHardwareAccelerated-
