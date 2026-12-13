@@ -35462,3 +35462,8 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 
 - net.xvello.salasana: both text fields typed + GENERATE PASSWORD tapped; the app finishes itself right after (consistent with its copy-to-clipboard-and-notify design) — generate outcome unverified, honest partial.
 - org.runnerup.free: complex fitness app renders with target-pace settings.
+
+## cont.6141 — Öffi major transit app chain verified
+
+- de.schildbach.oeffi: region picker renders full European transit catalog with correct operator logos (DB/BVG/VBB/VGN); tapview Munich selects region and enters the main app "Nearby Stations — Munich" with correct no-location degradation + LOCATION SETTINGS. Input→navigation chain verified in a major production app.
+- com.kaz.midnight: dream journal renders.
