@@ -36247,3 +36247,7 @@ leak is unscoped.
 ## cont.6245 — geoportail live map flagship
 
 - fr.ign.geoportail: FLAGSHIP — French national geo portal renders live map tiles of France with accurate city labels (Paris/Lille/Rouen/Caen/Amiens/Dieppe), road network, search bar, layer controls, seasonal promo card with illustration. Network map-tile + complex cartography rendering end-to-end. Honest negative: "Plus tard" promo dismissal tap does not fire (compose clickable family — lane).
+
+## cont.6246 — wave harvest
+
+- de.metaviewsoft.chordprogressionhelper: song-structure editor renders (Section 1 card, Add Section, playback transport with volume slider).
