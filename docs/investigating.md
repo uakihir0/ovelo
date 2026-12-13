@@ -36057,3 +36057,7 @@ leak is unscoped.
 ## cont.6217 — wave harvest
 
 - net.stargw.fok: firewall shell renders with correct OFF degradation.
+
+## cont.6218 — gleitzeit time-fill chain verified
+
+- de.leverbursche.meinegleitzeitapp: JETZT chain VERIFIED — tapping JETZT fills Dienstbeginn with accurate current time (22:47) and selects its radio; Berechnen fires correct validation error "Bitte fehlende Zeiten eingeben" (missing-times validation state machine). Form → time-fill → validation end-to-end.
