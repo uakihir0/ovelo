@@ -41122,3 +41122,5 @@ cont.6635 — packageexplorer epoch-zero investigation: launcher-cache HAS corre
 cont.6636 — activeTAN: welcome render substantially improved vs earlier criticism era — illustration bitmap, welcome text, activation card; minor bottom-overlap remains. Honest note: render-only, chain untested. unote: appbar+bottombar shell; appbar icon tap no-op (hit negative).
 
 cont.6637 — **NewPipe LIVE-DATA FLAGSHIP** — actual YouTube live-tab feed fetched: real streams with thumbnails decoded, LIVE badges, viewer counts (HotSpanish Vlogs 2273904 watching). Major-app network→parse→bitmap→list pipeline end-to-end. "Keep Android Open" notice dialog overlaps content (z-order/dialog-position family).
+
+cont.6637b — newpipe reproducibility: second boot shows different live viewer counts (1348599 vs 2273904) — confirms genuinely live data, not cached render. OK dialog-dismiss tap unresolved (tapview matched a TabLayout tab instead — tapview misresolution evidence). meteroid: URL setup render correct; enter key doesn't submit (IME-action mapping gap, same as buran).
