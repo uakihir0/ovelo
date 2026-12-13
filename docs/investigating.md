@@ -41126,3 +41126,5 @@ cont.6637 — **NewPipe LIVE-DATA FLAGSHIP** — actual YouTube live-tab feed fe
 cont.6637b — newpipe reproducibility: second boot shows different live viewer counts (1348599 vs 2273904) — confirms genuinely live data, not cached render. OK dialog-dismiss tap unresolved (tapview matched a TabLayout tab instead — tapview misresolution evidence). meteroid: URL setup render correct; enter key doesn't submit (IME-action mapping gap, same as buran).
 
 cont.6638 — tiddloid: GPL-accept dialog dismiss chain positive (→ correct empty state). mindfulnessmeditation: shell+bottomnav render, tab tap no-op (negative). omgsoundboard: dark empty negative.
+
+cont.6639 — buckwheat (compose): high-fidelity onboarding render; tapview resolves "Set up a budget" but no navigation (compose hit negative here). bluetoothlespam/codeword: shell renders, bodies empty (fragment-materialization family).
