@@ -35139,3 +35139,20 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 
 - dubrowgn.wattz: battery stats render with plausible host-derived values (5.0V, 30°C, 100% ac).
 - com.rama.tui: music player transport UI renders.
+
+## cont.1916 — white slab VISUALLY FIXED: pinned frame holds, dialog no longer covers the password row (2026-12-13)
+
+- probe51 capture (docs/evidence/keepass-editform-pinned-probe51-
+  cont1915.png): the white slab is GONE — the password row renders as
+  a normal field row (dot + eye end-icon) exactly like its siblings.
+  The P_PINNED_FRAME re-assertion holds the dialog's frame so it no
+  longer degenerates to the origin-stretched empty box over the
+  field. EDITED still lands (probe49/50 3 rows each), scanroots n=4.
+  Residual cosmetics: bottom action buttons render as washed gray
+  blobs, the visibility end-icon is a solid orange block instead of
+  the eye glyph, and a small black rectangle sits at the bottom-left —
+  all three are icon/color-lane defects, separate lane. NOTE: idem-miss
+  rows persist because sweep ordering reads sig before the re-pin —
+  the layout pass still re-runs per sweep (cost, not correctness);
+  the empty-dialog populate defect is moot if the dialog no longer
+  displays — confirm whether KeePassDX ever intends it visible.
