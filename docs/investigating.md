@@ -39704,3 +39704,5 @@ cont.6531 — wave notes: house.of.cards partial — green felt + trophy bitmap 
 cont.6532 — awhip UNDERSTOOD chain verified (safety notice dismisses → main whip screen). 
 
 cont.6533 — dozencalc partial — dozenal keypad renders (correct base-12 arrangement 9/X/E…0/1/2), key taps land and display updates ("21;0000"), but exact arithmetic unverified (coordinate imprecision on dense grid). lexica blank negative.
+
+cont.6534 — spacetraderclassic flagship title render — starfield/planet/spaceship bitmap composition + pixel-font START. Honest negative: START dead by tapview-None (custom-drawn text) AND coordinate tap — custom canvas hit family (breakout/BodhiTimer consistent).
