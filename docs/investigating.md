@@ -40520,3 +40520,5 @@ lookup/scaling drops it. POST-GATES PROBE SPEC: boot with OVELO_FABDBG
 (the instrumentation already logs the terminal radius) plus a temporary
 step-by-step trace of each hop for FloatingActionButton — one boot
 decides which hop dies.
+
+cont.6592 — NCBSinfo positive render: offline shuttle schedule computes correct next-departure from current time (NCBS MANDARA 02:00 PM) — datetime arithmetic end-to-end; SEE FULL TIMETABLE tap no navigation (material button hit variant). stendhal blank.
