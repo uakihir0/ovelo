@@ -35535,3 +35535,8 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 
 - org.libreoffice.impressremote: LibreOffice remote renders with correct no-Bluetooth degradation.
 - com.gitlab.kreikenbaum.suntime.fdroid: sun-arc clock renders (partial clip).
+
+## cont.6154 — secuso memory game chain verified
+
+- org.secuso.privacyfriendlymemory: NEW GAME enters the game board with correct counters (Pairs 0/8, Tries 0) and card backs. Input→game-state chain verified. Honest defect: cards lay out in a single narrow column instead of the grid (measure-collapse family, lane).
+- corewala.gemini.buran: full Gemini browser about page renders.
