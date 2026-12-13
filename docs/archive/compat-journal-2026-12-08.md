@@ -25426,3 +25426,34 @@ Two decisive findings in `/tmp/ti-fb.log`:
 2. **The strips are pass-end conditional strips**: before the 139→20 strip at line 9702, the composition runs a 200-line pass with continuous re-reads, obs frozen at 139, invn=0 invsc=0 cinv=1 throughout. The drain strips 119 entries with cinv=1 — a single big conditional scope holding ~119 observations (the scaffold-scale root scope) stripped wholesale. In correct compose this strip is survivable because invalidateChecked registers the scope in `invalidations` at invalidateForResult time — independent of the cinv bookkeeping — so the next pass includes and re-executes it. The terminal death means the invalidations-map registration is missing or consumed-without-execution when the strip fires.
 
 The invn=0-throughout observation is key but ambiguous: invalidations entries are consumed at pass assembly, so invn=0 in a pass's middle is consistent with health. THE decisive measurement is now exactly specified and minimal: pick one big conditional scope (the strip victim), and check whether it EVER appears in invalidations between its invalidateForResult and its strip — i.e. instrument invalidations.set/invalidations content at the moment of the cinv-adding drain. If absent: the gauntlet (anchor validity/ownership/canRecompose) rejected it — the anchor-resolution defect (movable content) is the root. If present: the pass assembly consumed it without re-executing the scope — the recomposeToGroupEnd/anchor-iteration arithmetic is the root. Either way the leaf is in slot-table anchor resolution — the cont.1921-era movable content evidence closes the loop. Implementation note for next cycle: RecomposeScopeImpl handle is needed — resolve via invalidateStack backing (the sc=h census attempt failed because currentRecomposeScope is a getter; the Stack backing field chain needs verification against the actual dex field names — alternatively capture scope handles from invalidateForResult receiver lines, which already print recv=h<n>).
+
+### cont.1949 — binary fork DECIDED: pass-assembly consumption without re-execution
+
+The cont.1948 decisive measurement (scope handles in the `invalidations`
+map keys — `invk=` census) ran on a fresh first-boot probe:
+
+- `invalidateForResult` fired 72 times; 52/53 `invk` census lines show
+  the exact scope handles from preceding `invalidateForResult` calls
+  present in the `invalidations` map — **registration is healthy**. The
+  anchor-gauntlet-drops-registration half of the fork is dead.
+- `performRecompose` consumes non-empty invalidation sets (invn up to
+  10) — the pass assembly runs.
+- The smoking gun: at the pass consuming `invn=10` on the victim
+  composition, `obs` went 54 → **37** net. In correct compose a recompose
+  pass re-records the reads of every re-executed scope, so net
+  observations across a pass stay flat or grow. A net drop of 17 across
+  a pass that consumed 10 invalidations is direct evidence that **the
+  scopes are consumed from `invalidations` but their re-execution never
+  re-records reads** — pass-assembly consumption without re-execution,
+  the second half of the fork, confirmed.
+
+The leaf is now fully reduced to: recompose passes consume invalidation
+entries but the scopes either don't re-execute or re-execute without
+their reads landing in `observations`. Since the dex code path involved
+(slot-table anchor resolution / recomposeToGroupEnd / movable-content
+relocation) is exactly the AOT-compile-eligible hot compose runtime,
+the next experiment is `OVELO_NO_AOT=1` on the first-boot nav leaf —
+if navigation works with AOT disabled, the root is an AOT-tier
+miscompilation of a compose-runtime method (the int-bitop differential
+test of cont.1944 passed, so it would be a different instruction shape
+or a control-flow/frame-layout divergence rather than integer bitops).

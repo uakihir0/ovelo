@@ -11529,6 +11529,24 @@ impl Vm {
                                                                                     stat.push_str(&format!(
                                                                                         " {short}={nn}"
                                                                                     ));
+                                                                                    // cont.1949: for the
+                                                                                    // invalidations map dump
+                                                                                    // the scope-key handles —
+                                                                                    // the decisive whether-
+                                                                                    // the-victim-entered bit.
+                                                                                    if short == "invn" && nn > 0 {
+                                                                                        let ks: Vec<String> = data.iter()
+                                                                                            .filter_map(|v| match v {
+                                                                                                V::Ref(r) if *r != 0 => Some(format!("h{r}")),
+                                                                                                _ => None,
+                                                                                            })
+                                                                                            .take(8)
+                                                                                            .collect();
+                                                                                        stat.push_str(&format!(
+                                                                                            " invk={}",
+                                                                                            ks.join(",")
+                                                                                        ));
+                                                                                    }
                                                                                     got = true;
                                                                                 }
                                                                             }
