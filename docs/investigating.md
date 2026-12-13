@@ -36043,3 +36043,7 @@ leak is unscoped.
 ## cont.6216 — screentime dial render
 
 - de.markusfisch.android.screentime: beautiful 24h-usage clock dial canvas render (hour numerals, tick marks, Day Reset marker). markusfisch-family canvas excellence confirmed.
+
+## cont.6217 — wave harvest
+
+- net.stargw.fok: firewall shell renders with correct OFF degradation.
