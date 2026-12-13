@@ -36313,3 +36313,7 @@ leak is unscoped.
 
 - com.webmini.app: WebView Manager correctly introspects the runtime-reported WebView — "com.google.android.webview 137.0.7151.68 (609919333)" exactly matching the version we report since the starlingmap fix, proving the version-reporting pipeline is accurately visible to third-party apps. Honest note: it flags the implementation as unsupported (correct — it is not real Chrome).
 - ai.agent1c.hitomi.open: accurate degradation introspection (Termux-not-installed detection, overlay permission state).
+
+## cont.6253 — pile onboarding negative
+
+- es.pile: onboarding renders accurately; honest negative — Skip tap does not advance (compose clickable family, lane).
