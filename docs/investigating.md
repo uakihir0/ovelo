@@ -36428,3 +36428,33 @@ leak is unscoped.
 - Probe timing lesson: script wall-clock lags script-time badly under
   load — the fixed-time dump trigger at +372s fired before the dialog
   existed; watcher re-armed keyed on NestedEntryEDITED +8s.
+
+## cont.6265 — rechnen compose input verified
+
+- com.rechnen.app: Create-user bottom-sheet chain — tap fires sheet with focused name field, typed "tester" lands accurately with cursor (compose text input WORKS in this app — counter-evidence to universal compose input gap). Honest defects: scrim mis-renders as opaque gray block covering content; sheet Create overlaps.
+
+## cont.6266 — tacticmaster DB seeding now works; crash narrowed
+
+- com.tacticmaster: MAJOR progress — bundled 36MB puzzle.db now copies from assets and queries correctly (SELECT lichess_db_puzzle Rating 1550-1650 returns 5 rows with real FEN/moves data — DB seeding + asset copy pipeline end-to-end, fixed since the original "puzzle DB never populates" finding). REMAINING crash narrowed: "Invalid puzzle index" NoSuchElementException persists in cp.a() during onCreate despite data presence — not a data-layer problem anymore; likely cursor indexing/moveToPosition semantics or the puzzle-selection index logic (lane-adjacent cursor area). Doubled host path data/files/data/local/ovelo/files/puzzle.db is consistent between copy and open (harmless).
+
+## cont.6267 — wave: vouchercalc arithmetic verified
+
+- de.cryptobitch.muelli.vouchercalc: VERIFIED live arithmetic chain — default inputs (0 vouchers, price 12.51) produce correct derived math: "2 x 5.77 = 11.54 / 12.51 - 11.54 = -0.97 / 3 vouchers give +4.80 (17.31-12.51) / 38.37% tip" — all arithmetic correct (4.80/12.51=38.4%). Compute pipeline end-to-end. Honest caveat: input fields visually overlap at top (measure-collapse family); typed-input chain untested due to overlap.
+- org.ttrssreader: welcome screen renders correctly (copy, actionbar icons, Preferences button). Preferences tap fires and the welcome content IS dismissed — input reaches the app — but the preferences screen renders blank (honest negative, activity/fragment render gap).
+- com.oF2pks.chairlock: usage-access dialog renders with correct structure; fidelity defect: unicode escape "you\\u2019re" shows literally — string resource unescaping gap (new defect family, small).
+- org.traffxml.roadeagle: appbar renders, body dark/empty (speedcam map needs location).
+- luke.kfz: cordova-family failure dialog "connection to server unsuccessful (file:///android_asset/www/...)" — 7th member of the file://-WebView family (deep-WebView lane).
+- org.totschnig.myexpenses: splash spinner stuck at 12s (large complex app, interpreter-perf lane suspect).
+
+## cont.6268 — dddmodel2 dialog chain works, asset listing gap
+
+- org.andresoviedo.dddmodel2 (3D model viewer): VERIFIED 3-level dialog navigation chain — Menu → Load Model → Repository → Samples → "Select file" dialog each transition correct (input reaches dialog rows fine). BLOCKER found: the Select file dialog body is EMPTY although the APK bundles 26 assets/ entries incl. assets/models/*.gltf — AssetManager.list IS implemented in android.rs and no stubs fire, so the suspect is either adapter-row materialization inside dialog-hosted lists (cf. closed-unmerged PR #161 family) or the app reading via a path list() doesn't cover. High-value open investigation: fixing this unblocks GL model rendering tests (Avocado/Fox gltf samples).
+- io.github.austriancanvassociety.firehoseremote / org.vpilo.babymonitor / news.androidtv.launchonboot: minimal/blank (TV/broadcast apps, expected).
+- com.akdev.nofbeventscraper: renders with measure-collapse overlap (PASTE button over logo).
+
+## cont.6269 — numberguesser full game chain VERIFIED
+
+- com.numguesser.tonio_rpchp.numberguesser: VERIFIED flagship-tier game chain — typed "50" into the field, tapped GUESS, and the game state machine responded correctly: Tries 5→4, feedback "(50) So close! Is greater than", updated hint "50 < X", and the genie character's facial expression CHANGED (neutral → angry) reacting to game state. Input → RNG logic → reactive UI + reactive vector-art character. End-to-end.
+- sithakuru.sinhala.keyboard: Sinhala complex-script rendering flagship — correct conjunct shaping throughout setup instructions, working toggle switches (ENGLISH/sinhala variants). No tofu anywhere.
+- de.baumann.quitsmoking: clean themed onboarding (correct teal theme, logo, copy).
+- com.mystro256.autooffbluetooth / com.cookiesextractor.app: minimal/blank renders.

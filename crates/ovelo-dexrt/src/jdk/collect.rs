@@ -12108,3 +12108,8 @@ const P_RANDOM_GAUSS_CACHE: u32 = u32::MAX - 1411;
 const P_RANDOM_STATE: u32 = u32::MAX - 1412;
 
 
+
+/// Census-only re-export of the host list snapshot walker (cont.1952).
+pub(crate) fn list_snapshot_census(vm: &crate::Vm, h: u32) -> Option<Vec<V>> {
+    super::list_snapshot(vm, h)
+}
