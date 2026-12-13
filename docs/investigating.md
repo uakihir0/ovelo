@@ -37578,3 +37578,25 @@ leak is unscoped.
   remains clean when the framework parent is two hops up, pinning
   constructor-chain-hole detection against deeper hierarchies.
   902+1 green.
+
+## cont.6349 — actualizadoropendns navigation + form input chain
+
+- pc.javier.actualizadoropendns: PARTIAL CHAIN — ¡ACTUALIZAR! navigates to credentials form; testuser/testpass type correctly into Usuario/Clave fields. Honest gaps: Perfil field tap missed, GUARDAR never fired (tapview unmatched) — save/network-update unverified.
+- audio.omgsoundboard: dark blank. de.nellessen.usercontrolleddecryptionoperations: correct NFC-inactive degradation (German). com.rascarlo.adaptive.brightness.tile, com.dhangofa.networktoggle: probed.
+
+## cont.6350 — soundbored bitmap decode
+
+- com.bri1.soundbored2: soundboard with cork texture + sound-effect bitmap icons (drum/cricket/trombone/airhorn) decoding correctly.
+- com.mendhak.sheepyhorn: awesome-face bitmap renders.
+- exe.bbllw8.anemo: blank. protectedwp.safespace, io.github.an_dr_eas_k.ncphotowidget: no window.
+
+## cont.6351 — droidupnp degradation
+
+- org.droidupnp: correct "No device available" UPnP degradation; renderer transport UI renders.
+- com.danefinlay.ttsutil: minimal shell. com.kinetica.keyboard: probed.
+
+## cont.6352 — secuso shoppinglist SKIP chain (5th secuso chain)
+
+- privacyfriendlyshoppinglist.secuso.org: CHAIN — SKIP breaks onboarding → main Shopping List screen with FAB (5th verified secuso chain after memory/yatzy/circuittraining/sudoku).
+- com.debojitsantra.backlogtracker: polished compose setup wizard with guided-tour overlay + correct emoji category icons renders.
+- com.oF2pks.jquarks: minimal shell. de.HS_Aalen.don, com.truchsess.send2car: probed.
