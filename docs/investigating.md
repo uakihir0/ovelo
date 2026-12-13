@@ -35750,3 +35750,7 @@ leak is unscoped.
 ## cont.6175 — wave harvest
 
 - de.syss.MifareClassicTool: NFC tool menu renders (READ/WRITE TAG, EDIT/ANALYZE) with warning notice. com.tananaev.passportreader: e-Passport form renders accurately. app.rapidsplit: proper modal language dialog with scrim — but Next doesn't advance (dialog-input-routing family, recorded).
+
+## cont.6176 — wave harvest
+
+- org.piepmeyer.gauguin: KenKen-style puzzle game renders with game grid and help overlay; honest note — top bar white-on-white theme family.
