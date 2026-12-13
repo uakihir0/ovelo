@@ -37442,3 +37442,20 @@ leak is unscoped.
 - askanimus.arbeitszeiterfassung2: PARTIAL — CONTINUE tap reaches embedded wizard content (data-transfer prompt section collapses) but wizard doesn't advance pages.
 - livio.rssreader: FAB shell. com.rama.mako: no window. com.nima.socketchat: probed.
 - probe binary rebuilt with lane perf work (alloc census tripwire, no-boxing instantiate).
+
+## cont.1967 — release-bench deferral now empirically proven; matrix 24 classes (2026-12-13)
+
+- Release benchmark attempt: build aborted by disk watchdog at 116Mi
+  free during early dependency compilation (thiserror) — the release
+  dep tree cannot even start within available space. The machine's
+  APFS volume is 96% full from data OUTSIDE the repo (123Gi volume,
+  ~15Gi attributable to our work; target/release fully removed after
+  the attempt). EXACT requirement refined: the deferral is not
+  "cleanup our artifacts" — it needs external disk pressure relief
+  (user-visible large files outside the repo) or a different machine;
+  no amount of probe-artifact compression closes a ~500Mi+ gap.
+  Numbers recorded so no future session re-attempts blindly.
+- constructor matrix extended to 24 classes (RadioButton,
+  ToggleButton, Switch, Spinner, ListView, GridView,
+  HorizontalScrollView, NestedScrollView, Toolbar, appcompat Toolbar)
+  — all construct clean, negative direction intact. 902+1 green.
