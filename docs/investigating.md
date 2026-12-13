@@ -35108,3 +35108,13 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - io.github.double77x.radioscout: live radio-browser catalog renders — 68.2K station count, real stations with bitrate/codec/vote badges, decoded station logos, genre chips, mini player bar.
 - org.solovyev.android.calculator: onboarding wizard renders.
 - com.porter.tvremote: landscape server UI renders correctly.
+
+## cont.1915 — dialog frame pinned through P_PINNED_FRAME lane (2026-12-13)
+
+- layout_dialog_root now packs the centered frame into P_PINNED_FRAME
+  after frame_set — sweep_popup_frames re-asserts it every pass,
+  undoing the view_roots walker's origin reset before render. This
+  uses the existing window-overlay mechanism rather than adding
+  walker exclusions. Suite 873+37 green. probe49 validates: sig
+  readback should now match want (idem-miss collapses), plus EDITED
+  and scanroots regression pair.

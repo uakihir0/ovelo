@@ -30299,6 +30299,20 @@ pub(crate) fn layout_dialog_root(vm: &mut Vm, dialog: u32, root: u32) {
         );
     }
     frame_set(vm, root, x - pl, y - pt, x - pl + width, y - pt + height);
+    // Pin the centered frame (cont.1914): the view_roots frame walker
+    // rewrites overlay roots at the origin every pass — the same fight
+    // toasts already lose — resetting the dialog's centered position
+    // to (0,0,w,h) between sweeps (probe48 sig readback). The
+    // P_PINNED_FRAME lane exists exactly for window-like overlays:
+    // sweep_popup_frames re-asserts the packed frame every pass, so
+    // the walker's reset is undone before render.
+    {
+        let l = (x - pl) as i64 & 0xFFFF;
+        let t = (y - pt) as i64 & 0xFFFF;
+        let rr = (x - pl + width) as i64 & 0xFFFF;
+        let bb = (y - pt + height) as i64 & 0xFFFF;
+        pseudo_set(vm, root, P_PINNED_FRAME, V::I64((l << 48) | (t << 32) | (rr << 16) | bb));
+    }
     // The detach+attach cycle here was structurally vestigial
     // (cont.1912): popup-owned roots are REFUSED by attach_at's
     // popup guard — they render through the independent overlay lane,
