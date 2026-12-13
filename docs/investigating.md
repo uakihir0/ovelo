@@ -39121,3 +39121,5 @@ Open: whether P_TCOLOR's 0x1f000000 arrives via setTextColor(I)V direct
 resolution — the tcin probe instrumentation is in tree but couldn't
 answer before the boot stall blocked row inflation. TADBG getColor
 tracing (with stack frames) is the other armed probe.
+
+cont.6495 — wave: **smsforward correct render** (illustration bitmap, empty state); + tap shifts layout but no form materializes — partial. **simplekeyboard** correct IME-not-enabled degenerate dialog. **msggo** privacy policy render.
