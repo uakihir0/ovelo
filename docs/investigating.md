@@ -38900,6 +38900,8 @@ the density/metrics the row inflation context carries. All three
 residual visual defects (missing name, ghost counts) reduce to
 this one scaling leaf if confirmed.
 
+cont.6488 — **ttlchanger stepper chain verified** — taps decrement 64→62 correctly (stepper arithmetic+re-render); coordinate precision hit minus instead of plus. **proximitysensorfix checkbox toggle chain verified** — USE ALSO THE LIGHT SENSOR green-checked. **jrbpsurvey START chain verified** — navigates to route form (Tablet/Sensor ID fields, SELECT, SAVE/START); honest caveat: severe z-order defect — new form overlaps previous screen content (window/fragment transition painting, lane evidence). **ameixa** same menu as monochrome variant.
+
 ## cont.2006 — DRAINDBG probe: queries fire 64x with correct rows; scan+path lanes all refuted (2026-12-13)
 
 - DRAINDBG evidence fossify-gallery-draindbg-cont2006.log.gz:
@@ -39013,3 +39015,27 @@ for the row inflation context.
   exact failing-first repro. Disk freed to ~186Mi by deleting
   /tmp/ovelo-safe, raw probe logs/pngs (all already archived gz in
   docs/evidence). df verified.
+
+cont.6489 — wave: **cpudefense flagship-grade menu render** — chip bitmap logo, circuit-trace vectors with solder joints, correct unlit seven-segment 8.8.8.8, DIP-switch bitmap; honest negative: START NEW GAME button dead (custom imagebutton hit family). **shareviahttp** correct PICK FILES render. **openbooksdownloader** empty shell.
+
+## cont.6525 — white-text resolution exists but hits gone views; deck-name extraction trace inconclusive — cap raised
+
+Correlating TCOLORDBG with viewdump in one boot: the ffffff
+resolutions belong to vis=8 GONE zero-frame views (h12553 — a
+toolbar subtitle slot), so the white-text resolution is not directly
+the deck-name leaf — though actionBarTextColor resolving WHITE in a
+light theme is semantically wrong on its own and worth a separate
+look. The deck-name view (text="Default") produced NO tcolordbg
+line at all — but the probe saturated its 2000-line cap before the
+rows inflate (rows appear only after collection load), so the
+absence is an artifact. Cap raised to 200000 for the next probe.
+Two live readings once the trace lands: (a) the extraction never
+runs for the name view — the paint path never executes for it at
+all — which would make this a draw-dispatch leaf rather than a
+color leaf; (b) it resolves transparent/white through the xmlattr
+branch, confirming the color-resolution leaf with the exact wrong
+value in hand.
+
+cont.6490 — wave: **wortmuehle flagship-grade game board** — 3x3 letter tiles with correct letter values, center highlight, connection lines, score pills; partial chain: tile taps reach game (board rearranged/shuffled — input→game state verified) but exact word-entry semantics unverified. **FitTrack high-quality render** (welcome + correct empty card + bottom nav); honest negative: Start Workout compose button dead (compose-button hit family — tapview indexes nothing). **bluepass4** correct render. **roboyard** dark empty.
+
+cont.6491 — wave: **boshiamyime high-fidelity CJK settings render** — Traditional Chinese Boshiamy IME settings, correct green-ON/grey-OFF switch states, slider at 50, full keyboard preview with CJK keys. **shopwithmom** correct tabs+FAB render; honest negative: FAB dead (FAB hit family).
