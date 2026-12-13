@@ -1401,17 +1401,25 @@ pub(crate) fn call(
                     // runBlocking, and the drain-within return is the only
                     // emulation that preserves its Java stack (the unwind
                     // below kills the composition — tasks.org's splash
-                    // never lifted for exactly this reason).
-                    let blocking_waiter = vm.cur_thread != 0
-                        && vm
-                            .describe_stack()
-                            .iter()
-                            .rev()
-                            .take(8)
-                            .any(|m| {
-                                m.contains("runBlocking")
-                                    || m.contains("BlockingCoroutine;.joinBlocking")
-                            });
+                    // never lifted for exactly this reason). Release apps
+                    // can R8-rename the kotlinx frames, so main-thread
+                    // identity itself is the robust discriminator: a main
+                    // activation must never enter the worker requeue path,
+                    // even when maincoro backing registered it as a
+                    // yielder for quantum preemption.
+                    let parking_on_main =
+                        vm.cur_thread == 0 || vm.cur_thread == vm.main_thread_h;
+                    let blocking_waiter = parking_on_main
+                        || (vm.cur_thread != 0
+                            && vm
+                                .describe_stack()
+                                .iter()
+                                .rev()
+                                .take(8)
+                                .any(|m| {
+                                    m.contains("runBlocking")
+                                        || m.contains("BlockingCoroutine;.joinBlocking")
+                                }));
                     if blocking_waiter {
                         // `runBlocking` parks its own Java stack while a
                         // child coroutine completes. Requeue-and-restart
@@ -1481,8 +1489,13 @@ pub(crate) fn call(
                 // AnkiDroid DeckPicker.onCreate crashed here: runBlocking's
                 // event loop calls untimed LockSupport.park() on the main
                 // thread, which bypassed every discrimination gate above
-                // (cont.972-3).
-                if vm.cur_runnable == 0
+                // (cont.972-3). Main identity is explicit here too:
+                // maincoro may register the runnable as a yielder for
+                // quantum preemption, but that registration must not make
+                // a main-thread park use the worker restart path.
+                if vm.cur_thread == 0
+                    || vm.cur_thread == vm.main_thread_h
+                    || vm.cur_runnable == 0
                     || !vm.worker_yielders.contains_key(&vm.cur_runnable)
                 {
                     if crate::dbg_flag("OVELO_PARKDBG") {
@@ -11300,6 +11313,47 @@ mod park_drain_tests {
                 other.is_ok()
             ),
         }
+    }
+
+    #[test]
+    fn main_thread_park_never_enters_worker_requeue() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        vm.main_thread_h = 77;
+        vm.cur_thread = 77;
+        vm.cur_runnable = 4242;
+        vm.worker_yielders.insert(4242, 1);
+        let deadline = crate::jdk::now_ms() + 1000;
+        let r = crate::jdk::collect::call(
+            &mut vm,
+            "Ljava/util/concurrent/locks/LockSupport;",
+            "parkUntil",
+            "(J)V",
+            &[V::I64(deadline)],
+        );
+        assert!(
+            matches!(r, Ok(Some(None))),
+            "main-thread timed park must drain/return in place even when maincoro registered the runnable"
+        );
+        let untimed = crate::jdk::collect::call(
+            &mut vm,
+            "Ljava/util/concurrent/locks/LockSupport;",
+            "park",
+            "()V",
+            &[],
+        );
+        assert!(
+            matches!(untimed, Ok(Some(None))),
+            "main-thread untimed park must drain/return in place even when maincoro registered the runnable"
+        );
     }
 }
 

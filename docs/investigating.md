@@ -37910,6 +37910,25 @@ leak is unscoped.
 - danielmeek32.compass: compass degree readout 270° renders large with heart/settings actions — magnetometer sensor pipeline surface.
 - com.daemon.ssh: SSH server config UI renders (port 802, fingerprints, toggles). org.playhex.twa: blank (TWA WebView). com.sdcardstoryteller: probed.
 
+## cont.1980 — corpus inventory for the next probe lane (2026-12-13)
+
+- Store census: 88 apps installed under ~/.ovelo/store/apps — the
+  corpus for post-KeePassDX surface mining is rich. Highest-value
+  candidates for the next STUBDBG probe (diverse framework surface,
+  not yet mined in the journal): org.tasks (large modern app),
+  eu.faircode.email (email = intensive framework use),
+  org.fossify.calendar / org.fossify.contacts (fossify family shares
+  one codebase — one probe covers the family's surface),
+  com.ichi2.anki (largest), org.secuso.privacyfriendly* family.
+- MECHANICAL RESUME for the next segment: pick org.tasks; copy
+  target/debug/ovelo to /tmp/ovelo-safe (never cargo build while
+  probing); write the probe script with a heredoc in ITS OWN command
+  and ls-verify byte count before launching; run with OVELO_STUBDBG=1
+  OVELO_PICKER_CANCEL unset; mine the stub census after ~60s; each
+  unimplemented high-frequency stub is a finding — implement the top
+  one with a failing-first test. Probe-script trap (cont.1926) and
+  zcat-macos trap (use gunzip -c) apply.
+
 ## cont.6389 — nlweer LIVE weather radar flagship
 
 - foss.cnugteren.nlweer: LIVE Dutch weather map — precipitation radar tiles (blue rain cells over the Netherlands) + live temperature bubbles (10.1/10.2/9.0°C) at correct geographic positions. Network radar tiles + data overlay + map rendering end-to-end — among the strongest network+map verifications.
@@ -37938,3 +37957,12 @@ leak is unscoped.
 - org.lichess.mobileV2: libflutter.so fails to load with elf.unresolved: __system_property_find — Android libc system-properties API missing from the ELF loader's symbol table. Concrete symbol-level evidence for the native-ELF lane: implementing __system_property_find/__system_property_get/__system_property_read family may unblock ALL Flutter apps (lichess, souvenirs, etc).
 
 cont.6395 — native-ELF symbol coverage increment (Flutter-unblock progress, partial): added `__system_property_find` (honest null = property absent) + `__system_property_read` defensive zeroing shim; `AAsset_isAllocated` → 1; `sched_getcpu` → 0; stdin/stdout/stderr host_dlsym remap to Darwin `__stdinp/__stdoutp/__stderrp` (Bionic names are real data symbols, Darwin hides them — data-sym resolution path existed but dlsym returned null). Result on lichess probe chain: unresolved symbol sequence advanced __system_property_find → AAsset_isAllocated → stderr → sched_getcpu → now blocked at `eglCreateImageKHR` (Flutter hard-requires EGL images — GL/EGL texture pipeline lane) + `__gnu_strerror_r` (glibc-only) + `OrtGetApiBase` (onnxruntime internal dep-ordering). Flutter apps remain blank pending the EGL lane; the landed symbols serve all native-ELF apps generically. Tests 905 pass.
+
+## cont.6395 — AnkiDroid note-editor field materialization root-caused to main-thread timed parks entering the worker requeue path; fixed
+
+- Symptom after the cont.6379 empty-collection fix: the Add speed-dial opened `NoteEditorActivity`, but `CardEditorEditFieldsLayout` stayed empty (`nc=0`), bottom buttons had no text, and no `FieldEditText` was ever constructed. Backend tracing initially made protobuf serialization look suspect: `defaultsForAdding` (service 25 method 3) ran, while `newNote` (service 25 method 0) never did.
+- Exact dex/source correlation disproved that theory. R8 inlined `Note.fromNotetypeId` directly into `Lrk5;->Q`: `CollectionManager.getColUnsafe` (`Lr71;->f`) → collection → `notetypes.current` → notetype id → protobuf `NotetypeId` serialization → backend `newNote` → `Lkj5;->i`. Method tracing showed `Q` invoked `Lr71;->f` and never even reached `Li71;->r`; the freeze was inside `getColUnsafe`, before protobuf construction.
+- `getColUnsafe` uses `runBlocking { withQueue { ... } }`. On release AnkiDroid the kotlinx frames are R8-renamed, so ovelo's name-based `runBlocking` discrimination did not fire. With maincoro backing, the main-queue runnable was also present in `worker_yielders`; a timed `LockSupport.park*` from the main thread therefore entered the worker requeue/unwind path (`parkraise` at `Lrk5;.Q`) instead of draining in place. The blocked `getColUnsafe` never completed and note construction stopped before `newNote`.
+- Fix: main-thread identity now forces timed and untimed parks onto the drain-and-return-in-place path even when maincoro registered the runnable as a yielder. This is the robust discriminator because release builds can rename every coroutine frame. Regression coverage pins that main-thread parks with a registered yielder do not unwind into the worker requeue path.
+- End-to-end validation: after the fix `Lr71;->f` returns, `Li71;->r`, `Lx73;->A0`, `Llm5;->e`, `Lkj5;->i`, and `Lkj5;->g` execute in order; the logical view tree contains visible Front and Back `FieldEditText` rows, Type=Basic, Deck=Default, `Cards: Card 1`, and the formatting toolbar. Visual evidence: `docs/evidence/ankidroid-note-editor-fields-cont6395.png`. Focused regression green.
+
