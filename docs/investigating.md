@@ -34999,3 +34999,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 
 - org.softcatala.traductor: FLAGSHIP VERIFIED — typed "buenos dias" (Spanish), output shows "bons dies" (correct Catalan) — input → live translation service → correct output, network translation pipeline end-to-end.
 - com.guruswarupa.launchh: polished onboarding renders. com.taotao.healthtracker: blank.
+
+## cont.6078 — audiometer logarithmic meter scale
+
+- com.quaap.audiometer: dBFS meter scale renders with correct logarithmic spacing.
+- com.github.siggel.coordinatejoker: intro wizard renders.
+- com.brentpanther.litecoinwidget: settings render, dialog double-rendered (dialog-inline family).
