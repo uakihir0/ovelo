@@ -36713,3 +36713,10 @@ leak is unscoped.
 - io.github.lufte.lona: 8th member of the file:///android_asset/www cordova failure family — "connection to server unsuccessful" + Application Error overlap (deep-WebView lane).
 - tranquvis.simplesmsremote: module icons + tour overlay render (overlap defects present).
 - org.jfedor.nxtremotecontrol / biz.binarysolutions.stress / net.schueller.instarepost: blank.
+
+## cont.6292 — roam GPS degradation, todotree render
+
+- com.nic.roam: correct GPS degradation — big speedo "0" with "searching for GPS" (sensor-absent environment handled properly).
+- nl.tsmeets.todotree: renders root node + MORE/GRAB/PLACE/INSERT action bar.
+- name.seguri.android.isphoneencrypted: custom red-blob status indicator draws (encryption introspection art).
+- nodom.darkfm.inventoryguimobile / de.devmil.muzei.bingimageofthedayartsource / fr.witchdoctors.c4ffein.oosfirmwareextractor: blank/no window.
