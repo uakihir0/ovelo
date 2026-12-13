@@ -38342,3 +38342,5 @@ cont.6455 — **dscautorename dialog-dismiss chain verified** — Help AlertDial
 cont.6456 — wave: **teclado correct IME-not-enabled detection** (accurate introspection dialog — IME indeed not enabled, correct degenerate). **feedexfork partial** — correct appbar+icons but feed list empty (async load or empty state not materialized); drawer tap inconclusive.
 
 cont.6457 — wave: ricordamelo partial (correct green theme+icons but severe tab-label measure-collapse overlap). redtrigger dark empty. upgradeall no window (crashes/exits — recorded).
+
+cont.6458 — **es.pile wizard chain verified** — two Next taps advanced Welcome→page3 "Full PDF Support" (dot indicator correctly at position 3/4). Compose onboarding navigation working. Honest note: hero images don't render (gray placeholder boxes — image asset gap).
