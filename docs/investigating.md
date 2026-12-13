@@ -33821,3 +33821,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - me.danb.retherm: RTD calculator form renders; input partially lands (".5" of "138.5" — early chars lost before focus settled) and CALCULATE no-ops without radio selection. Honest partial.
 - com.zaelio.app: session-list empty state renders cleanly.
 - de.niendo.ImapNotes3: chrome renders.
+
+## cont.5942 — probe rebuilt #969 (851 tests); flipacoin no visible rng change
+
+- Probe rebuilt with #969 (zero-scale paint fix) + keydbg instrumentation; 851 tests green.
+- org.ecos.logic.flip_a_coin: coin art renders but FLIP tap produces no visible change (black result box stays empty) — honest negative, rng/render chain not verified.
+- org.woheller69.PeakOrama: info dialog renders. com.ulicae.cinelog: chrome+FAB.
