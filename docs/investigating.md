@@ -34125,3 +34125,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - com.tunefriend.app: high-fidelity dark login (gradient button, password dots, checkbox state).
 - com.benny.pxerstudio: pixel-art editor chrome (canvas, undo/redo, color picker).
 - com.github.vatbub.scoreboard: empty state with hand-drawn font.
+
+## cont.5968 — duckassist duck.ai full UI; ccgt live tuner gauge
+
+- org.duckassist.app: TOP-TIER — Duck.ai by DuckDuckGo full UI: logo decode pixel-perfect, chat input card, model selector "6 Luna", suggestion chips, privacy links.
+- de.fff.ccgt: tuner gauge renders (cent scale, green/red arc) with live audio state "Audio 1 fps" — audio capture pipeline state alive.
+- com.fixupxer: clean material URL-tool UI.
