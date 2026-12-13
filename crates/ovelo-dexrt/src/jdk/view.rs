@@ -2989,6 +2989,10 @@ fn enforced_popup_frame(vm: &Vm, h: u32) -> Option<(i32, i32, i32, i32)> {
 }
 
 pub(crate) fn frame_set(vm: &mut Vm, h: u32, l: i32, t: i32, r: i32, b: i32) -> bool {
+    frame_set_write(vm, h, l, t, r, b)
+}
+
+fn frame_set_write(vm: &mut Vm, h: u32, l: i32, t: i32, r: i32, b: i32) -> bool {
     // wm.addView popup roots with a wrap rescue measurement have their
     // frames owned by the sweep (cont.841): dex-driven measure/layout
     // passes hammer a degenerate full-screen frame over the correct one
@@ -3001,12 +3005,49 @@ pub(crate) fn frame_set(vm: &mut Vm, h: u32, l: i32, t: i32, r: i32, b: i32) -> 
         Some(f) => f,
         None => (l, t, r, b),
     };
+    // Dialog content edge enforcement (cont.1942): the appcompat dex
+    // layout chain positions the dialog decor in WINDOW coordinates and
+    // compensates for the panel's position by subtraction — writing the
+    // direct content child's frame at the negative of the panel origin
+    // ((-36,-328) for a panel centered at (36,328), shifting the whole
+    // populated dialog outside its own panel: the empty-white-box
+    // defect). A negative-origin write on the direct content child of a
+    // dialog panel is never legitimate — the content fills the panel
+    // from its own origin — so shift the write back to zero keeping the
+    // size. Positive offsets (host-synthesized title/button layouts)
+    // are untouched.
+    if l < 0 || t < 0 {
+        let is_dialog_content = match pseudo_get(vm, h, P_PARENT) {
+            Some(V::Ref(p)) if p != 0 => {
+                pseudo_get(vm, p, P_POPUP_ROOT).is_some()
+                    && pseudo_get(vm, p, P_DIALOG_CONTENT) == Some(V::Ref(h))
+            }
+            _ => false,
+        };
+        if is_dialog_content {
+            let (w, hh) = (r - l, b - t);
+            let nl = if l < 0 { 0 } else { l };
+            let nt = if t < 0 { 0 } else { t };
+            return frame_set_write(vm, h, nl, nt, nl + w, nt + hh);
+        }
+    }
     static FDBG: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
     if let Some(f) = FDBG.get_or_init(|| std::env::var("OVELO_FRAMEDBG").ok()) {
         let cd = class_of(vm, V::Ref(h));
         if f.is_empty() || f.split(',').any(|s| cd.contains(s)) {
             let (ow, oh) = (pint(vm, h, P_RIGHT) - pint(vm, h, P_LEFT), pint(vm, h, P_BOTTOM) - pint(vm, h, P_TOP));
             eprintln!("[framedbg] h{h} {cd} ({ow}x{oh}) -> ({l},{t},{r},{b})");
+        }
+    }
+    // cont.1942: negative-frame watchpoint — a parent-relative child frame
+    // with negative origin is almost always the dialog decor-edge defect
+    // (content shifted out of the panel). Print the caller chain so the
+    // writing lane is identifiable without a reproducer-specific probe.
+    if (l < 0 || t < 0) && crate::dbg_flag("OVELO_NEGFRAMEDBG") {
+        let cd = class_of(vm, V::Ref(h));
+        eprintln!("[negframe] h{h} {cd} -> ({l},{t},{r},{b})");
+        for (i, m) in vm.stack.iter().rev().take(6).enumerate() {
+            eprintln!("[negframe]   caller[{i}] {}", vm.describe_method(*m));
         }
     }
     let old_w = if pseudo_get(vm, h, P_RIGHT).is_some() {
@@ -30302,6 +30343,39 @@ pub(crate) fn layout_dialog_root(vm: &mut Vm, dialog: u32, root: u32) {
         // guard: the sweep retries once the activity content exists.
         vm.dialog_layout_active.remove(&root);
         return;
+    }
+    // Settled-skip (cont.1942): the sweep re-entered this driver every
+    // pass — 15-16k measure chains per dialog per probe — even after the
+    // detach/attach idempotency engaged, because the cheap-signature
+    // argument still paid two full dex measure chains per pass. When the
+    // view tree has not mutated since the last successful layout AND the
+    // pin already matches the live frame, nothing the measure could
+    // feed back has changed: skip the entire chain. Any mutation bumps
+    // view_gen and re-arms exactly one honest measure.
+    if let Some(V::I64(packed)) = pseudo_get(vm, root, P_PINNED_FRAME) {
+        let l = ((packed >> 48) & 0xFFFF) as i32;
+        let t = ((packed >> 32) & 0xFFFF) as i32;
+        let rr = ((packed >> 16) & 0xFFFF) as i32;
+        let bb = (packed & 0xFFFF) as i32;
+        let cur = [
+            pint(vm, root, P_LEFT),
+            pint(vm, root, P_TOP),
+            pint(vm, root, P_RIGHT),
+            pint(vm, root, P_BOTTOM),
+        ];
+        if cur == [l, t, rr, bb] {
+            let key = (root as u64) << 32;
+            static DIALOG_LAYOUT_GEN: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<u64, u64>>> =
+                std::sync::LazyLock::new(|| std::sync::Mutex::new(std::collections::HashMap::new()));
+            let mut g = DIALOG_LAYOUT_GEN.lock().unwrap();
+            let settled = g.get(&key).copied() == Some(vm.view_gen);
+            if settled {
+                vm.dialog_layout_active.remove(&root);
+                return;
+            }
+            g.insert(key, vm.view_gen);
+            drop(g);
+        }
     }
     let (ww, wh) = vm.window_size;
     let max_width = (ww * 4 / 5).clamp(240, 680).min(ww);
