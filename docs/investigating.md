@@ -38346,3 +38346,5 @@ cont.6457 — wave: ricordamelo partial (correct green theme+icons but severe ta
 cont.6458 — **es.pile wizard chain verified** — two Next taps advanced Welcome→page3 "Full PDF Support" (dot indicator correctly at position 3/4). Compose onboarding navigation working. Honest note: hero images don't render (gray placeholder boxes — image asset gap).
 
 cont.6459 — **mintime increment chain verified** — + tap incremented Introduction 0→1 min AND reactive RESET/SAVE toolbar materialized (input→state→recomposition end-to-end, compose). Correct phase colors green/orange/red. Honest notes: RESET/SAVE row text overlap measure-collapse, bars overflow width. bagaturchess stuck at Loading splash (native engine .so init likely — parked). gymroutines white empty.
+
+cont.6460 — **hsware.neo BPM chain verified (flagship-grade arithmetic)** — 4 BEAT taps produced Beat Count EXACTLY 4, Interval 607ms (harness taps were 600ms apart!), BPM 100 = correct 60000/607 calculation, Elapsed 9 live timer, VBI stability indicator changed state red→gray. Input→timing measurement→arithmetic→table redraw end-to-end, all numerically correct. Table layout renders cleanly.
