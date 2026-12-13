@@ -36111,3 +36111,26 @@ leak is unscoped.
 ## cont.6224 — bitcointicker WorkManager alive but price fetch retries
 
 - dev.steamy.bitcointicker: polished dark crypto UI renders fully (BTC/EUR header, price-history chart frame, time-range slider 1h..All). Notable positive: androidx WorkManager pipeline is alive end-to-end — JobScheduler scheduling, GreedyScheduler tracking, WorkerWrapper executing PriceUpdateWorker. Honest negative: worker result RETRY — the price network fetch never completes (lane-adjacent network/worker constraint area), price stays "—".
+
+## cont.1934 — orange-bg chain narrowed to the view-bg resolution arms (2026-12-13)
+
+- Verified post-merge: the other session's ripple fixes plus mine are
+  all in (888+37 green). drawable_flat_color already handles ripples
+  correctly (content-item mining, mask skip, state-aware descent —
+  cont.1051/1138). The framework colorControlHighlight default is
+  0x1f000000 translucent — the 0xfff57c00 solid orange can only be a
+  KeePassDX THEME override of colorControlHighlight or colorAccent
+  reaching the view bg through a resolution arm that treats the ripple
+  reference as a color.
+- The treedbg bg= lane chain (view.rs:3677+): P_BGCOLOR → drawable
+  P_DRAW_COLOR/wrapper color → P_BGRES → attr background color_v →
+  backgroundTint → xml-style arms → ctor-defStyle arms. color_v chases
+  attr references and — for entries resolving to XML drawable files —
+  yields "the drawable's representative fill color" BY DESIGN. For a
+  ripple that design is wrong whenever the theme colors it solid: the
+  ripple feedback color is never a rest fill.
+- NEXT PROBE (cheap, no TREEDBG): OVELO_BGDBG=1 + edit-form script —
+  the [bgdbg] rows name the exact arm resolving 0xfff57c00 for
+  h28801-classed CheckableImageButtons. Then the fix is surgical:
+  ripple-typed resolution targets yield no color in color_v (mirror
+  the drawable_flat_color rule: content item or nothing).
