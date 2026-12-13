@@ -37244,3 +37244,9 @@ leak is unscoped.
 ## cont.6324 — ListPreference %s substitution runtime fix (verified)
 
 - ROOT CAUSE + FIX: legacy preference screens render XML summaries directly, skipping AOSP's ListPreference entry interpolation. Implemented entries/entryValues join + persisted/default value resolution + getPersisted*/persist* bridge. poke.notifier verified: "Floating menu position" now shows "Top left" (was raw "%s"). Systemic — affects all legacy ListPreference apps (tacticmaster/suntimescalendars families partially). Tests 898 green.
+
+## cont.6325 — fontstylr unicode transform chain verified
+
+- com.fontstylr: CHAIN verified — typing "hello" populates transformation list (Gothic Fraktur/Gothic Bold/Script/Gl1tch3d/Bold/SQUARED rows with copy icons). Input→unicode transform→render end-to-end. Honest fidelity: mathematical-alphanumeric glyphs largely tofu (font coverage lane), row overlaps.
+- ch.hgdev.toposuite: about page renders with correct text/links; supporter images broken outlined boxes (image decode family).
+- org.kore.kolabnotes.android: orange appbar, body blank.
