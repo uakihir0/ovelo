@@ -24560,3 +24560,53 @@ VERIFICATION IN FLIGHT: identical keyhit measurement on the SEEDED boot
 (where navigation works) — keyobs=1 there pins the difference to the
 firstboot recomposition history (strip-without-reread), keyobs=0 there
 too would invalidate the framing entirely.
+
+## cont.1899 — firstboot navigation leaf: crime scene fully reconstructed — strip-after-recompose inversion + conditional-bucket deadlock
+
+Combined biography probe (bio-fb.log, bigq clean config): instrumentation now traces
+recordReadOf/drain/addPendingInvalidationsLocked/recordModificationsOf/performRecompose
+with per-composition scatter-map censuses AND cc (areChildrenComposing) values.
+
+**The exact sequence for the nav-state's observing composition (h16782946):**
+1. composition grows healthily to obs=132 during home composition (L9809-L11775)
+2. drains at L11774/L12183 pass with obs=132 — healthy
+3. performRecompose fires (L12243/12246) — the body RE-EXECUTES: 64 recordReadOf events
+   on h16782946 at L12247+, mostly cc=0 — reads DO re-run in normal recording context
+4. between end-of-re-reads and the next drain the obs census COLLAPSES 132→21 (L12375
+   drain entry) — the strip landed AFTER the recomposition re-recorded, not before
+5. setTask write arrives at L12377 — the propagation scans find keyobs=0 keyder=0 in
+   ALL 9 receiving compositions — the freshly re-recorded observations are already gone
+6. performRecompose post-write: ZERO — no further recompose ever comes
+
+**Second structural defect visible in every composition: the conditional-invalidation
+bucket NEVER drains.** cinv=1-2 persists unchanged across all late drains (h16782946
+cinv=2, h16800704 cinv=1). In compose 1.12.1 `conditionallyInvalidatedScopes` only
+drains via `forgetConditionalScopes=true` in drainPendingModificationsForCompositionLocked
+(composition-start path); the write-time drain uses forget=false which buckets conditional
+scopes WITHOUT scheduling recomposes. The cinv census never returns to 0 anywhere in
+firstboot — conditional invalidations are a dead letter box.
+
+**Corrections to earlier hypotheses:**
+- childrenComposing is the DERIVED-STATE observer counter in 1.12.1 (GapComposer.kt:
+  incremented in derivedStateObserver start/done), NOT subcomposition nesting — reads at
+  cc>0 are reads inside derivedStateOf calculations, correctly excluded from observations
+  (they feed derivedStates instead). The cc>0 population is normal compose behavior.
+- the record-time-drop hypothesis is DEAD in all forms: the nav-state reads fire at cc=0
+  on the correct composition instances both in the original composition AND in the
+  recompose re-reads — the recording context is normal at read time.
+- alreadyRead/token desync is now the ONLY remaining read-path candidate, and it is
+  secondary: even perfectly recorded observations are destroyed by the inverted strip.
+
+**The two candidate root mechanisms (both consistent with all evidence):**
+(a) ORDERING INVERSION: invalidation processing (drain+strip) lands AFTER the recompose
+    it itself triggered — consistent with pausable-composition/movable-content paths
+    (drainPendingModificationsOutOfBandLocked/updateMovingInvalidations) reordering the
+    write processing. Firstboot differs from seeded exactly in the setup→home NAVIGATION
+    TRANSITION (animated/movable content); seeded starts at home with no transition.
+(b) snapshot-token non-advance: scope.recordRead uses currentToken per pass; if
+    RecomposeScopeImpl.start() is not called or tokens repeat, re-reads hit alreadyRead
+    and never re-record even when they should.
+
+**Next decisive probe:** trace RecomposeScopeImpl;.start token values + scopeSkipped +
+updateMovingInvalidations/adoptedBy activity in firstboot vs seeded — discriminates (a)
+vs (b) directly and tests the movable-content involvement.
