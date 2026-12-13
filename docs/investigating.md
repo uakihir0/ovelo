@@ -34463,3 +34463,8 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - com.bald.uriah.baldphone: wizard renders correct large-print accessibility design.
 - askanimus.arbeitszeiterfassung2: setup wizard renders with correct folder-missing degradation.
 - com.gitlab.cyberghost13337.socialthreadmarkdown: blank.
+
+## cont.6004 — wave batch
+
+- com.helddertierwelt.mentalmath: custom segmented controls render but labels invisible (white-on-white family).
+- cityfreqs.com.pilfershushjammer: toolbar+tabs render. com.flauschcode.broccoli: blank body.
