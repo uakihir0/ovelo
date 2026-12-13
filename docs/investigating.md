@@ -34575,3 +34575,8 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 ## cont.6019 — wave batch
 
 - app.starpath: correct permission-status degradation screen. ch.bubendorf.locusaddon.gsakdatabase: full settings list correct. a2dp.Vol: correct UI.
+
+## cont.6020 — kanjirecog canvas negative
+
+- ch.seto.kanjirecog: drawing canvas renders but swipe input does not register strokes (count stays 0) — custom-canvas input depth family again.
+- at.priv.graf.zazentimer: correct UI. com.adguard.android.contentblocker: no window.
