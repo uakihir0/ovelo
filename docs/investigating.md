@@ -38418,3 +38418,5 @@ cont.6469 — wave: simplereminder correct changelog render (serif typography, v
 cont.6470 — wave: **qonvert strong render** (programmer converter: base labels, checkbox rows correct green-checked state, COMPLEMENT/DMS switches, custom keypad correct symbols) but digit taps don't land in expression (custom keypad hit family — honest negative). starlingmap white empty.
 
 cont.6471 — wave: **siteswapgenerator GENERATE partial chain** — fired, navigated to results screen (back arrow) but list empty (generation is exponential-time — could be genuinely computing, or async lane; inconclusive). Input form correct render.
+
+cont.6472 — **wivewa input chain partial verified** — typed "wivewa.de" landed in Domain field with correct material floating-label animation. Weiter didn't navigate (fired before typing finished in harness, or compose hit — inconclusive). German typography correct.
