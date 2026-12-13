@@ -35028,3 +35028,8 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - uk.co.busydoingnothing.pocketrl: shorthand dictionary fully enumerated from database with correct part-of-speech labels and custom shorthand glyphs.
 - com.wian.inkorb: interactive tutorial overlay renders with correct step counter.
 - evil.spin: decision wheel UI renders.
+
+## cont.6083 — warpclock renders
+
+- com.antonok.warpclock: sleep-duration picker renders correctly.
+- se.arctosoft.vault: nearly blank. org.voidptr.swpieview: appbar only.
