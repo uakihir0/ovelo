@@ -29818,10 +29818,15 @@ pub(crate) fn toast_show(vm: &mut Vm, toast: u32) {
     let height = 38;
     let x = ((ww - width) / 2).max(0);
     let y = (wh - height - 92).max(0);
-    let pl = pint(vm, parent, P_LEFT);
-    let pt = pint(vm, parent, P_TOP);
-    frame_set(vm, root, x - pl, y - pt, x - pl + width, y - pt + height);
-    attach_at(vm, parent, V::Ref(root), None, false, None);
+    // AOSP toasts are separate non-touchable TYPE_TOAST windows: composite
+    // as a pure independent overlay root, never attached into the activity
+    // tree. The attach here originally existed for hit-testing, but it put
+    // the root inside the tree being composited, where the overlay pass
+    // skips in-tree non-WindowManager roots on the premise that they
+    // render in place — while the inline materialize walk skips
+    // popup-tagged children on the premise that the overlay pass
+    // composites them. The toast fell through both cracks and never drew.
+    frame_set(vm, root, x, y, x + width, y + height);
     vm.view_roots.retain(|r| *r != root);
     vm.view_roots.push(root);
     let long = i32v(pseudo_get(vm, toast, P_DURATION).unwrap_or(V::I32(0))) != 0;
@@ -29830,16 +29835,14 @@ pub(crate) fn toast_show(vm: &mut Vm, toast: u32) {
     pseudo_set(vm, root, P_POPUP_ROOT, V::Ref(toast));
     if crate::dbg_flag("OVELO_POPDBG") { eprintln!("[popdbg] tag root line20582 h{}", root); }
     pseudo_set(vm, toast, P_POPUP_ROOT, V::Ref(root));
-    // Pin the geometry: the toast is attached into the activity tree only
-    // for hit-testing, but the parent's dex measure/layout treats it as a
-    // normal child and inflates it to content size (the 248x364 balloon
-    // covering KeepassDX's entry list). AOSP toasts are separate windows
-    // — re-apply this frame every sweep so the pass cannot corrupt it.
+    // Pin the geometry in absolute window coordinates: independent roots
+    // have no parent layout pass, but re-applying the pinned frame every
+    // sweep also protects against the rescue measure driver rewriting it.
     // 16 bits per edge (window coordinates stay well under 32k).
-    let packed = (((x - pl) as i64 & 0xFFFF) << 48)
-        | (((y - pt) as i64 & 0xFFFF) << 32)
-        | (((x - pl + width) as i64 & 0xFFFF) << 16)
-        | ((y - pt + height) as i64 & 0xFFFF);
+    let packed = ((x as i64 & 0xFFFF) << 48)
+        | ((y as i64 & 0xFFFF) << 32)
+        | (((x + width) as i64 & 0xFFFF) << 16)
+        | ((y + height) as i64 & 0xFFFF);
     pseudo_set(vm, root, P_PINNED_FRAME, V::I64(packed));
     mark_layout_requested(vm, root);
 }
@@ -29856,6 +29859,9 @@ pub(crate) fn drain_toasts(vm: &mut Vm) {
         .filter_map(|(h, deadline)| (*deadline <= now).then_some(*h))
         .collect();
     for root in expired {
+        if crate::dbg_flag("OVELO_POPDBG") {
+            eprintln!("[popdbg] toast expire h{root} now={now}");
+        }
         toast_detach(vm, root);
         mark_layout_requested(vm, root);
     }
@@ -30373,6 +30379,14 @@ pub(crate) fn attach_pending_dialog_roots(vm: &mut Vm) {
         // and fought the sweep's wrap-sized translation (cont.826).
         // Their measure/layout is the popup sweep's job.
         if pseudo_get(vm, root, P_WIN_OWNER).is_some() {
+            continue;
+        }
+        // Toast overlays are transient independent windows, never dialog
+        // panels: rescuing them here re-attached the deliberately detached
+        // root into the activity tree every sweep — re-breaking the
+        // overlay compositing invariant and fighting the pinned toast
+        // geometry with the centered dialog frame.
+        if vm.toast_overlays.iter().any(|(h, _)| *h == root) {
             continue;
         }
         let detached = !matches!(pseudo_get(vm, root, P_PARENT), Some(V::Ref(p)) if p != 0);
@@ -32463,6 +32477,44 @@ mod tests {
             methods: vec![],
         }]);
         Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    // Regression oracle for the invisible-toast defect: the toast overlay
+    // root must NEVER be attached into the activity tree. The inline
+    // materialize walk skips popup-tagged children (they composite as
+    // overlays), while the framework overlay pass skips in-tree roots that
+    // lack a WindowManager owner (they supposedly render in place) — an
+    // attached toast falls through both cracks and never draws (fossify
+    // contacts' "No valid app found" silently missing).
+    #[test]
+    fn toast_overlay_root_stays_detached() {
+        let mut vm = test_vm();
+        vm.window_size = (360, 780);
+        let act = vm.alloc_host("Landroid/app/Activity;", HostState::Empty);
+        vm.cur_activity = act;
+        let content = vm.alloc_host("Landroid/widget/FrameLayout;", HostState::Empty);
+        pseudo_set(&mut vm, content, P_IS_VIEW, V::I32(1));
+        vm.content_views.insert(act, content);
+        let text = crate::jdk::jstr(&mut vm, "hello");
+        let toast = toast_make(&mut vm, &[V::Ref(0), text, V::I32(0)]);
+        let V::Ref(th) = toast else { panic!("toast_make") };
+        toast_show(&mut vm, th);
+        let root = match pseudo_get(&vm, th, P_POPUP_ROOT) {
+            Some(V::Ref(r)) if r != 0 => r,
+            other => panic!("toast root missing: {other:?}"),
+        };
+        assert!(vm.view_roots.contains(&root), "root must composite");
+        assert!(
+            !matches!(pseudo_get(&vm, root, P_PARENT), Some(V::Ref(p)) if p != 0),
+            "toast root must never attach into the activity tree"
+        );
+        assert!(
+            matches!(pseudo_get(&vm, root, P_PINNED_FRAME), Some(V::I64(_))),
+            "geometry must be pinned in absolute window coordinates"
+        );
+        // Parentless detach must not panic and must drop the root.
+        toast_detach(&mut vm, root);
+        assert!(!vm.view_roots.contains(&root));
     }
 
     fn add_child(vm: &mut Vm, parent: u32, child: u32) {
