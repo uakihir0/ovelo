@@ -38416,3 +38416,5 @@ cont.6468 — **secuso privacyFriendlyCodeScanner SKIP chain verified** (7th sec
 cont.6469 — wave: simplereminder correct changelog render (serif typography, version bullets, Current/Templates tabs). keystoneradio/keepnc/termux.api recorded in batch.
 
 cont.6470 — wave: **qonvert strong render** (programmer converter: base labels, checkbox rows correct green-checked state, COMPLEMENT/DMS switches, custom keypad correct symbols) but digit taps don't land in expression (custom keypad hit family — honest negative). starlingmap white empty.
+
+cont.6471 — wave: **siteswapgenerator GENERATE partial chain** — fired, navigated to results screen (back arrow) but list empty (generation is exponential-time — could be genuinely computing, or async lane; inconclusive). Input form correct render.
