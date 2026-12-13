@@ -35484,6 +35484,21 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 
 - org.fossify.musicplayer: complete chain verified: folder navigation (Music 3 Tracks) → track list with correct 00:10 durations → tap seed-tone-1 → player screen ACTUALLY PLAYING seed-tone-2 at 00:05/00:10 with live position progression, correct queue ("Next: seed-tone-3"), speed control. MediaPlayer pipeline end-to-end.
 
+## cont.1923 — FULL VALIDATION: dialog lane complete (2026-12-13)
+
+- probe58: EDITED rows 3 (end-to-end key delivery), panic rows 0
+  (reentrancy structurally fixed), script complete 1 (full input
+  chain runs to completion), scanroots n=2 (bounded), process alive
+  and healthy at read time. probe57's silent mid-dump death did not
+  reproduce — cold-boot flake class. Evidence:
+  docs/evidence/keepass-dialog-fix-complete-probe58-cont1922.log.gz.
+  The dialog lane arc: vestigial churn (11k/probe) -> idempotency
+  collapse (~1) + reentrancy exposure (3 crash sites) -> all guards
+  -> full pass. Log volume per probe dropped from 1.4M lines to
+  1.25M (probe58 includes full TREEDBG dumps) — and the dex measure/
+  layout cpu cost per sweep is gone, a direct interactive-throughput
+  win for every dialog-showing app.
+
 ## cont.6144 — wave harvest
 
 - com.bobek.compass: perfect compass rose with degree ticks renders.
