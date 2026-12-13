@@ -37918,3 +37918,7 @@ leak is unscoped.
 ## cont.6390 — wave mucke blanks
 
 - rocks.mucke, com.resolvecommunity.awaydoomscrollin: blank/dark. org.ddosolitary.okcagent: no window. org.codeberg.nykula.sapfir: probed.
+
+## cont.6391 — snapdrop splash render
+
+- com.fmsys.snapdrop: PairDrop onboarding splash renders correctly. rs.ltt.android: blank.
