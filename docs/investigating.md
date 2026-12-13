@@ -36707,3 +36707,9 @@ leak is unscoped.
 - de.bulling.barcodebuddyscanner: correct welcome/setup render.
 - rocks.mucke / net.tlfoxhuman.fakeblankscreen / itkach.aard2: blank/minimal.
 - NOTE: probe-window matching now keys on the package name in the window title (listwin2.swift) — cross-session capture collisions eliminated (transdroid contamination discovered in the previous batch).
+
+## cont.6291 — lona 8th file://-webview family member
+
+- io.github.lufte.lona: 8th member of the file:///android_asset/www cordova failure family — "connection to server unsuccessful" + Application Error overlap (deep-WebView lane).
+- tranquvis.simplesmsremote: module icons + tour overlay render (overlap defects present).
+- org.jfedor.nxtremotecontrol / biz.binarysolutions.stress / net.schueller.instarepost: blank.
