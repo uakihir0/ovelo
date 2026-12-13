@@ -5998,7 +5998,22 @@ impl Vm {
                 let prev_thread = self.cur_thread;
                 let prev_runnable = self.cur_runnable;
                 self.cur_thread = self.main_thread_h;
-                self.cur_runnable = cb;
+                // cur_runnable must NOT be the callback handle: compose's
+                // AndroidUiDispatcher$dispatchCallback implements both
+                // Runnable and FrameCallback, so the same object also
+                // travels the coroutine-backed runnable queue — and the
+                // inline doFrame invocation here executes on the native
+                // stack of whoever pumps the frame, OUTSIDE that
+                // coroutine. Attributing the execution to cb made the
+                // quantum machinery suspend through the parked
+                // coroutine's yielder from a foreign stack (cont.6132's
+                // suspend-context violation — the guard refuses it, but
+                // the refusal degrades legitimate frame work into a
+                // budget-exceeded InternalError for no reason). Zero
+                // attribution is the truth: this execution is inside no
+                // activation — the budget backstop behaves exactly as it
+                // does for other direct main-stack dex invocations.
+                self.cur_runnable = 0;
                 let cbcls = if dbg {
                     self.heap
                         .class_of(cb)
