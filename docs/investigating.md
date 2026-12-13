@@ -41128,3 +41128,5 @@ cont.6637b — newpipe reproducibility: second boot shows different live viewer 
 cont.6638 — tiddloid: GPL-accept dialog dismiss chain positive (→ correct empty state). mindfulnessmeditation: shell+bottomnav render, tab tap no-op (negative). omgsoundboard: dark empty negative.
 
 cont.6639 — buckwheat (compose): high-fidelity onboarding render; tapview resolves "Set up a budget" but no navigation (compose hit negative here). bluetoothlespam/codeword: shell renders, bodies empty (fragment-materialization family).
+
+cont.6640 — fencing.scores: landscape pool-sheet structure renders (measure-collapse noise). vatcalculator: form renders; input doesn't land in Base field (negative).
