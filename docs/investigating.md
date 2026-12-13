@@ -34817,3 +34817,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - com.spencerpages: menu renders, welcome dialog double-rendered inline; clickview OK/OKAY does not dismiss (dialog-inline-render family).
 - io.github.digvijaylp.OpenTeleScopeVR: help dialog double-rendered; live sensor status "100% 30.0°C" at top (battery+thermal aware).
 - org.osservatorionessuno.bugbane.beta: blank.
+
+## cont.6052 — blokish full board visual showcase
+
+- org.scoutant.blokish: visual showcase — full Blokus board grid + red piece tray + 4-color player selector rendered.
+- io.github.yawnoc.strokeinput: complex CJK input-method settings render with correct rare glyphs.
+- com.blackbox.app: PIN pad double-rendered (dialog-inline family).
