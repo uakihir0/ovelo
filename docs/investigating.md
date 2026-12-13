@@ -37928,3 +37928,7 @@ leak is unscoped.
 - org.tasks: onboarding Continue → main screen re-verified on latest build (no crash).
 - app.chompass: Get started STILL doesn't advance even with latest lanes — persistent compose wizard-navigation gap (not the same as Tasks' fixed path).
 - com.github.cvzi.wallpaperexport: probed.
+
+## cont.6393 — lichess blank (Flutter)
+
+- org.lichess.mobileV2: white blank — Flutter JNI lane territory. fr.nuage.souvenirs: blue + button renders (partial Flutter?). com.zakreviews.ceilingbounce, de.hohnepeople.keepadb: probed.
