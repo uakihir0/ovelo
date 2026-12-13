@@ -40373,3 +40373,5 @@ cont.6582 — **forecastie live-weather flagship** — real OpenWeatherMap data 
 cont.6583 — **opencamera (major) camera HUD live** — correct current timestamp 2026-12-13 13:28:55 + 2.7GB free-storage introspection + help dialog + shutter button; black preview = correct no-camera degradation.
 
 cont.6584 — bagaturchess custom-canvas hit family reconfirmed (play button coordinate tap no-op). broccoli blank body.
+
+cont.6585 — **iitc_mobile SKIP chain** — onboarding SKIP → main app (IITC logo loading screen + app bar); WebView intel map is downstream. smouldering_durtles renders token field but body text white-on-white (theme fidelity).
