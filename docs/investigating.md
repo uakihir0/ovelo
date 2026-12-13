@@ -37815,3 +37815,8 @@ leak is unscoped.
 - com.matejdro.pebbledialer: Pebble App Store install dialog DISMISSED via tapview "No" → full main UI (red degradation cards correctly detecting notification-service/do-not-disturb missing + bottom Phone Calls control card with toggle). 3rd view-dialog dismissal today.
 - duress.ultimate: anti-forensic duress app CORRECTLY detects "the application data was cleared or the package state was modified incorrectly" — accurate tamper introspection (we wipe data dirs each probe; the detection logic genuinely works).
 - org.bombusmod: blank. com.retekey, org.glpi.inventory.agent: probed.
+
+## cont.6378 — ConnectBot Add-host chain VERIFIED (major app)
+
+- org.connectbot (SSH client, major): empty-state "Add host" tap → complete host-configuration form materializes — Nickname/Protocol(ssh dropdown)/Username/Host(red-required)/Port 22/Show advanced options/Color category/Use pubkey authentication. Compose navigation + complex form rendering end-to-end in a major app.
+- com.blueapps.egyptianwriter: Egyptian-themed empty state renders with hieroglyph figure vectors (text overlaps figures — z-order). felixwiemuth.simplereminder: changelog. com.thirumalai.calllimiter, com.srkovnar.mediadatefixlegacy: probed.
