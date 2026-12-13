@@ -34346,3 +34346,8 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 
 - net.nhiroki.bluelinesolarinfo: renders but "Timezone: UTC (1969-12-31 16:00:00)" epoch-zero — likely correct no-GPS degradation (timestamp 0) or time-field gap; recorded.
 - player.efis.pfd.ink: blank. dev.vulcanlauncher: no window.
+
+## cont.5990 — serialpipe UDP server chain VERIFIED
+
+- io.github.wh201906.serialpipe: VERIFIED — START SERVER tap transitions button to STOP SERVER: UDP DatagramSocket bind+server state machine chain alive end-to-end.
+- com.matt.bolton: scanning state correct. hidden.protectedwp.safespace: black.
