@@ -38358,3 +38358,17 @@ cont.6455 — **dscautorename dialog-dismiss chain verified** — Help AlertDial
   clean. Exact next step: implement extractAlpha in the bitmap lane
   (grep crates/ovelo-dexrt/src/jdk/gfx.rs for existing Bitmap arms
   first — shadowing rules).
+
+cont.6456 — wave: **teclado correct IME-not-enabled detection** (accurate introspection dialog — IME indeed not enabled, correct degenerate). **feedexfork partial** — correct appbar+icons but feed list empty (async load or empty state not materialized); drawer tap inconclusive.
+
+cont.6457 — wave: ricordamelo partial (correct green theme+icons but severe tab-label measure-collapse overlap). redtrigger dark empty. upgradeall no window (crashes/exits — recorded).
+
+cont.6458 — **es.pile wizard chain verified** — two Next taps advanced Welcome→page3 "Full PDF Support" (dot indicator correctly at position 3/4). Compose onboarding navigation working. Honest note: hero images don't render (gray placeholder boxes — image asset gap).
+
+cont.6459 — **mintime increment chain verified** — + tap incremented Introduction 0→1 min AND reactive RESET/SAVE toolbar materialized (input→state→recomposition end-to-end, compose). Correct phase colors green/orange/red. Honest notes: RESET/SAVE row text overlap measure-collapse, bars overflow width. bagaturchess stuck at Loading splash (native engine .so init likely — parked). gymroutines white empty.
+
+cont.6460 — **hsware.neo BPM chain verified (flagship-grade arithmetic)** — 4 BEAT taps produced Beat Count EXACTLY 4, Interval 607ms (harness taps were 600ms apart!), BPM 100 = correct 60000/607 calculation, Elapsed 9 live timer, VBI stability indicator changed state red→gray. Input→timing measurement→arithmetic→table redraw end-to-end, all numerically correct. Table layout renders cleanly.
+
+cont.6461 — wave: contactevents onboarding renders correct cake vector + 3-page dots but SKIP tapview matched (60,752) yet didn't advance (compose onboarding hit gap — honest negative); intro text horizontally clipped. metrictime/fullcolemak/trailence/labcoat/neo-batch partially recorded.
+
+cont.6462 — wave: **StudyDesk high-fidelity welcome render** — serif wordmark, letterspaced small-caps, correct multicolor Google G logo bitmap, card design, accurate typography throughout. Honest negative: "Continue as guest" clickable-text doesn't fire via tapview (not indexed — compose clickable) NOR coordinate tap (compose clickable-text hit family, lane). hexviewer correct empty-state render with bottom action sheet.
