@@ -37473,3 +37473,9 @@ leak is unscoped.
 - felixwiemuth.lincal: changelog dialog renders full formatted version history (rich text).
 - by.yauhenl.gardine: widget settings list with correct COLOR SWATCHES for collapsed/expanded widget background colors — color preference state evidence.
 - software.mdev.bookstracker: blank (negative). btools.routingapp, name.lmj001.savetodevice: probed.
+
+## cont.6343b — listentogether compose sheet negative; airpods degradation
+
+- io.gitlab.listentogether: polished consent bottom-sheet renders with correct emoji (✨📻🤝); I AGREE doesn't dismiss via tapview OR coordinates — compose clickable family (lane).
+- com.dosse.airpods: correct Bluetooth-LE-absent degradation.
+- de.markusfisch.android.pielauncher: black blank. com.fr3ts0n.androbd.plugin.mqtt, de.j4velin.wifiAutoOff: probed.
