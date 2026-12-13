@@ -3901,6 +3901,10 @@ pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32,
                     || info.desc.contains("TabLayout")
                     || info.desc.contains("AppBarLayout")
                     || info.desc.contains("NestedScrollView")
+                    || info.desc.contains("SwipeRefreshLayout")
+                    || info.desc.contains("LinearLayout")
+                    || info.desc.contains("FrameLayout")
+                    || info.desc.contains("RecyclerView")
                     || info.desc.contains("CollapsingToolbarLayout"));
             if msr {
                 eprintln!("[msrdbg] drive h{h} {} lp=({lpw},{lph}) spec=({spec_w:#x},{spec_h:#x})", info.desc);

@@ -38683,3 +38683,35 @@ probe: MSRDBG-style tracing of the exact spec modes and results at
 each chain level (the existing msrdbg instrumentation covers
 CoordinatorLayout-family only — extend the filter to
 SwipeRefreshLayout/LinearLayout/FrameLayout for this tree).
+
+## cont.6515 — measure-spec chain traced: correct AT_MOST propagation, then a cementing EXACTLY-48 re-measure
+
+MEASDBG probe of the deck-picker chain (hex: 0x4...=EXACTLY,
+0x8...=AT_MOST; 0x2cc=716 full height, 0x30=48):
+
+1. deckpicker_view LinearLayout: EXACTLY 360x716 — correct
+2. SwipeRefreshLayout (wrap): EXACTLY x AT_MOST 716 — correct per AOSP
+3. inner FrameLayout: EXACTLY 716 — correct (SwipeRefresh re-measures
+   its child EXACTLY of its own measured dims — the mechanism fires)
+4. BottomFadeFrameLayout: AT_MOST 716 — correct (chain passes through
+   the wrap_content RelativeLayout, where parent-AT_MOST + child-match
+   yields AT_MOST per the getChildMeasureSpec table)
+5. RecyclerView: AT_MOST 716 — same
+
+So the initial spec propagation is CORRECT THROUGHOUT. The smoking
+gun is what follows: later passes re-measure the BottomFade and the
+RecyclerView with **EXACTLY 48** — the collapsed content height —
+cementing the collapse. The leaf therefore splits into two precise
+questions: (a) what does the RecyclerView report under the correct
+AT_MOST 716 pass (if it reports 48/content-height where AOSP fills
+the offer, the leaf is in RecyclerView/LayoutManager measurement or
+in how ovelo preseeds measured dims from the raw spec — see the
+existing NO-SETDIM/preseed commentary in view.rs); (b) WHO issues
+the EXACTLY-48 re-measure — a wrap_content ancestor adopting
+first-pass content height as final and re-measuring match children
+with it. The AOSP re-measure contract (match_parent children of
+wrap parents get re-measured EXACTLY at the parent's FINAL size)
+only produces correct results when the parent's final size is
+derived non-circularly; ovelo's preseed-from-spec behavior makes
+mid-pass measured-dim reads diverge from AOSP (where they read 0
+until setMeasuredDimension), which can feed the circularity.
