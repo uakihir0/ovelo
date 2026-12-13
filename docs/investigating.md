@@ -34113,3 +34113,16 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
   the adoption happens and the roots are stale duplicates from repeated
   menu generations. The fix shape depends on which: scan-side pruning
   of never-visible parentless roots vs lifecycle deduplication.
+
+## cont.1894 — frameless-debris scan filter (2026-12-13)
+
+- Menu orphans are parentless AND never laid out (no P_RIGHT) —
+  vestigial inflation debris. Detached-but-real editors (the
+  fragment-materialization case loose view_roots exists for) DO get
+  laid out, so framelessness is the safe discriminant. key_scan_roots
+  now skips parentless+frameless entries in both the foreground and
+  fallback paths. Failing-first test
+  frameless_parentless_view_is_not_a_scan_root pins both directions
+  (debris excluded, laid-out detached root survives). Probe40 will
+  validate scanroot counts dropping toward the real-root count and
+  EDITED still landing — that pair is the regression-or-win check.
