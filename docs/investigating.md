@@ -40914,3 +40914,5 @@ cont.6615 — **eatpoopyoucat DRAWING CANVAS WORKS** — swipe draws thick black
 cont.6616 — hotdeath: retro flaming logo + menu canvas faithful; menu tap lands and opens full legacy preferences (Game speed/Two decks/Face up/Cheat/per-seat Skill+Aggression) — custom-menu hit WORKS here unlike pure-canvas games. malp: "No profiles found" explanation dialog full render.
 
 cont.6617 — hotdeath NEW GAME chain: lands on game table — green felt texture, DRAW/PASS/HELP buttons, flaming card back. Canvas-menu hit fully working in this app (menu AND game navigation). Cards-in-hand not visible at this snapshot (deal anim or partial).
+
+cont.6618 — simplenotes: amber material shell full render (appbar/FAB/empty-state); FAB tap no-op (view-FAB hit family). urlforward: shell render correct; FAB tap no-op (same family). FAB hit confirmed app-dependent-negative in these two.
