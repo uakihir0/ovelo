@@ -37371,3 +37371,9 @@ leak is unscoped.
 
 - jp.redmine.redmineclient: dark shell with tab row renders (overlap defects).
 - us.spotco.malwarescanner, de.k4ever.k4android, com.librelynx.lite, com.oryanmat.trellowidget: blank or near-blank (negatives).
+
+## cont.6336 — notecryptpro partial chain; pcinpact dialog negative
+
+- com.notecryptpro: PARTIAL CHAIN — CREATE opens embedded password form; both fields accept typed input correctly. Honest negatives: password text renders unmasked (input-type password masking fidelity defect); OK button doesn't fire via tapview OR coordinates (hit-routing gap in embedded layout) — crypto database creation unverified.
+- com.pcinpact: Ok dialog tap lands (back arrow appears) but dialog doesn't dismiss — dialog-window input routing family (lane).
+- com.adonai.manman, dev.margani.ghest (polished empty state), com.oF2pks.chairlock, it.collideorscopeapps.codename_hippopotamos, io.github.probecat.airplanescheduler: probed.
