@@ -34526,6 +34526,26 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 
 - cl.coders.faketraveler / com.frabon.captainslog / com.gmail.anubhavdas54.whatsdeleted: sparse or blank.
 
+## cont.1906 — white slab IDENTIFIED: mispositioned AlertDialog, not a field background (2026-12-13)
+
+- probe43 TREEDBG anatomy: the slab region contains a
+  FitWindowsFrameLayout with frame (-36,-328,252,-224) — NEGATIVE
+  origin — wrapping ContentFrameLayout -> AlertDialogLayout ->
+  DialogTitle. The white slab is an AlertDialog window positioned
+  with negative/wrong coordinates so it lands on top of the password
+  row instead of centered; its content measures 288x104. The orange
+  block at the slab's right edge is the password visibility end-icon
+  rendering THROUGH/behind the mispositioned dialog. The defect lane
+  is dialog window positioning: FitWindowsFrameLayout frames should
+  never go negative for a centered dialog — inspect the dialog
+  window layout params path (WindowManager.LayoutParams x/y or
+  gravity handling in the host window lane). Failing-first test
+  shape: layout a dialog, assert its root frame origin is non-negative
+  and centered within the parent bounds.
+- probe43 (1.4M lines) also carries full TIL frame data: text field
+  rows measure 96-114px tall uniformly — the row heights are uniform,
+  so the slab was never a field-height defect.
+
 ## cont.6011 — wave batch
 
 - com.chesire.nekome: clean Kitsu login form correct. com.dozingcatsoftware.vectorcamera: correct no-camera degradation. com.aefyr.sai.fdroid: correct empty state.
@@ -34585,3 +34605,19 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 
 - app.solyto / app.udderance: WebView CONTENT fully rendered (formatted login / install instructions with bullets) — more evidence WebView rendering is app-dependent-alive.
 - barilyuk.batterytemperature: live battery temperature 30.0°C + live-scrolling graph time axis — sensor data pipeline alive; heavy measure-collision overlap in lower form.
+
+## cont.1907 — slab reframed AGAIN: dialog position is CORRECT; the defect is an empty visible dialog (2026-12-13)
+
+- layout_dialog_root positions in parent-relative coords: x-pl, y-pt.
+  The negative FitWindows frame is consistent with an offset parent
+  (pl~72, pt~666 putting the dialog at absolute ~(36,338) — centered).
+  So the negative frame is NOT a positioning bug. The real defect:
+  the dialog's content children are vis=0 or frame=None (DialogTitle
+  vis=1 but frameless) — the dialog renders as an EMPTY white box.
+  Either (a) a dialog the app expects hidden/dismissed is showing, or
+  (b) dialog content population/layout fails so a legitimately-shown
+  dialog renders empty. Discriminator: identify the dialog's owner/
+  trigger — fragdbg rows around its attach in probe43 — and whether
+  KeePassDX ever intends a dialog on the edit screen at script time.
+  The dialog measured 288x104 — small — consistent with a progress or
+  alert fragment. Next step: trace which dex code shows it.
