@@ -378,6 +378,17 @@ impl DexFile {
     }
 
     /// Type descriptor at `type_ids[idx]` (e.g. `Ljava/lang/String;`).
+    /// Rc-cached variant of `type_descriptor` — hot lookup paths
+    /// (method-shape resolution per invoke) must not allocate a fresh
+    /// String per parameter scan (cont.1975).
+    pub fn type_descriptor_rc(&self, idx: u32) -> Result<Rc<str>> {
+        let sidx = *self
+            .type_ids
+            .get(idx as usize)
+            .ok_or_else(|| err("dex.type.idx"))?;
+        self.string_rc(sidx)
+    }
+
     pub fn type_descriptor(&self, idx: u32) -> Result<String> {
         let sidx = *self
             .type_ids

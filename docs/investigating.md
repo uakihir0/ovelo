@@ -37738,3 +37738,18 @@ leak is unscoped.
 
 - org.segin.bfinterpreter: Brainfuck interpreter EXECUTES CORRECTLY — echo-reverse program ,[>,]<[.<] with stdin "This is the default stdin-text" produces Standard output "txet-nidts tluafed eht si sihT" — the exact reversal the program computes. Interpreter loop + IO plumbing end-to-end. (Trigger honesty: output appeared after tapping near the overflow menu — menu did not open; the app may auto-run on startup or on focus. Execution itself is verified regardless.)
 - felixwiemuth.lincal: changelog dialog renders correctly (version history list). com.jim.sharetocomputer: shell. com.tjk104.openfndds, org.wbftw.weil.sos_flashlight: probed.
+
+## cont.1975 — method-shape scan Rc conversion: measured marginal, kept for multi-method scans (2026-12-13)
+
+- methods_by_name_shape now compares against Rc-cached type descriptors
+  (type_descriptor_rc added to ovelo-dex) and materializes Strings only
+  for actual matches. Census verdict: 2-arg instantiate 7.00→8.01
+  allocs/call in the single-constructor fixture — the scan allocates
+  nothing extra when only one method exists and matches, so the
+  remaining 4-alloc surface is NOT in resolution-scan scanning cost;
+  it sits in the match conversion + frame/arg paths. The change is
+  kept because real classes scan MANY methods per lookup (appcompat
+  widgets declare dozens of constructors+methods), where skipping the
+  per-scanned-method String materialization is a genuine win; the
+  fixture measurement stands as the honest single-method bound.
+  Reject-with-measurement recorded per the queue. 903+1 green.
