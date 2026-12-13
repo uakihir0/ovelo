@@ -34765,3 +34765,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 
 - it.feio.android.omninotes.foss: onboarding renders beautifully (logo, illustration, page dots), but neither swipes nor coordinate taps on the arrow advance the pager — input negative recorded.
 - de.luhmer.owncloudnewsreader: blank white. rodrigodavy.com.github.pixelartist: toolbar + color palette render.
+
+## cont.6043 — mightyalarmclock rich-text help renders
+
+- de.huttersoft.mightyalarmclock: full help screen with rich bullet formatting renders correctly.
+- org.quicksc0p3r.discordtimestamp: compose UI renders (Enable input method button).
+- com.mirfatif.mylocation: appbar only, body blank.
