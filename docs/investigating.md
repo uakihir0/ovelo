@@ -36163,3 +36163,7 @@ leak is unscoped.
 ## cont.6231 — wave harvest
 
 - org.fairscan.app: document-scanner shell renders (Import button, 0-pages pill accurate empty state).
+
+## cont.6232 — wave harvest
+
+- github.paroj.dsub2000: Subsonic client shell renders with bottom player bar (Title/Artist placeholders accurate empty state).
