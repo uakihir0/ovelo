@@ -39229,6 +39229,25 @@ loop absorbed it this time).
 
 cont.6497 — wave mostly negative: txori dark near-empty, ubuntucountdownwidget empty (widget-only — plausibly correct), rbv no window.
 
+## cont.2011 — adapter IS attached: DirectoryAdapter set exactly once; items never populate (2026-12-13)
+
+- METHDBG=setAdapter probe (evidence fossify-gallery-setadapter
+  -cont2011.log.gz): RecyclerView.setAdapter fires exactly once
+  with Lorg/fossify/gallery/adapters/DirectoryAdapter; — the
+  adapter IS attached. The repeated "No adapter attached" warnings
+  were pre-attach layout passes, not the defect. The empty grid
+  with a live adapter means ITEMS NEVER POPULATE: either the
+  DirectoryAdapter is constructed with an empty list and the later
+  item delivery (notifyDataSetChanged/notifyItemRangeInserted/
+  submitList) never fires or never reaches the UI thread, or the
+  adapter's data load callback dies in the executor lane. Next
+  exact step: `OVELO_METHDBG=notifyData OVELO_PICKER_CANCEL=1
+  /tmp/ovelo-safe run org.fossify.gallery > /tmp/galn.log 2>&1 &`
+  plus `OVELO_METHDBG=DirectoryAdapter` to trace constructor args
+  — if notifyDataSetChanged never fires, trace where fossify's
+  media-load callback is posted (executor lane) with
+  METHDBG=execute,submit,post.
+
 cont.6498 — **veilleuse chain verified** — beautiful amber dark render (segmented toggles, bird-icon sliders); LANCER fires → full-screen illumination mode entered (black because brightness slider at min — plausibly correct). **afhdownloader** stuck at Loading (async network family).
 
 cont.6499 — **termuc dialog-dismiss chain verified** — Cancel dismisses Termux-install dialog → correct "No Open Files" empty state. **plucklockex** correct checkbox-enabled state; permission-dialog z-order overlap defects.
