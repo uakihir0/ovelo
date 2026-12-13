@@ -34247,3 +34247,8 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - com.flasskamp.subz: high-fidelity cards+toolbar+bottomnav render; coordinate tap on X no dismiss — honest negative.
 - de.felixnuesse.timedsilence: onboarding illustration decodes.
 - com.github.librerandonaut.librerandonaut: measure-collapse overlaps.
+
+## cont.5980 — duorem correct degradation; batterytool render
+
+- com.vadimfrolov.duorem: "Can't access network" is likely CORRECT degradation (smart-plug device unreachable, not a runtime gap).
+- io.github.domi04151309.batterytool/me.murks.filmchecker: shells render.
