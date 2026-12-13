@@ -39263,3 +39263,5 @@ cont.6503 — wave: **RacketGhost rich render** (watermark bitmap, correct slide
 cont.6504 — **web2pdf input chain verified** — URL lands correctly. **sonycamera high-fidelity diagnostics render** — correct connection introspection (Wifi enabled ✓ green, API ✗ red) + camera model selector.
 
 cont.6505 — wave: **hupl data render verified** — uploader entry w/ correct live timestamp (2026-12-13 10:55:11 — date introspection correct); row measure overlap. **butterfly** empty (Flutter EGL wall). **docspellshare** dark shell w/ broken FAB.
+
+cont.6506 — **voicemailplayer dialog-dismiss chain verified** — OK → main: play triangle + "No media read" empty state + filmstrip pattern background. **makesomenoise** soundboard render (5 buttons+bitmap).
