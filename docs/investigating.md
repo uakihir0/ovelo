@@ -35683,3 +35683,7 @@ site regardless of how the divergence arises.
 ## cont.6169 — wave harvest
 
 - eu.quelltext.gita: Bhagavad Gita chapter list renders from database. vocabletrainer: main menu renders but beta dialog doesn't dismiss on TLDR tap — dialog-input-routing family (lane-adjacent, recorded).
+
+## cont.6170 — ugaday number-game chain verified
+
+- ru.zxalexis.ugaday: full game-loop chain VERIFIED — typed guess 50 → "Undershoot!" feedback → typed 75/88 → "Overshoot!" — input → random target state machine → comparative feedback rendering end-to-end.
