@@ -38633,3 +38633,5 @@ everything fills; in ovelo the chain bottoms out at one row of
 content height. All the remaining visual gaps (row visibility, fade
 geometry, summary position) reduce to this single measure-fidelity
 leaf.
+
+cont.6484 — wave: **polishedrecognition input chain verified** — "hello world" lands in Raw multiline field; full dictation UI structure renders (overlap defects on language labels — measure). **ibeacontasker** full 5-field form render with correct Duration=10 prefill; Start scan no visible change (BLE-less env — unverifiable). **ameixamonochrome** correct menu render; Icons tap fires navigation but grid content unmaterialized — partial. **asciitext/soundcraftmixer/opendefault** empty shells. **remotephone** dark render with overlap measure defects.
