@@ -41097,3 +41097,5 @@ cont.6631 — **Fossify Gallery folder-navigation chain verified** — Pictures 
 cont.6632 — healthybatterycharging: live battery introspection correct (Charging/100%) + full settings render. clipboardcleaner: decisive defect evidence — dialog shows raw "[Ljava/lang/CharSequence;@79c" array-toString leak where clipboard content description should be (missing array-to-string conversion path).
 
 cont.6633 — bazarnote: FAB navigation chain positive (→ Session screen with appbar save action) — view-FAB hit positive instance. moviedb: sync-provider chooser renders with correct radio state (overlap measure). childresuscalc: partial render, form content collapsed (measure family).
+
+cont.6634 — **PackageExplorer installed-app enumeration verified** — real package rows render. Defect evidence: install/update dates all "1969-12-31 16:00:00" (epoch-zero + negative tz offset — install timestamps unset/zero). buran: gemini-browser home render faithful; address input lands but enter-key navigation doesn't fire (IME-action mapping evidence). vault: dark empty negative.
