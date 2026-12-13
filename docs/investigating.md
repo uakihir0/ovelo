@@ -36169,3 +36169,31 @@ leak is unscoped.
   is the evidence, archived under docs/evidence.
 - DISK: 234Mi free crisis mid-turn — kped67.log was 158MB (gzipped to
   1.7MB), target/ is 3.5GB, incremental/ removed. Freed back to 375Mi.
+
+## cont.6227 — derandom input negative
+
+- org.asnelt.derandom: PRNG-prediction UI renders accurately (Input/Prediction split, LCG: ANSI C). Honest negative: typed digits never land in the multiline EditText (coordinate + tapview focus attempts) — text-field focus/input routing gap.
+
+## cont.6228 — wave harvest
+
+- org.strawberryforum.pollywog: landscape parental-control tile dashboard renders (Wi-Fi/App Manager/Lock Screen tiles, vector icons decode). Honest note: leading tiles overlap — layout defect.
+
+## cont.6229 — fitnotifications onboarding chain verified
+
+- com.abhijitvalluri.android.fitnotifications: GET STARTED chain VERIFIED — onboarding advances to page 2 (page dots progress, teal install page with download vector) with correct package-introspection degradation ("Looks like you don't have the official Fitbit app installed" — accurate absence detection).
+
+## cont.6230 — wave harvest
+
+- com.wirelessalien.android.moviedb: TMDB client sync-provider wizard renders (LOCAL radio preselected, TRAKT option).
+
+## cont.6231 — wave harvest
+
+- org.fairscan.app: document-scanner shell renders (Import button, 0-pages pill accurate empty state).
+
+## cont.6232 — wave harvest
+
+- github.paroj.dsub2000: Subsonic client shell renders with bottom player bar (Title/Artist placeholders accurate empty state).
+
+## cont.6233 — wave harvest
+
+- eu.roggstar.luigithehunter.dsaassistent: DSA character-sheet editor renders (Courage/Sagacity numeric fields, SAVE). Honest note: only two of the eight attributes render — measure/layout defect family.
