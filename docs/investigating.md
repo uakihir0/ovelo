@@ -35662,6 +35662,26 @@ site regardless of how the divergence arises.
 
 - org.asafonov.weather: live weather renders — Moscow -4°C, accurate date sequence (Tomorrow/Tue Dec 15/Wed Dec 16/Thu Dec 17), hourly forecast, weather icons decoded, wind data. Network fetch → parse → render pipeline alive.
 
+## cont.1925 — content-less ripple fix: the orange-square/gray-blob lane (2026-12-13)
+
+- Root cause: `<ripple>` drawables with no content item (the
+  selectableItemBackground family — abc_action_bar_item_background_material,
+  abc_control_background_material) returned None from render_ripple and
+  fell through to the placeholder fill-mining lane, which invented a
+  solid color — painting every appcompat action-bar item / borderless
+  icon button as a solid accent-orange or gray block (the probe51
+  capture's orange key square, eye-icon block, gray button blobs).
+  Android renders NOTHING at rest for these; the flash is transient.
+- Fix: content-less ripples rasterize as a 1x1 fully-transparent
+  bitmap. Failing-first: contentless_ripple_renders_transparent_not_mined_fill
+  exercises two KeePassDX content-less ripples; failed rendered=false
+  before the fix, passes 1x1 max_alpha=0 after. 885+37 green.
+- Side finding: the visibility eye vector rasterizer is correct
+  (coverage 42%, winding-punched hole) — pinned by
+  visibility_eye_hole_punches_through with AA-boundary-tolerant
+  thresholds. The eye glyph was always rendering; it was invisible
+  against the solid-orange background block.
+
 ## cont.6165 — wave harvest
 
 - nl.asymmetrics.droidshows: TV tracker shell with correct empty state; com.ashkanrafiee.balance: onboarding wizard renders with progress dots and step counter.
