@@ -35070,3 +35070,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 
 - org.fossify.clock: correct current time ticking live across probes (3:29:09 → 3:30:01), correct date, full 4-tab bottom nav; Timer tab tap doesn't switch (negative).
 - com.vauth.salty: blank dark. com.cir0cuit.devtoys: blank.
+
+## cont.6088 — OpenKeychain SKIP SETUP chain verified (major app)
+
+- org.sufficientlysecure.keychain: SKIP SETUP tap navigates setup wizard to main My Keys screen with correct empty state — major-app chain verified.
+- org.woheller69.spritpreise: onboarding wizard renders.
+- com.shatteredpixel.shatteredpixeldungeon: black window (GL game family).
