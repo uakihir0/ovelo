@@ -35288,3 +35288,8 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 
 - uk.megalith.lidar: FLAGSHIP — full interactive Leaflet map with real OSM tiles of England, LiDAR hillshade overlay, archaeological site markers, "28379 sites" real count, layer controls — complex WebView+Leaflet+live-data pipeline end-to-end.
 - org.thosp.yourlocalweather: polished permission-setup wizard renders with correct grant states.
+
+## cont.6117 — trailence landing renders
+
+- trailence.org: polished landing renders via WebView.
+- info.metadude.android.bitsundbaeume.schedule: appbar only. com.quaap.launchtime: black.
