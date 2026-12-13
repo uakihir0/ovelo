@@ -35273,3 +35273,8 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 
 - com.foxdebug.acode: serves assets via in-app localhost HTTP server (https://localhost/index.html) — distinct from file:// Cordova family, connection fails (localhost server bind or webview-to-localhost path).
 - net.sourceforge.solitaire_cg: game canvas renders with live timer (0:16).
+
+## cont.6116 — lidar interactive Leaflet map flagship
+
+- uk.megalith.lidar: FLAGSHIP — full interactive Leaflet map with real OSM tiles of England, LiDAR hillshade overlay, archaeological site markers, "28379 sites" real count, layer controls — complex WebView+Leaflet+live-data pipeline end-to-end.
+- org.thosp.yourlocalweather: polished permission-setup wizard renders with correct grant states.
