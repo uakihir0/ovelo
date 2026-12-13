@@ -33931,3 +33931,43 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
   edits=0 evidence in probes 35-37 was correct behavior on a
   display-only screen; (3) key delivery machinery itself was never
   broken in the edit chain — the whole gap was navigation.
+
+## cont.5950 — delta.foss dialog-dismiss chain VERIFIED
+
+- website.leifs.delta.foss: VERIFIED — version dialog (materialdialogs MDButton) CLOSE dismisses cleanly revealing full home: forest photo+pastel logo decode, description, Apply/Donate cards. Dialog-dismiss chain alive for materialdialogs family.
+- org.codeberg.genericpers0n.soundrecorderplus: red recorder UI renders.
+- fr.nihilus.music: blank.
+
+## cont.5951 — materialos adapter counts render
+
+- org.materialos.icons: icon category counts render (New 161/Google 82/All 447 — adapter data alive).
+- dev.patri9ck.a2ln: permission dialog inline-render family.
+- ru.netstatus.app: blank.
+
+## cont.5952 — wifiremoteplay settings fidelity; recorderx
+
+- net.sourceforge.wifiremoteplay: full preference screen high-fidelity (summary text per row correct).
+- com.zygisk_enc.RecorderX: settings render behind inline what's-new dialog (changelog content correct) — inline family.
+- com.terokarvinen.x54ask: chrome+fab render.
+
+## cont.5953 — mastodon onboarding renders
+
+- org.joinmastodon.android: onboarding high-fidelity — elephant illustration decodes, logo text, full button stack.
+- de.bahnhoefe.deutschlands.bahnhofsfotos: onboarding magenta full-bleed correct.
+- org.billthefarmer.diary: blank with fab.
+
+## cont.5954 — mastodon input honest negative
+
+- org.joinmastodon.android: LOG IN / PICK ANOTHER SERVER taps land on correct Button frames but NO navigation — onboarding screen unchanged. Honest negative (button click-chain gap, family with MaterialCardView).
+
+## cont.5955 — izzyondroid navigation chain partial
+
+- in.sunilpaulmathew.izzyondroid: PARTIAL — START navigates to Initializing screen (input+navigation verified) but 30s later still initializing — repo-index interpreter-perf family like fdroid.
+- org.sosalerter.app: dark onboarding renders; emoji tofu in feature list (font fallback gap).
+- net.chlup.myshare: measure-collapse overlaps.
+
+## cont.5956 — windvolt live energy chart; oshi fidelity
+
+- org.windvolt: renewable-energy chart renders with correct current date (13.12.26) + legend; bars present.
+- org.codeberg.quecomet.oshi: high-fidelity form (checkbox states correct, spinner, bottom nav).
+- net.pejici.easydice: shell renders.
