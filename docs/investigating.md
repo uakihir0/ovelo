@@ -37844,3 +37844,30 @@ leak is unscoped.
   overloads at distinct slot shapes resolve distinctly by exact slot
   count; undeclared shapes and absent obfuscated names resolve None.
   Both directions pinned against the real resolution seam. 904+1 green.
+
+## cont.6380 — jmule wizard chain VERIFIED (NEXT → FINISH → completion dialog)
+
+- org.dkf.jmule (eMule client): settings wizard chain — NEXT advances to usage-notes page, FINISH produces "Your installation is complete. Thank you! Keep in touch!" dialog with GitHub icon. Multi-step wizard navigation + completion dialog end-to-end. (Timing-sensitive: a 4-step script raced the page transition; the 3-step chain is solid.)
+- io.github.tjg1.nori: Flickr shell blank content. io.github.folderlogs: shell renders with ADD FOLDER/SCAN NOW. net.backslasher.dndtoggle, org.jsl.wfwt: probed.
+
+## cont.6381 — myhackerspace LIVE SpaceAPI network data; activeTAN welcome render
+
+- io.spaceapi.community.myhackerspace: LIVE network verification — real SpaceAPI data fetched: FIXME Lausanne hackerspace with correct logo bitmap, status "Closed", Last change Nov 25 2026, coordinates 46.53237, postal address, contact fields. Network → JSON parse → sectioned list end-to-end.
+- de.varengold.activeTAN (banking TAN, user-named fidelity case): welcome screen renders — correct laptop+phone QR illustration, "Das moderne TAN-Verfahren für Ihr Online-Banking" checklist, activation-required card with AKTIVIERUNG STARTEN. NO pixel-perfect claim: no quantitative baseline comparison done; activation itself needs QR-scan of a bank letter (dead end in VM).
+- com.mde.potdroid: dark shell renders, content blank. com.lukeneedham.braillekeyboard, net.gitsaibot.af: probed.
+
+## cont.6382 — sleeptimer NumberPicker input verified
+
+- com.sleeptimer: tapping the minutes column and typing "5" produces "05" in the NumberPicker — NumberPicker keyboard-input path works. HONEST negative: START didn't fire (tapview hit-frame family).
+- ua.gardenapple.trylbry: measure-collapse overlapping text. org.schabi.jedentageinset: large pixelated heart artwork. ru.ra66it.updaterforspotify, org.microg.nlp.backend.nominatim: probed.
+
+## cont.6383 — breakout board render flagship; hold-input negative
+
+- me.lecaro.breakout: full breakout board renders — blue/white/red brick layout, paddle, geometric patterned background, "Press and hold here to play" in correct monospace font. Custom game canvas + brick layout end-to-end. HONEST negative: hold gesture does NOT launch the ball (custom canvas touch-stream gap, lane-owned family).
+- de.grobox.appbundlereporter: correct device introspection [arm64-v8a] [en] mhdpi 160 + "No app bundles installed" — accurate ABI/locale/density reporting.
+- dk.rpix.noter: correct empty state + server warning. de.rochefort.childmonitor, me.lucky.duress: probed.
+
+## cont.6384 — SicMu Player music pipeline render
+
+- souch.smp (SicMu Player): music player with REAL track list — seed-tone-1/2/3 with 0:10 durations, star ratings, transport controls; first track shows pause-state icon (playback pipeline active). Media enumeration + playback state end-to-end.
+- com.smartfind.app: complete onboarding render (numbered how-it-works cards). com.example.poleidoscope: welcome dialog. com.zygisk_enc.RecorderX, com.oF2pks.jquarks: probed.
