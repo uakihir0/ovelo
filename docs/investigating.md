@@ -37137,3 +37137,10 @@ leak is unscoped.
 - com.destructo.botox: CHAIN verified — NEXT x3 advances through onboarding (illustrations render beautifully) to subscription page. Honest fidelity: "Sub…" title clipped, sparse layout (measure-collapse).
 - barilyuk.batterytemperature: LIVE SENSOR — "Battery Temperature: 30.0 °C" real readout + time-series graph with accurate time axis (-58s…0s). Lower settings region heavily overlapped (measure-collapse). Sensor introspection pipeline verified.
 - com.github.fi3te.notificationcron: empty shell + FAB.
+
+## cont.6316 — breakthrough/siteswap/rapidsplit wave
+
+- com.halftab.breakthrough: landscape skateboarding game menu beautiful (BreakThrough title art, animated skater sprite — game loop alive) but START is compose-surface — tapview None and coordinate tap didn't hit (compose input lane).
+- namlit.siteswapgenerator: GENERATE SITESWAPS navigates to generator screen but list empty (generation heavy or worker-starved — partial).
+- app.rapidsplit: language wizard dialog renders with scrim but compose — tapview unmatched.
+- timur.webrtc.check version blank: getCurrentWebViewPackage implemented+unit-tested (view.rs:9631); blank must be a different read path — uninvestigated.
