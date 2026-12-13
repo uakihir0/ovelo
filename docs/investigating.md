@@ -37744,3 +37744,8 @@ leak is unscoped.
 - com.aistra.hail: bottom-nav input WORKS (Apps tab switches+highlights) but app list is empty. TRACE_THROW pinpoints: NPE in MainActivity.onCreate +00d2 — null receiver calling Object.getClass(), i.e. some framework call returned null where the app expects an object (same family as the fixed Process.myUserHandle defect). Also "EmojiCompat font provider not available on this device" RuntimeException inside a coroutine. If the null-returning call is identified and fixed, hail's list should populate — targeted high-value investigation.
 - org.rayg.streaktracker: "Tap me" button renders but tap shows no visible change (possibly toast-only feedback — toasts not captured).
 - org.bitbucket.watashi564.combapp: purple shell. io.keepalive.android, org.ucam.ssb22.pinyinfdroid: probed.
+
+## cont.6371 — wave quicktiles render
+
+- com.asdoi.quicktiles: complete quick-tile action list renders (Play/Pause…Custom App rows with correct icons); header blocks overlap (measure/decor).
+- com.noto: blank white. com.nfcalarmclock: dark blank. org.ghostrain, org.vi_server.red_screen: probed.
