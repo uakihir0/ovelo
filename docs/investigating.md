@@ -40415,3 +40415,5 @@ probe + fabdbg2 runtime trace):
   resolution (cont.6567) and the unpainted icon.
 
 cont.6586 — progressbars timer-form renders with correct current-time prefill (2026-12-13 13:34/13:35) + timezone — datetime introspection positive; layout overlapping. tsukanov counter renders correctly but tap-anywhere increment no-op (full-screen touch target family).
+
+cont.6587 — ipcalc correct subnet arithmetic render (/24 = 255.255.255.0 conversion + slider). fairscan correct no-camera degradation with disabled 0-pages counter.
