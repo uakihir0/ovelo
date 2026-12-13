@@ -39123,3 +39123,38 @@ answer before the boot stall blocked row inflation. TADBG getColor
 tracing (with stack frames) is the other armed probe.
 
 cont.6495 — wave: **smsforward correct render** (illustration bitmap, empty state); + tap shifts layout but no form materializes — partial. **simplekeyboard** correct IME-not-enabled degenerate dialog. **msggo** privacy policy render.
+
+## cont.6527 — quantum tearing root-caused: attribution-aware preemption fixes fatal compose crash (2026-12-14)
+
+- tasks.org black-window lane fully diagnosed: NOT a settling/performance
+  issue, NOT a regression in the #985/#987/#988 series (pre-series binary
+  reproduces identically). Every boot the main thread dies uncaught within
+  the first seconds: `IndexOutOfBoundsException: index: 1, size: 1` at
+  `SnapshotStateList.get` inside `TransitionInstance.onTransitionEnd` —
+  after which no composition activity ever runs again (3 scaffold draws,
+  then permanent stall; probe2-era "rendered" boots were race winners).
+- TRACE_EXEC crime scene: the animation iteration reads
+  `SnapshotStateList.get(0)/get(1)` (size 2) while a navigation-driven
+  `remove(TransitionInstance)` interleaves MID-PASS shrinking the list —
+  impossible under Android's strict main-thread serialization. The
+  interleaving is quantum preemption: `is_worker` for quantum selection
+  was bare `worker_yielders.contains_key(cur_runnable)` — true for EVERY
+  coroutine-backed execution — so all resumed continuations (including
+  main-dispatched compose passes) were carved into 1k-instruction slices.
+- decisive isolation: `OVELO_WORKER_QUANTUM=500000000` → exception count
+  ZERO (baseline 4/boot). Tearing confirmed as the mechanism.
+- fix: quantum selection now requires BOTH coroutine-backed AND
+  explicitly worker-attributed (`runnable_main == Some(false)`); main/
+  unattributed continuations run to the loud-failure budget, matching
+  main-thread serialization. Thread.run/game loops keep the fairness
+  quantum (enqueued explicitly worker). Oracle
+  `worker_quantum_requires_explicit_worker_attribution`; tasks.org boot
+  IOOBE 0, InternalError 0, lifecycle+workmanager complete; 914+1 tests
+  green; wiki/contacts/anki regression boots survive.
+- REMAINING (layer 2): even with the crash gone the compose content still
+  does not reach the window. Nodes ARE created (62 LayoutNode init),
+  attached to the real AndroidComposeView root (h11093→h10489), inserted
+  (30 insertAt), measured (MeasurePassDelegate.measure-BRTryo0 on the
+  content handles) — the tree exists and measures. The empty-draw failure
+  is downstream: placement, layer recording, or RenderNode op emission.
+  Next probes: whether LayoutNode.draw/place execute on content handles.

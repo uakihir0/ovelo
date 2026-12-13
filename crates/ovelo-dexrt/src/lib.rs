@@ -16599,6 +16599,17 @@ impl Vm {
         out
     }
 
+    /// Quantum-preemption gate: the short fairness timeslice applies only
+    /// to executions that are BOTH coroutine-backed (safely resumable) AND
+    /// explicitly worker-attributed. Main-attributed and unattributed
+    /// coroutine continuations run to the loud-failure budget instead —
+    /// preemption there tears critical sections that assume Android's
+    /// strict main-thread serialization (compose SnapshotStateList
+    /// iteration crashing with IndexOutOfBounds mid-pass, cont.6164).
+    fn worker_quantum_applies(coroutine_backed: bool, attribution: Option<bool>) -> bool {
+        coroutine_backed && attribution == Some(false)
+    }
+
     fn exec_frame_loop(&mut self, fr: &mut Frame) -> Rt<Option<V>> {
         let mut pc: usize = 0;
         // Instruction budget — a guest (or stub-driven) loop that never
@@ -16633,7 +16644,24 @@ impl Vm {
         // cannot change while it runs — the registration happens before the
         // runnable starts. Recompute only after a suspension resume, which
         // re-enters with `continue`.
-        let mut is_worker = self.worker_yielders.contains_key(&self.cur_runnable);
+        // The preemption quantum follows main/worker ATTRIBUTION, not mere
+        // coroutine-backedness: every resumed coroutine continuation registers
+        // a yielder, so the bare yielder test carved ALL continuations —
+        // including main-dispatched compose animation passes — into
+        // 1k-instruction slices. Mid-pass preemption lets other main-dispatched
+        // work interleave where Android's strict main-thread serialization
+        // makes that impossible: a navigation shrinking a SnapshotStateList
+        // mid-iteration crashes the pass with IndexOutOfBounds and kills the
+        // compose trampoline uncaught (tasks.org black-window stall — the
+        // exception vanishes with OVELO_WORKER_QUANTUM=500M, isolating the
+        // tearing to quantum preemption). Only explicitly worker-attributed
+        // activations (Thread.run, IO/default dispatchers) keep the fairness
+        // quantum; everything else runs to the loud-failure budget like the
+        // serialized main thread it models.
+        let mut is_worker = Self::worker_quantum_applies(
+            self.worker_yielders.contains_key(&self.cur_runnable),
+            self.runnable_main.get(&self.cur_runnable).copied(),
+        );
         loop {
             steps += 1;
             if stalldbg && steps.is_multiple_of(5_000_000) {
@@ -16734,7 +16762,10 @@ impl Vm {
                 if crate::jdk::suspend_worker_until(self, crate::jdk::now_ms() as u64) {
                     steps = 0;
                     self.quantum_anchor = self.total_steps;
-                    is_worker = self.worker_yielders.contains_key(&self.cur_runnable);
+                    is_worker = Self::worker_quantum_applies(
+                        self.worker_yielders.contains_key(&self.cur_runnable),
+                        self.runnable_main.get(&self.cur_runnable).copied(),
+                    );
                     continue;
                 }
                 return Err(self.throw_builtin(
@@ -18741,6 +18772,29 @@ fn dbg_flag_prefixed_fallback_for_bare_names() {
 
 #[cfg(test)]
 mod tests {
+    // cont.6164: the fairness quantum must carve ONLY explicitly
+    // worker-attributed coroutine executions. Main-attributed or
+    // unattributed continuations preempted mid-pass tear critical
+    // sections that assume main-thread serialization — the compose
+    // SnapshotStateList IndexOutOfBounds tearing that killed the
+    // tasks.org trampoline (exception vanishes at budget-scale quantum).
+    #[test]
+    fn worker_quantum_requires_explicit_worker_attribution() {
+        use crate::Vm;
+        // worker-attributed coroutine execution: preemptible (game-loop fairness)
+        assert!(Vm::worker_quantum_applies(true, Some(false)));
+        // main-attributed coroutine execution: NOT preemptible — models the
+        // serialized main thread
+        assert!(!Vm::worker_quantum_applies(true, Some(true)));
+        // unattributed continuation (trampoline-resumed kotlinx tasks):
+        // NOT preemptible — these are exactly the compose animation victims
+        assert!(!Vm::worker_quantum_applies(true, None));
+        // non-coroutine execution is never preemptible regardless
+        assert!(!Vm::worker_quantum_applies(false, Some(false)));
+        assert!(!Vm::worker_quantum_applies(false, Some(true)));
+        assert!(!Vm::worker_quantum_applies(false, None));
+    }
+
     use super::*;
 
     use ovelo_dex::testdex::*;
