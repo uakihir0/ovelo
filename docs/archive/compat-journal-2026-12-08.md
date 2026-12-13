@@ -25621,3 +25621,18 @@ parent-draining clear() special-cased. Compose's three subList uses
 (GapSlotTable.kt:807 read-of-copy, 2536/3244 clear-only) are all
 compatible with this — subList is exonerated for the compose paths,
 though it remains broadly wrong as a live view for general guest code.
+
+### cont.1954 — transition-under-write-storm control also healthy: architectural reproduction is dead
+
+NavRepro v3: the 30-flow/5-writer storm now runs from the WELCOME screen
+so writes land during the transition and home's initial composition —
+the exact write-during-compose redirect stress of the cont.1947 theory.
+Result: still perfectly healthy (count 1-8 all recompose, storm values
+progress to round 40). Architectural reproduction of the firstboot leaf
+is conclusively dead — the trigger is tasks.org-specific dex content or
+scale, not the navigation/lifecycle/flow structure. Remaining viable
+paths: (a) in-situ measurement of the real app's findLocation/loop
+internals, (b) dex primitive audit at tasks.org scale, (c) treating the
+leaf as a downstream of the memory-corruption mega-root after all
+(despite the maincoro-independence evidence) and re-verifying after the
+lane's fixes land.
