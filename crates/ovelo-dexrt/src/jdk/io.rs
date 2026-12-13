@@ -2622,8 +2622,10 @@ pub(crate) fn call(
             // java.util.Formatter.format propagates the format exception
             // family exactly like String.format — misc_fmt has no error
             // channel, so the throwing arm lives here at the Rt boundary.
-            let fmt = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
-            let flat: Vec<V> = if args.len() > 2 { args[2..].to_vec() } else { Vec::new() };
+            // javac packs the variadic tail into one Object[] — unpack
+            // it (the locale-first overload included) or every real
+            // invocation type-mismatches its first conversion.
+            let (fmt, flat) = fmt_unpack(vm, args);
             let out = match simple_format(vm, &fmt, &flat) {
                 Ok(o) => o,
                 Err(e) => return Err(e),
@@ -4876,16 +4878,11 @@ fn print_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
             Some(None)
         }
         "printf" | "format" => {
-            let fmt = if args.len() > 2 {
-                sv(vm, args[2]).unwrap_or_default()
-            } else {
-                sv(vm, args[1]).unwrap_or_default()
-            };
-            let flat: Vec<V> = args
-                .iter()
-                .skip(if args.len() > 2 { 3 } else { 2 })
-                .copied()
-                .collect();
+            // Same varargs unpacking as Formatter — the old
+            // count-based guess misread `printf("%d", array)` calls
+            // (3 frame entries) as the locale overload and treated the
+            // array itself as the format string.
+            let (fmt, flat) = fmt_unpack(vm, args);
             let t = match simple_format(vm, &fmt, &flat) {
                 Ok(t) => t,
                 Err(e) => return Err(e),
@@ -9407,6 +9404,93 @@ mod format_oracle_tests {
         let r = f(&mut vm, "%tF", &[V::I64(0)]);
         assert!(r.is_ok(), "epoch long must format");
     }
+
+    #[test]
+    fn format_review1_null_oracle() {
+        let mut vm = mkvm();
+        let f = crate::jdk::io::simple_format_impl;
+        // oracle: null prints `null` for every conversion — no type
+        // validation — with width/precision/uppercase still applied.
+        assert_eq!(fu(f(&mut vm, "%f", &[V::Ref(0)])), "null");
+        assert_eq!(fu(f(&mut vm, "%tF", &[V::Ref(0)])), "null");
+        assert_eq!(fu(f(&mut vm, "%d", &[V::Ref(0)])), "null");
+        assert_eq!(fu(f(&mut vm, "%x", &[V::Ref(0)])), "null");
+        assert_eq!(fu(f(&mut vm, "%c", &[V::Ref(0)])), "null");
+        assert_eq!(fu(f(&mut vm, "%h", &[V::Ref(0)])), "null");
+        assert_eq!(fu(f(&mut vm, "%5S", &[V::Ref(0)])), " NULL");
+        assert_eq!(fu(f(&mut vm, "%TA", &[V::Ref(0)])), "NULL");
+        assert_eq!(fu(f(&mut vm, "%-6s|", &[V::Ref(0)])), "null  |");
+        // %b is the exception — null is FALSE.
+        assert_eq!(fu(f(&mut vm, "%b", &[V::Ref(0)])), "false");
+        assert_eq!(fu(f(&mut vm, "%B", &[V::Ref(0)])), "FALSE");
+    }
+
+    #[test]
+    fn format_review1_nonconsuming_oracle() {
+        let mut vm = mkvm();
+        let f = crate::jdk::io::simple_format_impl;
+        // oracle: %% and %n consume NO argument.
+        assert_eq!(fu(f(&mut vm, "%d%%-%d", &[V::I32(5), V::I32(7)])), "5%-7");
+        assert_eq!(fu(f(&mut vm, "%d%n%d", &[V::I32(5), V::I32(7)])), "5\n7");
+    }
+
+    #[test]
+    fn format_review1_epoch_oracle() {
+        let mut vm = mkvm();
+        let f = crate::jdk::io::simple_format_impl;
+        // %tQ epoch millis for epoch-bearing arguments.
+        assert_eq!(fu(f(&mut vm, "%tQ", &[V::I64(42000)])), "42000");
+        assert_eq!(fu(f(&mut vm, "%ts", &[V::I64(42000)])), "42");
+        // zone-less wall clocks have no epoch — both throw.
+        let ldt = crate::jdk::call(&mut vm, "Ljava/time/LocalDateTime;", "of", "", &[V::I32(2024), V::I32(1), V::I32(1), V::I32(0), V::I32(0), V::I32(0)]);
+        let ldt = match ldt { Ok(Some(Some(v))) => v, _ => panic!("LocalDateTime.of unresolved") };
+        assert!(f(&mut vm, "%ts", &[ldt]).is_err(), "%ts of LocalDateTime must throw");
+        assert!(f(&mut vm, "%tQ", &[ldt]).is_err(), "%tQ of LocalDateTime must throw");
+        // Instant accepts ONLY the epoch conversions.
+        let inst = crate::jdk::call(&mut vm, "Ljava/time/Instant;", "ofEpochSecond", "", &[V::I64(42)]);
+        let inst = match inst { Ok(Some(Some(v))) => v, _ => panic!("Instant.ofEpochSecond unresolved") };
+        assert_eq!(fu(f(&mut vm, "%ts", &[inst])), "42");
+        assert_eq!(fu(f(&mut vm, "%tQ", &[inst])), "42000");
+        assert!(f(&mut vm, "%tY", &[inst]).is_err(), "%tY of Instant must throw");
+    }
+
+    #[test]
+    fn format_review1_hierarchy_oracle() {
+        // oracle: every format exception is an IllegalFormatException,
+        // which is itself an IllegalArgumentException — guest
+        // `catch (IllegalFormatException e)` must intercept them all.
+        for exact in [
+            "Ljava/util/MissingFormatArgumentException;",
+            "Ljava/util/UnknownFormatConversionException;",
+            "Ljava/util/IllegalFormatConversionException;",
+        ] {
+            let supers = crate::Vm::builtin_supers(exact);
+            assert!(
+                supers.iter().any(|s| *s == "Ljava/util/IllegalFormatException;"),
+                "{exact} must chain through IllegalFormatException"
+            );
+            assert!(
+                supers.iter().any(|s| *s == "Ljava/lang/IllegalArgumentException;"),
+                "{exact} must chain through IllegalArgumentException"
+            );
+        }
+    }
+
+    #[test]
+    fn format_review1_varargs_unpack() {
+        let mut vm = mkvm();
+        // javac packs the variadic tail into one Object[] — fmt_unpack
+        // must unpack it, or every real invocation type-mismatches.
+        let e1 = V::I32(42);
+        let arr = vm.alloc_array("[Ljava/lang/Object;", vec![e1]);
+        let fmt = crate::jdk::jstr(&mut vm, "[%d]");
+        let (f, flat) = super::fmt_unpack(&mut vm, &[V::Ref(0), fmt, arr]);
+        assert_eq!(f.as_str(), "[%d]");
+        assert_eq!(flat.len(), 1, "array must unpack to its elements");
+        assert!(matches!(flat[0], V::I32(42)));
+        let out = fu(crate::jdk::io::simple_format_impl(&mut vm, &f, &flat));
+        assert_eq!(out, "[42]");
+    }
 }
 
 // ---------------------------------------------------------------------
@@ -9480,6 +9564,82 @@ fn format_hashcode(vm: &mut Vm, v: V) -> i32 {
     }
 }
 
+/// Extract (fmt, args) from a printf/format-family invocation —
+/// javac packs the variadic tail into a single `Object[]`, so the raw
+/// frame is `receiver [, locale] fmt array`. The fmt is the first
+/// string-shaped argument after the receiver (a leading Locale never
+/// is), and the array immediately after it supplies the arguments.
+fn fmt_unpack(vm: &mut Vm, args: &[V]) -> (String, Vec<V>) {
+    let mut fmt = String::new();
+    let mut fi = args.len();
+    for k in 1..args.len() {
+        if let Some(t) = sv(vm, args[k]) {
+            fmt = t;
+            fi = k;
+            break;
+        }
+    }
+    let mut flat = Vec::new();
+    if fi < args.len() {
+        for a in &args[fi + 1..] {
+            if let V::Ref(h) = a {
+                if let Some(Obj::Array { data, .. }) = vm.heap.get(*h) {
+                    flat = data.clone();
+                    break;
+                }
+            }
+            flat.push(*a);
+        }
+    }
+    (fmt, flat)
+}
+
+/// Java string width/precision/case for the string-shaped conversions
+/// — `%.3s` truncates, `%10s` right-aligns, `%-10s` left-aligns,
+/// uppercase conversions uppercase first. Shared by `%s` proper, the
+/// null-argument rendering, and the `%b` boolean word.
+fn fmt_strpad(width_spec: &str, upper: bool, t: &str) -> String {
+    let t = if upper { t.to_uppercase() } else { t.to_string() };
+    let t = if let Some(dot) = width_spec.find('.') {
+        let prec: usize = width_spec[dot + 1..]
+            .chars()
+            .take_while(|c| c.is_ascii_digit())
+            .collect::<String>()
+            .parse()
+            .unwrap_or(usize::MAX);
+        t.chars().take(prec).collect::<String>()
+    } else {
+        t
+    };
+    let spec_body = width_spec.split('.').next().unwrap_or("");
+    let left = spec_body.starts_with('-');
+    let width: usize = spec_body
+        .trim_start_matches('-')
+        .chars()
+        .take_while(|c| c.is_ascii_digit())
+        .collect::<String>()
+        .parse()
+        .unwrap_or(0);
+    // Width counts UTF-16 units per the Java Formatter contract —
+    // `t.len()` is the UTF-8 byte length and scalar counts under-count
+    // non-BMP text.
+    let clen = if t.is_ascii() {
+        t.len()
+    } else {
+        ovelo_dex::utf16_units(&t).len()
+    };
+    if width > clen {
+        let pad = width - clen;
+        if left {
+            format!("{t}{}", " ".repeat(pad))
+        } else {
+            format!("{}{t}", " ".repeat(pad))
+        }
+    } else {
+        t
+    }
+}
+
 fn simple_format_impl(vm: &mut Vm, fmt: &str, args: &[V]) -> Rt<String> {
     let mut out = String::new();
     let mut chars = fmt.chars().peekable();
@@ -9511,11 +9671,21 @@ fn simple_format_impl(vm: &mut Vm, fmt: &str, args: &[V]) -> Rt<String> {
                     "Conversion = '%' (end of format string)",
                 ));
             };
-            if c2.is_ascii_alphabetic() {
+            if c2.is_ascii_alphabetic() || c2 == '%' {
                 break c2;
             }
             spec.push(c2);
         };
+        // `%n` and `%%` consume NO argument — oracle: `%d%n%d` of (5, 7)
+        // prints both numbers. `%n` is the platform line separator.
+        if conv == 'n' {
+            out.push('\n');
+            continue;
+        }
+        if conv == '%' {
+            out.push('%');
+            continue;
+        }
         // Java's positional form is `%<index>$<conversion>`. Preserve
         // the remaining flags/width after stripping that prefix; simple
         // sequential `%s` keeps consuming arguments in order.
@@ -9561,7 +9731,19 @@ fn simple_format_impl(vm: &mut Vm, fmt: &str, args: &[V]) -> Rt<String> {
         if consumed {
             i += 1;
         }
-        let body = match conv {
+        // oracle: a null argument prints `null` for every conversion
+        // (`false` for %b) — width, precision, and uppercase still
+        // apply, and no type validation runs against the conversion.
+        let body = if matches!(v, V::Ref(0)) {
+            // `%t`/`%T` carry their conversion in a second char — consume
+            // it even on the null path or the suffix leaks into output.
+            if conv == 't' || conv == 'T' {
+                let _suffix = chars.next();
+            }
+            let word = if conv == 'b' || conv == 'B' { "false" } else { "null" };
+            fmt_strpad(width_spec, conv.is_uppercase(), word)
+        } else {
+        match conv {
             'd' | 'x' | 'X' | 'o' => {
                 // oracle: integral conversions of non-integral arguments
                 // throw IllegalFormatConversionException — `%d` of a
@@ -9959,55 +10141,7 @@ fn simple_format_impl(vm: &mut Vm, fmt: &str, args: &[V]) -> Rt<String> {
                 };
                 if conv == 'H' { t.to_uppercase() } else { t }
             }
-            's' | 'S' => {
-                let t = v_to_s(vm, v);
-                let t = if conv.is_uppercase() {
-                    t.to_uppercase()
-                } else {
-                    t
-                };
-                // Java string width/precision: `%.3s` truncates, `%10s`
-                // right-aligns space-padded, `%-10s` left-aligns — log
-                // and columnar output rely on it.
-                let t = if let Some(dot) = width_spec.find('.') {
-                    let prec: usize = width_spec[dot + 1..]
-                        .chars()
-                        .take_while(|c| c.is_ascii_digit())
-                        .collect::<String>()
-                        .parse()
-                        .unwrap_or(usize::MAX);
-                    t.chars().take(prec).collect()
-                } else {
-                    t
-                };
-                let spec_body = width_spec.split('.').next().unwrap_or("");
-                let left = spec_body.starts_with('-');
-                let width: usize = spec_body
-                    .trim_start_matches('-')
-                    .chars()
-                    .take_while(|c| c.is_ascii_digit())
-                    .collect::<String>()
-                    .parse()
-                    .unwrap_or(0);
-                // Width counts UTF-16 units per the Java Formatter
-                // contract — `t.len()` is the UTF-8 byte length and
-                // scalar counts under-count non-BMP text.
-                let clen = if t.is_ascii() {
-                    t.len()
-                } else {
-                    ovelo_dex::utf16_units(&t).len()
-                };
-                if width > clen {
-                    let pad = width - clen;
-                    if left {
-                        format!("{t}{}", " ".repeat(pad))
-                    } else {
-                        format!("{}{t}", " ".repeat(pad))
-                    }
-                } else {
-                    t
-                }
-            }
+            's' | 'S' => fmt_strpad(width_spec, conv.is_uppercase(), &v_to_s(vm, v)),
             't' | 'T' => {
                 // oracle: date/time conversions are TYPE-aware — a
                 // LocalTime renders its own wall-clock fields with no
@@ -10021,6 +10155,9 @@ fn simple_format_impl(vm: &mut Vm, fmt: &str, args: &[V]) -> Rt<String> {
                     Epoch(i64),
                     // wall ms, own-zone offset when zoned, has_date, has_time
                     Wall(i64, Option<i64>, bool, bool),
+                    // java.time.Instant — epoch-bearing but civil-field-less:
+                    // only the epoch conversions %ts/%tQ are valid for it.
+                    Inst(i64),
                     Bad,
                 }
                 let ta = match v {
@@ -10042,7 +10179,7 @@ fn simple_format_impl(vm: &mut Vm, fmt: &str, args: &[V]) -> Rt<String> {
                                     .map(i64v);
                                 TA::Wall(state_millis.unwrap_or(0), zo, true, true)
                             }
-                            "Ljava/time/Instant;" => TA::Bad,
+                            "Ljava/time/Instant;" => TA::Inst(state_millis.unwrap_or(0)),
                             _ => {
                                 // legacy epoch families — Date, Calendar —
                                 // plus Long wrappers through their slot.
@@ -10066,15 +10203,29 @@ fn simple_format_impl(vm: &mut Vm, fmt: &str, args: &[V]) -> Rt<String> {
                         &format!("t{suffix} != argument type"),
                     ));
                 }
-                // suffix family validation against the argument's parts
-                let (has_date, has_time) = match ta {
-                    TA::Epoch(_) => (true, true),
-                    TA::Wall(_, _, hd, ht) => (hd, ht),
+                // suffix family validation against the argument's parts —
+                // oracle: `%ts`/`%tQ` are EPOCH conversions, illegal for
+                // zone-less wall-clock types but valid for zoned ones
+                // (epoch = wall - offset) and the only conversions an
+                // Instant accepts at all.
+                let epoch_suffix = matches!(suffix, 's' | 'Q');
+                // `%tz`/`%tZ` need zone meaning — epoch arguments read
+                // the host zone, zoned ones their own; Instants and
+                // zone-less wall types throw (oracle-verified).
+                let zone_suffix = matches!(suffix, 'z' | 'Z');
+                let (has_date, has_time, has_epoch, has_zone) = match ta {
+                    TA::Epoch(_) => (true, true, true, true),
+                    TA::Wall(_, zo, hd, ht) => (hd, ht, zo.is_some(), zo.is_some()),
+                    TA::Inst(_) => (false, false, true, false),
                     TA::Bad => unreachable!(),
                 };
                 let time_suffix = matches!(suffix, 'H'|'M'|'S'|'L'|'N'|'p'|'I'|'k'|'l'|'R'|'T'|'r');
                 let date_suffix = matches!(suffix, 'Y'|'y'|'m'|'d'|'e'|'D'|'F'|'A'|'a'|'B'|'b'|'h'|'j');
-                if (time_suffix && !has_time) || (date_suffix && !has_date) {
+                if (time_suffix && !has_time)
+                    || (date_suffix && !has_date)
+                    || (epoch_suffix && !has_epoch)
+                    || (zone_suffix && !has_zone)
+                {
                     return Err(vm.throw_builtin(
                         "Ljava/util/IllegalFormatConversionException;",
                         &format!("t{suffix} != argument type"),
@@ -10090,8 +10241,12 @@ fn simple_format_impl(vm: &mut Vm, fmt: &str, args: &[V]) -> Rt<String> {
                     }
                     TA::Wall(w, zo, _, _) => {
                         let off = zo.unwrap_or(0);
-                        (w, w, off)
+                        // for zoned arguments the epoch conversions read
+                        // wall-minus-offset — oracle: `%ts` of
+                        // 2024-01-01T12:00+09:00 is 1704078000.
+                        (w - off, w, off)
                     }
+                    TA::Inst(ms0) => (ms0, ms0, 0),
                     TA::Bad => unreachable!(),
                 };
                 let (y, mo, d, h, mi, s, milli) = crate::jdk::time::ms_fields(ms);
@@ -10126,6 +10281,7 @@ fn simple_format_impl(vm: &mut Vm, fmt: &str, args: &[V]) -> Rt<String> {
                     'D' => format!("{mo:02}/{d:02}/{:02}", y.rem_euclid(100)),
                     'F' => format!("{y:04}-{mo:02}-{d:02}"),
                     's' => format!("{}", ms0.div_euclid(1000)),
+                    'Q' => format!("{ms0}"),
                     'A' | 'a' => {
                         const DNAMES: [&str; 7] = [
                             "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday",
@@ -10173,6 +10329,7 @@ fn simple_format_impl(vm: &mut Vm, fmt: &str, args: &[V]) -> Rt<String> {
                     &format!("Conversion = '{other}'"),
                 ));
             }
+        }
         };
         out.push_str(&body);
     }
