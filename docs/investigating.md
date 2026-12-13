@@ -35168,3 +35168,8 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - edu.berkeley.boinc: splash renders (logo mid-animation).
 - com.craigd.lmsmaterial.app: Lyrion server settings render fully.
 - tech.techlore.plexus: splash only.
+
+## cont.6100 — stoptheballs full game map renders (flagship)
+
+- com.stoptheballs: full pixel-art game map renders — detailed island castle, HUD counters, live game state.
+- org.secuso.privacyfriendlybattleship: polished onboarding wizard renders.
