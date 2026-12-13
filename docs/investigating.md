@@ -40588,3 +40588,5 @@ cont.6597 — syncopoli renders correct but FAB no-fire (view-FAB hit family neg
 cont.6598 — **secscanqr deep generator chain** — menu (4 colored action circles correct) → Generate → generator-type menu (Barcode/Text/Location/Contact/Wifi cards) → Text → input form (Format QR_CODE spinner) → "hello world" types into field. 3-level navigation + input end-to-end. Honest: generate action itself not yet triggered (button off-screen/unfound).
 
 cont.6599 — **spritpreise full wizard chain** — NEXT pager advances through onboarding → OKAY → main Gas Prices app with correct empty state. woheller69 family chain #3 (arity/PeakOrama prior).
+
+cont.6600 — **ViewPager swipe interaction CONFIRMED WORKING** — easyfitness onboarding pager advances page-by-page through 4+ swipes with sliding animation (mid-transition captures). Corrects the Wikipedia-arrow negative: pager swipe is fine; the arrow-button path is separate.
