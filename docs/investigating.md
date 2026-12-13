@@ -35113,3 +35113,8 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 
 - nl.tjoeke.android: train-times app renders with live refresh timestamp.
 - net.nitratine.priceperunit: UI structure renders. eu.ryuu.screeps: correct degradation error dialog for local asset webview.
+
+## cont.6092 — mindustry GL garbled
+
+- io.anuke.mindustry: GL game window renders garbled scanlines (GL lane).
+- de.markusfisch.android.libra: clean empty-state UI renders.
