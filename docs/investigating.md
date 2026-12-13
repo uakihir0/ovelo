@@ -40417,3 +40417,25 @@ probe + fabdbg2 runtime trace):
 cont.6586 — progressbars timer-form renders with correct current-time prefill (2026-12-13 13:34/13:35) + timezone — datetime introspection positive; layout overlapping. tsukanov counter renders correctly but tap-anywhere increment no-op (full-screen touch target family).
 
 cont.6587 — ipcalc correct subnet arithmetic render (/24 = 255.255.255.0 conversion + slider). fairscan correct no-camera degradation with disabled 0-pages counter.
+
+## cont.6586 — FAB leaf final decomposition after the layered-theme fix
+
+Static arsc probe corrections to earlier beliefs:
+
+- The visible fab_main carries style `Widget.Material3.ExtendedFloatingActionButton.Primary`
+  (0x7f130535) AND `backgroundTint=?attr/fab_normal` — the saturated blue
+  face is APP INTENT (AnkiDroid brand tint), not a rendering bug. The
+  three hidden speed-dial siblings use the Secondary style (0x7f130536).
+- Yet ALL 436 runtime tcolordbg lines for ExtendedFloatingActionButton
+  read style=2131952950 (Secondary) across only two handles — fab_main's
+  Primary style never appears in the extraction log. Either fab_main's
+  extraction never runs or its `style` attr resolves to the wrong entry.
+  NEXT PROBE SPEC: log every EFAB handle's xml `style` attr raw value at
+  inflate/attr-find time and compare against the layout's reference ids;
+  if fab_main reads 2131952949 statically but 2131952950 at runtime the
+  binary-XML style attr decode is misreading (the no-name-resource style
+  quirk); if it never appears, its text extraction is skipped entirely
+  (visibility/materialization path).
+- The foreground text color resolution itself is FIXED (cont.6585):
+  correct dark onSecondaryContainer where the Secondary style applies.
+- Icon still unpainted — separate unsplit sub-leaf.
