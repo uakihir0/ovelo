@@ -39158,3 +39158,30 @@ cont.6495 — wave: **smsforward correct render** (illustration bitmap, empty st
   content handles) — the tree exists and measures. The empty-draw failure
   is downstream: placement, layer recording, or RenderNode op emission.
   Next probes: whether LayoutNode.draw/place execute on content handles.
+
+## cont.6527 — FIXED: deck-name renders — TypedArray.getColor returned string-pool indexes for XML color resources
+
+Root cause landed: `?android:textColorPrimary` on the deck name chains
+to `m3_default_color_primary_text` — a selector XML resource. In the
+arsc, file-backed color resources store the path STRING-POOL INDEX in
+the entry data, and `TypedArray.getColor`'s terminal returned that raw
+`v.data` as the packed ARGB. The TADBG probe caught it in the act:
+`getColor(textColor) found=Some(I32(1090))` — 1090 = the pool index of
+the selector path — flowing into P_TCOLOR as `0x00000442` (zero alpha,
+garbage rgb) and kin values like `0x1f000000` for adjacent resolutions.
+Text painted with these is invisible-to-corrupt — the entire missing
+deck-name leaf.
+
+Fix (android.rs TypedArray terminal): when getColor's resolved entry is
+a color-typed `.xml` file resource, expand it through
+`csl_resting_color_depth` instead of reading raw entry data; fall back
+to the caller's default when expansion fails.
+
+Verification: first boot post-fix renders the row — "Default" visible
+in dark text with counts "1 0 0" in indigo at the row's right
+(evidence: docs/evidence/ankidroid-deckname-color-fix-cont6526.png).
+Residuals are the known separate leaves: the 48px row-collapse measure
+leaf (name/summary overlap), the menu-inflation NPE dialog (visible in
+the same capture — the reentrancy leaf), FAB chrome. The boot-stall at
+ProfileInstaller remains intermittent (1-in-N boots hang there; retry
+loop absorbed it this time).

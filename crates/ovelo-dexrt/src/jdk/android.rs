@@ -24540,7 +24540,46 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
                                 {
                                     V::I32(crate::res::typed_px(&v) as i32)
                                 }
-                                Some(v) => V::I32(v.data as i32),
+                                Some(v) => {
+                                    // XML color resources (selectors and
+                                    // flat-color XMLs) store the file PATH
+                                    // string-pool index in their arsc entry,
+                                    // not a color — returning v.data raw
+                                    // hands the caller a string index as a
+                                    // packed ARGB (AnkiDroid deck rows:
+                                    // getColor(textColor) answered 1090 —
+                                    // the pool index of the selector path —
+                                    // painting the deck name in garbage
+                                    // alpha, cont.6526). Expand through the
+                                    // color-state-list resolution whenever
+                                    // the entry is a color-typed xml file.
+                                    let is_color_xml = name == "getColor" && vm
+                                        .apk_res
+                                        .as_ref()
+                                        .and_then(|r| r.file_path(rid))
+                                        .is_some_and(|p| p.ends_with(".xml"))
+                                        && vm
+                                            .apk_res
+                                            .as_ref()
+                                            .and_then(|r| r.type_name(rid))
+                                            .is_some_and(|t| t == "color");
+                                    if is_color_xml {
+                                        let resolved = vm.apk_res.as_ref().and_then(|r| {
+                                            super::vector::csl_resting_color_depth(
+                                                r,
+                                                rid,
+                                                0,
+                                                Some(vm.theme_id),
+                                            )
+                                        });
+                                        match resolved {
+                                            Some(c) => V::I32(c as i32),
+                                            None => V::I32(i64v(def) as i32),
+                                        }
+                                    } else {
+                                        V::I32(v.data as i32)
+                                    }
+                                }
                                 None => V::I32(id),
                             }
                         }
