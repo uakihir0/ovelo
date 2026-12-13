@@ -38157,3 +38157,5 @@ cont.6417 — **menu-NPE leaf: menu XML + onCreateOptionsMenu bytecode fully map
   the corpus lane verified deep into its real UI. compat.md updated.
   The "no suitable internet connection" red hint at the bottom is the
   app's own connectivity check — expected in the sandbox, not a defect.
+
+cont.6421 — harvest wave: **com.easyfitness (Fast N Fitness) onboarding swipe chain verified** — detailed bodybuilder splash → swipe advances to page 2 "Quick and easy". Honest fidelity defect: page-2 bench-press illustration renders as white silhouette — detail fills missing (bitmap tint/mask handling differs between pages; same-family evidence as color-fill gaps). com.github.mkalmousli.floating_mute/com.retekey/me.yardenac.comaphone/sh.ikl.liteshort/com.aisleron/de.j4velin.wifiAutoOff captured.
