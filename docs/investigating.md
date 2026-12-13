@@ -37214,3 +37214,9 @@ leak is unscoped.
 - app.hkTransport: bilingual welcome renders CJK perfectly (歡迎 Welcome, 正體中文/ENGLISH buttons) — compose though, tapview unmatched.
 - site.leos.setter: translator settings list.
 - com.chesire.pushie: minimal. com.aragaer.jtt: no window.
+
+## cont.6322 — poke notifier SKIP chain verified
+
+- com.tomer.poke.notifier: CHAIN verified — team-select SKIP → full settings screen (Floating menu/Overlay/Dim/Auto pocket/Battery saver with correct ON/OFF states). Honest fidelity: team names clip to MY/VA/IN on cards; "Floating menu position" shows raw "%s" — unsubstituted-format family.
+- de.kromke.andreas.cameradatefolders: shell + bottom nav.
+- com.darshancomputing.BatteryIndicatorPro: tab bar renders, content blank.
