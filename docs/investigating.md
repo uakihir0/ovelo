@@ -39206,3 +39206,5 @@ ProfileInstaller remains intermittent (1-in-N boots hang there; retry
 loop absorbed it this time).
 
 cont.6497 — wave mostly negative: txori dark near-empty, ubuntucountdownwidget empty (widget-only — plausibly correct), rbv no window.
+
+cont.6498 — **veilleuse chain verified** — beautiful amber dark render (segmented toggles, bird-icon sliders); LANCER fires → full-screen illumination mode entered (black because brightness slider at min — plausibly correct). **afhdownloader** stuck at Loading (async network family).
