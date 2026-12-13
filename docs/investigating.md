@@ -41061,3 +41061,5 @@ cont.6628 — **STARGW FX live-data flagship** — ECB rates fetched live: times
 - Suite now 928+1 integration green. Exact next: write the >32-class
   constructor-matrix fixture with `build(&[...33 classes...])` and
   per-class <init> side effects.
+
+cont.6629 — **CPR Beat live-metronome flagship (compose!)** — START → countdown 02:00→01:52 matching elapsed script time, START→STOP state transition, CPR elapsed timer 00:08 live, "started 14:59" correct wall-clock, beat-pulse circle canvas. Multiple concurrent timers + compose state machine end-to-end. Sixth compose-positive structure.
