@@ -37647,3 +37647,8 @@ leak is unscoped.
 ## cont.6358 — REGRESSION FIXED: yetcalc keypad input now lands
 
 - yetzio.yetcalc: PREVIOUSLY the canonical compose-input failure (digits never reached the expression, NaN persisted). NOW: tapping 7/8/9 lands "789" in the expression field with correct result preview 789 — the lane recomposition/compose-input work FIXED this family. Verification tap chain end-to-end. Note: bottom-row zero keys render as odd boxed glyphs (font/vector fidelity, honest defect).
+
+## cont.6359 — FLAGSHIP: Tasks.org full task-creation chain verified
+
+- org.tasks: MAJOR CHAIN — onboarding Continue now breaks through (compose clickable fixed) → main "My Tasks / There are no tasks here" → FAB opens the compose task-creation form (navigation content materializes!) → "Test task" types into title → complete form renders (priority rings correct colors with blue selected, Default list, tags/subtask/reminder rows, Description). Major-app flagship chain. Save-button tap unverified (off-capture).
+- tech.bogomolov.incomingsmsgateway: FAB still stuck at empty-content — different root cause than the fixed compose family.
