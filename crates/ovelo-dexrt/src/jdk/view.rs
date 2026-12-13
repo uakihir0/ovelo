@@ -25469,6 +25469,13 @@ pub(crate) fn attach_at(
         }
     }
     if let V::Ref(ch) = child {
+        if crate::dbg_flag("OVELO_FRAGDBG") && pseudo_get(vm, ch, P_POPUP_ROOT).is_some() {
+            let before = match pseudo_get(vm, ch, P_PARENT) {
+                Some(V::Ref(pb)) => pb,
+                _ => 0,
+            };
+            eprintln!("[fragdbg]   ATTACH popup-root h{ch} into h{parent} (was parented h{before})");
+        }
         pseudo_set(vm, ch, P_PARENT, V::Ref(parent));
         // An inflated root stops being an independent layout/render root
         // once it has a real parent. ActionMenuPresenter item views are
@@ -30282,23 +30289,28 @@ pub(crate) fn layout_dialog_root(vm: &mut Vm, dialog: u32, root: u32) {
         pint(vm, root, P_BOTTOM),
     ];
     let want = [x - pl, y - pt, x - pl + width, y - pt + height];
-    let already_member = matches!(pseudo_get(vm, root, P_PARENT), Some(V::Ref(p)) if p == parent);
-    if sig == want && already_member {
+    if sig == want {
         vm.dialog_layout_active.remove(&root);
         return;
     }
     if crate::dbg_flag("OVELO_FRAGDBG") {
         eprintln!(
-            "[fragdbg]   dialog idem-miss h{root} sig={sig:?} want={want:?} member={already_member} pl={pl} pt={pt} x={x} y={y} w={width} h={height}"
+            "[fragdbg]   dialog idem-miss h{root} sig={sig:?} want={want:?} pl={pl} pt={pt} x={x} y={y} w={width} h={height}"
         );
     }
     frame_set(vm, root, x - pl, y - pt, x - pl + width, y - pt + height);
-    if let Some(V::Ref(old_parent)) = pseudo_get(vm, root, P_PARENT) {
-        if old_parent != 0 {
-            detach(vm, old_parent, V::Ref(root), false);
-        }
+    // The detach+attach cycle here was structurally vestigial
+    // (cont.1912): popup-owned roots are REFUSED by attach_at's
+    // popup guard — they render through the independent overlay lane,
+    // never the activity child list — so every pass detached a
+    // membership that could never be re-established, churning 11k+
+    // times per probe and resetting child layout before dialog
+    // content could settle (the empty-white-slab defect). Dialog hit
+    // testing and key routing enumerate view_roots/decor lanes, not
+    // the activity child list, so no attach is needed at all.
+    if crate::dbg_flag("OVELO_FRAGDBG") {
+        eprintln!("[fragdbg]   dialog root h{root} positioned (overlay lane, no child-list attach)");
     }
-    attach_at(vm, parent, V::Ref(root), None, false, None);
     vm.view_roots.retain(|r| *r != root);
     vm.view_roots.push(root);
     pseudo_set(vm, root, P_POPUP_ROOT, V::Ref(dialog));
@@ -30307,11 +30319,7 @@ pub(crate) fn layout_dialog_root(vm: &mut Vm, dialog: u32, root: u32) {
     pseudo_set(vm, root, P_POPUP_OWNER_ACT, V::Ref(vm.cur_activity));
     ensure_subtree_frames(vm, root);
     mark_layout_requested(vm, root);
-    if crate::dbg_flag("OVELO_FRAGDBG") {
-        let n = children(vm, parent).len();
-        let member = children(vm, parent).iter().any(|c| matches!(c, V::Ref(x) if *x == root));
-        eprintln!("[fragdbg]   dialog root h{root} attached into parent h{parent}: kids={n} member={member}");
-    }
+
 }
 /// Retry dialog overlays that were shown before the activity had a
 /// content parent. `dialog_show` creates the root immediately, but the
