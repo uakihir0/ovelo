@@ -35985,3 +35985,7 @@ leak is unscoped.
 ## cont.6207 — wave harvest
 
 - com.pindroid: Pinboard login renders accurately.
+
+## cont.6208 — fdroidbuildstatus download chain
+
+- de.storchp.fdroidbuildstatus: DOWNLOAD chain PARTIAL — dialog dismisses correctly (dialog-input works here), large repo-index download initiates (loading spinner); data population unverified in probe window. Honest note: bottom-tab labels glitch-decoded.
