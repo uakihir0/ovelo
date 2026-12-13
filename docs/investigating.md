@@ -34543,3 +34543,8 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 ## cont.6014 — wave batch
 
 - code.name.monkey.retromusic: nav bar sparse-render. app.shosetsu.android.fdroid: blank. com.app.missednotificationsreminder: sparse.
+
+## cont.6015 — wave batch
+
+- cloud.valetudo.companion: correct mDNS-discovery degradation with troubleshooting list.
+- btools.routingapp: dir-picker prompt renders. android.jonas.fakestandby: blank.
