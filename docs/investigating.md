@@ -38159,3 +38159,14 @@ cont.6417 — **menu-NPE leaf: menu XML + onCreateOptionsMenu bytecode fully map
   app's own connectivity check — expected in the sandbox, not a defect.
 
 cont.6421 — harvest wave: **com.easyfitness (Fast N Fitness) onboarding swipe chain verified** — detailed bodybuilder splash → swipe advances to page 2 "Quick and easy". Honest fidelity defect: page-2 bench-press illustration renders as white silhouette — detail fills missing (bitmap tint/mask handling differs between pages; same-family evidence as color-fill gaps). com.github.mkalmousli.floating_mute/com.retekey/me.yardenac.comaphone/sh.ikl.liteshort/com.aisleron/de.j4velin.wifiAutoOff captured.
+
+## cont.1990 — fossify.contacts renders correctly end-to-end, zero stubs (2026-12-13)
+
+- Third corpus probe: org.fossify.contacts boots and paints Search
+  appbar with filter/sort icons, green dialer FAB, + FAB, bottom tab
+  bar (Contacts/Favorites/Groups icon+label) all correct on first
+  settle — evidence fossify-contacts-rendered-probe1-cont1990.png.
+  Zero stub hits. The fossify family evidence base now covers two
+  distinct surfaces (calendar month grid, contacts tabbed list) —
+  supporting the shared-codebase confidence for the other 11 apps.
+  Probe command shape identical to cont.1981/1985.
