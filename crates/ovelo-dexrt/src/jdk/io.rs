@@ -8693,7 +8693,11 @@ fn rx_expand_replacement(
                 // within the group count — `$12` with two groups is
                 // group 1 then literal '2', and `$90` with no groups
                 // reports "No group 9" (the 0 never joins the number).
-                let group_count = m.len() / 2 - 1;
+                // oracle: the group count consulted is the matcher's
+                // CURRENT pattern — after `usePattern` swaps it, refs
+                // validate against the new pattern even though the
+                // capture slots came from the old match.
+                let group_count = rx.map(|r| r.ngroups()).unwrap_or(m.len() / 2 - 1);
                 let mut g = rep_chars[i + 1].to_digit(10).unwrap() as usize;
                 let mut j = i + 2;
                 while j < rep_chars.len() && rep_chars[j].is_ascii_digit() {
@@ -8709,8 +8713,10 @@ fn rx_expand_replacement(
                 }
                 // An unset-but-existing group substitutes empty — java
                 // throws only for groups the pattern never declares.
-                if let (Some(a), Some(b)) = (m[2 * g], m[2 * g + 1]) {
-                    out.extend_from_slice(&t[a..b]);
+                if 2 * g + 1 < m.len() {
+                    if let (Some(a), Some(b)) = (m[2 * g], m[2 * g + 1]) {
+                        out.extend_from_slice(&t[a..b]);
+                    }
                 }
                 i = j;
                 continue;
