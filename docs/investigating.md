@@ -33751,3 +33751,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - com.darshancomputing.BatteryIndicator: battery telemetry chain alive — 100%, Charging (AC), 30.0°C/5.0V/Good Health from synthesized battery intents.
 - freemap.hikar: landscape AR telemetry bar renders (correct camera-less degradation).
 - de.markusfisch.android.wavelines: dark screen with FAB.
+
+## cont.5936 — volumecontrol sliders correct positions; lifemeter onboarding
+
+- com.punksta.apps.volumecontrol: volume sliders render at correct positions with blue fill (media/voice/ring/alarm/accessibility), toggles correct states. Defects: labels overlap sliders (measure), DND dialog inline-render family.
+- dk.cocode.lifemeter: onboarding card renders.
+- com.github.cvzi.screenshottile: black with misplaced blue rects (measure collapse).
