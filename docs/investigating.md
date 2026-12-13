@@ -40538,3 +40538,15 @@ step-by-step trace of each hop for FloatingActionButton — one boot
 decides which hop dies.
 
 cont.6592 — NCBSinfo positive render: offline shuttle schedule computes correct next-departure from current time (NCBS MANDARA 02:00 PM) — datetime arithmetic end-to-end; SEE FULL TIMETABLE tap no navigation (material button hit variant). stendhal blank.
+
+## cont.6589 — corner radius chain precedence inversion fixed
+
+view_corner_radius_inner resolved the themed widget default
+(defStyleAttr/theme) FIRST and used the explicit XML `style` attribute
+only as a fallback — inverted against AOSP precedence (direct XML >
+XML style > defStyleAttr > defStyleRes > theme). For the ExtendedFAB
+this resolved the plain floatingActionButtonStyle instead of
+ExtendedFloatingActionButton.Primary, so the M3 large-corner shape chain
+never engaged and the radius fell back to the host default 4px. The text
+color chain already had the correct order (xml style first). Swapped;
+926+1 tests green. Visual verification post-gates.
