@@ -37853,3 +37853,9 @@ leak is unscoped.
 
 - com.sleeptimer: tapping the minutes column and typing "5" produces "05" in the NumberPicker — NumberPicker keyboard-input path works. HONEST negative: START didn't fire (tapview hit-frame family).
 - ua.gardenapple.trylbry: measure-collapse overlapping text. org.schabi.jedentageinset: large pixelated heart artwork. ru.ra66it.updaterforspotify, org.microg.nlp.backend.nominatim: probed.
+
+## cont.6383 — breakout board render flagship; hold-input negative
+
+- me.lecaro.breakout: full breakout board renders — blue/white/red brick layout, paddle, geometric patterned background, "Press and hold here to play" in correct monospace font. Custom game canvas + brick layout end-to-end. HONEST negative: hold gesture does NOT launch the ball (custom canvas touch-stream gap, lane-owned family).
+- de.grobox.appbundlereporter: correct device introspection [arm64-v8a] [en] mhdpi 160 + "No app bundles installed" — accurate ABI/locale/density reporting.
+- dk.rpix.noter: correct empty state + server warning. de.rochefort.childmonitor, me.lucky.duress: probed.
