@@ -38248,3 +38248,18 @@ cont.6436 — **agrigolo.chubbyclick metronome START→STOP chain verified** —
 cont.6437 — wave: com.tunerly correct tuner render (Guitar/Standard dropdowns, play controls, logo). chubbyclick reported separately.
 
 cont.6438 — wave: com.futurice.android.reservator correct account-less degenerate (Select Google Account card + Go to account settings). redtrigger dark empty, vertretungsplan empty white.
+
+## cont.1994 — FairEmail account-setup surface census: ZERO stubs (2026-12-13)
+
+- FairEmail probe4 with corrected `90000 clickview I AGREE` input
+  script: license dialog click lands, app advances into the account
+  setup wizard ("Add or change accounts" instruction card) — the
+  exact surface the queue asked to census. Result: ZERO stub hits
+  across the entire log. The wizard surface is fully implemented;
+  the red "no suitable internet connection" hint is the app's own
+  sandbox-connectivity check, not a defect. Evidence
+  fairemail-accountsetup-probe4-cont1994.png +
+  fairemail-probe4-cont1994.log.gz. Probe command shape identical
+  to cont.1981 with input script `/tmp/feinput.txt` containing
+  `90000 clickview I AGREE`. FairEmail census lane is CLOSED —
+  every surface reachable without network credentials is green.
