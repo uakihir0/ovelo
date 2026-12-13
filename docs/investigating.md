@@ -35969,3 +35969,7 @@ leak is unscoped.
   the populate failure — fix the throwing lane. If no throws: the
   dex-side setup completes and the defect is in the host show/root
   lane (content view never attached to the window root).
+
+## cont.6204 — wave harvest
+
+- danielmeek32.compass: compass renders with sensor reading (270° default). org.moire.opensudoku: modern KMP sudoku — changelog renders accurately (dialog-inline family note).
