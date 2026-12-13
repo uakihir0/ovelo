@@ -8690,6 +8690,79 @@ const P_RX_FLAGS: u64 = 0xFFFD_FE62;
 /// Regex-backed predicate mode: 0 = find semantics (asPredicate),
 /// 1 = full-match semantics (asMatchPredicate).
 pub(crate) const P_RX_PRED_MODE: u64 = 0xFFFD_FE63;
+/// Lazy results() stream marker — the value is the shared matcher.
+pub(crate) const P_RX_RESULTS_SRC: u64 = 0xFFFD_FE64;
+
+/// Mint a MatchResult snapshot of one match on the given matcher.
+/// oracle: the snapshot freezes the input CONTENT at snapshot time —
+/// mutating a StringBuilder input afterwards does not change the
+/// result's group text. The read-only query surface shares the
+/// matcher's storage shape, so the copy carries the spans array and
+/// the pattern slots verbatim.
+fn mint_matchresult(vm: &mut Vm, matcher_h: u32, spans: &[Option<usize>], input: V) -> V {
+    // freeze the input content into a fresh immutable string
+    let frozen = sv(vm, input)
+        .map(|t| jstr(vm, &t))
+        .unwrap_or(V::Ref(0));
+    let mr = V::Ref(vm.alloc_host("Ljava/util/regex/MatchResult;", HostState::Slot(frozen)));
+    if let V::Ref(mh) = mr {
+        let flat: Vec<V> = spans
+            .iter()
+            .map(|o| V::I32(o.map(|x| x as i32).unwrap_or(-1)))
+            .collect();
+        let a = arr(vm, "I", flat);
+        pseudo_set(vm, mh, P_RX_SPANS, a);
+        if let Some(pat) = pseudo_get(vm, matcher_h, P_ACTION) {
+            pseudo_set(vm, mh, P_ACTION, pat);
+        }
+        if let Some(pp) = pseudo_get(vm, matcher_h, P_RX_PATTERN) {
+            pseudo_set(vm, mh, P_RX_PATTERN, pp);
+        }
+    }
+    mr
+}
+
+/// Pull one lazy match for a results() stream: run find() at the
+/// matcher's current resume point, advance it exactly like find does
+/// (empty matches step one scalar), and snapshot the hit as a
+/// MatchResult. None when no further match exists — the shared matcher
+/// is then positioned at the end, exactly like the JDK's lazy stream.
+pub(crate) fn rx_results_pull(vm: &mut Vm, matcher_h: u32) -> Option<V> {
+    let input = match vm.heap.get(matcher_h) {
+        Some(Obj::Host {
+            state: HostState::Slot(inp),
+            ..
+        }) => *inp,
+        _ => V::Ref(0),
+    };
+    let text = sv(vm, input).unwrap_or_default();
+    let t: Vec<char> = text.chars().collect();
+    let pat = pseudo_get(vm, matcher_h, P_ACTION)
+        .and_then(|v| sv(vm, v))
+        .unwrap_or_default();
+    let lo = pseudo_get(vm, matcher_h, P_RX_LO)
+        .map(|v| i32v(v).max(0) as usize)
+        .unwrap_or(0);
+    let hi = pseudo_get(vm, matcher_h, P_RX_HI)
+        .map(|v| i32v(v).max(0) as usize)
+        .unwrap_or(t.len());
+    let from = pseudo_get(vm, matcher_h, P_RX_FROM)
+        .map(|v| i32v(v).max(0) as usize)
+        .unwrap_or(lo);
+    if from > hi {
+        return None;
+    }
+    let rx = rx::Rx::compile_cached(&pat)?;
+    let m = rx.find(&t, lo, from, hi)?;
+    let st = m[0].unwrap_or(0);
+    let en = m[1].unwrap_or(0);
+    pseudo_set(vm, matcher_h, P_RX_FROM, V::I32(if en > st { en } else { en + 1 } as i32));
+    // keep the matcher's own last-match view in step — a guest mixing
+    // results() pulls with direct group() reads sees the pulled match,
+    // exactly like the shared matcher in the JDK.
+    rx_store(vm, matcher_h, Some(m.clone()));
+    Some(mint_matchresult(vm, matcher_h, &m, input))
+}
 
 /// Persist a search result on the matcher: `Ref(0)` = searched, no
 /// match; `Ref([I)` = flat slot array `[g0s, g0e, g1s, g1e, …]`, -1 for
@@ -9229,10 +9302,8 @@ fn matcher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
         }
         "toMatchResult" => {
             // oracle: an immutable SNAPSHOT of the current match state —
-            // later matcher operations must not mutate it. The read-only
-            // query surface (group/start/end/groupCount) shares the
-            // matcher's storage shape exactly, so copying the slots and
-            // routing the class through matcher_call answers everything.
+            // the input content is frozen at snapshot time (mutating a
+            // StringBuilder input afterwards must not change the result).
             let inp = match vm.heap.get(h) {
                 Some(Obj::Host {
                     state: HostState::Slot(inp),
@@ -9240,67 +9311,26 @@ fn matcher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 }) => *inp,
                 _ => V::Ref(0),
             };
-            let mr = V::Ref(vm.alloc_host("Ljava/util/regex/MatchResult;", HostState::Slot(inp)));
-            if let V::Ref(mh) = mr {
-                if let Some(spans) = pseudo_get(vm, h, P_RX_SPANS) {
-                    pseudo_set(vm, mh, P_RX_SPANS, spans);
-                }
-                if let Some(pat) = pseudo_get(vm, h, P_ACTION) {
-                    pseudo_set(vm, mh, P_ACTION, pat);
-                }
-                if let Some(pp) = pseudo_get(vm, h, P_RX_PATTERN) {
-                    pseudo_set(vm, mh, P_RX_PATTERN, pp);
-                }
+            let mut sp: Vec<Option<usize>> = Vec::new();
+            for v in rx_spans(vm, h).unwrap_or_default() {
+                sp.push(if v >= 0 { Some(v as usize) } else { None });
             }
-            Some(Some(mr))
+            Some(Some(mint_matchresult(vm, h, &sp, inp)))
         }
         "results" => {
-            // oracle (java 9): a stream of MatchResults, one per
-            // non-overlapping match from the current position — the
-            // input is immutable so eager materialization is exact, and
-            // empty matches advance by one like find() does.
-            let mut out: Vec<V> = Vec::new();
-            let mut pos = pseudo_get(vm, h, P_RX_FROM)
-                .map(|v| i32v(v).max(0) as usize)
-                .unwrap_or(lo);
-            if let Some(compiled) = rx() {
-                while pos <= hi {
-                    let Some(m) = compiled.find(&t, lo, pos, hi) else {
-                        break;
-                    };
-                    let st = m[0].unwrap_or(0);
-                    let en = m[1].unwrap_or(0);
-                    // snapshot into a MatchResult host — same storage
-                    // shape as the matcher, routed through matcher_call.
-                    let inp = match vm.heap.get(h) {
-                        Some(Obj::Host {
-                            state: HostState::Slot(inp),
-                            ..
-                        }) => *inp,
-                        _ => V::Ref(0),
-                    };
-                    let mr = V::Ref(vm.alloc_host("Ljava/util/regex/MatchResult;", HostState::Slot(inp)));
-                    if let V::Ref(mh) = mr {
-                        let flat: Vec<V> = m
-                            .iter()
-                            .map(|o| V::I32(o.map(|x| x as i32).unwrap_or(-1)))
-                            .collect();
-                        let a = arr(vm, "I", flat);
-                        pseudo_set(vm, mh, P_RX_SPANS, a);
-                        if let Some(pat) = pseudo_get(vm, h, P_ACTION) {
-                            pseudo_set(vm, mh, P_ACTION, pat);
-                        }
-                        if let Some(pp) = pseudo_get(vm, h, P_RX_PATTERN) {
-                            pseudo_set(vm, mh, P_RX_PATTERN, pp);
-                        }
-                    }
-                    out.push(mr);
-                    pos = if en > st { en } else { en + 1 };
-                }
+            // oracle (java 9): the stream is LAZY and shares the matcher
+            // — elements materialize as they are pulled and the matcher
+            // advances with them, so `results().limit(1)` consumes
+            // exactly one match and a later find() resumes after it.
+            // The stream object is an empty base list tagged with the
+            // matcher; pull integration lives in the chain-walk leaf
+            // (util.rs) and in stream_items for full-consumption reads.
+            let base = host(vm, "Ljava/util/stream/Stream;", HostState::List(Vec::new()));
+            if let V::Ref(bh) = base {
+                pseudo_set(vm, bh, P_RX_RESULTS_SRC, V::Ref(h));
             }
-            Some(Some(host(vm, "Ljava/util/stream/Stream;", HostState::List(out))))
+            Some(Some(crate::jdk::util::chain_seed_stream(vm, base)))
         }
-
         "namedGroups" => {
             let names: Vec<V> = rx()
                 .map(|r| {
@@ -26916,6 +26946,105 @@ mod regex_matcher_tests {
         let _ = matcher_call(&mut vm, "find", &[hm2, V::I32(0)]);
         let he2 = matcher_call(&mut vm, "hitEnd", &[hm2]).ok().flatten().flatten().unwrap();
         assert_eq!(i32v(he2), 0, "stopping mid-input clears hitEnd");
+    }
+
+    #[test]
+    fn regex_surface_review_regressions() {
+        let c = ovelo_dex::testdex::C {
+            ext: false,
+            class: "LDummy;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        };
+        let (bytes, _) = ovelo_dex::testdex::build(&[c]);
+        let mut vm = Vm::new(DexFile::open(bytes).unwrap()).unwrap();
+
+        // ---- finding 1: results() is lazy and advances the shared matcher
+        // oracle: after results().limit(1) is consumed, a direct find()
+        // resumes after the FIRST match — start() == 3, not 1.
+        let dp = jstr(&mut vm, "\\d");
+        let dp = pattern_call(&mut vm, "compile", &[dp]).unwrap().unwrap();
+        let txt = jstr(&mut vm, "a1b2c3");
+        let m = pattern_call(&mut vm, "matcher", &[dp, txt]).unwrap().unwrap();
+        let stream = matcher_call(&mut vm, "results", &[m]).ok().flatten().flatten().unwrap();
+        let lim = crate::jdk::call(&mut vm, "Ljava/util/stream/Stream;", "limit", "", &[stream, V::I64(1)])
+            .ok().flatten().flatten().unwrap();
+        let cnt = crate::jdk::call(&mut vm, "Ljava/util/stream/Stream;", "count", "", &[lim]);
+        match cnt {
+            Ok(Some(Some(V::I64(n)))) => assert_eq!(n, 1, "limit(1) yields one element"),
+            other => panic!("limited results count unresolved: {:?}", other.is_ok()),
+        }
+        // zero-arg find resumes from the matcher's current position —
+        // exactly what the JDK's shared matcher does after stream pulls.
+        let f2 = matcher_call(&mut vm, "find", &[m]).ok().flatten().flatten().unwrap();
+        assert_eq!(i32v(f2), 1, "find resumes after the pulled match");
+        let st = matcher_call(&mut vm, "start", &[m]).ok().flatten().flatten().unwrap();
+        assert_eq!(i32v(st), 3, "oracle: find() after limit(1) lands at index 3, not 1");
+
+        // a fully consumed results() stream leaves the matcher at the end
+        let dp2s = jstr(&mut vm, "\\d");
+        let dp2 = pattern_call(&mut vm, "compile", &[dp2s]).unwrap().unwrap();
+        let txt2 = jstr(&mut vm, "a1b2");
+        let m2 = pattern_call(&mut vm, "matcher", &[dp2, txt2]).unwrap().unwrap();
+        let stream2 = matcher_call(&mut vm, "results", &[m2]).ok().flatten().flatten().unwrap();
+        let cnt2 = crate::jdk::call(&mut vm, "Ljava/util/stream/Stream;", "count", "", &[stream2]);
+        match cnt2 {
+            Ok(Some(Some(V::I64(n)))) => assert_eq!(n, 2, "full consumption yields all matches"),
+            _ => panic!("results count unresolved"),
+        }
+        let f3 = matcher_call(&mut vm, "find", &[m2]).ok().flatten().flatten().unwrap();
+        assert_eq!(i32v(f3), 0, "oracle: fully consumed results leaves no further match");
+
+        // ---- finding 2: toMatchResult freezes the input content
+        // oracle: mutating a StringBuilder input after the snapshot must
+        // not change the result's group text.
+        let wp = jstr(&mut vm, "(\\w)(\\d)");
+        let wp = pattern_call(&mut vm, "compile", &[wp]).unwrap().unwrap();
+        let sb = host(&mut vm, "Ljava/lang/StringBuilder;", HostState::StrBuf("x7yz".into()));
+        let mm = pattern_call(&mut vm, "matcher", &[wp, sb]).unwrap().unwrap();
+        let fnd = matcher_call(&mut vm, "find", &[mm]).ok().flatten().flatten().unwrap();
+        assert_eq!(i32v(fnd), 1);
+        let mr = matcher_call(&mut vm, "toMatchResult", &[mm]).ok().flatten().flatten().unwrap();
+        // mutate the builder — the live matcher sees it, the snapshot must not
+        if let Some(Obj::Host { state: HostState::StrBuf(s), .. }) = vm.heap.get_mut(match sb { V::Ref(h) => h, _ => 0 }) {
+            s.push_str("MORE");
+        }
+        let g0 = matcher_call(&mut vm, "group", &[mr, V::I32(0)]).ok().flatten().flatten().unwrap();
+        assert_eq!(sv(&vm, g0).as_deref(), Some("x7"), "oracle: snapshot frozen against input mutation");
+
+        // ---- finding 3: split zero-width semantics (oracle cases)
+        for (pat, input, lim, want) in [
+            ("(?=x)", "xax", -1, vec!["xa", "x"]),
+            ("x*", "axxxb", -1, vec!["a", "", "b", ""]),
+            ("x*", "axxxb", 0, vec!["a", "", "b"]),
+            ("^", "abc", -1, vec!["abc"]),
+        ] {
+            let ps = jstr(&mut vm, pat);
+            let po = pattern_call(&mut vm, "compile", &[ps]).unwrap().unwrap();
+            let iv = jstr(&mut vm, input);
+            let parts = pattern_call(&mut vm, "split", &[po, iv, V::I32(lim)]).unwrap().unwrap();
+            let got: Vec<String> = match parts {
+                V::Ref(h) => match vm.heap.get(h) {
+                    Some(Obj::Array { data, .. }) => data.iter().map(|v| sv(&vm, *v).unwrap_or_default()).collect(),
+                    _ => vec![],
+                },
+                _ => vec![],
+            };
+            assert_eq!(got, want, "oracle split {pat:?} on {input:?} limit {lim}");
+        }
+        // splitAsStream zero-width: [a, "", b]
+        let xs = jstr(&mut vm, "x*");
+        let xp = pattern_call(&mut vm, "compile", &[xs]).unwrap().unwrap();
+        let xin = jstr(&mut vm, "axxxb");
+        let xstm = pattern_call(&mut vm, "splitAsStream", &[xp, xin]).unwrap().unwrap();
+        let xcnt = crate::jdk::call(&mut vm, "Ljava/util/stream/Stream;", "count", "", &[xstm]);
+        match xcnt {
+            Ok(Some(Some(V::I64(n)))) => assert_eq!(n, 3, "oracle: splitAsStream zero-width is [a, , b]"),
+            _ => panic!("splitAsStream zero-width count unresolved"),
+        }
     }
 
     fn matcher_named_groups_resolve_and_expand() {

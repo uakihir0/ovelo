@@ -2444,30 +2444,58 @@ pub(crate) fn regex_split(pat: &str, text: &str, limit: i32) -> Vec<String> {
     let Some(rx) = Rx::compile_cached(pat) else {
         return vec![text.to_string()];
     };
+    // oracle: the JDK split algorithm exactly — pieces are the text
+    // between matches; a zero-width match AT THE INPUT START is skipped
+    // without emitting a piece or advancing the piece cursor (so the
+    // leading content joins the first real piece — `(?=x)` on "xax"
+    // splits as [xa, x] and `^` on "abc" doesn't split at all). There is
+    // no adjacent-zero-width skip: empty matches right after a previous
+    // match's end DO produce empty pieces (`x*` on "axxxb" is
+    // [a, , b, ] with negative limit). Scanning after an empty match
+    // advances one scalar, exactly like Matcher.find.
     let mut out: Vec<String> = Vec::new();
-    let mut last = 0usize;
+    let mut index = 0usize;
     let mut from = 0usize;
-    let mut matched = false;
-    while from <= n && (limit <= 0 || (out.len() as i32) < limit - 1) {
+    let mut match_count = 0i32;
+    let match_limited = limit > 0;
+    loop {
+        if from > n {
+            break;
+        }
         let Some(m) = rx.find(&chars, 0, from, n) else {
             break;
         };
-        matched = true;
         let s = m.first().copied().flatten().unwrap_or(0);
         let e = m.get(1).copied().flatten().unwrap_or(s);
-        if e == s && s == last && !out.is_empty() {
-            from = s + 1;
-            continue;
+        if !match_limited || match_count < limit - 1 {
+            if index == 0 && s == 0 && s == e {
+                // zero-width at the input start — skip the split point
+                // but advance the scan past it.
+                from = e + 1;
+                continue;
+            }
+            out.push(chars[index..s].iter().collect());
+            index = e;
+            match_count += 1;
+        } else if match_count == limit - 1 {
+            // last one — the remainder of the input lands in the
+            // final piece.
+            out.push(chars[index..n].iter().collect());
+            index = e;
+            match_count += 1;
         }
-        out.push(chars[last..s].iter().collect());
-        last = e;
         from = if e == s { e + 1 } else { e };
     }
-    out.push(chars[last..].iter().collect());
-    // Java strips trailing empty fields only when a split actually
-    // occurred — the no-match fast path keeps "" as a sole element,
-    // while ",".split(",") strips down to an empty array.
-    if limit == 0 && matched {
+    // no split point consumed any input — either no match at all or
+    // only the skipped zero-width at the start (oracle: `^` split of
+    // "abc" is the input itself).
+    if index == 0 {
+        return vec![text.to_string()];
+    }
+    if !match_limited || match_count < limit {
+        out.push(chars[index..].iter().collect());
+    }
+    if limit == 0 {
         while out.last().is_some_and(|p| p.is_empty()) {
             out.pop();
         }
@@ -2486,6 +2514,9 @@ pub(crate) fn full_match(pat: &str, text: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+
+
+
     use super::Rx;
     fn t(s: &str) -> Vec<char> {
         s.chars().collect()
@@ -2796,11 +2827,16 @@ mod tests {
                 "".to_string()
             ]
         );
-        // Zero-width pattern still terminates (Java yields a leading
-        // empty element for "" matching at position 0).
+        // oracle: a zero-width match at the input start is NOT a split
+        // point — "ab".split("") is [a, b] in the JDK, with no leading
+        // empty; negative limit keeps the trailing empty.
         assert_eq!(
             regex_split("", "ab", 0),
-            vec!["".to_string(), "a".to_string(), "b".to_string()]
+            vec!["a".to_string(), "b".to_string()]
+        );
+        assert_eq!(
+            regex_split("", "ab", -1),
+            vec!["a".to_string(), "b".to_string(), "".to_string()]
         );
     }
     #[test]
