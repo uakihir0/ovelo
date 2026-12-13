@@ -34085,6 +34085,12 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 ## cont.5964 — batch shells
 
 - org.sw24softwares.starkeverben/org.eagsoftware.laundrynotes: shell chrome; net.basov.omn.fdroid: blank.
+
+## cont.5965 — sensors2osc input negative; opmt/strawberry render
+
+- org.sensors2.osc: clickview Ok lands but no dismiss — inline-dialog input family.
+- one.scarecrow.games.OPMT: canvas game menu with rotated text renders.
+- straw.berry: counter 0/15 renders.
 ## cont.5932 — fossify messages black-window root-caused: clinit observer degraded path now nested-pumps
 
 - Symptom: fossify messages booted to a black window with 5 lifecycle crashes (uncaught NPE inside kotlin-reflection machinery `Lzy;.d` — static Map field `b` null at first use).
