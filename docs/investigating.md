@@ -37050,3 +37050,25 @@ leak is unscoped.
 - de.k3b.android.geo2articlesmap: service dialog + "Using Berlin, Germany(52.51,13.35)" location fallback correct; VIEW tap registered but no transition (partial).
 - com.fixupxer: re-confirmed polished UI (prior PROCESS URL chain verified).
 - com.fediphoto.lineage: near-blank.
+
+## cont.1955 — key-glyph tint lane: needs production reference (deferred with exact need) (2026-12-13)
+
+- The dark-on-orange key glyph verdict cannot be settled from repo
+  evidence alone: KeePassDX's production entry-icon treatment (list
+  AND editor) may legitimately use dark glyphs on colored tiles —
+  several material3 icon-button treatments do — so the divergence is
+  unproven. DEFERRED with exact requirement: a production screenshot
+  of the KeePassDX entry editor (Android device or emulator capture,
+  or an upstream KeePassDX screenshot from the official repo docs)
+  showing the entry-icon tile. If production is light-on-tonal, the
+  tint lane fix is a one-line resolution change in the tile
+  foreground; if dark, close as correct. Until then do not burn
+  probe cycles on this lane.
+- probe72 dump anatomy recorded for the eventual fix: the tile icons
+  are AppCompatImageView with xfer24x24 BitmapDrawables (nz178-324,
+  white-dominant pixel stats) — the tint application point is the
+  xfer pipeline, not the background lane.
+- static-analysis lane intermediate result: probe74 stub/throw mines
+  are both EMPTY — the constructor-hole surface on the keepass path
+  is genuinely depleted; future static hunting needs a different
+  app's probe corpus or a dedicated hole-scanning harness.
