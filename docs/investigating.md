@@ -41162,3 +41162,11 @@ cont.6639 — buckwheat (compose): high-fidelity onboarding render; tapview reso
   cross-lane contradiction fixtures — needs the hwaccel lane anatomy
   read first (grep hwaccel in gfx.rs; fixtures go in docs/evidence).
 - Suite 930+1 integration green; UNPUSHED 0; disk 1.8Gi.
+
+cont.6640 — fencing.scores: landscape pool-sheet structure renders (measure-collapse noise). vatcalculator: form renders; input doesn't land in Base field (negative).
+
+cont.6641 — **Fossify Calendar month-grid flagship render** — December grid correct (Dec 1 = Tuesday verified), today (13) correctly circled, weekday headers correct. Date arithmetic+introspection end-to-end. Tap fires an interaction (local-calendar setup dialog appears) but dialog z-order overlaps grid badly (z-order family evidence).
+
+cont.6642 — **F-Droid regression substantially recovered** on current build — appbar, bottom nav (Discover/Search/My apps correct selection), "Fetching app repositories…" state, notice dialog all render. Was blank-body before. Lane composition-attach work is landing.
+
+cont.6643 — secuso circuit training SKIP chain verified (#12) — full timer-config screen (interval steppers, exercise-sets toggle, periodization). START tap unresolved in chain test (appbar icon mutation suggests partial dispatch). mhabit: blank negative.
