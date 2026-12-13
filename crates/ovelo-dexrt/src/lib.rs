@@ -19046,6 +19046,68 @@ mod tests {
         );
     }
 
+    /// R8 overloaded same-name lookup shape (cont.1978): obfuscated
+    /// code overloads aggressively — same method name at multiple
+    /// slot shapes. Resolution must pick the overload matching the
+    /// requested slot count exactly, never a wrong-shape sibling;
+    /// a slot count nothing declares must resolve None. Both directions.
+    #[test]
+    fn find_method_by_name_disambiguates_overloaded_shapes() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "La/a/c;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![
+                M {
+                    name: "a",
+                    lits: &[],
+                    ret: "V",
+                    params: &[],
+                    is_virtual: true,
+                    regs: 1,
+                    ins: 1,
+                    outs: 0,
+                    insns: vec![0x000e],
+                    tries: vec![],
+                },
+                M {
+                    name: "a",
+                    lits: &[],
+                    ret: "V",
+                    params: &["I", "I"],
+                    is_virtual: true,
+                    regs: 3,
+                    ins: 3,
+                    outs: 0,
+                    insns: vec![0x000e],
+                    tries: vec![],
+                },
+            ],
+        }]);
+        let vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        // param slots: the no-arg overload occupies 0, the 2-int one 2.
+        let one = vm.find_method_by_name("La/a/c;", "a", 0, None).unwrap();
+        let three = vm.find_method_by_name("La/a/c;", "a", 2, None).unwrap();
+        assert!(one.is_some(), "slot-0 overload must resolve");
+        assert!(three.is_some(), "slot-2 overload must resolve");
+        assert_ne!(
+            one.unwrap(),
+            three.unwrap(),
+            "overloads at different shapes must resolve distinctly"
+        );
+        assert!(
+            vm.find_method_by_name("La/a/c;", "a", 1, None).unwrap().is_none(),
+            "undeclared slot shape must NOT resolve"
+        );
+        assert!(
+            vm.find_method_by_name("La/a/c;", "zz", 0, None).unwrap().is_none(),
+            "absent obfuscated name must NOT resolve"
+        );
+    }
+
     #[test]
     fn guest_list_backing_ignores_sibling_host_collections() {
         // PieLauncher MenuItems shape: a guest ArrayList subclass whose

@@ -37838,6 +37838,13 @@ leak is unscoped.
 - Root cause: AnkiDroid's `fadeIn` chains `animate().alpha(1f).setDuration(...).withStartAction { visibility = VISIBLE }`. ovelo auto-started the animator synchronously when `alpha` was armed, before the chained start action was installed; the action was then never run, so the placeholder stayed GONE forever. End actions had already been fixed to read live animator state, but start actions had the same chain-ordering defect.
 - Fix: a start action installed while its animation is active now fires once (unless a delayed start task is already pending or the action already fired), with a dex regression test proving the chained action executes after auto-start. AnkiDroid.A now renders the correct empty-collection state: star illustration, "Collection is empty", "Start adding cards using the + icon.", toolbar, and Add FAB. Evidence: `docs/evidence/ankidroid-empty-collection-cont6379.png`; focused regression green.
 
+## cont.1978 — R8 overloaded same-name lookup shape pinned (2026-12-13)
+
+- find_method_by_name_disambiguates_overloaded_shapes landed: obfuscated
+  overloads at distinct slot shapes resolve distinctly by exact slot
+  count; undeclared shapes and absent obfuscated names resolve None.
+  Both directions pinned against the real resolution seam. 904+1 green.
+
 ## cont.6380 — jmule wizard chain VERIFIED (NEXT → FINISH → completion dialog)
 
 - org.dkf.jmule (eMule client): settings wizard chain — NEXT advances to usage-notes page, FINISH produces "Your installation is complete. Thank you! Keep in touch!" dialog with GitHub icon. Multi-step wizard navigation + completion dialog end-to-end. (Timing-sensitive: a 4-step script raced the page transition; the 3-step chain is solid.)
