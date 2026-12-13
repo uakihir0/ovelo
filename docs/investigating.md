@@ -35348,3 +35348,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 
 - com.alexkang.loopboard: polished loop-sampler UI renders fully.
 - tranquvis.simplesmsremote: renders with tour overlay (dialog-inline-render family).
+
+## cont.6127 — regexcrossword deep chain + datum leaflet map
+
+- io.github.cuso4deposit.regexcrossword: deep navigation chain verified: menu → Easy → level chooser (40 levels) → Continue → game screen with 5x5 grid, custom alphabet keyboard, hint/givens/notes/clear. Compose input works in this app.
+- org.freemaps.datum: Leaflet map renders real satellite/topo tiles (second Leaflet success after lidar); correct modal onboarding dialog, but Got it tap does not dismiss (dialog-input routing, lane).
+- io.github.rinoprogram.audiovisualizer: gorgeous dark audio UI renders fully.
