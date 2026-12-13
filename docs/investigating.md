@@ -36978,6 +36978,23 @@ leak is unscoped.
 - com.tiwa.pl: settings rows render, truncated text (measure fidelity).
 - io.github.installalogs: appbar + Search + DELETE LOGS render.
 
+## cont.1953b — structural_gen verified: dialog measures 8081→110 (-98.6%) (2026-12-13)
+
+- probe77b measurement, same script/binary path: layout_dialog_root
+  measure passes 8081 → **110** with rendering verified IDENTICAL-
+  correct (NestedEntryEDITED + fully populated Discard dialog —
+  docs/evidence/keepass-dialog-structuralgen-probe77-cont1953.png).
+  Cumulative from the pre-fix baseline: 24937 → 110 (-99.6%); attach
+  rows were already ~104. This is a throughput win for every
+  dialog-showing app, not just keepass — the measure chains were
+  full dex ViewGroup measure/layout passes at 60Hz per open dialog.
+- view_gen itself still floods (598k/probe — frame output writes are
+  legacy-counted by design for the popup rescue scan) but no longer
+  feeds the dialog skip. The remaining 110 passes are honest re-arms
+  from input-side mutations during the dialog's lifetime.
+- NEXT: eye-icon vector fill lane; defStyle residual lane; static
+  analysis lane continues.
+
 ## cont.6304 — messagefinder NEXT chain verified; wave
 
 - com.saiga.find.messagefinder: CHAIN verified — NEXT tap advances onboarding (dots ●→○●, BACK appears, page 2 sliding in). Input→ViewPager navigation end-to-end.
