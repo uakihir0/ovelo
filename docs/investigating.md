@@ -36155,3 +36155,7 @@ leak is unscoped.
 ## cont.6229 — fitnotifications onboarding chain verified
 
 - com.abhijitvalluri.android.fitnotifications: GET STARTED chain VERIFIED — onboarding advances to page 2 (page dots progress, teal install page with download vector) with correct package-introspection degradation ("Looks like you don't have the official Fitbit app installed" — accurate absence detection).
+
+## cont.6230 — wave harvest
+
+- com.wirelessalien.android.moviedb: TMDB client sync-provider wizard renders (LOCAL radio preselected, TRAKT option).
