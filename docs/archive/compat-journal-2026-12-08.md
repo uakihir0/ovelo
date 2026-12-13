@@ -25054,3 +25054,88 @@ chain ordering once and for all:
   corruption, so maincoro=0 would not necessarily fix it). This would
   make the leaf downstream of the mega-root and explain why the damage
   pattern is deterministic yet invisible to control-flow tracing.
+
+cont.1926 — firstboot nav leaf: re-read/invalidation correlation proven strict; conditional-invalidation path implicated (2026-12-12/13)
+
+New instrumentation: obsdbg census now fires at performRecompose with the
+target composition's invalidations-map population (invn) measured at
+method entry. Single-boot probe (/tmp/prc-fb2.log) yields the decisive
+correlation:
+
+* Across 16 performRecompose events on the main composition: invn>0 ->
+  58-124 re-reads follow EVERY time; invn=0 -> ZERO re-reads EVERY time
+  (lines 1867, 9148, 9691, 12155). Re-execution strictly tracks
+  invalidation registration — the firstInRange/location-arithmetic and
+  shouldExecute-skip forks are ELIMINATED. The leaf is entirely upstream:
+  invalidations never register for the affected scopes.
+* Full obs lifecycle of the main composition captured: build to 117 ->
+  healthy strip/recovery cycles through mid-boot -> big strip 103->24 at
+  the post-transition drain (line 8253) -> partial recovery re-reads that
+  NEVER re-add the stripped objects (62 re-reads, obs frozen at 24 — the
+  re-executing scopes read only surviving objects, the stripped scopes'
+  composables never re-enter) -> second strip 24->13 (line 11500) ->
+  permanent death.
+* The kill-shot drain at 11500 fires WHILE a sibling composition
+  (h16783157) is mid-composition (ic=1, obs growing 101->117 across
+  hundreds of reads) and carries cinv=2 — conditionallyInvalidatedScopes
+  NON-ZERO. The nav-state object (h33608251 in this boot) was read by
+  h16783157 exactly once (line 10412) and never again despite the massive
+  composition activity — the nav-reading composable is not part of any
+  re-execution after the transition. Core violation sharpened: the strip
+  requires a non-IGNORED invalidateForResult (which fills the
+  invalidations map AND calls parent.invalidate), yet the following
+  recompose shows invn=0 — consistent with the invalidations landing in
+  the CONDITIONAL path (conditionallyInvalidatedScopes) and never
+  graduating, while the strip still consumes the observations.
+* Post-tap write-side match census: the written objects are keys in NO
+  composition's observations (keyobs=0 across all 9 compositions
+  including the live h16783157) — total observation death for the
+  interaction-relevant states.
+* Harness fix landed separately (d6415b786): wait-input-done now
+  fail-fasts when no ovelo process is alive — gate runs r11/r13 burned
+  the full 400s cap + 85s settle per editing gate after the K-9
+  deterministic SIGBUS killed the guest at boot. The gate r13 typing
+  gate reproduced the K-9 SIGBUS with the new instrumentation output
+  (pc==lr==fault_addr in the coroutine-stack band, artifact archived).
+
+cont.1927 — firstboot nav leaf: IMMINENT-redirect loss hypothesis — the only model fitting all in-boot evidence (2026-12-13)
+
+Night-cap analysis of the combined census+gauntlet probe (/tmp/kill-fb.log,
+invalidateForResult/invalidateChecked/tryImminentInvalidation in filter):
+
+* invalidateForResult fires ×115, invalidateChecked ×201,
+  tryImminentInvalidation ×112 — the gauntlet methods are all dex-visible
+  and active. The big strips (103->24 at line 11955, 24->13 at 18199)
+  have invalidateForResult events nearby but the census at both kill
+  drains shows invn=0 invsc=0 with cinv=2-4 — conditional-invalidation
+  residue accumulating without graduating.
+* THE MODEL THAT FITS EVERYTHING: invalidate()'s tryImminentInvalidation
+  redirect. When a write lands while a composition is mid-compose
+  (ic=1 — measured live in the sibling composition during BOTH kill
+  windows), scopes invalidating in that window redirect IMMINENT into the
+  in-progress composer instead of the invalidations map. IMMINENT is
+  non-IGNORED, so invalidatedScopes fills and the strip proceeds — but
+  the invalidations map stays empty (invn=0 at every post-strip
+  recompose — measured) and the re-read obligation transfers to the
+  in-progress composition. If that composition's structural pass does
+  not actually re-enter the moved scope (movable-content relocation —
+  the scope's group now lives in a different slot storage than the
+  composer actively composing), the re-read never happens anywhere:
+  strip-without-reread with a completely empty invalidations map, no
+  anchor-prune needed. Only firstboot hits this because only firstboot
+  runs welcome->home transition composition overlapping the event-write
+  stream; seeded composes home in the quiet boot path where writes never
+  race an active composer.
+* Corollary prediction for the next probe: the scopes being stripped in
+  the kill windows should show tryImminentInvalidation returning true
+  (redirect taken) — method-entry census can't see return values, so the
+  discriminator needs either a return-value trace point or scope-level
+  field census on RecomposeScopeImpl (anchor validity + ownership) at
+  strip time. Also worth probing: whether the isComposing flag of the
+  sibling composition ever clears post-transition — a stuck ic=1 would
+  make EVERY subsequent write redirect IMMINENT into a dead composer,
+  permanently swallowing all invalidations — the simplest possible
+  mechanism matching the total post-transition invalidation death.
+* Control caveat discovered: seeded roundtrip strips (94->8) are
+  confounded by real navigation disposal — not comparable as a control
+  for strip-recovery analysis.
