@@ -11546,6 +11546,44 @@ impl Vm {
                                                                                             " invk={}",
                                                                                             ks.join(",")
                                                                                         ));
+                                                                                        // cont.1950: anchor
+                                                                                        // state of each scope —
+                                                                                        // pass-assembly drops
+                                                                                        // null/invalid anchors.
+                                                                                        let mut anc = String::new();
+                                                                                        for v in data.iter() {
+                                                                                            if let V::Ref(sh) = v {
+                                                                                                if *sh == 0 { continue; }
+                                                                                                if let Some(Obj::Instance { class_idx: sci, fields: sf2, .. }) = self.heap.get(*sh) {
+                                                                                                    let afid = self.find_field_by_name(*sci, "anchor", false, None);
+                                                                                                    if let Some(av) = afid.and_then(|f| sf2.get(&f).copied()) {
+                                                                                                        match av {
+                                                                                                            V::Ref(ah) if ah != 0 => {
+                                                                                                                if let Some(Obj::Instance { class_idx: aci, fields: af2, .. }) = self.heap.get(ah) {
+                                                                                                                    let mut shortn = "?".to_string();
+                                                                                                                    if let Some((acg, adef)) = self.def_loc_of(*aci) {
+                                                                                                                        if let Some(td) = self.dex_of(acg) {
+                                                                                                                            if let Ok(cn) = td.type_descriptor(adef.class_idx) {
+                                                                                                                                shortn = cn.rsplit('/').next().unwrap_or(&cn).trim_end_matches(';').to_string();
+                                                                                                                            }
+                                                                                                                        }
+                                                                                                                    }
+                                                                                                                    let mut ints = Vec::new();
+                                                                                                                    for (_, fv) in af2.iter() {
+                                                                                                                        if let V::I32(iv) = fv { ints.push(*iv); }
+                                                                                                                    }
+                                                                                                                    anc.push_str(&format!(" {sh}:{shortn}{ints:?}"));
+                                                                                                                }
+                                                                                                            }
+                                                                                                            V::Ref(_) => { anc.push_str(&format!(" {sh}:nullanc")); }
+                                                                                                            V::I32(iv) => { anc.push_str(&format!(" {sh}:i{iv}")); }
+                                                                                                            _ => { anc.push_str(&format!(" {sh}:?")); }
+                                                                                                        }
+                                                                                    } else { anc.push_str(&format!(" {sh}:nofield")); }
+                                                                                                }
+                                                                                            }
+                                                                                        }
+                                                                                        if anc.len() < 400 { stat.push_str(&format!(" anc={anc}")); }
                                                                                     }
                                                                                     got = true;
                                                                                 }
