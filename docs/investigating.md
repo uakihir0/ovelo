@@ -40715,3 +40715,7 @@ cont.6601 — sensorkraken renders but PROBE SENSORS no navigation; button bitma
   gallery — if black tiles resolve or CHANGE positions, the
   scheduling theory is confirmed.
 - Suite 926+1 green; UNPUSHED 0; disk 1.9Gi.
+
+cont.6602 — **woheller69 level dialog-dismiss chain + correct instrument render** — crosshair canvas + centered bubble + live 00.0°/00.0° angle readouts (correct zero-sensor degradation). woheller69 chain #4. solitaire renders appbar but body empty (loading family).
+
+cont.6603 — **fossify contacts (major) full render + bottomnav chain** — search bar/empty state/dialer FAB/Contacts-Favorites-Groups nav all correct; Groups tab switch verified. Honest: + FAB no-fire (compose-backed FAB hit family).
