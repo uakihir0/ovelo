@@ -35383,3 +35383,8 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 
 - com.akexorcist.ruammij: device privacy scanner runs scan with progress bar.
 - straw.berry: game UI renders with counter.
+
+## cont.6131 — jiten webview chain verified
+
+- dev.obfusk.jiten_webview: OK tap on server picker navigates into the app and the full Jiten Japanese Dictionary web UI renders in the WebView: kanji logo, regex search form, JLPT level filters, language checkboxes — WebView content rendering confirmed working in this app. Server URL was correctly prefilled in the picker.
+- de.westnordost.luftlinie: crow vector art renders perfectly.
