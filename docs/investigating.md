@@ -37616,3 +37616,9 @@ leak is unscoped.
 
 - tech.bogomolov.incomingsmsgateway: FAB tap produces the SAME signature as com.bote.app — back/up arrow appears in appbar (navigation event fires) but destination content never materializes, list still visible. SYSTEMIC PATTERN across compose apps: FAB navigation starts but destination composable never composes/attaches. High-value target — affects create-forms broadly (lane input).
 - com.razielo.boutscoring: blank. com.xargsgrep.portknocker: correct empty state + FAB. anonvpn.anon_next.android: probed.
+
+## cont.6356 — billthefarmer scope instrument canvas
+
+- org.billthefarmer.scope: oscilloscope graticule grid renders — custom instrument canvas at high fidelity (green grid, ms timebase) — billthefarmer family record extended.
+- com.oF2pks.adbungfu: correct root-absent degradation.
+- com.redcoracle.episodes: appbar only. de.yaacc, ch.ihdg.calendarcolor: probed.
