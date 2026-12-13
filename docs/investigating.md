@@ -39608,6 +39608,57 @@ retracted alternatives: SwipeRefresh target specs are correct
 (verified), spec propagation correct (verified twice), re-measure
 contract fires correctly (verified).
 
+## cont.2018 — content-resolver lanes ruled out; HostState::File invisible-read lane is the prime suspect (2026-12-13)
+
+- Probe: openFileDescriptor/openAssetFileDescriptor ZERO hits,
+  openInputStream 1x — image bytes do NOT enter through any content
+  resolver lane. decodeFile (direct path read, correct) fires 2x —
+  matching exactly the 2 WORKING decodes. The 4 failing decodes all
+  arrive through decodeStream on guest-instance chains.
+- Key structural insight: the Bytes-lane sdbg instrumentation never
+  shows host image-file reads, but HostState::File (lazy host-file)
+  reads at io.rs:~6093 have NO sdbg coverage — an invisible lane.
+  If the bottom of the guest chain is a lazy host-file stream whose
+  open path is wrong for the media-store paths, reads yield 0 →
+  guest EOF at birth, exactly matching the evidence. Small files
+  (95B) take the decodeFile/direct lane instead, which works.
+- Next exact steps: (1) add sdbg coverage to the HostState::File
+  read lane + constructor logging for RandomAccessFile/open lanes;
+  (2) probe `OVELO_STREAMDBG=1` again and read the bottom-stream
+  open paths directly; (3) failing-first test per finding. Also
+  candidate: glide may use java.io.RandomAccessFile or nio
+  FileChannel for large files — check the channel read lane too.
+- Suite 922+1 green; fixes landed this thread: mark/reset real
+  semantics, fd-constructor head-start. Both independently correct
+  with failing-first coverage even though the gallery root cause
+  is still open.
+
 cont.6526 — vibecheck high-fidelity welcome render (logo bitmap, privacy card, emoji lock, shadowed button) BUT Get started dead by tapview-None AND coordinate tap — compose clickable family again (now the dominant compose blocker: openpetfoodfacts/timeclock/vibecheck/FitTrack/shopwithmom). golem async-empty negative; smokingtracker measure-collapse.
 
 cont.6527 — **Blitzortung flagship live-data verification** — OSM map tiles (Europe/Africa labels) + REAL-TIME lightning data streaming: strike counter changes 21248→20914 and rate 480.4→476.4/min between captures 8s apart (live network→parse→overlay canvas chain). GOT IT dialog button dispatches but doesn't dismiss (view-button hit anomaly — most view dialogs dismiss fine; investigate).
+
+## cont.6534 — measure leaf: device ground truth established + AOSP measure machinery mapped
+
+Ground truth from the app's own fastlane screenshots (ref3 in
+fastlane/metadata): the deck list fills the full height — rows at top,
+counts right-aligned in indigo, and "Studied 0 cards in 0 minutes
+today" as a FOOTER at the screen bottom. The collapse is a genuine
+divergence, not spec-correct behavior.
+
+AOSP/androidx machinery mapped from source (androidx-main):
+- LinearLayoutManager has NO onMeasure override — measurement is the
+  RecyclerView auto-measure path: dispatchLayoutStep2 lays out children
+  and `setMeasuredDimensionFromChildren` bounds them; chooseSize
+  AT_MOST = min(offer, max(desired, min)) — a content-bounded result.
+  So even in real AOSP the RV reports content height under AT_MOST —
+  the fill CANNOT come from the RV. The fill mechanism must live in
+  the host-side or dex-side execution of the RelativeLayout/FrameLayout
+  measure chain — and since pure AOSP contract analysis predicts
+  collapse for a wrap chain too, some detail of the actual execution
+  must differ from the naive reading. KEY UNRESOLVED QUESTION for the
+  next probe: whether deck-picker measurement in ovelo is driven by
+  dex-executed android framework measure code or the host mirror in
+  group_measure_fallback — the fix target depends entirely on this.
+  One-line discriminator: instrument both paths for the
+  deck_picker_content RelativeLayout and see which one computes its
+  final height.
