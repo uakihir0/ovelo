@@ -34736,3 +34736,32 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 
 - de.com.quaap.primary: config screen renders German UI correctly; CSV-recording dialog dismisses via tap (input chain live), but LOS GEHT'S tap does not navigate to game — recorded negative.
 - rocks.poopjournal.todont: habits UI renders with correct tabs/bottom nav. info.varden.hauk: blank.
+
+## cont.6038 — correct-degradation harvest
+
+- com.cyb3rko.flashdim: correct no-flashlight degradation dialog.
+- de.rampro.activitydiary: full main UI renders (tabs, FABs, empty state).
+- fr.rhaz.ipfs.sweet: correct "Could not connect" + START DAEMON degradation.
+
+## cont.6039 — astroclock FLAGSHIP live ephemeris
+
+- de.goraran.astroclock: FLAGSHIP — live astronomical clock: correct current date/time (13.12.2026 03:21), 24h dial with star field, planets Mars/Jupiter labeled with rise times, ECHTZEIT mode, location 51.22°N 12.32°E. Ephemeris math pipeline end-to-end alive.
+- dev.corruptedark.diditakemymeds: dark compose UI renders correctly with FAB.
+- xyz.yeikoff.librebible: blank.
+
+## cont.6040 — blackjack table renders
+
+- crypto.o0o0o0o0o.games.blackjack: game table renders with correct initial bankroll 10000$, Place Bet controls.
+- net.moasdawiki.app: correct first-run server-config prompt.
+- com.gabm.screenrotationcontrol: full intro/config UI renders.
+
+## cont.6041 — accordion visual showcase
+
+- org.billthefarmer.accordion: visual showcase — mother-of-pearl texture + full 31-button accordion layout rendered correctly.
+- com.timenotclocks.bookcase: main UI renders, button bitmaps glitch-corrupted (bitmap decode defect recorded).
+- rocks.tbog.tblauncher: no window.
+
+## cont.6042 — omninotes onboarding pager input negative
+
+- it.feio.android.omninotes.foss: onboarding renders beautifully (logo, illustration, page dots), but neither swipes nor coordinate taps on the arrow advance the pager — input negative recorded.
+- de.luhmer.owncloudnewsreader: blank white. rodrigodavy.com.github.pixelartist: toolbar + color palette render.
