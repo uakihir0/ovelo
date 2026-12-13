@@ -34553,3 +34553,7 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 
 - atm.nasaimages: viewer chrome renders; image not loading (network-dependent, unverified).
 - ademar.bitac: welcome correct. app.slauncher: black.
+
+## cont.6017 — wave batch
+
+- app.cliphistory: correct helper-app degradation UI. cc.calliope.mini: sparse. com.Sommerlichter.social: blank dark.
