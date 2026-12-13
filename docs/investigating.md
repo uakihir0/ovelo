@@ -41230,3 +41230,5 @@ cont.6652 — variometer chain verified — Enter → variometer instrument dial
 - Static-analysis lane is CLOSED (5/5 pinned green, cont.2058).
   Exact next: implement the sweep cache OR read hwaccel lane for
   remaining census surface. Suite 931+1 green; UNPUSHED 0.
+
+cont.6653 — arxiv: donate-dialog dismiss positive; dashboard body empty (async list load negative).
