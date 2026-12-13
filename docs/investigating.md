@@ -40332,3 +40332,5 @@ cont.6577 — accapp correct root-absence degradation render (No Root + bottom n
 - Suite 926+1 green; UNPUSHED 0; disk 2.2Gi.
 
 cont.6578 — **memetro registration chain** — high-fidelity login render (logo vector+multicolor strip) → REGISTRARSE fires → full registration form (3 fields+País/Ciudad+captcha region). vibrator/others pending review.
+
+cont.6579 — debitum bottom-nav+FAB render but body empty + tap no-op. quitsmoking teal onboarding render.
