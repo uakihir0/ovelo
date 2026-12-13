@@ -36610,3 +36610,8 @@ leak is unscoped.
 - de.bloosberg.basti.childresuscalc: partial render with overlap defects.
 - com.bagaturchess: still stuck at Loading after 30s — chess engine init stall (interpreter-perf or threading family), honest negative.
 - fr.gibinot.panosp / com.npes87184.s2tdroid.donate: blank/no window.
+
+## cont.6284 — focal time-aware calendar verified
+
+- ch.mydoli.focal: VERIFIED time-aware calendar — "December 2026" grid with correct day-of-week alignment (Dec 1 2026 = Tuesday ✓), full month layout, bottom nav (Calendar/Feed/Favorites/Settings). Calendar math pipeline correct. Fidelity caveat: day cells show placeholder image icons instead of photos (no photos in store — correct degradation arguably).
+- com.odnovolov.forgetmenot / com.sanskritbasics / systems.sieber.remotespotlight: blank at 12s.
