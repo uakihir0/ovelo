@@ -33816,6 +33816,30 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - fr.mobdev.peertubelive: correct empty-state degradation (octopus mascot, no-account guidance).
 - io.mrarm.irc: appbar+FAB chrome renders. com.vedroid.events: search+FAB.
 
+## cont.1887 — editor field never materializes: custom-view inflation gap (2026-12-13)
+
+- probe36 scanroot instrumentation settled the key-delivery question
+  decisively: in the editor phase ALL 42 scan roots show
+  edits=0 invis_edits=0 — no EditText-class node exists ANYWHERE, so
+  this is not focus, not scan-root membership, not visibility. The
+  editor tree dump (activity h822144714 root h822143710) shows
+  PasswordTextFieldView h33593112 vis=1 frame=(14,58,346,102) PRESENT
+  with children — AppCompatImageButtons, RelativeLayout,
+  AppCompatTextViews (label "Password", masked bullet "•") — but NO
+  EditText/TextInputEditText/AppCompatEditText anywhere in the whole
+  tree. The custom view inflated PARTIALLY: its editable field child
+  is missing. NEXT EXACT STEP: instrument custom-view content
+  inflation — what tag in KeePassDX's text-field layout should
+  produce the edit field, and where the inflater drops it
+  (constructor-chain hole vs missing tag handling vs silent inflation
+  error). The "EditText added is not a TextInputEditText" guest warning
+  in probe35 proves the layout declares a non-material EditText.
+- Landed this round: adopted_child_leaves_view_roots fix (scan-root
+  pollution, 19/21 roots were menu-item debris), toFormattedColorInt
+  typed-catch test green (harness arity + nibble lessons banked),
+  Nbvcxz ~510ms wall-clock measurement + probe35 treedbg archive in
+  docs/evidence. 851+37 green.
+
 ## cont.5941 — retherm input partial (focus-timing), zaelio empty-state
 
 - me.danb.retherm: RTD calculator form renders; input partially lands (".5" of "138.5" — early chars lost before focus settled) and CALCULATE no-ops without radio selection. Honest partial.
