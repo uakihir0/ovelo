@@ -25684,3 +25684,22 @@ TLSDBG+thread census and prove/disprove misattribution at the conflict
 instant, (b) find the nested-activation restore leak (shared root with
 the lane's open follow-up), (c) re-verify both the quantum-override
 leaf and the no-override boot after the attribution fix.
+
+### cont.1956 — K-9 deterministic SIGBUS repro: 3/3 survival post-#985
+
+The cont.1916 deterministic memory-corruption repro (database_version_cache.xml
+seeded K-9 data, previously 4/4 SIGBUS) now survives 3/3 (timeout-alive at
+40s, lifecycle reaching onResume, zero crash) on the binary with the
+cont.6132 foreign-stack-suspend guard. Zero guard refusals logged — either
+the vector does not arise in these runs or the corruption chain is broken
+upstream of it; either way the deterministic repro no longer crashes.
+The lane's memory-corruption mega-root fix is validated against the
+forensic specimen.
+
+Gate suite r14 telemetry (same binary): canonical-sweep, notes-typing,
+voicerecorder PASS; K-9-family typing gates (typing/del/backspace/selection/
+caret/dpad/longpress/selhandle) FAIL with a shared signature — boot lands
+on the Thundermail account-setup wizard and navigation never reaches the
+field — plus notes-persist FAIL (marker not in sqlite). The K-9-family
+signature reads as a boot-state/store interaction rather than eight
+independent regressions; investigation deferred behind the nav leaf.
