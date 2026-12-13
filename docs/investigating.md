@@ -37728,3 +37728,9 @@ leak is unscoped.
 
 - org.segin.bfinterpreter: Brainfuck interpreter EXECUTES CORRECTLY — echo-reverse program ,[>,]<[.<] with stdin "This is the default stdin-text" produces Standard output "txet-nidts tluafed eht si sihT" — the exact reversal the program computes. Interpreter loop + IO plumbing end-to-end. (Trigger honesty: output appeared after tapping near the overflow menu — menu did not open; the app may auto-run on startup or on focus. Execution itself is verified regardless.)
 - felixwiemuth.lincal: changelog dialog renders correctly (version history list). com.jim.sharetocomputer: shell. com.tjk104.openfndds, org.wbftw.weil.sos_flashlight: probed.
+
+## cont.6370 — hail NPE pinpointed; streaktracker/hail negatives
+
+- com.aistra.hail: bottom-nav input WORKS (Apps tab switches+highlights) but app list is empty. TRACE_THROW pinpoints: NPE in MainActivity.onCreate +00d2 — null receiver calling Object.getClass(), i.e. some framework call returned null where the app expects an object (same family as the fixed Process.myUserHandle defect). Also "EmojiCompat font provider not available on this device" RuntimeException inside a coroutine. If the null-returning call is identified and fixed, hail's list should populate — targeted high-value investigation.
+- org.rayg.streaktracker: "Tap me" button renders but tap shows no visible change (possibly toast-only feedback — toasts not captured).
+- org.bitbucket.watashi564.combapp: purple shell. io.keepalive.android, org.ucam.ssb22.pinyinfdroid: probed.
