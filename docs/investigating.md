@@ -36217,3 +36217,53 @@ leak is unscoped.
   0x7f040003 -> 0x0101_039c. 890+1 green pre-probe.
 - probe69 running for visual verification (captures +200s/+330s).
   First launch died with empty log — cold-boot flake again; retry booted.
+
+## cont.6234 — teyin storage enumeration verified
+
+- com.rama.teyin: file manager enumerates real /storage/emulated/0 contents accurately (app-created folders from other probes visible: brouter/CustomRiddle/Diary/A2DPVol + system DCIM/Documents/Download) — filesystem pipeline end-to-end, same class as voyagerfiles.
+
+## cont.6235 — wave harvest
+
+- org.ligi.gobandroid_hd: falls back to minimal Tap-me screen — main activity never builds (negative).
+
+## cont.6236 — wave harvest
+
+- com.xtreak.notificationdictionary: dictionary shell renders with live "Downloading database for initial offline usage" progress state — network DB fetch pipeline initiated.
+
+## cont.6237 — birthdaycountdown datepicker validation chain verified
+
+- de.drmaxnix.birthdaycountdown: multi-dialog chain VERIFIED — Select Date of Birth opens DatePicker dialog (correct 2026/3/1 default year-spinner values), OK dismisses and fires accurate validation logic: "You selected 2026 as your Year of Birth. Are you sure you were born this year?" with Change/Use-2026 — input → dialog → validation state machine end-to-end. Honest note: DatePicker spinner wheels render values but not their scrollable neighbor rows.
+
+## cont.6238 — wave harvest
+
+- com.ghstudios.android.mhgendatabase: MHGU database renders full structured changelog (2.3.6/2.3.5/2.3.1 nested bullet lists, stylized headers) — rich text pipeline solid. Honest note: header elements overlap (measure defect).
+
+## cont.6239 — yahtzeedicer roll chain verified
+
+- org.secuso.privacyfriendlyyahtzeedicer: ROLL THE DICE chain VERIFIED — five dice render correct random pip layouts (6/2/1/1/3 with accurate positional pip patterns) and Round counter increments 0→1. RNG + game state + custom dice rendering end-to-end.
+- org.girino.frac.android.foss: Mandelbrot params overlay renders accurately; fractal canvas itself black (native/GL render lane).
+
+## cont.6240 — wave harvest
+
+- aws.apps.usbDeviceEnumerator: accurate hardware introspection — "Number of devices: 0" correct for VM, vendor-DB-missing guidance dialog renders.
+
+## cont.6241 — wave harvest
+
+- com.example.TTime: transfer-time calculator shell renders but heavy measure-overlap defects (honest negative).
+
+## cont.6242 — siggen instrument renders
+
+- org.billthefarmer.siggen: audio signal generator renders accurate instrument UI — large frequency knob, 1000.00Hz/-20.00dB numeric readouts, SIN/SQU/SAW waveform selector, level sliders (billthefarmer instrument family high-fidelity again).
+- dev.ukanth.ufirewall: AFWall+ renders correct "Checking root access" introspection state.
+
+## cont.6243 — wave harvest
+
+- com.example.forgottenumbrella.cardboardmuseum: settings render with full descriptions but some values clipped ("Not" for "None"/"Not set" — measure width defect).
+
+## cont.6244 — cointrend error degradation
+
+- com.cointrend: crypto tracker shell renders (bottom nav accurate); network fetch fails and correct error degradation renders (snackbar "error while retrieving data" + Retry) — error-path UX pipeline works though data path blocked.
+
+## cont.6245 — geoportail live map flagship
+
+- fr.ign.geoportail: FLAGSHIP — French national geo portal renders live map tiles of France with accurate city labels (Paris/Lille/Rouen/Caen/Amiens/Dieppe), road network, search bar, layer controls, seasonal promo card with illustration. Network map-tile + complex cartography rendering end-to-end. Honest negative: "Plus tard" promo dismissal tap does not fire (compose clickable family — lane).
