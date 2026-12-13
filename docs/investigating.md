@@ -36330,3 +36330,7 @@ leak is unscoped.
 ## cont.6256 — wave harvest
 
 - site.leos.apps.lespas: Nextcloud gallery welcome renders (logo bitmap accurate) though body text low-contrast theme defect.
+
+## cont.6257 — Aurora Store onboarding
+
+- com.aurora.store: major-app onboarding renders faithfully (icon list, accurate strings). Honest negative: Next tap does not advance (compose clickable family — lane).
