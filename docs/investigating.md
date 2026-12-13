@@ -41236,3 +41236,5 @@ cont.6653 — arxiv: donate-dialog dismiss positive; dashboard body empty (async
 cont.6654 — skytube: privacy-dialog render + OK dismiss positive; trending body empty (needs API key or async starvation). fennec: SEGV at startup (memory-healing family evidence, malloc-family corruption).
 
 cont.6655 — **conversations (major XMPP) onboarding chain verified** — rich intro render (logo bitmap, full copy) + CREATE NEW ACCOUNT → provider-picker step 2. faketraveler blank negative.
+
+cont.6656 — **kanaquiz answer chain verified** — correct answer tap → new glyph question + Score label appears (quiz state machine end-to-end; score value rendering unclear — honest caveat). CJK glyph pipeline confirmed high quality.
