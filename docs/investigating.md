@@ -37711,3 +37711,8 @@ leak is unscoped.
 - link.standen.michael.fatesheets: welcome screen renders correctly (2 FABs: dice + add-character). FAB tap does NOT fire — SAME pattern as motioneye FAB. While compose FABs now work (Tasks.org), view-based FloatingActionButton taps consistently fail across apps, although plain Buttons in view apps DO work (BMI CALCULATE, Blitz clock). Hypothesis for lanes: ImageButton/ImageView clickability default or listener-attachment path differs from Button.
 - luke.kfz: Cordova file:///android_asset/www connection failure (localhost-WebView family member).
 - com.ubergeek42.WeechatAndroid: grey blank. com.yeapguy.volumescroll, com.securescreen.app: probed.
+
+## cont.6367 — wave paseo/opendrummer
+
+- ca.chancehorizon.paseo: step-counter dashboard renders with correct date (Dec 13, 2026) + week range, but the "Welcome to Paseo!" overlay and the dashboard are BOTH visible stacked (z-order/window-layering defect — welcome overlay should be opaque or the dashboard hidden beneath).
+- agrigolo.opendrummer: drum machine shell. com.opencamera_sensors.app: landscape blank. org.androidlabs.termuxvault, de.binary_kitchen.doorlock_app: probed.
