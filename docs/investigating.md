@@ -34496,3 +34496,8 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - com.nicobrailo.pianoli: landscape rainbow piano keyboard renders correctly.
 - com.DartChecker: dartboard canvas correct colors; white-on-white labels in fields/toggles (theme family).
 - com.easwareapps.g2l: permission dialog inline-render family.
+
+## cont.6008 — wave batch
+
+- com.github.gianlucanitti.expreval: form renders; type did not land (focus/timing family) — negative.
+- biz.binarysolutions.mindfulnessmeditation: correct empty-state with bottom nav. ac.robinson.mediaphone: correct empty state.
