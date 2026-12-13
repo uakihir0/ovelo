@@ -40653,3 +40653,5 @@ cont.6600 — **ViewPager swipe interaction CONFIRMED WORKING** — easyfitness 
   THEN bitmap_commit new content, play back — assert playback
   shows the NEW content.
 - Suite 926+1 green; UNPUSHED 0; disk 2.2Gi.
+
+cont.6601 — sensorkraken renders but PROBE SENSORS no navigation; button bitmaps swap positions across captures (bitmap-state oddity noted).
