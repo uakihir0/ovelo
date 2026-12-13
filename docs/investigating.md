@@ -38408,3 +38408,13 @@ cont.6464 — **gruzzolo flagship-grade render** — multi-stop gradient backgro
 cont.6465 — **MYC (Memorize Your Classics) POEMS chain verified** — red oval button fired → poem collection list with rows (Der Handschuh/Schiller + 001 badges). Honest notes: rows duplicated 4x (adapter duplication defect suspect), initial screen had z-order defect (hidden quick-draw dialog bleeding through), badge black boxes. NCBSinfo degenerate empty.
 
 cont.6466 — **privacyhelper START QUIZ navigation chain verified** — home screen correct render (eye+hand bitmap logo, Previous Result N/A correct empty state) → quiz screen materializes with question + NO button. Honest: severe measure-collapse on quiz screen (everything squished top-left overlapping).
+
+## cont.2001 — both fossify veins CONFIRMED closed in live re-probes (2026-12-13)
+
+- musicplayer re-probe: ZERO stub hits (getParameters vein closed).
+  camera re-probe: ZERO stub hits (extractAlpha 32-hit vein fully
+  closed). Evidence fossify-{musicplayer,camera}-reprobe-cont2001
+  .log.gz. fossify family is now verified clean end-to-end: all 13
+  apps probed, every implementable vein closed and re-probe
+  confirmed. Re-probe command shape: cont.1981's with the package
+  substituted, after `cargo build` + fresh /tmp/ovelo-safe copy.
