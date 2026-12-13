@@ -40720,6 +40720,53 @@ cont.6602 — **woheller69 level dialog-dismiss chain + correct instrument rende
 
 cont.6603 — **fossify contacts (major) full render + bottomnav chain** — search bar/empty state/dialer FAB/Contacts-Favorites-Groups nav all correct; Groups tab switch verified. Honest: + FAB no-fire (compose-backed FAB hit family).
 
+## cont.2045 — ovelo.park is the INTENTIONAL cooperative-suspend mechanism, but it escapes run() as a vmerr — whether the scheduler resumes the runnable or the worker dies is THE discriminating question (2026-12-13)
+
+- lang.rs reading: ovelo.park@lang is deliberately raised to unwind
+  the dex stack for cooperative scheduling (ReferenceQueue.remove
+  blocking, sleeps). The mechanism registers sleep_until +
+  park_waiters for cur_runnable before raising. BUT the probe
+  shows it surfacing as `[vmerr] ... in Lny2;.run()V` — a vm-
+  error at the run() boundary, repeated constantly.
+- Discriminating question for next segment: does the runnable
+  scheduler treat ovelo.park as a suspend-and-reschedule signal
+  (thread resumes after due) or as a fatal thread error (worker
+  dies — async loads never complete)? Read the thread/runnable
+  executor lane (grep "park_waiters" consumers) — if the consumer
+  exists and reschedules, park is noise and the black-tile hunt
+  moves on; if nothing consumes park_waiters, EVERY parked worker
+  is permanently dead — a major runtime defect affecting all
+  coroutine/glide async work, and the fix is to implement the
+  reschedule. Verify: `grep -rn "park_waiters" crates/ovelo-dexrt/
+  src/` — count consumers vs producers.
+- The glide cleaner-thread connection: glide recycles bitmaps via
+  ReferenceQueue — remove() parks forever; if the cleaner thread
+  dies instead of resuming, pool corruption is plausible but not
+  obviously the black-tile mechanism.
+- Suite 926+1 green; UNPUSHED 0; disk 1.9Gi.
+
 cont.6604 — moekadu metronome renders correct 120bpm default + circular controls but dialog/body z-order overlap (lane transition-painting family).
 
 cont.6605 — **clipboardeditor input+counting chain verified** — "hello world test" lands in Content → counter live-updates lines:1 words:3 chars:16 — ALL CORRECT arithmetic. input→textwatcher→counter→rerender end-to-end; clipboard empty-state introspection correct.
+
+## cont.2046 — park resumption mechanism EXISTS (lib.rs:5895 catches ovelo.park when sleep_until has the runnable) — but the catch is conditional; mismatch = dead worker (2026-12-13)
+
+- lib.rs:5895: the scheduler catches `ovelo.park` ONLY when
+  `self.sleep_until.contains_key(&r)` for the failing runnable —
+  the happy path resumes correctly. The vmerr noise in probes is
+  the park propagating through nested frames before the catch.
+- Refined suspect: if a park is raised in a context where the
+  registering lane and the catching lane disagree on the runnable
+  id (nested executor / nested run lanes), the catch misses and
+  the worker thread terminates. Whether this actually happens
+  needs one targeted probe: OVELO_PARKDBG exists — run gallery
+  with it plus vmerr and diff which run() instances park-and-
+  resume vs park-and-die (a runnable that never reappears after
+  its park is a dead worker).
+- Given diminishing returns on the gallery lane theory-space, the
+  kicker-suggested pivot is banked as the next segment's opener:
+  EITHER the parkdbg probe above (one probe, decisive for the
+  worker-death theory) OR moving to the static-analysis lane
+  items (>32-class constructor matrix, R8-renamed descriptors,
+  overload slot-mismatch — pure unit tests, no probes).
+- Suite 926+1 green; UNPUSHED 0; disk 1.9Gi.
