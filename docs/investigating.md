@@ -34168,3 +34168,8 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
   cannot solve it without a sound discriminant. Suite 853+37 green.
   Note: the cont.1894 commit briefly pushed the broken filter; this
   revert is the fix-forward.
+
+## cont.5971 — blockpuzzle deep navigation chain VERIFIED
+
+- de.mwvb.blockpuzzle: VERIFIED 3-level chain — STONE WARS menu → story screen → game navigation screen with live generated game state ("Position G=Y C=1 Q=c X=6 Y=5, Planet #1, Gravitation 5"). Menu+navigation+game-state-machine chain alive.
+- fr.mobdev.goblim/com.mdiqentw.lifedots: shells.
