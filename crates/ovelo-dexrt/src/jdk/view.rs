@@ -24668,6 +24668,31 @@ fn dispatch_key_inner(
     }
     if crate::dbg_flag("OVELO_KEYDBG") {
         eprintln!("[keydbg] scan a{action} code{keycode} focused_edit={focused_edit:?}");
+        let roots = key_scan_roots(vm);
+        eprintln!("[keydbg] scanroots n={} fg={}", roots.len(), vm.cur_activity);
+        for r in &roots {
+            // Count edit-ish nodes ignoring visibility to separate
+            // scan-root membership failures from visibility/filtering failures.
+            fn count_edits(vm: &Vm, h: u32, depth: usize) -> (usize, usize) {
+                if depth > 40 {
+                    return (0, 0);
+                }
+                let mut total = if is_edit_text(vm, h) { 1 } else { 0 };
+                let mut invis = if is_edit_text(vm, h) && pint(vm, h, P_VIS) != 0 { 1 } else { 0 };
+                for c in children(vm, h) {
+                    if let V::Ref(ch) = c {
+                        if ch != 0 && ch != h {
+                            let (t, iv) = count_edits(vm, ch, depth + 1);
+                            total += t;
+                            invis += iv;
+                        }
+                    }
+                }
+                (total, invis)
+            }
+            let (total, invis) = count_edits(vm, *r, 0);
+            eprintln!("[keydbg] scanroot h{r} {} edits={total} invis_edits={invis}", vm.dbg_class_of(*r));
+        }
     }
     if let Some(view) = focused_edit {
         if action == 1 && keycode == 66 {
