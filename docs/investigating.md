@@ -38412,3 +38412,5 @@ cont.6466 — **privacyhelper START QUIZ navigation chain verified** — home sc
 cont.6467 — **birthdayadapter Preferences tab chain verified** — tab switched, real preference content renders (Events-with-reminders correct summary "Birthdays, Anniversaries, Other events, Custom events", Custom Labels format examples "Jane Doe: Birthday"). Main tab correct numbered-setup render. Honest: severe row overlap measure-collapse in preferences.
 
 cont.6468 — **secuso privacyFriendlyCodeScanner SKIP chain verified** (7th secuso chain) — perfect onboarding render (correct QR vector) → SKIP fired → camera scanner screen (black correct camera-less degenerate + controls strip).
+
+cont.6469 — wave: simplereminder correct changelog render (serif typography, version bullets, Current/Templates tabs). keystoneradio/keepnc/termux.api recorded in batch.
