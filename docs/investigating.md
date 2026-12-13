@@ -39634,3 +39634,29 @@ contract fires correctly (verified).
   is still open.
 
 cont.6526 — vibecheck high-fidelity welcome render (logo bitmap, privacy card, emoji lock, shadowed button) BUT Get started dead by tapview-None AND coordinate tap — compose clickable family again (now the dominant compose blocker: openpetfoodfacts/timeclock/vibecheck/FitTrack/shopwithmom). golem async-empty negative; smokingtracker measure-collapse.
+
+## cont.6534 — measure leaf: device ground truth established + AOSP measure machinery mapped
+
+Ground truth from the app's own fastlane screenshots (ref3 in
+fastlane/metadata): the deck list fills the full height — rows at top,
+counts right-aligned in indigo, and "Studied 0 cards in 0 minutes
+today" as a FOOTER at the screen bottom. The collapse is a genuine
+divergence, not spec-correct behavior.
+
+AOSP/androidx machinery mapped from source (androidx-main):
+- LinearLayoutManager has NO onMeasure override — measurement is the
+  RecyclerView auto-measure path: dispatchLayoutStep2 lays out children
+  and `setMeasuredDimensionFromChildren` bounds them; chooseSize
+  AT_MOST = min(offer, max(desired, min)) — a content-bounded result.
+  So even in real AOSP the RV reports content height under AT_MOST —
+  the fill CANNOT come from the RV. The fill mechanism must live in
+  the host-side or dex-side execution of the RelativeLayout/FrameLayout
+  measure chain — and since pure AOSP contract analysis predicts
+  collapse for a wrap chain too, some detail of the actual execution
+  must differ from the naive reading. KEY UNRESOLVED QUESTION for the
+  next probe: whether deck-picker measurement in ovelo is driven by
+  dex-executed android framework measure code or the host mirror in
+  group_measure_fallback — the fix target depends entirely on this.
+  One-line discriminator: instrument both paths for the
+  deck_picker_content RelativeLayout and see which one computes its
+  final height.
