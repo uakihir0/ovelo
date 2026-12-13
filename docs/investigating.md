@@ -38505,3 +38505,5 @@ visually adequate here because the erased region sits over the window
 background.
 
 cont.6477 — **mastermindy raw "#%1$d" format-string leak** — direct evidence of the formatted-string-not-reaching-view family (convertisseur %1$s relative). Board colors render. FMTDBG run produced no output (stdout-buffered, lost on pkill — methodology note).
+
+cont.6478 — wave: audioanchor correct appbar+empty (no-audio degenerate plausible). singal partial (appbar+input+logo, body empty). dapnetmobile/disrootapp/yeeemp/unscopemydata recorded batch.
