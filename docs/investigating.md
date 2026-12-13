@@ -36615,3 +36615,10 @@ leak is unscoped.
 
 - ch.mydoli.focal: VERIFIED time-aware calendar — "December 2026" grid with correct day-of-week alignment (Dec 1 2026 = Tuesday ✓), full month layout, bottom nav (Calendar/Feed/Favorites/Settings). Calendar math pipeline correct. Fidelity caveat: day cells show placeholder image icons instead of photos (no photos in store — correct degradation arguably).
 - com.odnovolov.forgetmenot / com.sanskritbasics / systems.sieber.remotespotlight: blank at 12s.
+
+## cont.6285 — whatsappwebtogo live network WebView
+
+- io.kuenzler.whatsappwebtogo: VERIFIED live-network WebView — web.whatsapp.com loads over the network INSIDE the app's WebView and the served "WhatsApp works with Safari 15+" interstitial renders (UA introspection accurate: WhatsApp sniffs our WebView UA). WebView+network pipeline evidence beyond localhost cases.
+- codes.swistak.batterymonitor: polished Material3 render — monitoring-off state cards, battery glyph, measurements section.
+- com.google.android.diskusage: renders but the View tap has no effect (storage-permission gate — system surface lane).
+- org.mazhuang.guanggoo / protectedwp.safespace / com.babytouchlock: blank/minimal.
