@@ -36083,3 +36083,7 @@ leak is unscoped.
 ## cont.6223 — wave harvest
 
 - com.smouldering_durtles.wk: WaniKani API-token setup renders; honest negative — body text nearly invisible (white-on-white theme contrast defect family).
+
+## cont.6224 — bitcointicker WorkManager alive but price fetch retries
+
+- dev.steamy.bitcointicker: polished dark crypto UI renders fully (BTC/EUR header, price-history chart frame, time-range slider 1h..All). Notable positive: androidx WorkManager pipeline is alive end-to-end — JobScheduler scheduling, GreedyScheduler tracking, WorkerWrapper executing PriceUpdateWorker. Honest negative: worker result RETRY — the price network fetch never completes (lane-adjacent network/worker constraint area), price stays "—".
