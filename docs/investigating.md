@@ -34277,3 +34277,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - org.nuclearfog.apollo: album grid placeholders + playback control bar render (measure issues).
 - dev.cyberme0w.openbike: login form renders.
 - org.ebur.debitum: bottom nav shell.
+
+## cont.5983 — vario dual instrument fidelity
+
+- no.falkp.vario: dual aviation instruments high-fidelity — altimeter dial + variometer with correct scales/needles.
+- io.coinos.fdroid: clean welcome renders.
+- evil.spin: spinner shell renders.
