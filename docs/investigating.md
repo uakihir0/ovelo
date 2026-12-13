@@ -34457,3 +34457,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - app.starlingmap: WebView-version gate ("needs 137, has 120") BYPASSED after host now reports Chrome 137.0.7151.68 (was 120.0.6099.193 — unrealistically old for a modern device). App now proceeds into WebView content — blank, next blocker is deep-WebView lane. User agent string bumped consistently. 863 tests pass.
 - HARNESS GOTCHA: cp-over-existing /tmp/ovelo-probe corrupts the binary (instant SIGKILL, zero output) — must rm before cp.
 - com.gt610.lunadial: live giant clock correct. com.beatbridge: correct BT degradation UI.
+
+## cont.6003 — wave batch
+
+- com.bald.uriah.baldphone: wizard renders correct large-print accessibility design.
+- askanimus.arbeitszeiterfassung2: setup wizard renders with correct folder-missing degradation.
+- com.gitlab.cyberghost13337.socialthreadmarkdown: blank.
