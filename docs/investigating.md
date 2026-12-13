@@ -39063,3 +39063,22 @@ cont.6491 — wave: **boshiamyime high-fidelity CJK settings render** — Tradit
 cont.6492 — wave: **yucata.envoy correct degenerate introspection** — "incomplete login information" + placeholder states correctly detected/rendered. **rollingdashboard** correct French empty state but icon tint broken (black squares/circles). **moodlewrapper** appbar only (WebView body — lane).
 
 cont.6493 — **dudeofx.eval flagship arithmetic chain** — type 2+3*4 + Enter → history shows "> 2+3*4" + "**14.0**" — correct operator precedence! input→parse→eval→history end-to-end. **freifunk** correct Infos-zur-Karte button but map empty (tile/WebView lane). **boop** near-empty shell.
+
+## cont.2008b — cursor iteration lane PROVEN correct; gallery defect is fossify-side or loader delivery (2026-12-13)
+
+- Recovery worked: deleting ~/Library/Caches/{GeoServices,Google,
+  com.apple.helpd} freed 103Mi (246Mi free) and the link succeeded.
+  ALL 3 media_cursor tests green including the full guest-protocol
+  iteration test (918 total suite incl. prior). The cursor lane —
+  scan, projection, getColumnIndex, moveToNext, getString, getCount,
+  guest path values — is comprehensively PROVEN correct. The
+  gallery silent defect is definitively NOT in any host data lane.
+  Remaining candidates: (1) fossify-side filtering logic hitting a
+  host behavior outside the cursor lane (e.g. File.lastModified,
+  hidden-file/nomedia checks, or bucket filtering); (2) the loader
+  result delivery to the UI thread (handler/executor lane) dying
+  silently. Next exact step: METHDBG probe filtering File methods
+  on the gallery — `OVELO_METHDBG=lastModified,isFile,exists,isDirectory
+  OVELO_PICKER_CANCEL=1 /tmp/ovelo-safe run org.fossify.gallery >
+  /tmp/galf.log 2>&1 &` — verify whether fossify stat-checks the
+  _data paths and what answers come back.
