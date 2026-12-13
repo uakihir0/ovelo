@@ -35796,3 +35796,7 @@ leak is unscoped.
 ## cont.6181 — wave harvest
 
 - com.gorden.dayexam: Chinese exam app renders CJK correctly (permission-explainer dialog accurate); de.wellenvogel.bonjourbrowser: scanner UI live in scanning state.
+
+## cont.6182 — wave harvest
+
+- app.starpath: smartwatch-nav companion renders with accurate permission-status reporting (Notification Access OFF ✗ / Notifications ON ✓ — correct runtime permission introspection).
