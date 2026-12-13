@@ -613,6 +613,14 @@ pub struct Vm {
     /// them when the receiver's own subtree misses (appcompat decor is
     /// built dex-side, outside our synthetic window decor).
     pub view_roots: Vec<u32>,
+    /// First drain pass a still-unadopted view_root was seen at —
+    /// lazily stamped by the generation prune. Entries that stay
+    /// parentless+frameless past the grace window are vestigial
+    /// inflation debris (menu presenter copies that never display,
+    /// cont.1896) and get dropped so key scans stop paying for them.
+    pub(crate) view_root_birth: std::collections::HashMap<u32, u64>,
+    /// Monotonic drain-pass counter driving the prune's age measure.
+    pub(crate) drain_pass: u64,
     /// LayoutInflater Factory/Factory2 consulted per-node while an
     /// inflate is in flight (appcompat substitutes its widgets and wires
     /// VectorDrawableCompat through exactly this hook). Stacked around
@@ -1918,6 +1926,8 @@ impl Vm {
             trace_from: std::env::var("OVELO_TRACE_FROM").ok(),
             trace_exec: std::env::var("OVELO_TRACE_EXEC").ok(),
             view_roots: Vec::new(),
+            view_root_birth: std::collections::HashMap::new(),
+            drain_pass: 0,
             inflate_factory: None,
             prefs_files: HashMap::new(),
             provider_tables: HashMap::new(),
@@ -5327,6 +5337,52 @@ impl Vm {
         ran
     }
 
+    /// Generation prune for vestigial inflation debris (cont.1896):
+    /// androidx menu presenters inflate item views that never display
+    /// — they stay parentless and frameless forever, polluting every
+    /// key scan (probe39 census: 30 phantoms). Real detached editors
+    /// (fragment materialization) either get laid out — framelessness
+    /// is the prune criterion — or receive keys within the grace
+    /// window, so a 256-pass grace keeps them scanable while debris
+    /// eventually drops. Scan-side filtering was proven unsound
+    /// (cont.1895): no instantaneous discriminant separates debris
+    /// from a not-yet-laid-out real editor; AGE is the sound one.
+    pub(crate) fn prune_view_root_debris(&mut self) {
+        const GRACE: u64 = 256;
+        use crate::jdk::{pseudo_get as vpg, view::{P_PARENT, P_RIGHT}};
+        if self.view_roots.len() <= 4 {
+            // Small populations are cheap to scan — skip bookkeeping.
+            return;
+        }
+        let pass = self.drain_pass;
+        for r in &self.view_roots {
+            self.view_root_birth.entry(*r).or_insert(pass);
+        }
+        let before = self.view_roots.len();
+        let mut keep: Vec<bool> = Vec::with_capacity(before);
+        for i in 0..before {
+            let r = self.view_roots[i];
+            let parentless = !matches!(vpg(self, r, P_PARENT), Some(V::Ref(p)) if p != 0);
+            let frameless = vpg(self, r, P_RIGHT).is_none();
+            if !(parentless && frameless) {
+                keep.push(true);
+                continue;
+            }
+            let birth = self.view_root_birth.get(&r).copied().unwrap_or(pass);
+            keep.push(pass.wrapping_sub(birth) < GRACE);
+        }
+        let mut ki = 0usize;
+        self.view_roots.retain(|_| {
+            let k = keep[ki];
+            ki += 1;
+            k
+        });
+        if self.view_roots.len() != before {
+            let live: std::collections::HashSet<u32> = self.view_roots.iter().copied().collect();
+            self.view_root_birth.retain(|r, _| live.contains(r));
+        }
+    }
+
     /// Nested bounded drain used by blocking synchronization primitives
     /// on worker threads. Unlike continuation-style parking this keeps
     /// the caller's Java stack intact; it is only suitable for short
@@ -5353,6 +5409,10 @@ impl Vm {
         }
         native::check_all_zones("drain");
         let now = jdk::now_ms() as u64;
+        self.drain_pass = self.drain_pass.wrapping_add(1);
+        if self.drain_pass.is_multiple_of(64) {
+            self.prune_view_root_debris();
+        }
         if crate::dbg_flag("OVELO_DRAINDBG") {
             static PASS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
             let p = PASS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -21481,6 +21541,58 @@ fn text_height_floor_lifts_zero_measured_text_leaf() {
     crate::jdk::pseudo_set(&mut vm, h, crate::jdk::view::P_MEAS_H, V::I32(48));
     crate::jdk::view::text_height_floor(&mut vm, h);
     assert_eq!(crate::jdk::view::pint(&vm, h, crate::jdk::view::P_MEAS_H) & 0x00FF_FFFF, 48);
+}
+
+#[test]
+fn view_root_debris_prune_drops_aged_parentless_frameless() {
+    // Failing-first for the menu-orphan lifecycle lane (cont.1896+):
+    // presenter-inflated copies that never display must drop out of
+    // view_roots after the grace window, while freshly seen or
+    // laid-out detached roots survive.
+    let (bytes, _ix) = build(&[C {
+        ext: false,
+        class: "LD;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![],
+    }]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    use crate::jdk::view::P_RIGHT;
+    let mk = |vm: &mut Vm| {
+        let v = crate::jdk::host(vm, "Landroid/view/View;", HostState::Empty);
+        let V::Ref(h) = v else { panic!("ref") };
+        h
+    };
+    let debris = mk(&mut vm);
+    let fresh = mk(&mut vm);
+    let laidout = mk(&mut vm);
+    pseudo_set(&mut vm, laidout, P_RIGHT, V::I32(360));
+    for h in [debris, fresh, laidout] {
+        vm.view_roots.push(h);
+    }
+    // Population must exceed the small-scan skip threshold.
+    for _ in 0..3 {
+        let h = mk(&mut vm);
+        vm.view_roots.push(h);
+    }
+    vm.drain_pass = 10_000;
+    // debris stamped 400 passes ago — past the 256-pass grace.
+    vm.view_root_birth.insert(debris, 10_000 - 400);
+    vm.prune_view_root_debris();
+    assert!(
+        !vm.view_roots.contains(&debris),
+        "aged parentless frameless debris must be pruned"
+    );
+    assert!(
+        vm.view_roots.contains(&fresh),
+        "freshly seen parentless frameless root survives the grace window"
+    );
+    assert!(
+        vm.view_roots.contains(&laidout),
+        "laid-out detached root is never debris"
+    );
 }
 
 #[test]
