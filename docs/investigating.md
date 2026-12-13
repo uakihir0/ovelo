@@ -38597,3 +38597,39 @@ cont.6481 — wave: klingonassistant correct Klingon-red render; search tap fire
 
 cont.6482 — **recknoningskills (9th secuso)**: SKIP chain → main (Number Range stepper, operator icons, CONTINUE correctly grey-disabled); NEW GAME fires navigation but exercise content mostly unmaterialized (measure-collapse family) — honest partial.
 cont.6483 — **v4lpt.vpc input chain partial** — both fields accept typed input correctly replacing hints (500/40); CALCULATE result not verified: button clipped past right screen edge (measure defect). **usbgadget Device Info tab** switch fires but content black/empty. **hackersdiet** clipped fragment measure-collapse negative.
+
+## cont.6512 — heap generation-table invariant crash: robust fix + diagnostic
+
+An AnkiDroid boot died with `Abort trap: 6` — a bounds-check panic in
+`encode_handle` (value.rs) with `len == index` (e.g. len 40089 index
+40089, then len 40090 index 40090 — the heap kept growing between
+panics, i.e. two separate alloc threads hit it). The fresh-slot path
+assumed `gens.len() + 1 == objs.len()` so that a single `gens.push(0)`
+always covers the new slot; the crash proves the invariant can already
+be broken upstream by the time a fresh alloc runs (exact breakage path
+unknown — candidates: sweep truncation bookkeeping or a reuse-path
+edge). Fix: close the gap with a `while` loop so encode can never
+index out of bounds, and log a `[gens] invariant gap` line once per
+violation so the upstream cause stays huntable in probes. Semantics
+unchanged in the common case (gap == 1 is exactly the old push).
+914+1 dexrt tests green; AnkiDroid boot survives past 30s with zero
+gens lines.
+
+## cont.6513 — deck-list layout leaf localized: RecyclerView measured to 48px instead of match_parent
+
+Viewdump frames in the settled deck picker: the RecyclerView
+(`@id/decks`) lays out at `frame=0,0,360,48` — exactly one row tall —
+instead of filling the ~700px content region. Because the list wraps
+short, the whole deck_picker_content chain (wrap_content inside the
+SwipeRefresh/FrameLayout match_parent sandwich) collapses upward and
+the review-summary TextView renders at the TOP of the content area —
+which in turn re-anchors the BottomFade fade band over the entire
+list and ghosts the rows (cont.6510's mechanism, now explained
+end-to-end). Root leaf is therefore measure-spec negotiation through
+the `wrap_content SwipeRefreshLayout → match_parent FrameLayout →
+match_parent BottomFadeFrameLayout → match_parent RecyclerView`
+chain: on AOSP the child match_parent chain propagates back up and
+everything fills; in ovelo the chain bottoms out at one row of
+content height. All the remaining visual gaps (row visibility, fade
+geometry, summary position) reduce to this single measure-fidelity
+leaf.

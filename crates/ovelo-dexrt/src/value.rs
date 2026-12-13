@@ -1029,7 +1029,23 @@ impl Heap {
             // mismatches instead of aliasing this fresh object.
             self.gens[newslot] = self.gens[newslot].wrapping_add(1);
         } else {
-            self.gens.push(0);
+            // The generation table must cover every slot encode_handle can
+            // index. A single push was not enough when the invariant
+            // gens.len() + 1 == objs.len() had already been broken upstream
+            // (observed as a fatal encode_handle bounds panic in the
+            // AnkiDroid JNI byte-array path) — close any gap, and say so
+            // once per boot when the gap is more than the normal one.
+            let gap = (newslot + 1).saturating_sub(self.gens.len());
+            if gap > 1 {
+                eprintln!(
+                    "[gens] invariant gap {gap} at newslot={newslot} gens_len={} objs_len={}",
+                    self.gens.len(),
+                    self.objs.len()
+                );
+            }
+            while self.gens.len() <= newslot {
+                self.gens.push(0);
+            }
         }
         encode_handle(newslot, &self.gens)
     }
