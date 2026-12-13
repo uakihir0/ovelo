@@ -37700,3 +37700,13 @@ leak is unscoped.
 - de.determapp.android: startup package-source dialog renders with NO/YES buttons, but tapview "YES" resolved to frame=188,4,276,52 (a zero-height strip near the appbar, NOT the rendered button position ~(230,480) logical) — dialog hit-frame mismatch evidence. Combined with PeakOrama (where tapview OK hit correctly), suggests: dialog buttons whose hit frames are correct CAN fire, but in determapp the frame is misplaced. Lane: hit-frame/decor.
 - de.thefeiter.liedgutverzeichnis: German songbook renders (green appbar, search bar, API-token dialog overlapping main view — z-order/measure issue) + blue random-song FAB.
 - com.malarm: alarm app compose shell with FAB.
+
+## cont.1974 — arg-carrying instantiate census: 7.00 allocs/call, new lever surface (2026-12-13)
+
+- instantiate_alloc_census now covers the 2-arg path: 7.00 allocs/call
+  vs the 3.00 no-arg baseline — arg-carrying instantiation allocates
+  four MORE times per call even after the cont.1965 copy elision.
+  The remaining sources sit in the arg-processing path (method
+  resolution by args, boxing checks) — a concrete measured lever
+  surface for future work, recorded with exact numbers so the next
+  optimization gets a before/after for free. 903+1 green.
