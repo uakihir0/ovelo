@@ -40848,3 +40848,5 @@ cont.6607 — **libretube (major YouTube client) shell renders** — appbar/sear
   working for real-world images (the 96x64+ class) and the
   residual defect affects only degenerate tiny solid images.
 - Suite 926+1 green; UNPUSHED 0; disk 1.9Gi.
+
+cont.6608 — **gurgle (billthefarmer #11) full render + keyboard input positive** — 6x5 wordle grid + QWERTY keyboard; custom keyboard taps DO land letters in grid (R W captured) — custom-keyboard hit works unlike canvas-hit family. Honest: flaky/misses across cold boots.
