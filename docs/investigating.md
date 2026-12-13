@@ -39521,3 +39521,5 @@ With boot-stall dead, the likely cost sits in the input harness itself
 going idle) plus per-gate retry doubling — a harness throughput leaf,
 not a runtime boot leaf. Any future "stall" diagnosis must check the
 window content, not the log tail.
+
+cont.6524 — passky high-fidelity login render (gradient logo bitmap, Server/Username/Password/OTP fields, dark theme). openpetfoodfacts onboarding renders but SKIP dead by tapview-None AND coordinate tap — compose clickable family. timeclock negative: compose text-field input does not land + Start doesn't activate (compose input/clickable families — cf F-Droid fixed path not covering this app).
