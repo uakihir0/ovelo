@@ -35010,3 +35010,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 
 - x653.all_in_gold: archery target face renders with correct ring structure + elevation/windage/distance controls (x653 family second app).
 - io.hoppe.whohere: loading state renders. de.indie42.guessiron: blank.
+
+## cont.6080 — level spirit-level render
+
+- org.woheller69.level: woheller69 dialog renders over correct spirit-level UI (00.0° readings).
+- app.soundtree: recorder UI renders correctly.
+- com.notecryptpro: database open/create form renders.
