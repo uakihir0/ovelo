@@ -37282,3 +37282,15 @@ leak is unscoped.
   field_keys_named_*, hardware_acceleration_consistent_across_lanes);
   their test output is reproducible with `cargo test -p ovelo-dexrt
   <name>` — no external fixture files needed archiving.
+
+## cont.6325 — fontstylr unicode transform chain verified
+
+- com.fontstylr: CHAIN verified — typing "hello" populates transformation list (Gothic Fraktur/Gothic Bold/Script/Gl1tch3d/Bold/SQUARED rows with copy icons). Input→unicode transform→render end-to-end. Honest fidelity: mathematical-alphanumeric glyphs largely tofu (font coverage lane), row overlaps.
+- ch.hgdev.toposuite: about page renders with correct text/links; supporter images broken outlined boxes (image decode family).
+- org.kore.kolabnotes.android: orange appbar, body blank.
+
+## cont.6326 — blitz chess clock chain verified (flagship)
+
+- net.leodesouza.blitz: CHAIN verified — tap white side → white clock counts down live (04:43.7) while black stays frozen at 05:03.0 — EXACT chess-clock state semantics. Input→state machine→live render flagship.
+- ee.malt.diadem: correct "Can't reach Diadem Map" offline degradation over pin map.
+- de.andicodes.vergissnix, org.y20k.stayput, de.sirjofri.fingerlist: blank/minimal.
