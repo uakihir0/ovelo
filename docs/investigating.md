@@ -36628,3 +36628,10 @@ leak is unscoped.
 - de.mathfactory.mooltifill: full settings list renders (autofill service, mooltipass awareness, service mapping).
 - eu.domob.heliodos: broken layout — giant clipped "for device loc" text (severe measure-collapse).
 - com.unmark.app / net.sylvek.itracing2 / de.antonarnold.android.xoverrideheadphonejackdetection: blank/no window.
+
+## cont.6287 — gridle wordle-clone render flagship
+
+- org.billthefarmer.gridle: FLAGSHIP-tier render — Wordle-clone letter grid with correct color semantics: green correct-position letters (A/K/I/E/T), yellow misplaced (L/X/Z/N), gray unused, score "10 0" in appbar. Custom game canvas + game-state coloring end-to-end. billthefarmer fidelity streak continues.
+- com.forrestguice.suntimescalendars: renders settings but with RAW template strings visible ("Location %s", "A period starting %1$s, ending %2$s") — same unformatted-template artifact family as tacticmaster (here likely because location never resolves, not a crash — different root cause, same visible symptom).
+- net.bitplane.android.microphone: clean material render (mic icon, Input/Output dropdowns).
+- com.drejo.androidvideoplayer.fdroid / moe.dic1911.autodnd / org.cheeserobot.btcwidget: blank/no window.
