@@ -1399,6 +1399,19 @@ pub(crate) fn call(
             field_set(vm, *this, "Ljava/io/FilterInputStream;", "in", wrapped);
         }
         Some(None)
+    } else if vm.assignable_desc(class, "Ljava/io/FilterOutputStream;") && name == "<init>" {
+        // Symmetric output side: the java ctor stores the sink in the
+        // protected `out` field — guest subclasses and the write-
+        // delegation lane both rely on it. Without this shim every
+        // write through a BufferedOutputStream/DataOutputStream chain
+        // was silently swallowed (fossify gallery DiskLruCache wrote
+        // zero-length entries).
+        if let Some(V::Ref(this)) = args.first() {
+            let wrapped = args.get(1).copied().unwrap_or(V::Ref(0));
+            pseudo_set(vm, *this, P_DATA, wrapped);
+            field_set(vm, *this, "Ljava/io/FilterOutputStream;", "out", wrapped);
+        }
+        Some(None)
     } else if class.ends_with("FileInputStream;") && name == "getFD" {
         // The descriptor keeps the byte payload so decodeFileDescriptor
         // can read it without a second open.
@@ -28630,6 +28643,34 @@ mod stream_mark_reset_tests {
             Ok(Some(Some(V::I32(1)))) => {}
             _ => panic!("BufferedInputStream.markSupported must be true"),
         }
+    }
+
+    #[test]
+    fn buffered_output_stream_write_reaches_inner_file() {
+        // The exact glide cache-write shape: FileOutputStream wrapped in
+        // a BufferedOutputStream, bytes written through the wrapper must
+        // land in the host file — before the constructor shim they were
+        // silently swallowed (zero-length cache entries).
+        let mut vm = test_vm();
+        let guest = "/data/local/ovelo-bos-test.bin";
+        let hostpath = fspath(&vm, guest);
+        if let Some(parent) = hostpath.parent() {
+            std::fs::create_dir_all(parent).unwrap();
+        }
+        let _ = std::fs::remove_file(&hostpath);
+        let fos = vm.alloc_host("Ljava/io/FileOutputStream;", HostState::Empty);
+        let path = vm.heap.intern_str(guest);
+        let r = call(&mut vm, "Ljava/io/FileOutputStream;", "<init>", "(Ljava/lang/String;)V", &[V::Ref(fos), V::Ref(path)]);
+        assert!(r.is_ok());
+        let bos = vm.alloc_host("Ljava/io/BufferedOutputStream;", HostState::Empty);
+        let r2 = call(&mut vm, "Ljava/io/BufferedOutputStream;", "<init>", "", &[V::Ref(bos), V::Ref(fos)]);
+        assert!(r2.is_ok());
+        let payload = arr(&mut vm, "B", vec![V::I32(65), V::I32(66), V::I32(67)]);
+        okcall(&mut vm, "write", &[V::Ref(bos), payload, V::I32(0), V::I32(3)]);
+        okcall(&mut vm, "flush", &[V::Ref(bos)]);
+        okcall(&mut vm, "close", &[V::Ref(bos)]);
+        let written = std::fs::read(&hostpath).unwrap_or_default();
+        assert_eq!(written, b"ABC", "wrapper writes must reach the host file");
     }
 
     #[test]
