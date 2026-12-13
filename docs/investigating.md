@@ -35495,3 +35495,7 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 
 - dev.lutergs.sgaod: Korean AOD settings render fully with correct Hangul and toggle states.
 - com.headi.app: headache tracker renders with trend chart scaffold.
+
+## cont.6146 — wave harvest
+
+- org.noise_planet.noisecapture: privacy dialog renders with justified text; CONTINUE does not dismiss (dialog-input routing, lane).
