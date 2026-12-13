@@ -36167,3 +36167,7 @@ leak is unscoped.
 ## cont.6232 — wave harvest
 
 - github.paroj.dsub2000: Subsonic client shell renders with bottom player bar (Title/Artist placeholders accurate empty state).
+
+## cont.6233 — wave harvest
+
+- eu.roggstar.luigithehunter.dsaassistent: DSA character-sheet editor renders (Courage/Sagacity numeric fields, SAVE). Honest note: only two of the eight attributes render — measure/layout defect family.
