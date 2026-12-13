@@ -24655,3 +24655,20 @@ theory generalizes; if not, the poisoning is specific to initial-composition-ins
 transition, pointing at the pausable-composition resume path. Either outcome localizes
 the ovelo dex-execution defect to a small, enumerable set of compose internals
 (movable content relocation / paused composition resume / invalidation delegation).
+
+## cont.1904 — roundtrip control: seeded home survives repeated navigation transitions fully reactive — firstboot specificity narrowed to composing-DURING-settling
+
+Seeded roundtrip probe (seed-rt.log): home→editor→type→save→back→FAB again — the editor
+re-opened perfectly (screenshot verified: task name field, priority row all rendered),
+setTask ×3, performRecompose ×133. Home composes from scratch on back-navigation and is
+fully functional — steady-state composition machinery is completely healthy through
+repeated navigation.
+
+IMPLICATION: the firstboot leaf is not about transitions/movable-content in general.
+The remaining firstboot-specific context: home's INITIAL composition executes WHILE the
+boot-settling write storm (WorkManager, account setup, caldav writes) is still
+invalidating scopes — invalidations arriving mid-initial-composition hit the
+isComposing/DEFERRED + tryImminentInvalidation redirect path (Composition.kt:1429) —
+the prime remaining dex-execution suspect. DISCRIMINATING PROBE RUNNING: delayed
+welcome tap (60s) so home composes in a quiet post-settling system — if navigation then
+works in firstboot, the leaf is purely timing/interleaving, not structural.
