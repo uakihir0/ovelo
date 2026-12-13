@@ -36766,3 +36766,26 @@ leak is unscoped.
   shadow inset pushing visible body offscreen). Margin-resolution in
   the bottom-bar container layout is the next investigation target,
   not the shape rasterizer.
+
+## cont.6293 — bubble penetration deep chain verified
+
+- org.codeberg.scovillo.bubble: VERIFIED deep chain — typed "devin" into Name (persists in the corner field), PLAY OFFLINE navigates to the main menu (START/HIGHSCORES), START enters the game: HUD shows live "Time: 12.2" counting + "Score: 0" — game state machine running. Input → persistence → 2-level navigation → live game timer end-to-end. Honest caveat: the bubble FIELD renders empty/dark — game canvas content missing (GL/custom-canvas gap), so gameplay itself is unverified. Also the "Hello!" line shows hexagon tofu glyphs on the first screen (emoji fallback defect).
+- app.hkTransport: bilingual welcome renders correctly (正體中文/ENGLISH, correct CJK).
+- de.stefan_oltmann.kaesekaestchen / git.gay.gloocannon.forgetmenot: appbar only/blank.
+
+## cont.6294 — secscanqr 3-level navigation chain verified
+
+- de.t_dankworth.secscanqr: VERIFIED deep navigation + input chain — polished main menu (Scan/Generate/History/Settings, correct QR icons) → Generate → full type menu (Barcode/Text/Location/Contact/Wifi) → Text → input form where typed "hello" lands correctly. Honest caveats: generator form layout is measure-collapsed (elements crammed at top) and no QR bitmap renders after typing (encode/render trigger unverified — likely zero-height image view in the same measure family).
+- namlit.siteswapgenerator: juggling siteswap form renders.
+- org.nutritionfacts.dailydozen / com.k2040.escaagnellis / dev.randombits.intervaltimer: appbar only/blank.
+
+## cont.6295 — mostly blank wave
+
+- gal.sli.digalnet: Galician dictionary shell renders (search box, SLI logo decode).
+- org.proninyaroslav.opencomicvine / io.github.devhyper.openvideoeditor / org.cryptomator.lite / digital.ventral.ips / com.clicc: blank/no window at 12s (openvideoeditor is ffmpeg-heavy, cryptomator vault-locked).
+
+## cont.6296 — minimalsf dialog dismissal verified, launcher enumeration gap
+
+- io.github.dhiraj_j_s.minimalsf (launcher): PARTIAL verification — welcome dialog "later" tap DISMISSES correctly (dialog input works). But the launcher home shows NO app list — empty black with only the search box. Concrete lead: buge.appmanager enumerates packages fine, but launchers query MAIN+LAUNCHER intent resolution — suspect queryIntentActivities for the launcher category returns empty in our runtime (investigation-worthy, unblocks all launcher apps).
+- de.maniac103.squeezeclient: server-setup form renders (input fields, CONNECT).
+- jp.takke.datastats / com.lindevhard.android.raspfinder / org.ocsinventoryng.android.agent: blank/no window.
