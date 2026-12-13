@@ -11027,15 +11027,28 @@ mod string_stream_tests {
         // records the chosen overload in a static field. The two shapes are
         // both runtime-applicable only after the cursor chooses boxed versus
         // raw delivery, so the static invoke signature must decide.
-        let (mut bytes, ix) = build(&[
-            C {
-                ext: false,
-                class: "Ltest/LongAcceptBase;",
-                sup: None,
-                ifaces: &[],
-                sfields: &[],
-                ifields: &[],
-                methods: vec![M {
+        let (mut bytes, ix) = build(&[C {
+            ext: false,
+            class: "Ltest/DualLongAccept;",
+            sup: None,
+            ifaces: &["Ljava/util/function/Consumer;", "Ljava/util/function/LongConsumer;"],
+            sfields: &[("I", "mark")],
+            ifields: &[],
+            methods: vec![
+                M {
+                    name: "accept",
+                    lits: &[],
+                    ret: "V",
+                    params: &["Ljava/lang/Object;"],
+                    is_virtual: true,
+                    regs: 3,
+                    ins: 2,
+                    outs: 0,
+                    // mark = 1; return-void
+                    insns: vec![0x1012, 0x0069, 0x0000, 0x000e],
+                    tries: vec![],
+                },
+                M {
                     name: "accept",
                     lits: &[],
                     ret: "V",
@@ -11047,45 +11060,22 @@ mod string_stream_tests {
                     // mark = 2; return-void
                     insns: vec![0x2012, 0x0069, 0x0000, 0x000e],
                     tries: vec![],
-                }],
-            },
-            C {
-                ext: false,
-                class: "Ltest/DualLongAccept;",
-                sup: Some("Ltest/LongAcceptBase;"),
-                ifaces: &["Ljava/util/function/Consumer;", "Ljava/util/function/LongConsumer;"],
-                sfields: &[("I", "mark")],
-                ifields: &[],
-                methods: vec![
-                    M {
-                        name: "accept",
-                        lits: &[],
-                        ret: "V",
-                        params: &["Ljava/lang/Object;"],
-                        is_virtual: true,
-                        regs: 3,
-                        ins: 2,
-                        outs: 0,
-                        // mark = 1; return-void
-                        insns: vec![0x1012, 0x0069, 0x0000, 0x000e],
-                        tries: vec![],
-                    },
-                    M {
-                        name: "mark",
-                        lits: &[],
-                        ret: "I",
-                        params: &[],
-                        is_virtual: false,
-                        regs: 1,
-                        ins: 0,
-                        outs: 0,
-                        // return mark
-                        insns: vec![0x0060, 0x0000, 0x000f],
-                        tries: vec![],
-                    },
-                ],
-            },
-        ]);
+                },
+                M {
+                    name: "mark",
+                    lits: &[],
+                    ret: "I",
+                    params: &[],
+                    is_virtual: false,
+                    regs: 1,
+                    ins: 0,
+                    outs: 0,
+                    // return mark
+                    insns: vec![0x0060, 0x0000, 0x000f],
+                    tries: vec![],
+                },
+            ],
+        }]);
         let mark = ix.f("Ltest/DualLongAccept;", "mark") as u16;
         for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
             match u16::from_le_bytes([bytes[i], bytes[i + 1]]) {
