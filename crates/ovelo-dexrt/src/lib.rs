@@ -11355,6 +11355,12 @@ impl Vm {
                                             | "recordModificationsOf"
                                             | "performRecompose"
                                             | "recomposeToGroupEnd"
+                                            | "adoptedBy"
+                                            | "delegateInvalidations"
+                                            | "movableContentStateResolve"
+                                            | "adoptAnchoredScopes"
+                                            | "insertMovableContentReferences"
+                                            | "insertMovableContent"
                                     ) {
                                         let census_method = ms.1.clone();
                                         // cont.1922: for performRecompose the

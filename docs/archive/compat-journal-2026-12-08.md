@@ -25586,3 +25586,38 @@ no reads because the slot-table content at those locations is not what
 it should be (moved/relocated content with stale position data), i.e.
 the corruption is in the slot-table/anchor CONTENT rather than the
 machinery arithmetic — consistent with every census so far.
+
+### cont.1953 — NavRepro control: navigation-library structure is HEALTHY in ovelo
+
+A new fixture reproducing tasks.org's exact navigation architecture
+(~/ovelo-work/fixture-build/NavRepro, R8-minified, compose BOM 2026.09.00
+= runtime 1.12.1 — same as tasks.org):
+
+- navigation-compose 2.9.6 NavHost with type-safe string destinations
+  (welcome → home, popUpTo inclusive — the tasks.org onboarding pattern)
+- `collectAsStateWithLifecycle` on viewmodel StateFlows driving both the
+  navigation LaunchedEffect and the home content
+- timer-driven StateFlow writes after the transition (the background
+  flow writes of tasks.org's boot storm)
+- v2 storm variant: 30 StateFlows hammered by 5 concurrent writer
+  coroutines (150 writes/120ms-rounds) DURING and after the transition
+
+Result: PERFECTLY HEALTHY in ovelo — every counter increment recomposes
+(count=1..8 all observed), storm writes recompose, navigation transition
+completes. The navigation-library machinery, lifecycle-aware collection,
+and write-during-compose heavy load all survive. The firstboot leaf is
+NOT reproduced by tasks.org's architectural skeleton — the trigger is
+something more specific (scale, Hilt, DataStore/Room-backed flows, or a
+specific dex pattern in tasks.org itself).
+
+Also re-verified: the movable-content/adoption census attempt
+(insertMovableContent*/adoptedBy/delegateInvalidations all ZERO in one
+firstboot probe) is inconsistent with cont.1921's slot-level evidence
+(movable insert ×15/free ×11) — the census path may not cover interface
+dispatch of these methods; the negative is not trustworthy as measured.
+
+Host subList semantics review: ovelo's subList is snapshot-copy with
+parent-draining clear() special-cased. Compose's three subList uses
+(GapSlotTable.kt:807 read-of-copy, 2536/3244 clear-only) are all
+compatible with this — subList is exonerated for the compose paths,
+though it remains broadly wrong as a live view for general guest code.

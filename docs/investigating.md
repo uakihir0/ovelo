@@ -36487,3 +36487,29 @@ leak is unscoped.
   but NOT the measure passes) — a throughput cost worth closing.
 - ALSO confirmed in passing: probe72 edit form shows the tonal key icon
   rendering correctly (cont.1936/1938 fixes hold), EDITED landed.
+
+## cont.6270 — concertdiary partial, stagefever overlap
+
+- io.gitlab.meckez.concertdiary: renders correctly (red theme, Total Events: 0, FAB, bottom nav). Tap on bottom-nav center switches the appbar (title expands to "Concert Diary", search icon appears) — input reaches and navigation state machine reacts — but no add-event form appeared; honest partial verification.
+- com.fr3ts0n.stagefever: measure-collapse family — Title/Artist/Notes/NEXT all overlap in the upper-left.
+- com.kanedias.vanilla.lyrics: dark screen with WRITE.../OK buttons — dialog-inline-render family suspect.
+- com.android.shellms / com.zfdang.touchhelper: no window (service-type apps).
+
+## cont.6271 — buge appmanager SKIP chain + package enumeration
+
+- com.buge.appmanager: VERIFIED onboarding SKIP chain — SKIP tap → main "Installed Apps" screen: search field, bottom nav (Apps/Permissions/Activities/Settings), and an app grid populated from REAL package enumeration (store has hundreds of packages and rows render). Honest caveat: every icon is a broken-image glyph — package icon decoding fails wholesale in this app (icon-decode defect family, worth a lane look since many launcher/manager apps hit it).
+- nodomain.freeyourgadget.tpmsmonitor: renders (appbar + SEE ALL SENSORS READING) but body empty — no sensors in VM, correct-ish degradation.
+- gallery.memories / com.antony.muzei.pixiv / org.jimvixx.smsecure: blank or no window.
+
+## cont.6272 — yam metronome render, logcat degradation
+
+- com.degeder.yam (metronome): renders correctly — beat indicator squares (4), Beats/BPM number pickers, big play button, dark-mode toggle. Honest negative: play-button tap does not start the metronome at either coordinate conversion — custom-view input gap (same family as babbypaint).
+- com.manimarank.websitemonitor: clean app shell (appbar, FAB, empty state).
+- com.tananaev.logcat: correct adb-enable degradation dialog (More info/Close).
+- com.prayertimemuter / com.anysoftkeyboard.languagepack.belarusian: no window (language pack / service apps, expected).
+
+## cont.6273 — littlepainter FLAGSHIP: PIN chain + working canvas paint
+
+- io.github.marietetbc.littlepainter: VERIFIED flagship chain, TWO stages — (1) multi-field PIN setup: typed 1234 into Enter PIN + Confirm PIN (view-based AppCompatEditText fields receive input correctly), SAVE AND START PAINTING transitions to the painting canvas. (2) swipe on the canvas PAINTS a correct thick red stroke exactly along the swipe path — the FIRST working custom-canvas paint app, counter-evidence to the babbypaint/yam custom-input negatives: MotionEvent streams do reach canvas onTouchEvent in this app. Honest caveats: palette swatches all render black (swatch color-fill defect) and the selected-color bar shows blue while the stroke is red (color-state fidelity unclear).
+- com.github.muellerma.prepaidbalance: correct empty-state instructions render.
+- de.lolo.rssreader / com.chaser.paintballnotificator: blank/no window.
