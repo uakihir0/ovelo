@@ -36069,3 +36069,8 @@ leak is unscoped.
 ## cont.6220 — quickcalculation quiz chain verified
 
 - io.github.subhamtyagi.quickcalculation: STARTS NOW chain VERIFIED — config transitions to live quiz with generated multi-operation arithmetic expression and 4 multiple-choice answers (random problem generation + game state machine end-to-end). Honest note: quiz layout is crammed (oversized buttons, clipped expression) — measure/layout fidelity defect.
+
+## cont.6221 — wave harvest
+
+- com.faltenreich.diaguard: diabetes dashboard renders with correct empty-state degradation (Today/Average/Trend structure intact).
+- io.github.vipaol.mobapp.game: game menu renders; honest negative — Play tap does not navigate (custom-view input routing gap family).
