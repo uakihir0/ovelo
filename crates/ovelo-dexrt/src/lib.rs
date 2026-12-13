@@ -492,6 +492,13 @@ pub struct Vm {
     /// frozen after class load, so (class, kinds-array) answers are
     /// permanent.
     pub(crate) coll_kind_memo: std::cell::RefCell<hashbrown::HashMap<(std::rc::Rc<str>, usize), bool>>,
+    /// Superclass-chain method resolution memo: `find_method_on_chain_sig`
+    /// walks up to 64 links with per-link hash lookups, and host frame
+    /// machinery (`has_custom_draw`/`has_dex_virtual`) re-asks the same
+    /// questions every frame. Class hierarchies and method tables are
+    /// frozen after load, so (class, name+params) answers are permanent
+    /// in both directions.
+    pub(crate) chain_sig_memo: std::cell::RefCell<hashbrown::HashMap<(GIdx, std::rc::Rc<str>), Option<GIdx>>>,
     /// Package name of the guest app, set by the launcher so
     /// `Context.getPackageName` etc. answer correctly.
     pub guest_package: Option<String>,
@@ -1892,6 +1899,7 @@ impl Vm {
             aot: None,
             bc_init_memo: std::cell::RefCell::new(hashbrown::HashMap::new()),
             coll_kind_memo: std::cell::RefCell::new(hashbrown::HashMap::new()),
+            chain_sig_memo: std::cell::RefCell::new(hashbrown::HashMap::new()),
             guest_package: None,
             guest_app_class: None,
             guest_root: std::env::temp_dir().join("ovelo-guest"),
@@ -7786,6 +7794,12 @@ impl Vm {
         name: &str,
         params: &[&str],
     ) -> Result<Option<GIdx>> {
+        let key: std::rc::Rc<str> = format!("{name}({})", params.join(",")).into();
+        if let Some(hit) = self.chain_sig_memo.borrow().get(&(class_idx, key.clone())) {
+            return Ok(*hit);
+        }
+        let origin = class_idx;
+        let mut out = None;
         for _ in 0..64 {
             let Some((cg, def)) = self.def_loc_of(class_idx) else {
                 break;
@@ -7793,14 +7807,18 @@ impl Vm {
             let sup = def.superclass_idx;
             let desc = self.type_desc_rc(cg)?;
             if let Some(m) = self.find_method_by_sig(&desc, name, params)? {
-                return Ok(Some(m));
+                out = Some(m);
+                break;
             }
             if sup == u32::MAX {
-                return Ok(None);
+                break;
             }
             class_idx = gx(gd(cg), sup);
         }
-        Ok(None)
+        self.chain_sig_memo
+            .borrow_mut()
+            .insert((origin, key), out);
+        Ok(out)
     }
 
     /// [`call_virtual`] resolved by exact parameter descriptors —

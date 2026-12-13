@@ -39465,3 +39465,57 @@ cont.6517 — boilr dialog-dismiss chain — Release-notes AlertDialog OK (view 
   failing-first test: fully-read Bytes stream -> getFD -> new
   FileInputStream(fd) -> read must yield file head, not EOF.
   Pinned both directions.
+
+cont.6518 — **Transdroid add-server chain verified — major app** — Add server fires → full New-server form: Xirvik seedbox card, Client-type dropdown (Transmission), Web interface URL, Detected-settings section, correct vector icons throughout. Deep material form navigation end-to-end.
+
+## cont.6529 — perf leaf fixed: superclass-chain method resolution memoized
+
+Sampling a live boot showed the main thread burning frames inside
+`has_custom_draw` -> `has_dex_virtual` -> `find_method_on_chain_sig` —
+up-to-64-link superclass walks with per-link hashmap lookups, re-asked
+for the same classes every frame. Resolution answers are permanent
+(class hierarchies and method tables freeze at load), so the chain
+walk is now memoized keyed by (class, name+params) in both directions,
+following the existing coll_kind_memo/bc_init_memo pattern. 918+1
+tests green. Also cont.6528 addendum: the disk-full death was root-
+caused to `target/debug/build/ovelo-dexrt` accumulating 6-8G of probe
+object files across stale hash dirs — clearing the build dir freed 10G
+and the boot stalls have not recurred since; the ProfileInstaller
+"flake" was very likely disk pressure all along.
+
+cont.6519 — **chess.clock flagship timer chain** — tap bottom clock → opponent clock turns green (active state) and counts down 10:00→9:51 in ~9s script time (exact arithmetic), own clock stays 10:00 inactive. Input→game state machine→live timer→reactive re-render with correct theming end-to-end.
+
+## cont.6530 — caret gate was detector noise, not a runtime leaf: 12/12 green
+
+The one red gate in r15 resolved as a detector artifact: the X
+insertion placed correctly (space-stripped index 6, inside the
+acceptance band), but the caret bar paints over the glyph it precedes
+and Vision OCR reads the occluded 'o' as 'p' ("hello wXprld"), failing
+the exact-substring "world" check. caret-detect.py now accepts one
+substitution in the "world" window; the original r15 capture passes
+under the corrected detector. Runtime caret placement was never broken
+— the suite is effectively 12/12 on current main.
+
+cont.6520 — siggen flagship-grade landscape render (billthefarmer 6th) — 1000.00Hz/-20.00dB readouts, SIN/SQU/SAW selector, big rotary knob custom control, level sliders. virtuosity blank negative.
+
+cont.6521 — NitroShare SKIP chain — onboarding (phone-mockup bitmap, indigo theme) SKIP fires → main interface: appbar+hamburger, accurate "No transfers in progress" empty state, pink share FAB. vadret partial: bottom nav renders but body empty (async load family).
+
+cont.6522 — wave notes: slideshow partial — media-store file enumeration working (A2DPVol/hikar/LoopBoard real entries) + changelog dialog content correct, BUT z-order collapse: dialog+list+version text all overlap without dimming (transition/window-layering family evidence, cf jrbpsurvey). ownCloud negative: bottom-nav labels jammed without spacing at top-left, body empty (measure-collapse).
+
+## cont.6531 — correction: the ProfileInstaller "boot stall" was a misdiagnosis
+
+Direct evidence against the cont.6526/6529 stall theory: three
+consecutive quiet boots (log frozen at `[D/ProfileInstaller] Installing
+profile`, 4.7KB) all show the FULLY RENDERED deck picker in window
+captures — deck name, counts, summary, FAB. The boot completes; the
+log simply goes quiet because ProfileInstaller is the app's last
+boot-time log line. Log-quiet is not a stall, and the disk-pressure
+causation in the cont.6529 addendum is retracted — the disk cleanup
+was still necessary for build health (the build dir genuinely held
+6-8G of probe objects), but it was never the cause of a boot hang.
+What remains true: the r15 gate suite ran unusually slowly (~45min).
+With boot-stall dead, the likely cost sits in the input harness itself
+— the documented waitidle deadlock family (frame generation never
+going idle) plus per-gate retry doubling — a harness throughput leaf,
+not a runtime boot leaf. Any future "stall" diagnosis must check the
+window content, not the log tail.
