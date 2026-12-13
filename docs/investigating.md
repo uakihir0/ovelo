@@ -37777,6 +37777,22 @@ leak is unscoped.
 - one.zagura.IonLauncher: home renders with correct date but clock digits are giant pixelated fragments (typeface/raster corruption).
 - io.gitlab.pycpim.marxist: shell. com.oF2pks.chairlock, anupam.acrylic: probed.
 
+## cont.1976 — resolution-scan allocation lever CLOSED with both fixture shapes measured (2026-12-13)
+
+- Widget-shaped multi-method fixture (24 extra methods incl.
+  slot-mismatched <init> overloads) landed in the census. Measurements
+  across both fixture shapes and both scan implementations:
+  single-ctor 8.01→9.01, widget-shaped 10.01→10.01 allocs/call after
+  the two-pass scan rewrite. Verdict: the scan's allocation surface is
+  noise-level (±1 alloc) — the remaining per-instantiate cost is the
+  irreducible frame/heap-object/arg-vec machinery, not resolution.
+  The lever is CLOSED as measured-noise; both implementations kept
+  (two-pass is never worse and scans real multi-method widgets
+  allocation-free in the non-matching majority). Tripwire census
+  prints all three numbers for any future regression comparison.
+  Kicker item (1) complete: both fixture shapes measured, verdict
+  recorded. 903+1 green.
+
 ## cont.6374 — fallasleep permission dialog chain VERIFIED + circular dial render
 
 - me.gloeckl.fallasleep: permission-needed dialog's Continue button FIRES via tapview (view-based dialog confirmation again) → main screen: circular sleep-timer dial "15 MIN" with peach progress arc + draggable handle dot — custom circular seekbar canvas rendering beautifully. Dialog-dismissal chain + custom canvas end-to-end.
