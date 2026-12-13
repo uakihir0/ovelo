@@ -35746,3 +35746,7 @@ leak is unscoped.
 
 - com.trianguloy.urlchecker: SKIP TUTORIAL chain VERIFIED — tutorial → main screen with sample URL and module buttons. Honest note: mild measure-collapse overlap on buttons (lane-adjacent, recorded).
 - com.github.dfa.diaspora_android: diaspora pod list enumerated from network/asset catalog; GPL dialog overlays inline (dialog family, recorded).
+
+## cont.6175 — wave harvest
+
+- de.syss.MifareClassicTool: NFC tool menu renders (READ/WRITE TAG, EDIT/ANALYZE) with warning notice. com.tananaev.passportreader: e-Passport form renders accurately. app.rapidsplit: proper modal language dialog with scrim — but Next doesn't advance (dialog-input-routing family, recorded).
