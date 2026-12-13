@@ -37615,3 +37615,25 @@ leak is unscoped.
   and artifacts were cleaned. Ungate requirement for any non-dev
   profile: ~2GB repo-external relief. Recorded so no session
   re-attempts. Kicker item (1) closed as far as this machine allows.
+
+## cont.6353 — createpdf 4-level deep chain verified
+
+- swati4star.createpdf: DEEP CHAIN — Skip onboarding → home grid (correct vector icons) → Text To PDF → full creation form (SELECT TEXT FILE/CREATE PDF/Font Color/Font Family TIMES_ROMAN/Font Size 11/Page Color/Set Page Size/Set Password) → CREATE PDF opens "Creating PDF — Enter file name" dialog and typed text lands in the dialog field. Honest gaps: input truncated ("testpdf"→"test" — focus/timing), OK dialog button doesn't fire (dialog-window input routing lane) — actual PDF generation unverified.
+- eu.veldsoft.fish.rings: gorgeous custom game canvas — colored bubble rings + rotation arrows at high fidelity.
+- org.billthefarmer.editor: dark editor shell. com.odiousapps.weewxweather: probed.
+
+## cont.6354 — prayertimemuter navigation + search input chain
+
+- com.prayertimemuter: CHAIN — correct Turkish UI (diacritics exact: Şehir seçilmedi/Servis pasif/Açıklama) → SELECT CITY navigates to Şehir Seç search screen → "istanbul" types correctly into search field. Honest gap: no city results materialize (city data network load unverified).
+- tibarj.tranquilstopwatch: black blank. org.amoradi.syncopoli: shell. app.solyto: probed.
+
+## cont.6355 — FAB navigation-starts-but-content-never-materializes pattern
+
+- tech.bogomolov.incomingsmsgateway: FAB tap produces the SAME signature as com.bote.app — back/up arrow appears in appbar (navigation event fires) but destination content never materializes, list still visible. SYSTEMIC PATTERN across compose apps: FAB navigation starts but destination composable never composes/attaches. High-value target — affects create-forms broadly (lane input).
+- com.razielo.boutscoring: blank. com.xargsgrep.portknocker: correct empty state + FAB. anonvpn.anon_next.android: probed.
+
+## cont.6356 — billthefarmer scope instrument canvas
+
+- org.billthefarmer.scope: oscilloscope graticule grid renders — custom instrument canvas at high fidelity (green grid, ms timebase) — billthefarmer family record extended.
+- com.oF2pks.adbungfu: correct root-absent degradation.
+- com.redcoracle.episodes: appbar only. de.yaacc, ch.ihdg.calendarcolor: probed.
