@@ -39581,6 +39581,8 @@ cont.6526+ binary):
   (divergent). If healthy, the leaf is confirmed inside
   LinearLayoutManager/RV measurement as cont.6518 narrowed.
 
+cont.6525 — **Wikipedia onboarding flagship render** — "All the world's knowledge" perfect typography, blue link, globe hero bitmap with glow/composite effects. Honest negative: pager arrow taps don't advance pages (ViewPager interaction family).
+
 ## cont.6533 — measure leaf narrowed to a single boundary: the collapse happens exactly at deck_picker_content
 
 Decisive frame census: SwipeRefreshLayout frame=0,0,360,716 (FULL) and
@@ -39630,3 +39632,5 @@ contract fires correctly (verified).
   semantics, fd-constructor head-start. Both independently correct
   with failing-first coverage even though the gallery root cause
   is still open.
+
+cont.6526 — vibecheck high-fidelity welcome render (logo bitmap, privacy card, emoji lock, shadowed button) BUT Get started dead by tapview-None AND coordinate tap — compose clickable family again (now the dominant compose blocker: openpetfoodfacts/timeclock/vibecheck/FitTrack/shopwithmom). golem async-empty negative; smokingtracker measure-collapse.
