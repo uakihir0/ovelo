@@ -34289,3 +34289,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - uscartools.USTravelConverter: full-bleed photo backgrounds decode (money/workshop); coordinate tap+type input no change — honest negative.
 - io.github.u_20240816.trovepass: password-manager form high-fidelity (visibility toggles, bottom nav states correct).
 - org.ttrssreader: welcome renders.
+
+## cont.5985 — progressbars live-time form
+
+- org.mattvchandler.progressbars: timer-creation form pre-populates correct current timestamps (2026-12-12 17:07:47) + correct timezone — live time-awareness in forms.
+- pt.joaomneto.titancompanion: savegame migration dialog inline family.
+- com.agateau.catgenerator: dark blank.
