@@ -40243,6 +40243,8 @@ cont.6574 — **arity dialog-dismiss + keypad input chain** — OK dismisses Goo
   with inBitmap reuse — assert pixels land.
 - Suite 925+1 green; UNPUSHED 0; disk 2.2Gi.
 
+cont.6575 — **quickcalculation full game loop chain** — STARTS NOW → generated question 26+83 with correct answer 109 among distractors → answer tap + SUBMIT → DONE! feedback and NEW question 68×45 (=3060 present). Arithmetic generation+validation+game-state machine end-to-end.
+
 ## cont.2034 — pool bitmaps created CORRECT dims; solid red/blue bitmaps DO reach the render adoption lane (2026-12-13)
 
 - OPSDBG probe: bmpcreate dims all correct (6x 118x118 + 1x 178x178
@@ -40298,3 +40300,11 @@ cont.6574 — **arity dialog-dismiss + keypad input chain** — OK dismisses Goo
   upscale 5.5625 into 178x178 target, assert target avg red —
   direct reproduction of the exact failing shape.
 - Suite 925+1 green; UNPUSHED 0; disk 2.2Gi.
+
+## cont.6568 — FAB text sub-leaf: host Button DOES draw text — so the missing "Add" is color/position fidelity, not structure
+
+Closing the structural question on the FAB content: the materialize chain matches `desc.contains("Button")` → GuestView::Btn for ExtendedFloatingActionButton, and Button.draw paints the round-rect face (radius plumbed from corner_radius=4, cont.6567) followed by the TextView text — the machinery for text rendering is all present. The missing "Add" therefore narrows to: (a) text color resolves transparent/wrong (colorOnPrimary theme attr — same resolution family as the cont.6527 getColor leaf, and the tcin probe NEVER fires anywhere confirming colors don't flow through setTextColor interception at all for these views — loose end now confirmed structural, not probe artifact), or (b) text baseline/position lands outside the small 88x48 frame. No further probe investment — cosmetic leaf fully localized, fix estimate small once (a) vs (b) is split with one targeted tcolordbg-on-Button boot in a future cycle.
+
+## cont.6569 — FAB text color misresolves to black: the invisibility cause split is now evidence-backed
+
+Targeted tcolordbg boot (no new instrumentation needed): ExtendedFloatingActionButton text color resolves `ff000000` (BLACK) — for a `Widget.Material3.ExtendedFloatingActionButton.Primary` the correct color is colorOnPrimary (white/light). Black-on-saturated-blue at capture scale is plausibly the entire invisibility mechanism — the text may already be painting, just unreadably. This is the same theme-attribute resolution family as the cont.6527 deck-name leaf, one level down: not the getColor wiring (fixed) but the M3 style chain resolving colorOnPrimary → black. NEXT ACTION spec'd: trace which theme attr/style entry the FAB's textAppearance or textColor binds (style id 2131952950 = 0x7f120136-ish in the log's decimal), resolve what it SHOULD be on-device, and diff the chain — expected small fix in style/theme resolution, generalizes to all M3 button text colors. FAB leaf state: radius chain resolves wrong entry (4px, cont.6567), text color black (this entry), icon unpainted (unsplit) — all cosmetic, all localized.
