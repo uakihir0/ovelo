@@ -40272,3 +40272,7 @@ cont.6574 — **arity dialog-dismiss + keypad input chain** — OK dismisses Goo
   (tap script with a second capture 20s later) — if tiles change
   content across captures, recycling-timing confirmed.
 - Suite 925+1 green; UNPUSHED 0; disk 2.2Gi.
+
+## cont.6568 — FAB text sub-leaf: host Button DOES draw text — so the missing "Add" is color/position fidelity, not structure
+
+Closing the structural question on the FAB content: the materialize chain matches `desc.contains("Button")` → GuestView::Btn for ExtendedFloatingActionButton, and Button.draw paints the round-rect face (radius plumbed from corner_radius=4, cont.6567) followed by the TextView text — the machinery for text rendering is all present. The missing "Add" therefore narrows to: (a) text color resolves transparent/wrong (colorOnPrimary theme attr — same resolution family as the cont.6527 getColor leaf, and the tcin probe NEVER fires anywhere confirming colors don't flow through setTextColor interception at all for these views — loose end now confirmed structural, not probe artifact), or (b) text baseline/position lands outside the small 88x48 frame. No further probe investment — cosmetic leaf fully localized, fix estimate small once (a) vs (b) is split with one targeted tcolordbg-on-Button boot in a future cycle.
