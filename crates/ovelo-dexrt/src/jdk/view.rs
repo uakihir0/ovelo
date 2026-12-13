@@ -12550,6 +12550,36 @@ pub(crate) fn call(
             pseudo_set(vm, this, P_BOTTOM, V::I32(pint(vm, this, P_BOTTOM) + d));
             Some(None)
         }
+        "getLocationOnScreen" | "getLocationInWindow" => {
+            // AOSP walks the parent chain accumulating each ancestor's
+            // (left - scrollX, top - scrollY) — the window origin is the
+            // screen origin for the fullscreen activity window. The fade
+            // geometry of BottomFadeFrameLayout depends on this being
+            // honest: a zero-filled out-array collapses bandTop to ~0 and
+            // the erase band covers the entire deck list (cont.6509).
+            if let Some(V::Ref(arr)) = args.get(1).copied() {
+                let mut x = pint(vm, this, P_LEFT);
+                let mut y = pint(vm, this, P_TOP);
+                let mut cur = this;
+                let mut hops = 0;
+                while hops < 200 {
+                    hops += 1;
+                    cur = match pseudo_get(vm, cur, P_PARENT) {
+                        Some(V::Ref(p)) if p != 0 => p,
+                        _ => break,
+                    };
+                    x += pint(vm, cur, P_LEFT) - pint(vm, cur, P_SCROLL_X);
+                    y += pint(vm, cur, P_TOP) - pint(vm, cur, P_SCROLL_Y);
+                }
+                if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(arr) {
+                    if data.len() >= 2 {
+                        data[0] = V::I32(x);
+                        data[1] = V::I32(y);
+                    }
+                }
+            }
+            Some(None)
+        }
         "getLeft" => Some(Some(V::I32(pint(vm, this, P_LEFT)))),
         "getTop" => Some(Some(V::I32(pint(vm, this, P_TOP)))),
         "getRight" => Some(Some(V::I32(pint(vm, this, P_RIGHT)))),
