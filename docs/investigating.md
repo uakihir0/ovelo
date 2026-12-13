@@ -36665,3 +36665,9 @@ leak is unscoped.
 - info.zamojski.soft.towercollector: correct empty-state render ("No measurements so far").
 - itkach.aard2: partial (Lookup appbar only).
 - net.kaltner.LoanPro / com.theworld.help.cbtandroid / rocks.poopjournal.metadataremover: blank/minimal.
+
+## cont.6289 — openhub/altcoinprices renders
+
+- com.thirtydegreesray.openhub: GitHub client login renders (octocat logo correct decode, OAuth explanation).
+- eu.uwot.fabio.altcoinprices: correct empty portfolio render (€0, ▲0%).
+- io.github.munzzyy.liftmath / com.gluege.nightlight / wtf.chihuahua.huallet / protectedwp.safespace: blank/no window.
