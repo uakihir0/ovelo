@@ -35065,3 +35065,8 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 
 - io.github.herrerad85.tallybook: FIRST TIME tap navigates to onboarding carousel — chain verified. Arrow coordinate taps don't page (negative).
 - com.kolloware.wechange: full login form renders. com.vonglasow.michael.voltagedrop: form renders.
+
+## cont.6087 — fossify.clock live ticking
+
+- org.fossify.clock: correct current time ticking live across probes (3:29:09 → 3:30:01), correct date, full 4-tab bottom nav; Timer tab tap doesn't switch (negative).
+- com.vauth.salty: blank dark. com.cir0cuit.devtoys: blank.
