@@ -3603,5 +3603,40 @@ mod intrinsic_tests {
             }
         }
     }
-}
 
+    #[test]
+    fn visibility_eye_hole_punches_through() {
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else { return };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        let rv = super::RCtx { res: &res, theme: 0x7f120146, depth: 0 };
+        let (w, h, px) = super::drawable_bitmap(rv, 0x7f0800d5).expect("visibility rasterizes");
+        let total = (w * h) as usize;
+        let nz = px.chunks(4).filter(|c| c[3] != 0).count();
+        let cov = nz as f64 / total as f64;
+        eprintln!("[viscov] {w}x{h} coverage={cov:.3} nz={nz}/{total}");
+        // An eye outline with a punched hole covers roughly half the
+        // bounding box; a solid block is ~all of it. Center ring pixels
+        // (the hole annulus between pupil radius 3 and hole radius 5 of
+        // a 24-unit viewport) must be TRANSPARENT.
+        let cx = (w / 2) as usize;
+        let cy = (h / 2) as usize;
+        // ring at r=4/24 of width, sample 8 points around center
+        let r = (w as f64 * 4.0 / 24.0) as isize;
+        let mut ring_opaque = 0;
+        for k in 0..8 {
+            let a = k as f64 * std::f64::consts::TAU / 8.0;
+            let x = (cx as isize + (a.cos() * r as f64) as isize) as usize;
+            let y = (cy as isize + (a.sin() * r as f64) as isize) as usize;
+            if x < w as usize && y < h as usize {
+                let alpha = px[(y * w as usize + x) * 4 + 3];
+                if alpha > 40 { ring_opaque += 1; }
+            }
+        }
+        eprintln!("[viscov] ring_opaque={ring_opaque}/8");
+        assert!(cov < 0.85, "eye must not be a solid block (cov={cov:.3})");
+        assert!(ring_opaque <= 2, "hole ring must be mostly transparent (ring_opaque={ring_opaque})");
+    }
+
+}
