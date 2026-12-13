@@ -40013,3 +40013,31 @@ cont.6553 — **fossify musicplayer deep navigation chain** — folder list (med
 - Suite 925+1 green; UNPUSHED 0; disk 2.2Gi.
 
 cont.6554 — **Kore (Kodi remote, major) wizard+discovery chain** — NEXT fires → wizard advances and performs real network media-center discovery, correctly degrading to "No media center found" + SEARCH AGAIN. Input→wizard state→network scan→degradation end-to-end. Honest: hero bitmap overlaps body text (z-order), NEXT button glyph glitched. opendrummer shell-only negative.
+
+## cont.2028 — decode lane FULLY CORRECT for all 6 images; defect is downstream in bitmap→screen compositing (2026-12-13)
+
+- IMGDBG probe (cache-cleared, tap-into-Pictures): every one of the
+  6 PNGs decodes with EXACT full byte counts — 1616/2490/3032/5822
+  (forest/mountain/ocean/sunset in some order) and 95/97
+  (test-red/blue) — one read returns the whole file, EOF follows,
+  `bitmap decode bytes=N png=true` for each. Evidence:
+  docs/evidence/fossify-gallery-imgdbg-decode-cont2028.log
+  (raw: /tmp/galimg.log — gzip into evidence next segment)
+- Yet 2/6 tiles render black and the 4 rendered ones show diagonal
+  striping/dither artifacts. Decode is correct ⇒ defect is in the
+  bitmap→screen compositing lane (stride/row-alignment or pixel
+  format in the render upload). The striping on ALL images is the
+  systematic signature; the 2 black tiles likely hit the same lane
+  harder (size-dependent) or the inBitmap pool-reuse path
+  (bitmap_decode_opts line ~29783: dims mismatch → scale_rgba;
+  dims (0,0) → silently falls back to fresh decode — check whether
+  pool bitmaps get created with 0x0 dims and whether bitmap_commit
+  writes land in the object the renderer actually reads).
+- Next exact steps: (1) read the render-upload lane (canvas
+  drawBitmap / surface blit in view.rs+gfx) — check row stride
+  math vs width*4; (2) OVELO_OPSDBG probe (bmpdec/bmpscan tags
+  already instrumented) for white/solid/mono pixel stats per tile;
+  (3) failing-first unit test: decode a real PNG, commit to bitmap,
+  read back pixels through the render path, assert diagonal-stripe
+  absence (uniform rows for a gradient).
+- Suite 925+1 green; UNPUSHED 0; disk 2.2Gi.
