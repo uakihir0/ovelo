@@ -34418,3 +34418,7 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - net.gaast.giggity: FLAGSHIP-list — live conference list with correct future dates (40C3 27–30 December 2026) and correct Later/Over classification against current date. tapview on conference navigates into schedule view (back arrow appears) but schedule content blank — fetch/parse partial.
 - org.fossify.gallery: media scan works — Pictures folder with decoded thumbnail and correct item count (4).
 - io.github.gsantner.memetastic: license dialog + full bottom nav render correct.
+
+## cont.5998 — wave batch
+
+- eu.auct.twitter2nitter: info screen correct. org.videomator: correct dark empty state. uk.org.ngo.squeezer: blank.
