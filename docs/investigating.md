@@ -36283,3 +36283,7 @@ leak is unscoped.
 ## cont.6249 — specie live exchange rates verified
 
 - org.billthefarmer.specie: currency converter renders LIVE exchange rates — "Updated: 2026-12-11" accurate recent date, EUR base 1.000 with USD 1.081/GBP 0.835/CAD 1.553/AUD 1.558 conversions and accurate flag bitmaps (EU/US/UK/CA/AU detailed). Network fetch → rate parsing → list rendering end-to-end VERIFIED.
+
+## cont.6250 — wave harvest
+
+- com.fencing.scores: fencing tournament grid renders (rotated fencer names, round columns) though heavy overlap defects (honest negative).
