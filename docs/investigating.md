@@ -37820,3 +37820,7 @@ leak is unscoped.
 
 - org.connectbot (SSH client, major): empty-state "Add host" tap → complete host-configuration form materializes — Nickname/Protocol(ssh dropdown)/Username/Host(red-required)/Port 22/Show advanced options/Color category/Use pubkey authentication. Compose navigation + complex form rendering end-to-end in a major app.
 - com.blueapps.egyptianwriter: Egyptian-themed empty state renders with hieroglyph figure vectors (text overlaps figures — z-order). felixwiemuth.simplereminder: changelog. com.thirumalai.calllimiter, com.srkovnar.mediadatefixlegacy: probed.
+
+## cont.6379 — ConnectBot compose text input + reactive autofill VERIFIED
+
+- org.connectbot: typed "myserver" into Nickname via compose text input — LANDED correctly, and the app’s reactive form logic auto-mirrored it into Host (validation passed → pink save FAB enabled). Compose text input in a major app's complex form end-to-end. HONEST negative: the save FAB tap did not fire (possibly obscured by the dropdown above it or compose-FAB hit gap) — host save unverified.
