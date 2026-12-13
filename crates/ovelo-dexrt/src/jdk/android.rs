@@ -9172,9 +9172,17 @@ pub(crate) fn call(
         }
     } else if class == "Landroid/os/Process;" {
         match name {
-            "myPid" | "myTid" | "myUid" | "myUserHandle" => {
-                Some(Some(V::I32(if name.contains("Uid") { 1000 } else { 1 })))
+            "myPid" | "myTid" | "myUid" => {
+                Some(Some(V::I32(if name == "myUid" { 1000 } else { 1 })))
             }
+            // Real UserHandle object, not an int token — callers invoke
+            // getClass/toString on the result (minlauncher composition
+            // died on the int stub).
+            "myUserHandle" => Some(Some(host(
+                vm,
+                "Landroid/os/UserHandle;",
+                HostState::Slot(V::I32(0)),
+            ))),
             "getThreadPriority" => Some(Some(V::I32(0))),
             "setThreadPriority" | "killProcess" | "sendSignal" => Some(None),
             "getElapsedCpuTime"

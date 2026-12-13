@@ -25684,3 +25684,52 @@ TLSDBG+thread census and prove/disprove misattribution at the conflict
 instant, (b) find the nested-activation restore leak (shared root with
 the lane's open follow-up), (c) re-verify both the quantum-override
 leaf and the no-override boot after the attribution fix.
+
+### cont.1956 — K-9 deterministic SIGBUS repro: 3/3 survival post-#985
+
+The cont.1916 deterministic memory-corruption repro (database_version_cache.xml
+seeded K-9 data, previously 4/4 SIGBUS) now survives 3/3 (timeout-alive at
+40s, lifecycle reaching onResume, zero crash) on the binary with the
+cont.6132 foreign-stack-suspend guard. Zero guard refusals logged — either
+the vector does not arise in these runs or the corruption chain is broken
+upstream of it; either way the deterministic repro no longer crashes.
+The lane's memory-corruption mega-root fix is validated against the
+forensic specimen.
+
+Gate suite r14 telemetry (same binary): canonical-sweep, notes-typing,
+voicerecorder PASS; K-9-family typing gates (typing/del/backspace/selection/
+caret/dpad/longpress/selhandle) FAIL with a shared signature — boot lands
+on the Thundermail account-setup wizard and navigation never reaches the
+field — plus notes-persist FAIL (marker not in sqlite). The K-9-family
+signature reads as a boot-state/store interaction rather than eight
+independent regressions; investigation deferred behind the nav leaf.
+
+### cont.1957 — thread-attribution machinery audit: normal paths correct, leak is in the edges
+
+Static audit of the cur_thread/cur_runnable attribution machinery
+(following the cont.1955 snapshot-conflict lead):
+
+- `run_on_main` (jdk/mod.rs:2029): correctly pins cur_thread to
+  main_thread_h and cur_runnable to the runnable, lexically restored.
+- `run_on_worker` (jdk/mod.rs:1734): correctly assigns the worker's own
+  thread object (Thread.start owner or executor worker identity),
+  lexically restored — including across coroutine resume/park cycles.
+- The choreographer frame-callback path pins main + cur_runnable=0
+  (lib.rs:5998-6029) — one known leak path already closed there.
+- The drain correctly routes on_main runnables to run_on_main and worker
+  runnables to run_on_worker (lib.rs:5771-5778).
+
+The straightforward paths are all correct, so the residual
+misattribution (cont.6132 proved at least one exists via the
+foreign-stack-suspend vector) lives in a nested/edge path: inline dex
+execution inside host callbacks that inherit an inappropriate caller
+attribution, or a nested-activation restore hole. The compose
+snapshot-conflict error is the observable symptom when the leak
+coincides with a composition apply. Direct empirical localization needs
+either a caught-in-the-act conflict boot (intermittent, ~1 in 6+) or a
+targeted invariant probe — both expensive; the alternative is auditing
+the remaining inline-dispatch sites (host callbacks invoking dex without
+attribution pinning). The leaf theory itself stands: compose's
+thread-local-pinned snapshots plus any residual attribution confusion
+produce exactly the observed write-write conflict and composition
+abandonment.

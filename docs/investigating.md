@@ -36790,6 +36790,13 @@ leak is unscoped.
 - de.maniac103.squeezeclient: server-setup form renders (input fields, CONNECT).
 - jp.takke.datastats / com.lindevhard.android.raspfinder / org.ocsinventoryng.android.agent: blank/no window.
 
+## cont.6297 — myUserHandle int-stub crash fixed (launcher family)
+
+- FIX: `Process.myUserHandle` returned `V::I32(1)` — an int token — but callers invoke `getClass()/toString()` on the result, NPEing inside composition. io.github.ouj4k2q5.minlauncher's `Lf72;.j` (decompiled: getSystemService("user") → getUserProfiles scan → fallback myUserHandle().getClass()) crashed exactly there. Now mints a real `Landroid/os/UserHandle;` host object (same shape as getUserForSerialNumber/getUserProfiles). Post-fix: no compose errors, window opens clean (home list still visually empty-black — launcher enumeration continues as the open lead).
+- io.github.ouj4k2q5.minlauncher: renders post-fix without errors; home content still not visible (dark/empty) — partial.
+- Tooling: added crates/ovelo-cli/examples/methdump.rs (dex method disassembler for stack-trace spelunking).
+- Note: disk hit 100% capacity mid-window (store corpus ~13G + target 3.1G); freed via tmp pruning. Watch for recurrence.
+
 ## cont.1947 — release-bench measurement blocked by disk (deferred) (2026-12-13)
 
 - Attempted the dispatch_cost_microbench re-measurement against the
