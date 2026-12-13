@@ -34664,3 +34664,7 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 
 - org.woheller69.audiometry: VERIFIED — OK dismisses Google-warning dialog → hEARtest main menu (CALIBRATION/INSTRUCTIONS). woheller69 dialog-dismiss family second verification.
 - eu.opencloud.android: bottom nav correct. com.gaika.bilketa: splash aspect-distorted.
+
+## cont.6026 — wave batch
+
+- de.k3b.android.calef: correct settings. com.github.muellerma.nfcreader: correct info screen. dev.mlzzen.androidnga: CJK dialog correct glyphs.
