@@ -1344,6 +1344,45 @@ pub(crate) fn call(
                         }
                         "min" | "max" | "reduce" | "collect" | "spliterator" => {
                             if matches!(name, "min" | "max") {
+                                // Primitive DoubleStream min/max use the
+                                // Math.min/max contract, not sorted order:
+                                // NaN propagates in either position and
+                                // signed zero selects -0 for min/+0 for max.
+                                let kind = stream_kind(vm, class, this);
+                                if kind == "double" && args.get(1).is_none() {
+                                    let mut best: Option<f64> = None;
+                                    for item in items.iter().copied() {
+                                        let x = num_pair(vm, item).1;
+                                        best = Some(match best {
+                                            None => x,
+                                            Some(cur) => {
+                                                if cur.is_nan() || x.is_nan() {
+                                                    f64::NAN
+                                                } else if cur == x {
+                                                    if cur == 0.0 {
+                                                        let negative = cur.is_sign_negative() || x.is_sign_negative();
+                                                        let positive = cur.is_sign_positive() || x.is_sign_positive();
+                                                        if name == "min" {
+                                                            if negative { -0.0 } else { 0.0 }
+                                                        } else if positive {
+                                                            0.0
+                                                        } else {
+                                                            -0.0
+                                                        }
+                                                    } else {
+                                                        cur
+                                                    }
+                                                } else if (name == "min" && x < cur) || (name == "max" && x > cur) {
+                                                    x
+                                                } else {
+                                                    cur
+                                                }
+                                            }
+                                        });
+                                    }
+                                    let v = best.map(V::F64).unwrap_or(V::Ref(0));
+                                    return Ok(Some(Some(optional_stream_value(vm, kind, v))));
+                                }
                                 // First-element fallback returned the
                                 // head regardless of ordering — min/max
                                 // pipelines answered with whatever
@@ -1366,7 +1405,6 @@ pub(crate) fn call(
                                     });
                                 }
                                 let v = best.unwrap_or(V::Ref(0));
-                                let kind = stream_kind(vm, class, this);
                                 Some(Some(optional_stream_value(vm, kind, v)))
                             } else if name == "reduce" {
                                 // Only the single-element case folded

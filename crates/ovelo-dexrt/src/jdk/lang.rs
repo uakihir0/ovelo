@@ -10717,6 +10717,74 @@ mod string_stream_tests {
             }
         }
 
+        // oracle: primitive double min/max follow Math.min/max rather
+        // than total ordering: NaN propagates from either side, while
+        // signed zeroes keep their mathematical winners.
+        let raw = [
+            V::I64(f64::NAN.to_bits() as i64),
+            V::I64(1.0f64.to_bits() as i64),
+        ];
+        let ds = match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/DoubleStream;",
+            "of",
+            "(DD)Ljava/util/stream/DoubleStream;",
+            &raw,
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("DoubleStream.of must resolve"),
+        };
+        let min = match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/DoubleStream;",
+            "min",
+            "()Ljava/util/OptionalDouble;",
+            &[ds],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("min must resolve"),
+        };
+        let mv = crate::jdk::call(
+            &mut vm,
+            "Ljava/util/OptionalDouble;",
+            "getAsDouble",
+            "()D",
+            &[min],
+        );
+        assert!(matches!(mv, Ok(Some(Some(V::F64(x)))) if x.is_nan()), "oracle: min propagates NaN");
+        let raw = [
+            V::I64(1.0f64.to_bits() as i64),
+            V::I64(f64::NAN.to_bits() as i64),
+        ];
+        let ds = match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/DoubleStream;",
+            "of",
+            "(DD)Ljava/util/stream/DoubleStream;",
+            &raw,
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("DoubleStream.of must resolve"),
+        };
+        let max = match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/DoubleStream;",
+            "max",
+            "()Ljava/util/OptionalDouble;",
+            &[ds],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("max must resolve"),
+        };
+        let mv = crate::jdk::call(
+            &mut vm,
+            "Ljava/util/OptionalDouble;",
+            "getAsDouble",
+            "()D",
+            &[max],
+        );
+        assert!(matches!(mv, Ok(Some(Some(V::F64(x)))) if x.is_nan()), "oracle: max propagates NaN");
+
         // oracle: sorted uses Double.compare total ordering:
         // -0.0 < +0.0 < ordinary numbers < NaN.
         let raw = [
