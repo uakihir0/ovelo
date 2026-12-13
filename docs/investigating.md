@@ -36767,3 +36767,10 @@ leak is unscoped.
 - io.github.dhiraj_j_s.minimalsf (launcher): PARTIAL verification — welcome dialog "later" tap DISMISSES correctly (dialog input works). But the launcher home shows NO app list — empty black with only the search box. Concrete lead: buge.appmanager enumerates packages fine, but launchers query MAIN+LAUNCHER intent resolution — suspect queryIntentActivities for the launcher category returns empty in our runtime (investigation-worthy, unblocks all launcher apps).
 - de.maniac103.squeezeclient: server-setup form renders (input fields, CONNECT).
 - jp.takke.datastats / com.lindevhard.android.raspfinder / org.ocsinventoryng.android.agent: blank/no window.
+
+## cont.6297 — myUserHandle int-stub crash fixed (launcher family)
+
+- FIX: `Process.myUserHandle` returned `V::I32(1)` — an int token — but callers invoke `getClass()/toString()` on the result, NPEing inside composition. io.github.ouj4k2q5.minlauncher's `Lf72;.j` (decompiled: getSystemService("user") → getUserProfiles scan → fallback myUserHandle().getClass()) crashed exactly there. Now mints a real `Landroid/os/UserHandle;` host object (same shape as getUserForSerialNumber/getUserProfiles). Post-fix: no compose errors, window opens clean (home list still visually empty-black — launcher enumeration continues as the open lead).
+- io.github.ouj4k2q5.minlauncher: renders post-fix without errors; home content still not visible (dark/empty) — partial.
+- Tooling: added crates/ovelo-cli/examples/methdump.rs (dex method disassembler for stack-trace spelunking).
+- Note: disk hit 100% capacity mid-window (store corpus ~13G + target 3.1G); freed via tmp pruning. Watch for recurrence.
