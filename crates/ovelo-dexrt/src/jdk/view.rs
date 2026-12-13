@@ -2394,6 +2394,46 @@ fn style_attr_color(vm: &Vm, style: u32, attr_id: u32) -> Option<i32> {
 }
 
 /// Resolve an ARGB color from an int literal or a color resource ref.
+/// Does this resource/attr id chain bottom out at a framework
+/// selectable-item background? XML backgrounds arrive as bare attr
+/// references (`?attr/actionBarItemBackground` -> theme -> framework
+/// attr -> framework ripple drawable), so chase theme resolution and
+/// reference hops a few levels, accepting either the framework attr
+/// ids or the drawable ids they resolve to. Such a background paints
+/// NOTHING at rest — every fill-color lane must treat it as transparent
+/// (cont.1935: the material end-icon button chain).
+fn is_selectable_bg_ref(vm: &Vm, id: u32) -> bool {
+    // Terminal selectable ids: the two selectable-item attrs, the
+    // framework drawables they resolve to, and framework
+    // actionBarItemBackground — the appcompat attr of the same name
+    // theme-resolves INTO the framework one (KeePassDX end-icon chain,
+    // cont.1935), whose material value item_background_material is a
+    // content-less ripple: transparent at rest by contract.
+    const TERMINAL: [u32; 5] = [0x0101_030e, 0x0101_045c, 0x0101_039c, 0x0108_0001, 0x0108_0002];
+    if TERMINAL.contains(&id) {
+        return true;
+    }
+    let Some(res) = vm.apk_res.as_ref() else { return false };
+    let mut cur = id;
+    for _ in 0..6 {
+        if TERMINAL.contains(&cur) {
+            return true;
+        }
+        // An app-namespace attr resolves through the bound theme; a
+        // direct reference chains through its own entry.
+        let next = if res.type_name(cur) == Some("attr") {
+            res.style_item(vm.theme_id, cur).map(|ev| (ev.data_type, ev.data))
+        } else {
+            res.entry_value(cur).map(|ev| (ev.data_type, ev.data))
+        };
+        match next {
+            Some((0x01 | 0x02, d)) if d != cur && d != 0 => cur = d,
+            _ => return false,
+        }
+    }
+    false
+}
+
 fn color_v(vm: &Vm, v: V) -> Option<i32> {
     match v {
         V::I32(c) if c < 0 => Some(c),
@@ -3944,9 +3984,10 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
     // is the solid accent, and this lane was the only one that could
     // override a correct transparent base with a raw opaque color).
     let selectable_bg_here = {
-        let xml_hit = attr_find(vm, h, "background")
-            .map(|v| matches!(v, V::I32(id) if id == 0x0101_045c as i32 || id == 0x0101_030e as i32))
-            .unwrap_or(false);
+        let xml_hit = match attr_find(vm, h, "background") {
+            Some(V::I32(id)) if id > 0 => is_selectable_bg_ref(vm, id as u32),
+            _ => false,
+        };
         xml_hit
             || match attr_find(vm, h, "style") {
                 Some(V::I32(style)) if style > 0 => vm
@@ -3954,7 +3995,7 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
                     .as_ref()
                     .and_then(|r| r.style_item(style as u32, 0x0101_00d4))
                     .is_some_and(|ev| {
-                        matches!(ev.data_type, 0x02 if ev.data == 0x0101_045c || ev.data == 0x0101_030e)
+                        matches!(ev.data_type, 0x01 | 0x02) && is_selectable_bg_ref(vm, ev.data)
                     }),
                 _ => false,
             }
@@ -4248,16 +4289,20 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
             // selectable-item machinery.
             matches!(ev.data_type, 0x02 if ev.data == 0x0101_045c || ev.data == 0x0101_030e)
         };
-        let xml_hit = attr_find(vm, h, "background")
-            .map(|v| matches!(v, V::I32(id) if id == 0x0101_045c as i32 || id == 0x0101_030e as i32))
-            .unwrap_or(false);
+        let xml_hit = match attr_find(vm, h, "background") {
+            Some(V::I32(id)) if id > 0 => is_selectable_bg_ref(vm, id as u32),
+            _ => false,
+        };
         xml_hit
             || match attr_find(vm, h, "style") {
                 Some(V::I32(style)) if style > 0 => vm
                     .apk_res
                     .as_ref()
                     .and_then(|r| r.style_item(style as u32, 0x0101_00d4))
-                    .is_some_and(item_is_selectable),
+                    .is_some_and(|ev| {
+                        item_is_selectable(&ev)
+                            || (matches!(ev.data_type, 0x01 | 0x02) && is_selectable_bg_ref(vm, ev.data))
+                    }),
                 _ => false,
             }
     };

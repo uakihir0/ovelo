@@ -1743,6 +1743,46 @@ mod chain_probe {
     }
 
     #[test]
+    fn end_icon_bg_attr_chain_probe() {
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else { eprintln!("apk missing"); return; };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        // Regression pin (cont.1935): the material end-icon button's
+        // `?attr/actionBarItemBackground` must theme-resolve to the
+        // framework selectableItemBackgroundBorderless attr — the
+        // selectable-background detection chain depends on this hop.
+        let ev = res.style_item(0x7f120146, 0x7f040003).expect("theme item");
+        assert_eq!(ev.data_type, 0x02, "attr reference expected");
+        // The chain lands on the FRAMEWORK actionBarItemBackground attr
+        // (verified against AOSP public-final ids) — the selectable
+        // detection must treat that framework attr as terminal.
+        assert_eq!(ev.data, 0x0101_039c, "must chain to framework actionBarItemBackground");
+        assert_eq!(res.entry_name(0x7f040003).as_deref(), Some("actionBarItemBackground"));
+    }
+
+    #[test]
+    fn end_icon_button_attr_probe() {
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else { eprintln!("apk missing"); return; };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        // scan drawable/layout range for documents containing CheckableImageButton
+        for id in 0x7f010000u32..0x7f200000 {
+            if let Some(doc) = res.document(id) {
+                let hits: Vec<String> = doc.iter().filter(|e| e.name.contains("CheckableImageButton")).map(|e| {
+                    let attrs: Vec<String> = e.attrs.iter().map(|a| format!("{}={:?}", a.name, a.value)).collect();
+                    attrs.join(" ")
+                }).collect();
+                if !hits.is_empty() {
+                    eprintln!("=== {id:#x} {:?}", res.entry_name(id));
+                    for h in hits { eprintln!("  {h}"); }
+                }
+            }
+        }
+    }
+
+    #[test]
     fn ripple_xml_structure_probe() {
         // Dump the layer structure of the imageButtonStyle ripple fixture:
         // which items are mask vs content, and what shapes/colors they carry.
