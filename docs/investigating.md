@@ -35824,3 +35824,8 @@ leak is unscoped.
 ## cont.6183 — wave harvest
 
 - io.jozo.prayerbook: polished gradient-header UI renders accurately.
+
+## cont.6184 — sixshooter spin chain verified
+
+- dk.dustytales.sixshooter: Spin! chain VERIFIED — cylinder chamber arrangement rotates between spins (red/gold chambers repositioned, random spin state machine end-to-end) on textured western-themed UI.
+- org.primftpd: full FTP server UI with accurate runtime permission introspection (storage/media-location/notifications all reported true). dev.alexjyong.babbypaint: full paint UI renders; honest negative — swipe doesn't paint (custom-canvas touch family, recorded).
