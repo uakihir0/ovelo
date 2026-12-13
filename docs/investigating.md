@@ -36437,3 +36437,10 @@ leak is unscoped.
 - sithakuru.sinhala.keyboard: Sinhala complex-script rendering flagship — correct conjunct shaping throughout setup instructions, working toggle switches (ENGLISH/sinhala variants). No tofu anywhere.
 - de.baumann.quitsmoking: clean themed onboarding (correct teal theme, logo, copy).
 - com.mystro256.autooffbluetooth / com.cookiesextractor.app: minimal/blank renders.
+
+## cont.6270 — concertdiary partial, stagefever overlap
+
+- io.gitlab.meckez.concertdiary: renders correctly (red theme, Total Events: 0, FAB, bottom nav). Tap on bottom-nav center switches the appbar (title expands to "Concert Diary", search icon appears) — input reaches and navigation state machine reacts — but no add-event form appeared; honest partial verification.
+- com.fr3ts0n.stagefever: measure-collapse family — Title/Artist/Notes/NEXT all overlap in the upper-left.
+- com.kanedias.vanilla.lyrics: dark screen with WRITE.../OK buttons — dialog-inline-render family suspect.
+- com.android.shellms / com.zfdang.touchhelper: no window (service-type apps).
