@@ -34330,3 +34330,8 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - com.vulnerabbity.geoperion: flag bitmaps decode perfectly (Samoa/North Korea/Croatia with coat-of-arms detail) in game-card layout; tapview None — compose indexing.
 - nl.privacydragon.bookwyrm: dark login form renders.
 - de.niendo.ImapNotes3: shell.
+
+## cont.5987 — mct warning inline family
+
+- de.syss.MifareClassicTool: button grid renders behind inline warning dialog.
+- inc.flide.vi8: blank. org.fitchfamily.android.dejavu: no window.
