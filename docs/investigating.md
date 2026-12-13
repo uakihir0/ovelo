@@ -40654,6 +40654,36 @@ cont.6600 — **ViewPager swipe interaction CONFIRMED WORKING** — easyfitness 
   shows the NEW content.
 - Suite 926+1 green; UNPUSHED 0; disk 2.2Gi.
 
+## cont.2043 — housekeeping done (evidence gzipped, /tmp probe logs cleared, df 1.9Gi) + the unexplained size-specificity reframed (2026-12-13)
+
+- Housekeeping: 6 raw evidence logs gzipped in docs/evidence, /tmp
+  probe logs cleared, disk steady at 1.9Gi free.
+- CanvasOp::Bitmap capture reading: the op stores an Rc of the
+  rgba at record time; bitmap_commit replaces the bitmap's Rc —
+  recorded ops are frozen at record-time content. BUT for the
+  gallery flow the transform write completes BEFORE the drawable
+  is set and recorded, so record-staleness does not explain the
+  size-specificity — the record→commit→playback test would very
+  likely be green and is deprioritized.
+- OPEN reframing — what is genuinely different about the failing
+  pair: (a) 32x32 vs 96x64 dims, (b) 95/97-byte files vs 1.6-5.8K,
+  (c) upscale 5.5625 vs 1.84. The DiskLruCache zero-length-entry
+  defect was never root-caused (writes never issued in the copy
+  loop — reason unknown) and the cache entries remain zero-length
+  every run. If glide treats a cache-hit zero-length entry
+  differently per size class (thumbnail vs full-bitmap cache
+  keys), the black tiles could be cache-poison hits while the
+  correct decodes we measured are only the sniff/fallback passes.
+- Decisive cheap experiment banked FIRST for next segment: neuter
+  the disk cache at the host FileOutputStream lane for paths under
+  image_manager_disk_cache (return writes as successful no-ops or
+  force journal-miss) behind a debug env flag, re-probe — if all
+  6 tiles render, the cache-poison path is proven as the black-
+  tile mechanism and the fix is in the cache write lane, not the
+  render pipeline. Locate the lane via the existing OVELO_FILEDBG
+  fos-open logging (paths contain image_manager_disk_cache).
+- Suite 926+1 green; UNPUSHED 0; disk 1.9Gi.
+
 cont.6601 — sensorkraken renders but PROBE SENSORS no navigation; button bitmaps swap positions across captures (bitmap-state oddity noted).
 
 cont.6602 — **woheller69 level dialog-dismiss chain + correct instrument render** — crosshair canvas + centered bubble + live 00.0°/00.0° angle readouts (correct zero-sensor degradation). woheller69 chain #4. solitaire renders appbar but body empty (loading family).
