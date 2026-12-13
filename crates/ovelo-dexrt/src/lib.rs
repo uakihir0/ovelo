@@ -8648,7 +8648,9 @@ impl Vm {
             ],
             "Ljava/util/MissingFormatArgumentException;"
             | "Ljava/util/UnknownFormatConversionException;"
-            | "Ljava/util/IllegalFormatConversionException;" => &[
+            | "Ljava/util/IllegalFormatConversionException;"
+            | "Ljava/util/IllegalFormatWidthException;"
+            | "Ljava/util/IllegalFormatFlagsException;" => &[
                 "Ljava/util/IllegalFormatException;",
                 "Ljava/lang/IllegalArgumentException;",
                 "Ljava/lang/RuntimeException;",

@@ -9455,6 +9455,54 @@ mod format_oracle_tests {
     }
 
     #[test]
+    fn format_review2_oracle() {
+        let mut vm = mkvm();
+        let f = crate::jdk::io::simple_format_impl;
+        // red 2 — oracle: %tL/%tN are zone-independent sub-second
+        // fields, valid on Instant even though wall-clock suffixes throw.
+        let inst = crate::jdk::call(&mut vm, "Ljava/time/Instant;", "ofEpochMilli", "", &[V::I64(1234)]);
+        let inst = match inst { Ok(Some(Some(v))) => v, _ => panic!("Instant.ofEpochMilli unresolved") };
+        assert_eq!(fu(f(&mut vm, "%tL", &[inst])), "234");
+        assert_eq!(fu(f(&mut vm, "%tN", &[inst])), "234000000");
+        assert!(f(&mut vm, "%tH", &[inst]).is_err(), "%tH of Instant must still throw");
+        assert!(f(&mut vm, "%tS", &[inst]).is_err(), "%tS of Instant must still throw");
+
+        // red 1 — oracle: zoned temporals keep their zone through
+        // plusDays — %ts/%tQ/%tz of the derived value must not throw.
+        use crate::jdk::{host, pseudo_set, HostState};
+        use crate::jdk::time::P_ZONED_OFF;
+        // wall = 2024-01-15T10:30:45 at +05:00 — epoch 1705296645000
+        let wall = 1705296645000i64 + 5 * 3600_000;
+        let z = host(&mut vm, "Ljava/time/ZonedDateTime;", HostState::Millis(wall));
+        if let V::Ref(zh) = z {
+            pseudo_set(&mut vm, zh, P_ZONED_OFF, V::I64(5 * 3600_000));
+        }
+        let plus = crate::jdk::call(&mut vm, "Ljava/time/ZonedDateTime;", "plusDays", "", &[z, V::I64(1)]);
+        let plus = match plus { Ok(Some(Some(v))) => v, _ => panic!("plusDays unresolved") };
+        assert_eq!(fu(f(&mut vm, "%ts", &[plus])), "1705383045");
+        assert_eq!(fu(f(&mut vm, "%tQ", &[plus])), "1705383045000");
+        assert_eq!(fu(f(&mut vm, "%tz", &[plus])), "+0500");
+        // and the original zoned value formats its own zone too
+        assert_eq!(fu(f(&mut vm, "%ts", &[z])), "1705296645");
+        assert_eq!(fu(f(&mut vm, "%tz", &[z])), "+0500");
+
+        // yellow 3 — oracle: conversion validity precedes null —
+        // `%q` of null throws rather than printing "null".
+        assert!(f(&mut vm, "%q", &[V::Ref(0)]).is_err(), "%q of null must throw UnknownFormatConversionException");
+        assert_eq!(fu(f(&mut vm, "%d", &[V::Ref(0)])), "null");
+        assert!(f(&mut vm, "%tq", &[V::Ref(0)]).is_err(), "%tq of null must throw");
+
+        // yellow 4 — oracle: `%5%` width-pads, `%-5%` left-aligns,
+        // `%05%` throws IllegalFormatFlagsException, `%5n` throws
+        // IllegalFormatWidthException.
+        assert_eq!(fu(f(&mut vm, "[%5%]", &[])), "[    %]");
+        assert_eq!(fu(f(&mut vm, "[%-5%]", &[])), "[%    ]");
+        assert!(f(&mut vm, "%05%", &[]).is_err(), "%05% must throw");
+        assert!(f(&mut vm, "%5n", &[]).is_err(), "%5n must throw");
+        assert_eq!(fu(f(&mut vm, "%n", &[])), "\n");
+    }
+
+    #[test]
     fn format_review1_hierarchy_oracle() {
         // oracle: every format exception is an IllegalFormatException,
         // which is itself an IllegalArgumentException — guest
@@ -9679,11 +9727,57 @@ fn simple_format_impl(vm: &mut Vm, fmt: &str, args: &[V]) -> Rt<String> {
         // `%n` and `%%` consume NO argument — oracle: `%d%n%d` of (5, 7)
         // prints both numbers. `%n` is the platform line separator.
         if conv == 'n' {
+            // oracle: `%5n` throws IllegalFormatWidthException — the
+            // line separator is widthless by spec.
+            if spec.chars().any(|c| c.is_ascii_digit()) {
+                return Err(vm.throw_builtin(
+                    "Ljava/util/IllegalFormatWidthException;",
+                    &format!("Format specifier '%{spec}n'"),
+                ));
+            }
             out.push('\n');
             continue;
         }
         if conv == '%' {
-            out.push('%');
+            // oracle: `%` honors width and `-` (`%5%` -> "    %",
+            // `%-5%` -> "%    ") but the `0` flag is illegal for it.
+            let sb = spec.as_bytes();
+            let mut fi = 0;
+            let mut minus = false;
+            while fi < sb.len() {
+                match sb[fi] {
+                    b'-' => {
+                        minus = true;
+                        fi += 1;
+                    }
+                    b'0' if fi + 1 < sb.len() && sb[fi + 1].is_ascii_digit() => {
+                        return Err(vm.throw_builtin(
+                            "Ljava/util/IllegalFormatFlagsException;",
+                            &format!("Flags = '0'"),
+                        ));
+                    }
+                    b'+' | b' ' | b',' | b'(' => fi += 1,
+                    _ => break,
+                }
+            }
+            let width: usize = spec[fi..]
+                .chars()
+                .take_while(|c| c.is_ascii_digit())
+                .collect::<String>()
+                .parse()
+                .unwrap_or(0);
+            if width > 1 {
+                let pad = " ".repeat(width - 1);
+                if minus {
+                    out.push('%');
+                    out.push_str(&pad);
+                } else {
+                    out.push_str(&pad);
+                    out.push('%');
+                }
+            } else {
+                out.push('%');
+            }
             continue;
         }
         // Java's positional form is `%<index>$<conversion>`. Preserve
@@ -9734,11 +9828,37 @@ fn simple_format_impl(vm: &mut Vm, fmt: &str, args: &[V]) -> Rt<String> {
         // oracle: a null argument prints `null` for every conversion
         // (`false` for %b) — width, precision, and uppercase still
         // apply, and no type validation runs against the conversion.
+        // oracle: conversion validity is decided BEFORE the null
+        // shortcut — `String.format("%q", (Object) null)` throws
+        // UnknownFormatConversionException, it does not print "null".
+        let known_conv = matches!(
+            conv,
+            's'|'S'|'b'|'B'|'h'|'H'|'c'|'C'|'d'|'x'|'X'|'o'
+                |'f'|'e'|'g'|'a'|'E'|'G'|'A'|'t'|'T'
+        );
+        if !known_conv {
+            return Err(vm.throw_builtin(
+                "Ljava/util/UnknownFormatConversionException;",
+                &format!("Conversion = '{conv}'"),
+            ));
+        }
         let body = if matches!(v, V::Ref(0)) {
             // `%t`/`%T` carry their conversion in a second char — consume
-            // it even on the null path or the suffix leaks into output.
+            // it even on the null path or the suffix leaks into output,
+            // and validate it: `%tq` of null is still an unknown
+            // conversion.
             if conv == 't' || conv == 'T' {
-                let _suffix = chars.next();
+                let suffix = chars.next().unwrap_or('s');
+                let valid_suffix = matches!(suffix,
+                    'H'|'M'|'S'|'L'|'N'|'p'|'I'|'k'|'l'|'R'|'T'|'r'
+                    |'Y'|'y'|'m'|'d'|'e'|'D'|'F'|'A'|'a'|'B'|'b'|'h'|'j'
+                    |'z'|'Z'|'s'|'Q');
+                if !valid_suffix {
+                    return Err(vm.throw_builtin(
+                        "Ljava/util/UnknownFormatConversionException;",
+                        &format!("Conversion = '{suffix}'"),
+                    ));
+                }
             }
             let word = if conv == 'b' || conv == 'B' { "false" } else { "null" };
             fmt_strpad(width_spec, conv.is_uppercase(), word)
@@ -10221,7 +10341,12 @@ fn simple_format_impl(vm: &mut Vm, fmt: &str, args: &[V]) -> Rt<String> {
                 };
                 let time_suffix = matches!(suffix, 'H'|'M'|'S'|'L'|'N'|'p'|'I'|'k'|'l'|'R'|'T'|'r');
                 let date_suffix = matches!(suffix, 'Y'|'y'|'m'|'d'|'e'|'D'|'F'|'A'|'a'|'B'|'b'|'h'|'j');
-                if (time_suffix && !has_time)
+                // `%tL`/`%tN` are zone-independent sub-second fields —
+                // oracle: an Instant renders both (`234`/`234000000`)
+                // even though calendar time suffixes throw for it.
+                let subsec_suffix = matches!(suffix, 'L' | 'N');
+                if (time_suffix && !subsec_suffix && !has_time)
+                    || (subsec_suffix && !has_time && !has_epoch)
                     || (date_suffix && !has_date)
                     || (epoch_suffix && !has_epoch)
                     || (zone_suffix && !has_zone)

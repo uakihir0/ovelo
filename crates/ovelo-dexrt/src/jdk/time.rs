@@ -1499,13 +1499,22 @@ fn zoneddatetime_call_as(vm: &mut Vm, zclass: &str, name: &str, args: &[V]) -> R
         }
         "plusDays" | "minusDays" => {
             let sign = if name.starts_with("plus") { 1 } else { -1 };
-            Some(Some(host(
+            let zh = host(
                 vm,
                 "Ljava/time/ZonedDateTime;",
                 HostState::Millis(
                     ms + sign * i64v(args.get(1).copied().unwrap_or(V::I64(0))) * 86_400_000,
                 ),
-            )))
+            );
+            // the zone offset rides along — dropping it makes the
+            // result read zoneless (`%ts`/`%tz` of a derived zoned
+            // temporal must not throw).
+            if let (V::Ref(zhh), Some(V::Ref(src))) = (zh, args.first()) {
+                if let Some(off) = pseudo_get(vm, *src, P_ZONED_OFF) {
+                    pseudo_set(vm, zhh, P_ZONED_OFF, off);
+                }
+            }
+            Some(Some(zh))
         }
         "format" => Some(Some(jstr(
             vm,
