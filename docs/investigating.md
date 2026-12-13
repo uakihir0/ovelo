@@ -38290,3 +38290,5 @@ cont.6506 — **menu-NPE leaf: final static localization before runtime probing*
 cont.6442 — wave: org.decsync.cc correct welcome render (indigo splash + logo + sync description). hamfisted empty white.
 
 cont.6443 — wave: **site.aroy.phosphor correct stylish camera-degenerate** — CAMERA OFFLINE/No camera signal card with correct monospace typography, accurate camera-less detection, bokeh-blur background rendering. robot36 correct shell (icons/appbar) but empty body. tranquilstopwatch black empty.
+
+cont.6444 — **starcom.snd WebRadio PLAY→STOP chain verified** — PLAY fired, became STOP: streaming state machine engaged (network MediaPlayer pipeline initiated). Correct render: mascot logo, TechnoBase.fm station with speaker bitmap icon.
