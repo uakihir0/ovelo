@@ -37339,3 +37339,10 @@ leak is unscoped.
 - com.clicc: CHAIN partial — ACCEPT dismisses info dialog AND game auto-starts (Yellow/circle + Score/Record). Honest: pre-game menu button coords went stale after transition, in-game taps untested; "0Score" label overlap measure defect.
 - com.notecryptpro: encrypted-notes database picker renders (CREATE/OPEN chain candidate).
 - dev.danjackson.noisecancel: renders but raw "android/widget/ListView@501" toString leak in list area (same family as unicodepad).
+
+## cont.1963 — compat.md currency pass (2026-12-13)
+
+- keepass row updated: empty-dialog lane fixed end-to-end, churn
+  family fixed at root (24937→110), cosmetic lane family evidence-
+  closed. The row now reflects the verified state rather than the
+  mid-investigation one.
