@@ -34912,3 +34912,8 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - com.fontstylr: mathematical alphanumeric symbols render correctly (styled unicode coverage alive).
 - org.eagsoftware.basiccashflow: dark finance UI renders.
 - de.sudoq: blank.
+
+## cont.6065 — EDL settings renders
+
+- net.xtlive.EDL.Dashboard: full settings tree renders.
+- com.johanpy.drivesoberly: blank. com.briankhuu.nfcmessageboard: no window.
