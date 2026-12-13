@@ -40144,3 +40144,15 @@ cont.6563 — **simplecooking WebView content renders** — full HTML page: hype
   in_bm) must update the SAME handle the render lane reads
   (generation/copy question in gfx::bitmap_commit).
 - Suite 925+1 green; UNPUSHED 0; disk 2.2Gi.
+
+cont.6564 — **ulogger full CRUD chain** — New track → dialog with correct auto timestamp name → SUBMIT → "Current track Auto_2026.12.13_12.51.58" created+displayed. input→dialog→time introspection→persistence→re-render end-to-end. swiftp blank.
+
+## cont.6564 — gate r16: full suite 12/12 green on first try post-measure-fix
+
+First full-suite validation of the cont.6535 RelativeLayout measure semantics change: canonical-sweep, typing, del, backspace, selection, caret, dpad, longpress, selhandle, notes-typing, notes-persist, voicerecorder — ALL PASS with zero retry annotations (no flake qualifiers at all, a first in gate telemetry history). The canonical sweep covers the RelativeLayout-heavy classic-view apps most at risk from the measure semantics change; the fill-side improvement produces no regressions anywhere in the suite. Suite wall time ~48min (12:03→12:51) — the waitidle/boot-cost throughput leaf is unchanged.
+
+cont.6565 — secuso sudoku SKIP chain (12th secuso) — main menu with difficulty carousel/NEW GAME/correctly-disabled CONTINUE/Levels available: 0 count. NEW GAME tap no-op this run (game-generation dependency — consistent with recknoningskills exercise-content family).
+
+cont.6566 — wave negatives: fastlyrics shell+search icon only; healthtracker blank.
+
+cont.6567 — activitydiary renders tabs+<No Activity> empty state+camera/edit FABs (top measure cramping). ftpclient bottom-nav correct but body empty.
