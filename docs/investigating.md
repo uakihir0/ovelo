@@ -39955,3 +39955,5 @@ cont.6545 — monly high-fidelity finance render (green theme, zero-state accoun
 cont.6546 — wave negatives: broker menu rows don't respond (tapview-None + coordinate), wavelines shell-only. tempo blank.
 
 cont.6547 — F-Droid regression precise evidence at current build: zero exceptions, activity lifecycle completes (onCreate→onPostResume), window opens, but ZERO compose-log lines — composition never even starts (vs compose apps like vibecheck which render fine). F-Droid's ComposeView-in-view-hierarchy attach trigger gap — distinct from general compose rendering, points at view-tree attach lane.
+
+cont.6548 — wave negatives: nebula/af/atmosphere blank-or-shell. 
