@@ -11426,8 +11426,8 @@ mod string_stream_tests {
                     // consumer.accept(item) twice — each source element
                     // expands into two output elements.
                     insns: vec![
-                        0x2072, 0x0000, 0x0023, // invoke-interface {v3,v2},accept (patched)
-                        0x2072, 0x0000, 0x0023,
+                        0x2072, 0x7E01, 0x0023, // invoke-interface {v3,v2},accept (patched)
+                        0x2072, 0x7E01, 0x0023,
                         0x000e, // return-void
                     ],
                     tries: vec![],
@@ -11454,7 +11454,7 @@ mod string_stream_tests {
                     // first non-null input and never reaches the throw.
                     insns: vec![
                         0x0238, 0x0006, // if-eqz v2(param1),+6 (null -> throw path)
-                        0x2072, 0x0000, 0x0023, // invoke-interface {v3,v2},accept
+                        0x2072, 0x7E01, 0x0023, // invoke-interface {v3,v2},accept
                         0x000e, // return-void
                         0x1012, // const/4 v0,1
                         0x0112, // const/4 v1,0
@@ -11481,8 +11481,8 @@ mod string_stream_tests {
                     ins: 3,
                     outs: 2,
                     insns: vec![
-                        0x2072, 0x0000, 0x0023, // invoke-interface {v3,v2},accept (patched)
-                        0x2072, 0x0000, 0x0023,
+                        0x2072, 0x7E02, 0x0023, // invoke-interface {v3,v2},accept (patched)
+                        0x2072, 0x7E02, 0x0023,
                         0x000e, // return-void
                     ],
                     tries: vec![],
@@ -11535,14 +11535,17 @@ mod string_stream_tests {
         let ref_accept = ix.m("Ljava/util/function/Consumer;", "accept") as u16;
         let int_accept = ix.m("Ljava/util/function/IntConsumer;", "accept") as u16;
         let mut bytes = bytes;
-        let mut seen = 0usize;
         for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
             if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x2072 {
-                // The primitive consumer interface is declared after the
-                // reference one; the IntMapMultiConsumer fixture's invokes
-                // are the last two in layout order.
-                seen += 1;
-                let idx = if seen >= 3 { int_accept } else { ref_accept };
+                // Distinct placeholders per invoke kind — occurrence
+                // counting miscounts whenever unrelated dex bytes match
+                // the opcode pattern.
+                let marker = u16::from_le_bytes([bytes[i + 2], bytes[i + 3]]);
+                let idx = match marker {
+                    0x7E01 => ref_accept,
+                    0x7E02 => int_accept,
+                    _ => continue,
+                };
                 bytes[i + 2..i + 4].copy_from_slice(&idx.to_le_bytes());
             }
         }
@@ -11730,7 +11733,7 @@ mod string_stream_tests {
                     // divides by zero. Any over-consumption throws.
                     insns: vec![
                         0x0238, 0x0006, // if-eqz v2(param1),+6 (null -> throw path)
-                        0x2072, 0x0000, 0x0023, // invoke-interface {v3,v2},accept
+                        0x2072, 0x7E01, 0x0023, // invoke-interface {v3,v2},accept
                         0x000e, // return-void
                         0x1012, // const/4 v0,1
                         0x0112, // const/4 v1,0
@@ -11759,8 +11762,8 @@ mod string_stream_tests {
                     // consumer.accept(item) twice — no dereference, so a
                     // null item flows through as a null output element.
                     insns: vec![
-                        0x2072, 0x0000, 0x0023,
-                        0x2072, 0x0000, 0x0023,
+                        0x2072, 0x7E01, 0x0023,
+                        0x2072, 0x7E01, 0x0023,
                         0x000e, // return-void
                     ],
                     tries: vec![],
@@ -11821,14 +11824,21 @@ mod string_stream_tests {
                 ext: false,
                 class: "Ltest/MMIntZero;",
                 sup: None,
-                ifaces: &["Ljava/util/stream/IntStream$IntMapMultiConsumer;"],
+                ifaces: &["Ljava/util/function/BiConsumer;"],
                 sfields: &[],
                 ifields: &[],
                 methods: vec![M {
                     name: "accept",
                     lits: &[],
                     ret: "V",
-                    params: &["I", "Ljava/util/function/IntConsumer;"],
+                    // Erased BiConsumer shape: the source here is a
+                    // reference stream, so javac emits accept(Object,
+                    // Object) with the IntConsumer as the second object —
+                    // the primitive IntMapMultiConsumer shape only exists
+                    // for IntStream sources, and the runtime's
+                    // signature-aware resolution rejects a reference
+                    // first argument against an int parameter.
+                    params: &["Ljava/lang/Object;", "Ljava/lang/Object;"],
                     is_virtual: true,
                     regs: 4,
                     ins: 3,
@@ -11837,7 +11847,7 @@ mod string_stream_tests {
                     // zero element.
                     insns: vec![
                         0x0012, // const/4 v0,0
-                        0x2072, 0x0000, 0x0003, // invoke-interface {v3,v0},accept
+                        0x2072, 0x7E02, 0x0003, // invoke-interface {v3,v0},accept
                         0x000e, // return-void
                     ],
                     tries: vec![],
@@ -11890,10 +11900,16 @@ mod string_stream_tests {
         let mut seen = 0usize;
         for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
             if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x2072 {
-                // Layout order: witness, two push-twice invokes, then the
-                // primitive zero emitter — only the last hits IntConsumer.
-                seen += 1;
-                let idx = if seen >= 4 { int_accept } else { ref_accept };
+                // Distinct placeholders per invoke kind — occurrence
+                // counting miscounts whenever unrelated dex bytes match
+                // the opcode pattern, silently aiming the primitive
+                // emitter at method zero.
+                let marker = u16::from_le_bytes([bytes[i + 2], bytes[i + 3]]);
+                let idx = match marker {
+                    0x7E01 => ref_accept,
+                    0x7E02 => int_accept,
+                    _ => continue,
+                };
                 bytes[i + 2..i + 4].copy_from_slice(&idx.to_le_bytes());
             }
         }
@@ -12039,6 +12055,20 @@ mod string_stream_tests {
             matches!(first, Ok(Some(Some(V::Ref(h)))) if h != 0),
             "oracle: primitive zero is a real findFirst element, not null"
         );
+        if let Ok(Some(Some(opt))) = first {
+            // The review example exactly: orElse(99) must answer the real
+            // zero element, and isPresent must agree it exists.
+            let or = crate::jdk::call(&mut vm, "Ljava/util/OptionalInt;", "orElse", "", &[opt, V::I32(99)]);
+            assert!(
+                matches!(or, Ok(Some(Some(V::I32(0))))),
+                "oracle: OptionalInt of zero orElse answers 0, not the default"
+            );
+            let present = crate::jdk::call(&mut vm, "Ljava/util/OptionalInt;", "isPresent", "", &[opt]);
+            assert!(
+                matches!(present, Ok(Some(Some(V::I32(1))))),
+                "oracle: OptionalInt of zero is present"
+            );
+        }
 
         // limit(0) closes the stream without ever invoking the mapper —
         // the witness input here is null, which throws if consumed.
