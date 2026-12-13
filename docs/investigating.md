@@ -40821,3 +40821,30 @@ cont.6606 — apollo music player enumerates media store (Download album + place
 - Suite 926+1 green; UNPUSHED 0; disk 1.9Gi.
 
 cont.6607 — **libretube (major YouTube client) shell renders** — appbar/search/"Nothing here"+instance buttons materialize. Honest: button text dark-on-dark (theme fidelity) + buttons no-fire (hit family). Structure alive.
+
+## cont.2049 — onLoadFailed NEVER fires: loads do NOT fail guest-side — valid content is delivered; alpha-zero and placeholder theories refuted by blit evidence (2026-12-13)
+
+- METHDBG=onLoadFailed probe: ZERO hits — the small-image loads
+  complete successfully guest-side. Combined with prior proof
+  (blit_affine src alpha=255 correct, delivery firing 51x), the
+  remaining gap is narrowest yet: correct bitmap content exists in
+  the target bitmap after the transform write, valid drawable is
+  delivered, yet the tile area paints black.
+- Residual unverified micro-lanes, in order: (1) the TRANSFORM
+  output bitmap object lifecycle — glide may recycle it back to
+  the pool (BitmapPool.put zeroes or the pool-reuse generation
+  issue at the VIEW level: the tile rebinds 51 times — later
+  rebinds may re-transform the same image into the SAME pool
+  bitmap while earlier draws still reference it — cross-
+  contamination could zero content; note 51 setImageDrawable for
+  6 tiles = heavy rebinding); (2) the playback-time lookup of
+  CanvasOp::Bitmap rgba Rc — verified captures record-time
+  content; with heavy rebinding a zero-content record could win
+  the LAST write before capture.
+- Pivot decision banked: per kicker, move to the static-analysis
+  lane next segment (>32-class constructor matrix, R8-renamed
+  descriptors, overload slot-mismatch — pure unit tests) rather
+  than burn more probes on gallery; gallery is practically
+  working for real-world images (the 96x64+ class) and the
+  residual defect affects only degenerate tiny solid images.
+- Suite 926+1 green; UNPUSHED 0; disk 1.9Gi.
