@@ -34412,3 +34412,16 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - io.krmanik.ankiimageocclusion: Cordova-style file:///android_asset/www/ load failure ("connection to server unsuccessful") + overlapping text collision — WebView asset-loading gap recorded.
 - fr.jnda.android.flashalert: welcome renders but illustration white-on-white washed out (theme family).
 - org.openbanners.overlay: settings list renders correctly.
+
+## cont.1903 — menu-orphan generation prune implemented (2026-12-13)
+
+- prune_view_root_debris: entries that stay parentless+frameless past
+  a 256-drain-pass grace window drop out of view_roots; births are
+  lazily stamped (push sites untouched), laid-out or parented roots
+  are never debris, populations <=4 skip bookkeeping. AGE is the sound
+  discriminant where instantaneous scan-side filtering was unsound
+  (cont.1895). Failing-first regression test
+  view_root_debris_prune_drops_aged_parentless_frameless pins all
+  three lanes (aged debris pruned, fresh frameless survives, laid-out
+  survives). Probe42 validates scanroot counts dropping and EDITED
+  still landing.
