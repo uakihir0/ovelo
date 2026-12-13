@@ -34872,6 +34872,22 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - us.spotco.ir_remote: correct no-IR-transmitter degradation dialog.
 - it.diab: glucose tracker empty-state renders. org.gnosco.share2archivetoday: no window.
 
+## cont.1912 — membership loss does NOT go through detach() (2026-12-13)
+
+- probe46 with DETACH instrumentation: only 4 popup-root detaches in
+  1.5M lines vs 11827 attach rows — the detach() path is exonerated.
+  P_PARENT must be cleared or overwritten elsewhere: candidate lanes
+  (a) attach_at re-parenting the dialog root into a different container
+  when fragment/decor machinery re-adopts it (the root is ALSO in
+  view_roots, and re-inflation passes may treat it as adoptable
+  debris); (b) direct P_PARENT writes outside detach — grep shows only
+  detach clears it, so re-parenting overwrite is the strong lane.
+  Next instrumentation: log in attach_at when a popup-root-tagged
+  child gets attached ANYWHERE (catches re-parenting), plus log the
+  P_POPUP_ROOT setter sites to trace double-ownership. EDITED still
+  lands; churn is correctness-relevant but not user-visible beyond
+  the empty-dialog cosmetic defect.
+
 ## cont.6058 — enchantedfortress full gameplay chain VERIFIED (flagship)
 
 - hr.kravarscan.enchantedfortress: FLAGSHIP VERIFIED — menu → NEW GAME → setup (King Leopold default) → START GAME → live game state; END TURN x2 advances Turn 1→3 with correct arithmetic: Population 100→104 (+2/turn growth), Strength 100→104, Research 46→48. Complete turn-based game state machine end-to-end.
