@@ -36197,3 +36197,23 @@ leak is unscoped.
 ## cont.6233 — wave harvest
 
 - eu.roggstar.luigithehunter.dsaassistent: DSA character-sheet editor renders (Courage/Sagacity numeric fields, SAVE). Honest note: only two of the eight attributes render — measure/layout defect family.
+
+## cont.1936 — end-icon chain resolved; detection generalized (2026-12-13)
+
+- probe68 visual: eye GLYPH renders correctly (winding hole punched) but
+  sits on a solid orange square — the tint-list guard fix did NOT fire.
+  Root cause of the miss: material's design_text_input_end_icon.xml
+  stores `android:background` as TYPE_ATTRIBUTE referencing the APP attr
+  0x7f040003 (appcompat actionBarItemBackground), which theme-resolves
+  to the FRAMEWORK attr actionBarItemBackground 0x0101_039c (id verified
+  against AOSP public-final). Neither the raw-attr comparison nor the
+  framework selectable pair matched — the chain needs theme-chasing.
+- Fix: is_selectable_bg_ref helper chases attr references through the
+  bound theme up to 6 hops, terminal set = both selectable attrs, both
+  framework drawables, and framework actionBarItemBackground (material
+  item_background is a content-less ripple). Both detection sites (the
+  tint-list guard + the chrome selectable_bg) now use it. Failing-first
+  resource pin: end_icon_bg_attr_chain_probe asserts the exact theme hop
+  0x7f040003 -> 0x0101_039c. 890+1 green pre-probe.
+- probe69 running for visual verification (captures +200s/+330s).
+  First launch died with empty log — cold-boot flake again; retry booted.
