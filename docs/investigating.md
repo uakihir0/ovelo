@@ -34401,3 +34401,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - io.krmanik.ankiimageocclusion: Cordova-style file:///android_asset/www/ load failure ("connection to server unsuccessful") + overlapping text collision — WebView asset-loading gap recorded.
 - fr.jnda.android.flashalert: welcome renders but illustration white-on-white washed out (theme family).
 - org.openbanners.overlay: settings list renders correctly.
+
+## cont.5997 — giggity flagship list + fossify.gallery media scan
+
+- net.gaast.giggity: FLAGSHIP-list — live conference list with correct future dates (40C3 27–30 December 2026) and correct Later/Over classification against current date. tapview on conference navigates into schedule view (back arrow appears) but schedule content blank — fetch/parse partial.
+- org.fossify.gallery: media scan works — Pictures folder with decoded thumbnail and correct item count (4).
+- io.github.gsantner.memetastic: license dialog + full bottom nav render correct.
