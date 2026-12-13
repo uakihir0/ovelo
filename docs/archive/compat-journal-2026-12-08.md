@@ -25703,3 +25703,33 @@ on the Thundermail account-setup wizard and navigation never reaches the
 field — plus notes-persist FAIL (marker not in sqlite). The K-9-family
 signature reads as a boot-state/store interaction rather than eight
 independent regressions; investigation deferred behind the nav leaf.
+
+### cont.1957 — thread-attribution machinery audit: normal paths correct, leak is in the edges
+
+Static audit of the cur_thread/cur_runnable attribution machinery
+(following the cont.1955 snapshot-conflict lead):
+
+- `run_on_main` (jdk/mod.rs:2029): correctly pins cur_thread to
+  main_thread_h and cur_runnable to the runnable, lexically restored.
+- `run_on_worker` (jdk/mod.rs:1734): correctly assigns the worker's own
+  thread object (Thread.start owner or executor worker identity),
+  lexically restored — including across coroutine resume/park cycles.
+- The choreographer frame-callback path pins main + cur_runnable=0
+  (lib.rs:5998-6029) — one known leak path already closed there.
+- The drain correctly routes on_main runnables to run_on_main and worker
+  runnables to run_on_worker (lib.rs:5771-5778).
+
+The straightforward paths are all correct, so the residual
+misattribution (cont.6132 proved at least one exists via the
+foreign-stack-suspend vector) lives in a nested/edge path: inline dex
+execution inside host callbacks that inherit an inappropriate caller
+attribution, or a nested-activation restore hole. The compose
+snapshot-conflict error is the observable symptom when the leak
+coincides with a composition apply. Direct empirical localization needs
+either a caught-in-the-act conflict boot (intermittent, ~1 in 6+) or a
+targeted invariant probe — both expensive; the alternative is auditing
+the remaining inline-dispatch sites (host callbacks invoking dex without
+attribution pinning). The leaf theory itself stands: compose's
+thread-local-pinned snapshots plus any residual attribution confusion
+produce exactly the observed write-write conflict and composition
+abandonment.
