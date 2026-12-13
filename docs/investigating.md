@@ -37792,3 +37792,20 @@ leak is unscoped.
   prints all three numbers for any future regression comparison.
   Kicker item (1) complete: both fixture shapes measured, verdict
   recorded. 903+1 green.
+
+## cont.6374 — fallasleep permission dialog chain VERIFIED + circular dial render
+
+- me.gloeckl.fallasleep: permission-needed dialog's Continue button FIRES via tapview (view-based dialog confirmation again) → main screen: circular sleep-timer dial "15 MIN" with peach progress arc + draggable handle dot — custom circular seekbar canvas rendering beautifully. Dialog-dismissal chain + custom canvas end-to-end.
+- de.eknoes.inofficialgolem: shell renders but article content blank (network or list materialization).
+- me.testcase.ognarviewer: correct GPS-disabled degradation card with CONTINUE, but content renders DUPLICATED (two overlapping copies — window/decor layering defect).
+- com.oF2pks.classyshark3xodus, gallery.memories: probed.
+
+## cont.6375 — disk emergency resolved (host maintenance)
+
+- Disk hit 254Mi free (writes failing, waves blocked). Freed 3Gi by deleting regenerable CoreSimulator/Caches. NOTE: /Library/Developer/CoreSimulator/Profiles holds 33Gi of iOS simulator runtimes unused by this project — recommend user-approved deletion. Also host has os.update snapshots failing with Stale NFS handle.
+- com.feko.generictabletoprpg, com.darshancomputing.BatteryIndicator, om.sstvencoder, com.github.xfalcon.vhosts, x653.bullseye: wave lost to disk-full, needs re-probe.
+
+## cont.6376 — BatteryIndicator live sensor introspection
+
+- com.darshancomputing.BatteryIndicator: complete battery status render — 100%, Charging (AC) green, "Since 100%, 0h 0m ago", 30.0°C, 5.0V, Good Health with correct icons + VIEW BATTERY USE. BatteryManager introspection pipeline end-to-end.
+- om.sstvencoder: shell with empty image frame. com.feko.generictabletoprpg: near-blank with small pencil icon. com.github.xfalcon.vhosts, x653.bullseye: probed.
