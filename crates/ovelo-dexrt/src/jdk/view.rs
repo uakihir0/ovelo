@@ -36873,9 +36873,9 @@ mod compound_drawable_layout_tests {
             .instantiate("Lcom/app/Leaf3;")
             .expect("three-level guest chain must instantiate");
         assert!(h3 != 0, "three-level chain instance must be nonzero");
-        // 5-hop chain (cont.1973): the framework parent sits five levels
-        // up — construction must stay clean at depth.
-        let chain5: Vec<_> = (0..5)
+        // 7-hop chain (cont.1973/1977): the framework parent sits seven
+        // levels up — construction must stay clean at depth.
+        let chain5: Vec<_> = (0..7)
             .map(|i| ovelo_dex::testdex::C {
                 ext: false,
                 class: match i {
@@ -36883,14 +36883,18 @@ mod compound_drawable_layout_tests {
                     1 => "Lcom/app/D1;",
                     2 => "Lcom/app/D2;",
                     3 => "Lcom/app/D3;",
-                    _ => "Lcom/app/D4;",
+                    4 => "Lcom/app/D4;",
+                    5 => "Lcom/app/D5;",
+                    _ => "Lcom/app/D6;",
                 },
                 sup: Some(match i {
                     0 => "Landroid/widget/TextView;",
                     1 => "Lcom/app/D0;",
                     2 => "Lcom/app/D1;",
                     3 => "Lcom/app/D2;",
-                    _ => "Lcom/app/D3;",
+                    4 => "Lcom/app/D3;",
+                    5 => "Lcom/app/D4;",
+                    _ => "Lcom/app/D5;",
                 }),
                 ifaces: &[],
                 sfields: &[],
@@ -36901,9 +36905,9 @@ mod compound_drawable_layout_tests {
         let (bytes5, _ix5) = td_build(&chain5);
         let mut vm5 = Vm::new(ovelo_dex::DexFile::open(bytes5).unwrap()).unwrap();
         let h5 = vm5
-            .instantiate("Lcom/app/D4;")
-            .expect("five-level guest chain must instantiate");
-        assert!(h5 != 0, "five-level chain instance must be nonzero");
+            .instantiate("Lcom/app/D6;")
+            .expect("seven-level guest chain must instantiate");
+        assert!(h5 != 0, "seven-level chain instance must be nonzero");
         let mut vm2 = mk("Lcom/app/MyThing;", "Ljava/lang/Object;");
         let h2 = vm2
             .instantiate("Lcom/app/MyThing;")
