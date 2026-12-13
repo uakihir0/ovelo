@@ -37406,3 +37406,10 @@ leak is unscoped.
 - open.com.permissionsmanager: shell with correct "Apps with warnings:0" introspection count.
 - io.github.thachillera.cardsscorekeeper: BOEREN BRIDGE button renders but tap doesn't navigate (hit gap, honest negative).
 - phone.vishnu.dialogmusicplayer: no window (negative).
+
+## cont.6338 — anothermonitor live introspection
+
+- org.anothermonitor: system monitor renders process tree (AnotherMonitor Pid: 1 — correct self-introspection), memory rows, interval sliders, and a live toast "Reading values in the background" — monitoring service started. Overlap measure defects present.
+- net.ibbaa.keepitup: empty state + FAB.
+- org.ttrssreader: welcome renders (overlap defects).
+- com.cax.pmk.ext, dev.n4n5.sms2call: probed.
