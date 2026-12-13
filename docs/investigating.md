@@ -33943,3 +33943,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - in.sunilpaulmathew.izzyondroid: PARTIAL — START navigates to Initializing screen (input+navigation verified) but 30s later still initializing — repo-index interpreter-perf family like fdroid.
 - org.sosalerter.app: dark onboarding renders; emoji tofu in feature list (font fallback gap).
 - net.chlup.myshare: measure-collapse overlaps.
+
+## cont.5956 — windvolt live energy chart; oshi fidelity
+
+- org.windvolt: renewable-energy chart renders with correct current date (13.12.26) + legend; bars present.
+- org.codeberg.quecomet.oshi: high-fidelity form (checkbox states correct, spinner, bottom nav).
+- net.pejici.easydice: shell renders.
