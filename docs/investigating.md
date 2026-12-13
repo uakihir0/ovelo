@@ -37410,3 +37410,10 @@ leak is unscoped.
   for a no-arg instantiate (heap object + frame internals) — before
   the elision arg-carrying instantiate was one allocation higher.
   901+1 green. Measured small-but-real lever per the kicker queue.
+
+## cont.6337 — wave: lnaddr2invoice render; cardsscorekeeper negative
+
+- ua.com.radiokot.lnaddr2invoice: rich scrolling tutorial renders (profile card + photo + npub key).
+- open.com.permissionsmanager: shell with correct "Apps with warnings:0" introspection count.
+- io.github.thachillera.cardsscorekeeper: BOEREN BRIDGE button renders but tap doesn't navigate (hit gap, honest negative).
+- phone.vishnu.dialogmusicplayer: no window (negative).
