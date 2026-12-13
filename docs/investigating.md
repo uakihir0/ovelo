@@ -41232,3 +41232,5 @@ cont.6652 — variometer chain verified — Enter → variometer instrument dial
   remaining census surface. Suite 931+1 green; UNPUSHED 0.
 
 cont.6653 — arxiv: donate-dialog dismiss positive; dashboard body empty (async list load negative).
+
+cont.6654 — skytube: privacy-dialog render + OK dismiss positive; trending body empty (needs API key or async starvation). fennec: SEGV at startup (memory-healing family evidence, malloc-family corruption).
