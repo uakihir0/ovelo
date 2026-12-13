@@ -41211,6 +41211,8 @@ cont.6650 — superproductivity: flagship-quality Today render (empty state, too
 
 cont.6651 — simpill deep chain verified — welcome Ok dismiss → ADD navigation → full pill-form render (bitmap icons, correct disabled Create). honest caveat: label overlap measure defects.
 
+cont.6652 — variometer chain verified — Enter → variometer instrument dial render (correct scale, red-X no-sensor correct degradation). shatteredpixeldungeon: black (libgdx-family GL negative).
+
 ## cont.2059 — sweep sub-phase census MEASURED: flooded regime allocates 6/sweep at 564ns vs settled 0/sweep at 1ns (2026-12-13)
 
 - Ran sweep_cost_microbench (docs/evidence/sweep-allocs-bench-
@@ -41254,3 +41256,9 @@ cont.6651 — simpill deep chain verified — welcome Ok dismiss → ADD navigat
   green; UNPUSHED 0; disk 1.5Gi. Next unmeasured surface: multi-method
   widget resolution/boxing census — start by grepping box_/unbox
   counters in lang.rs.
+
+cont.6653 — arxiv: donate-dialog dismiss positive; dashboard body empty (async list load negative).
+
+cont.6654 — skytube: privacy-dialog render + OK dismiss positive; trending body empty (needs API key or async starvation). fennec: SEGV at startup (memory-healing family evidence, malloc-family corruption).
+
+cont.6655 — **conversations (major XMPP) onboarding chain verified** — rich intro render (logo bitmap, full copy) + CREATE NEW ACCOUNT → provider-picker step 2. faketraveler blank negative.
