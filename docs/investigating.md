@@ -38073,3 +38073,7 @@ cont.6406 — **AnkiDroid post-save host segfault root-caused and FIXED (invoke-
   existing sqlite JNI lane — proven loading in org.tasks — keys
   database instances; grep jdk for SQLiteDatabase arms before
   adding, shadowing rules in AGENTS.md apply).
+
+cont.6410 — harvest wave: **nl.hansdezwart.bgclock flagship render** — backgammon dual clock: top face correctly rotated 180° for opponent (canvas rotation transforms verified!), bottom 3:00, Moves counters, control bar. Honest negative: clock-surface tap doesn't start the timer (custom-canvas hit family — same as breakout). **com.pvcodes.debtcalc input chain partial** — "1000" lands in amount field; interest field tap missed (label-overlap measure defect), CALCULATE unverified. eu.veldsoft.complica4 stuck on sponsor splash (veldsoft splash-advance blocker family). one.zagura.IonLauncher/com.akshayaap.touchdroid/si.uni_lj.fe.lablog/com.oF2pks.chairlock captured.
+
+cont.6411 — harvest wave: **saschpe.poker (Planning Poker) dialog+swipe chain verified** — DISMISS (support-v7 AppCompatButton) clears help dialog, then a horizontal swipe drives the card pager: card "3" slides in mid-transition — swipe→pager→card-render end-to-end. miccah.mpvremote renders remote-control UI (ytsearch field, LIBRARY, subtitles checked, seekbar). com.jkcarino.ankieditor/com.keithvassallo.ncmediaprovider/com.github.timboode.statefulspeedometer/com.torrents_csv_android/com.cg.lrceditor/com.amnesica.clearclipboard captured.
