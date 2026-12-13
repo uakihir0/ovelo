@@ -37570,3 +37570,11 @@ leak is unscoped.
 - uk.org.retallack.claymodeler: 3D sculpting tool UI renders.
 - grmpl.mk.stepandheightcounter: sensor stats render (overlap defects).
 - org.voidsink.anewjkuapp: no window. io.github.nyxar77.pulse: probed.
+
+## cont.1969 — deep guest-subclass chain coverage (2026-12-13)
+
+- constructor_chain_guest_subclass_smoke now covers a three-level
+  guest chain (Leaf3 → Base2 → Base1 → TextView): instantiation
+  remains clean when the framework parent is two hops up, pinning
+  constructor-chain-hole detection against deeper hierarchies.
+  902+1 green.
