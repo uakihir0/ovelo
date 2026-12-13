@@ -39232,3 +39232,5 @@ cont.6497 — wave mostly negative: txori dark near-empty, ubuntucountdownwidget
 cont.6498 — **veilleuse chain verified** — beautiful amber dark render (segmented toggles, bird-icon sliders); LANCER fires → full-screen illumination mode entered (black because brightness slider at min — plausibly correct). **afhdownloader** stuck at Loading (async network family).
 
 cont.6499 — **termuc dialog-dismiss chain verified** — Cancel dismisses Termux-install dialog → correct "No Open Files" empty state. **plucklockex** correct checkbox-enabled state; permission-dialog z-order overlap defects.
+
+cont.6500 — **iconsubmit START chain verified** — navigates to app-enumeration loading screen w/ Turtl logo bitmap. **mbestyle** amber render w/ correct icon count (709); grid empty (bitmap icon-grid family).
