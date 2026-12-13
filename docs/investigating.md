@@ -36837,3 +36837,22 @@ leak is unscoped.
   across gfx.rs/view.rs (both true, both justified by cont.1724
   RenderNode lane); the MediaCodecInfo hw=0/sw=1 pair is a codec lane,
   unrelated. No contradiction found — recorded as a negative result.
+
+## cont.1950 — dialog measure churn cut 24937→8081 (-68%) verified (2026-12-13)
+
+- probe75 measurement (same kpedit4 script/binary path as probe74):
+  dialog measure passes 24937 → 8081; the rendering is verified
+  IDENTICAL-correct (NestedEntryEDITED in title + fully populated
+  Discard-changes dialog — capture
+  docs/evidence/keepass-dialog-churn-reduced-probe75-cont1950.png).
+  Root cause of the v1 skip never engaging: the entry gate compared
+  the pin against the LIVE frame, but the view_roots walker clobbers
+  overlay frames to origin every pass and the sweep re-pin races the
+  driver — the gate read clobbered state virtually every pass. The pin
+  is authoritative by design, so the settled test is now pin-exists +
+  view_gen unchanged. Residual 8081 passes are generation-bump re-arms
+  (each input/invalidate mutation honestly re-measures once) — further
+  reduction requires distinguishing dialog-subtree mutations from
+  unrelated activity churn, a finer generation key.
+- attach rows stable ~104/probe; EDITED lands end-to-end with the
+  churn fix active.
