@@ -29954,6 +29954,12 @@ pub(crate) fn toast_make(vm: &mut Vm, args: &[V]) -> V {
     if let V::Ref(tvh) = tv {
         pseudo_set(vm, tvh, P_IS_VIEW, V::I32(1));
         pseudo_set(vm, tvh, P_TEXT, args.get(1).copied().unwrap_or(V::Ref(0)));
+        // AOSP's transient_notification layout carries the message text
+        // in a TextView tagged @android:id/message — guests restyle it
+        // through getView().findViewById(android.R.id.message). The
+        // default view IS that TextView here (find_in_tree matches the
+        // root itself), so the id lands on it directly.
+        pseudo_set(vm, tvh, P_VIEW_ID, V::I32(0x0102000b));
         pseudo_set(vm, toast, u32::MAX - 5359, tv);
     }
     V::Ref(toast)
