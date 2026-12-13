@@ -36959,3 +36959,21 @@ leak is unscoped.
   test. probe77b measuring: expectation — structural bumps collapse
   from ~7700/sec to input-event rates and dialog measures drop from
   8081 toward ~1/dialog-lifetime.
+
+## cont.6302 — boky liturgy flagship; vpnswitcher settings fidelity
+
+- com.uli.bokyfivavahana2 (Malagasy liturgy): polished card catalog (Litorjia Boky Fivavahana / Salamo / Fihirana / Litorjia Provinsialy / Hanandratra Anao Aho / Lalan'ny Hazo Fijaliana) with correct icons, search bar, bottom nav — flagship render.
+- io.github.snood21.workprofilevpnswitcher: near-perfect Material settings (section headers, VPN: Inactive introspection, empty-list state, ADD/INTERFACE buttons).
+- mattecarra.accapp: correct root-absent degradation ("No Root") + bottom tabs.
+- com.sleistikow.roamingborders: rule editor renders; button overlap/clipping defects.
+- io.mkg20001.arubanetworkslogin: clean credential form.
+- com.gasperpintar.smokingtracker: chrome only (empty Home).
+
+## cont.6303 — wave: batterycalibrate onboarding; muzei about
+
+- com.stoptheballs: landscape castle-map game re-confirmed (flagship, was already verified).
+- eu.roggstar.luigithehunter.batterycalibrate: blue-gradient onboarding (full explanatory text + FAB + swipe hint) high fidelity.
+- de.salomax.muzei.thevergewallpapers: clean About screen.
+- systems.sieber.vscreensaver: correct "Please select a video" empty state.
+- com.tiwa.pl: settings rows render, truncated text (measure fidelity).
+- io.github.installalogs: appbar + Search + DELETE LOGS render.
