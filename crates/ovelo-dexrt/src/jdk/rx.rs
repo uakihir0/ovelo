@@ -1556,14 +1556,35 @@ impl<'a> Bt<'a> {
                     if max.is_some_and(|m| count >= m) {
                         break;
                     }
+                    // a FAILED iteration rolls back everything it
+                    // captured partway — oracle: `(?:(a)b)*+a\1` does
+                    // not match `aa` because the partial iteration's
+                    // group-1 capture must not leak.
+                    let iter_snap: Vec<Option<usize>> = caps.to_vec();
                     let done = self.push_cont(CNode::Commit);
                     match self.one(body, cur, caps, done) {
                         Some(e) if e != cur => {
                             cur = e;
                             count += 1;
                         }
-                        Some(_) => break, // empty iteration — stop, like the JDK guard
-                        None => break,
+                        Some(_) => {
+                            // Empty iterations DO count (oracle:
+                            // `(?:a?){2}+b` matches `ab` via one real
+                            // plus one empty iteration, and their
+                            // captures persist — `(a?){3}` of `a` leaves
+                            // group 1 empty-but-set). The loop stops
+                            // after an empty iteration once the count
+                            // already satisfies `min` — the JDK guard —
+                            // but mandatory iterations continue.
+                            count += 1;
+                            if count >= *min {
+                                break;
+                            }
+                        }
+                        None => {
+                            caps.copy_from_slice(&iter_snap);
+                            break;
+                        }
                     }
                 }
                 // Dead continuations from the exploration — nothing
@@ -2921,6 +2942,45 @@ mod tests {
         let rx = Rx::compile("(a)(?:\\1x|(b))+").unwrap();
         let chars = t("aaxb");
         assert!(rx.find(&chars, 0, 0, chars.len()).is_some());
+    }
+
+    #[test]
+    fn possessive_empty_and_capture_oracle() {
+        // oracle-pinned (JDK 21) — review round 2 findings:
+        for (pat, inp, expect) in [
+            // failed partial iterations roll their captures back —
+            // group 1 must be unset for the trailing \1 to fail.
+            ("(?:(a)b)*+a\\1", "aa", false),
+            ("(?:(a)b)*a\\1", "aa", false),
+            ("(?:(a)b)*+ab\\1", "abab", false),
+            // empty iterations count toward exact and minimum counts
+            ("(?:a?){2}+b", "ab", true),
+            ("(?:a?){2}b", "ab", true),
+            ("(?:a?){2}+b", "aab", true),
+            ("(?:a?)*+b", "ab", true),
+            ("(?:a?)*+b", "b", true),
+            ("(?:a?)+b", "ab", true),
+            ("(?:a?){5}+b", "ab", true),
+            ("(?:a?){5}b", "ab", true),
+            ("(?:a?){2,5}+b", "ab", true),
+            ("(?:a?){3,}+b", "ab", true),
+            ("(?:a?){0,2}+b", "b", true),
+        ] {
+            let rx = super::Rx::compile(pat).unwrap();
+            let chars = t(inp);
+            assert_eq!(
+                rx.matches(&chars, 0, chars.len()).is_some(),
+                expect,
+                "{pat} | {inp}"
+            );
+        }
+        // capture shape oracle: `(a?){3}` of `a` leaves group 1
+        // empty-but-SET (the final empty iteration's capture wins).
+        let rx = super::Rx::compile("(a?){3}+").unwrap();
+        let chars = t("a");
+        let slots = rx.matches(&chars, 0, chars.len()).expect("matches");
+        assert_eq!(slots[2], Some(1), "g1 start at the empty capture");
+        assert_eq!(slots[3], Some(1), "g1 end at the empty capture");
     }
 
     #[test]
