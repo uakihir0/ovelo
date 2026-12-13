@@ -36531,3 +36531,9 @@ leak is unscoped.
 ## cont.6275b — blank wave
 
 - com.noto / de.thefeiter.xournalviewer / com.metalshard.projectwave / com.kolloware.hypezigapp: blank or minimal renders at 12s (xournalviewer shows only a FAB — possible lazy-load stall).
+
+## cont.6276 — wifisetup logo, dhizuku dialog negative
+
+- nl.eventinfra.wifisetup: 37C3 logo bitmap decodes correctly, full setup copy renders.
+- com.rosan.dhizuku: Material3 render correct (Waiting for activation state, activation cards) but the Policy dialog shows the dialog-inline-render overlap defect AND the Agree tap doesn't dismiss — compose dialog input gap (lane), honest negative.
+- com.rafapps.earthviewformuzei / anysoftkeyboard packs: no window / blank (wallpaper+pack apps expected).
