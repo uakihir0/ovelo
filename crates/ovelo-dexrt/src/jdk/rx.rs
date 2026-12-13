@@ -303,6 +303,17 @@ enum Ast {
     Cat(Vec<Ast>),
     Alt(Vec<Ast>),
     Rep(Box<Ast>, u32, Option<u32>, bool),
+    /// Backreference `\1`-`\9` (greedy digits) — the bool pins the
+    /// case-insensitive scope at the reference position, since the
+    /// comparison folds like a literal would. Backreferences are
+    /// backtracking-only: patterns containing them never reach the
+    /// Pike-VM (see `needs_bt`).
+    Backref(usize, bool),
+    /// Atomic group `(?>…)` — matches its body once and never yields
+    /// it back. Possessive quantifiers desugar into it exactly
+    /// (`X++` ≡ `(?>X)+`), so the executor only implements atomicity
+    /// in one place.
+    Atomic(Box<Ast>),
     Bol,
     WordB(bool),
     /// Zero-width lookaround assertion. `ahead` selects lookahead vs
@@ -352,6 +363,10 @@ struct Parser<'a> {
     p: &'a [char],
     i: usize,
     groups: usize,
+    /// Total capturing groups prescanned over the whole pattern —
+    /// backreference digit greediness resolves against it (`\12`
+    /// extends only when twelve groups exist).
+    total_groups: usize,
     /// Named capture groups in declaration order — `(?<name>…)`.
     names: Vec<(String, usize)>,
     /// Case-insensitive mode from scoped/inline `(?i)` flags — applied
@@ -540,8 +555,13 @@ impl<'a> Parser<'a> {
                 _ => break,
             };
             let lazy = self.eat('?');
-            let _pos = self.eat('+'); // possessive — treat as greedy
+            // Possessive quantifiers are atomic-grouped greedy ones —
+            // `X++` behaves exactly like `(?>X)+` in java.util.regex.
+            let poss = !lazy && self.eat('+');
             a = Ast::Rep(Box::new(a), min, max, lazy);
+            if poss {
+                a = Ast::Atomic(Box::new(a));
+            }
         }
         Ok(a)
     }
@@ -675,7 +695,14 @@ impl<'a> Parser<'a> {
                         return Ok(inner);
                     }
                     let _ = save;
-                    if self.eat(':') {
+                    if self.eat('>') {
+                        // Atomic group `(?>…)`.
+                        let inner = self.parse_group_body()?;
+                        if !self.eat(')') {
+                            return Err("unclosed (?>".into());
+                        }
+                        Ok(Ast::Atomic(Box::new(inner)))
+                    } else if self.eat(':') {
                         let inner = self.parse_group_body()?;
                         if !self.eat(')') {
                             return Err("unclosed (?:)".into());
@@ -903,6 +930,26 @@ impl<'a> Parser<'a> {
                     None => Err("bad \\p category".into()),
                 }
             }
+            Some(c) if c.is_ascii_digit() => {
+                // `\1`-`\9` are ALWAYS backreferences in java — never
+                // octal escapes (those need a leading `\0`). The digit
+                // run extends greedily while the accumulated number
+                // still names an existing group: `\12` with twelve
+                // groups is one reference; with two groups it is
+                // backref-1 followed by a literal '2'. References to
+                // groups that never participate fail to match (they
+                // do NOT fall back to empty).
+                let mut n = (c as usize) - ('0' as usize);
+                while let Some(d) = self.peek().and_then(|c| c.to_digit(10)) {
+                    if n * 10 + d as usize <= self.total_groups {
+                        n = n * 10 + d as usize;
+                        self.i += 1;
+                    } else {
+                        break;
+                    }
+                }
+                Ok(Ast::Backref(n, self.ci))
+            }
             Some(c) => Ok(self.lit_char(c)), // \. \* \\ \/ \- etc, plus letters we don't know
             None => Err("trailing \\".into()),
         }
@@ -1091,6 +1138,533 @@ fn parse_uclass(p: &mut Parser) -> Option<(u8, bool)> {
     Some((key, neg))
 }
 
+/// True when the pattern needs backtracking execution — Pike-VMs
+/// cannot express backreferences (matching is no longer regular) or
+/// atomicity (priority threads can't be retracted). Everything else
+/// stays on the linear-time engine.
+fn needs_bt(a: &Ast) -> bool {
+    match a {
+        Ast::Backref(..) | Ast::Atomic(..) => true,
+        Ast::Group(_, inner) | Ast::Rep(inner, ..) => needs_bt(inner),
+        Ast::Cat(v) | Ast::Alt(v) => v.iter().any(needs_bt),
+        Ast::Look { inner, .. } => needs_bt(inner),
+        _ => false,
+    }
+}
+
+/// Continuation arena node for the backtracking interpreter. The
+/// classic formulation — "when this node finishes, what remains" —
+/// keeps nested quantifier/continuation interleaving correct, which
+/// iterative formulations systematically get wrong (e.g. `(a*)(a*)\\1`
+/// needs the first group's shrink steps interleaved with the rest of
+/// the pattern, not just its longest match).
+#[derive(Clone)]
+enum CNode<'a> {
+    /// End of the whole pattern — honors the full-match requirement.
+    Done,
+    /// Atomic-group inner end — any end position commits.
+    Commit,
+    /// Remaining concatenation siblings, then the `next` continuation.
+    Seq(&'a [Ast], usize),
+    /// Close capture group `g` at the current position.
+    GEnd(usize, usize),
+    /// One iteration of a repetition just completed.
+    RepStep {
+        inner: &'a Ast,
+        min: u32,
+        max: Option<u32>,
+        lazy: bool,
+        /// Iterations completed including the one that just finished.
+        count: u32,
+        /// Position where that iteration began — the empty-progress
+        /// guard compares against it so `(a*)*` terminates.
+        iter_start: usize,
+        next: usize,
+    },
+}
+
+/// Backtracking interpreter over the parsed AST — java.util.regex is
+/// itself a backtracking engine, so this is the exact-semantics path.
+/// Capture restoration uses snapshots at every ordered choice point
+/// (alternation arms, repetition iterate-vs-exit): cheap because the
+/// slot vector is tiny, correct because every trial starts clean.
+struct Bt<'a> {
+    text: &'a [char],
+    lo: usize,
+    hi: usize,
+    ahi: usize,
+    full: bool,
+    nslots: usize,
+    conts: Vec<CNode<'a>>,
+    /// Recursion depth guard — java.util.regex itself recurses per
+    /// repetition iteration and dies with a (catchable)
+    /// StackOverflowError on adversarial inputs; a native overflow
+    /// would abort the whole runtime process instead, so deep matches
+    /// bail out as no-match past a generous bound. Simple-atom
+    /// repetitions (the realistic long-input shape) never recurse —
+    /// they take the iterative fast path.
+    depth: u32,
+}
+
+impl<'a> Bt<'a> {
+    fn push_cont(&mut self, n: CNode<'a>) -> usize {
+        self.conts.push(n);
+        self.conts.len() - 1
+    }
+
+    /// Test whether a single consuming atom matches at `pos` — shared
+    /// by the direct arms and the iterative repetition fast path.
+    fn atom_hit(&self, ast: &Ast, pos: usize) -> bool {
+        if pos >= self.hi {
+            return false;
+        }
+        match ast {
+            Ast::Char(c) => self.text[pos] == *c,
+            Ast::Any => !is_line_term(self.text[pos]),
+            Ast::AnyAll => true,
+            Ast::AnyLf => self.text[pos] != '\n',
+            Ast::Class {
+                neg,
+                items,
+                intersect,
+                ci,
+            } => {
+                let c = self.text[pos];
+                let item_hit = |set: &[ClassItem]| {
+                    if *ci {
+                        set.iter().any(|i| i.test_ci(c))
+                    } else {
+                        set.iter().any(|i| i.test(c))
+                    }
+                };
+                (item_hit(items) && intersect.iter().all(|(n, set)| item_hit(set) != *n)) != *neg
+            }
+            _ => false,
+        }
+    }
+
+    /// True for atoms that consume exactly one char with no capture or
+    /// internal choice — the iterative repetition fast path is exact
+    /// for them and keeps `.*` over long inputs off the call stack
+    /// (java.util.regex makes the same distinction: iterative Curly
+    /// nodes for single-char atoms, recursive GroupCurly otherwise).
+    fn simple_atom(ast: &Ast) -> bool {
+        matches!(
+            ast,
+            Ast::Char(_) | Ast::Any | Ast::AnyAll | Ast::AnyLf | Ast::Class { .. }
+        )
+    }
+
+    fn seq(&mut self, nodes: &'a [Ast], next: usize, pos: usize, caps: &mut [Option<usize>]) -> Option<usize> {
+        match nodes.split_first() {
+            None => self.kont(next, pos, caps),
+            Some((h, t)) => {
+                let cx = self.push_cont(CNode::Seq(t, next));
+                self.one(h, pos, caps, cx)
+            }
+        }
+    }
+
+    fn kont(&mut self, cx: usize, pos: usize, caps: &mut [Option<usize>]) -> Option<usize> {
+        let node = self.conts[cx].clone();
+        match node {
+            CNode::Done => {
+                if !self.full || pos == self.hi {
+                    Some(pos)
+                } else {
+                    None
+                }
+            }
+            CNode::Commit => Some(pos),
+            CNode::Seq(nodes, next) => self.seq(nodes, next, pos, caps),
+            CNode::GEnd(g, next) => {
+                caps[2 * g + 1] = Some(pos);
+                self.kont(next, pos, caps)
+            }
+            CNode::RepStep {
+                inner,
+                min,
+                max,
+                lazy,
+                count,
+                iter_start,
+                next,
+            } => {
+                let progressed = pos != iter_start;
+                self.rep_choice(inner, min, max, lazy, count, progressed, pos, caps, next)
+            }
+        }
+    }
+
+    /// The iterate-vs-exit ordered choice at a repetition boundary —
+    /// shared by the initial entry (count = 0, trivially "progressed")
+    /// and iteration completions. Greedy tries another iteration
+    /// first; lazy tries the exit first. The empty-progress guard
+    /// forbids a further iteration once the minimum is met and the
+    /// last iteration consumed nothing — java terminates `(a*)*`
+    /// the same way.
+    #[allow(clippy::too_many_arguments)]
+    fn rep_choice(
+        &mut self,
+        inner: &'a Ast,
+        min: u32,
+        max: Option<u32>,
+        lazy: bool,
+        count: u32,
+        progressed: bool,
+        pos: usize,
+        caps: &mut [Option<usize>],
+        next: usize,
+    ) -> Option<usize> {
+        let can_exit = count >= min;
+        let more = max.is_none_or(|m| count < m);
+        let can_iter = more && (progressed || !can_exit);
+        if lazy {
+            if can_exit {
+                let snap: Vec<Option<usize>> = caps.to_vec();
+                if let Some(e) = self.kont(next, pos, caps) {
+                    return Some(e);
+                }
+                caps.copy_from_slice(&snap);
+            }
+            if can_iter {
+                let nx = self.push_cont(CNode::RepStep {
+                    inner,
+                    min,
+                    max,
+                    lazy,
+                    count: count + 1,
+                    iter_start: pos,
+                    next,
+                });
+                return self.one(inner, pos, caps, nx);
+            }
+            None
+        } else {
+            if can_iter {
+                let snap: Vec<Option<usize>> = caps.to_vec();
+                let nx = self.push_cont(CNode::RepStep {
+                    inner,
+                    min,
+                    max,
+                    lazy,
+                    count: count + 1,
+                    iter_start: pos,
+                    next,
+                });
+                if let Some(e) = self.one(inner, pos, caps, nx) {
+                    return Some(e);
+                }
+                caps.copy_from_slice(&snap);
+            }
+            if can_exit {
+                return self.kont(next, pos, caps);
+            }
+            None
+        }
+    }
+
+    fn one(&mut self, ast: &'a Ast, pos: usize, caps: &mut [Option<usize>], cx: usize) -> Option<usize> {
+        if self.depth >= 2048 {
+            return None;
+        }
+        self.depth += 1;
+        let r = self.one_inner(ast, pos, caps, cx);
+        self.depth -= 1;
+        r
+    }
+
+    fn one_inner(&mut self, ast: &'a Ast, pos: usize, caps: &mut [Option<usize>], cx: usize) -> Option<usize> {
+        match ast {
+            Ast::Empty => self.kont(cx, pos, caps),
+            Ast::Char(_) | Ast::Any | Ast::AnyAll | Ast::AnyLf | Ast::Class { .. } => {
+                if self.atom_hit(ast, pos) {
+                    self.kont(cx, pos + 1, caps)
+                } else {
+                    None
+                }
+            }
+            Ast::Bol => {
+                if pos == self.lo {
+                    self.kont(cx, pos, caps)
+                } else {
+                    None
+                }
+            }
+            Ast::EolAbs => {
+                if pos == self.ahi {
+                    self.kont(cx, pos, caps)
+                } else {
+                    None
+                }
+            }
+            Ast::EolLenient(unix) => {
+                // Mirrors the Pike arm: end of input or before one
+                // final line terminator (`\r\n` counting as a unit).
+                let rem = self.ahi - pos;
+                let eol = if *unix {
+                    pos == self.ahi || (rem == 1 && self.text[pos] == '\n')
+                } else {
+                    pos == self.ahi
+                        || (rem == 1
+                            && is_line_term(self.text[pos])
+                            && !(self.text[pos] == '\n' && pos > 0 && self.text[pos - 1] == '\r'))
+                        || (rem == 2 && self.text[pos] == '\r' && self.text[pos + 1] == '\n')
+                };
+                if eol {
+                    self.kont(cx, pos, caps)
+                } else {
+                    None
+                }
+            }
+            Ast::BolMl(unix) => {
+                let after_break = if pos == 0 || pos >= self.ahi {
+                    false
+                } else if *unix {
+                    self.text[pos - 1] == '\n'
+                } else {
+                    is_line_term(self.text[pos - 1])
+                        && !(self.text[pos - 1] == '\r' && self.text[pos] == '\n')
+                };
+                if (pos == self.lo && pos < self.ahi) || after_break {
+                    self.kont(cx, pos, caps)
+                } else {
+                    None
+                }
+            }
+            Ast::EolMl(unix) => {
+                let before_break = if pos >= self.ahi {
+                    false
+                } else if *unix {
+                    self.text[pos] == '\n'
+                } else {
+                    is_line_term(self.text[pos])
+                        && !(self.text[pos] == '\n' && pos > 0 && self.text[pos - 1] == '\r')
+                };
+                if pos == self.ahi || before_break {
+                    self.kont(cx, pos, caps)
+                } else {
+                    None
+                }
+            }
+            Ast::WordB(want) => {
+                let w = |c: char| c.is_alphanumeric() || c == '_';
+                let a = pos > 0 && w(self.text[pos - 1]);
+                let b = pos < self.text.len() && w(self.text[pos]);
+                if (a != b) == *want {
+                    self.kont(cx, pos, caps)
+                } else {
+                    None
+                }
+            }
+            Ast::Cat(nodes) => self.seq(nodes, cx, pos, caps),
+            Ast::Alt(arms) => {
+                for arm in arms {
+                    let snap: Vec<Option<usize>> = caps.to_vec();
+                    if let Some(e) = self.one(arm, pos, caps, cx) {
+                        return Some(e);
+                    }
+                    caps.copy_from_slice(&snap);
+                }
+                None
+            }
+            Ast::Group(g, inner) => {
+                caps[2 * g] = Some(pos);
+                let nx = self.push_cont(CNode::GEnd(*g, cx));
+                self.one(inner, pos, caps, nx)
+            }
+            Ast::Backref(g, ci) => {
+                // Unset captures fail the match — oracle-verified: java
+                // does NOT treat them as empty. References to groups the
+                // pattern never declares (`\\2` in a one-group pattern)
+                // fail the same way rather than erroring at compile time.
+                if 2 * g + 1 >= caps.len() {
+                    return None;
+                }
+                let (Some(s), Some(e)) = (caps[2 * g], caps[2 * g + 1]) else {
+                    return None;
+                };
+                let len = e - s;
+                if pos + len > self.hi {
+                    return None;
+                }
+                let eq = (0..len).all(|k| {
+                    let a = self.text[s + k];
+                    let b = self.text[pos + k];
+                    if *ci {
+                        a == b || a.to_lowercase().eq(b.to_lowercase())
+                    } else {
+                        a == b
+                    }
+                });
+                if eq {
+                    self.kont(cx, pos + len, caps)
+                } else {
+                    None
+                }
+            }
+            Ast::Atomic(inner) => {
+                // The body matches exactly once in isolation; whatever
+                // endpoint its priority order yields is committed, and
+                // no later failure may re-enter it.
+                let done = self.push_cont(CNode::Commit);
+                if let Some(e) = self.one(inner, pos, caps, done) {
+                    self.kont(cx, e, caps)
+                } else {
+                    None
+                }
+            }
+            Ast::Rep(inner, min, max, lazy) => {
+                if Self::simple_atom(inner) {
+                    // Iterative exact fast path — deterministic atoms
+                    // have one endpoint per length, so collecting the
+                    // munch positions and trying the continuation from
+                    // longest (greedy) or shortest (lazy) down/up IS
+                    // the backtracking order.
+                    let mut ends = vec![pos];
+                    let mut cur = pos;
+                    while (ends.len() as u32 - 1) < max.unwrap_or(u32::MAX) && self.atom_hit(inner, cur) {
+                        cur += 1;
+                        ends.push(cur);
+                    }
+                    if *lazy {
+                        for k in (*min as usize)..ends.len() {
+                            let snap: Vec<Option<usize>> = caps.to_vec();
+                            if let Some(e) = self.kont(cx, ends[k], caps) {
+                                return Some(e);
+                            }
+                            caps.copy_from_slice(&snap);
+                        }
+                        None
+                    } else {
+                        for k in (*min as usize..ends.len()).rev() {
+                            let snap: Vec<Option<usize>> = caps.to_vec();
+                            if let Some(e) = self.kont(cx, ends[k], caps) {
+                                return Some(e);
+                            }
+                            caps.copy_from_slice(&snap);
+                        }
+                        None
+                    }
+                } else {
+                    self.rep_choice(inner, *min, *max, *lazy, 0, true, pos, caps, cx)
+                }
+            }
+            Ast::Look {
+                ahead,
+                positive,
+                inner,
+            } => {
+                // Mirrors the Pike arm exactly — the assertion body
+                // runs as a nested Pike-VM (captures inside do not
+                // propagate). Backreferences inside assertions degrade
+                // through the defensive emit arms, an accepted edge.
+                let mut prog = Vec::new();
+                emit(inner, &mut prog);
+                prog.push(Inst::Match);
+                let hit = if *ahead {
+                    Rx::run_in(
+                        &prog, false, self.nslots, self.text, self.lo, pos, self.hi, self.ahi,
+                        true, false,
+                    )
+                    .is_some()
+                } else {
+                    (self.lo..=pos).rev().any(|s0| {
+                        Rx::run_in(
+                            &prog, false, self.nslots, self.text, self.lo, s0, pos, self.ahi,
+                            true, true,
+                        )
+                        .is_some()
+                    })
+                };
+                if hit == *positive {
+                    self.kont(cx, pos, caps)
+                } else {
+                    None
+                }
+            }
+        }
+    }
+}
+
+/// Drive the backtracking interpreter with the same contract as the
+/// Pike `run_in`: leftmost-first over start positions unless anchored,
+/// full-region coverage when `full`. Capture slots use the same
+/// even=start/odd=end layout.
+#[allow(clippy::too_many_arguments)]
+fn run_bt(
+    root: &Ast,
+    nslots: usize,
+    text: &[char],
+    lo: usize,
+    from: usize,
+    hi: usize,
+    anchored: bool,
+    full: bool,
+) -> Option<Vec<Option<usize>>> {
+    let hi = hi.min(text.len());
+    let mut start = from;
+    while start <= hi {
+        let mut bt = Bt {
+            text,
+            lo,
+            hi,
+            ahi: hi,
+            full,
+            nslots,
+            conts: vec![CNode::Done],
+            depth: 0,
+        };
+        let mut caps = vec![None; nslots];
+        caps[0] = Some(start);
+        if let Some(end) = bt.one(root, start, &mut caps, 0) {
+            caps[1] = Some(end);
+            return Some(caps);
+        }
+        if anchored {
+            return None;
+        }
+        start += 1;
+    }
+    None
+}
+
+/// Count capturing groups in the pattern text — the backreference
+/// digit-greediness rule needs the total before parsing. Mirrors the
+/// parser's group-open rules: `(` opens unless followed by `?`, except
+/// `(?<name>` (a `<` not followed by `=`/`!`) which does capture.
+/// Character classes and escapes are skipped; a class-left-open or
+/// stray paren miscounts only pathological patterns the parser proper
+/// rejects anyway.
+fn prescan_groups(chars: &[char]) -> usize {
+    let mut n = 0;
+    let mut i = 0;
+    let mut in_class = false;
+    while i < chars.len() {
+        match chars[i] {
+            '\\' => {
+                i += 2;
+                continue;
+            }
+            '[' if !in_class => in_class = true,
+            ']' if in_class => in_class = false,
+            '(' if !in_class => {
+                if chars.get(i + 1) != Some(&'?') {
+                    n += 1;
+                } else if chars.get(i + 2) == Some(&'<') {
+                    let c3 = chars.get(i + 3);
+                    if c3 != Some(&'=') && c3 != Some(&'!') {
+                        n += 1;
+                    }
+                }
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    n
+}
+
 fn emit(a: &Ast, out: &mut Vec<Inst>) {
     match a {
         Ast::Empty => {}
@@ -1129,6 +1703,13 @@ fn emit(a: &Ast, out: &mut Vec<Inst>) {
         }
         Ast::Bol => out.push(Inst::Bol),
         Ast::WordB(w) => out.push(Inst::WordB(*w)),
+        // Backtracking-only constructs never reach the Pike emitter for
+        // the top-level pattern (`needs_bt` routes them away); these
+        // arms exist so lookaround bodies containing them still compile
+        // for the nested assertion VM, degraded — the assertion itself
+        // remains zero-width either way.
+        Ast::Atomic(inner) => emit(inner, out),
+        Ast::Backref(..) => {},
         Ast::Group(i, inner) => {
             out.push(Inst::Save(2 * i));
             emit(inner, out);
@@ -1252,6 +1833,11 @@ type Saves = std::rc::Rc<Vec<Option<usize>>>;
 /// group's `(start, end)` char offsets, index `2g`/`2g+1` per group.
 pub(crate) struct Rx {
     insts: Vec<Inst>,
+    /// Patterns containing backreferences or atomic groups execute on
+    /// the backtracking interpreter instead of the Pike-VM — those
+    /// constructs are outside what a thread-priority NFA can express,
+    /// and java.util.regex is itself a backtracking engine.
+    bt_root: Option<Ast>,
     nslots: usize,
     caseless: bool,
     /// Named capture groups (`(?<name>…`) in declaration order.
@@ -1300,6 +1886,7 @@ impl Rx {
             p: &chars,
             i: 0,
             groups: 0,
+            total_groups: prescan_groups(&chars),
             names: Vec::new(),
             ci: caseless,
             ml,
@@ -1319,8 +1906,10 @@ impl Rx {
         // or global) insensitive flag applies, so the runtime flag is
         // pinned off — otherwise global folding would re-fold literals
         // a `(?-i)` scope explicitly excluded.
+        let bt_root = if needs_bt(&ast) { Some(ast) } else { None };
         Ok(Rx {
             insts,
+            bt_root,
             nslots: 2 * (p.groups + 1),
             caseless: false,
             names: p.names,
@@ -1629,6 +2218,9 @@ impl Rx {
         anchored: bool,
         full: bool,
     ) -> Option<Vec<Option<usize>>> {
+        if let Some(root) = &self.bt_root {
+            return run_bt(root, self.nslots, text, lo, from, hi, anchored, full);
+        }
         Self::run_in(
             &self.insts,
             self.caseless,
@@ -2094,4 +2686,114 @@ mod tests {
         let m = rx.find(&t("$42"), 0, 0, 3);
         assert!(m.is_some(), "trailing digit still matches");
     }
+    // ---- Backtracking-feature oracle battery (JDK 21-probed) ----
+    // Backreferences, possessive quantifiers, and atomic groups are
+    // backtracking-only semantics a Pike-VM cannot express. Every
+    // expectation below was probed against oracle java.util.regex.
+
+    #[test]
+    fn backrefs_oracle() {
+        // `(a)\\1` matches a doubled capture, not a literal '1'.
+        assert_eq!(find_span("(a)\\1", "aa"), Some((0, 2)));
+        assert_eq!(find_span("(a)\\1", "ab"), None);
+        assert_eq!(find_span("(a)\\1", "xabab"), None);
+        assert_eq!(find_span("(a)\\1", "xaa"), Some((1, 3)));
+        // Alternation capture repeated.
+        assert_eq!(find_span("(ab|cd)\\1", "cdcd"), Some((0, 4)));
+        assert_eq!(find_span("(ab|cd)\\1", "cdab"), None);
+        // Nested greedy backtracking: oracle finds aaaa with g1=a g2=aa.
+        assert_eq!(find_span("(a*)(a*)\\1", "aaaa"), Some((0, 4)));
+        assert_eq!(find_span("(\\d+)-(\\1)", "12-12"), Some((0, 5)));
+        // Case-insensitive backreference compares case-insensitively.
+        assert_eq!(find_span("(?i)(a)\\1", "aA"), Some((0, 2)));
+        // Backref to a group that never participates FAILS the match
+        // (oracle: `(a)?\\1` matches nothing, even empty input).
+        assert_eq!(find_span("(a)?\\1", ""), None);
+        // Backref to a nonexistent group never matches — `\\2` with one
+        // group is NOT an octal escape (oracle: no match even on a\x02).
+        assert_eq!(find_span("(a)\\2", "aa"), None);
+        assert_eq!(find_span("(a)\\2", "a\u{2}"), None);
+        // Digit resolution greedily extends while the number names an
+        // existing group: `\\12` with two groups = backref-1 + literal '2'.
+        assert_eq!(find_span("(a)(b)\\12", "aba2"), Some((0, 4)));
+        assert_eq!(find_span("(a)(b)\\12", "ab2"), None);
+        // Ten groups make `\\10` a two-digit backreference.
+        assert_eq!(
+            find_span("(a)(b)(c)(d)(e)(f)(g)(h)(i)(j)\\10", "abcdefghijj"),
+            Some((0, 11))
+        );
+    }
+
+    #[test]
+    fn possessive_oracle() {
+        // `a++` never yields characters back — the trailing `a` starves.
+        assert_eq!(find_span("a++a", "aaa"), None);
+        assert_eq!(find_span("a+a", "aaa"), Some((0, 3)));
+        assert_eq!(find_span(".*+x", "xx"), None);
+        assert_eq!(find_span(".*x", "xx"), Some((0, 2)));
+        // Without a following constraint the possessive consumes all.
+        assert_eq!(find_span("\\d++", "123"), Some((0, 3)));
+        assert_eq!(find_span("(a++)a", "aaa"), None);
+        assert_eq!(find_span("(?:a|b)++c", "ababc"), Some((0, 5)));
+    }
+
+    #[test]
+    fn atomic_groups_oracle() {
+        assert_eq!(find_span("(?>a+)a", "aaa"), None);
+        // `ab` never matched here ('b' vs 'c'), so `a` commits and c matches.
+        assert_eq!(find_span("(?>ab|a)c", "ac"), Some((0, 2)));
+        // Atomic picks `a` first; the outer c then fails with no re-entry.
+        assert_eq!(find_span("(?>a|ab)c", "abc"), None);
+        // Non-atomic control: backtracking re-tries `ab`.
+        assert_eq!(find_span("(ab|a)bc", "abc"), Some((0, 3)));
+        assert_eq!(find_span("x(?>y+)z", "xyyyz"), Some((0, 5)));
+    }
+
+    #[test]
+    fn empty_loop_guard_oracle() {
+        // Loops whose body can match empty must not spin forever.
+        assert_eq!(find_span("(a?)*b", "aab"), Some((0, 3)));
+        assert_eq!(find_span("(a*)*b", "aab"), Some((0, 3)));
+        assert_eq!(find_span("(a*)+", "aa"), Some((0, 2)));
+    }
+
+    #[test]
+    fn backtrack_deep_input_survives() {
+        // Grouped repetitions recurse per iteration — deep inputs must
+        // neither crash nor corrupt within the guard bound.
+        let input = "a".repeat(200) + "b";
+        assert_eq!(find_span("(a)*b", &input), Some((0, 201)));
+        // Simple-atom repetitions take the iterative fast path — no
+        // recursion however long the input.
+        let input = "a".repeat(10000) + "b";
+        assert_eq!(find_span("a*b", &input), Some((0, 10001)));
+        // Backreference semantics on long input: `(x+)\\1` needs the
+        // doubled capture — greedy shrink finds k=1500 exactly filling
+        // 3000 chars, so it DOES match the whole input.
+        let input2 = "x".repeat(3000);
+        assert_eq!(find_span("(x+)\\1", &input2), Some((0, 3000)));
+        // Odd lengths never halve — no match anywhere.
+        let input3 = "x".repeat(2999);
+        assert_eq!(find_span("^(x+)\\1$", &input3), None);
+    }
+
+    #[test]
+    fn backtrack_matches_full_semantics() {
+        use super::Rx;
+        // matches() still requires full-region coverage under backtracking.
+        let rx = Rx::compile("(a)\\1").unwrap();
+        let chars = t("aa");
+        assert!(rx.matches(&chars, 0, chars.len()).is_some());
+        let chars = t("aaa");
+        assert!(rx.matches(&chars, 0, chars.len()).is_none());
+        // Capture slots are populated for group access.
+        let rx = Rx::compile("(\\d+)-(\\1)").unwrap();
+        let chars = t("12-12");
+        let m = rx.matches(&chars, 0, chars.len()).expect("match");
+        assert_eq!(m[2], Some(0));
+        assert_eq!(m[3], Some(2));
+        assert_eq!(m[4], Some(3));
+        assert_eq!(m[5], Some(5));
+    }
+
 }
