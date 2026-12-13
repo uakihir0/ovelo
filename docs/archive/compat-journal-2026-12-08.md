@@ -24610,3 +24610,48 @@ firstboot — conditional invalidations are a dead letter box.
 **Next decisive probe:** trace RecomposeScopeImpl;.start token values + scopeSkipped +
 updateMovingInvalidations/adoptedBy activity in firstboot vs seeded — discriminates (a)
 vs (b) directly and tests the movable-content involvement.
+
+## cont.1900 — firstboot leaf FINAL FORM: the nav-state is never re-read in any recomposition — movable-content/pausable-composition observation transfer is the root suspect
+
+Decisive measurements from bio-fb.log + tok-fb.log + mc0-fb.log:
+
+1. **The downstream chain is HEALTHY in firstboot** — a boot-settling write at L12183
+   invalidated scopes (keyobs=1 for its objects, invn/cinv growing), performRecompose
+   fired at L12243 in direct response, and h16782946 re-executed re-reading 64 states.
+   Invalidation→recompose→re-read all work. Re-recording works. No ordering inversion —
+   the obs=132-at-first-re-read census rules it out (composition-start drain is empty at
+   recompose time; conditional scopes are never stripped by design).
+2. **THE NAV-STATE IS NEVER RE-READ — ZERO reads of the written object after L12190**,
+   including in the 64-read recompose burst that re-executed its own composition. The
+   observation was recorded once during the initial composition pass (L10501 cc=0 on
+   h16782946) and the re-reading never happens again — the scope containing the read
+   either skips or no longer exists in its original form.
+3. **invalidateForResult post-setTask: ZERO** (tok-fb) — second-angle confirmation the
+   write finds no observation; the failure is purely the absent observation, nothing
+   downstream.
+4. **OVELO_MAINCORO=0 end-to-end click test (mc0-fb): navigation still dead** — the
+   leaf is now definitively independent of the maincoro corruption. The welcome→home
+   transition machinery is the remaining firstboot-specific context.
+
+THE UNIFYING THEORY (consistent with every measurement): in firstboot, home's INITIAL
+composition executes inside the welcome→home AnimatedContent/movable-content transition
+— a pausable composition. When the transition settles, the content is MOVED (not
+re-executed) into its final position — movable content transfer never re-reads state —
+and the observation-transfer path (adoptedBy/updateMovingInvalidations/out-of-band
+drain, compose 1.12.1 Composition.kt:1356-1441 invalidationDelegate machinery) loses the
+recorded observations in ovelo. Steady-state recomposes then SKIP the scopes containing
+the nav-state read (inputs unchanged — correct compose behavior since their observations
+should have survived the move). In seeded boots home composes directly with no
+concurrent transition, no move occurs, observations survive, everything works.
+
+This is consistent with the re-read burst contents: the states re-read in the L12247
+recompose are small-handle objects (h72xxx — transition/scaffold internals) and
+h50378xxx-h50379xxx — but NOT h50381846, because the scopes that read it were not
+re-executing — they were either moved-and-skipping or released.
+
+NEXT (discriminating experiment): in a SEEDED boot, navigate home→editor→back and test
+whether home remains reactive — if transitions poison even settled compositions the
+theory generalizes; if not, the poisoning is specific to initial-composition-inside-
+transition, pointing at the pausable-composition resume path. Either outcome localizes
+the ovelo dex-execution defect to a small, enumerable set of compose internals
+(movable content relocation / paused composition resume / invalidation delegation).
