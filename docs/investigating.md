@@ -40941,3 +40941,23 @@ cont.6616 — hotdeath: retro flaming logo + menu canvas faithful; menu tap land
 cont.6617 — hotdeath NEW GAME chain: lands on game table — green felt texture, DRAW/PASS/HELP buttons, flaming card back. Canvas-menu hit fully working in this app (menu AND game navigation). Cards-in-hand not visible at this snapshot (deal anim or partial).
 
 cont.6618 — simplenotes: amber material shell full render (appbar/FAB/empty-state); FAB tap no-op (view-FAB hit family). urlforward: shell render correct; FAB tap no-op (same family). FAB hit confirmed app-dependent-negative in these two.
+
+## cont.2053 — static-analysis lane opens: R8-renamed 10-hop chain test pinned GREEN (dispatch already correct) (2026-12-13)
+
+- New unit test `r8_renamed_virtual_dispatches_through_ten_hop_chain`
+  (lib.rs tests): 10-class chain LN0..LN9, R8-collapsed method name
+  `a` declared only at depth 0 (returns 0) and overridden at depth 4
+  (returns 4); dispatch on an LN9 instance must resolve the depth-4
+  body. Result: PASSES first try — chain-walking virtual dispatch is
+  correct for deep obfuscated hierarchies; the test now pins the
+  detector permanently (both directions documented in the comment:
+  any chain truncation returns 0 and fails the assert).
+- Suite count now 927+1 integration green. CARGO_TARGET_DIR=target/2053.
+- Next banked steps in the static-analysis lane, in order:
+  (a) overloaded same-name slot-mismatch: overloads `a(IJ)` vs `a(JI)`
+      with wide-register placement — the register-width arithmetic in
+      invoke arg marshalling is the untested surface;
+  (b) >32-class constructor matrix (matrix indexing past the 32nd
+      class is untested);
+  (c) constructor-matrix vs R8-lookup vs hwaccel cross-lane
+      contradiction fixtures.
