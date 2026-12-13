@@ -36803,3 +36803,20 @@ leak is unscoped.
   the release baseline and was not substituted.
 - Disk hygiene note: probe PNG crops under /tmp were cleaned; the
   release target dir is now removed after use by default on this box.
+
+## cont.1948 — frame-cache lifetime design (analysis closed, not implemented) (2026-12-13)
+
+- Design for eliminating the 3 Rc refcount pairs/frame: reborrow
+  code/insn/pcmap out of the RefCell caches for the whole exec_frame
+  lifetime. REENTRANCY VERDICT — UNSOUND as-is: exec_frame_loop
+  reenters invoke() for nested dex calls, and any nested MISS inserts
+  into the same caches; a RefCell borrow held across the loop would
+  panic on the first nested miss (borrow_mut while borrowed), and
+  removing the RefCell for raw-pointer access is unsafe because
+  insertion can move the map storage. A sound variant exists
+  (append-only arena keyed by midx with stable box addresses + no
+  rehash), but the gain is ~single-digit ns/frame against 251-270 —
+  below measurement noise on this box. RECORDED AS ANALYSIS-COMPLETE;
+  do not implement unless a future profiler shows the bumps hot.
+- Release bench re-measurement stays deferred per cont.1947 (needs
+  ~1.2GB free or bench-only release profile strip=true).
