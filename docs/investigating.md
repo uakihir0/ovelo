@@ -41063,3 +41063,29 @@ cont.6628 — **STARGW FX live-data flagship** — ECB rates fetched live: times
   per-class <init> side effects.
 
 cont.6629 — **CPR Beat live-metronome flagship (compose!)** — START → countdown 02:00→01:52 matching elapsed script time, START→STOP state transition, CPR elapsed timer 00:08 live, "started 14:59" correct wall-clock, beat-pulse circle canvas. Multiple concurrent timers + compose state machine end-to-end. Sixth compose-positive structure.
+
+## cont.6593 — fab zero-lane probe instrumentation + r18 regression telemetry watch
+
+Static evidence refinement: fab_main is the ONLY EFAB carrying explicit
+`iconTint`/`backgroundTint` attr references in XML (the siblings bind
+nothing in XML and rely on the Secondary style); tcolordbg shows
+fab_main's text color being written to ZERO REPEATEDLY — a construction+
+rewrite pattern, not a one-time resolution failure. Instrumentation now
+in tree: `[tcin] ZERO` logs the full dex stack when setTextColor
+resolves to literal 0 (debug-only, no behavior change). Post-gates
+probe: one boot with OVELO_TCDBG identifies the exact writer lane.
+
+r18 gate watch: canonical-sweep shows fossify.math deterministic-but-
+different hash and sudoku nondeterministic hashes — candidates: (a)
+legitimate rendering change from the applyStyle/overlay fix (canonical
+hashes then need updating after visual verification), (b) regression.
+PENDING visual comparison. NOTE the binary was rebuilt mid-run (15:00)
+with instrumentation-only changes — no behavior delta expected.
+
+Harness economics: the suite costs ~48min vs the header's 4-6min
+design — the dominant fixed costs are the per-gate settle margins
+(wait-input-done default 75s each — the cont.507 delayed-recomposition
+era) plus boot-variance caps. The settle margin is a symptom of runtime
+input→paint latency (drain quantization family) — trimming it without
+fixing runtime latency trades for flake. Evidence needed: actual
+input-event→stable-paint latency in current gates before any trim.
