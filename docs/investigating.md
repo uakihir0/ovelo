@@ -34973,3 +34973,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - saschpe.poker: VERIFIED — DISMISS dismisses how-to dialog → main planning poker screen.
 - org.fossify.voicerecorder: fossify recorder UI renders correctly.
 - org.kknickkk.spider: ssh connect form renders.
+
+## cont.6073 — wave harvest
+
+- org.secuso.privacyfriendlyfoodtracker: wizard renders with correct illustrations.
+- fr.guillaumevillena.opendnsupdater: welcome wizard renders.
+- com.androidscreentuner.extreme: mostly blank.
