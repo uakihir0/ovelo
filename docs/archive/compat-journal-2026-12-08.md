@@ -25307,3 +25307,15 @@ Visual verification without instrumentation (quantum override, no census):
 3. Corollary test now decisive and cheap: in firstboot, tap the FAB EARLY (during the boot storm, e.g. tap both welcome-continue at 12s and FAB at 14-16s before settle) — if navigation fires when the system is hot, the quiet-wakeup model is confirmed and the leaf localizes to the Recomposer wakeup path (the kotlinx coroutine resume of runRecomposeAndApplyChanges — connecting back to the coroutine-continuation mega-leaf family).
 
 This is a much cheaper experiment than bisection and tests the unified theory directly.
+
+## cont.1938 — hot-tap test negative; quiet-wakeup model WEAKENED; back to derived-chain registration
+
+Hot-tap experiment (`/tmp/hot.log` + `/tmp/hot-result.png`): firstboot with FAB taps at 14.5/17/19.5/22s (spanning the boot-storm hot period) — editor never opens, still home at 42s. Caveat: taps at 14.5-17s may have landed during the welcome→home transition before the FAB existed; but 19.5/22s taps should have hit a composed home. More importantly the quiet-wakeup model was already contradicted by firstboot census data itself: performRecompose fired at line 12213 — only ~130 lines before the tap at 12344 — the loop was HOT when the standard-probe tap arrived, yet zero invalidations matched. The hot/cold framing is therefore probably wrong; the leaf is content-specific, not thermal.
+
+What survives every measurement (the hard core):
+- The tap writes exactly one compose object: a ParcelableSnapshotMutableState read ONLY inside derivedStateOf calculations (cc=1 reads, never scope-read directly).
+- It never appears as a key in any derivedStates map (keyder=0 with correct element census) — no registered derived state lists it as a dependency at write time.
+- Writes that DO match (pre-tap keyobs=1 ×68) are directly-observed states (float states, SnapshotStateList) — the healthy traffic never tests the derived-only path.
+- der strip 32→7 across the tap in h16785125: the tap drain DID invalidate+strip many entries — meaning SOME of the tap write's derived propagation partially fired?! — but no recompose followed. Re-examine: was that strip actually caused by the tap write, or by late boot writes landing in the same window? Timeline analysis needed on /tmp/el-fb.log lines 12233-12409.
+
+Next decisive measurement: instrument derivedStates.removeScopeIf/cleanUpDerivedStateObservations is too deep; simpler — census whether ANY DerivedSnapshotState object is ever scope-read post-settle in firstboot (the scaffold's derived states should be re-read every recompose). If derived states are never re-read after settle, the whole derived pipeline is dead after the boot storm — and the model becomes: derivedStates entries exist (der=32) but are STALE — the scopes that registered them are gone — writes propagate into dead entries that invalidate nothing.
