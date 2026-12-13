@@ -34474,3 +34474,18 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - com.bald.uriah.baldphone: wizard renders correct large-print accessibility design.
 - askanimus.arbeitszeiterfassung2: setup wizard renders with correct folder-missing degradation.
 - com.gitlab.cyberghost13337.socialthreadmarkdown: blank.
+
+## cont.1905 — white slab anatomy from the edit-form capture (2026-12-13)
+
+- Visual reading of keepass-editform-edited-cont1888.png: the slab is
+  a solid opaque white rectangle ~300x120px in the password row —
+  roughly TWICE the height a text field should be (~56px) — with a
+  solid orange block at its right edge where the visibility end-icon
+  sits. Hypothesis lanes: (a) TextInputLayout box background measured
+  with doubled height (same family as the cont-era width damper — a
+  height-side doubling residue), (b) box background filled opaque
+  instead of themed translucent. probe43 (TREEDBG=1) collects the
+  frame dimensions of the password-row TextInputLayout vs siblings —
+  a doubled frame height proves (a), equal heights prove (b).
+- probe42 note: scanroot counts were 1-4 THROUGHOUT (never 23) — the
+  prune drops debris before it ever accumulates into scan sets.
