@@ -39666,3 +39666,5 @@ AOSP/androidx machinery mapped from source (androidx-main):
 cont.6528 — mancala negative: custom-view console (obfuscated Lk/v) — taps hit but typed input never lands (custom text-input family). 
 
 cont.6529 — **bookcase full create chain verified** — MANUAL ENTRY → form → typed "The Hobbit" lands → OK → book card appears in library (input→dialog→persistence→re-render CRUD end-to-end). Honest notes: black background regions + icon bitmap corruption on buttons (draw-family evidence).
+
+cont.6530 — **melodeon flagship render (billthefarmer 7th)** — mother-of-pearl accordion texture bitmap + pearl button rows (correct melodeon layout) + bellows slider. Custom instrument UI high fidelity.
