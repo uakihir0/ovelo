@@ -33937,3 +33937,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 ## cont.5954 — mastodon input honest negative
 
 - org.joinmastodon.android: LOG IN / PICK ANOTHER SERVER taps land on correct Button frames but NO navigation — onboarding screen unchanged. Honest negative (button click-chain gap, family with MaterialCardView).
+
+## cont.5955 — izzyondroid navigation chain partial
+
+- in.sunilpaulmathew.izzyondroid: PARTIAL — START navigates to Initializing screen (input+navigation verified) but 30s later still initializing — repo-index interpreter-perf family like fdroid.
+- org.sosalerter.app: dark onboarding renders; emoji tofu in feature list (font fallback gap).
+- net.chlup.myshare: measure-collapse overlaps.
