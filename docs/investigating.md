@@ -36308,3 +36308,8 @@ leak is unscoped.
 ## cont.6251 — wave harvest
 
 - org.bobstuff.bobball: game canvas renders mid-gameplay (ball + paddle pixels visible) but tiny — measure/scale defect family.
+
+## cont.6252 — webmini introspects our WebView version
+
+- com.webmini.app: WebView Manager correctly introspects the runtime-reported WebView — "com.google.android.webview 137.0.7151.68 (609919333)" exactly matching the version we report since the starlingmap fix, proving the version-reporting pipeline is accurately visible to third-party apps. Honest note: it flags the implementation as unsupported (correct — it is not real Chrome).
+- ai.agent1c.hitomi.open: accurate degradation introspection (Termux-not-installed detection, overlay permission state).
