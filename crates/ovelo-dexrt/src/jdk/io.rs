@@ -824,11 +824,20 @@ pub(crate) fn call(
                 bytes.truncate(read_len);
                 let vals: Vec<V> = bytes.iter().map(|b| V::I32(*b as i8 as i32)).collect();
                 let backing = arr(vm, "B", vals);
-                Some(Some(host(
+                let mb = host(
                     vm,
                     "Ljava/nio/MappedByteBuffer;",
                     HostState::Slot(backing),
-                )))
+                );
+                if let V::Ref(h) = mb {
+                    pseudo_set(vm, h, P_BBUF_DIRECT, V::I32(1));
+                    // Real mappings are page-aligned before the requested
+                    // file position is applied. The array backing index is
+                    // zero-based, so carry that external positional phase
+                    // separately for alignmentOffset/alignedSlice.
+                    pseudo_set(vm, h, P_BBUF_ALIGN_BASE, V::I64(pos as i64));
+                }
+                Some(Some(mb))
             }
             "read" => {
                 // read(ByteBuffer) at the channel's current position —
@@ -13632,8 +13641,8 @@ pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                 if pseudo_get(vm, this, P_BBUF_NOARRAY).is_some() {
                     pseudo_set(vm, h, P_BBUF_NOARRAY, V::I32(1));
                 }
-                if pseudo_get(vm, this, P_BBUF_NOARRAY).is_some() {
-                    pseudo_set(vm, h, P_BBUF_NOARRAY, V::I32(1));
+                if let Some(a) = pseudo_get(vm, this, P_BBUF_ALIGN_BASE) {
+                    pseudo_set(vm, h, P_BBUF_ALIGN_BASE, a);
                 }
                 if base0 != 0 {
                     pseudo_set(vm, h, P_BBUF_BASE, V::I32(base0 as i32));
@@ -14357,8 +14366,21 @@ pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                     "bad alignment index or unit size",
                 ));
             }
+            let mapped = matches!(
+                vm.heap.get(this),
+                Some(Obj::Host { desc, .. }) if desc.contains("MappedByteBuffer")
+            );
+            if unit > 8 && pseudo_get(vm, this, P_BBUF_DIRECT).is_none() && !mapped {
+                return Err(vm.throw_builtin(
+                    "Ljava/lang/UnsupportedOperationException;",
+                    "heap buffers support alignment units only through 8",
+                ));
+            }
             let unit = unit as usize;
-            let off = (base(vm) + idx as usize) % unit;
+            let align0 = pseudo_get(vm, this, P_BBUF_ALIGN_BASE)
+                .map(|v| i64v(v).max(0) as usize)
+                .unwrap_or(0);
+            let off = (align0 + base(vm) + idx as usize) % unit;
             Some(Some(V::I32(off as i32)))
         }
         "alignedSlice" => {
@@ -14372,13 +14394,27 @@ pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                     "alignment unit size must be a positive power of two",
                 ));
             }
+            let mapped = matches!(
+                vm.heap.get(this),
+                Some(Obj::Host { desc, .. }) if desc.contains("MappedByteBuffer")
+            );
+            if unit > 8 && pseudo_get(vm, this, P_BBUF_DIRECT).is_none() && !mapped {
+                return Err(vm.throw_builtin(
+                    "Ljava/lang/UnsupportedOperationException;",
+                    "heap buffers support alignment units only through 8",
+                ));
+            }
             let unit = unit as usize;
+            let align0 = pseudo_get(vm, this, P_BBUF_ALIGN_BASE)
+                .map(|v| i64v(v).max(0) as usize)
+                .unwrap_or(0);
             let base0 = base(vm);
             let pos = bpos(vm);
             let lim = blim(vm);
-            let mis_start = (base0 + pos) % unit;
+            let abs0 = align0 + base0;
+            let mis_start = (abs0 + pos) % unit;
             let start = pos + if mis_start == 0 { 0 } else { unit - mis_start };
-            let end = lim.saturating_sub((base0 + lim) % unit);
+            let end = lim.saturating_sub((abs0 + lim) % unit);
             let cap = end.saturating_sub(start);
             let desc = match vm.heap.get(this) {
                 Some(Obj::Host { desc, .. }) => desc.clone(),
@@ -14399,8 +14435,11 @@ pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                 if pseudo_get(vm, this, P_BBUF_RAW).is_some() {
                     pseudo_set(vm, h, P_BBUF_RAW, V::I32(1));
                 }
-                if let Some(o) = pseudo_get(vm, this, P_BBUF_ORD) {
-                    pseudo_set(vm, h, P_BBUF_ORD, o);
+                // java: ByteBuffer view copies do not inherit the parent's
+                // byte order — aligned slices always start BIG_ENDIAN.
+                pseudo_set(vm, h, P_BBUF_ORD, V::I32(0));
+                if let Some(a) = pseudo_get(vm, this, P_BBUF_ALIGN_BASE) {
+                    pseudo_set(vm, h, P_BBUF_ALIGN_BASE, a);
                 }
                 let base_new = base0 + start;
                 if base_new != 0 {
@@ -14452,8 +14491,17 @@ pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                 if es != 1 {
                     pseudo_set(vm, h, P_BBUF_ESZ, V::I32(es as i32));
                 }
-                if let Some(o) = pseudo_get(vm, this, P_BBUF_ORD) {
+                if desc.contains("ByteBuffer") {
+                    // oracle: slice/duplicate/asReadOnlyBuffer on a
+                    // ByteBuffer reset to BIG_ENDIAN even when the parent
+                    // was explicitly little-endian. Typed byte-backed
+                    // views must keep their assembly order instead.
+                    pseudo_set(vm, h, P_BBUF_ORD, V::I32(0));
+                } else if let Some(o) = pseudo_get(vm, this, P_BBUF_ORD) {
                     pseudo_set(vm, h, P_BBUF_ORD, o);
+                }
+                if let Some(a) = pseudo_get(vm, this, P_BBUF_ALIGN_BASE) {
+                    pseudo_set(vm, h, P_BBUF_ALIGN_BASE, a);
                 }
                 if pseudo_get(vm, this, P_BBUF_RAW).is_some() {
                     pseudo_set(vm, h, P_BBUF_RAW, V::I32(1));
@@ -30108,6 +30156,62 @@ mod nio_buffer_oracle_tests {
         };
         let cap = call(&mut vm, bc, "capacity", "", &[empty]);
         assert!(matches!(cap, Ok(Some(Some(V::I32(0))))), "oracle: inward rounding clamps empty");
+
+        // oracle: heap buffers do not support alignment units above 8.
+        let heap = alloc_bb(&mut vm, 32);
+        assert!(call(&mut vm, bc, "alignmentOffset", "", &[heap, V::I32(0), V::I32(16)]).is_err(), "oracle: heap unit16 alignmentOffset unsupported");
+        assert!(call(&mut vm, bc, "alignedSlice", "", &[heap, V::I32(16)]).is_err(), "oracle: heap unit16 alignedSlice unsupported");
+        // oracle: ByteBuffer view copies reset to BIG_ENDIAN even when
+        // the parent was little-endian. Write a LE integer, then read
+        // the same bytes through aligned/plain slices as BE.
+        let le = alloc_bb(&mut vm, 16);
+        let little = crate::jdk::host(&mut vm, "Ljava/nio/ByteOrder;", crate::HostState::Slot(V::I32(1)));
+        let _ = call(&mut vm, bc, "order", "", &[le, little]);
+        let _ = call(&mut vm, bc, "putInt", "", &[le, V::I32(0x01020304)]);
+        let _ = call(&mut vm, bc, "flip", "", &[le]);
+        let aslice = match call(&mut vm, bc, "alignedSlice", "", &[le, V::I32(1)]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("alignedSlice unresolved"),
+        };
+        let got = call(&mut vm, bc, "getInt", "", &[aslice, V::I32(0)]);
+        assert!(matches!(got, Ok(Some(Some(V::I32(0x04030201))))), "oracle: aligned slice resets to big-endian");
+        let pslice = match call(&mut vm, bc, "slice", "", &[le]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("slice unresolved"),
+        };
+        let got = call(&mut vm, bc, "getInt", "", &[pslice, V::I32(0)]);
+        assert!(matches!(got, Ok(Some(Some(V::I32(0x04030201))))), "oracle: plain slice resets to big-endian");
+
+        // oracle: a file mapping carries the page offset of its mapped
+        // file position into alignment arithmetic. A map at file position
+        // 1 has alignmentOffset(0,8)==1 and its alignedSlice(8) starts at
+        // backing index 7, yielding capacity 8 of a 16-byte mapping.
+        let tmp = std::env::temp_dir().join(format!("ovelo-align-map-{}.bin", std::process::id()));
+        let data: Vec<u8> = (0..128).collect();
+        std::fs::write(&tmp, &data).unwrap();
+        let f = std::fs::File::open(&tmp).unwrap();
+        let ch = vm.alloc_host("Ljava/nio/channels/FileChannel;", HostState::File(f));
+        let mapped = match crate::jdk::call(
+            &mut vm,
+            "Ljava/nio/channels/FileChannel;",
+            "map",
+            "(Ljava/nio/channels/FileChannel$MapMode;JJ)Ljava/nio/MappedByteBuffer;",
+            &[V::Ref(ch), V::Ref(0), V::I64(1), V::I64(16)],
+        ) {
+            Ok(Some(Some(v))) => v,
+            other => panic!("FileChannel.map unresolved"),
+        };
+        let off = call(&mut vm, bc, "alignmentOffset", "", &[mapped, V::I32(0), V::I32(8)]);
+        assert!(matches!(off, Ok(Some(Some(V::I32(1))))), "oracle: mapped file position participates in alignment");
+        let ms = match call(&mut vm, bc, "alignedSlice", "", &[mapped, V::I32(8)]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("mapped alignedSlice unresolved"),
+        };
+        let cap = call(&mut vm, bc, "capacity", "", &[ms]);
+        assert!(matches!(cap, Ok(Some(Some(V::I32(8))))), "oracle: mapped aligned slice rounds from file-position base");
+        let first = call(&mut vm, bc, "get", "", &[ms, V::I32(0)]);
+        assert!(matches!(first, Ok(Some(Some(V::I32(8))))), "oracle: mapped aligned slice starts at backing index 7/file byte 8");
+        let _ = std::fs::remove_file(&tmp);
     }
 
     // ninth battery — endianness-preserving copies and array-access truth
