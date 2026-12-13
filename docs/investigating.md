@@ -40417,3 +40417,5 @@ probe + fabdbg2 runtime trace):
 cont.6586 — progressbars timer-form renders with correct current-time prefill (2026-12-13 13:34/13:35) + timezone — datetime introspection positive; layout overlapping. tsukanov counter renders correctly but tap-anywhere increment no-op (full-screen touch target family).
 
 cont.6587 — ipcalc correct subnet arithmetic render (/24 = 255.255.255.0 conversion + slider). fairscan correct no-camera degradation with disabled 0-pages counter.
+
+cont.6588 — **AnyMemo deep study chain verified** — bundled french-body-parts.db opened+counted (Total:28 New:28 — sqlite query correct) → OK dismiss → MORE menu (Study/Quiz/Card list…) → Study → flashcard session live with card question "head" served from sqlite + Show answer. input→menu→study→sqlite-fetch end-to-end. Honest: Show answer flip unproven (clickable-text hit).
