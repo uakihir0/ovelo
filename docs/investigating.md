@@ -39446,3 +39446,5 @@ caused to `target/debug/build/ovelo-dexrt` accumulating 6-8G of probe
 object files across stale hash dirs — clearing the build dir freed 10G
 and the boot stalls have not recurred since; the ProfileInstaller
 "flake" was very likely disk pressure all along.
+
+cont.6519 — **chess.clock flagship timer chain** — tap bottom clock → opponent clock turns green (active state) and counts down 10:00→9:51 in ~9s script time (exact arithmetic), own clock stays 10:00 inactive. Input→game state machine→live timer→reactive re-render with correct theming end-to-end.
