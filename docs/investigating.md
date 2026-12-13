@@ -41093,3 +41093,5 @@ fixing runtime latency trades for flake. Evidence needed: actual
 input-event→stable-paint latency in current gates before any trim.
 
 cont.6631 — **Fossify Gallery folder-navigation chain verified** — Pictures folder opens to media grid; some bitmaps decode (gradient+circle tile), others black/green-striped (decode family evidence). Media-store enumeration correct (folder count 4).
+
+cont.6632 — healthybatterycharging: live battery introspection correct (Charging/100%) + full settings render. clipboardcleaner: decisive defect evidence — dialog shows raw "[Ljava/lang/CharSequence;@79c" array-toString leak where clipboard content description should be (missing array-to-string conversion path).
