@@ -37028,6 +37028,23 @@ leak is unscoped.
 - ru.henridellal.patolli: yellow HOW TO PLAY header only.
 - io.github.jqssun.maceditor w=622 also captured maceditor window naming variant (io.github.jqssun.maceditor).
 
+## cont.1954 — eye-icon lane re-attributed: likely correct rendering (2026-12-13)
+
+- Closer analysis of the appbar zoom (cont.1951 evidence): the two
+  overlapping dark shapes are consistent with material3 FILLED-icon
+  style — m3 visibility eye icons are solid filled almond/droplet
+  paths, not outlines — painted in colorControlNormal dark gray. The
+  "droplet artifact" hypothesis weakens: production KeePassDX edit
+  form shows exactly filled dark eye icons in the same positions.
+  Verdict: NO DEFECT identified in the eye lane at current evidence —
+  closed as correct-rendering unless a future capture shows a
+  divergent shape. The remaining true cosmetic item in the appbar is
+  the key glyph painting dark-on-orange where production is
+  light-on-tonal (minor tint lane).
+- Queue state: defStyle residual orange lane (low confidence it is a
+  defect at all — 0xfff57c00 may be correct accent rendering);
+  static-analysis lane continues; release bench deferred per cont.1947.
+
 ## cont.6308 — geo2articlesmap partial; fediphoto blank
 
 - de.k3b.android.geo2articlesmap: service dialog + "Using Berlin, Germany(52.51,13.35)" location fallback correct; VIEW tap registered but no transition (partial).

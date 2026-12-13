@@ -25901,3 +25901,42 @@ Each is cheaply falsifiable with the banked instrumentation:
 (a) census restart-lambda invoke hits vs startRestartGroup correlation
     per composer handle; (b) census recordReadOf hits post-strip at
     all; (c) re-verify victim re-registration multi-boot.
+
+### cont.1964 — MAJOR REFRAME: recomposition is alive, reads record — the leaf is a write/observation identity mismatch
+
+Combined receiver-correlated census of the late boot phase (post-input,
+quantum-off firstboot):
+
+- recordReadOf fires constantly THROUGHOUT the boot (359 hits in the
+  final third, 81 after the last performRecompose) — state reads happen
+  continuously, re-execution is not vacuous at all
+- cc (childrenComposing) is 0 for nearly all late reads — the
+  areChildrenComposing gate is NOT stuck; recordings should register
+- performRecompose and recordReadOf share the same live composition
+  receivers (h16845177: 200 reads + 4 passes; h33615798: 157 reads)
+  late in the boot — compositions are recomposing AND recording
+  observations in the live tree
+
+Every "recomposition is dead" interpretation is dead. The system
+recomposes and re-records observations continuously — yet writes to
+state fan out with zero observation matches (cont.1934) and nothing
+visual ever changes. The remaining consistent explanation: the objects
+being written are not the objects the UI observes — either (a) the
+compose snapshot state the nav UI reads is never the object the tap
+path writes (identity split — e.g. the flow→compose-state pipeline
+writes a different instance than the read one), or (b) the pipeline
+itself is broken upstream: collectAsStateWithLifecycle's collector
+coroutines dying (the ×32 JobCancellationException storm on
+AndroidUiDispatcher from cont.1955) leaves compose states never updated
+by their flows, so no invalidation is ever generated for the nav state
+specifically — while direct compose-state writes (ripples, text) drive
+the healthy-looking background recompose traffic. (b) is a
+coroutine/flow-collection leaf, not a compose-runtime leaf at all, and
+it explains why every piece of compose machinery audits healthy.
+
+Next decisive measurement: identify the state object the nav UI
+actually reads (census recordReadOf values in the home composition
+post-boot) and check whether ANY write to that exact object ever
+arrives post-tap — if none, the pipeline is broken upstream of compose
+entirely and the investigation moves to the collector-cancellation
+machinery.
