@@ -36217,3 +36217,8 @@ leak is unscoped.
 ## cont.6238 — wave harvest
 
 - com.ghstudios.android.mhgendatabase: MHGU database renders full structured changelog (2.3.6/2.3.5/2.3.1 nested bullet lists, stylized headers) — rich text pipeline solid. Honest note: header elements overlap (measure defect).
+
+## cont.6239 — yahtzeedicer roll chain verified
+
+- org.secuso.privacyfriendlyyahtzeedicer: ROLL THE DICE chain VERIFIED — five dice render correct random pip layouts (6/2/1/1/3 with accurate positional pip patterns) and Round counter increments 0→1. RNG + game state + custom dice rendering end-to-end.
+- org.girino.frac.android.foss: Mandelbrot params overlay renders accurately; fractal canvas itself black (native/GL render lane).
