@@ -724,6 +724,12 @@ extern "C" fn sh_pthread_create(
             // pthread fields and must not see the guest TCB.
             core::arch::asm!("msr tpidr_el0, {}", in(reg) old);
             TLS_TRACE[9].store(old as u64, std::sync::atomic::Ordering::Relaxed);
+            if crate::dbg_flag("OVELO_PTHREADDBG") {
+                eprintln!(
+                    "[tls] guest pthread end entry={entry:#x} tid={}",
+                    mach_thread_id()
+                );
+            }
             r
         }
     }
@@ -740,6 +746,21 @@ extern "C" fn sh_pthread_create(
         unsafe { drop(Box::from_raw(b)) }
     }
     r
+}
+
+#[cfg(target_arch = "aarch64")]
+extern "C" fn sh_pthread_join(tid: *mut c_void, ret: *mut *mut c_void) -> i32 {
+    extern "C" {
+        fn pthread_join(t: *mut c_void, r: *mut *mut c_void) -> i32;
+    }
+    if crate::dbg_flag("OVELO_PTHREADDBG") {
+        eprintln!("[tls] guest pthread join enter tid={tid:?}");
+    }
+    let rc = unsafe { pthread_join(tid, ret) };
+    if crate::dbg_flag("OVELO_PTHREADDBG") {
+        eprintln!("[tls] guest pthread join exit tid={tid:?} rc={rc}");
+    }
+    rc
 }
 
 #[cfg(not(target_arch = "aarch64"))]
@@ -9410,6 +9431,8 @@ fn builtin_shim(name: &str) -> Option<usize> {
         "pthread_setspecific" => sh_pthread_setspecific as *const () as usize,
         #[cfg(target_arch = "aarch64")]
         "pthread_create" => sh_pthread_create as *const () as usize,
+        #[cfg(target_arch = "aarch64")]
+        "pthread_join" => sh_pthread_join as *const () as usize,
         "__open_2" => sh_open2 as *const () as usize,
         "open" => sh_open as *const () as usize,
         "unlink" => sh_unlink as *const () as usize,

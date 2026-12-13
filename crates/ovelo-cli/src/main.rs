@@ -3105,6 +3105,12 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                         script_events.push((t, 6, 0, 0, 0, 0));
                         t += 150;
                     }
+                    "dumpview" => {
+                        // Logical view-tree diagnostic: reports view existence,
+                        // text, visibility and frames independently of raster
+                        // rendering. kind=7 marker.
+                        script_events.push((t, 7, 0, 0, 0, 0));
+                    }
                     "waitidle" if parts.len() >= 3 => {
                         // Pause the script until the frame generation has
                         // been stable for the given quiet milliseconds —
@@ -3230,7 +3236,9 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
             }
             script_pos += 1;
             if let Some((vm, _)) = &mut guest {
-                if kind == 5 || kind == 6 {
+                if kind == 7 {
+                    let _ = sup.supervise("viewdump", move || vm.view_debug_dump());
+                } else if kind == 5 || kind == 6 {
                     let act = vm.current_activity();
                     if act != 0 {
                         let cbs: Vec<String> = if kind == 5 {
