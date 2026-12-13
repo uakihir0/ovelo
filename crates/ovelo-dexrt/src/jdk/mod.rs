@@ -1881,6 +1881,12 @@ pub(crate) fn monitor_enter_blocking(vm: &mut Vm, h: u32) -> crate::Rt<()> {
     mon_attribute_thread(vm);
     let cur = vm.cur_thread;
     if cur == 0 {
+        // cont.1951: census of unattributed monitor entry — if input or
+        // frame dispatch paths run unattributed, every synchronized
+        // block in their callees is a silent no-op (no mutual exclusion).
+        if std::env::var_os("OVELO_MONDBG").is_some() {
+            eprintln!("[mondbg] unattributed monitor enter h{h}");
+        }
         return Ok(());
     }
     loop {
