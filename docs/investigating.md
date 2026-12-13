@@ -40413,3 +40413,5 @@ probe + fabdbg2 runtime trace):
   still don't reach the capture even at correct color — the text paint
   lane is a separate remaining sub-leaf, as is the corner radius
   resolution (cont.6567) and the unpainted icon.
+
+cont.6586 — progressbars timer-form renders with correct current-time prefill (2026-12-13 13:34/13:35) + timezone — datetime introspection positive; layout overlapping. tsukanov counter renders correctly but tap-anywhere increment no-op (full-screen touch target family).
