@@ -10837,6 +10837,93 @@ mod string_stream_tests {
     }
 
     #[test]
+    fn primitive_take_and_drop_while_follow_ordered_prefix_semantics() {
+        // Guest IntPredicate: test(x) = x < 3. The comparison is performed
+        // in bytecode so the regression proves the stream invokes test.
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ltest/LessThanThree;",
+            sup: None,
+            ifaces: &["Ljava/util/function/IntPredicate;"],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "test",
+                lits: &[],
+                ret: "Z",
+                params: &["I"],
+                is_virtual: true,
+                regs: 4,
+                ins: 2,
+                outs: 0,
+                // result=0; limit=3; if param<limit jump to result=1.
+                insns: vec![
+                    0x0012, // const/4 v0,0
+                    0x3112, // const/4 v1,3
+                    0x1334, 0x0003, // if-lt v3,v1,+3
+                    0x000f, // return v0 (false)
+                    0x1012, // const/4 v0,1
+                    0x000f, // return v0
+                ],
+                tries: vec![],
+            }],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let pred = V::Ref(vm.instantiate("Ltest/LessThanThree;").expect("predicate instantiate"));
+        let st = match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/IntStream;",
+            "of",
+            "(IIII)Ljava/util/stream/IntStream;",
+            &[V::I32(1), V::I32(2), V::I32(3), V::I32(4)],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("IntStream.of must resolve"),
+        };
+        let taken = match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/IntStream;",
+            "takeWhile",
+            "(Ljava/util/function/IntPredicate;)Ljava/util/stream/IntStream;",
+            &[st, pred],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("takeWhile must resolve"),
+        };
+        if let V::Ref(h) = taken {
+            match vm.heap.get(h) {
+                Some(Obj::Host { desc, .. }) => assert_eq!(desc, "Ljava/util/stream/IntStream;", "oracle: takeWhile preserves IntStream"),
+                _ => panic!("takeWhile host stream expected"),
+            }
+        }
+        let sum = crate::jdk::call(&mut vm, "Ljava/util/stream/IntStream;", "sum", "()I", &[taken]);
+        assert!(matches!(sum, Ok(Some(Some(V::I32(3))))), "oracle: takeWhile keeps 1,2");
+
+        let st = match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/IntStream;",
+            "of",
+            "(IIII)Ljava/util/stream/IntStream;",
+            &[V::I32(1), V::I32(2), V::I32(3), V::I32(4)],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("IntStream.of must resolve"),
+        };
+        let dropped = match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/IntStream;",
+            "dropWhile",
+            "(Ljava/util/function/IntPredicate;)Ljava/util/stream/IntStream;",
+            &[st, pred],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("dropWhile must resolve"),
+        };
+        let sum = crate::jdk::call(&mut vm, "Ljava/util/stream/IntStream;", "sum", "()I", &[dropped]);
+        assert!(matches!(sum, Ok(Some(Some(V::I32(7))))), "oracle: dropWhile keeps 3,4");
+    }
+
+    #[test]
     fn primitive_stream_iterators_and_spliterators_have_specialized_types() {
         let mut vm = empty_vm();
         let st = match crate::jdk::call(
