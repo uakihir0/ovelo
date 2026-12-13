@@ -2453,6 +2453,13 @@ pub(crate) fn regex_split(pat: &str, text: &str, limit: i32) -> Vec<String> {
     // match's end DO produce empty pieces (`x*` on "axxxb" is
     // [a, , b, ] with negative limit). Scanning after an empty match
     // advances one scalar, exactly like Matcher.find.
+    // oracle: limit 1 never splits — the output is the input itself in
+    // every case (probe: "axb"/x, "abc"/x*, "ab"/"" all answer [input]).
+    // Skip the scan entirely; the JDK walks it only to throw the work
+    // away.
+    if limit == 1 {
+        return vec![text.to_string()];
+    }
     let mut out: Vec<String> = Vec::new();
     let mut index = 0usize;
     let mut from = 0usize;
@@ -2479,10 +2486,13 @@ pub(crate) fn regex_split(pat: &str, text: &str, limit: i32) -> Vec<String> {
             match_count += 1;
         } else if match_count == limit - 1 {
             // last one — the remainder of the input lands in the
-            // final piece.
+            // final piece. Neither branch can fire after this, so the
+            // scan stops here: the JDK keeps walking matches purely to
+            // discard them, which quadratic-cost engines cannot afford.
             out.push(chars[index..n].iter().collect());
             index = e;
             match_count += 1;
+            break;
         }
         from = if e == s { e + 1 } else { e };
     }

@@ -89,8 +89,9 @@ fn drain_results_stream(vm: &mut Vm, v: V) {
         return;
     }
     pseudo_set(vm, h, crate::jdk::io::P_RX_RESULTS_SRC, V::Ref(0));
+    let t = crate::jdk::io::rx_results_decode(vm, mh);
     let mut out: Vec<V> = Vec::new();
-    while let Some(mr) = crate::jdk::io::rx_results_pull(vm, mh) {
+    while let Some(mr) = crate::jdk::io::rx_results_pull(vm, mh, &t) {
         out.push(mr);
     }
     if let Some(Obj::Host {
@@ -762,8 +763,9 @@ fn chain_eval_inner(vm: &mut Vm, src: V, entries: &[(i32, V, i32)], sink: &mut C
         _ => None,
     };
     if let Some(mh) = lazy_matcher {
+        let t = crate::jdk::io::rx_results_decode(vm, mh);
         let mut state = vec![0usize; entries.len()];
-        while let Some(item) = crate::jdk::io::rx_results_pull(vm, mh) {
+        while let Some(item) = crate::jdk::io::rx_results_pull(vm, mh, &t) {
             if chain_expand(vm, item, entries, 0, &mut state, sink)? {
                 break;
             }

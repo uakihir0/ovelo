@@ -8700,10 +8700,19 @@ pub(crate) const P_RX_RESULTS_SRC: u64 = 0xFFFD_FE64;
 /// matcher's storage shape, so the copy carries the spans array and
 /// the pattern slots verbatim.
 fn mint_matchresult(vm: &mut Vm, matcher_h: u32, spans: &[Option<usize>], input: V) -> V {
-    // freeze the input content into a fresh immutable string
-    let frozen = sv(vm, input)
-        .map(|t| jstr(vm, &t))
-        .unwrap_or(V::Ref(0));
+    // freeze the input content at snapshot time. Immutable strings need
+    // no copy at all — reuse the object itself; mutable inputs (the
+    // StringBuilder case) get ONE dynamic copy. jdynstr rather than
+    // jstr: interned strings are GC roots in this runtime, so freezing
+    // through jstr would leak every snapshotted input for the VM's
+    // lifetime.
+    let frozen = match input {
+        V::Ref(ih) if ih != 0 => match vm.heap.get(ih) {
+            Some(Obj::Str(_)) => input,
+            _ => sv(vm, input).map(|t| jdynstr(vm, &t)).unwrap_or(V::Ref(0)),
+        },
+        _ => V::Ref(0),
+    };
     let mr = V::Ref(vm.alloc_host("Ljava/util/regex/MatchResult;", HostState::Slot(frozen)));
     if let V::Ref(mh) = mr {
         let flat: Vec<V> = spans
@@ -8722,12 +8731,11 @@ fn mint_matchresult(vm: &mut Vm, matcher_h: u32, spans: &[Option<usize>], input:
     mr
 }
 
-/// Pull one lazy match for a results() stream: run find() at the
-/// matcher's current resume point, advance it exactly like find does
-/// (empty matches step one scalar), and snapshot the hit as a
-/// MatchResult. None when no further match exists — the shared matcher
-/// is then positioned at the end, exactly like the JDK's lazy stream.
-pub(crate) fn rx_results_pull(vm: &mut Vm, matcher_h: u32) -> Option<V> {
+/// Decode the matcher's input text once for a pull sequence. Streams
+/// consume the input as it stood when consumption began — the JDK
+/// itself specifies nothing for concurrent mutation mid-stream, and
+/// re-decoding per match makes counting quadratic.
+pub(crate) fn rx_results_decode(vm: &Vm, matcher_h: u32) -> Vec<char> {
     let input = match vm.heap.get(matcher_h) {
         Some(Obj::Host {
             state: HostState::Slot(inp),
@@ -8735,8 +8743,23 @@ pub(crate) fn rx_results_pull(vm: &mut Vm, matcher_h: u32) -> Option<V> {
         }) => *inp,
         _ => V::Ref(0),
     };
-    let text = sv(vm, input).unwrap_or_default();
-    let t: Vec<char> = text.chars().collect();
+    sv(vm, input).unwrap_or_default().chars().collect()
+}
+
+/// Pull one lazy match for a results() stream over the pre-decoded
+/// input: run find() at the matcher's current resume point, advance it
+/// exactly like find does (empty matches step one scalar), and snapshot
+/// the hit as a MatchResult. None when no further match exists — the
+/// shared matcher is then positioned at the end, exactly like the
+/// JDK's lazy stream.
+pub(crate) fn rx_results_pull(vm: &mut Vm, matcher_h: u32, t: &[char]) -> Option<V> {
+    let input = match vm.heap.get(matcher_h) {
+        Some(Obj::Host {
+            state: HostState::Slot(inp),
+            ..
+        }) => *inp,
+        _ => V::Ref(0),
+    };
     let pat = pseudo_get(vm, matcher_h, P_ACTION)
         .and_then(|v| sv(vm, v))
         .unwrap_or_default();
@@ -8753,7 +8776,7 @@ pub(crate) fn rx_results_pull(vm: &mut Vm, matcher_h: u32) -> Option<V> {
         return None;
     }
     let rx = rx::Rx::compile_cached(&pat)?;
-    let m = rx.find(&t, lo, from, hi)?;
+    let m = rx.find(t, lo, from, hi)?;
     let st = m[0].unwrap_or(0);
     let en = m[1].unwrap_or(0);
     pseudo_set(vm, matcher_h, P_RX_FROM, V::I32(if en > st { en } else { en + 1 } as i32));
@@ -27021,6 +27044,16 @@ mod regex_matcher_tests {
             ("x*", "axxxb", -1, vec!["a", "", "b", ""]),
             ("x*", "axxxb", 0, vec!["a", "", "b"]),
             ("^", "abc", -1, vec!["abc"]),
+            // oracle: limit 1 never splits, whatever the pattern
+            ("x", "axb", 1, vec!["axb"]),
+            ("x*", "abc", 1, vec!["abc"]),
+            ("", "ab", 1, vec!["ab"]),
+            // positive-limit tail semantics with zero-width matches
+            ("x*", "axxxb", 2, vec!["a", "b"]),
+            ("x", "axbxc", 2, vec!["a", "bxc"]),
+            // oracle: empty pattern never yields a leading empty piece
+            ("", "ab", 0, vec!["a", "b"]),
+            ("", "ab", -1, vec!["a", "b", ""]),
         ] {
             let ps = jstr(&mut vm, pat);
             let po = pattern_call(&mut vm, "compile", &[ps]).unwrap().unwrap();
