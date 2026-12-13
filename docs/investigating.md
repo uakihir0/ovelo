@@ -40719,3 +40719,28 @@ cont.6601 — sensorkraken renders but PROBE SENSORS no navigation; button bitma
 cont.6602 — **woheller69 level dialog-dismiss chain + correct instrument render** — crosshair canvas + centered bubble + live 00.0°/00.0° angle readouts (correct zero-sensor degradation). woheller69 chain #4. solitaire renders appbar but body empty (loading family).
 
 cont.6603 — **fossify contacts (major) full render + bottomnav chain** — search bar/empty state/dialer FAB/Contacts-Favorites-Groups nav all correct; Groups tab switch verified. Honest: + FAB no-fire (compose-backed FAB hit family).
+
+## cont.2045 — ovelo.park is the INTENTIONAL cooperative-suspend mechanism, but it escapes run() as a vmerr — whether the scheduler resumes the runnable or the worker dies is THE discriminating question (2026-12-13)
+
+- lang.rs reading: ovelo.park@lang is deliberately raised to unwind
+  the dex stack for cooperative scheduling (ReferenceQueue.remove
+  blocking, sleeps). The mechanism registers sleep_until +
+  park_waiters for cur_runnable before raising. BUT the probe
+  shows it surfacing as `[vmerr] ... in Lny2;.run()V` — a vm-
+  error at the run() boundary, repeated constantly.
+- Discriminating question for next segment: does the runnable
+  scheduler treat ovelo.park as a suspend-and-reschedule signal
+  (thread resumes after due) or as a fatal thread error (worker
+  dies — async loads never complete)? Read the thread/runnable
+  executor lane (grep "park_waiters" consumers) — if the consumer
+  exists and reschedules, park is noise and the black-tile hunt
+  moves on; if nothing consumes park_waiters, EVERY parked worker
+  is permanently dead — a major runtime defect affecting all
+  coroutine/glide async work, and the fix is to implement the
+  reschedule. Verify: `grep -rn "park_waiters" crates/ovelo-dexrt/
+  src/` — count consumers vs producers.
+- The glide cleaner-thread connection: glide recycles bitmaps via
+  ReferenceQueue — remove() parks forever; if the cleaner thread
+  dies instead of resuming, pool corruption is plausible but not
+  obviously the black-tile mechanism.
+- Suite 926+1 green; UNPUSHED 0; disk 1.9Gi.
