@@ -38160,6 +38160,17 @@ cont.6417 — **menu-NPE leaf: menu XML + onCreateOptionsMenu bytecode fully map
 
 cont.6421 — harvest wave: **com.easyfitness (Fast N Fitness) onboarding swipe chain verified** — detailed bodybuilder splash → swipe advances to page 2 "Quick and easy". Honest fidelity defect: page-2 bench-press illustration renders as white silhouette — detail fills missing (bitmap tint/mask handling differs between pages; same-family evidence as color-fill gaps). com.github.mkalmousli.floating_mute/com.retekey/me.yardenac.comaphone/sh.ikl.liteshort/com.aisleron/de.j4velin.wifiAutoOff captured.
 
+## cont.1990 — fossify.contacts renders correctly end-to-end, zero stubs (2026-12-13)
+
+- Third corpus probe: org.fossify.contacts boots and paints Search
+  appbar with filter/sort icons, green dialer FAB, + FAB, bottom tab
+  bar (Contacts/Favorites/Groups icon+label) all correct on first
+  settle — evidence fossify-contacts-rendered-probe1-cont1990.png.
+  Zero stub hits. The fossify family evidence base now covers two
+  distinct surfaces (calendar month grid, contacts tabbed list) —
+  supporting the shared-codebase confidence for the other 11 apps.
+  Probe command shape identical to cont.1981/1985.
+
 cont.6422 — **runtime fix: toast default view tagged android.R.id.message**. com.deva.knot Save chain NPE pinpointed via TRACE_THROW+disasmq: guest restyles its toast via getView().findViewById(android.R.id.message=0x0102000b); our makeText default TextView carried no view id → null receiver on setTextColor → exception toast instead of "Knot saved". Fix: pseudo-set P_VIEW_ID=0x0102000b on the default toast TextView (find_in_tree matches root itself). Verified: input→SAVE→"Knot saved" toast end-to-end. Benefits ALL toast-restyling apps (common appcompat pattern). 909 tests pass.
 cont.6423 — harvest wave: **io.timelimit.android.open wizard chain verified** (ACCEPT AND CONTINUE → page 2 with back arrow + ADD KEY example + NEXT); **com.maze_squirrel flagship landscape game render** — detailed pixel-art maze, grass/flower tiles, dirt paths, squirrel+acorn+key+star sprites, HUD counters (x5 squirrels etc), dual virtual dpads with character art. **io.github.choganhq.chogan high-fidelity welcome render** — shiba vector logo, language picker with correct فارسی/中文/العربية/हिन्दी/Ελληνικά script rendering, page dots, coral Next button.
 
