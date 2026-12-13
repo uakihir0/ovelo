@@ -40689,3 +40689,5 @@ cont.6601 — sensorkraken renders but PROBE SENSORS no navigation; button bitma
 cont.6602 — **woheller69 level dialog-dismiss chain + correct instrument render** — crosshair canvas + centered bubble + live 00.0°/00.0° angle readouts (correct zero-sensor degradation). woheller69 chain #4. solitaire renders appbar but body empty (loading family).
 
 cont.6603 — **fossify contacts (major) full render + bottomnav chain** — search bar/empty state/dialer FAB/Contacts-Favorites-Groups nav all correct; Groups tab switch verified. Honest: + FAB no-fire (compose-backed FAB hit family).
+
+cont.6604 — moekadu metronome renders correct 120bpm default + circular controls but dialog/body z-order overlap (lane transition-painting family).
