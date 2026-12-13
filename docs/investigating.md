@@ -38683,3 +38683,34 @@ probe: MSRDBG-style tracing of the exact spec modes and results at
 each chain level (the existing msrdbg instrumentation covers
 CoordinatorLayout-family only — extend the filter to
 SwipeRefreshLayout/LinearLayout/FrameLayout for this tree).
+
+## cont.2005 — PERMDEBUG probe: media permissions GRANTED; permission-gate theory refuted (2026-12-13)
+
+- permdbg instrumentation added to the Context check lane (it only
+  existed in the PackageManager lane). Probe evidence
+  fossify-gallery-permdbg-cont2005.log.gz: READ_MEDIA_IMAGES=true,
+  READ_MEDIA_VIDEO=true, ACCESS_MEDIA_LOCATION=true — every media
+  permission the gallery gates on IS granted. Permission-gate
+  theory REFUTED. READ_EXTERNAL_STORAGE=false is correct AOSP
+  behavior (maxSdkVersion=32, host reports 33+) and irrelevant to
+  the media gate. READ_EXTERNAL_STORAGE/ACCESS_NETWORK_STATE=false
+  because they are not in the seed — the seed has 13 entries and
+  uses-permission-sdk-23 IS parsed (manifest.rs:768 covers both
+  tag names).
+- Also this segment: recovered from a CORRUPT target/debug/ovelo
+  (3600-byte truncated file that cargo considered fresh — `file`
+  said "data", probes ran as shell scripts!). Recovery: `touch
+  crates/ovelo-cli/src/main.rs && cargo build` forces the relink;
+  ALWAYS verify with `file /tmp/ovelo-safe | grep Mach-O` after
+  copying — size alone is not enough. Suspected cause: concurrent
+  session builds racing in the same target dir.
+- Remaining defect candidates in priority order: (1) loader/
+  executor thread dying silently before delivering rows (adapter
+  never attaches); (2) query routed via provider_authorities
+  instead of the media_cursor lane. Next exact step: DRAINDBG
+  probe — media_cursor has an OVELO_DRAINDBG eprintln printing
+  row counts per query: `OVELO_DRAINDBG=1 OVELO_PICKER_CANCEL=1
+  /tmp/ovelo-safe run org.fossify.gallery > /tmp/gald.log 2>&1 &` —
+  if NO [media_cursor] lines appear, the app never reaches the
+  query (candidate 1); if rows>0 appear, the defect is in the
+  cursor-read or adapter-delivery lane (candidate 2 refined).

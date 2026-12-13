@@ -20595,6 +20595,12 @@ fn context_call(
                 let g = perm_arg(vm, args)
                     .map(|p| vm.granted_permissions.contains(&p))
                     .unwrap_or(true);
+                if std::env::var_os("OVELO_PERMDEBUG").is_some() {
+                    eprintln!("[permdbg] ctx-{} arg={:?} granted={} setsize={} sample={:?}",
+                        name,
+                        perm_arg(vm, args), g, vm.granted_permissions.len(),
+                        vm.granted_permissions.iter().take(6).collect::<Vec<_>>());
+                }
                 Some(Some(V::I32(if g { 0 } else { -1 })))
             } else if matches!(name, "stopService") {
                 Some(Some(V::I32(1)))
