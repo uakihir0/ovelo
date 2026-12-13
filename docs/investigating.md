@@ -38923,3 +38923,29 @@ row-inflation context's metrics, just at a lesser magnitude than
 cont.6521 hypothesized. Decisive cheap probe: log the actual
 P_TSIZE values and the density/metrics of the row inflation context
 versus the summary textview's.
+
+## cont.6523 — count-glyph size is actually near-normal: text-scale theory weakened further, alpha/coverage back in focus
+
+Reference measurement in the same capture: summary-text digits render
+at ~10-12px glyph height; the count digit measured 9px — nearly the
+same scale. The text-size-scaling theory (cont.6521) is therefore
+largely refuted for the counts: they render at close to correct size
+but with most pixels weak — returning the prime suspect to paint
+alpha attenuation or coverage/rasterization divergence in the
+typeface path used by the row subtree (the counts ARE visibly
+anti-aliased-grey rather than solid). Open questions for the next
+probe, in order: (1) does the row subtree inherit a fractional
+view-alpha (viewdbg alpha census on the row subtree — the FAB-menu
+alpha=0.5f machinery writes alpha on deckpicker_view ancestors when
+toggling; a partial application or a stale multiply could ghost the
+entire list contents — this ALSO explains the invisible "Default"
+name: dark-grey text at half alpha on white is still visible though,
+so not sufficient alone); (2) typeface bold-synthesis — the name is
+textStyle=bold; if the bold path renders empty/broken glyphs the
+name vanishes while regular-weight counts paint — CHECK: the counts
+are NOT bold, the name IS — this is now the cleanest single
+discriminator for the name/count asymmetry; (3) maxLines=2/ellipsize
+measure interplay clipping the name paint. Fastest decisive probe
+for (2): capture text rendering of any bold vs regular text in a
+controlled fixture or grep the boot log for typeface creation
+warnings in the row inflation path.
