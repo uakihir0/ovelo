@@ -34946,3 +34946,8 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - com.blogspot.e_kanivets.moneytracker: week summary UI renders with correct color-coded income/expense.
 - com.emacberry.uuid0xfd6fscan: correct location-service degradation.
 - eu.halaser.beamctrl: blank.
+
+## cont.6071 — birday welcome renders
+
+- com.minar.birday: welcome screen with correct vector bird illustration.
+- net.daverix.urlforward: correct empty-state. hans.b.skewy1_0: no window.
