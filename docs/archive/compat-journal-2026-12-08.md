@@ -25836,3 +25836,31 @@ method is positional dex analysis of the re-execution path in
 tasks.org's own dex — or an ovelo-level trace of whether re-executed
 bodies reach their state reads (startRestartGroup/endRestartGroup
 census pair asymmetry would show skipping without needing field names).
+
+### cont.1962 — re-execution DOES enter composable bodies; interiors skip wholesale
+
+Combined-timeline methdbg probe (performRecompose/recomposeToGroupEnd/
+startRestartGroup/endRestartGroup/skipToGroupEnd interleaved): every
+recomposeToGroupEnd is followed by startRestartGroup activity (44/44) —
+the restart lambda invocation works and composable bodies are re-entered.
+The vacuity is therefore NOT invocation failure. But the event pattern
+is start-then-immediately-skip (`startRestartGroup ×N → skipToGroupEnd`
+with endRestartGroups and almost no interior activity), and the
+established fact stands that zero state re-reads occur post-strip — so
+bodies re-enter and then skip their interiors wholesale, including the
+scopes that were genuinely invalidated and must not skip.
+
+Leaf final form (quantum-off firstboot): the skip decision inside
+re-executed composable bodies mis-fires true universally. In compose
+1.12 that decision is `skipping = !inserting && !reusing &&
+!providersInvalid && currentRecomposeScope?.requiresRecompose == false
+&& !forciblyRecompose` — the requiresRecompose flag is set in
+addRecomposeScope from a second invalidations.removeLocation(reader.parent)
+lookup, a subtle double-removal interplay with the recompose walk's own
+earlier removal. A miss there — or a divergence in the packed-flags int
+(5558=156/4559=1 positional dump shows a bit-packed flags int, not a
+plain boolean) — makes every re-execution skip. The mechanism is now
+concrete enough for a targeted runtime experiment: force skipping off
+(`forciblyRecompose` path or the forceRecomposeScopes API) and observe
+whether firstboot navigation revives — a positive result both confirms
+the mechanism and is itself a candidate (heavy-handed) fix.
