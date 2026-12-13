@@ -37459,3 +37459,34 @@ leak is unscoped.
   ToggleButton, Switch, Spinner, ListView, GridView,
   HorizontalScrollView, NestedScrollView, Toolbar, appcompat Toolbar)
   — all construct clean, negative direction intact. 902+1 green.
+
+## cont.6340 — signalsense render; peakorama degradation
+
+- com.signalsense.app: polished network-monitor dark UI — circular gauge with correct "No Data / Mobile data is off" radio introspection, onboarding overlay, stats row.
+- org.woheller69.PeakOrama: AR peak viewer shell with info dialog.
+- com.abast.homebot: renders with overlap defects. com.simpledecredwidget/de.lukaspieper.gcam.services: no window.
+
+## cont.6341 — wipe key generation verified
+
+- net.oblivion.wipe: remote-wipe key GENERATED and displayed (yEM60U-OhZYnJ-WAnKv6-...) — RNG/key-generation pipeline live; spinner shows "1 Month" default.
+- com.ruesga.rview: Gerrit setup wizard renders.
+- com.rascarlo.power.button.tile, com.github.girator.rebooter: probed.
+
+## cont.6342 — wave: aard2/atmosphere/radar mostly blank
+
+- itkach.aard2: dictionary lookup shell renders.
+- org.tamanegi.atmosphere, com.danhasting.radar: appbar only, content blank (negatives).
+- de.jrpie.android.launcher: no window. dev.tagmacro: probed.
+
+## cont.6343 — alwayson SKIP chain; fantastischmemo db stats
+
+- io.github.domi04151309.alwayson: CHAIN — SKIP advances permission wizard page 1 (Display over other apps) → page 2 (Read phone state, correct icons/explanations).
+- org.liberty.android.fantastischmemo: flashcard database OPENED with correct card statistics "french-body-parts.db Total:28 New:28 Rev:0" — database introspection pipeline live.
+- org.zephyrsoft.trackworktime: storage-permission dialog renders (overlap defects).
+- com.nitish.privacyindicator, io.github.jqssun.displayextend: probed.
+
+## cont.6344 — wave: lincal changelog, gardine color swatches
+
+- felixwiemuth.lincal: changelog dialog renders full formatted version history (rich text).
+- by.yauhenl.gardine: widget settings list with correct COLOR SWATCHES for collapsed/expanded widget background colors — color preference state evidence.
+- software.mdev.bookstracker: blank (negative). btools.routingapp, name.lmj001.savetodevice: probed.
