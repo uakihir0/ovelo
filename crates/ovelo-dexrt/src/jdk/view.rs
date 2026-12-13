@@ -32390,6 +32390,11 @@ mod tests {
         if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(arr) {
             data.push(V::Ref(child));
         }
+        // Inflation-time roots join view_roots for reachability, but once
+        // adopted the view is reachable through its parent — keeping it
+        // pollutes every key/hit scan with dead trees (probe36: 19 of 21
+        // scan roots were adopted menu-item debris).
+        vm.view_roots.retain(|r| *r != child);
     }
 
     // Regression for the popup-detach leaf (keepassdx entry-list input
@@ -32446,6 +32451,27 @@ mod tests {
     // early-returned (no root linked yet) and the show completed
     // afterwards, leaving a modal that consumed every touch with no way
     // to ever dismiss it again. The dismissal must survive the race.
+        #[test]
+    fn adopted_child_leaves_view_roots() {
+        // cont.1886 structural defect (probe36 scanroot evidence): every
+        // inflation-time root joins view_roots for findViewById reachability,
+        // but nothing ever removes it when the view is ADOPTED into a parent
+        // tree — probe36 counted n=21 key scan roots of which 19 were
+        // adopted ActionMenuItemView leaf debris. The scan then walks every
+        // dead tree per key event (throughput) and foreground-scoping
+        // reasoning is muddied by phantom roots. Once adopted the view is
+        // reachable through its parent, so view_roots must drop it.
+        let mut vm = test_vm();
+        let parent = bare_view(&mut vm);
+        let child = bare_view(&mut vm);
+        vm.view_roots.push(child);
+        add_child(&mut vm, parent, child);
+        assert!(
+            !vm.view_roots.contains(&child),
+            "adopted child must leave view_roots (scan-root pollution)"
+        );
+    }
+
     #[test]
     fn dialog_dismiss_before_show_aborts_registration() {
         let mut vm = test_vm();

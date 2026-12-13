@@ -33776,6 +33776,29 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - ch.cryptobit.letterbox: giant gradient-shaded apple illustration decodes beautifully.
 - community.fairphone.checkup: hardware-test list renders.
 
+## cont.1886 — scan-root pollution fix: adopted children leave view_roots (2026-12-13)
+
+- probe36 scanroot instrumentation (now permanent keydbg tooling)
+  exposed the defect: 21 key scan roots per key event, 19 of them
+  adopted ActionMenuItemView leaf debris — inflation-time roots join
+  view_roots for findViewById reachability but nothing removed them
+  on adoption, so every key/hit scan walked dead trees. Fix: add_child
+  now drops the child from view_roots (failing-first test
+  adopted_child_leaves_view_roots, 851+37 green).
+- toFormattedColorInt typed-catch test GREEN and in the suite: the
+  blocking chain was harness-side — (a) my const/4 nibbles inverted
+  vs dex 11n (verifier standard-correct), (b) the virt() helper
+  hardcodes params:&[] so the proto truncated invoke args to
+  receiver-only. Existing negative tests pinned nothing (any index
+  throws on ""). Lesson: harness virt() needs real arities; weakly
+  pinned throw-tests can't validate arg passing.
+- Nbvcxz wall-clock recorded in docs/evidence/nbvcxz-wallclock-cont1885.md:
+  ~510ms measured span (chunked post-fix; caveats documented).
+  probe35 treedbg archive at docs/evidence/keepass-treedbg-probe35-cont1885.log.gz.
+- probe36 running with per-scanroot edit-count instrumentation —
+  editor-phase EDITED-scan roots will discriminate scan-root
+  membership vs visibility vs is_edit_text coverage.
+
 ## cont.5938 — accelerace neon racing game canvas fidelity stunning
 
 - org.asafonov.accelerace: racing game renders live — neon road with dashed centerline, glowing car sprite, tree/rock borders, pause + score HUD with glow effects. Canvas game graphics top-tier fidelity.
