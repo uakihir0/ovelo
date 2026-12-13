@@ -40800,3 +40800,22 @@ cont.6605 — **clipboardeditor input+counting chain verified** — "hello world
 - Suite 926+1 green; UNPUSHED 0; disk 1.9Gi.
 
 cont.6606 — apollo music player enumerates media store (Download album + placeholder art + playback control bar) — measure-scatter honest negative.
+
+## cont.2048 — delivery lane FIRES: 51 setImageDrawable hits — drawables ARE delivered to ImageViews; defect not in the delivery call itself (2026-12-13)
+
+- METHDBG=setImage probe: 51 setImageDrawable + 1 setImageResource
+  — the delivery lane fires repeatedly (rebinds). Evidence:
+  docs/evidence/fossify-gallery-delivery-cont2048.log. The black
+  tiles' defect is therefore NOT a missing delivery call — it's
+  either (a) delivery of an error/placeholder drawable because the
+  load FAILED guest-side for the two small images (a size-specific
+  exception in the load pipeline — the remaining unprobed lane),
+  or (b) a correct drawable whose content is correct but renders
+  black for reasons already refuted — making (a) the primary.
+- Exact next probe for (a): trace glide's error path — METHDBG
+  filter "onLoadFailed" — if it fires exactly twice per grid pass,
+  the small loads are failing guest-side; then TRACE_THROW during
+  the load window catches the causing exception. If zero, delivery
+  of valid content confirmed and the hunt returns to the render
+  lane with fresh eyes.
+- Suite 926+1 green; UNPUSHED 0; disk 1.9Gi.
