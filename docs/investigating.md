@@ -38339,6 +38339,26 @@ cont.6454 — wave: **USTravelConverter bitmap render** — full-bleed photograp
 
 cont.6455 — **dscautorename dialog-dismiss chain verified** — Help AlertDialog OK dismissed revealing full preference hierarchy (Language/theme/renaming options with correct OFF link states/[No folder] summary). View-dialog family stable again. apipepanic empty shell.
 
+## cont.1998 — fossify batch probe complete: 9 apps, two implementable veins (2026-12-13)
+
+- Batch probe of all 9 remaining fossify apps (95s settle each,
+  command shape cont.1981, driver script archived): math, messages,
+  paint, filemanager, phone, voicerecorder, keyboard — ALL zero
+  stubs, alive. Evidence docs/evidence/fossify-batch-cont1998/.
+- TWO implementable veins found:
+  1. camera: Bitmap.extractAlpha() — 32 hits. AOSP: returns a new
+     bitmap containing only the source's alpha channel. Graphics
+     lane, implementable — NOT camera hardware. NEXT IMPLEMENTATION
+     TARGET (failing-first test both directions).
+  2. musicplayer: AudioManager.getParameters(String) — 1 hit.
+     Hardware audio parameter query; empty-string return is the
+     correct sandbox answer, but the method should be HANDLED not
+     stubbed.
+- fossify family census COMPLETE: all 13 apps probed, 11 fully
+  clean. Exact next step: implement extractAlpha in the bitmap lane
+  (grep crates/ovelo-dexrt/src/jdk/gfx.rs for existing Bitmap arms
+  first — shadowing rules).
+
 cont.6456 — wave: **teclado correct IME-not-enabled detection** (accurate introspection dialog — IME indeed not enabled, correct degenerate). **feedexfork partial** — correct appbar+icons but feed list empty (async load or empty state not materialized); drawer tap inconclusive.
 
 cont.6457 — wave: ricordamelo partial (correct green theme+icons but severe tab-label measure-collapse overlap). redtrigger dark empty. upgradeall no window (crashes/exits — recorded).
