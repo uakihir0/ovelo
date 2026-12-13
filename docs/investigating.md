@@ -38194,3 +38194,18 @@ cont.6426 — harvest wave: **biz.binarysolutions.healthybatterycharging correct
 cont.6427 — harvest wave: **org.malinux.lectureFrancais flagship-tier render** — French reading education: cream header card + chalkboard illustration, correct serif typography, three level rows with detailed animal bitmap illustrations (bird/rabbit/cat) + phoneme speech bubbles. Honest negative: neither tapview ("Niveau 1" not in raster index — bitmap-rendered rows) nor coordinate tap navigates (custom row hit gap). **subins2000.manglish partial convert chain** — CONVERT button fired and output field materialized below buttons, but input text invisible (black-on-black theme fidelity defect — text color vs dark input background). **com.aravi.dot quantitative negative**: ball position pixel-identical across captures (79.5,93.5 count=753 both) — game loop frozen or input never lands. **lyriondashboard settings structure correct** (blue ON switch renders correctly) but labels dark-on-dark (theme contrast family — lane). com.xnotes dark empty, dadosd partial (cute monster sprite renders, overlapping text measure defects).
 
 cont.6503 — **gate suite r15 telemetry (post-firstboot-fix main, binary Dec 13 06:26)**: PASS canonical-sweep, notes-typing, notes-persist, voicerecorder. FAIL all 8 K-9 typing-family gates (typing/del/backspace/selection/caret/dpad/longpress/selhandle) — reported failure: OCR band shows only welcome/add-account tokens, typed text absent. HOWEVER a manual same-day probe disproves the 'navigation never reached' reading: tapview 'Get started' then 'Add an email account' navigates correctly to the email-field screen (capture: field + Back/Next rendered). So the r15 failures decompose into (a) navigation is timing-sensitive in the gate pacing (works in some runs — the dpad-gate screenshot mid-suite showed the field screen WITH caret), and (b) typing lands garbled when it does land (est@exaplt for test@example.com — the restartInput reentrancy corruption leaf, OVELO_RESTART_NOOP decision probe still pending). notes-persist PASS confirms the data plane end-to-end. The K-9 gate family is now the single largest leverage point: 8/12 gates blocked on one app family's input/navigation path. NEXT: exact gate-sequence repro + OCR capture inspection to split (a) vs (b) per run.
+
+## cont.1992 — Anki (com.ichi2.anki) renders onboarding end-to-end, zero stubs (2026-12-13)
+
+- Sixth corpus probe and the largest app yet: Anki boots, WorkManager
+  jobs run (RescheduleReceiver disabled correctly), ProfileInstaller
+  executes, and the onboarding screen paints perfectly — scheduler
+  copy plus GET STARTED / SYNC FROM ANKIWEB buttons with themed
+  appbar (evidence anki-onboarding-probe1-cont1992.png). Zero stub
+  hits across the entire log. Anki is a rust-backend sqlite-collection
+  app — its boot exercising zero unimplemented surface is the
+  strongest corpus evidence yet of host completeness for
+  non-hardware surfaces. Next surface census: input-script GET
+  STARTED tap → deck list (sqlite-heavy path) — the exact next probe
+  command is cont.1981's shape with package com.ichi2.anki plus
+  `90000 clickview GET STARTED` in the input script.
