@@ -40369,3 +40369,34 @@ cont.6580b — mediclog probe mis-captured (window-match miss), retry pending.
 cont.6581 — **memetastic absolute flagship** — license dialog dismisses → complete meme-template grid: dozens of perfectly decoded bitmaps (rage faces/penguin/troll/potato/photo templates), star badges, bottom nav. Asset enumeration+bitmap decode+grid pipeline complete.
 
 cont.6582 — **forecastie live-weather flagship** — real OpenWeatherMap data for today 13.12.2026: hourly forecasts with correct varying temps (7.6/8.3/10.2°C), wind/pressure/humidity. Network→JSON→list end-to-end. Honest: header area dark-on-dark (theme fidelity).
+
+## cont.2038 — SMOKING GUN: render lane reads handles 118/178 (early allocations) — canvas writes handles 20086/56265+ (late pool generations); mismatch proven (2026-12-13)
+
+- IMGDBG+IMGDBG2 combined probe: write dst handles (blit_affine)
+  are 20086, 56265, 56277, 56284, 56291, 56298, 56376 — all late
+  generation. Render lane direct/deepscan hits are handles 118
+  (118x118, 944+49 hits) and 178 (178x178, 47+25 hits) — early-
+  allocated objects. WRITE and READ handle sets are DISJOINT —
+  the handle-generation mismatch is proven with numbers.
+  Evidence: docs/evidence/fossify-gallery-handles-cont2038.log
+- Interpretation options: (a) h118/h178 are glide BitmapPool
+  objects allocated at startup and reused — the view binds them
+  correctly but the transform writes land in DIFFERENT newer
+  objects, i.e. the pool hands out one object to the view binding
+  and a different one to the decode/transform pipeline;
+  (b) h118/h178 are fossil scratch bitmaps (the suspicious
+  handle==dims coincidence suggests early placeholder creation).
+- CRITICAL counter-evidence to weigh: large images render
+  pixel-perfect — if ALL tiles read only h118/h178, large tiles
+  couldn't show correct distinct content. Either large tiles read
+  their correct own handles (and small tiles fall back to 118/178)
+  or the direct-hit log undercounts the real per-tile handles.
+- Next exact step: log the full image_pixels hit WITH the view
+  handle so each tile's read handle can be paired with its image —
+  extend [img2] direct with the requesting view handle, re-probe,
+  then trace which lane binds h118/h178 into small-image
+  ImageViews (prime suspect: a placeholder/error drawable lane
+  that fires only for images below a size threshold, or inBitmap
+  reuse returning a pool bitmap whose content never got committed
+  because glide checks bitmap dimensions before reuse).
+- Suite 926+1 green; UNPUSHED 0; disk 2.2Gi.
