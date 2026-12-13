@@ -34674,3 +34674,7 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - de.kromke.andreas.opus1musicplayer: correct media enumeration (Albums (4) matching seed count).
 - de.yazo_games.mensaguthaben: dialog content double-rendered (duplication defect).
 - xyz.numerus: sparse.
+
+## cont.6028 — wave batch
+
+- ca.mudar.fairphone.peaceofmind: polished onboarding correct. io.rebble.charon: permission dialog inline family. com.denytheflowerpot.scrunch: blank body.
