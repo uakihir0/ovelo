@@ -37114,3 +37114,9 @@ leak is unscoped.
 - v4lpt.vpt.c016.TPC: CHAIN verified — START TIMER → live pomodoro pie chart: red work segment, dark-red elapsed sweep, teal break arc, white dial hand. Custom canvas arc rendering with live timer state.
 - freemap.hikar: landscape AR hiker — camera black (expected), HUD alive "Elevation 0.000m Hfov 40.000".
 - org.epstudios.morbidmeter: blank.
+
+## cont.6315 — botox onboarding chain; battery temperature live sensor
+
+- com.destructo.botox: CHAIN verified — NEXT x3 advances through onboarding (illustrations render beautifully) to subscription page. Honest fidelity: "Sub…" title clipped, sparse layout (measure-collapse).
+- barilyuk.batterytemperature: LIVE SENSOR — "Battery Temperature: 30.0 °C" real readout + time-series graph with accurate time axis (-58s…0s). Lower settings region heavily overlapped (measure-collapse). Sensor introspection pipeline verified.
+- com.github.fi3te.notificationcron: empty shell + FAB.
