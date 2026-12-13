@@ -38996,3 +38996,5 @@ genuinely bold font resource rather than synthesis. Decisive probe:
 side-by-side render test of identical text with textStyle normal vs
 bold in any fixture app, or instrument the typeface creation path
 for the row inflation context.
+
+cont.6489 — wave: **cpudefense flagship-grade menu render** — chip bitmap logo, circuit-trace vectors with solder joints, correct unlit seven-segment 8.8.8.8, DIP-switch bitmap; honest negative: START NEW GAME button dead (custom imagebutton hit family). **shareviahttp** correct PICK FILES render. **openbooksdownloader** empty shell.
