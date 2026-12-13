@@ -39059,3 +39059,7 @@ cont.6491 — wave: **boshiamyime high-fidelity CJK settings render** — Tradit
   this as the measured answer to the kicker's suggestion, not a
   re-litigation. The cursor iteration test itself is written and
   awaiting one green execution.
+
+cont.6492 — wave: **yucata.envoy correct degenerate introspection** — "incomplete login information" + placeholder states correctly detected/rendered. **rollingdashboard** correct French empty state but icon tint broken (black squares/circles). **moodlewrapper** appbar only (WebView body — lane).
+
+cont.6493 — **dudeofx.eval flagship arithmetic chain** — type 2+3*4 + Enter → history shows "> 2+3*4" + "**14.0**" — correct operator precedence! input→parse→eval→history end-to-end. **freifunk** correct Infos-zur-Karte button but map empty (tile/WebView lane). **boop** near-empty shell.
