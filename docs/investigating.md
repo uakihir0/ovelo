@@ -37876,3 +37876,8 @@ leak is unscoped.
 
 - com.kazufukurou.nanji: settings list renders BUT text shows glyph corruption — "Svstem" for "System", "Toqgle" for "Toggle" — descender letters (y, g) render with wrong glyphs in this font path. New concrete text-fidelity defect family evidence (distinct from tofu).
 - uk.co.bitethebullet.android.token: OTP empty state + FAB. com.xmission.trevin.android.notes: blank-ish. com.rohitsuratekar.NCBSinfo, hu.kadatsoft.smsreply: probed.
+
+## cont.6386 — haven onboarding render; image-button hit negative
+
+- io.github.kennethchoinfosec.haven (work-profile isolation tool): welcome onboarding renders correctly (icon + explanatory text). HONEST negative: the Next arrow image-button does not fire via coordinate taps — consistent with the view-image-button hit family (motioneye/fatesheets FABs).
+- de.toshsoft.tsvnc: VNC connection form renders (field labels show square-tofu corruption). nightlock.peppercarrot: black-cover grid persists (known). app.hkTransport, com.katsuyamaki.DroidOSFOSSLauncher: probed.
