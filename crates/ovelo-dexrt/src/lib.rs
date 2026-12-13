@@ -11605,6 +11605,33 @@ impl Vm {
                                                         if targets.is_empty() {
                                                             targets.push(vh);
                                                         }
+                                                        // cont.1936: dump the write
+                                                        // elements' class names — the
+                                                        // decisive test of WHAT the tap
+                                                        // actually writes (nav state vs
+                                                        // incidental ripple states).
+                                                        {
+                                                            let mut names: Vec<String> = Vec::new();
+                                                            for t in targets.iter().take(6) {
+                                                                if let Some(Obj::Instance { class_idx: tci, .. }) =
+                                                                    self.heap.get(*t)
+                                                                {
+                                                                    if let Some((tcg, tdef)) = self.def_loc_of(*tci) {
+                                                                        if let Some(td) = self.dex_of(tcg) {
+                                                                            let tn = td.type_descriptor(tdef.class_idx)
+                                                                                .unwrap_or_else(|_| "?".to_string());
+                                                                            let short_n = tn.rsplit('/').next().unwrap_or("?").trim_end_matches(';');
+                                                                            names.push(format!("{short_n}#{t}"));
+                                                                            continue;
+                                                                        }
+                                                                    }
+                                                                }
+                                                                names.push(format!("?#{t}"));
+                                                            }
+                                                            if !names.is_empty() {
+                                                                stat.push_str(&format!(" el={}", names.join(",")));
+                                                            }
+                                                        }
                                                         for (cname, short) in [
                                                             ("observations", "keyobs"),
                                                             ("derivedStates", "keyder"),
