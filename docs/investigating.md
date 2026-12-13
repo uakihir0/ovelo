@@ -36520,3 +36520,10 @@ leak is unscoped.
 - org.secuso.privacyfriendlypasswordgenerator: onboarding renders correctly (Welcome, SKIP/NEXT pager dots).
 - swimminsparrow.ricordamelo: green SOS alarm UI renders with overlap defects (SOS/AlarmsSOS Contacts overlap).
 - simbio.se.nheengare: blank.
+
+## cont.6275 — isitprime input lands, how2vote fidelity
+
+- com.bbzone.isitprime: input VERIFIED landing — typed "97" replaces "?" in the display field exactly. Honest partial: no primality verdict appears (app likely needs a trigger our input doesn't fire, or async compute too slow — unverified).
+- au.how2vote.app: high-fidelity render — serif display type, segmented year tabs (Next/2025/2022/2019), checkmark bullet list, structured cards. Honest negative: "See how my views compare" tap doesn't advance — compose clickable gap (lane).
+- godau.fynn.moodledirect: login form renders correctly.
+- com.decred.decredaddressscanner: no window (camera scanner expected).
