@@ -11360,6 +11360,11 @@ impl Vm {
                                             | "performRecompose"
                                             | "recomposeToGroupEnd"
                                             | "adoptedBy"
+                                            | "startRestartGroup"
+                                            | "endRestartGroup"
+                                            | "skipToGroupEnd"
+                                            | "skipCurrentGroup"
+                                            | "startReplaceGroup"
                                             | "delegateInvalidations"
                                             | "movableContentStateResolve"
                                             | "adoptAnchoredScopes"
@@ -12174,7 +12179,32 @@ impl Vm {
                                                                                         } else { "rr?".into() }
                                                                                     } else { "rr-".into() }
                                                                                 } else { "rr-".into() };
-                                                                                parts.push(format!("{ls}/{is}/{rr}"));
+                                                                                // cont.1961: positional dump of the scope's
+                                                                                // small-int fields (R8 renames them, so names
+                                                                                // are useless — but the POSITION of the
+                                                                                // requiresRecompose-class flag is stable within
+                                                                                // one runtime build; diff healthy-repro vs
+                                                                                // firstboot at consumption time).
+                                                                                let pd = if let Some(V::Ref(sc)) = sv {
+                                                                                    if sc != 0 {
+                                                                                        if let Some(Obj::Instance { class_idx: scci, fields: scf, .. }) = self.heap.get(sc) {
+                                                                                            let base = self.def_loc_of(*scci).map(|_| 0).unwrap_or(0);
+                                                                                            let _ = base;
+                                                                                            let mut ivs: Vec<String> = Vec::new();
+                                                                                            let mut keys: Vec<u64> = scf.keys().copied().collect();
+                                                                                            keys.sort();
+                                                                                            for k in keys.iter().take(20) {
+                                                                                                if let Some(V::I32(x)) = scf.get(k) {
+                                                                                                    if (*x as i32).abs() < 1000 {
+                                                                                                        ivs.push(format!("{k}={x}"));
+                                                                                                    }
+                                                                                                }
+                                                                                            }
+                                                                                            format!("<{}>", ivs.join(" "))
+                                                                                        } else { "<?/>".into() }
+                                                                                    } else { "<->".into() }
+                                                                                } else { "<->".into() };
+                                                                                parts.push(format!("{ls}/{is}/{rr}{pd}"));
                                                                                 continue;
                                                                             }
                                                                         }

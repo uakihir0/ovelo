@@ -25811,3 +25811,93 @@ so name-based field census of compose internals is blind. The next
 methodological step has to be dex-level: analyze the actual bytecode of
 RecomposeScopeImpl/skipping in the app's own dex (tools exist from the
 cont.228 era), or instrument positionally rather than by name.
+
+### cont.1961 — positional scope-field census banked; repro comparison blocked by build asymmetry
+
+Positional (name-independent) small-int field dump of scopes at
+consumption time in firstboot: entries carry `4558=156 4559=1`
+constant across all censused entries — a boolean-ish field stuck at 1.
+Without the healthy baseline the semantics are undecidable, and the
+baseline is unavailable: NavRepro's R8 build does not emit
+recomposeToGroupEnd as a census-visible method at all (zero hits in a
+healthy boot that verifiably recomposes — the census coverage itself is
+build-dependent, asymmetry confirmed). The positional-dump
+instrumentation is banked in the tree for any future pair of comparable
+builds.
+
+Session-state summary of the leaf at this checkpoint: recomposition
+machinery fully exonerated; scopes re-execute in the correct live
+composition; the vacuity of re-execution (no re-reads, no effects) is
+the irreducible fact; the suspect class is the skip/requiresRecompose
+flag logic inside composable prologues, but compose runtime internals
+are R8-renamed and version-skewed so name-based analysis is blind and
+build asymmetry blocks differential measurement. The next productive
+method is positional dex analysis of the re-execution path in
+tasks.org's own dex — or an ovelo-level trace of whether re-executed
+bodies reach their state reads (startRestartGroup/endRestartGroup
+census pair asymmetry would show skipping without needing field names).
+
+### cont.1962 — re-execution DOES enter composable bodies; interiors skip wholesale
+
+Combined-timeline methdbg probe (performRecompose/recomposeToGroupEnd/
+startRestartGroup/endRestartGroup/skipToGroupEnd interleaved): every
+recomposeToGroupEnd is followed by startRestartGroup activity (44/44) —
+the restart lambda invocation works and composable bodies are re-entered.
+The vacuity is therefore NOT invocation failure. But the event pattern
+is start-then-immediately-skip (`startRestartGroup ×N → skipToGroupEnd`
+with endRestartGroups and almost no interior activity), and the
+established fact stands that zero state re-reads occur post-strip — so
+bodies re-enter and then skip their interiors wholesale, including the
+scopes that were genuinely invalidated and must not skip.
+
+Leaf final form (quantum-off firstboot): the skip decision inside
+re-executed composable bodies mis-fires true universally. In compose
+1.12 that decision is `skipping = !inserting && !reusing &&
+!providersInvalid && currentRecomposeScope?.requiresRecompose == false
+&& !forciblyRecompose` — the requiresRecompose flag is set in
+addRecomposeScope from a second invalidations.removeLocation(reader.parent)
+lookup, a subtle double-removal interplay with the recompose walk's own
+earlier removal. A miss there — or a divergence in the packed-flags int
+(5558=156/4559=1 positional dump shows a bit-packed flags int, not a
+plain boolean) — makes every re-execution skip. The mechanism is now
+concrete enough for a targeted runtime experiment: force skipping off
+(`forciblyRecompose` path or the forceRecomposeScopes API) and observe
+whether firstboot navigation revives — a positive result both confirms
+the mechanism and is itself a candidate (heavy-handed) fix.
+
+### cont.1963 — exact-version sources (1.12.1 from maven) resolve the paradox; re-reads should be unconditional
+
+Downloaded the exact deployed runtime sources
+(androidx.compose.runtime:runtime:1.12.1-sources.jar from Google's
+maven — no version skew). Key correction to cont.1962's skipping
+theory: the re-execution of an invalidated scope CANNOT skip in correct
+execution regardless of the requiresRecompose flag, because
+`RecomposeScopeImpl.compose` invokes the restart lambda as
+`block(composer, 1)` — the `1` is the forced-dirty bitmask, so the
+generated body's changed-checks pass unconditionally and the top-level
+body statements (including every state read) re-execute. The
+requiresRecompose/skipping gate only governs nested child groups, which
+correctly skip when unchanged.
+
+Therefore in correct execution state re-reads MUST occur during the
+re-execution of any invalidated state-reading scope. Since zero re-reads
+are observed post-strip, exactly one of these holds:
+(a) the restart-lambda invocation itself diverges in ovelo —
+    `block?.invoke(composer, 1)` is a Function2 interface dispatch with
+    reified Int boxing; if the reified/boxing path misdispatches, the
+    body never actually runs despite startRestartGroup lines appearing
+    (they could all belong to nested composition work, not the
+    re-executed scopes — the cont.1962 correlation evidence is
+    insufficiently specific), or
+(b) the body runs and re-reads, but recordReadOf drops the recordings —
+    resurrecting the cont.1932-era childrenComposing/recording-gate
+    family, now as the sole surviving candidate, or
+(c) the scopes that re-execute are never the nav-state-reading ones —
+    i.e. after the mass strip the victim scope never re-enters
+    invalidations at all (cont.1949's single-boot inference that it
+    does would then be wrong).
+
+Each is cheaply falsifiable with the banked instrumentation:
+(a) census restart-lambda invoke hits vs startRestartGroup correlation
+    per composer handle; (b) census recordReadOf hits post-strip at
+    all; (c) re-verify victim re-registration multi-boot.

@@ -36994,3 +36994,36 @@ leak is unscoped.
   from input-side mutations during the dialog's lifetime.
 - NEXT: eye-icon vector fill lane; defStyle residual lane; static
   analysis lane continues.
+
+## cont.6304 — messagefinder NEXT chain verified; wave
+
+- com.saiga.find.messagefinder: CHAIN verified — NEXT tap advances onboarding (dots ●→○●, BACK appears, page 2 sliding in). Input→ViewPager navigation end-to-end.
+- v4lpt.vpt.f012.ryp (Rate Your Pics): polished onboarding — inline star glyphs render, SELECT FOLDER + info FAB.
+- app.tujice.jergasColombia: dictionary home renders.
+- barilyuk.texetescribe: correct "no TXT files" empty state (fs enumeration works).
+- org.pyload.android.client: tab UI + GPL license dialog.
+- io.github.fm_elpac.azi_demo: blank.
+
+## cont.6305 — clipboardeditor live text-counter chain verified
+
+- com.trianguloy.clipboardeditor: CHAIN verified — typed "hello world" into Content field → live counter updates "lines: 1, words: 2, chars: 11" (correct arithmetic). Text input→TextWatcher→stats pipeline end-to-end. Also clipboard introspection correct (empty clipboard state).
+- com.retekey: full IME settings list renders.
+- com.rouf.freeview: polished instruction card + checklist.
+- info.aario.killcamera: minimal KILL IT! button.
+- io.github.hufrea.keysh: near-blank.
+
+## cont.6306 — blockstv flagship title; Element diagnosis
+
+- com.alexcantini.blockstv: STUNNING — neon 3D-block BLOCKSTV title, glowing PLAY/EXIT, correct footer. Top-tier render.
+- im.vector.app (Element): diagnosed — dual gate: (1) WebRTC EglBase14 "no matching EGL config" (GL lane), (2) Moshi generated-adapter chain fails on android/net/Uri ("requires explicit JsonAdapter" — app's Builder-registered UriJsonAdapter not consulted through our Moshi path), plus Realm native stubs. Recorded, not lane.
+- ru.ifproject.android.afr: dark WebView content + modal dialogs render.
+- com.secuso.privacyFriendlyCodeScanner: secuso-family onboarding (Welcome + QR graphic + SKIP/NEXT).
+- com.marceljurtz.lifecounter: polished onboarding.
+- me.lucky.wasted: near-blank.
+
+## cont.6307 — maceditor GENERATE RANDOM MAC chain verified
+
+- io.github.jqssun.maceditor: CHAIN verified — GENERATE RANDOM MAC tap fills Standby MAC field with "88:03:50:ED:E2:F3" (RNG→field update). Full settings UI + honest hw introspection (System/Active MAC "Unknown").
+- com.ericlowry.dnstoggle: settings list renders; toggle drawables show dashed-arc defect (vector/toggle fidelity note).
+- ru.henridellal.patolli: yellow HOW TO PLAY header only.
+- io.github.jqssun.maceditor w=622 also captured maceditor window naming variant (io.github.jqssun.maceditor).
