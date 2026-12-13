@@ -35597,3 +35597,8 @@ site regardless of how the divergence arises.
 ## cont.6158 — ConnectBot host-form chain verified
 
 - org.connectbot: major SSH client renders correct empty state; Add host navigates to the full host-config form: protocol spinner (ssh), port 22 default, color category, pubkey auth options — complex form layout fully intact. Navigation chain verified in a major production app.
+
+## cont.6159 — wave harvest
+
+- io.cardijey.schulrechner: 5th cordova https://localhost timeout confirmation (deviceready/exec-bridge root cause, deep-webview lane).
+- com.asdoi.gymwen: polished school-app onboarding renders with page dots.
