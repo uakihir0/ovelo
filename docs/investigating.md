@@ -35022,3 +35022,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - org.yuttadhammo.BodhiTimer: meditation timer UI renders (2:00 default correct).
 - com.gatheringhallstudios.mhworlddatabase: monster tabs render, list empty (data loading lane).
 - com.serwylo.lexica: blank.
+
+## cont.6082 — pocketrl dictionary fully enumerated
+
+- uk.co.busydoingnothing.pocketrl: shorthand dictionary fully enumerated from database with correct part-of-speech labels and custom shorthand glyphs.
+- com.wian.inkorb: interactive tutorial overlay renders with correct step counter.
+- evil.spin: decision wheel UI renders.
