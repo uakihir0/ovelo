@@ -36287,3 +36287,7 @@ leak is unscoped.
 ## cont.6250 — wave harvest
 
 - com.fencing.scores: fencing tournament grid renders (rotated fencer names, round columns) though heavy overlap defects (honest negative).
+
+## cont.6251 — wave harvest
+
+- org.bobstuff.bobball: game canvas renders mid-gameplay (ball + paddle pixels visible) but tiny — measure/scale defect family.
