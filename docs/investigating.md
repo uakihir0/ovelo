@@ -35630,3 +35630,7 @@ site regardless of how the divergence arises.
 
 - de.c3nav.droid: full indoor navigation renders — detailed venue floor plan (Hall 3/Hall H), zoom controls, floor selector (4/3/2/1/0/-1), scale bar, grid coordinates, search bar. Complex map pipeline alive.
 - com.burhanrashid52.photoediting: full photo editor renders — sample Eiffel tower photo decoded perfectly, editing toolbar (Shape/Text/Eraser/Filter/Emoji/Stickers), undo/redo, save.
+
+## cont.6163 — wave harvest (negative-heavy)
+
+- com.jvillalba.apod.md / io.github.muntashirakon.Music: shell renders, content not yet loaded in probe window.
