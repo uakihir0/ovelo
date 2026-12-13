@@ -35060,3 +35060,8 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - com.codedead.advancedportchecker: SCAN tap fires input validation dialog ("Please enter a valid start port!") — input + validation logic alive (dialog-inline family rendering artifact).
 - fr.fdesousa.bikesharinghub: onboarding dialog renders over correct tab structure.
 - org.crazydan.studio.app.ime.kuaizi: splash renders with correct logo.
+
+## cont.6086 — tallybook FIRST TIME chain verified
+
+- io.github.herrerad85.tallybook: FIRST TIME tap navigates to onboarding carousel — chain verified. Arrow coordinate taps don't page (negative).
+- com.kolloware.wechange: full login form renders. com.vonglasow.michael.voltagedrop: form renders.
