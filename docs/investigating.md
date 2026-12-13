@@ -36120,3 +36120,7 @@ leak is unscoped.
 
 - ademar.bitac: full chain VERIFIED — CHECK ADDRESS navigates to entry screen, genesis address types accurately into the EditText (view-based input works), CHECK fires network lookup (loading spinner in appbar). Input → navigation → network initiation end-to-end; fetch completion unverified (lane network).
 - ch.joshuah.bibleverseapp: verse shell renders, network fetch pending.
+
+## cont.6227 — derandom input negative
+
+- org.asnelt.derandom: PRNG-prediction UI renders accurately (Input/Prediction split, LCG: ANSI C). Honest negative: typed digits never land in the multiline EditText (coordinate + tapview focus attempts) — text-field focus/input routing gap.
