@@ -35635,3 +35635,29 @@ site regardless of how the divergence arises.
   Next probe: read one eye-icon bitmap's pixels as the UI layer
   receives them — if alpha is zeroed/inverted there, compositing;
   if correct there, the host blit.
+
+## cont.6159 — wave harvest
+
+- io.cardijey.schulrechner: 5th cordova https://localhost timeout confirmation (deviceready/exec-bridge root cause, deep-webview lane).
+- com.asdoi.gymwen: polished school-app onboarding renders with page dots.
+
+## cont.6160 — wave harvest
+
+- org.freedombox.freedombox: server list UI renders with correct empty state.
+
+## cont.6161 — wave harvest
+
+- com.vanillify.app: renders with correct no-Shizuku degradation and "Checking apps…" scan state.
+
+## cont.6162 — c3nav indoor map + photo editor (flagship-class renders)
+
+- de.c3nav.droid: full indoor navigation renders — detailed venue floor plan (Hall 3/Hall H), zoom controls, floor selector (4/3/2/1/0/-1), scale bar, grid coordinates, search bar. Complex map pipeline alive.
+- com.burhanrashid52.photoediting: full photo editor renders — sample Eiffel tower photo decoded perfectly, editing toolbar (Shape/Text/Eraser/Filter/Emoji/Stickers), undo/redo, save.
+
+## cont.6163 — wave harvest (negative-heavy)
+
+- com.jvillalba.apod.md / io.github.muntashirakon.Music: shell renders, content not yet loaded in probe window.
+
+## cont.6164 — asafonov.weather live forecast
+
+- org.asafonov.weather: live weather renders — Moscow -4°C, accurate date sequence (Tomorrow/Tue Dec 15/Wed Dec 16/Thu Dec 17), hourly forecast, weather icons decoded, wind data. Network fetch → parse → render pipeline alive.
