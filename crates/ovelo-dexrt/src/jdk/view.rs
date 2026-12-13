@@ -24160,16 +24160,6 @@ fn key_scan_roots(vm: &Vm) -> Vec<u32> {
             if matches!(pseudo_get(vm, *r, P_PARENT), Some(V::Ref(p)) if p != 0) {
                 continue;
             }
-            // Vestigial inflation debris: parentless AND never laid out.
-            // Menu setup inflates item views that dex-internal machinery
-            // never adopts (30 distinct ActionMenuItemView phantoms in
-            // probe39 — the menu rows render through host lanes, not these
-            // view objects). Detached-but-real editors (fragment
-            // materialization) DO get laid out, so framelessness is the
-            // discriminant that keeps them scanable.
-            if pseudo_get(vm, *r, P_RIGHT).is_none() {
-                continue;
-            }
             let owned_by_background = match pseudo_get(vm, *r, P_WIN_OWNER) {
                 Some(V::Ref(o)) => is_background_activity(o),
                 _ => false,
@@ -24185,9 +24175,6 @@ fn key_scan_roots(vm: &Vm) -> Vec<u32> {
     let mut roots: Vec<u32> = vm.decor_roots.values().copied().collect();
     for r in &vm.view_roots {
         if matches!(pseudo_get(vm, *r, P_PARENT), Some(V::Ref(p)) if p != 0) {
-            continue;
-        }
-        if pseudo_get(vm, *r, P_RIGHT).is_none() {
             continue;
         }
         if !roots.contains(r) {
@@ -32477,31 +32464,6 @@ mod tests {
     // afterwards, leaving a modal that consumed every touch with no way
     // to ever dismiss it again. The dismissal must survive the race.
         #[test]
-    fn frameless_parentless_view_is_not_a_scan_root() {
-        // probe39 census: 30 distinct ActionMenuItemView phantoms — inflated
-        // during menu setup, never adopted, never laid out — recurred in
-        // every key scan. Vestigial debris is parentless AND frameless;
-        // detached-but-real editors (fragment materialization) DO get laid
-        // out, so P_RIGHT presence is the discriminant.
-        let mut vm = test_vm();
-        let debris = bare_view(&mut vm);
-        vm.view_roots.push(debris);
-        assert!(
-            !key_scan_roots(&vm).contains(&debris),
-            "parentless frameless inflation debris must not scan as a root"
-        );
-        // a laid-out detached root must survive — the fragment-materialization
-        // case the loose view_roots design exists for
-        let real = bare_view(&mut vm);
-        vm.view_roots.push(real);
-        pseudo_set(&mut vm, real, P_RIGHT, V::I32(360));
-        assert!(
-            key_scan_roots(&vm).contains(&real),
-            "laid-out detached root must stay scanable"
-        );
-    }
-
-    #[test]
     fn parented_view_is_not_a_scan_root() {
         // probe38 evidence: adoption paths that bypass attach_at (host-bridge
         // addView arms, dex-internal menu insertion) never remove the
