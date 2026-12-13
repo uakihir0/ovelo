@@ -38507,3 +38507,27 @@ background.
 cont.6477 — **mastermindy raw "#%1$d" format-string leak** — direct evidence of the formatted-string-not-reaching-view family (convertisseur %1$s relative). Board colors render. FMTDBG run produced no output (stdout-buffered, lost on pkill — methodology note).
 
 cont.6478 — wave: audioanchor correct appbar+empty (no-audio degenerate plausible). singal partial (appbar+input+logo, body empty). dapnetmobile/disrootapp/yeeemp/unscopemydata recorded batch.
+
+## cont.6510 — AnkiDroid deck-list post-DstOut state: layout-dependent faint-row leaf
+
+After the DstOut fix (cont.6509) and the getLocationOnScreen
+implementation, the settled deck-picker state is consistent across
+boots: the dark scrim is gone, but (a) the review-summary TextView
+lays out at the TOP of the content area instead of its
+alignParentBottom position (it rendered correctly at bottom in at
+least one boot — position is boot-dependent/flaky), and (b) deck-row
+content is faint-to-invisible: the counts render as light-grey ~10%
+ghosts and the deck name is illegible.
+
+Mechanism hypothesis with strong circular evidence: the fade band of
+BottomFadeFrameLayout is anchored at the summary view — with the
+anchor mislaid at the top, the DST_OUT erase band covers the ENTIRE
+list, wiping 90% of the alpha of every row. The faint counts are the
+10% remainder. If correct, the residual leaf is NOT the fade anymore
+but the RelativeLayout/alignParentBottom layout fidelity inside
+wrap_content parents (deck_picker_content is wrap_content inside a
+match_parent FrameLayout). Needs a dedicated layout probe comparing
+the dex frame assignments against AOSP expectations.
+
+Second residual: FAB paints as a plain blue square — icon bitmap and
+rounded/elevation chrome missing.
