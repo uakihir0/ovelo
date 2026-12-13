@@ -35820,3 +35820,7 @@ leak is unscoped.
 ## cont.6182 — wave harvest
 
 - app.starpath: smartwatch-nav companion renders with accurate permission-status reporting (Notification Access OFF ✗ / Notifications ON ✓ — correct runtime permission introspection).
+
+## cont.6183 — wave harvest
+
+- io.jozo.prayerbook: polished gradient-header UI renders accurately.
