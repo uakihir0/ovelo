@@ -36756,3 +36756,8 @@ leak is unscoped.
 - de.t_dankworth.secscanqr: VERIFIED deep navigation + input chain — polished main menu (Scan/Generate/History/Settings, correct QR icons) → Generate → full type menu (Barcode/Text/Location/Contact/Wifi) → Text → input form where typed "hello" lands correctly. Honest caveats: generator form layout is measure-collapsed (elements crammed at top) and no QR bitmap renders after typing (encode/render trigger unverified — likely zero-height image view in the same measure family).
 - namlit.siteswapgenerator: juggling siteswap form renders.
 - org.nutritionfacts.dailydozen / com.k2040.escaagnellis / dev.randombits.intervaltimer: appbar only/blank.
+
+## cont.6295 — mostly blank wave
+
+- gal.sli.digalnet: Galician dictionary shell renders (search box, SLI logo decode).
+- org.proninyaroslav.opencomicvine / io.github.devhyper.openvideoeditor / org.cryptomator.lite / digital.ventral.ips / com.clicc: blank/no window at 12s (openvideoeditor is ffmpeg-heavy, cryptomator vault-locked).
