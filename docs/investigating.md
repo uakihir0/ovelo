@@ -40186,3 +40186,31 @@ cont.6567 — activitydiary renders tabs+<No Activity> empty state+camera/edit F
   run org.fossify.gallery > /tmp/galmat.log 2>&1` then
   `grep "drawBitmap matrix" /tmp/galmat.log | head -20`.
 - Suite 925+1 green; UNPUSHED 0; disk 2.2Gi.
+
+cont.6568 — **simplelogin (major) input chain** — login fully renders (SIGN IN/PROTON/version); typed test@example.com lands in email field. Honest: clear-icon overlap in field decoration.
+
+cont.6569 — **dontkillmyapp introspection verified** — MANUFACTURER ovelo/DEVICE ovelo/Android 15 correctly read from build properties + full explanation text render. System-property introspection end-to-end in major app.
+
+cont.6570 — **connectbot (major SSH) Add host chain verified** — full form materializes: Nickname/Protocol ssh dropdown/Username/Host red-focus/Port 22 prefilled/Color category/pubkey sections. SIGNIFICANT: tapview resolves on this compose app — raster indexing works here, proving compose-hit failure is app-structure-dependent, not universal.
+
+## cont.6565 — post-measure-fix verification sweep + FAB leaf narrowed to pure render
+
+Verification sweep on the cont.6535 measure fix (all on current main): (1) tasks.org firstboot FAB→editor navigation still PASSES (tasks-firstboot-verify.sh exit 0) — compose unaffected by the classic-view measure change; (2) AnkiDroid 3/3 clean boots with zero menu-NPE occurrences — the race is intermittent so no fix is claimed, but frequency telemetry moves to 0/3 (was roughly 1/2 of boots in the cont.6505 era); (3) gate r16 12/12 first-try green.
+
+FAB leaf narrowed one step: dumpview shows fab_main (ExtendedFloatingActionButton) correctly measured at frame=20,20,108,68 with text="Add" PRESENT in the view object — measure and text-content plumbing are both healthy. The leaf is pure render: neither the rounded shape (MaterialShapeDrawable path rendering), the text paint, nor the icon paints — the on-screen result is a flat sharp-cornered tint rectangle, consistent with the shape drawable falling back to a plain color fill. Probe cost/benefit deteriorating (paintdbg census inconclusive); parked here with the exact localization.
+
+Minor text-layout leaf recorded: the review-summary FixedTextView has the CORRECT frame (8,670,352,712 — both 8dp margins applied) but the text inside clips mid-word at the frame edge instead of wrapping at word boundaries — wrap-width or font-metric fidelity in the text layout pipeline, cosmetic.
+
+cont.6571 — **attendance tracker compose navigation chain verified** — Create a course fires → full form: name field, Required Attendance 75% slider at correct position, Add Class chip, Save FAB. SECOND compose app (after connectbot) where tapview resolves and clicks land — compose-clickable failure is app-structure-dependent. passandroid empty-state renders but FAB missing entirely.
+
+## cont.6566 — FAB render leaf mechanism localized: host bg_radius never set for dex-built shapes
+
+Static trace of the flat-blue-rectangle FAB: the host-side background renderer (widget.rs draw_view_background) fully supports rounded corners — `view.bg_radius > 0` draws round rects, `-1` is the stadium/circle mode (radius = half the short edge). The flat appearance means bg_radius is never SET for the FAB: its shape is a MaterialShapeDrawable constructed programmatically in dex (ShapeAppearanceModel), so no XML corners attribute ever reaches the host view mirror — the only thing that propagates is the flat tint color. The same mechanism explains the missing icon and is consistent with the missing text paint (both draw inside the dex compound-button/content layers the host mirror does not reconstruct). Note the correct frame and text content ARE present in the view object (cont.6565) — so the fix direction is either (a) propagate corner-radius/text drawn by dex drawables through the canvas-capture path rather than the host mirror (the dex draw cascade DOES emit canvas ops — verification needed whether capture covers this view's draw), or (b) extract ShapeAppearanceModel corner sizes host-side into bg_radius. Also unexplained: why the white colorOnPrimary "Add" text doesn't paint even as plain text — possibly a separate text-color resolution leaf in the same family as cont.6527.
+
+Perf telemetry correction (cont.6531 methodology applied): K-9 boots complete in ~25s and even mid-boot the process is mostly idle in mach_msg — boot cost is NOT interpreter CPU churn but coroutine/drain-slice round-trip latency, and the 48min gate suite is dominated by harness settle margins, not runtime CPU. Interpreter-speed micro-optimization is therefore LOW priority; drain-scheduler latency shaping is the real perf lever.
+
+cont.6572 — adfree correct permission-degradation render; dialer CONTINUE no-op (permission-flow button family).
+
+## cont.6567 — FAB radius chain resolves but to the wrong value (4px): the squareness is a resolution-fidelity leaf, and the missing content is the deeper leaf
+
+Decisive probe (new OVELO_FABDBG, kept): all four ExtendedFloatingActionButtons resolve corner_radius=4 — nonzero, so the extraction chain FIRES — but 4px is nearly invisible on an 88x48px view, which is why the FAB reads as sharp-cornered. Material3 ExtendedFAB should be stadium (50% fraction) or large-corner; the chain is resolving SOME valid-looking entry but the wrong one (likely the base component shapeAppearance small-corner instead of the FAB overlay/variant — despite the cont.5659 overlay logic). Even with the radius corrected, the "Add" text and icon would still not paint (host mirror does not reconstruct dex compound-button content), so the full FAB leaf is two independent sub-leaves: (a) shape-appearance resolution fidelity — wrong entry selected, moderate depth, resource-chain debugging; (b) dex-drawn content reconstruction — deep. Parked as fully localized; cosmetic-only.

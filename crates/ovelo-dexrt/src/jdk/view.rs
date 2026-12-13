@@ -879,6 +879,15 @@ fn view_corner_radius(vm: &Vm, h: u32, desc: &str) -> i32 {
     if !vm.extends_named(desc, "Button") && !desc.contains("FloatingActionButton") {
         return 0;
     }
+    let fabdbg = crate::dbg_flag("OVELO_FABDBG") && desc.contains("FloatingActionButton");
+    let out = view_corner_radius_inner(vm, h, desc);
+    if fabdbg {
+        eprintln!("[fabdbg] h{h} {desc} corner_radius={out}");
+    }
+    out
+}
+
+fn view_corner_radius_inner(vm: &Vm, h: u32, desc: &str) -> i32 {
 
     if let Some(V::I32(raw)) = attr_find(vm, h, "cornerRadius") {
         if raw != 0 {
