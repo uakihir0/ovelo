@@ -35088,3 +35088,8 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - io.github.double77x.radioscout: live radio-browser catalog renders — 68.2K station count, real stations with bitrate/codec/vote badges, decoded station logos, genre chips, mini player bar.
 - org.solovyev.android.calculator: onboarding wizard renders.
 - com.porter.tvremote: landscape server UI renders correctly.
+
+## cont.6091 — wave harvest
+
+- nl.tjoeke.android: train-times app renders with live refresh timestamp.
+- net.nitratine.priceperunit: UI structure renders. eu.ryuu.screeps: correct degradation error dialog for local asset webview.
