@@ -35546,3 +35546,8 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - eu.veldsoft.free.klondike: NEW GAME enters the game — green felt and cards render. Honest defect: landscape-designed game compresses into portrait corner with splash remnant overlap (aspect/layout family).
 - systems.sieber.fsclock: giant clock renders correct current time 21:15 with analog hands.
 - moe.martini.midictrl: landscape MIDI controller renders.
+
+## cont.6156 — wave harvest
+
+- com.cityzen.cityzen: gorgeous full category grid renders; Restaurants tap does not navigate (negative, recorded).
+- agrigolo.chubbyclick: metronome UI renders fully.
