@@ -35063,3 +35063,42 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
   condition needs rethinking post-overlay-lane: layout should re-run
   only on signature/window change, not detachedness. Evidence:
   docs/evidence/keepass-dialog-overlaylane-probe48-cont1913.log.gz.
+
+## cont.6083 — warpclock renders
+
+- com.antonok.warpclock: sleep-duration picker renders correctly.
+- se.arctosoft.vault: nearly blank. org.voidptr.swpieview: appbar only.
+
+## cont.6084 — soulcalc compose indexing negative
+
+- net.tigr.soulcalc: full calculator keypad renders, zero tapview matches (compose indexing family).
+- de.grobox.blitzmail: full SMTP settings form renders.
+- org.transdroid.search: appbar only.
+
+## cont.6085 — portchecker SCAN validation chain
+
+- com.codedead.advancedportchecker: SCAN tap fires input validation dialog ("Please enter a valid start port!") — input + validation logic alive (dialog-inline family rendering artifact).
+- fr.fdesousa.bikesharinghub: onboarding dialog renders over correct tab structure.
+- org.crazydan.studio.app.ime.kuaizi: splash renders with correct logo.
+
+## cont.6086 — tallybook FIRST TIME chain verified
+
+- io.github.herrerad85.tallybook: FIRST TIME tap navigates to onboarding carousel — chain verified. Arrow coordinate taps don't page (negative).
+- com.kolloware.wechange: full login form renders. com.vonglasow.michael.voltagedrop: form renders.
+
+## cont.6087 — fossify.clock live ticking
+
+- org.fossify.clock: correct current time ticking live across probes (3:29:09 → 3:30:01), correct date, full 4-tab bottom nav; Timer tab tap doesn't switch (negative).
+- com.vauth.salty: blank dark. com.cir0cuit.devtoys: blank.
+
+## cont.6088 — OpenKeychain SKIP SETUP chain verified (major app)
+
+- org.sufficientlysecure.keychain: SKIP SETUP tap navigates setup wizard to main My Keys screen with correct empty state — major-app chain verified.
+- org.woheller69.spritpreise: onboarding wizard renders.
+- com.shatteredpixel.shatteredpixeldungeon: black window (GL game family).
+
+## cont.6089 — wave harvest
+
+- org.c_base.c_beam: detailed spacestation bitmap artwork renders with correct branding.
+- fr.gaulupeau.apps.InThePoche: wallabag wizard renders.
+- com.oasisfeng.island.fdroid: welcome renders with text overlap.
