@@ -40091,3 +40091,5 @@ cont.6561 — wave: spass compose render (maze logo+search) but New item tapview
 cont.6562 — batterytool CONTINUE chain partial (onboarding → main shell, body empty — root-needing app list). audiosource correct running-state render "Waiting for connection…" (audio service started listening). 
 
 cont.6563 — **simplecooking WebView content renders** — full HTML page: hyperlinks (Home/Tags/About blue), SVG github-cat silhouette, recipe list link, search box — WebView pipeline positive evidence (contradicts blanket WebView-blank assumption; hit-testing links unproven — tap missed). **billthefarmer solver render** (9th billthefarmer) — Wordle solver state grid green/yellow rows + GREY input. temperature shell-only.
+
+cont.6564 — **ulogger full CRUD chain** — New track → dialog with correct auto timestamp name → SUBMIT → "Current track Auto_2026.12.13_12.51.58" created+displayed. input→dialog→time introspection→persistence→re-render end-to-end. swiftp blank.
