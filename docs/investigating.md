@@ -37072,3 +37072,27 @@ leak is unscoped.
   are both EMPTY — the constructor-hole surface on the keepass path
   is genuinely depleted; future static hunting needs a different
   app's probe corpus or a dedicated hole-scanning harness.
+
+## cont.6309 — windvolt flagship chart; wasgeht webview-input gap
+
+- org.windvolt: HIGH-FIDELITY — renewable energy Germany chart: wind turbine vector art, hourly Solar/Wind prognosis bars with legend (Solar orange/Wind blue/Prognose grey), axis labels, correct date "13.12.26". Canvas charting flagship.
+- de.cyberit.wasgeht: city-selection UI correct (radius seekbar, city links) but cookie consent overlay is a WebView — tapview/coordinate taps don't reach it (WebView input forwarding lane).
+- com.torchclient.game (Minecraft client): landscape "Mojang assets must be downloaded" installer with accurate Minecraft typeface, install-audio toggle; assets download not exercised (disk risk).
+- com.sunilpaulmathew.debloater: START tap registered, transitions to splash logo but never completes (loading stall).
+- com.vsmartcard.remotesmartcardreader.app: correct "Enable NFC" degradation dialog.
+- it.danieleverducci.nextcloudmaps: CHOOSE ACCOUNT welcome.
+
+## cont.6310 — chompass onboarding wizard chain; misc wave
+
+- app.chompass: CHAIN verified — Get started → gender selection wizard with progress bar, vector person icons, radio selection states, back/Continue. Compose navigation entry works; subsequent tapview "Continue" did not match in rerun (timing-dependent compose indexing).
+- tk.giesecke.disaster_radio: correct "<no bluetooth devices found>" degradation.
+- om.sstvencoder: dark SSTV shell with image frame.
+- livio.rssreader: News Reader shell + RSS FAB, feed list empty (network not exercised).
+- com.harshalbhatia.whatsopen: measure-collapse bottom overlap ("By Number/Card/Logs/Clipboard").
+
+## cont.6311 — simplecleanup / opencamera introspection wave
+
+- com.emmanuelmess.simplecleanup: clean-state UI — teal appbar, big green checkmark vector, "We'll keep checking automagically ;P".
+- net.sourceforge.opencamera: camera preview black (expected on VM, no camera) but HUD alive — accurate date/time ticking, real 0.7GB free-storage readout, tutorial dialog (text overlap defect: title string collides with body).
+- me.murks.feedwatcher: appbar shell, feed list empty.
+- com.kunzisoft.keyboard.switcher: settings shell.
