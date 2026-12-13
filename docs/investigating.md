@@ -37681,3 +37681,10 @@ leak is unscoped.
 - S.N.A.K.E: black screen (game doesn't render).
 - com.jairaj.janglegmail.motioneye: correct empty state "No motionEye Servers Added" with camera-off vector + FAB — but FAB tap (both coordinate attempts) does NOT fire in this view-based app: no server-add dialog. Interesting counterpoint to compose FAB fix: view-based FloatingActionButton clickability gap. Worth investigating — may be small.
 - com.gnzalobnites.dailywallpapers: white blank. com.byterdevs.rsswidget, x1125io.initdlight: probed.
+
+## cont.6363 — PeakOrama dialog dismissal chain VERIFIED; evil.spin text input lands
+
+- org.woheller69.PeakOrama: startup info dialog (Google-identity notice) DISMISSED via tapview "OK" — dialog button fired correctly, revealing main view (blue full-bleed with mountain vector logo centered). IMPORTANT correction to the dialog-input-routing theory: view-based AlertDialog buttons DO work; the failing cases (createpdf OK, notecryptpro OK, F-Droid Review settings) must have a different root cause (embedded/compose dialogs or hit-frame mismatch), NOT a blanket dialog-input gap.
+- evil.spin: typed "apple" LANDED in the wheel-entry field (visible in dark field). ADD button didn't materialize wheel segments — wheel canvas area stays black (custom canvas rendering gap + possible measure collapse).
+- es.pile: onboarding Skip doesn't advance (compose onboarding clickable gap, known lane work).
+- org.videomator: correct empty-state shell "No projects yet" + green FAB.
