@@ -39226,3 +39226,5 @@ loop absorbed it this time).
   runs, the handler lane is the defect; if both fire, the adapter
   attach itself is the last mile (trace adapter-setting calls in
   the gallery package with METHDBG=setAdapter,GalleryAdapter).
+
+cont.6497 — wave mostly negative: txori dark near-empty, ubuntucountdownwidget empty (widget-only — plausibly correct), rbv no window.
