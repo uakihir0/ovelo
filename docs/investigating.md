@@ -37666,6 +37666,11 @@ leak is unscoped.
 - org.fdroid.fdroid: shell now shows bottom nav (Discover/Search/My apps correct icons) and tapping switches tabs (Search screen with Search… field) — compose bottom-nav input works. A first-run update dialog ("New F-Droid changed app hiding…") appears but does NOT dismiss via outside-tap, tapview, or coordinates — dialog-window input routing lane gap blocks everything behind it. "Fetching app repositories…" still pending behind the dialog.
 - app.chompass: Get started still doesn't advance — flaky compose wizard navigation.
 
+## cont.6361 — wave: tunerly render
+
+- com.tunerly: guitar tuner UI renders (instrument/tuning selectors).
+- de.simon.dankelmann.bluetoothlespam: bottom-tab shell. org.poul.bits.android: dark shell. com.github.cvzi.wallpaperexport, com.series.anlight: probed.
+
 ## cont.1972 — constructor matrix 28 classes (2026-12-13)
 
 - Matrix extended with SeekBar, RatingBar, VideoView, SurfaceView —
@@ -37676,3 +37681,22 @@ leak is unscoped.
 - constructor_chain_guest_subclass_smoke now covers a five-level chain
   (D4→D3→D2→D1→D0→TextView): instantiation stays clean when the
   framework parent is five hops up. 903+1 green.
+
+## cont.6362 — wave snake/motioneye: FAB negative in view-based motioneye
+
+- S.N.A.K.E: black screen (game doesn't render).
+- com.jairaj.janglegmail.motioneye: correct empty state "No motionEye Servers Added" with camera-off vector + FAB — but FAB tap (both coordinate attempts) does NOT fire in this view-based app: no server-add dialog. Interesting counterpoint to compose FAB fix: view-based FloatingActionButton clickability gap. Worth investigating — may be small.
+- com.gnzalobnites.dailywallpapers: white blank. com.byterdevs.rsswidget, x1125io.initdlight: probed.
+
+## cont.6363 — PeakOrama dialog dismissal chain VERIFIED; evil.spin text input lands
+
+- org.woheller69.PeakOrama: startup info dialog (Google-identity notice) DISMISSED via tapview "OK" — dialog button fired correctly, revealing main view (blue full-bleed with mountain vector logo centered). IMPORTANT correction to the dialog-input-routing theory: view-based AlertDialog buttons DO work; the failing cases (createpdf OK, notecryptpro OK, F-Droid Review settings) must have a different root cause (embedded/compose dialogs or hit-frame mismatch), NOT a blanket dialog-input gap.
+- evil.spin: typed "apple" LANDED in the wheel-entry field (visible in dark field). ADD button didn't materialize wheel segments — wheel canvas area stays black (custom canvas rendering gap + possible measure collapse).
+- es.pile: onboarding Skip doesn't advance (compose onboarding clickable gap, known lane work).
+- org.videomator: correct empty-state shell "No projects yet" + green FAB.
+
+## cont.6364 — determapp dialog YES hit-frame mismatch (lane evidence)
+
+- de.determapp.android: startup package-source dialog renders with NO/YES buttons, but tapview "YES" resolved to frame=188,4,276,52 (a zero-height strip near the appbar, NOT the rendered button position ~(230,480) logical) — dialog hit-frame mismatch evidence. Combined with PeakOrama (where tapview OK hit correctly), suggests: dialog buttons whose hit frames are correct CAN fire, but in determapp the frame is misplaced. Lane: hit-frame/decor.
+- de.thefeiter.liedgutverzeichnis: German songbook renders (green appbar, search bar, API-token dialog overlapping main view — z-order/measure issue) + blue random-song FAB.
+- com.malarm: alarm app compose shell with FAB.
