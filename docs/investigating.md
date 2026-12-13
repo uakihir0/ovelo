@@ -35016,3 +35016,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - org.woheller69.level: woheller69 dialog renders over correct spirit-level UI (00.0° readings).
 - app.soundtree: recorder UI renders correctly.
 - com.notecryptpro: database open/create form renders.
+
+## cont.6081 — wave harvest
+
+- org.yuttadhammo.BodhiTimer: meditation timer UI renders (2:00 default correct).
+- com.gatheringhallstudios.mhworlddatabase: monster tabs render, list empty (data loading lane).
+- com.serwylo.lexica: blank.
