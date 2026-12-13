@@ -25199,3 +25199,30 @@ cont.1929 — restore-path negative + token/snapshot-id mechanism as next lead (
   behavior (the forget=true drain only clears when pendingModifications
   is non-empty at recompose time); the accumulation is a symptom, not
   necessarily the defect.
+
+cont.1930 — movable-content machinery confirmed active in firstboot; adoption verification blocked by inlining (2026-12-13)
+
+* Substring probe: performInitialMovableContentInserts ×15 and
+  reportFreeMovableContent ×11 in firstboot — movable content IS
+  extracted, moved and freed during the boot (lines 53-69, very early —
+  the welcome->home transition machinery). The movable-content theory
+  family is alive; transitions that discard/reinsert content are running.
+* adoptedBy zero hits — INCONCLUSIVE: adoptedBy is a trivial field-setter
+  (owner = newOwner) almost certainly inlined by R8/kotlinc; absence of
+  trace hits cannot distinguish never-called from inlined. Method-tracing
+  has hit its noise floor for this question.
+* The full scope-ownership design extracted from compose 1.12 source:
+  extraction adopts scopes to an intermediate owner that FIRST delegates
+  to the original composition.invalidate and — only when IGNORED —
+  records the invalidation into reference.invalidations which travels
+  with the content. Insertion adopts scopes to the destination
+  composition. THE MEASUREMENT THAT CRACKS THIS: census the actual owner
+  field of the nav-reading scope objects post-transition — owner should
+  be the live composition; if it is the dead original composition or an
+  orphaned intermediate owner, invalidations route into the void.
+  Implementation: extend obsdbg census — at addPendingInvalidationsLocked
+  for the nav object write, walk each composition's observations values
+  (the scopes), read their owner field, compare against live composition
+  handles. This is the next probe.
+* Session state: all analysis artifacts in /tmp/{mega,prc,kill,reread,
+  adopt,mov}-fb*.log; journal cont.1921-1930 has the full evidence chain.
