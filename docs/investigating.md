@@ -39664,3 +39664,35 @@ cont.6526 — vibecheck high-fidelity welcome render (logo bitmap, privacy card,
   during cache entry creation; and trace which stream supplies
   the copy source. Failing-first test follows the finding.
 - Suite 922+1 green. Disk free 2.4Gi.
+
+cont.6527 — **Blitzortung flagship live-data verification** — OSM map tiles (Europe/Africa labels) + REAL-TIME lightning data streaming: strike counter changes 21248→20914 and rate 480.4→476.4/min between captures 8s apart (live network→parse→overlay canvas chain). GOT IT dialog button dispatches but doesn't dismiss (view-button hit anomaly — most view dialogs dismiss fine; investigate).
+
+## cont.6534 — measure leaf: device ground truth established + AOSP measure machinery mapped
+
+Ground truth from the app's own fastlane screenshots (ref3 in
+fastlane/metadata): the deck list fills the full height — rows at top,
+counts right-aligned in indigo, and "Studied 0 cards in 0 minutes
+today" as a FOOTER at the screen bottom. The collapse is a genuine
+divergence, not spec-correct behavior.
+
+AOSP/androidx machinery mapped from source (androidx-main):
+- LinearLayoutManager has NO onMeasure override — measurement is the
+  RecyclerView auto-measure path: dispatchLayoutStep2 lays out children
+  and `setMeasuredDimensionFromChildren` bounds them; chooseSize
+  AT_MOST = min(offer, max(desired, min)) — a content-bounded result.
+  So even in real AOSP the RV reports content height under AT_MOST —
+  the fill CANNOT come from the RV. The fill mechanism must live in
+  the host-side or dex-side execution of the RelativeLayout/FrameLayout
+  measure chain — and since pure AOSP contract analysis predicts
+  collapse for a wrap chain too, some detail of the actual execution
+  must differ from the naive reading. KEY UNRESOLVED QUESTION for the
+  next probe: whether deck-picker measurement in ovelo is driven by
+  dex-executed android framework measure code or the host mirror in
+  group_measure_fallback — the fix target depends entirely on this.
+  One-line discriminator: instrument both paths for the
+  deck_picker_content RelativeLayout and see which one computes its
+  final height.
+
+cont.6528 — mancala negative: custom-view console (obfuscated Lk/v) — taps hit but typed input never lands (custom text-input family). 
+
+cont.6529 — **bookcase full create chain verified** — MANUAL ENTRY → form → typed "The Hobbit" lands → OK → book card appears in library (input→dialog→persistence→re-render CRUD end-to-end). Honest notes: black background regions + icon bitmap corruption on buttons (draw-family evidence).
