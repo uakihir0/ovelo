@@ -36566,3 +36566,10 @@ leak is unscoped.
 ## cont.6281 — blank wave
 
 - de.taymaerz.cubit / github.daneren2005.dsub / org.softeg.slartus.forpdaplus / space.kraut.schluessel / com.autismprime.fall: blank or no window at 12s.
+
+## cont.6282 — calculatorYou compose keypad input positive
+
+- com.marktka.calculatorYou: POSITIVE compose-input evidence — tapping digit keys on the compose keypad (Lq1/a buttons) lands digits in the display ("87" visible after tapping 7/8). Honest partial: the "+" operator key tap didn't register as an operator (digit ordering also looks concatenated rather than evaluated) — compose input reaches digits but the operator chain is unverified.
+- eu.veldsoft.ithaka.board.game: menu renders (SINGLE PLAYER GAME etc.) but tapview finds NO clickable match AND coordinate taps do nothing — same zero-hit-frame menu family as cos.premy.mines (measure-collapse lane; veldsoft publishes many board games with this structure — a fix would unblock a whole app family).
+- dubrowgn.microtimer: timer UI renders (HH:MM:SS + green start button).
+- com.bagaturchess: stuck at "Loading ..." splash (chess engine init — interpreter-perf family).
