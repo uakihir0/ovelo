@@ -38376,3 +38376,5 @@ cont.6462 — wave: **StudyDesk high-fidelity welcome render** — serif wordmar
 cont.6463 — **piholedroid dialog-dismiss+lifecycle-exit chain verified** — Cordova "Application Error" dialog (file:///android_asset/www load failure — the known Cordova lane gap, direct evidence) OK tap fired dismissal AND correct app-quit behavior (CordovaActivity.onDestroy→about:blank→clean exit). Input→dialog→lifecycle end-to-end correct.
 
 cont.6464 — **gruzzolo flagship-grade render** — multi-stop gradient background, green gradient hero card with correct white typography, money-bag illustration, feature list with correct colorful icon badges (4 distinct icons in tinted circles), compose high-fidelity. dartstrainer TWA white empty (WebView lane). webgpt partially recorded.
+
+cont.6465 — **MYC (Memorize Your Classics) POEMS chain verified** — red oval button fired → poem collection list with rows (Der Handschuh/Schiller + 001 badges). Honest notes: rows duplicated 4x (adapter duplication defect suspect), initial screen had z-order defect (hidden quick-draw dialog bleeding through), badge black boxes. NCBSinfo degenerate empty.
