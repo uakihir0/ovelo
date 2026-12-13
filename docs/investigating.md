@@ -34188,3 +34188,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
   unregister on abandonment. Scan-side filtering is proven unsound
   (cont.1895) — no discriminant separates debris from legitimate
   detached frameless editors.
+
+## cont.5972 — arsovreme live Slovenian weather flagship
+
+- com.julij.arsovreme: TOP-TIER — live ARSO weather for Ljubljana: correct current date (NED. 13. 12.) + time (16:00), condition, -3°C, wind/humidity, sun times, hourly forecast. Network+localization pipeline alive.
+- dev.cosmoslab.boxbreathing: renders but disclaimer inline-overlap family.
+- com.tananaev.calculator: blank-ish.
