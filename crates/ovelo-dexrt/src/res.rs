@@ -5885,6 +5885,69 @@ mod tint_style_probe {
                 }
             }
         }
+        // shapeAppearance chain for the primary EFAB style 0x7f130535.
+        let shape_attr = res.attr_id_named("shapeAppearance");
+        let overlay_attr = res.attr_id_named("shapeAppearanceOverlay");
+        let corner_attr = res.attr_id_named("cornerSize");
+        eprintln!("  attrs: shape={shape_attr:?} overlay={overlay_attr:?} corner={corner_attr:?}");
+        if let (Some(sa), Some(oa)) = (shape_attr, overlay_attr) {
+            for (lbl, aid) in [("shapeAppearance", sa), ("shapeAppearanceOverlay", oa)] {
+                if let Some(ev) = res.style_item(0x7f130535, aid) {
+                    let nm = res.entry_name(ev.data).unwrap_or("?");
+                    eprintln!("  efab-primary {lbl} dt={:#x} data={:#x} ({nm})", ev.data_type, ev.data);
+                    if ev.data_type == 0x01 && ev.data != 0 {
+                        if let Some(ca) = corner_attr {
+                            if let Some(cv) = res.style_item(ev.data, ca) {
+                                eprintln!("    cornerSize dt={:#x} data={:#x}", cv.data_type, cv.data);
+                            } else {
+                                eprintln!("    cornerSize NOT bound in shape style");
+                            }
+                        }
+                    }
+                } else {
+                    eprintln!("  efab-primary {lbl} NOT bound");
+                }
+            }
+        }
+        // What binds shapeAppearanceCornerLarge, and what does the target shape's cornerSize look like?
+        let hits2 = res.styles_with_attr(0x7f040541);
+        eprintln!("  styles binding shapeAppearanceCornerLarge: {}", hits2.len());
+        for (h, hn) in hits2.iter().take(4) {
+            eprintln!("    hit {h:#x} {hn}");
+            if let Some(ev) = res.style_item(*h, 0x7f040541) {
+                let nm = res.entry_name(ev.data).unwrap_or("?");
+                eprintln!("      binds dt={:#x} data={:#x} ({nm})", ev.data_type, ev.data);
+                if ev.data_type == 0x01 && ev.data != 0 {
+                    if let Some(ca) = corner_attr {
+                        if let Some(cv) = res.style_item(ev.data, ca) {
+                            eprintln!("      cornerSize dt={:#x} data={:#x}", cv.data_type, cv.data);
+                        }
+                    }
+                }
+            }
+        }
+        // Follow cornerSize attr 0x7f04054e in the M3 light theme to its terminal.
+        let nm54e = res.attr_name(0x7f04054e).unwrap_or("?");
+        eprintln!("  attr 0x7f04054e = {nm54e}");
+        let mut a54 = 0x7f04054eu32;
+        for hop in 0..6 {
+            let Some(ev) = res.style_item(0x7f1300a4, a54) else {
+                eprintln!("  hop{hop} attr {a54:#x} NOT bound in M3.Light");
+                break;
+            };
+            eprintln!("  hop{hop} attr {a54:#x} binds dt={:#x} data={:#x}", ev.data_type, ev.data);
+            match ev.data_type {
+                0x02 if ev.data != a54 => a54 = ev.data,
+                0x01 => {
+                    eprintln!("    terminal ref {:#x} {:?} type={:?}", ev.data, res.entry_name(ev.data), res.type_name(ev.data));
+                    if let Some(e2) = res.entry_value(ev.data) {
+                        eprintln!("    ref entry dt={:#x} data={:#x}", e2.data_type, e2.data);
+                    }
+                    break;
+                }
+                dt => { eprintln!("    terminal dt={dt:#x} data={:#x}", ev.data); break; }
+            }
+        }
         // fab_normal attr: what is it and what does it resolve to in the base M3 light theme?
         if let Some(fa) = res.attr_id_named("fab_normal") {
             eprintln!("  fab_normal attr = {fa:#x}");

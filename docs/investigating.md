@@ -40478,3 +40478,45 @@ cont.6589 — **nextcloudcookbook SKIP-FOR-LOCAL-STORAGE chain** — login scree
 cont.6590 — bitsundbaeume schedule appbar correct but body black (network schedule fetch pending family). acrylic/opensound blank negatives.
 
 cont.6591 — **tacticmaster %d-leak root-caused**: NOT a format bug — DatabaseHelper logs "Database does not exist yet, will create from assets" then NoSuchElementException "Invalid puzzle index" in onCreate/onResume: the asset-shipped puzzle DB copy-or-open fails silently, template strings reach views unformatted because real data never arrives. Asset-copy/sqlite-open family evidence (lane IO fixes in flight).
+
+## cont.6587 — EFAB icon extraction unblocked (speculative, visual verification pending)
+
+The FAB icon leaf decomposed into three precise host-side facts:
+
+1. The framework TextView ALREADY implements the AOSP compound-drawable
+   contract (icon at left edge, text after icon width + padding, measure
+   side accounts for the icon) — the draw machinery was never the gap.
+2. `view_content_image` bailed out entirely for text-bearing views
+   (`if !icon_only return None`) — every lane inside is precise
+   (compound array, amiv-gated scan, explicit icon attr), so the bail
+   starved exactly the MaterialButton/ExtendedFAB family. Removed.
+3. MaterialButton keeps its icon in the `icon` dex instance field (like
+   amiv's mIcon) — the instance-field scan gate now includes the
+   MaterialButton family. And the transfer lane's overrides_draw
+   suppression no longer applies to MaterialButton/FloatingActionButton:
+   the dex onDraw paints only the icon over the host-rendered face/text
+   and the capture lane never carries it, so suppression meant the icon
+   never transferred at all. Double-paint risk is arbitrated downstream
+   by the framework's dex_drew guard (host image blit is skipped when
+   dex draw ops exist), making the change safe for buttons whose dex
+   draw does replay.
+
+926+1 dexrt + 33 framework tests green. Visual verification against the
+AnkiDroid FAB deferred until the running gate suite finishes (boot
+probes corrupt input focus measurement).
+
+## cont.6588 — FAB corner-radius chain static map (runtime probe spec)
+
+Static arsc chain for the primary EFAB shape: shapeAppearance =
+`?attr/shapeAppearanceCornerLarge` → theme binds
+`ShapeAppearance.Material3.Corner.Large` → cornerSize =
+`?attr/shapeCornerSizeLarge` → `m3_sys_shape_corner_value_large` dimen.
+Every hop the runtime chain needs is handled in principle (shape
+indirection, corner indirection, dimen lookup all exist in
+view_corner_radius_inner and theme_attr_entry is layered). The 4px
+outcome therefore means either the chain never starts
+(themed_widget_style_in missing the FAB style) or the dimen
+lookup/scaling drops it. POST-GATES PROBE SPEC: boot with OVELO_FABDBG
+(the instrumentation already logs the terminal radius) plus a temporary
+step-by-step trace of each hop for FloatingActionButton — one boot
+decides which hop dies.
