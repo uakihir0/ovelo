@@ -22425,19 +22425,24 @@ fn sweep_cost_microbench() {
         vm.sweep_popup_frames();
     }
     let n = 2000u32;
+    let sa0 = alloctrace::ALLOCS.load(std::sync::atomic::Ordering::Relaxed);
     let t0 = std::time::Instant::now();
     for _ in 0..n {
         vm.sweep_popup_frames();
     }
     let settled_ns = t0.elapsed().as_nanos() as f64 / n as f64;
+    let settled_allocs = (alloctrace::ALLOCS.load(std::sync::atomic::Ordering::Relaxed) - sa0) as f64 / n as f64;
     // now simulate the view_gen-flood regime: bump view_gen between sweeps
     // as frame output writes do in production (~every sweep in busy apps)
+    let fa0 = alloctrace::ALLOCS.load(std::sync::atomic::Ordering::Relaxed);
     let t1 = std::time::Instant::now();
     for _ in 0..n {
         vm.view_gen = vm.view_gen.wrapping_add(1);
         vm.sweep_popup_frames();
     }
     let flooded_ns = t1.elapsed().as_nanos() as f64 / n as f64;
+    let flooded_allocs = (alloctrace::ALLOCS.load(std::sync::atomic::Ordering::Relaxed) - fa0) as f64 / n as f64;
+    eprintln!("[bench] sweep allocs settled {settled_allocs:.2} vs flooded {flooded_allocs:.2} allocs/sweep");
     eprintln!(
         "[bench] sweep_popup_frames settled {settled_ns:.0} ns vs gen-flooded {flooded_ns:.0} ns over {n} iterations"
     );

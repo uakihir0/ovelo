@@ -37491,6 +37491,25 @@ leak is unscoped.
 - by.yauhenl.gardine: widget settings list with correct COLOR SWATCHES for collapsed/expanded widget background colors — color preference state evidence.
 - software.mdev.bookstracker: blank (negative). btools.routingapp, name.lmj001.savetodevice: probed.
 
+## cont.1968 — sweep allocation census: rejection re-confirmed with allocation numbers (2026-12-13)
+
+- sweep_cost_microbench now reports allocs/sweep: settled 0.00 vs
+  gen-flooded 6.00 allocs/sweep. The flood-regime allocation sources
+  are the per-sweep view_roots clones (two per scan) plus recursive
+  frame collection. Even fully eliminating them saves at most the
+  already-dismissed ~790ns/sweep × 0.005% CPU — the cont.1959
+  rejection is re-confirmed, now with allocation-side evidence.
+  Recorded so the census harness covers the third candidate lever
+  (popup rescue scan) per the queue; dispatch (1.0) and instantiate
+  (3.00 no-arg) baselines already banked. Suite 902+1 green.
+- Release benchmark analysis addendum: a "minimal bench profile"
+  cannot dodge the dep-compile disk cost — cargo must compile every
+  dependency rlib regardless of profile strip settings; the empirical
+  abort at 116Mi during thiserror (one of the FIRST deps) proves the
+  gap is fundamental on this volume. The only honest minimal path
+  would be a prebuilt-deps cache, which does not exist. Deferral
+  stands with exact requirements (cont.1967).
+
 ## cont.6343b — listentogether compose sheet negative; airpods degradation
 
 - io.gitlab.listentogether: polished consent bottom-sheet renders with correct emoji (✨📻🤝); I AGREE doesn't dismiss via tapview OR coordinates — compose clickable family (lane).
