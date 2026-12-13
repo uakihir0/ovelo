@@ -10596,6 +10596,179 @@ mod string_stream_tests {
     }
 
     #[test]
+    fn primitive_stream_overflow_distinct_and_sorted_follow_java_numeric_order() {
+        let mut vm = empty_vm();
+        // oracle: primitive integral sum wraps in the stream's own width.
+        let ls = match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/LongStream;",
+            "of",
+            "(JJ)Ljava/util/stream/LongStream;",
+            &[V::I64(i64::MAX), V::I64(1)],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("LongStream.of must resolve"),
+        };
+        let sum = crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/LongStream;",
+            "sum",
+            "()J",
+            &[ls],
+        );
+        assert!(matches!(sum, Ok(Some(Some(V::I64(i64::MIN))))), "oracle: long sum wraps");
+        let is = match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/IntStream;",
+            "of",
+            "(II)Ljava/util/stream/IntStream;",
+            &[V::I32(i32::MAX), V::I32(1)],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("IntStream.of must resolve"),
+        };
+        let sum = crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/IntStream;",
+            "sum",
+            "()I",
+            &[is],
+        );
+        assert!(matches!(sum, Ok(Some(Some(V::I32(i32::MIN))))), "oracle: int sum wraps");
+        // oracle: DoubleStream summation never performs an integral
+        // accumulation side channel (debug overflow would panic here).
+        let ls = match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/LongStream;",
+            "of",
+            "(JJ)Ljava/util/stream/LongStream;",
+            &[V::I64(i64::MAX / 2), V::I64(i64::MAX / 2)],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("LongStream.of must resolve"),
+        };
+        let ds = match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/LongStream;",
+            "asDoubleStream",
+            "()Ljava/util/stream/DoubleStream;",
+            &[ls],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("asDoubleStream must resolve"),
+        };
+        let sum = crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/DoubleStream;",
+            "sum",
+            "()D",
+            &[ds],
+        );
+        assert!(matches!(sum, Ok(Some(Some(V::F64(x)))) if (x - 9.223372036854776e18).abs() < 1.0), "oracle: double sum stays floating");
+
+        // oracle: distinct uses Double equality — signed zeroes remain
+        // distinct while every NaN collapses to one occurrence.
+        let raw = [
+            V::I64((-0.0f64).to_bits() as i64),
+            V::I64(0.0f64.to_bits() as i64),
+            V::I64(f64::from_bits(0x7ff8000000000001).to_bits() as i64),
+            V::I64(f64::from_bits(0x7ff8000000000002).to_bits() as i64),
+        ];
+        let ds = match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/DoubleStream;",
+            "of",
+            "(DDDD)Ljava/util/stream/DoubleStream;",
+            &raw,
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("DoubleStream.of must resolve"),
+        };
+        let distinct = match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/DoubleStream;",
+            "distinct",
+            "()Ljava/util/stream/DoubleStream;",
+            &[ds],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("distinct must resolve"),
+        };
+        let arrv = match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/DoubleStream;",
+            "toArray",
+            "()[D",
+            &[distinct],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("toArray must resolve"),
+        };
+        if let V::Ref(h) = arrv {
+            match vm.heap.get(h) {
+                Some(Obj::Array { elem, data }) => {
+                    assert_eq!(elem, "D");
+                    assert_eq!(data.len(), 3, "oracle: duplicate NaNs collapse but signed zeroes survive");
+                    assert!(matches!(data[0], V::F64(x) if x == 0.0 && x.is_sign_negative()));
+                    assert!(matches!(data[1], V::F64(x) if x == 0.0 && x.is_sign_positive()));
+                    assert!(matches!(data[2], V::F64(x) if x.is_nan()));
+                }
+                _ => panic!("double[] expected"),
+            }
+        }
+
+        // oracle: sorted uses Double.compare total ordering:
+        // -0.0 < +0.0 < ordinary numbers < NaN.
+        let raw = [
+            V::I64(f64::NAN.to_bits() as i64),
+            V::I64(1.0f64.to_bits() as i64),
+            V::I64((-0.0f64).to_bits() as i64),
+            V::I64(0.0f64.to_bits() as i64),
+        ];
+        let ds = match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/DoubleStream;",
+            "of",
+            "(DDDD)Ljava/util/stream/DoubleStream;",
+            &raw,
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("DoubleStream.of must resolve"),
+        };
+        let sorted = match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/DoubleStream;",
+            "sorted",
+            "()Ljava/util/stream/DoubleStream;",
+            &[ds],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("sorted must resolve"),
+        };
+        let arrv = match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/DoubleStream;",
+            "toArray",
+            "()[D",
+            &[sorted],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("toArray must resolve"),
+        };
+        if let V::Ref(h) = arrv {
+            match vm.heap.get(h) {
+                Some(Obj::Array { data, .. }) => {
+                    assert!(matches!(data[0], V::F64(x) if x == 0.0 && x.is_sign_negative()), "oracle: -0 sorts first");
+                    assert!(matches!(data[1], V::F64(x) if x == 0.0 && x.is_sign_positive()), "oracle: +0 sorts second");
+                    assert!(matches!(data[2], V::F64(x) if x == 1.0), "oracle: one sorts third");
+                    assert!(matches!(data[3], V::F64(x) if x.is_nan()), "oracle: NaN sorts last");
+                }
+                _ => panic!("double[] expected"),
+            }
+        }
+    }
+
+    #[test]
     fn custom_charsequence_streams_read_length_and_charat_not_tostring() {
         let (bytes, _ix) = build(&[C {
             ext: false,
