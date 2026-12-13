@@ -40746,3 +40746,25 @@ cont.6603 — **fossify contacts (major) full render + bottomnav chain** — sea
 - Suite 926+1 green; UNPUSHED 0; disk 1.9Gi.
 
 cont.6604 — moekadu metronome renders correct 120bpm default + circular controls but dialog/body z-order overlap (lane transition-painting family).
+
+## cont.2046 — park resumption mechanism EXISTS (lib.rs:5895 catches ovelo.park when sleep_until has the runnable) — but the catch is conditional; mismatch = dead worker (2026-12-13)
+
+- lib.rs:5895: the scheduler catches `ovelo.park` ONLY when
+  `self.sleep_until.contains_key(&r)` for the failing runnable —
+  the happy path resumes correctly. The vmerr noise in probes is
+  the park propagating through nested frames before the catch.
+- Refined suspect: if a park is raised in a context where the
+  registering lane and the catching lane disagree on the runnable
+  id (nested executor / nested run lanes), the catch misses and
+  the worker thread terminates. Whether this actually happens
+  needs one targeted probe: OVELO_PARKDBG exists — run gallery
+  with it plus vmerr and diff which run() instances park-and-
+  resume vs park-and-die (a runnable that never reappears after
+  its park is a dead worker).
+- Given diminishing returns on the gallery lane theory-space, the
+  kicker-suggested pivot is banked as the next segment's opener:
+  EITHER the parkdbg probe above (one probe, decisive for the
+  worker-death theory) OR moving to the static-analysis lane
+  items (>32-class constructor matrix, R8-renamed descriptors,
+  overload slot-mismatch — pure unit tests, no probes).
+- Suite 926+1 green; UNPUSHED 0; disk 1.9Gi.
