@@ -34209,3 +34209,16 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
   unsound (cont.1895). Recorded as the precise design input; the
   implementation needs care around the fragment-materialization case
   that legitimately keeps detached editors scanable.
+
+## cont.1898 — probe40 regression validation: EDITED still lands post-parenthood-filter (2026-12-13)
+
+- probe40 (fixed binary, KEYDBG+scanroot instrumentation): title
+  field receives NestedEntryEDITED (3 rows) — end-to-end key delivery
+  survives the cont.1889 parenthood filter. Evidence gz:
+  docs/evidence/keepass-edited-regression-probe40-cont1897.log.gz.
+  scanroots n=23 composition confirms the menu-debris population
+  persists post-revert — the debris lane is lifecycle-side per
+  cont.1897 (presenter-inflation abandonment), scan-side filtering
+  proven unsound. The parenthood filter keeps its real win:
+  parented-but-still-registered roots (fragment re-attachment churn)
+  no longer double-scan.
