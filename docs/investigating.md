@@ -34783,3 +34783,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - rocks.poopjournal.morse: text input chain live — "SOS" typed into field; morse conversion output not visible, honest partial.
 - net.pmarks.chromadoze: noise-generator UI renders with spectrum bars.
 - im.fdx.v2ex: appbar + FAB render, body blank (network lane).
+
+## cont.6046 — awhip chain VERIFIED
+
+- at.h4x.awhip: VERIFIED — UNDERSTOOD dismisses safety notice → main whip UI (dialog chain).
+- eu.veldsoft.vitosha.poker.odds: CALCULATE tap lands but no result without card selection — inconclusive.
+- org.herac.tuxguitar.android.application: appbar renders, body blank.
