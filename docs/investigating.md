@@ -34990,3 +34990,7 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 
 - com.todobom.opennotescanner: correct "Google Play isn't available" degradation detection; dialogs double-rendered (dialog-inline family).
 - com.jordanadema.nebula: appbar only. org.fossify.keyboard: settings rows unlabeled.
+
+## cont.6076 — yarc digit input negative
+
+- com.jstephan.yarc: calculator keypad renders; digit taps land but no digits appear in display (compose input family). Counting game: language-select screen renders with correct flag bitmaps. exa.lnx.a: dialog double-render family.
