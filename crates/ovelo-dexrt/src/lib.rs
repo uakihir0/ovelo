@@ -11938,8 +11938,9 @@ impl Vm {
                                                 _ => String::new(),
                                             };
                                             eprintln!(
-                                                "[obsdbg] {} h{recv}{a1h}{stat}",
-                                                census_method
+                                                "[obsdbg] {} h{recv}{a1h}{stat} ht{:?}",
+                                                census_method,
+                                                std::thread::current().id()
                                             );
                                         }
                                     }
