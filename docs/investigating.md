@@ -35741,3 +35741,8 @@ leak is unscoped.
 
 - org.billthefarmer.tuner: full chromatic tuner UI — musical staff (treble/bass clefs), cents scale, Hz readouts, reference-frequency line. Canvas instrumentation rendering at high fidelity. Audio input unverifiable in VM (noted honestly).
 - de.kromke.andreas.musictagger: enumerates real storage tree (SAF URIs visible — honest raw-URI presentation noted).
+
+## cont.6174 — urlchecker chain verified
+
+- com.trianguloy.urlchecker: SKIP TUTORIAL chain VERIFIED — tutorial → main screen with sample URL and module buttons. Honest note: mild measure-collapse overlap on buttons (lane-adjacent, recorded).
+- com.github.dfa.diaspora_android: diaspora pod list enumerated from network/asset catalog; GPL dialog overlays inline (dialog family, recorded).
