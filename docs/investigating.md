@@ -33972,6 +33972,19 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - org.codeberg.quecomet.oshi: high-fidelity form (checkbox states correct, spinner, bottom nav).
 - net.pejici.easydice: shell renders.
 
+## cont.1889 — scan-root parenthood filter: per-key scan throughput (2026-12-13)
+
+- probe38 scanroot anatomy: 705 ActionMenuItemView debris rows vs 148
+  real roots per scan batch — adoption paths that bypass attach_at
+  (host-bridge addView arms, dex-internal menu insertion) never remove
+  the inflation-time view_roots entry, so every key event walked
+  hundreds of dead trees. Fix: key_scan_roots now excludes any entry
+  carrying a parent — parenthood is the ground truth of rootlessness,
+  self-maintaining across all adoption paths. Failing-first test
+  parented_view_is_not_a_scan_root; 852+37 green. Expected effect:
+  scanroot counts drop from 21-42 to low single digits — validation
+  in the next probe's keydbg scanroots lines.
+
 ## cont.5957 — multilocale radio render; blanks
 
 - io.nightdavisao.multilocale: permission chooser with radio buttons renders (Shizuku gap correct-degradation).
@@ -33986,3 +33999,18 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 ## cont.5959 — tumblrdownloader input negative
 
 - io.github.akarimarisa.tumblrdownloader: Skip tap no-op (compose indexing family).
+
+## cont.1890 — TIL width-chain verification: edit form renders post-damper (2026-12-13)
+
+- probe38 capture (docs/evidence/keepass-editform-edited-cont1888.png)
+  is the visual proof closing multiple standing items: (a) the edit
+  form title field renders "NestedEntryEDITED" — the scripted edit is
+  visible in the RENDERED UI, not just the keydbg log; (b) the TIL
+  entry-form chain renders its fields at full width with plausible
+  row heights — username/password/URL/expires/Notes all laid out —
+  with NO damper in the binary (deleted cont.1752): the cont.1656/1128
+  width-chain re-verification is now evidence-backed — no cs_arg vs
+  paint_text_arg width-lane split resurfaces in the entry form.
+- NEW defects visible in the same capture (structural hunt input):
+  a white overlay slab mid-form (password-row region — popup remnant
+  or wrong-background lane) and gray/washed bottom action buttons.
