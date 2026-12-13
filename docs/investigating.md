@@ -35899,3 +35899,7 @@ leak is unscoped.
 ## cont.6201 — wave harvest
 
 - de.spoolmaker.android: NFC filament-spool tool renders fully (Read/Write tabs, correct empty state).
+
+## cont.6202 — secuso sketching skip chain
+
+- org.secuso.privacyfriendlysketching: SKIP onboarding chain VERIFIED — tutorial → main Sketches list with FAB (third secuso-family onboarding chain sample).
