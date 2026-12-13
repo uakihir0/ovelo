@@ -38818,3 +38818,26 @@ faintness of the counts (correct-position, wrong intensity) remains
 unexplained by any theory so far and may be a third independent
 rendering leaf — direct pixel-level comparison of the count glyphs
 against a healthy capture is the cheap discriminator.
+
+## cont.6520 — row internals ARE laid out substantially correctly; leaf is in text paint itself
+
+Viewdump of the deck row subtree (non-MATCHEXACT boot): row
+RelativeLayout 0,0,360,48 full width; deck_name_linear_layout
+0,0,290,48; the "Default" FixedTextView at 0,0,64,48 vis=0 — the
+64px width is narrower than the ~85px the 20sp bold string needs,
+but even so several glyphs should paint. Counts layout sits at
+290..360 as expected. So the row frames are essentially correct and
+the complete absence of the name text is NOT a layout-frame leaf —
+it is in the text paint path for these views specifically (the
+counts DO paint, faintly, in the same row). Discriminators for the
+next probe: (a) textSize scaling — if sp→px resolution diverges for
+these views the glyphs could be microscopic or clipped giants;
+(b) paint alpha/colorfilter state on dex-created FixedTextViews
+(the faint counts hint at a global alpha attenuation in this
+subtree — note BOTH symptoms share one subtree and could be one
+alpha leak: name at alpha too low to see, counts barely visible);
+(c) the typeface bold synthesis path. Cheapest decisive probe:
+capture the exact pixels of the count glyphs and measure their
+alpha vs the healthy white background — if glyphs are black at ~15%
+alpha it is an alpha leak, if they are light-grey solid it is a
+color resolution divergence after all.
