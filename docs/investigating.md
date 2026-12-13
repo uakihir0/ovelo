@@ -37424,3 +37424,10 @@ leak is unscoped.
 - net.ibbaa.keepitup: empty state + FAB.
 - org.ttrssreader: welcome renders (overlap defects).
 - com.cax.pmk.ext, dev.n4n5.sms2call: probed.
+
+## cont.6339 — wave: a2dp/arbeitszeit partial
+
+- a2dp.Vol: bluetooth volume manager renders with correct "Car Dock" device-class introspection.
+- askanimus.arbeitszeiterfassung2: PARTIAL — CONTINUE tap reaches embedded wizard content (data-transfer prompt section collapses) but wizard doesn't advance pages.
+- livio.rssreader: FAB shell. com.rama.mako: no window. com.nima.socketchat: probed.
+- probe binary rebuilt with lane perf work (alloc census tripwire, no-boxing instantiate).
