@@ -901,9 +901,15 @@ pub(crate) fn call(
                     let source = args.first().copied().unwrap_or(V::Ref(0));
                     force_stream_sort(vm, source)?;
                     let items = stream_items(vm, source);
+                    let desc = match stream_kind(vm, class, source) {
+                        "int" => "Ljava/util/PrimitiveIterator$OfInt;",
+                        "long" => "Ljava/util/PrimitiveIterator$OfLong;",
+                        "double" => "Ljava/util/PrimitiveIterator$OfDouble;",
+                        _ => "Ljava/util/Iterator;",
+                    };
                     Some(Some(host(
                         vm,
-                        "Ljava/util/Iterator;",
+                        desc,
                         HostState::Iter(std::rc::Rc::new(items), 0),
                     )))
                 }
@@ -1786,10 +1792,17 @@ pub(crate) fn call(
                             } else if name == "spliterator" {
                                 // Head fallback answered the STREAM —
                                 // tryAdvance/forEachRemaining on it hit
-                                // nothing. Real cursor over the items.
+                                // nothing. Real cursor over the items,
+                                // specialized for primitive stream families.
+                                let desc = match stream_kind(vm, class, this) {
+                                    "int" => "Ljava/util/Spliterator$OfInt;",
+                                    "long" => "Ljava/util/Spliterator$OfLong;",
+                                    "double" => "Ljava/util/Spliterator$OfDouble;",
+                                    _ => "Ljava/util/Spliterator;",
+                                };
                                 Some(Some(host(
                                     vm,
-                                    "Ljava/util/Spliterator;",
+                                    desc,
                                     HostState::Iter(std::rc::Rc::new(items), 0),
                                 )))
                             } else {
