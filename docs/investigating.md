@@ -37399,3 +37399,14 @@ leak is unscoped.
 - com.notecryptpro: PARTIAL CHAIN — CREATE opens embedded password form; both fields accept typed input correctly. Honest negatives: password text renders unmasked (input-type password masking fidelity defect); OK button doesn't fire via tapview OR coordinates (hit-routing gap in embedded layout) — crypto database creation unverified.
 - com.pcinpact: Ok dialog tap lands (back arrow appears) but dialog doesn't dismiss — dialog-window input routing family (lane).
 - com.adonai.manman, dev.margani.ghest (polished empty state), com.oF2pks.chairlock, it.collideorscopeapps.codename_hippopotamos, io.github.probecat.airplanescheduler: probed.
+
+## cont.1965 — instantiate args-copy elision + census (2026-12-13)
+
+- instantiate no longer copies the caller's args unconditionally: the
+  common no-boxing path borrows the slice, removing one allocation per
+  instantiate for every constructor carrying ≥1 argument (empty-slice
+  to_vec never allocated, so no-arg constructors are unaffected).
+- instantiate_alloc_census tripwire landed: baseline 3.00 allocs/call
+  for a no-arg instantiate (heap object + frame internals) — before
+  the elision arg-carrying instantiate was one allocation higher.
+  901+1 green. Measured small-but-real lever per the kicker queue.
