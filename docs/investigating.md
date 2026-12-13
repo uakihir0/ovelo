@@ -34985,3 +34985,8 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - io.github.antonkulaga.glucowatch: visual showcase — complete glucose dashboard: 6.2 mmol/L with trend arrow, live insulin/glucose chart, IOB/COB pills, correct relative timestamps.
 - ch.blinkenlights.android.vanilla: classic player structure correct (4 tabs).
 - duress.ultimate: correct package-state validation error (integrity logic alive).
+
+## cont.6075 — opennotescanner correct degradation
+
+- com.todobom.opennotescanner: correct "Google Play isn't available" degradation detection; dialogs double-rendered (dialog-inline family).
+- com.jordanadema.nebula: appbar only. org.fossify.keyboard: settings rows unlabeled.
