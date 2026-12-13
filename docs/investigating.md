@@ -33781,3 +33781,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - org.asafonov.accelerace: racing game renders live — neon road with dashed centerline, glowing car sprite, tree/rock borders, pause + score HUD with glow effects. Canvas game graphics top-tier fidelity.
 - com.meteocool: onboarding illustration + feature list correct.
 - com.sigseg.android.worldmap: landscape window correct, content blank.
+
+## cont.5939 — openhab onboarding skip chain; rutmath menu; simplecooking offline content
+
+- org.openhab.habdroid: onboarding SKIP chain reaches main activity (empty content correct — no server on network). Navigation verified.
+- com.octbit.rutmath: education menu renders beautifully (university logos, icon cards).
+- com.benarmstead.simplecooking: offline cookbook renders content with images/links.
