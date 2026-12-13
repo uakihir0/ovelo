@@ -37652,3 +37652,8 @@ leak is unscoped.
 
 - org.tasks: MAJOR CHAIN — onboarding Continue now breaks through (compose clickable fixed) → main "My Tasks / There are no tasks here" → FAB opens the compose task-creation form (navigation content materializes!) → "Test task" types into title → complete form renders (priority rings correct colors with blue selected, Default list, tags/subtask/reminder rows, Description). Major-app flagship chain. Save-button tap unverified (off-capture).
 - tech.bogomolov.incomingsmsgateway: FAB still stuck at empty-content — different root cause than the fixed compose family.
+
+## cont.6360 — F-Droid progress: bottom-nav interactive, update dialog blocks
+
+- org.fdroid.fdroid: shell now shows bottom nav (Discover/Search/My apps correct icons) and tapping switches tabs (Search screen with Search… field) — compose bottom-nav input works. A first-run update dialog ("New F-Droid changed app hiding…") appears but does NOT dismiss via outside-tap, tapview, or coordinates — dialog-window input routing lane gap blocks everything behind it. "Fetching app repositories…" still pending behind the dialog.
+- app.chompass: Get started still doesn't advance — flaky compose wizard navigation.
