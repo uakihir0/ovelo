@@ -37044,3 +37044,9 @@ leak is unscoped.
 - Queue state: defStyle residual orange lane (low confidence it is a
   defect at all — 0xfff57c00 may be correct accent rendering);
   static-analysis lane continues; release bench deferred per cont.1947.
+
+## cont.6308 — geo2articlesmap partial; fediphoto blank
+
+- de.k3b.android.geo2articlesmap: service dialog + "Using Berlin, Germany(52.51,13.35)" location fallback correct; VIEW tap registered but no transition (partial).
+- com.fixupxer: re-confirmed polished UI (prior PROCESS URL chain verified).
+- com.fediphoto.lineage: near-blank.
