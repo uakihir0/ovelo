@@ -37428,3 +37428,17 @@ leak is unscoped.
   place (14 files); disk 714→734Mi free. PNGs are already compressed
   — no gain there. Release benchmark still deferred: needs ~1.2GB
   free (currently 734Mi) or a dedicated strip bench profile.
+
+## cont.6338 — anothermonitor live introspection
+
+- org.anothermonitor: system monitor renders process tree (AnotherMonitor Pid: 1 — correct self-introspection), memory rows, interval sliders, and a live toast "Reading values in the background" — monitoring service started. Overlap measure defects present.
+- net.ibbaa.keepitup: empty state + FAB.
+- org.ttrssreader: welcome renders (overlap defects).
+- com.cax.pmk.ext, dev.n4n5.sms2call: probed.
+
+## cont.6339 — wave: a2dp/arbeitszeit partial
+
+- a2dp.Vol: bluetooth volume manager renders with correct "Car Dock" device-class introspection.
+- askanimus.arbeitszeiterfassung2: PARTIAL — CONTINUE tap reaches embedded wizard content (data-transfer prompt section collapses) but wizard doesn't advance pages.
+- livio.rssreader: FAB shell. com.rama.mako: no window. com.nima.socketchat: probed.
+- probe binary rebuilt with lane perf work (alloc census tripwire, no-boxing instantiate).
