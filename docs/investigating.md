@@ -41064,6 +41064,23 @@ cont.6628 — **STARGW FX live-data flagship** — ECB rates fetched live: times
 
 cont.6629 — **CPR Beat live-metronome flagship (compose!)** — START → countdown 02:00→01:52 matching elapsed script time, START→STOP state transition, CPR elapsed timer 00:08 live, "started 14:59" correct wall-clock, beat-pulse circle canvas. Multiple concurrent timers + compose state machine end-to-end. Sixth compose-positive structure.
 
+## cont.2055 — disk cleanup done (1.3Gi→1.8Gi); constructor-matrix test encoding analysis banked (2026-12-13)
+
+- Cleanup: gzipped remaining raw docs/evidence logs/pngs, deleted
+  /tmp probe artifacts, removed target/2053 build dir. df: 1.8Gi
+  free (was 1.3Gi). target/2055 not yet created.
+- Static-analysis lane: constructor-matrix fixture needs invoke-direct
+  (opcode 0x70, format 35c) hand-encoding for the super-constructor
+  chain — no existing test fixture exercises guest <init> chaining,
+  so the >32-class matrix test must first establish whether
+  vm.instantiate even runs guest <init> bodies (grep instantiate in
+  lib.rs; if constructors never execute guest-side, that itself is
+  the finding to pin failing-first). Exact next: read instantiate's
+  constructor handling, then write the 33-class chain where each
+  <init> invoke-directs its super and increments a static counter —
+  correct: counter reaches 33; truncation at any hop fails.
+- Suite 928+1 green; UNPUSHED 0.
+
 cont.6630 — websitemonitor: rich list render (favicons, correct today-date stamps); status stays "000 - Unknown" — monitoring worker/fetch never completes (worker-starvation or connectivity evidence; note github.com entry can never pass on this DNS-poisoned machine, but httpstat.us should). wordtracer: rich welcome dialog with correct bold inline spans; X-dismiss tap unresolved. fosdem: shell + correct "No data available" empty state. cprbeat START needed coordinate tap — tapview failed because text wraps mid-word ("STAR\nT").
 
 ## cont.6593 — fab zero-lane probe instrumentation + r18 regression telemetry watch
