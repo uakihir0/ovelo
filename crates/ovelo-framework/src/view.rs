@@ -55,6 +55,26 @@ impl MeasureSpec {
             (MeasureSpec::Unspecified, _) => MeasureSpec::Unspecified,
         }
     }
+
+    /// `RelativeLayout`'s private spec computation — unlike the shared
+    /// `ViewGroup.getChildMeasureSpec`, a match_parent child receives
+    /// `EXACTLY(available)` under ANY bounded parent spec, even when the
+    /// RelativeLayout itself is wrap_content measured AT_MOST. This is
+    /// what fills deck-list style layouts: the match child reports the
+    /// full offer, and the wrap parent's content size becomes the offer
+    /// instead of collapsing to the children's intrinsic height (the
+    /// AnkiDroid deck-picker collapse, cont.6534). Unspecified parents
+    /// stay unspecified, matching AOSP's isUnspecified branch.
+    pub fn for_child_relative(parent: MeasureSpec, lp: Length) -> MeasureSpec {
+        match (parent, lp) {
+            (_, Length::Exact(d)) => MeasureSpec::Exactly(d.max(0)),
+            (MeasureSpec::Exactly(s), Length::MatchParent) => MeasureSpec::Exactly(s),
+            (MeasureSpec::AtMost(s), Length::MatchParent) => MeasureSpec::Exactly(s),
+            (MeasureSpec::Exactly(s), Length::WrapContent) => MeasureSpec::AtMost(s),
+            (MeasureSpec::AtMost(s), Length::WrapContent) => MeasureSpec::AtMost(s),
+            (MeasureSpec::Unspecified, _) => MeasureSpec::Unspecified,
+        }
+    }
 }
 
 /// A measured or laid-out size.
@@ -283,6 +303,10 @@ pub struct ViewGroup {
     pub horizontal: bool,
     /// Container gravity flags controlling child placement.
     pub gravity: i32,
+    /// Measure match_parent children with RelativeLayout semantics
+    /// (`MeasureSpec::for_child_relative`) instead of the shared
+    /// ViewGroup contract.
+    pub relative: bool,
 }
 
 impl ViewGroup {
@@ -298,6 +322,7 @@ impl ViewGroup {
             scroll_y: 0,
             horizontal: false,
             gravity: 0,
+            relative: false,
         }
     }
 
@@ -325,9 +350,14 @@ impl ViewGroup {
             }
             let (lp_w, lp_h) = c.lp();
             let (ml, mt, mr, mb) = c.lp_margins();
+            let spec_fn = if self.relative {
+                MeasureSpec::for_child_relative
+            } else {
+                MeasureSpec::for_child
+            };
             let cs = c.measure(
-                MeasureSpec::for_child(shrink_spec(w, pad_w + ml + mr), lp_w),
-                MeasureSpec::for_child(shrink_spec(h, pad_h + mt + mb), lp_h),
+                spec_fn(shrink_spec(w, pad_w + ml + mr), lp_w),
+                spec_fn(shrink_spec(h, pad_h + mt + mb), lp_h),
             );
             if c.lp_weight() > 0.0 && !self.overlay {
                 total_weight += c.lp_weight();
@@ -512,5 +542,47 @@ impl ViewGroup {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// AOSP RelativeLayout's private spec computation: a match_parent
+    /// child receives EXACTLY(available) under ANY bounded parent spec —
+    /// even when the RelativeLayout itself is wrap_content measured
+    /// AT_MOST. This is the fill mechanism for match-in-wrap list
+    /// layouts (the AnkiDroid deck-picker collapse, cont.6535). The
+    /// shared ViewGroup contract (`for_child`) must stay AT_MOST.
+    #[test]
+    fn relative_match_child_gets_exactly_under_at_most_parent() {
+        assert_eq!(
+            MeasureSpec::for_child_relative(MeasureSpec::AtMost(716), Length::MatchParent),
+            MeasureSpec::Exactly(716)
+        );
+        assert_eq!(
+            MeasureSpec::for_child_relative(MeasureSpec::Exactly(716), Length::MatchParent),
+            MeasureSpec::Exactly(716)
+        );
+        // Unspecified parents stay unspecified (AOSP isUnspecified branch).
+        assert_eq!(
+            MeasureSpec::for_child_relative(MeasureSpec::Unspecified, Length::MatchParent),
+            MeasureSpec::Unspecified
+        );
+        // Wrap and exact children are unaffected.
+        assert_eq!(
+            MeasureSpec::for_child_relative(MeasureSpec::AtMost(716), Length::WrapContent),
+            MeasureSpec::AtMost(716)
+        );
+        assert_eq!(
+            MeasureSpec::for_child_relative(MeasureSpec::AtMost(716), Length::Exact(48)),
+            MeasureSpec::Exactly(48)
+        );
+        // The shared contract must NOT change: match under AT_MOST stays AT_MOST.
+        assert_eq!(
+            MeasureSpec::for_child(MeasureSpec::AtMost(716), Length::MatchParent),
+            MeasureSpec::AtMost(716)
+        );
     }
 }

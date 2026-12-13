@@ -39866,3 +39866,19 @@ cont.6538 — **secuso ludo SKIP chain verified (10th secuso)** — onboarding S
   carry len=0. That decisively splits read-returns-0-because-
   zero-want vs stream-state corruption.
 - Suite 924+1 green; disk 2.3Gi; all fixes pushed.
+
+cont.6539 — yxn decision chain verified (v4lpt) — big red button → fullscreen NO. daily_you blank negative.
+
+## cont.6535 — measure leaf CLOSED: RelativeLayout match→EXACTLY semantics (AOSP-private spec computation)
+
+The multi-session AnkiDroid deck-list measure collapse is root-caused and fixed. Three-layer finding:
+
+1. **AOSP truth** (fetched from android.googlesource.com frameworks/base RelativeLayout.java): RelativeLayout does NOT use the shared `ViewGroup.getChildMeasureSpec` — its PRIVATE computation hands match_parent children `EXACTLY(available)` under ANY bounded parent spec, even when the RelativeLayout itself is wrap_content measured AT_MOST. This is the fill mechanism for every match-in-wrap list layout in Android: the child reports the full offer upward on pass one, so the wrap parent's content size BECOMES the offer. Neither the dex LinearLayoutManager nor the RV is involved — cont.6534's "fill cannot come from the RV" conclusion was correct.
+
+2. **The collapse mechanism in ovelo was a host-side lp rewrite**: `measure_child` downgraded a match_parent child (`lp_h == -1`) to wrap_content (`-2`) whenever the parent was wrap_content under a non-EXACTLY spec — an anti-circularity workaround for CollapsingToolbarLayout-era layouts. Under an AT_MOST parent the rewrite is a semantic no-op for the spec itself (match and wrap both yield AT_MOST), but it destroys the match information BEFORE any spec computation, making the correct RelativeLayout semantics impossible to apply. This is why the AT_MOST offers observed in every probe looked "correct" yet the layout collapsed: the dex side was never the problem.
+
+3. **The fix**: (a) in `measure_child`, when the parent is/extends RelativeLayout, skip the match→wrap downgrade and compute the child spec per AOSP RelativeLayout — match_parent child under a bounded parent spec receives `EXACTLY(specSize - padding - margins - used)`; (b) same semantics in the framework-crate host overlay measure (`MeasureSpec::for_child_relative`) for completeness. The CollapsingToolbarLayout guard is preserved untouched (it keys on a different parent class).
+
+Verification: RV now measures at `spec=0x40000168,0x400002cc` (EXACTLY 716 — was AT_MOST collapsing to 48/0). Window capture matches the fastlane device ground truth layout exactly: deck row at top with right-aligned counts, "Studied 0 cards in 0 seconds today ( 0 s/card)" footer at bottom (alignParentBottom resolves correctly once heights are right), FAB bottom-right. 922+1 dexrt tests green. Evidence: docs/evidence/ankidroid-decklist-measure-fixed-cont6535.png.
+
+Residual minor gaps (all cosmetic, independent): summary text/counts clipped at the window's right edge (window-width vs content-width mismatch), FAB chrome still a flat square.

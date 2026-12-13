@@ -1141,8 +1141,11 @@ impl GuestUi {
             "Landroid/widget/ScrollView;",
             "Landroid/widget/HorizontalScrollView;",
         ] {
-            Self::ctor(ui, vm, cls, |_ui| {
-                GuestView::Group(ViewGroup::overlay(Length::MatchParent, Length::MatchParent))
+            let relative = cls == "Landroid/widget/RelativeLayout;";
+            Self::ctor(ui, vm, cls, move |_ui| {
+                let mut g = ViewGroup::overlay(Length::MatchParent, Length::MatchParent);
+                g.relative = relative;
+                GuestView::Group(g)
             });
         }
 
