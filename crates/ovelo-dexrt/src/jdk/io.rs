@@ -28584,6 +28584,27 @@ mod stream_mark_reset_tests {
     }
 
     #[test]
+    fn buffered_wrapper_mark_reset_rewinds_through_delegation() {
+        // Glide's orientation sniffing wraps the source stream in a
+        // BufferedInputStream, marks it, reads the header, then resets
+        // before the real copy. The wrapper delegates mark/reset to
+        // the inner stream — reset must rewind the inner position or
+        // every post-sniff read starts at EOF (empty cache writes).
+        let mut vm = test_vm();
+        let inner = bais_with(&mut vm, &[1, 2, 3, 4, 5, 6, 7, 8]);
+        let bis = vm.alloc_host("Ljava/io/BufferedInputStream;", HostState::Empty);
+        let _ = call(&mut vm, "Ljava/io/BufferedInputStream;", "<init>", "", &[V::Ref(bis), V::Ref(inner)]);
+        assert_eq!(read1(&mut vm, bis), 1);
+        assert_eq!(read1(&mut vm, bis), 2);
+        okcall(&mut vm, "mark", &[V::Ref(bis), V::I32(100)]);
+        assert_eq!(read1(&mut vm, bis), 3);
+        assert_eq!(read1(&mut vm, bis), 4);
+        okcall(&mut vm, "reset", &[V::Ref(bis)]);
+        assert_eq!(read1(&mut vm, bis), 3, "wrapper reset must rewind to the mark");
+        assert_eq!(read1(&mut vm, bis), 4);
+    }
+
+    #[test]
     fn fileinputstream_from_fd_reads_full_payload_after_source_consumed() {
         // Glide opens a stream, sniffs it to EOF for format detection,
         // then builds the decode-time FileInputStream from the same
