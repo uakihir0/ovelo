@@ -39315,3 +39315,37 @@ cont.6505 — wave: **hupl data render verified** — uploader entry w/ correct 
 cont.6506 — **voicemailplayer dialog-dismiss chain verified** — OK → main: play triangle + "No media read" empty state + filmstrip pattern background. **makesomenoise** soundboard render (5 buttons+bitmap).
 
 cont.6507 — wave: **randomix beautiful splash render** (purple-teal gradient + ornate vector logo) — honest negative: stuck on splash, auto-advance never fires (splash-transition family). **paseo** correct live date (Dec 13 2026) + step counter; z-order overlap defects. **scrumchatter** empty.
+
+## cont.2014 — gallery defect localized: some image streams born empty, reset lane proven working (2026-12-13)
+
+- Probe chain with IMGDBG + read-fallback instrumentation (KEPT in
+  android.rs stream_bytes — gated on OVELO_IMGDBG):
+  * stream h=22024 (95-byte test PNG): reads 95 bytes TWICE — pass 1
+    (bounds) then pass 2 (real decode) — reset/re-read WORKS, decode
+    succeeds (bytes=95 png=true). Small-PNG lane is fully healthy.
+  * stream h=19299 (the larger fossify PNGs forest/mountain/ocean/
+    sunset, 1.6-5.8K): returns -1 (EOF) ON THE VERY FIRST READ —
+    the stream is empty from birth. NOT a reset problem.
+  * decodeStream fires 2x per stream object with shared Options —
+    fossify's two-pass decode confirmed; same-stream re-read is
+    app-expected behavior and works for the small files.
+  * openInputStream fires only 1x total — media loads do NOT go
+    through the content resolver stream lane; the gallery reads
+    files directly (FileInputStream or R8 wrapper Lz63/h04).
+- Defect narrowed precisely: FileInputStream open/read lane yields
+  empty streams for SOME files. Candidates in priority order:
+  (a) the FileInputStream constructor lane reads payload eagerly
+      into HostState::Bytes but fails for these paths (exists was
+      proven true — so open succeeds but payload read fails?);
+  (b) HostState::File lazy lane: host file open succeeds but reads
+      return 0 — e.g. opened wrong host path for THESE files;
+  (c) size-dependent lane: the failing files are all >1.5K while
+      the working ones are <100 bytes — a small-file fast path
+      (inlined payload) vs large-file lazy path split.
+- Next exact probe: `OVELO_STREAMDBG=1 OVELO_METHDBG='FileInputStream'
+  OVELO_PICKER_CANCEL=1 /tmp/ovelo-safe run org.fossify.gallery` —
+  the sdbg read lines print pos/n/want/head per read on Bytes lanes,
+  and constructor METHDBG shows which FileInputStream opens happen.
+  Then write the failing-first test: construct FileInputStream on a
+  >1.5K file in external_root, read fully, assert non-empty (pinned
+  both directions).
