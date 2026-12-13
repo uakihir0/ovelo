@@ -35891,3 +35891,7 @@ leak is unscoped.
 ## cont.6199 — mosmetro live update check
 
 - pw.thedrhax.mosmetro: live update-check pipeline VERIFIED — app fetched real update manifest from network ("Сборка master-#438" with Russian changelog entries, TLSv1.2/OkHttp notes) and presents Install/Ignore/Later choices.
+
+## cont.6200 — wave harvest
+
+- io.github.jens_3.socialdeductiongame: beautiful illustrated menu renders (village backdrop art decoded); honest negative — New game doesn't transition (compose input family, recorded).
