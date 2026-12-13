@@ -3480,7 +3480,9 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
         // Deferred onClick dispatches — queued during touch handling,
         // pumped here so the VM is free to run guest code that mutates
         // the same views (RefCell re-entrancy avoided).
-        let pending = ui2.borrow().drain_clicks();
+        // Reentrancy-tolerant (probe56 crash): clicks stay queued and
+        // drain next frame when a borrow is already held.
+        let pending = ui2.try_borrow().map(|u| u.drain_clicks()).unwrap_or_default();
         if let Some((vm, this)) = &mut guest {
             for (l, vh) in pending {
                 match sup.supervise("onClick", || {
@@ -3634,7 +3636,10 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                         }
                     }
                 if vm.heap.occupied() >= vm.gc_mark && std::env::var_os("OVELO_NOGC").is_none() {
-                    let mut roots = ui2.borrow().guest_handles().into_iter();
+                    let mut roots = match ui2.try_borrow() {
+                        Ok(u) => u.guest_handles().into_iter(),
+                        Err(_) => continue,
+                    };
                     vm.collect_garbage(&mut roots);
                 }
                 // Drive the expensive layout pass only when guest view
