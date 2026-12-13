@@ -38594,3 +38594,6 @@ reentrant_activation_defers_instead_of_dispatching; regression boots
 wikipedia/contacts/anki clean.
 
 cont.6481 — wave: klingonassistant correct Klingon-red render; search tap fired (appbar back-arrow state change) but SearchView doesn't expand materialize — partial, SearchView expansion lane-adjacent evidence.
+
+cont.6482 — **recknoningskills (9th secuso)**: SKIP chain → main (Number Range stepper, operator icons, CONTINUE correctly grey-disabled); NEW GAME fires navigation but exercise content mostly unmaterialized (measure-collapse family) — honest partial.
+cont.6483 — **v4lpt.vpc input chain partial** — both fields accept typed input correctly replacing hints (500/40); CALCULATE result not verified: button clipped past right screen edge (measure defect). **usbgadget Device Info tab** switch fires but content black/empty. **hackersdiet** clipped fragment measure-collapse negative.
