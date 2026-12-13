@@ -502,12 +502,57 @@ fn summary_stats_fresh(kind: &str) -> Vec<V> {
     match kind {
         "int" => vec![V::I64(0), V::I64(0), V::I32(i32::MAX), V::I32(i32::MIN)],
         "long" => vec![V::I64(0), V::I64(0), V::I64(i64::MAX), V::I64(i64::MIN)],
+        // Double statistics carry the JDK's compensated-summation state:
+        // [count, sum, min, max, compensation, simpleSum].
         _ => vec![
             V::I64(0),
             V::F64(0.0),
             V::F64(f64::INFINITY),
             V::F64(f64::NEG_INFINITY),
+            V::F64(0.0),
+            V::F64(0.0),
         ],
+    }
+}
+
+/// Neumaier compensated summation step, exactly the JDK's
+/// sumWithCompensation: the rounding error of each addition is captured
+/// in the compensation slot so small terms survive cancellation.
+fn sum_with_compensation(items: &mut Vec<V>, value: f64) {
+    let sum = match items.get(1).copied().unwrap_or(V::F64(0.0)) {
+        V::F64(x) => x,
+        _ => 0.0,
+    };
+    let comp = match items.get(4).copied().unwrap_or(V::F64(0.0)) {
+        V::F64(x) => x,
+        _ => 0.0,
+    };
+    let tmp = value - comp;
+    let velvel = sum + tmp;
+    items[4] = V::F64((velvel - sum) - tmp);
+    items[1] = V::F64(velvel);
+}
+
+/// JDK getSum: compensated total, rescued by simpleSum when the
+/// compensation itself went NaN through same-signed infinities.
+fn summary_stats_double_sum(items: &[V]) -> f64 {
+    let sum = match items.get(1).copied().unwrap_or(V::F64(0.0)) {
+        V::F64(x) => x,
+        _ => 0.0,
+    };
+    let comp = match items.get(4).copied().unwrap_or(V::F64(0.0)) {
+        V::F64(x) => x,
+        _ => 0.0,
+    };
+    let simple = match items.get(5).copied().unwrap_or(V::F64(0.0)) {
+        V::F64(x) => x,
+        _ => 0.0,
+    };
+    let tmp = sum + comp;
+    if tmp.is_nan() && simple.is_infinite() {
+        simple
+    } else {
+        tmp
     }
 }
 
@@ -518,7 +563,7 @@ fn summary_stats_values(vm: &Vm, v: V) -> Vec<V> {
             ..
         }) = vm.heap.get(h)
         {
-            if items.len() == 4 {
+            if items.len() == 4 || items.len() == 6 {
                 return items.clone();
             }
         }
@@ -578,11 +623,15 @@ fn summary_stats_accept_items(vm: &mut Vm, kind: &str, items: &mut Vec<V>, v: V)
             items[3] = V::I64(mx.max(iv));
         }
         _ => {
-            let sum = match items[1] {
+            while items.len() < 6 {
+                items.push(V::F64(0.0));
+            }
+            let simple = match items[5] {
                 V::F64(x) => x,
                 _ => 0.0,
             };
-            items[1] = V::F64(sum + fv);
+            items[5] = V::F64(simple + fv);
+            sum_with_compensation(items, fv);
             let mn = match items[2] {
                 V::F64(m) => m,
                 _ => f64::INFINITY,
@@ -598,7 +647,7 @@ fn summary_stats_accept_items(vm: &mut Vm, kind: &str, items: &mut Vec<V>, v: V)
 }
 
 fn summary_stats_combine_items(kind: &str, items: &mut Vec<V>, other: &[V]) {
-    if other.len() != 4 {
+    if other.len() != 4 && other.len() != 6 {
         return;
     }
     let oc = match other[0] {
@@ -630,11 +679,31 @@ fn summary_stats_combine_items(kind: &str, items: &mut Vec<V>, other: &[V]) {
             }
         }
         _ => {
-            let s = match (items[1], other[1]) {
-                (V::F64(a), V::F64(b)) => a + b,
+            while items.len() < 6 {
+                items.push(V::F64(0.0));
+            }
+            let osimple = match other.get(5).copied().unwrap_or(other.get(1).copied().unwrap_or(V::F64(0.0))) {
+                V::F64(x) => x,
                 _ => 0.0,
             };
-            items[1] = V::F64(s);
+            let simple = match items[5] {
+                V::F64(x) => x,
+                _ => 0.0,
+            };
+            items[5] = V::F64(simple + osimple);
+            // JDK: sumWithCompensation(other.sum) then
+            // sumWithCompensation(other.compensation) — both terms fold
+            // into this instance's compensation chain.
+            let osum = match other.get(1).copied().unwrap_or(V::F64(0.0)) {
+                V::F64(x) => x,
+                _ => 0.0,
+            };
+            sum_with_compensation(items, osum);
+            let ocomp = match other.get(4).copied().unwrap_or(V::F64(0.0)) {
+                V::F64(x) => x,
+                _ => 0.0,
+            };
+            sum_with_compensation(items, ocomp);
             if let (V::F64(mn), V::F64(omn), V::F64(mx), V::F64(omx)) =
                 (items[2], other[2], items[3], other[3])
             {
@@ -1282,12 +1351,75 @@ pub(crate) fn call(
             let this = args.first().copied().unwrap_or(V::Ref(0));
             match name {
                 "<init>" => {
-                    summary_stats_store(vm, this, summary_stats_fresh(kind));
+                    // javap-verified initial-value constructor order is
+                    // (count, min, max, sum) — IntSummaryStatistics(JIIJ)V
+                    // despite the javadoc listing sum second. Validation:
+                    // negative count always throws; min>max only throws
+                    // when count is nonzero.
+                    if args.len() >= 5 {
+                        let count = i64num(args.get(1).copied().unwrap_or(V::I64(0)));
+                        let minv = args.get(2).copied().unwrap_or(V::I32(0));
+                        let maxv = args.get(3).copied().unwrap_or(V::I32(0));
+                        let sumv = args.get(4).copied().unwrap_or(V::I64(0));
+                        if count < 0 {
+                            return Err(vm.throw_builtin(
+                                "Ljava/lang/IllegalArgumentException;",
+                                "Negative count value",
+                            ));
+                        }
+                        let inverted = if kind == "double" {
+                            let (_, mn) = num_pair(vm, minv);
+                            let (_, mx) = num_pair(vm, maxv);
+                            mn > mx
+                        } else {
+                            let (mn, _) = num_pair(vm, minv);
+                            let (mx, _) = num_pair(vm, maxv);
+                            mn > mx
+                        };
+                        if count != 0 && inverted {
+                            return Err(vm.throw_builtin(
+                                "Ljava/lang/IllegalArgumentException;",
+                                "Minimum greater than maximum",
+                            ));
+                        }
+                        let mut items = summary_stats_fresh(kind);
+                        items[0] = V::I64(count);
+                        match kind {
+                            "int" => {
+                                let (mn, _) = num_pair(vm, minv);
+                                let (mx, _) = num_pair(vm, maxv);
+                                let (sm, _) = num_pair(vm, sumv);
+                                items[1] = V::I64(sm);
+                                items[2] = V::I32(mn as i32);
+                                items[3] = V::I32(mx as i32);
+                            }
+                            "long" => {
+                                let (mn, _) = num_pair(vm, minv);
+                                let (mx, _) = num_pair(vm, maxv);
+                                let (sm, _) = num_pair(vm, sumv);
+                                items[1] = V::I64(sm);
+                                items[2] = V::I64(mn);
+                                items[3] = V::I64(mx);
+                            }
+                            _ => {
+                                let (_, mn) = num_pair(vm, minv);
+                                let (_, mx) = num_pair(vm, maxv);
+                                let (_, sm) = num_pair(vm, sumv);
+                                items[1] = V::F64(sm);
+                                items[2] = V::F64(mn);
+                                items[3] = V::F64(mx);
+                                items[5] = V::F64(sm);
+                            }
+                        }
+                        summary_stats_store(vm, this, items);
+                    } else {
+                        summary_stats_store(vm, this, summary_stats_fresh(kind));
+                    }
                     Some(None)
                 }
                 "accept" => {
                     let mut items = summary_stats_values(vm, this);
-                    if items.len() != 4 {
+                    if items.len() != 4 && items.len() != 6 {
                         items = summary_stats_fresh(kind);
                     }
                     let v = args.get(1).copied().unwrap_or(V::I32(0));
@@ -1297,7 +1429,7 @@ pub(crate) fn call(
                 }
                 "combine" => {
                     let mut items = summary_stats_values(vm, this);
-                    if items.len() != 4 {
+                    if items.len() != 4 && items.len() != 6 {
                         items = summary_stats_fresh(kind);
                     }
                     let other = summary_stats_values(vm, args.get(1).copied().unwrap_or(V::Ref(0)));
@@ -1311,8 +1443,12 @@ pub(crate) fn call(
                 }
                 "getSum" => {
                     let items = summary_stats_values(vm, this);
-                    let v = items.get(1).copied().unwrap_or(if kind == "double" { V::F64(0.0) } else { V::I64(0) });
-                    Some(Some(v))
+                    if kind == "double" {
+                        Some(Some(V::F64(summary_stats_double_sum(&items))))
+                    } else {
+                        let v = items.get(1).copied().unwrap_or(V::I64(0));
+                        Some(Some(v))
+                    }
                 }
                 "getMin" => {
                     let items = summary_stats_values(vm, this);
@@ -1332,6 +1468,8 @@ pub(crate) fn call(
                     };
                     let avg = if count <= 0 {
                         0.0
+                    } else if kind == "double" {
+                        summary_stats_double_sum(&items) / count as f64
                     } else {
                         match items.get(1).copied().unwrap_or(V::I64(0)) {
                             V::I64(sum) => sum as f64 / count as f64,
@@ -1352,6 +1490,8 @@ pub(crate) fn call(
                     };
                     let avg = if count <= 0 {
                         0.0
+                    } else if kind == "double" {
+                        summary_stats_double_sum(&items) / count as f64
                     } else {
                         match items.get(1).copied().unwrap_or(V::I64(0)) {
                             V::I64(sum) => sum as f64 / count as f64,
@@ -1380,7 +1520,7 @@ pub(crate) fn call(
                         };
                         format!(
                             "{simple}{{count={count}, sum={}, min={}, average={}, max={}}}",
-                            fmt6(f(1)),
+                            fmt6(summary_stats_double_sum(&items)),
                             fmt6(f(2)),
                             fmt6(avg),
                             fmt6(f(3)),
@@ -3743,6 +3883,63 @@ mod currency_tests {
         assert!(matches!(min, Ok(Some(Some(V::F64(x)))) if x.is_infinite() && x.is_sign_positive()), "oracle: empty double min +inf");
         let max = crate::jdk::call(&mut vm, dsc, "getMax", "", &[stats]);
         assert!(matches!(max, Ok(Some(Some(V::F64(x)))) if x.is_infinite() && x.is_sign_negative()), "oracle: empty double max -inf");
+
+        // oracle: the initial-value constructor is (count, min, max, sum)
+        // — javap-verified (JIIJ)V — and initializes all four fields.
+        let c = crate::jdk::host(&mut vm, sc, HostState::Empty);
+        let init = crate::jdk::call(
+            &mut vm,
+            sc,
+            "<init>",
+            "(JIIJ)V",
+            &[c, V::I64(2), V::I32(1), V::I32(3), V::I64(5)],
+        );
+        assert!(matches!(init, Ok(Some(None))), "initial-value constructor must resolve");
+        let count = crate::jdk::call(&mut vm, sc, "getCount", "", &[c]);
+        assert!(matches!(count, Ok(Some(Some(V::I64(2))))), "oracle: ctor count");
+        let sum = crate::jdk::call(&mut vm, sc, "getSum", "", &[c]);
+        assert!(matches!(sum, Ok(Some(Some(V::I64(5))))), "oracle: ctor sum");
+        let min = crate::jdk::call(&mut vm, sc, "getMin", "", &[c]);
+        assert!(matches!(min, Ok(Some(Some(V::I32(1))))), "oracle: ctor min");
+        let max = crate::jdk::call(&mut vm, sc, "getMax", "", &[c]);
+        assert!(matches!(max, Ok(Some(Some(V::I32(3))))), "oracle: ctor max");
+
+        // oracle: negative count throws IAE; min>max with nonzero count
+        // throws IAE; count==0 skips the min/max check entirely.
+        let bad = crate::jdk::host(&mut vm, sc, HostState::Empty);
+        let r = crate::jdk::call(&mut vm, sc, "<init>", "(JIIJ)V", &[bad, V::I64(-1), V::I32(0), V::I32(0), V::I64(0)]);
+        assert!(r.is_err(), "oracle: negative count throws");
+        let bad = crate::jdk::host(&mut vm, sc, HostState::Empty);
+        let r = crate::jdk::call(&mut vm, sc, "<init>", "(JIIJ)V", &[bad, V::I64(2), V::I32(5), V::I32(3), V::I64(5)]);
+        assert!(r.is_err(), "oracle: min>max with nonzero count throws");
+        let zc = crate::jdk::host(&mut vm, sc, HostState::Empty);
+        let r = crate::jdk::call(&mut vm, sc, "<init>", "(JIIJ)V", &[zc, V::I64(0), V::I32(5), V::I32(3), V::I64(5)]);
+        assert!(matches!(r, Ok(Some(None))), "oracle: count==0 skips min/max validation");
+
+        // oracle: double accumulation is compensated (Neumaier), not
+        // naive — 1e16,1,1,-1e16 sums to 2, not 0.
+        let d = crate::jdk::host(&mut vm, dsc, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, dsc, "<init>", "()V", &[d]);
+        for x in [1e16, 1.0, 1.0, -1e16] {
+            let _ = crate::jdk::call(&mut vm, dsc, "accept", "(D)V", &[d, V::F64(x)]);
+        }
+        let sum = crate::jdk::call(&mut vm, dsc, "getSum", "", &[d]);
+        assert!(matches!(sum, Ok(Some(Some(V::F64(x)))) if (x - 2.0).abs() < 1e-9), "oracle: compensated sum recovers small terms");
+
+        // oracle: same-signed infinities keep their sign through the
+        // compensation NaN via simpleSum; opposite infinities are NaN.
+        let d = crate::jdk::host(&mut vm, dsc, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, dsc, "<init>", "()V", &[d]);
+        let _ = crate::jdk::call(&mut vm, dsc, "accept", "", &[d, V::F64(f64::INFINITY)]);
+        let _ = crate::jdk::call(&mut vm, dsc, "accept", "", &[d, V::F64(1.0)]);
+        let sum = crate::jdk::call(&mut vm, dsc, "getSum", "", &[d]);
+        assert!(matches!(sum, Ok(Some(Some(V::F64(x)))) if x.is_infinite() && x.is_sign_positive()), "oracle: +inf sum keeps sign");
+        let d = crate::jdk::host(&mut vm, dsc, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, dsc, "<init>", "()V", &[d]);
+        let _ = crate::jdk::call(&mut vm, dsc, "accept", "", &[d, V::F64(f64::INFINITY)]);
+        let _ = crate::jdk::call(&mut vm, dsc, "accept", "", &[d, V::F64(f64::NEG_INFINITY)]);
+        let sum = crate::jdk::call(&mut vm, dsc, "getSum", "", &[d]);
+        assert!(matches!(sum, Ok(Some(Some(V::F64(x)))) if x.is_nan()), "oracle: opposite infinities sum NaN");
     }
 
     #[test]
