@@ -25054,3 +25054,46 @@ chain ordering once and for all:
   corruption, so maincoro=0 would not necessarily fix it). This would
   make the leaf downstream of the mega-root and explain why the damage
   pattern is deterministic yet invisible to control-flow tracing.
+
+cont.1926 — firstboot nav leaf: re-read/invalidation correlation proven strict; conditional-invalidation path implicated (2026-12-12/13)
+
+New instrumentation: obsdbg census now fires at performRecompose with the
+target composition's invalidations-map population (invn) measured at
+method entry. Single-boot probe (/tmp/prc-fb2.log) yields the decisive
+correlation:
+
+* Across 16 performRecompose events on the main composition: invn>0 ->
+  58-124 re-reads follow EVERY time; invn=0 -> ZERO re-reads EVERY time
+  (lines 1867, 9148, 9691, 12155). Re-execution strictly tracks
+  invalidation registration — the firstInRange/location-arithmetic and
+  shouldExecute-skip forks are ELIMINATED. The leaf is entirely upstream:
+  invalidations never register for the affected scopes.
+* Full obs lifecycle of the main composition captured: build to 117 ->
+  healthy strip/recovery cycles through mid-boot -> big strip 103->24 at
+  the post-transition drain (line 8253) -> partial recovery re-reads that
+  NEVER re-add the stripped objects (62 re-reads, obs frozen at 24 — the
+  re-executing scopes read only surviving objects, the stripped scopes'
+  composables never re-enter) -> second strip 24->13 (line 11500) ->
+  permanent death.
+* The kill-shot drain at 11500 fires WHILE a sibling composition
+  (h16783157) is mid-composition (ic=1, obs growing 101->117 across
+  hundreds of reads) and carries cinv=2 — conditionallyInvalidatedScopes
+  NON-ZERO. The nav-state object (h33608251 in this boot) was read by
+  h16783157 exactly once (line 10412) and never again despite the massive
+  composition activity — the nav-reading composable is not part of any
+  re-execution after the transition. Core violation sharpened: the strip
+  requires a non-IGNORED invalidateForResult (which fills the
+  invalidations map AND calls parent.invalidate), yet the following
+  recompose shows invn=0 — consistent with the invalidations landing in
+  the CONDITIONAL path (conditionallyInvalidatedScopes) and never
+  graduating, while the strip still consumes the observations.
+* Post-tap write-side match census: the written objects are keys in NO
+  composition's observations (keyobs=0 across all 9 compositions
+  including the live h16783157) — total observation death for the
+  interaction-relevant states.
+* Harness fix landed separately (d6415b786): wait-input-done now
+  fail-fasts when no ovelo process is alive — gate runs r11/r13 burned
+  the full 400s cap + 85s settle per editing gate after the K-9
+  deterministic SIGBUS killed the guest at boot. The gate r13 typing
+  gate reproduced the K-9 SIGBUS with the new instrumentation output
+  (pc==lr==fault_addr in the coroutine-stack band, artifact archived).

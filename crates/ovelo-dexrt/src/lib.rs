@@ -11324,8 +11324,24 @@ impl Vm {
                                             | "addPendingInvalidationsLocked"
                                             | "drainPendingModificationsLocked"
                                             | "recordModificationsOf"
+                                            | "performRecompose"
                                     ) {
                                         let census_method = ms.1.clone();
+                                        // cont.1922: for performRecompose the
+                                        // receiver is the Recomposer and the
+                                        // composition under test is arg0 —
+                                        // re-point the census at it so the
+                                        // invalidations-map population is
+                                        // measured at the exact moment
+                                        // recomposition begins.
+                                        let recv = if census_method == "performRecompose" {
+                                            match args.get(1) {
+                                                Some(V::Ref(h)) if *h != 0 => *h,
+                                                _ => recv,
+                                            }
+                                        } else {
+                                            recv
+                                        };
                                         // cont.1751 revision: the compose
                                         // version inside tasks.org predates
                                         // the derivedStateDepth gate (the
