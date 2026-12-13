@@ -33757,3 +33757,15 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - com.punksta.apps.volumecontrol: volume sliders render at correct positions with blue fill (media/voice/ring/alarm/accessibility), toggles correct states. Defects: labels overlap sliders (measure), DND dialog inline-render family.
 - dk.cocode.lifemeter: onboarding card renders.
 - com.github.cvzi.screenshottile: black with misplaced blue rects (measure collapse).
+## cont.5931 — fossify fastscroller red decor artifact root-caused: zero-scale hiding gaps across all render lanes
+
+- Symptom: every fossify list (filemanager/gallery/musicplayer/contacts) painted a permanent red rectangle at the right edge — qtalk `RecyclerViewFastScroller` popup decor (`0xff722f3f` maroon-red), pixel-confirmed against the popup's extracted background color.
+- qtalk hides the popup/thumb initially with `android:scaleX/scaleY=0` in XML and animates scale open on scroll; in real Android scale collapses the canvas matrix so nothing paints.
+- Four independent host gaps let the decor paint through:
+  1. `ViewPropertyAnimator.scaleX/scaleY` fluent calls were swallowed in a no-op chain arm — the end-application machinery never saw scale targets (animator patch now records/applies P_SCALEX/P_SCALEY at end like alpha/translation).
+  2. `dex_view_info` read only runtime pseudo scale — inflation-time XML attrs never entered the snapshot; `view_effective_scale` helper now centralizes pseudo+attr resolution (mirrors the existing alpha fallback).
+  3. Bridged host leaves never received scale state at all — the guest pump visibility-sync block now converges scale too.
+  4. Zero-scale culling existed in leaf `visibility()` but was never consulted on the direct lanes: leaf `draw` self-culls now, dex `drawChild` dispatch skips invisible/zero-scale children (AOSP internal-draw semantics), and the extraction `visible` flag treats zero-scale as non-compositing.
+- Bisect hygiene: fossify messages black-window boot reproduced identically on clean main — pre-existing separate lane, not this regression.
+- Verification: filemanager file list renders artifact-free (screenshot), contacts/musicplayer healthy, 847+1 tests green incl. two new oracle tests (zero-scale extraction visibility, drawChild skip).
+- Known residual: fossify messages boot crashes (NPE in `Lzy`/`Lkz0` chain, black window) — pre-existing on main, unscoped lane.
