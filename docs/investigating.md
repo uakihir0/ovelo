@@ -34351,3 +34351,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 
 - io.github.wh201906.serialpipe: VERIFIED — START SERVER tap transitions button to STOP SERVER: UDP DatagramSocket bind+server state machine chain alive end-to-end.
 - com.matt.bolton: scanning state correct. hidden.protectedwp.safespace: black.
+
+## cont.5991 — fossify.messages navigation chain VERIFIED
+
+- org.fossify.messages: VERIFIED — Start a conversation navigates to New conversation screen (contact input + correct empty state). Fossify-commons navigation family validated.
+- io.github.stardomains3.oxproxion: chat UI with robot vector renders.
+- fr.mobdev.blooddonation: French medical form renders with correct blood-type fields.
