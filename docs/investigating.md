@@ -37264,3 +37264,21 @@ leak is unscoped.
 ## cont.6324 — ListPreference %s substitution runtime fix (verified)
 
 - ROOT CAUSE + FIX: legacy preference screens render XML summaries directly, skipping AOSP's ListPreference entry interpolation. Implemented entries/entryValues join + persisted/default value resolution + getPersisted*/persist* bridge. poke.notifier verified: "Floating menu position" now shows "Top left" (was raw "%s"). Systemic — affects all legacy ListPreference apps (tacticmaster/suntimescalendars families partially). Tests 898 green.
+
+## cont.1961 — R8 lookup detector completed in both directions (2026-12-13)
+
+- Discovery during implementation: the exact-then-name-only fallback
+  was ALREADY pinned positive-both-ways by the cont.1422 regression
+  test (field_keys_named_falls_back_to_name_when_type_misses — exact
+  resolution AND concrete-type fallback to the same field). The
+  missing direction was negative: field_keys_named_never_resolves
+  _phantoms landed — undeclared names resolve empty (no fabricated
+  matches) and same-name fields across two owners resolve as DISTINCT
+  keys without collapse. 900+1 green. The R8 lookup detector harness
+  is complete: both directions pinned against the real resolution
+  seam (field_keys_named / fields_by_sig in lib.rs).
+- Fixture/test-output archival note: the harnesses are in-tree unit
+  tests (view.rs constructor_chain_host_state_smoke, lib.rs
+  field_keys_named_*, hardware_acceleration_consistent_across_lanes);
+  their test output is reproducible with `cargo test -p ovelo-dexrt
+  <name>` — no external fixture files needed archiving.

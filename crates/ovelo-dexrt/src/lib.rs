@@ -18953,6 +18953,46 @@ mod tests {
         assert_eq!(exact[0].1, fallback[0].1, "both must resolve the same field");
     }
 
+    /// Static-analysis lane (cont.1961): the R8 name-only fallback must
+    /// NOT resolve phantom fields — a query for a name nothing declares
+    /// returns empty (no fabricated matches), and the exact-type path
+    /// stays exact when multiple owners declare the same name (the
+    /// fallback must not collapse distinct fields into one key).
+    #[test]
+    fn field_keys_named_never_resolves_phantoms() {
+        let (bytes, _ix) = build(&[
+            C {
+                ext: false,
+                class: "LA;",
+                sup: None,
+                ifaces: &[],
+                sfields: &[],
+                ifields: &[("I", "mCount")],
+                methods: vec![],
+            },
+            C {
+                ext: false,
+                class: "LB;",
+                sup: None,
+                ifaces: &[],
+                sfields: &[],
+                ifields: &[("I", "mCount")],
+                methods: vec![],
+            },
+        ]);
+        let vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        // negative: nothing declares this name — no phantom resolution.
+        assert!(
+            vm.field_keys_named("mNothingLikeThis", "I").is_empty(),
+            "undeclared name must resolve empty"
+        );
+        // exact direction: same name in two owners — both keys resolve,
+        // distinct per owner, none collapsed.
+        let keys = vm.field_keys_named("mCount", "I");
+        assert_eq!(keys.len(), 2, "both owners' fields resolve distinctly");
+        assert_ne!(keys[0].1, keys[1].1, "distinct fields must not collapse");
+    }
+
     #[test]
     fn guest_list_backing_ignores_sibling_host_collections() {
         // PieLauncher MenuItems shape: a guest ArrayList subclass whose
