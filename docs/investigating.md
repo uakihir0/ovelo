@@ -36073,3 +36073,41 @@ leak is unscoped.
   TagsCompletionView bg=0xff000000 black bar.
 - Also banked: h28801's img IS a BitmapDrawable (the eye renders),
   detail-view toolbar/tree anatomy archived in probe66 log sections.
+
+## cont.6216 — screentime dial render
+
+- de.markusfisch.android.screentime: beautiful 24h-usage clock dial canvas render (hour numerals, tick marks, Day Reset marker). markusfisch-family canvas excellence confirmed.
+
+## cont.6217 — wave harvest
+
+- net.stargw.fok: firewall shell renders with correct OFF degradation.
+
+## cont.6218 — gleitzeit time-fill chain verified
+
+- de.leverbursche.meinegleitzeitapp: JETZT chain VERIFIED — tapping JETZT fills Dienstbeginn with accurate current time (22:47) and selects its radio; Berechnen fires correct validation error "Bitte fehlende Zeiten eingeben" (missing-times validation state machine). Form → time-fill → validation end-to-end.
+
+## cont.6219 — wave harvest
+
+- app.snapfade: screenshot-manager setup renders with accurate relative-time computation ("5h 59m left").
+
+## cont.6220 — quickcalculation quiz chain verified
+
+- io.github.subhamtyagi.quickcalculation: STARTS NOW chain VERIFIED — config transitions to live quiz with generated multi-operation arithmetic expression and 4 multiple-choice answers (random problem generation + game state machine end-to-end). Honest note: quiz layout is crammed (oversized buttons, clipped expression) — measure/layout fidelity defect.
+
+## cont.6221 — wave harvest
+
+- com.faltenreich.diaguard: diabetes dashboard renders with correct empty-state degradation (Today/Average/Trend structure intact).
+- io.github.vipaol.mobapp.game: game menu renders; honest negative — Play tap does not navigate (custom-view input routing gap family).
+
+## cont.6222 — tasks.org onboarding + transistor
+
+- org.tasks: major-app onboarding renders faithfully (logo, Add account/Continue without sync/Import backup). Honest negative: Continue-without-sync tap does not advance (compose clickable family — lane).
+- org.y20k.transistor: radio shell renders player transport bar.
+
+## cont.6223 — wave harvest
+
+- com.smouldering_durtles.wk: WaniKani API-token setup renders; honest negative — body text nearly invisible (white-on-white theme contrast defect family).
+
+## cont.6224 — bitcointicker WorkManager alive but price fetch retries
+
+- dev.steamy.bitcointicker: polished dark crypto UI renders fully (BTC/EUR header, price-history chart frame, time-range slider 1h..All). Notable positive: androidx WorkManager pipeline is alive end-to-end — JobScheduler scheduling, GreedyScheduler tracking, WorkerWrapper executing PriceUpdateWorker. Honest negative: worker result RETRY — the price network fetch never completes (lane-adjacent network/worker constraint area), price stays "—".
