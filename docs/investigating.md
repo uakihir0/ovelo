@@ -39920,3 +39920,5 @@ cont.6543 — wave negatives: feedexfork appbar-only (async feed family), ringdr
 cont.6544 — **astroclock absolute flagship** — live astronomical clock: correct date 13.12.2026 + time 21:12 (matches system), location 51.22N 12.32O, full star-chart canvas with constellation lines, Saturn labeled at correct position, 24h dial with cardinal points, sunrise/sunset 08:08/16:02 computationally correct for date+latitude, realtime controls. Custom astronomy computation + system time + canvas end-to-end.
 
 cont.6545 — monly high-fidelity finance render (green theme, zero-state accounts/budgets/transactions) — compose, add-transaction tapview-None. piratedice compass-rose canvas render correct (German cardinal labels).
+
+cont.6546 — wave negatives: broker menu rows don't respond (tapview-None + coordinate), wavelines shell-only. tempo blank.
