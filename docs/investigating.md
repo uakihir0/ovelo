@@ -40560,3 +40560,25 @@ decides which hop dies.
   decode_opts inbm={} dims={:?}", in_bm.is_some(), dims) }` then
   rebuild+probe. Red/green in one probe.
 - Suite 926+1 green; UNPUSHED 0; disk 2.2Gi.
+
+cont.6592 — NCBSinfo positive render: offline shuttle schedule computes correct next-departure from current time (NCBS MANDARA 02:00 PM) — datetime arithmetic end-to-end; SEE FULL TIMETABLE tap no navigation (material button hit variant). stendhal blank.
+
+cont.6593 — **openchaoschess game-start chain verified** — menu SOLO PLAY → full chess board: complete initial position with all piece bitmaps, scoreboard Player/Computer Points 0. input→navigation→game-state→board-render end-to-end.
+
+## cont.6589 — corner radius chain precedence inversion fixed
+
+view_corner_radius_inner resolved the themed widget default
+(defStyleAttr/theme) FIRST and used the explicit XML `style` attribute
+only as a fallback — inverted against AOSP precedence (direct XML >
+XML style > defStyleAttr > defStyleRes > theme). For the ExtendedFAB
+this resolved the plain floatingActionButtonStyle instead of
+ExtendedFloatingActionButton.Primary, so the M3 large-corner shape chain
+never engaged and the radius fell back to the host default 4px. The text
+color chain already had the correct order (xml style first). Swapped;
+926+1 tests green. Visual verification post-gates.
+
+cont.6594 — openchaoschess board tiles custom-canvas hit family confirmed (piece taps no-op).
+
+cont.6595 — manglish convert pipeline fires (output box materializes after CONVERT tap) but text dark-on-dark invisible (theme fidelity). notificationlog correct empty-state+permission render. souvenirs minimal + button.
+
+cont.6596 — drinkable high-quality compose render (welcome dialog + ingredient list populating async) but compose-dialog hit family confirmed (Select tapview-None). dailydozen blank body.
