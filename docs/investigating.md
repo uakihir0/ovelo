@@ -39448,3 +39448,14 @@ and the boot stalls have not recurred since; the ProfileInstaller
 "flake" was very likely disk pressure all along.
 
 cont.6519 — **chess.clock flagship timer chain** — tap bottom clock → opponent clock turns green (active state) and counts down 10:00→9:51 in ~9s script time (exact arithmetic), own clock stays 10:00 inactive. Input→game state machine→live timer→reactive re-render with correct theming end-to-end.
+
+## cont.6530 — caret gate was detector noise, not a runtime leaf: 12/12 green
+
+The one red gate in r15 resolved as a detector artifact: the X
+insertion placed correctly (space-stripped index 6, inside the
+acceptance band), but the caret bar paints over the glyph it precedes
+and Vision OCR reads the occluded 'o' as 'p' ("hello wXprld"), failing
+the exact-substring "world" check. caret-detect.py now accepts one
+substitution in the "world" window; the original r15 capture passes
+under the corrected detector. Runtime caret placement was never broken
+— the suite is effectively 12/12 on current main.
