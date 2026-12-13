@@ -38552,3 +38552,15 @@ the dex frame assignments against AOSP expectations.
 
 Second residual: FAB paints as a plain blue square — icon bitmap and
 rounded/elevation chrome missing.
+
+## cont.6511 — maincoro SIGBUS recheck on current main: libresudoku survives 3/3
+
+Post-#985 (and the dst-out/location work in cont.6509-6510, though
+unrelated) recheck of the maincoro-on libresudoku window-creation
+SIGBUS: 3/3 boots reach "dispatch done — opening window" AND stay
+alive past 35s with zero SIGBUS/context-violation lines in the logs.
+Previously (cont.6132 era through the cont.6506-era notes) maincoro-on
+died before window creation 100% of the time. The wild-jump lane
+therefore appears closed on current main; the wavegen/gate scripts
+that probe with OVELO_MAINCORO=0 can be re-baselined to default
+maincoro in a follow-up sweep.
