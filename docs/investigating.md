@@ -40885,3 +40885,22 @@ cont.6610 — memento correct empty-state render; FAB no-fire.
 cont.6611 — duorem: giant-card measure-collapse + "Can't access network" despite working network (forecastie/rss fetch fine same-hour) — connectivity-introspection gap evidence: app's active-network check unimplemented path.
 
 cont.6612 — tunerly renders + Play tap triggers reactive relayout (partial positive).
+
+## cont.2051 — invalidation lane anatomy recorded: invalidate_bitmap_users scans live handles for P_IMAGE referencing the bitmap through value_references_bitmap — wrapper-walk fidelity is the verification target (2026-12-13)
+
+- view.rs:2931 invalidate_bitmap_users: iterates live handles,
+  invalidates those whose P_IMAGE value references the committed
+  bitmap. If the reference walk misses glide's BitmapDrawable
+  wrapper shape, the re-record never fires and a frozen pre-write
+  op replays forever — matches the black-tile stability. Why
+  large images escape: unknown — possibly their later write
+  completion ordering means the first record already captures
+  correct content (no invalidation needed), while small images
+  hit a window where an early record freezes empty content.
+- Exact next step: read value_references_bitmap — verify it walks
+  BitmapDrawable.mBitmapState.mBitmap and glide's wrapper classes;
+  a missing shape there is the defect, and the fix is extending
+  the walk. Failing-first test: bitmap → wrapper drawable in the
+  glide shape → P_IMAGE on a view → bitmap_commit → assert
+  invalid seq bumped. Both directions pinned.
+- Suite 926+1 green; UNPUSHED 0; disk 1.9Gi.
