@@ -39064,6 +39064,8 @@ cont.6492 — wave: **yucata.envoy correct degenerate introspection** — "incom
 
 cont.6493 — **dudeofx.eval flagship arithmetic chain** — type 2+3*4 + Enter → history shows "> 2+3*4" + "**14.0**" — correct operator precedence! input→parse→eval→history end-to-end. **freifunk** correct Infos-zur-Karte button but map empty (tile/WebView lane). **boop** near-empty shell.
 
+cont.6494 — **linkdroid dialog-dismiss chain verified** (view-dialog family) — OK dismisses announcement, logo bitmap+Settings visible. **zephyrlogger** correct render + disconnected-state introspection (red status icons). **xwifi** correct error degenerate (no-wifi detection) w/ overlap defects.
+
 ## cont.2008b — cursor iteration lane PROVEN correct; gallery defect is fossify-side or loader delivery (2026-12-13)
 
 - Recovery worked: deleting ~/Library/Caches/{GeoServices,Google,
@@ -39136,3 +39138,69 @@ tracing (with stack frames) is the other armed probe.
   loader→UI-thread delivery. Exact edit: grep '"exists"' in
   crates/ovelo-dexrt/src/jdk/io.rs, eprintln the fspath-mapped
   result before returning.
+
+cont.6495 — wave: **smsforward correct render** (illustration bitmap, empty state); + tap shifts layout but no form materializes — partial. **simplekeyboard** correct IME-not-enabled degenerate dialog. **msggo** privacy policy render.
+
+## cont.6527 — quantum tearing root-caused: attribution-aware preemption fixes fatal compose crash (2026-12-14)
+
+- tasks.org black-window lane fully diagnosed: NOT a settling/performance
+  issue, NOT a regression in the #985/#987/#988 series (pre-series binary
+  reproduces identically). Every boot the main thread dies uncaught within
+  the first seconds: `IndexOutOfBoundsException: index: 1, size: 1` at
+  `SnapshotStateList.get` inside `TransitionInstance.onTransitionEnd` —
+  after which no composition activity ever runs again (3 scaffold draws,
+  then permanent stall; probe2-era "rendered" boots were race winners).
+- TRACE_EXEC crime scene: the animation iteration reads
+  `SnapshotStateList.get(0)/get(1)` (size 2) while a navigation-driven
+  `remove(TransitionInstance)` interleaves MID-PASS shrinking the list —
+  impossible under Android's strict main-thread serialization. The
+  interleaving is quantum preemption: `is_worker` for quantum selection
+  was bare `worker_yielders.contains_key(cur_runnable)` — true for EVERY
+  coroutine-backed execution — so all resumed continuations (including
+  main-dispatched compose passes) were carved into 1k-instruction slices.
+- decisive isolation: `OVELO_WORKER_QUANTUM=500000000` → exception count
+  ZERO (baseline 4/boot). Tearing confirmed as the mechanism.
+- fix: quantum selection now requires BOTH coroutine-backed AND
+  explicitly worker-attributed (`runnable_main == Some(false)`); main/
+  unattributed continuations run to the loud-failure budget, matching
+  main-thread serialization. Thread.run/game loops keep the fairness
+  quantum (enqueued explicitly worker). Oracle
+  `worker_quantum_requires_explicit_worker_attribution`; tasks.org boot
+  IOOBE 0, InternalError 0, lifecycle+workmanager complete; 914+1 tests
+  green; wiki/contacts/anki regression boots survive.
+- REMAINING (layer 2): even with the crash gone the compose content still
+  does not reach the window. Nodes ARE created (62 LayoutNode init),
+  attached to the real AndroidComposeView root (h11093→h10489), inserted
+  (30 insertAt), measured (MeasurePassDelegate.measure-BRTryo0 on the
+  content handles) — the tree exists and measures. The empty-draw failure
+  is downstream: placement, layer recording, or RenderNode op emission.
+  Next probes: whether LayoutNode.draw/place execute on content handles.
+
+cont.6496 — **forro_lyrics navigation chain verified** — SEARCH BY TRACK NAME → search screen w/ appbar search icon. Honest negative: search field doesn't take input — SearchView doesn't expand (second app after klingonassistant: SearchView expansion family, lane evidence).
+
+## cont.6527 — FIXED: deck-name renders — TypedArray.getColor returned string-pool indexes for XML color resources
+
+Root cause landed: `?android:textColorPrimary` on the deck name chains
+to `m3_default_color_primary_text` — a selector XML resource. In the
+arsc, file-backed color resources store the path STRING-POOL INDEX in
+the entry data, and `TypedArray.getColor`'s terminal returned that raw
+`v.data` as the packed ARGB. The TADBG probe caught it in the act:
+`getColor(textColor) found=Some(I32(1090))` — 1090 = the pool index of
+the selector path — flowing into P_TCOLOR as `0x00000442` (zero alpha,
+garbage rgb) and kin values like `0x1f000000` for adjacent resolutions.
+Text painted with these is invisible-to-corrupt — the entire missing
+deck-name leaf.
+
+Fix (android.rs TypedArray terminal): when getColor's resolved entry is
+a color-typed `.xml` file resource, expand it through
+`csl_resting_color_depth` instead of reading raw entry data; fall back
+to the caller's default when expansion fails.
+
+Verification: first boot post-fix renders the row — "Default" visible
+in dark text with counts "1 0 0" in indigo at the row's right
+(evidence: docs/evidence/ankidroid-deckname-color-fix-cont6526.png).
+Residuals are the known separate leaves: the 48px row-collapse measure
+leaf (name/summary overlap), the menu-inflation NPE dialog (visible in
+the same capture — the reentrancy leaf), FAB chrome. The boot-stall at
+ProfileInstaller remains intermittent (1-in-N boots hang there; retry
+loop absorbed it this time).
