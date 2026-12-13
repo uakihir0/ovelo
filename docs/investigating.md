@@ -35278,3 +35278,8 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
   measure/layout churn should collapse. Suite 878+37 green. probe52
   validates: idem-miss rows should drop from ~13k toward the number
   of distinct dialog layouts, EDITED + scanroots regression pair.
+
+## cont.6115 — acode localhost-server webview variant
+
+- com.foxdebug.acode: serves assets via in-app localhost HTTP server (https://localhost/index.html) — distinct from file:// Cordova family, connection fails (localhost server bind or webview-to-localhost path).
+- net.sourceforge.solitaire_cg: game canvas renders with live timer (0:16).
