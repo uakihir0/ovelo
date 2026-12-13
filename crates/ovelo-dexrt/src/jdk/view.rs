@@ -36658,6 +36658,42 @@ mod compound_drawable_layout_tests {
         assert!(matches!(out, Ok(Some(Some(V::I32(1))))));
     }
 
+    /// Static-analysis lane (cont.1958): hardware-acceleration answers must
+    /// be CONSISTENT across receiver families — a true View answer with a
+    /// false Canvas answer (or vice versa) is the isHardwareAccelerated-
+    /// style contradiction class: compose/apps branch on both and the two
+    /// paths must agree on which composition model is live.
+    #[test]
+    fn hardware_acceleration_consistent_across_lanes() {
+        let mut vm = bare_vm();
+        let v = host(&mut vm, "Landroid/view/View;", HostState::Empty);
+        let V::Ref(vh) = v else { panic!() };
+        pseudo_set(&mut vm, vh, P_IS_VIEW, V::I32(1));
+        let view_ans = call(
+            &mut vm,
+            "Landroid/view/View;",
+            "isHardwareAccelerated",
+            "()Z",
+            &[V::Ref(vh)],
+        );
+        let c = host(&mut vm, "Landroid/graphics/Canvas;", HostState::Empty);
+        let canvas_ans = call(
+            &mut vm,
+            "Landroid/graphics/Canvas;",
+            "isHardwareAccelerated",
+            "()Z",
+            &[c],
+        );
+        assert!(
+            matches!(view_ans, Ok(Some(Some(V::I32(1))))),
+            "view lane must report accelerated (cont.1724)"
+        );
+        assert!(
+            matches!(canvas_ans, Ok(Some(Some(V::I32(1))))),
+            "canvas lane must agree with the view lane — contradiction class"
+        );
+    }
+
     /// Regression (cont.1709): tapview matching must prefer a real laid-out
     /// button over a stale zero-frame duplicate carrying the same label.
     /// An activity backstack can hold several copies of one screen; the

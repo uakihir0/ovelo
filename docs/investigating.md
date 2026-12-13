@@ -37157,6 +37157,25 @@ leak is unscoped.
 - barilyuk.batterytemperature: LIVE SENSOR — "Battery Temperature: 30.0 °C" real readout + time-series graph with accurate time axis (-58s…0s). Lower settings region heavily overlapped (measure-collapse). Sensor introspection pipeline verified.
 - com.github.fi3te.notificationcron: empty shell + FAB.
 
+## cont.1958 — static-analysis synthetic-fixture lane started (2026-12-13)
+
+- hardware_acceleration_consistent_across_lanes test landed: pins the
+  contradiction class in both directions — View AND Canvas lanes must
+  agree on acceleration (the failure mode would be compose branching
+  into incompatible composition models per receiver). 897+1 green.
+- Design note for the remaining fixture classes: constructor-chain
+  holes need a dex fixture whose <init> chains through a framework
+  parent (testdex harness), asserting the host parent state exists
+  after the chain — the detector is "construct then read host state";
+  R8-broken lookups need a reflection fixture querying a method by
+  its SOURCE name on a host class and asserting the fallback path
+  resolves. Both are harness-shape tests pinned before any fix.
+- Perf observation banked for the next lever: the popup-rescue scan
+  gate keys off view_gen which still floods at ~1400/sec from frame
+  output writes — the scan re-runs most sweeps. A dedicated frame_gen
+  (bumped only by frame writes) would let the scan gate precisely;
+  measure first with GENDBG whether the scan cost is material.
+
 ## cont.6316 — breakthrough/siteswap/rapidsplit wave
 
 - com.halftab.breakthrough: landscape skateboarding game menu beautiful (BreakThrough title art, animated skater sprite — game loop alive) but START is compose-surface — tapview None and coordinate tap didn't hit (compose input lane).
