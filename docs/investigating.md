@@ -37379,6 +37379,21 @@ leak is unscoped.
 - jp.redmine.redmineclient: dark shell with tab row renders (overlap defects).
 - us.spotco.malwarescanner, de.k4ever.k4android, com.librelynx.lite, com.oryanmat.trellowidget: blank or near-blank (negatives).
 
+## cont.1964 — allocation census harness + dispatch baseline (2026-12-13)
+
+- alloctrace module (cfg(test) counting global allocator) landed in
+  lib.rs; dispatch_cost_microbench now reports allocs/frame alongside
+  ns/frame. Baseline: trivial static dispatch is 378ns and EXACTLY
+  1.0 allocs/frame in debug — the per-invoke allocation surface is
+  already minimal (one frame-side allocation; the caller vec![] does
+  not allocate). Given a malloc+free pair costs ~20-40ns of the 378,
+  pooling could shave at most ~5-10% of dispatch cost while touching
+  the hottest frame machinery — recorded as a measured low-value
+  lever; pursue only if the frame-alloc site can be pooled without
+  reentrancy risk (same trap as cont.1948 frame-cache). The census
+  harness itself is the deliverable: any future allocation lever
+  gets before/after numbers for free. 900+1 green.
+
 ## cont.6336 — notecryptpro partial chain; pcinpact dialog negative
 
 - com.notecryptpro: PARTIAL CHAIN — CREATE opens embedded password form; both fields accept typed input correctly. Honest negatives: password text renders unmasked (input-type password masking fidelity defect); OK button doesn't fire via tapview OR coordinates (hit-routing gap in embedded layout) — crypto database creation unverified.
