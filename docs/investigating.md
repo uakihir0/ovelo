@@ -36701,6 +36701,30 @@ leak is unscoped.
 - eu.uwot.fabio.altcoinprices: correct empty portfolio render (€0, ▲0%).
 - io.github.munzzyy.liftmath / com.gluege.nightlight / wtf.chihuahua.huallet / protectedwp.safespace: blank/no window.
 
+## cont.1945 — black-rectangle re-attribution: NOT the FAB corners (2026-12-13)
+
+- Zoomed crop of the probe74 bottom-left (decisive): the lock FAB
+  renders ORANGE with correct white lock glyph — corners paint the
+  shape color, not black. The black-square-behind-glyph theory is
+  REFUTED for the bottom bar. What the crop actually shows: (a) the
+  FAB is shifted LEFT off the window edge — frame (-6,0,62,74) inside
+  FrameLayout (0,713,62,780) — the material shadow-inset compensation
+  may be legitimate, but the orange shape visibly overflows the window
+  left boundary, suggesting the parent FrameLayout itself sits at x=0
+  while real layout insets the FAB ~16dp from the edge (POSITIONING
+  defect, layout-lane); (b) a dark gray-green rectangle remnant
+  immediately right of the FAB (the edit/pencil button region
+  rendering dark instead of transparent); (c) the FAB shape rasterizes
+  as a rounded-corner SQUARE-ish rect, not the material circle.
+- The remaining true black rectangle is the one at the TOP of the edit
+  form behind/near the pencil appbar icon — still unattributed; needs
+  a capture zoom of the appbar region as the next decisive probe.
+  Do NOT chase the bottom bar further for the black box — it is the
+  positioning/dark-remnant family, not corner rasterization.
+- Queue unchanged: dark-remnant lane next to lock FAB, appbar pencil
+  black box attribution, defStyle residual lane, frame constant
+  factors, static-analysis lane.
+
 ## cont.6290 — tvlauncher landscape time-aware verified
 
 - com.tvlauncher: VERIFIED time-aware landscape render — live clock "08:54" + correct date "Sunday, 13 December" (correct day-of-week for 2026-12-13 ✓), TV launcher with Add App tile. Landscape orientation + clock pipeline correct.
