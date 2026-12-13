@@ -35102,3 +35102,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - org.c_base.c_beam: detailed spacestation bitmap artwork renders with correct branding.
 - fr.gaulupeau.apps.InThePoche: wallabag wizard renders.
 - com.oasisfeng.island.fdroid: welcome renders with text overlap.
+
+## cont.6090 — radioscout live radio-browser catalog (flagship)
+
+- io.github.double77x.radioscout: live radio-browser catalog renders — 68.2K station count, real stations with bitrate/codec/vote badges, decoded station logos, genre chips, mini player bar.
+- org.solovyev.android.calculator: onboarding wizard renders.
+- com.porter.tvremote: landscape server UI renders correctly.
