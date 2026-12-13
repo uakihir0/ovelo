@@ -35931,3 +35931,7 @@ leak is unscoped.
 ## cont.6202 — secuso sketching skip chain
 
 - org.secuso.privacyfriendlysketching: SKIP onboarding chain VERIFIED — tutorial → main Sketches list with FAB (third secuso-family onboarding chain sample).
+
+## cont.6203 — bahnvorhersage live clock, input gap
+
+- de.bahnvorhersage.app: polished train-delay predictor renders — ICE bitmap decoded, accurate current datetime ticking live (22:25→22:26), full form. Honest negative: station text input doesn't land (compose-input family). lu.fisch.canze: CanZE EV dashboard renders.
