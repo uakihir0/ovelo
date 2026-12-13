@@ -36284,3 +36284,23 @@ leak is unscoped.
   resting-state lane (the lane audit in cont.1927 stands: stated items
   must not contribute fills at rest, uniform_rounded_silhouette fails
   to reject small-drawable upscales).
+
+## cont.6246 — wave harvest
+
+- de.metaviewsoft.chordprogressionhelper: song-structure editor renders (Section 1 card, Add Section, playback transport with volume slider).
+
+## cont.6247 — hashdroid input negative
+
+- com.hobbyone.HashDroid: hash-calculator shell renders (MD5 selected, tabs) but layout collapses on input focus and typed text never lands — measure + input routing defects (honest negative).
+
+## cont.6248 — F-Droid current state (regression crosscheck)
+
+- org.fdroid.fdroid: shell renders correctly (bottom nav Discover/Search/My apps, appbar icons) but sits at "Fetching app repositories…" — FDroidDatabase initial setup completes, WorkManager schedules the sync job, but the index never lands (worker/network lane territory). Crosschecking the user-reported regression: app-list visibility depends on index completion; the shell itself is not regressed.
+
+## cont.6249 — specie live exchange rates verified
+
+- org.billthefarmer.specie: currency converter renders LIVE exchange rates — "Updated: 2026-12-11" accurate recent date, EUR base 1.000 with USD 1.081/GBP 0.835/CAD 1.553/AUD 1.558 conversions and accurate flag bitmaps (EU/US/UK/CA/AU detailed). Network fetch → rate parsing → list rendering end-to-end VERIFIED.
+
+## cont.6250 — wave harvest
+
+- com.fencing.scores: fencing tournament grid renders (rotated fencer names, round columns) though heavy overlap defects (honest negative).
