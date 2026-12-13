@@ -34616,3 +34616,17 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
   KeePassDX ever intends a dialog on the edit screen at script time.
   The dialog measured 288x104 — small — consistent with a progress or
   alert fragment. Next step: trace which dex code shows it.
+
+## cont.1908 — dialog re-attach churn: 19782 attach rows in one probe (2026-12-13)
+
+- probe43 counts 19782 'dialog root attached into parent' rows — the
+  dialog layout pass re-runs and re-attaches the same root endlessly
+  (detach+attach_at every sweep). Beyond wasted work this is a prime
+  suspect for WHY the content never settles into laid-out state:
+  constant re-attachment may reset layout before children measure.
+  Layout idempotency defect lane: layout_dialog_root should early-out
+  when the dialog is already attached at the correct frame with
+  unchanged dimensions (compare cached width/height/parent and skip).
+  Failing-first test shape: layout a dialog twice with unchanged
+  inputs, assert the second pass performs no detach/attach. The
+  empty-dialog content defect and this churn may be one root cause.
