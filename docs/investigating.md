@@ -40118,3 +40118,5 @@ cont.6562 — batterytool CONTINUE chain partial (onboarding → main shell, bod
   bitmap_commit with handle logging and probe whether the committed
   handle is the handle the ImageView render lane reads.
 - Suite 925+1 green; UNPUSHED 0; disk 2.2Gi.
+
+cont.6563 — **simplecooking WebView content renders** — full HTML page: hyperlinks (Home/Tags/About blue), SVG github-cat silhouette, recipe list link, search box — WebView pipeline positive evidence (contradicts blanket WebView-blank assumption; hit-testing links unproven — tap missed). **billthefarmer solver render** (9th billthefarmer) — Wordle solver state grid green/yellow rows + GREY input. temperature shell-only.
