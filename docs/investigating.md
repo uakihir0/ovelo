@@ -35308,3 +35308,8 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 ## cont.6120 — wave harvest
 
 - io.github.domi04151309.home: smart home UI renders with photo decode.
+
+## cont.6121 — fixupxer validation chain verified (partial)
+
+- com.fixupxer: polished URL-cleaner UI renders perfectly. PROCESS URL tap triggers processing: output card transitions from placeholder to "Invalid URL format" — input→validation→render chain verified. Honest partial: the URL text did not land in the compose input field (compose semantics indexing gap, lane) so the clean-up itself is unverified.
+- audio.omgsoundboard: blank (dark). info.metadude.android.cccamp.schedule: appbar renders, content empty (needs network fetch).
