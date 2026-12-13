@@ -37988,3 +37988,22 @@ cont.6396 — harvest wave: **com.stoptheballs flagship landscape game render** 
 cont.6397 — harvest wave: **com.redblaster.hsl.main wizard chain** — NEXT tapview chain advanced the 5-page setup wizard from WELCOME to page 4 (WIDGET, dot indicator tracks); final page not reached (4th/5th taps re-resolve same button without effect — possible transition-animation swallowing, noted). **de.beisteiners.spieleblock chain verified** — game picker (7 games w/ icons) → tap Rummy opens the Rummy score sheet: player add/remove appbar actions, Name 1/Name 2 editable rows (honest note: rows overlap appbar — measure defect). app.snapfade honest negative: multiple surfaces stacked simultaneously (setup + tooltip + permission row + radio band + empty state + save row) — z-order/fragment-visibility corruption family.
 
 cont.6398 — harvest wave: **com.reteget renders its dense download-manager UI** — Target URL template field, checksum field, 3 checkboxes, DOWNLOAD/SAVE/CANCEL row, Saved Presets list with a real preset (honest note: row overlaps/clipping — measure defects in dense layouts persist). Accidental verification: a coordinate tap intended for DOWNLOAD hit the "UPGRADES WITH THE SAME SIGNING KEY" checkbox and correctly TOGGLED it (green-checked → unchecked across two captures) — input→checkbox-state→render chain verified, though the coordinate conversion drifted ~70px vertically in this dense layout (recorded as conversion-accuracy caveat). app.tujice.jergasColombia/com.tuyafeng.watt/uk.co.yahoo.p1rpp.secondsclock blank; org.bandev.buddhaquotes appbar renders but quote body empty (async load gap or content inflation failure).
+
+## cont.1982 — org.tasks blank-window RE-ATTRIBUTED: compose app, needs longer/input probe (2026-12-13)
+
+- Correction to cont.1981's defect declaration: org.tasks is a Jetpack
+  Compose app (2174 compose refs in classes.dex), and the journal
+  already documents compose lanes working in this app family —
+  cont-era entries show "compose FABs now work (Tasks.org)" and
+  ConnectBot compose forms rendering end-to-end. The blank first
+  frame in probe1 is therefore NOT evidence of a new unimplemented
+  rendering lane: the probe ran ~90s with NO input script and the
+  capture may precede first-frame composition or sit behind a
+  splash/onboarding gate. NEXT-SEGMENT mechanical step: re-probe with
+  a 150s+ input script (wait 90s, screencapture, tap center, wait,
+  capture again) before attributing any defect. Visual-verify-first
+  principle intact; the lesson is boot-time captures need a settling
+  window for compose apps. ALSO: scan journal tail before choosing
+  cont numbers — the concurrent session is in the 6000s; entries
+  cont.1942-1981 in this session's segment reused low numbers
+  (harmless append-only but note for future scans).
