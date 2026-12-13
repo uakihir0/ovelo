@@ -36550,3 +36550,8 @@ leak is unscoped.
 - io.github.xtratter.cathunt: LANDSCAPE-orientation game renders correctly — potted-plant and cardboard-box sprites correct, score 0, settings gear, orientation correct. Sprite/landscape game evidence.
 - de.kromke.andreas.unpopmusicplayerfree: media enumeration correct — "(4 albums)" matches seed count, vinyl icons, "(3 tracks)" rows. MediaStore pipeline consistent with sicmu/opus1.
 - com.termux.tasker / cc.chenhe.qqnotifyevo: no window (service apps).
+
+## cont.6279 — chairlock unicode escape is NOT a runtime defect
+
+- org.andstatus.game2048 / ch.logixisland.anuto / com.imi.smartedge.sidebar.panel: blank at 12s.
+- RETRACTION of the cont.6267 chairlock "string unescaping defect": dex inspection shows the literal backslash-u2019 sequence is baked into the dex string pool itself (you\\u2019re as 6 ASCII chars) — on-device it would also render literally unless the app unescapes at runtime. NOT an ovelo defect; removed from the defect list.
