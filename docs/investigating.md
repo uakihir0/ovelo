@@ -37169,3 +37169,9 @@ leak is unscoped.
 - s1m.savertuner: full settings list renders (Default/Light/Moderate/High/Extreme profiles + descriptions, Share/Export/Import, Advertise/Enable data saver). Icon column misalignment noted.
 - org.eukalyptus.liquidrechner: dark shell with clipboard tab icons.
 - dev.midnightbeam, com.xmission.trevin.android.todo, io.github.munzzyy.sweep: blank/minimal.
+
+## cont.6318 — marswallpaper GL texture noise evidence
+
+- org.covolunablu.marswallpaper: GL live wallpaper — sphere renders as plain white disc, starmap background is RGB NOISE instead of stars (4K JPEG texture decode/upload corruption — gl/gfx lane). Definitive screenshot evidence.
+- net.viggers.zade.wallpaper: settings buttons render with overlap; version string correct (15.9 (24)).
+- mkg20001.net.samremote: blank.
