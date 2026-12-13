@@ -33990,6 +33990,16 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - io.nightdavisao.multilocale: permission chooser with radio buttons renders (Shizuku gap correct-degradation).
 - de.schlikk.calls/systems.sieber.droid_scep: shells only.
 
+## cont.5958 — cdlcplayer empty state; tumblrdownloader onboarding
+
+- eu.tilk.cdlcplayer: correct empty-state guidance text.
+- io.github.akarimarisa.tumblrdownloader: onboarding pager renders.
+- org.mult.daap: blank.
+
+## cont.5959 — tumblrdownloader input negative
+
+- io.github.akarimarisa.tumblrdownloader: Skip tap no-op (compose indexing family).
+
 ## cont.1890 — TIL width-chain verification: edit form renders post-damper (2026-12-13)
 
 - probe38 capture (docs/evidence/keepass-editform-edited-cont1888.png)
