@@ -39247,3 +39247,7 @@ cont.6497 — wave mostly negative: txori dark near-empty, ubuntucountdownwidget
   — if notifyDataSetChanged never fires, trace where fossify's
   media-load callback is posted (executor lane) with
   METHDBG=execute,submit,post.
+
+cont.6498 — **veilleuse chain verified** — beautiful amber dark render (segmented toggles, bird-icon sliders); LANCER fires → full-screen illumination mode entered (black because brightness slider at min — plausibly correct). **afhdownloader** stuck at Loading (async network family).
+
+cont.6499 — **termuc dialog-dismiss chain verified** — Cancel dismisses Termux-install dialog → correct "No Open Files" empty state. **plucklockex** correct checkbox-enabled state; permission-dialog z-order overlap defects.
