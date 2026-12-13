@@ -41022,3 +41022,5 @@ the remaining delta is one text label's visibility. Deprioritized in
 favor of functional leaves (menu-NPE drain scheduler, tasks.org
 persistence) — resume with the comparative probe when it becomes the
 top item.
+
+cont.6627 — rechnen (compose): Create user opens modal bottom sheet (drag handle, focused field) and typed text lands — fifth compose-positive structure. Fidelity defect: sheet scrim renders as opaque grey slab instead of translucent dim. Create-in-sheet tap unresolved (further chain untested).
