@@ -22590,6 +22590,45 @@ fn instantiate_alloc_census() {
     }
     let allocs = (alloctrace::ALLOCS.load(std::sync::atomic::Ordering::Relaxed) - a0) as f64 / n as f64;
     eprintln!("[bench] instantiate: {allocs:.2} allocs/call over {n} iterations");
+
+    // arg-carrying instantiate census (cont.1974): with the elision
+    // the caller slice is borrowed, so a 2-arg constructor should show
+    // the SAME allocs/call as the no-arg baseline — pre-elision it was
+    // one higher. Not asserted (frame internals vary), printed for
+    // docs/evidence comparison.
+    {
+        let (bytes2, _ix2) = build(&[C {
+            ext: false,
+            class: "Lbench/A2;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "<init>",
+                lits: &[],
+                ret: "V",
+                params: &["I", "I"],
+                is_virtual: true,
+                regs: 3,
+                ins: 3,
+                outs: 0,
+                insns: vec![0x000e],
+                tries: vec![],
+            }],
+        }]);
+        let mut vm2 = Vm::new(ovelo_dex::DexFile::open(bytes2).unwrap()).unwrap();
+        let args = [V::I32(1), V::I32(2)];
+        for _ in 0..100 {
+            let _ = vm2.instantiate_with("Lbench/A2;", &args);
+        }
+        let a2 = alloctrace::ALLOCS.load(std::sync::atomic::Ordering::Relaxed);
+        for _ in 0..n {
+            let _ = vm2.instantiate_with("Lbench/A2;", &args);
+        }
+        let arg_allocs = (alloctrace::ALLOCS.load(std::sync::atomic::Ordering::Relaxed) - a2) as f64 / n as f64;
+        eprintln!("[bench] instantiate 2-arg: {arg_allocs:.2} allocs/call over {n} iterations");
+    }
 }
 
 // The desugared `ConcurrentHashMap.k` (tabAt) host fast path must read

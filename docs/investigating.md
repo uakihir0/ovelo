@@ -37701,6 +37701,16 @@ leak is unscoped.
 - de.thefeiter.liedgutverzeichnis: German songbook renders (green appbar, search bar, API-token dialog overlapping main view — z-order/measure issue) + blue random-song FAB.
 - com.malarm: alarm app compose shell with FAB.
 
+## cont.1974 — arg-carrying instantiate census: 7.00 allocs/call, new lever surface (2026-12-13)
+
+- instantiate_alloc_census now covers the 2-arg path: 7.00 allocs/call
+  vs the 3.00 no-arg baseline — arg-carrying instantiation allocates
+  four MORE times per call even after the cont.1965 copy elision.
+  The remaining sources sit in the arg-processing path (method
+  resolution by args, boxing checks) — a concrete measured lever
+  surface for future work, recorded with exact numbers so the next
+  optimization gets a before/after for free. 903+1 green.
+
 ## cont.6365 — gravityplay LIVE game render (flagship)
 
 - com.gravityplay: landscape space game RENDERING LIVE — starfield with twinkling stars, purple nebula blobs, HUD counters (gems ×37500, planets ×137), pause/restart/settings chrome buttons. Game loop + canvas rendering + bitmap sprites end-to-end.
