@@ -37592,3 +37592,9 @@ leak is unscoped.
 - privacyfriendlyshoppinglist.secuso.org: CHAIN — SKIP breaks onboarding → main Shopping List screen with FAB (5th verified secuso chain after memory/yatzy/circuittraining/sudoku).
 - com.debojitsantra.backlogtracker: polished compose setup wizard with guided-tour overlay + correct emoji category icons renders.
 - com.oF2pks.jquarks: minimal shell. de.HS_Aalen.don, com.truchsess.send2car: probed.
+
+## cont.6353 — createpdf 4-level deep chain verified
+
+- swati4star.createpdf: DEEP CHAIN — Skip onboarding → home grid (correct vector icons) → Text To PDF → full creation form (SELECT TEXT FILE/CREATE PDF/Font Color/Font Family TIMES_ROMAN/Font Size 11/Page Color/Set Page Size/Set Password) → CREATE PDF opens "Creating PDF — Enter file name" dialog and typed text lands in the dialog field. Honest gaps: input truncated ("testpdf"→"test" — focus/timing), OK dialog button doesn't fire (dialog-window input routing lane) — actual PDF generation unverified.
+- eu.veldsoft.fish.rings: gorgeous custom game canvas — colored bubble rings + rotation arrows at high fidelity.
+- org.billthefarmer.editor: dark editor shell. com.odiousapps.weewxweather: probed.
