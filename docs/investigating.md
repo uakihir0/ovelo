@@ -36222,3 +36222,7 @@ leak is unscoped.
 
 - org.secuso.privacyfriendlyyahtzeedicer: ROLL THE DICE chain VERIFIED — five dice render correct random pip layouts (6/2/1/1/3 with accurate positional pip patterns) and Round counter increments 0→1. RNG + game state + custom dice rendering end-to-end.
 - org.girino.frac.android.foss: Mandelbrot params overlay renders accurately; fractal canvas itself black (native/GL render lane).
+
+## cont.6240 — wave harvest
+
+- aws.apps.usbDeviceEnumerator: accurate hardware introspection — "Number of devices: 0" correct for VM, vendor-DB-missing guidance dialog renders.
