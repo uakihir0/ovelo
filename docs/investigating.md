@@ -37859,3 +37859,8 @@ leak is unscoped.
 - me.lecaro.breakout: full breakout board renders — blue/white/red brick layout, paddle, geometric patterned background, "Press and hold here to play" in correct monospace font. Custom game canvas + brick layout end-to-end. HONEST negative: hold gesture does NOT launch the ball (custom canvas touch-stream gap, lane-owned family).
 - de.grobox.appbundlereporter: correct device introspection [arm64-v8a] [en] mhdpi 160 + "No app bundles installed" — accurate ABI/locale/density reporting.
 - dk.rpix.noter: correct empty state + server warning. de.rochefort.childmonitor, me.lucky.duress: probed.
+
+## cont.6384 — SicMu Player music pipeline render
+
+- souch.smp (SicMu Player): music player with REAL track list — seed-tone-1/2/3 with 0:10 durations, star ratings, transport controls; first track shows pause-state icon (playback pipeline active). Media enumeration + playback state end-to-end.
+- com.smartfind.app: complete onboarding render (numbered how-it-works cards). com.example.poleidoscope: welcome dialog. com.zygisk_enc.RecorderX, com.oF2pks.jquarks: probed.
