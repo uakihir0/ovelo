@@ -36562,3 +36562,7 @@ leak is unscoped.
 - eu.rafareborn.biometricbypass: minimal test activity renders (Tap me).
 - com.matt.outfield: correct websocket form with ws:// hostname and port 4444 defaults.
 - com.ciphernotes.twa / de.quaddyservices.dynamicnightlight: blank/no window.
+
+## cont.6281 — blank wave
+
+- de.taymaerz.cubit / github.daneren2005.dsub / org.softeg.slartus.forpdaplus / space.kraut.schluessel / com.autismprime.fall: blank or no window at 12s.
