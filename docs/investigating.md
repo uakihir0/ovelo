@@ -34714,3 +34714,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 
 - net.programmierecke.radiodroid2: app shell renders with Stations tab, station list empty (network fetch lane, possibly interpreter perf family).
 - org.quicksc0p3r.simplecounter: blank. org.gnu.itsmoroto.cifrasoletras: blank dark.
+
+## cont.6036 — epistolaire backup completes VERIFIED
+
+- re.indigo.epistolaire: VERIFIED — SMS backup runs to completion, "Done! Backup was saved to /storage/emulated/0/Android/data/re.indigo.epistolaire/files/backup.json" — full backup pipeline (content provider query + file write) completes.
+- host.stjin.anonaddy: major app onboarding renders (logo/hi there/welcome), buttons unlabeled dark (theme family).
+- org.sasehash.burgerwp: wallpaper picker screen minimal.
