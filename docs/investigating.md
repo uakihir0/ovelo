@@ -38553,6 +38553,29 @@ the dex frame assignments against AOSP expectations.
 Second residual: FAB paints as a plain blue square — icon bitmap and
 rounded/elevation chrome missing.
 
+## cont.2004 — media_cursor scan lane PROVEN correct; defect is downstream (2026-12-13)
+
+- Failing-first verification tests added (both directions):
+  media_cursor_scans_external_root_images (png in external_root
+  Pictures/ yields exactly 1 row in the images-volume query;
+  non-media excluded) and media_cursor_file_volume_includes_all
+  _media_types (file volume accepts images+audio). BOTH PASS on the
+  unmodified implementation — the scan lane is proven correct.
+  Test count 915. CONCLUSION: the gallery silent defect is NOT the
+  media query scan. Remaining candidates in priority order:
+  (1) permission gate — verify with PERMDEBUG probe whether
+  READ_MEDIA_IMAGES is actually in the seeded set for gallery
+  (grant_manifest_permissions IS wired at cli main.rs:2692, but the
+  manifest parse may miss the permission or fossify's check uses a
+  form perm_arg misreads); (2) the loader/executor thread dying
+  silently before delivering results (adapter never attaches);
+  (3) query routed through provider_authorities instead of the
+  media_cursor lane. Next exact step: PERMDEBUG probe —
+  `pkill -9 -f ovelo-safe; cp target/debug/ovelo /tmp/ovelo-safe;
+  OVELO_PERMDEBUG=1 OVELO_PICKER_CANCEL=1 /tmp/ovelo-safe run
+  org.fossify.gallery > /tmp/galpd.log 2>&1 &` — permdbg lines show
+  the exact perm_arg extraction + granted verdict per check.
+
 cont.6480 — **tagdrop bottom-nav chain verified** — History tab switched content (No collections→No scans yet) + correct selection highlight. Correct empty-states throughout. identiconizer near-empty.
 
 ## cont.6511 — maincoro SIGBUS recheck on current main: libresudoku survives 3/3
@@ -38635,3 +38658,84 @@ geometry, summary position) reduce to this single measure-fidelity
 leaf.
 
 cont.6484 — wave: **polishedrecognition input chain verified** — "hello world" lands in Raw multiline field; full dictation UI structure renders (overlap defects on language labels — measure). **ibeacontasker** full 5-field form render with correct Duration=10 prefill; Start scan no visible change (BLE-less env — unverifiable). **ameixamonochrome** correct menu render; Icons tap fires navigation but grid content unmaterialized — partial. **asciitext/soundcraftmixer/opendefault** empty shells. **remotephone** dark render with overlap measure defects.
+
+## cont.6514 — measure-spec leaf: analysis of the wrap→match negotiation chain
+
+Host measure driving (guest.rs ~3880) is correct per AOSP at the root:
+wrap axes get AT_MOST of the offer, match/exact get EXACTLY. The
+collapse therefore happens INSIDE the dex measure propagation through
+the chain: deckpicker_view LinearLayout (match_parent height) →
+SwipeRefreshLayout (wrap_content!) → FrameLayout (match_parent) →
+BottomFadeFrameLayout (match_parent) → RecyclerView (match_parent).
+
+AOSP SwipeRefreshLayout.onMeasure re-measures its target child with
+EXACTLY of its OWN measured dimensions — so the whole question reduces
+to what the SwipeRefreshLayout itself measures to under the AT_MOST
+offer it receives from the LinearLayout, and how the LinearLayout's
+vertical measure pass treats the wrap child. On-device the chain
+resolves full-height (the list fills the screen); in ovelo it bottoms
+out at 48px. Candidate divergence points, in order: (a) LinearLayout
+vertical measure of a wrap child without weight — the exact spec mode
+and remaining-space arithmetic handed down; (b) SwipeRefreshLayout
+self-measurement under AT_MOST (default View measurement uses
+suggested-minimum, so any deviation in how ovelo seeds or reads
+measured dimensions matters); (c) the host re-drive/second-pass
+machinery interfering with mid-pass dimension reads. Decisive next
+probe: MSRDBG-style tracing of the exact spec modes and results at
+each chain level (the existing msrdbg instrumentation covers
+CoordinatorLayout-family only — extend the filter to
+SwipeRefreshLayout/LinearLayout/FrameLayout for this tree).
+
+## cont.6515 — measure-spec chain traced: correct AT_MOST propagation, then a cementing EXACTLY-48 re-measure
+
+MEASDBG probe of the deck-picker chain (hex: 0x4...=EXACTLY,
+0x8...=AT_MOST; 0x2cc=716 full height, 0x30=48):
+
+1. deckpicker_view LinearLayout: EXACTLY 360x716 — correct
+2. SwipeRefreshLayout (wrap): EXACTLY x AT_MOST 716 — correct per AOSP
+3. inner FrameLayout: EXACTLY 716 — correct (SwipeRefresh re-measures
+   its child EXACTLY of its own measured dims — the mechanism fires)
+4. BottomFadeFrameLayout: AT_MOST 716 — correct (chain passes through
+   the wrap_content RelativeLayout, where parent-AT_MOST + child-match
+   yields AT_MOST per the getChildMeasureSpec table)
+5. RecyclerView: AT_MOST 716 — same
+
+So the initial spec propagation is CORRECT THROUGHOUT. The smoking
+gun is what follows: later passes re-measure the BottomFade and the
+RecyclerView with **EXACTLY 48** — the collapsed content height —
+cementing the collapse. The leaf therefore splits into two precise
+questions: (a) what does the RecyclerView report under the correct
+AT_MOST 716 pass (if it reports 48/content-height where AOSP fills
+the offer, the leaf is in RecyclerView/LayoutManager measurement or
+in how ovelo preseeds measured dims from the raw spec — see the
+existing NO-SETDIM/preseed commentary in view.rs); (b) WHO issues
+the EXACTLY-48 re-measure — a wrap_content ancestor adopting
+first-pass content height as final and re-measuring match children
+with it. The AOSP re-measure contract (match_parent children of
+wrap parents get re-measured EXACTLY at the parent's FINAL size)
+only produces correct results when the parent's final size is
+derived non-circularly; ovelo's preseed-from-spec behavior makes
+mid-pass measured-dim reads diverge from AOSP (where they read 0
+until setMeasuredDimension), which can feed the circularity.
+
+## cont.6516 — measure leaf further narrowed: the RecyclerView itself reports tiny heights under a correct AT_MOST offer
+
+setMeasured census of h12753 (the deck RecyclerView) in the same boot:
+under correct AT-MOST-716 passes it reports heights 0x48/0x2e/0x30/0x0
+(72/46/48/0 — content-height-ish, sometimes ZERO) and never anything
+near the 716 offer; width always fills (0x168=360). So the leaf is
+INSIDE the RecyclerView/LinearLayoutManager measurement, not the
+ancestor chain (which we proved correct in cont.6515): either (a)
+LinearLayoutManager's measure arithmetic in dex misreads the spec
+mode/size or child dimensions — the intermittent ZERO heights are a
+strong hint of the mid-pass dimension-read divergence the preseed
+commentary warns about — or (b) AOSP genuinely reports content height
+here too and the on-device fill comes from a re-measure contract
+higher up that ovelo breaks — in which case the missing piece is the
+wrap-parent/match-child EXACTLY re-measure at final parent size.
+The decisive experiment for (a) vs (b): force the RV chain exact by
+changing nothing but the measure spec — e.g. hack-drive the
+BottomFade/RecyclerView with EXACTLY-716 in a probe build; if the
+list then fills and renders rows correctly, the runtime machineries
+below the spec layer are all healthy and the fix belongs in the
+wrap→match re-measure contract.

@@ -3326,3 +3326,74 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+mod media_cursor_tests {
+    use super::*;
+    use ovelo_dex::testdex::*;
+
+    fn bare_vm() -> Vm {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    fn count_rows(vm: &Vm, cursor: V) -> usize {
+        let V::Ref(ch) = cursor else { return 0 };
+        let Some(V::Ref(lh)) = pseudo_get(vm, ch, P_CUR_ROWS) else {
+            return 0;
+        };
+        match vm.heap.get(lh) {
+            Some(Obj::Host {
+                state: HostState::List(rows),
+                ..
+            }) => rows.len(),
+            _ => 0,
+        }
+    }
+
+    #[test]
+    fn media_cursor_scans_external_root_images() {
+        // fossify.gallery silent-defect lane (cont.2002/2003): the
+        // scan must surface pushed images in the media query.
+        let mut vm = bare_vm();
+        let tmp = std::env::temp_dir().join(format!("ovelo-mc-{}", std::process::id()));
+        let pics = tmp.join("Pictures");
+        std::fs::create_dir_all(&pics).unwrap();
+        // Minimal valid png header bytes are sufficient — the scan
+        // keys on extension, not content.
+        std::fs::write(pics.join("forest.png"), b"\x89PNG\r\n\x1a\n").unwrap();
+        std::fs::write(pics.join("notes.txt"), b"not media").unwrap();
+        vm.external_root = tmp.clone();
+        let cur = media_cursor(
+            &mut vm,
+            "content://media/external/images/media",
+            &[],
+        );
+        let n = count_rows(&vm, cur);
+        assert_eq!(n, 1, "exactly the png must appear, got {n}");
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn media_cursor_file_volume_includes_all_media_types() {
+        let mut vm = bare_vm();
+        let tmp = std::env::temp_dir().join(format!("ovelo-mc2-{}", std::process::id()));
+        let pics = tmp.join("Pictures");
+        std::fs::create_dir_all(&pics).unwrap();
+        std::fs::write(pics.join("a.png"), b"\x89PNG").unwrap();
+        std::fs::write(pics.join("b.mp3"), b"ID3").unwrap();
+        vm.external_root = tmp.clone();
+        let cur = media_cursor(&mut vm, "content://media/external/file", &[]);
+        let n = count_rows(&vm, cur);
+        assert_eq!(n, 2, "file volume accepts images+audio, got {n}");
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+}
