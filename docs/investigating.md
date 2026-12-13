@@ -39727,3 +39727,11 @@ cont.6529 — **bookcase full create chain verified** — MANUAL ENTRY → form 
   `OVELO_STREAMDBG=1 OVELO_PICKER_CANCEL=1 /tmp/ovelo-safe run
   org.fossify.gallery` after adding write-lane byte logging.
 - Suite 922+1 green; disk free 2.3Gi.
+
+cont.6530 — **melodeon flagship render (billthefarmer 7th)** — mother-of-pearl accordion texture bitmap + pearl button rows (correct melodeon layout) + bellows slider. Custom instrument UI high fidelity.
+
+cont.6531 — wave notes: house.of.cards partial — green felt + trophy bitmap render but menu buttons overlap/jam (measure-collapse). distributioncalculator blank.
+
+cont.6532 — awhip UNDERSTOOD chain verified (safety notice dismisses → main whip screen). 
+
+cont.6533 — dozencalc partial — dozenal keypad renders (correct base-12 arrangement 9/X/E…0/1/2), key taps land and display updates ("21;0000"), but exact arithmetic unverified (coordinate imprecision on dense grid). lexica blank negative.
