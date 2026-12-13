@@ -40744,3 +40744,5 @@ cont.6603 — **fossify contacts (major) full render + bottomnav chain** — sea
   dies instead of resuming, pool corruption is plausible but not
   obviously the black-tile mechanism.
 - Suite 926+1 green; UNPUSHED 0; disk 1.9Gi.
+
+cont.6604 — moekadu metronome renders correct 120bpm default + circular controls but dialog/body z-order overlap (lane transition-painting family).
