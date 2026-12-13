@@ -36622,3 +36622,9 @@ leak is unscoped.
 - codes.swistak.batterymonitor: polished Material3 render — monitoring-off state cards, battery glyph, measurements section.
 - com.google.android.diskusage: renders but the View tap has no effect (storage-permission gate — system surface lane).
 - org.mazhuang.guanggoo / protectedwp.safespace / com.babytouchlock: blank/minimal.
+
+## cont.6286 — mooltifill settings render
+
+- de.mathfactory.mooltifill: full settings list renders (autofill service, mooltipass awareness, service mapping).
+- eu.domob.heliodos: broken layout — giant clipped "for device loc" text (severe measure-collapse).
+- com.unmark.app / net.sylvek.itracing2 / de.antonarnold.android.xoverrideheadphonejackdetection: blank/no window.
