@@ -35156,3 +35156,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - yetzio.yetcalc: programmer calculator renders fully, digit taps all match; 78+2 shows correct 80 but with a NaN artifact line (possible double-evaluation or secondary-display defect — honest partial).
 - org.gateshipone.malp: no-profiles dialog renders correctly.
 - org.decsync.sparss.floss: welcome renders.
+
+## cont.6098 — nightdream correct night clock
+
+- com.firebirdberlin.nightdream.noGms: night clock with correct time and date.
+- org.xbmc.kore: Kodi remote setup wizard renders with artwork.
+- org.paladyn.mediclog: privacy policy dialog renders fully.
