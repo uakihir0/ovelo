@@ -35837,3 +35837,8 @@ leak is unscoped.
 ## cont.6186 — wave harvest
 
 - me.tsukanov.counter: counter UI renders; honest negative — center taps don't increment (click-hit family, recorded). com.nononsenseapps.wanidoku: settings screen renders.
+
+## cont.6187 — chubbyclick metronome chain verified
+
+- agrigolo.chubbyclick: START chain VERIFIED — button transitions START→STOP, beat-row indicator pill inverts showing active-beat progression. Metronome timer/audio state machine end-to-end.
+- org.exarhteam.iitc_mobile: IITC Ingress onboarding renders accurately. org.woheller69.lavatories: onboarding renders.
