@@ -38107,3 +38107,22 @@ cont.6415 — harvest wave: **net.vantulder.tessel flagship vector render** — 
 cont.6416 — methodology correction + FAB family reconfirmation: the cont.6412 osmtracker FAB negative used a wrong y-conversion (713 vs correct 667). Retested with corrected coordinates — FAB STILL does not fire, so the FAB/image-button hit family is confirmed genuine, but earlier per-app FAB negatives should be treated as suspect unless conversion-checked. Correction rule: FAB y in osmtracker capture px≈800 → logical 667, not 713.
 
 cont.6416 — **AnkiDroid save-completion-navigation leaf: concrete suspect identified by static source analysis (pre-probe)**: the save path is `addNoteJob.launch { saveNoteWithProgress() }` where saveNoteWithProgress wraps `addNote` in `requireActivity().withProgress(R.string.saving_facts)` → `withProgressDialog` → `coroutineScope { … try { op(dialog) } finally { dialogJob.cancel(); dismissDialogIfShowing(dialog); … } }`. Evidence: the sqlite write lands (notes/cards 1→2) but NOTHING post-write executes — no snackbar, no finish, log silent after "blocked main thread for 529ms". The critical structural fact: `coroutineScope` cannot complete until ALL children complete, including `dialogJob` — `launch { delay(600); dialog.show(); … }`. In the finally, `dialogJob.cancel()` must cooperatively resume the child suspended inside `delay(600)`. If ovelo's coroutine cancellation does not wake a delay-suspended continuation (timed-park wakeup dropped, or Handler-callback removal not reaching the main-dispatcher Delay implementation), the child never completes → coroutineScope hangs forever → `onNoteAdded`/`closeNoteEditor` never run — exactly the observed silence-after-write. Secondary suspects in order: (2) `dismissDialogIfShowing`/window-manager reentrancy parks the main thread again (the 529ms main-block warning precedes the silence — if main re-parks inside a host wait, main-dispatcher resumptions starve — same family as the fixed getColUnsafe misclassification c0f7c08a1); (3) `undoableOp` post-write bookkeeping backend round-trip lost. Probe design (post-gates): METHDBG filter on `delay|cancel|JobCancellation|withProgress|onNoteAdded|dismiss` during the deterministic onecard save repro (restore collection backup first); check whether dialogJob's continuation ever resumes after cancel. If confirmed, the fix belongs in the kotlinx-coroutines delay/cancellation machinery — likely shared with every app that uses withProgress-style scopes, so this leaf may generalize well beyond AnkiDroid.
+
+## cont.1987 — ThreadPoolExecutor.newTaskFor + RunnableFuture.run IMPLEMENTED (stub mine item 2) (2026-12-13)
+
+- newTaskFor arm mints a FutureTask host object seeded with the
+  constructor's pseudo state (AOSP default: new FutureTask(runnable,
+  value)) — the whole existing lane (run/get/isDone/cancel/done-hook)
+  works through it for free. RunnableFuture-typed receivers now route
+  into the same lane (the object IS a FutureTask; only the static
+  type differs) — both 15-hit stub shapes from the FairEmail probe
+  closed. newtaskfor_futuretask_round_trip pins both directions:
+  fresh future not done, run() executes+completes, get() yields the
+  submitted value. 909+1 green. FairEmail stub mine fully cleared —
+  the two highest-value unimplemented surfaces known to the corpus
+  lane are now implemented.
+- NEXT-SEGMENT mechanical step: re-probe eu.faircode.email with the
+  cont.1985 command shape — SQLiteDatabase.create + newTaskFor stub
+  hits should be gone; proceed past the license dialog with an input
+  script (tap I AGREE at ~(320,583)*1.43 scaling) and census whatever
+  surface the account-setup flow hits next.

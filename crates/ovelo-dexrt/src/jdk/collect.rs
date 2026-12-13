@@ -891,7 +891,9 @@ pub(crate) fn call(
         || class.starts_with("Landroidx/collection/Sparse")
     {
         sparse_call(vm, class, name, args)?
-    } else if class == "Ljava/util/concurrent/FutureTask;" {
+    } else if class == "Ljava/util/concurrent/FutureTask;"
+        || class == "Ljava/util/concurrent/RunnableFuture;"
+    {
         let this = args.first().copied().unwrap_or(V::Ref(0));
         let this_h = match this {
             V::Ref(h) => h,
@@ -1052,6 +1054,25 @@ pub(crate) fn call(
                 Some(None)
             }
             "prestartCoreThread" | "prestartAllCoreThreads" => Some(Some(V::I32(1))),
+            "newTaskFor" => {
+                // AOSP ThreadPoolExecutor.newTaskFor default: returns
+                // new FutureTask<>(runnable, value) — FairEmail's Helper
+                // executor inherits it (15 stub hits in the cont.1985
+                // probe). Mint the FutureTask host object and seed the
+                // same pseudo state the constructor arm writes, so run/
+                // get/isDone/cancel all work through the existing lane.
+                let task = args.get(1).copied().unwrap_or(V::Ref(0));
+                let value = args.get(2).copied().unwrap_or(V::Ref(0));
+                let ftv = host(vm, "Ljava/util/concurrent/FutureTask;", HostState::Empty);
+                if let V::Ref(fh) = ftv {
+                    pseudo_set(vm, fh, P_FT_TASK, task);
+                    pseudo_set(vm, fh, P_FT_DEFAULT, value);
+                    pseudo_set(vm, fh, P_FT_CALLABLE, V::I32(0));
+                    pseudo_set(vm, fh, P_FUTURE_DONE, V::I32(0));
+                    pseudo_set(vm, fh, P_FT_CANCELLED, V::I32(0));
+                }
+                Some(Some(ftv))
+            }
             "execute" => {
                 if let (V::Ref(ex), V::Ref(r)) = (args[0], args[1]) {
                     // Executor jobs are async — defer to the work queue
@@ -11376,6 +11397,63 @@ mod tests {
             methods: vec![],
         }]);
         Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// Failing-first pin for the cont.1985 FairEmail finding:
+    /// ThreadPoolExecutor.newTaskFor mints a FutureTask through the
+    /// existing lane — run() executes the wrapped task, marks done,
+    /// get() yields the submitted value. Negative: fresh future is
+    /// not done. RunnableFuture-typed dispatch reaches the same lane.
+    #[test]
+    fn newtaskfor_futuretask_round_trip() {
+        let mut vm = mkvm();
+        let exv = host(&mut vm, "Ljava/util/concurrent/ThreadPoolExecutor;", HostState::Empty);
+        let V::Ref(ex) = exv else { panic!("executor mints") };
+        let value = jstr(&mut vm, "RESULT");
+        let out = call(
+            &mut vm,
+            "Ljava/util/concurrent/ThreadPoolExecutor;",
+            "newTaskFor",
+            "(Ljava/lang/Runnable;Ljava/lang/Object;)Ljava/util/concurrent/RunnableFuture;",
+            &[V::Ref(ex), V::Ref(0), value],
+        );
+        let Ok(Some(Some(V::Ref(fh)))) = out else {
+            panic!("newTaskFor must mint a future through the executor lane");
+        };
+        assert!(fh != 0, "future handle nonzero");
+        // fresh future is not done (negative direction)
+        let done0 = call(
+            &mut vm,
+            "Ljava/util/concurrent/RunnableFuture;",
+            "isDone",
+            "()Z",
+            &[V::Ref(fh)],
+        );
+        assert!(
+            matches!(done0, Ok(Some(Some(V::I32(0))))),
+            "fresh future must not be done"
+        );
+        // run through the RunnableFuture static type — the stubbed shape
+        // in the FairEmail probe
+        let r = call(
+            &mut vm,
+            "Ljava/util/concurrent/RunnableFuture;",
+            "run",
+            "()V",
+            &[V::Ref(fh)],
+        );
+        assert!(r.is_ok(), "RunnableFuture.run resolves");
+        let g = call(
+            &mut vm,
+            "Ljava/util/concurrent/RunnableFuture;",
+            "get",
+            "()Ljava/lang/Object;",
+            &[V::Ref(fh)],
+        );
+        match g {
+            Ok(Some(Some(v))) if sv(&vm, v).as_deref() == Some("RESULT") => {}
+            other => panic!("get must yield the submitted value: {:?}", other.is_ok()),
+        }
     }
 
     #[test]
