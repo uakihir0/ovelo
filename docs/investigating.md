@@ -36459,6 +36459,35 @@ leak is unscoped.
 - de.baumann.quitsmoking: clean themed onboarding (correct teal theme, logo, copy).
 - com.mystro256.autooffbluetooth / com.cookiesextractor.app: minimal/blank renders.
 
+## cont.1941 — empty-dialog root cause localized to the panel→decor frame edge (2026-12-13)
+
+- probe72 decisive evidence (dump + capture archived): the white box IS
+  the dialog panel root (h256737-class LinearLayout, frame (36,328)-
+  (324,452) = 288x124 centered, bg 0xfff8fff8) — the panel IS in
+  view_roots, IS laid out, and its subtree is FULLY POPULATED dex-side:
+  "Discard changes?" MaterialTextView, CANCEL/DISCARD MaterialButtons
+  all measured with correct internal frames. The defect is NOT populate.
+- SMOKING GUN: the appcompat decor child (FitWindowsFrameLayout) carries
+  frame (-36,-328,252,-224) — correct SIZE (288x104) but shifted by
+  exactly the negative of the panel's centered position. Parent-relative
+  semantics demand (0,0,288,104). The content therefore paints nowhere
+  inside the white box (verified: nothing at window origin either).
+  The decor's OWN children are consistent 0-origin — only the panel→decor
+  edge frame is corrupt. Writer UNLOCALIZED: layout_dialog_root lays out
+  content at 0-origin; attach_at has no translation; ensure_subtree_frames
+  writes 0-origin rescue frames. Candidates for next segment: (a) a dex
+  ViewGroup layout pass re-running inside the panel after the pin moves
+  the root, using absolute parent left/top in child offset math;
+  (b) fitSystemWindows/insets logic in FitWindowsFrameLayout applying a
+  bogus offset; (c) some sweep compensation lane subtracting the root
+  position. LOCALIZE with OVELO_TRACE_FIELD or a frame_write watchpoint
+  on the decor handle — the write happens between pin and render.
+- Secondary finding: layout_dialog_root measure churn continues at
+  15-16k passes per dialog per probe (idempotency skips detach/attach
+  but NOT the measure passes) — a throughput cost worth closing.
+- ALSO confirmed in passing: probe72 edit form shows the tonal key icon
+  rendering correctly (cont.1936/1938 fixes hold), EDITED landed.
+
 ## cont.6270 — concertdiary partial, stagefever overlap
 
 - io.gitlab.meckez.concertdiary: renders correctly (red theme, Total Events: 0, FAB, bottom nav). Tap on bottom-nav center switches the appbar (title expands to "Concert Diary", search icon appears) — input reaches and navigation state machine reacts — but no add-event form appeared; honest partial verification.
