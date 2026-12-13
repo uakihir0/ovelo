@@ -36239,3 +36239,7 @@ leak is unscoped.
 ## cont.6243 — wave harvest
 
 - com.example.forgottenumbrella.cardboardmuseum: settings render with full descriptions but some values clipped ("Not" for "None"/"Not set" — measure width defect).
+
+## cont.6244 — cointrend error degradation
+
+- com.cointrend: crypto tracker shell renders (bottom nav accurate); network fetch fails and correct error degradation renders (snackbar "error while retrieving data" + Retry) — error-path UX pipeline works though data path blocked.
