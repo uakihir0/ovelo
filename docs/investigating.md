@@ -41170,3 +41170,27 @@ cont.6641 — **Fossify Calendar month-grid flagship render** — December grid 
 cont.6642 — **F-Droid regression substantially recovered** on current build — appbar, bottom nav (Discover/Search/My apps correct selection), "Fetching app repositories…" state, notice dialog all render. Was blank-body before. Lane composition-attach work is landing.
 
 cont.6643 — secuso circuit training SKIP chain verified (#12) — full timer-config screen (interval steppers, exercise-sets toggle, periodization). START tap unresolved in chain test (appbar icon mutation suggests partial dispatch). mhabit: blank negative.
+
+## cont.2058 — cross-lane contradiction fixture pinned GREEN: static-analysis lane COMPLETE 5/5 (2026-12-13)
+
+- `cross_lane_r8_chain_overload_contradiction_resolves_deepest`
+  PASSES: 12-class chain with R8-collapsed `a` in two overloads at
+  every depth — constructor-chain walking, obfuscated-name lookup and
+  overload resolution all agree, resolving the deepest body for both
+  shapes. Initial RED was a fixture bug (const/4 sign-extends nibbles
+  >= 8 — depth 11 reads back -5); the engine had resolved correctly
+  all along, confirmed by the sign-extension-adjusted expectations.
+- STATIC-ANALYSIS LANE COMPLETE — all five kicker shapes pinned
+  green as permanent detectors: (1) 10-hop R8 chain, (2) wide-slot
+  overload mismatch, (3) 33-class constructor matrix, (4) narrow/wide
+  same-arity mix, (5) cross-lane contradiction. Verdict: virtual
+  dispatch, constructor chaining, overload resolution and register
+  allocation are correct for every tested adversarial shape; no
+  defect found in this lane. Fixtures are the tests themselves;
+  outputs archived here.
+- Next kicker item: census measurement (sweep sub-phases or
+  multi-method widget resolution/boxing) — exact start: MCOUNT
+  output mining per tools/boot-census.sh but with allocs counters;
+  check what allocation instrumentation exists (grep ALLOC or
+  count_alloc in lib.rs) before writing anything new.
+- Suite 931+1 integration green; UNPUSHED 0.

@@ -19161,6 +19161,89 @@ mod tests {
         assert!(d.is_some(), "constructor chain must reach the field-writing frames: {d:?}");
     }
 
+    // Cross-lane contradiction fixture: R8-renamed identical method
+    // names across a constructor-chained deep hierarchy with same-name
+    // overloads at multiple depths — the three analysis lanes
+    // (constructor-chain walking, obfuscated-name lookup, overload
+    // resolution) must agree. A hierarchy LC0..LC11 (12 classes) where
+    // every class declares the R8-collapsed name `a` in TWO overloads
+    // (`a()` returning depth, `a(I)` returning depth+100); dispatch on
+    // the deepest instance must resolve the DEEPEST declaration for
+    // each overload shape independently. If constructor-chain order
+    // and name-lookup order disagree (e.g. chain walks deepest-first
+    // but lookup walks shallowest-first), one overload resolves to the
+    // wrong depth and the assert fails.
+    #[test]
+    fn cross_lane_r8_chain_overload_contradiction_resolves_deepest() {
+        let n = 12usize;
+        let mut classes = vec![];
+        for depth in 0..n {
+            let sup: Option<&'static str> = if depth == 0 {
+                Some("Ljava/lang/Object;")
+            } else {
+                Some(Box::leak(format!("LX{};", depth - 1).into_boxed_str()))
+            };
+            let class: &'static str = Box::leak(format!("LX{};", depth).into_boxed_str());
+            let d0 = (depth as u16) & 0xf;
+            let d1 = ((depth + 10) as u16) & 0xf;
+            classes.push(C {
+                class,
+                sup,
+                methods: vec![
+                    M {
+                        name: "a",
+                        lits: &[],
+                        ret: "I",
+                        params: &[],
+                        is_virtual: true,
+                        regs: 1,
+                        ins: 1,
+                        outs: 0,
+                        insns: vec![(d0 << 12) | 0x0012, 0x000f],
+                        tries: vec![],
+                    },
+                    M {
+                        name: "a",
+                        lits: &[],
+                        ret: "I",
+                        params: &["I"],
+                        is_virtual: true,
+                        regs: 2,
+                        ins: 2,
+                        outs: 0,
+                        insns: vec![(d1 << 12) | 0x0012, 0x000f],
+                        tries: vec![],
+                    },
+                ],
+                ..cls(class, vec![])
+            });
+        }
+        let (bytes, _ix) = build(&classes);
+        let mut vm = vm(bytes);
+        let target = vm.instantiate("LX11;").unwrap();
+        // const/4 sign-extends its nibble: a depth whose low nibble is
+        // >= 8 reads back negative. The expectations below are the
+        // sign-extended forms of the depth nibbles — matching them
+        // proves the deepest body ran; a shallower body yields a
+        // different (also sign-extended) nibble.
+        let sx = |v: u16| -> i32 {
+            let n = (v & 0xf) as i32;
+            if n >= 8 { n - 16 } else { n }
+        };
+        let out = vm.call_virtual(target, "a", &[]).unwrap();
+        assert_eq!(
+            out,
+            Some(V::I32(sx(11))),
+            "a() must resolve the deepest (LX11) body across the R8 chain"
+        );
+        let out = vm.call_virtual(target, "a", &[V::I32(0)]).unwrap();
+        assert_eq!(
+            out,
+            Some(V::I32(sx(11 + 10))),
+            "a(I) must resolve the deepest (LX11) body, not a shallower depth"
+        );
+    }
+
     // Narrow/wide mixed overloads at the same arity: `a(II)` vs
     // `a(IJ)` — both take two argument slots' worth of inputs at the
     // call site in the narrow case but three in the wide case, so the
