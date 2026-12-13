@@ -6374,6 +6374,22 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
         let st = host(vm, "Ljava/util/stream/Stream;", HostState::List(out));
         return Ok(Some(Some(st)));
     }
+    // BufferedInputStream.markSupported is unconditionally true in the
+    // JDK — the buffering layer implements mark/reset itself regardless
+    // of the inner stream. Delegating the predicate to the inner stream
+    // answers false for dex/guest inners without a mark override, and
+    // glide's orientation sniffer then skips the rewind entirely: the
+    // sniff consumes the source and the cache copy starts at EOF
+    // (fossify gallery zero-length DiskLruCache entries).
+    if name == "markSupported" {
+        let td = match vm.heap.get(this) {
+            Some(Obj::Host { desc, .. }) => desc.clone(),
+            _ => String::new(),
+        };
+        if td.ends_with("BufferedInputStream;") {
+            return Ok(Some(Some(V::I32(1))));
+        }
+    }
     if matches!(
         name,
         "read"
@@ -28602,6 +28618,18 @@ mod stream_mark_reset_tests {
         okcall(&mut vm, "reset", &[V::Ref(bis)]);
         assert_eq!(read1(&mut vm, bis), 3, "wrapper reset must rewind to the mark");
         assert_eq!(read1(&mut vm, bis), 4);
+    }
+
+    #[test]
+    fn buffered_input_stream_mark_supported_is_always_true() {
+        let mut vm = test_vm();
+        let inner = bais_with(&mut vm, &[1, 2]);
+        let bis = vm.alloc_host("Ljava/io/BufferedInputStream;", HostState::Empty);
+        let _ = call(&mut vm, "Ljava/io/BufferedInputStream;", "<init>", "", &[V::Ref(bis), V::Ref(inner)]);
+        match stream_call(&mut vm, "markSupported", &[V::Ref(bis)]) {
+            Ok(Some(Some(V::I32(1)))) => {}
+            _ => panic!("BufferedInputStream.markSupported must be true"),
+        }
     }
 
     #[test]

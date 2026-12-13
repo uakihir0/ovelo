@@ -39805,3 +39805,28 @@ cont.6534 — spacetraderclassic flagship title render — starfield/planet/spac
 cont.6535 — fossify.voicerecorder renders (search bar, green record button, bottom nav) but record tap no-op (no permission dialog/state change — recording activation gap). mastodon.moshinda blank negative.
 
 cont.6536 — opensudoku (Kotlin Multiplatform compose!) What's-New renders rich changelog — KMP compose app rendering at all is notable. crossword render (billthefarmer 8th) — Letters:7 custom letter-slot grids green/yellow.
+
+## cont.2023 — markSupported contract fix landed (JDK: BufferedInputStream always true); gallery re-probe unchanged — guest-chain reset no-op is the final suspect (2026-12-13)
+
+- Fixed: BufferedInputStream.markSupported now returns true
+  unconditionally instead of delegating to the inner stream (the
+  stream_call fallback answers FALSE, breaking the JDK contract for
+  guest-inners). Test buffered_input_stream_mark_supported_is_always_true
+  green — 6/6 stream tests pass.
+- RE-PROBE with cache cleared: cache entry STILL written zero-length.
+  markSupported fix is correct per contract but does not cure the
+  gallery — refuted as root cause with measurement.
+- FINAL untested link in the chain: the stream_call fallback lane
+  answers `"mark" | "reset" => Some(None)` — a NO-OP — for
+  guest-instance streams whose dex class doesn't resolve a reset
+  override. If the R8-obfuscated wrapper chain's reset method
+  lookup misses (renamed descriptor / resolution shape), reset
+  silently no-ops and the post-sniff copy starts at EOF — the
+  exact zero-write evidence. This is the R8-renamed-method-descriptor
+  failure shape from the static-analysis lane.
+- Next exact step: probe whether reset actually rewinds in the
+  guest chain — `OVELO_STREAMDBG=1` + add position logging to the
+  reset delegation, or unit-test the 3-deep guest wrapper shape
+  with dex-built classes overriding read() only. Failing-first
+  test follows.
+- Suite green; disk 2.3Gi.
