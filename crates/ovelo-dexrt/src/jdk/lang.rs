@@ -10837,6 +10837,173 @@ mod string_stream_tests {
     }
 
     #[test]
+    fn reference_stream_flatmap_to_primitive_streams_flattens_typed_results() {
+        // The guest Function returns a stream object stored in its static
+        // field. A one-element source avoids relying on stream reuse while
+        // still proving that apply ran and its stream was flattened.
+        let (mut bytes, ix) = build(&[C {
+            ext: false,
+            class: "Ltest/StaticStreamFun;",
+            sup: None,
+            ifaces: &["Ljava/util/function/Function;"],
+            sfields: &[("Ljava/lang/Object;", "stream")],
+            ifields: &[],
+            methods: vec![M {
+                name: "apply",
+                lits: &[],
+                ret: "Ljava/lang/Object;",
+                params: &["Ljava/lang/Object;"],
+                is_virtual: true,
+                regs: 3,
+                ins: 2,
+                outs: 0,
+                // return static stream
+                insns: vec![0x0062, 0x0000, 0x0011],
+                tries: vec![],
+            }],
+        }]);
+        let field = ix.f("Ltest/StaticStreamFun;", "stream") as u16;
+        for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+            if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x0062 {
+                bytes[i + 2..i + 4].copy_from_slice(&field.to_le_bytes());
+            }
+        }
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let fun = V::Ref(vm.instantiate("Ltest/StaticStreamFun;").expect("function instantiate"));
+        let source_item = crate::jdk::boxed_integer(&mut vm, 1);
+        let source = match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/Stream;",
+            "of",
+            "(Ljava/lang/Object;)Ljava/util/stream/Stream;",
+            &[source_item],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("Stream.of must resolve"),
+        };
+
+        let inner = match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/IntStream;",
+            "of",
+            "(II)Ljava/util/stream/IntStream;",
+            &[V::I32(1), V::I32(-1)],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("IntStream.of must resolve"),
+        };
+        assert!(vm.set_static_typed("Ltest/StaticStreamFun;", "Ljava/lang/Object;", inner));
+        let out = match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/Stream;",
+            "flatMapToInt",
+            "(Ljava/util/function/Function;)Ljava/util/stream/IntStream;",
+            &[source, fun],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("flatMapToInt must resolve"),
+        };
+        if let V::Ref(h) = out {
+            match vm.heap.get(h) {
+                Some(Obj::Host { desc, .. }) => assert_eq!(desc, "Ljava/util/stream/IntStream;", "oracle: flatMapToInt returns IntStream"),
+                _ => panic!("flatMapToInt host stream expected"),
+            }
+        }
+        let sum = crate::jdk::call(&mut vm, "Ljava/util/stream/IntStream;", "sum", "()I", &[out]);
+        assert!(matches!(sum, Ok(Some(Some(V::I32(0))))), "oracle: flatMapToInt flattens 1,-1");
+
+        let inner = match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/LongStream;",
+            "of",
+            "(JJ)Ljava/util/stream/LongStream;",
+            &[V::I64(1), V::I64(10)],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("LongStream.of must resolve"),
+        };
+        assert!(vm.set_static_typed("Ltest/StaticStreamFun;", "Ljava/lang/Object;", inner));
+        let source = match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/Stream;",
+            "of",
+            "(Ljava/lang/Object;)Ljava/util/stream/Stream;",
+            &[source_item],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("fresh Stream.of must resolve"),
+        };
+        let out = match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/Stream;",
+            "flatMapToLong",
+            "(Ljava/util/function/Function;)Ljava/util/stream/LongStream;",
+            &[source, fun],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("flatMapToLong must resolve"),
+        };
+        let sum = crate::jdk::call(&mut vm, "Ljava/util/stream/LongStream;", "sum", "()J", &[out]);
+        assert!(matches!(sum, Ok(Some(Some(V::I64(11))))), "oracle: flatMapToLong flattens 1,10");
+
+        let inner = match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/DoubleStream;",
+            "of",
+            "(DD)Ljava/util/stream/DoubleStream;",
+            &[V::F64(1.5), V::F64(0.5)],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("DoubleStream.of must resolve"),
+        };
+        assert!(vm.set_static_typed("Ltest/StaticStreamFun;", "Ljava/lang/Object;", inner));
+        let source = match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/Stream;",
+            "of",
+            "(Ljava/lang/Object;)Ljava/util/stream/Stream;",
+            &[source_item],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("fresh Stream.of must resolve"),
+        };
+        let out = match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/Stream;",
+            "flatMapToDouble",
+            "(Ljava/util/function/Function;)Ljava/util/stream/DoubleStream;",
+            &[source, fun],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("flatMapToDouble must resolve"),
+        };
+        let sum = crate::jdk::call(&mut vm, "Ljava/util/stream/DoubleStream;", "sum", "()D", &[out]);
+        assert!(matches!(sum, Ok(Some(Some(V::F64(x)))) if (x - 2.0).abs() < 1e-9), "oracle: flatMapToDouble flattens 1.5,0.5");
+
+        // oracle: a null mapped stream is a NullPointerException, not an
+        // silently empty flattening step.
+        assert!(vm.set_static_typed("Ltest/StaticStreamFun;", "Ljava/lang/Object;", V::Ref(0)));
+        let source = match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/Stream;",
+            "of",
+            "(Ljava/lang/Object;)Ljava/util/stream/Stream;",
+            &[source_item],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("fresh Stream.of must resolve"),
+        };
+        let r = crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/Stream;",
+            "flatMapToInt",
+            "(Ljava/util/function/Function;)Ljava/util/stream/IntStream;",
+            &[source, fun],
+        );
+        assert!(r.is_err(), "oracle: null mapped stream throws");
+    }
+
+    #[test]
     fn primitive_stream_iterators_and_spliterators_have_specialized_types() {
         let mut vm = empty_vm();
         let st = match crate::jdk::call(

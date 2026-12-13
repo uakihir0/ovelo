@@ -201,9 +201,9 @@ fn optional_stream_value(vm: &mut Vm, kind: &str, v: V) -> V {
 
 fn map_target_kind(source: &str, name: &str) -> &'static str {
     match name {
-        "mapToInt" => "int",
-        "mapToLong" => "long",
-        "mapToDouble" => "double",
+        "mapToInt" | "flatMapToInt" => "int",
+        "mapToLong" | "flatMapToLong" => "long",
+        "mapToDouble" | "flatMapToDouble" => "double",
         "mapToObj" => "ref",
         // flatMap stays in the source family for primitive streams in
         // the shapes guests actually exercise; reference flatMap is ref.
@@ -1087,7 +1087,7 @@ pub(crate) fn call(
                     Some(Some(c))
                 }
                 "collect" | "toList" | "toArray" | "count" | "forEach" | "forEachOrdered"
-                | "filter" | "map" | "flatMap" | "mapToInt" | "mapToLong" | "mapToDouble" | "mapToObj"
+                | "filter" | "map" | "flatMap" | "flatMapToInt" | "flatMapToLong" | "flatMapToDouble" | "mapToInt" | "mapToLong" | "mapToDouble" | "mapToObj"
                 | "reduce" | "findFirst" | "findAny" | "anyMatch" | "allMatch" | "noneMatch"
                 | "min" | "max" | "sorted" | "distinct" | "limit" | "skip" | "peek" | "onClose"
                 | "close" | "isParallel" | "sequential" | "parallel" | "unordered"
@@ -1127,7 +1127,7 @@ pub(crate) fn call(
                             }
                             Some(Some(stream_like(vm, class, this, out)))
                         }
-                        "map" | "mapToInt" | "mapToLong" | "mapToDouble" | "mapToObj" | "flatMap" => {
+                        "map" | "mapToInt" | "mapToLong" | "mapToDouble" | "mapToObj" | "flatMap" | "flatMapToInt" | "flatMapToLong" | "flatMapToDouble" => {
                             let mut out = Vec::new();
                             let source_kind = stream_kind(vm, class, this);
                             let target_kind = map_target_kind(source_kind, name);
@@ -1136,7 +1136,7 @@ pub(crate) fn call(
                             // IntUnaryOperator has applyAsInt, not apply.
                             // Invoking apply on a real guest lambda drops
                             // every element by failing resolution.
-                            let invoke_name = if name == "flatMap" || target_kind == "ref" {
+                            let invoke_name = if name.starts_with("flatMap") || target_kind == "ref" {
                                 "apply"
                             } else {
                                 primitive_apply_name(target_kind).unwrap_or("apply")
@@ -1144,9 +1144,17 @@ pub(crate) fn call(
                             if let Some(V::Ref(f)) = args.get(1).copied() {
                                 for item in items {
                                     if let Some(mapped) = vm.call_virtual_rt(f, invoke_name, &[item])? {
-                                        if name == "flatMap" {
+                                        if name.starts_with("flatMap") {
+                                            if crate::jdk::is_null(mapped) {
+                                                return Err(vm.throw_builtin(
+                                                    "Ljava/lang/NullPointerException;",
+                                                    "flatMap mapper returned null",
+                                                ));
+                                            }
                                             force_stream_sort(vm, mapped)?;
-                                            out.extend(stream_items(vm, mapped));
+                                            for flat in stream_items(vm, mapped) {
+                                                out.push(primitive_value_from_guest(vm, target_kind, flat));
+                                            }
                                         } else {
                                             out.push(primitive_value_from_guest(vm, target_kind, mapped));
                                         }
