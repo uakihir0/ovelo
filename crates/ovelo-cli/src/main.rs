@@ -3636,10 +3636,7 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                         }
                     }
                 if vm.heap.occupied() >= vm.gc_mark && std::env::var_os("OVELO_NOGC").is_none() {
-                    let mut roots = match ui2.try_borrow() {
-                        Ok(u) => u.guest_handles().into_iter(),
-                        Err(_) => continue,
-                    };
+                    let mut roots = ui2.try_borrow().map(|u| u.guest_handles()).unwrap_or_default().into_iter();
                     vm.collect_garbage(&mut roots);
                 }
                 // Drive the expensive layout pass only when guest view
