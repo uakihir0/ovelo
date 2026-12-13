@@ -37537,3 +37537,10 @@ leak is unscoped.
   valuable as a compose robustness defect. Next: full gate suite on the
   rebuilt current-main binary, then re-check AnkiDroid deck list, the K-9
   deterministic SIGBUS forensic repro, and the maincoro/quantum memory lane.
+
+## cont.6347 — wave: edifier remote icons; simplestopwatch negative
+
+- ir.remote.edifier.rc10d1: IR remote renders vector control icons grid.
+- omegacentauri.mobi.simplestopwatch: huge-digit stopwatch renders; START tap doesn't start timer (hit gap, honest negative).
+- io.github.codeg0blin.videowallpaper: polished picker UI with playback-speed slider.
+- com.vincentengelsoftware.vesandroidimagecompare, org.fitchfamily.android.gsmlocation: probed.
