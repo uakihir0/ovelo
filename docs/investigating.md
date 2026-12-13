@@ -36334,3 +36334,8 @@ leak is unscoped.
 ## cont.6257 — Aurora Store onboarding
 
 - com.aurora.store: major-app onboarding renders faithfully (icon list, accurate strings). Honest negative: Next tap does not advance (compose clickable family — lane).
+
+## cont.6258 — wave harvest
+
+- de.monocles.translator: translation UI renders (Enter text field, Auto/English language selectors, swap button).
+- peterfajdiga.fastdraw: launcher grid renders app enumeration (package-manager query pipeline).
