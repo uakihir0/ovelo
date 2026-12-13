@@ -37809,3 +37809,9 @@ leak is unscoped.
 
 - com.darshancomputing.BatteryIndicator: complete battery status render — 100%, Charging (AC) green, "Since 100%, 0h 0m ago", 30.0°C, 5.0V, Good Health with correct icons + VIEW BATTERY USE. BatteryManager introspection pipeline end-to-end.
 - om.sstvencoder: shell with empty image frame. com.feko.generictabletoprpg: near-blank with small pencil icon. com.github.xfalcon.vhosts, x653.bullseye: probed.
+
+## cont.1977 — 7-hop guest chain coverage (2026-12-13)
+
+- constructor_chain_guest_subclass_smoke extended to a seven-level
+  chain (D6→…→D0→TextView); construction stays clean with the
+  framework parent seven hops up. 903+1 green.
