@@ -41026,3 +41026,5 @@ top item.
 cont.6627 — rechnen (compose): Create user opens modal bottom sheet (drag handle, focused field) and typed text lands — fifth compose-positive structure. Fidelity defect: sheet scrim renders as opaque grey slab instead of translucent dim. Create-in-sheet tap unresolved (further chain untested).
 
 cont.6628 — **STARGW FX live-data flagship** — ECB rates fetched live: timestamp 14:56 13/12/26 [ECB], currency rows with correct flag bitmaps and inverse-rate arithmetic verified (1/44.003=0.023). network→parse→arithmetic→list+bitmap render end-to-end.
+
+cont.6629 — **CPR Beat live-metronome flagship (compose!)** — START → countdown 02:00→01:52 matching elapsed script time, START→STOP state transition, CPR elapsed timer 00:08 live, "started 14:59" correct wall-clock, beat-pulse circle canvas. Multiple concurrent timers + compose state machine end-to-end. Sixth compose-positive structure.
