@@ -41124,3 +41124,5 @@ cont.6636 — activeTAN: welcome render substantially improved vs earlier critic
 cont.6637 — **NewPipe LIVE-DATA FLAGSHIP** — actual YouTube live-tab feed fetched: real streams with thumbnails decoded, LIVE badges, viewer counts (HotSpanish Vlogs 2273904 watching). Major-app network→parse→bitmap→list pipeline end-to-end. "Keep Android Open" notice dialog overlaps content (z-order/dialog-position family).
 
 cont.6637b — newpipe reproducibility: second boot shows different live viewer counts (1348599 vs 2273904) — confirms genuinely live data, not cached render. OK dialog-dismiss tap unresolved (tapview matched a TabLayout tab instead — tapview misresolution evidence). meteroid: URL setup render correct; enter key doesn't submit (IME-action mapping gap, same as buran).
+
+cont.6638 — tiddloid: GPL-accept dialog dismiss chain positive (→ correct empty state). mindfulnessmeditation: shell+bottomnav render, tab tap no-op (negative). omgsoundboard: dark empty negative.
