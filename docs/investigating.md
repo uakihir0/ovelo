@@ -39852,3 +39852,5 @@ Verification: RV now measures at `spec=0x40000168,0x400002cc` (EXACTLY 716 — w
 Residual minor gaps (all cosmetic, independent): summary text/counts clipped at the window's right edge (window-width vs content-width mismatch), FAB chrome still a flat square.
 
 cont.6540 — ruammij partial — privacy scanner initiates "Scanning all apps" with progress bar but no visible progress at 20s (package-scan iteration stall or 2153-package slowness). sepia blank, fedilab openmaps window never appeared.
+
+cont.6541 — leafpad partial — German changelog content renders richly (bullets/sections) but z-order collapse: MAKE-A-NOTE button+header overlap content. anuto blank.
