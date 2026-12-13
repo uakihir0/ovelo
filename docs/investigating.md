@@ -38550,3 +38550,26 @@ the dex frame assignments against AOSP expectations.
 
 Second residual: FAB paints as a plain blue square — icon bitmap and
 rounded/elevation chrome missing.
+
+## cont.2004 — media_cursor scan lane PROVEN correct; defect is downstream (2026-12-13)
+
+- Failing-first verification tests added (both directions):
+  media_cursor_scans_external_root_images (png in external_root
+  Pictures/ yields exactly 1 row in the images-volume query;
+  non-media excluded) and media_cursor_file_volume_includes_all
+  _media_types (file volume accepts images+audio). BOTH PASS on the
+  unmodified implementation — the scan lane is proven correct.
+  Test count 915. CONCLUSION: the gallery silent defect is NOT the
+  media query scan. Remaining candidates in priority order:
+  (1) permission gate — verify with PERMDEBUG probe whether
+  READ_MEDIA_IMAGES is actually in the seeded set for gallery
+  (grant_manifest_permissions IS wired at cli main.rs:2692, but the
+  manifest parse may miss the permission or fossify's check uses a
+  form perm_arg misreads); (2) the loader/executor thread dying
+  silently before delivering results (adapter never attaches);
+  (3) query routed through provider_authorities instead of the
+  media_cursor lane. Next exact step: PERMDEBUG probe —
+  `pkill -9 -f ovelo-safe; cp target/debug/ovelo /tmp/ovelo-safe;
+  OVELO_PERMDEBUG=1 OVELO_PICKER_CANCEL=1 /tmp/ovelo-safe run
+  org.fossify.gallery > /tmp/galpd.log 2>&1 &` — permdbg lines show
+  the exact perm_arg extraction + granted verdict per check.
