@@ -1426,6 +1426,8 @@ pub(crate) fn call(
         json_tokener(vm, name, args)?
     } else if class == "Lorg/json/JSONArray;" {
         json_arr(vm, name, args)?
+    } else if class == "Lorg/json/JSONStringer;" {
+        json_stringer(vm, name, sig, args)?
         } else if class == "Ljavax/net/ssl/KeyManagerFactory;" {
         match name {
             // PKIX/X509 is the platform default on every Android —
@@ -11436,6 +11438,81 @@ fn json_obj(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
         _ => return Ok(None),
     }
     .map(Some))
+}
+
+fn json_stringer_needs_comma(buf: &str) -> bool {
+    // JSON is self-delimiting: a comma is required exactly when the
+    // last byte is not a container open, a comma, or a key colon.
+    match buf.chars().last() {
+        Some('{') | Some('[') | Some(',') | Some(':') | None => false,
+        _ => true,
+    }
+}
+
+fn json_stringer_push(vm: &mut Vm, h: u32, piece: &str, comma: bool) {
+    if let Some(Obj::Host {
+        state: HostState::StrBuf(buf),
+        ..
+    }) = vm.heap.get_mut(h)
+    {
+        if comma && json_stringer_needs_comma(buf) {
+            buf.push(',');
+        }
+        buf.push_str(piece);
+    }
+}
+
+fn json_stringer(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+    let h = match args.first() {
+        Some(V::Ref(h)) => *h,
+        _ => return Ok(None),
+    };
+    Ok(match name {
+        "<init>" => {
+            if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(h) {
+                *state = HostState::StrBuf(String::new());
+            }
+            return Ok(Some(None));
+        }
+        "object" => {
+            json_stringer_push(vm, h, "{", true);
+            Some(Some(V::Ref(h)))
+        }
+        "endObject" => {
+            json_stringer_push(vm, h, "}", false);
+            Some(Some(V::Ref(h)))
+        }
+        "array" => {
+            json_stringer_push(vm, h, "[", true);
+            Some(Some(V::Ref(h)))
+        }
+        "endArray" => {
+            json_stringer_push(vm, h, "]", false);
+            Some(Some(V::Ref(h)))
+        }
+        "key" => {
+            let k = args.get(1).map(|v| sv(vm, *v).unwrap_or_default()).unwrap_or_default();
+            json_stringer_push(vm, h, &format!("\"{}\":", json_escape(&k)), true);
+            Some(Some(V::Ref(h)))
+        }
+        "value" => {
+            let v = json_unbox(vm, args.get(1).copied().unwrap_or(V::Ref(0)));
+            let piece = json_dump_v(vm, v);
+            json_stringer_push(vm, h, &piece, true);
+            Some(Some(V::Ref(h)))
+        }
+        "toString" => {
+            let out = match vm.heap.get(h) {
+                Some(Obj::Host {
+                    state: HostState::StrBuf(buf),
+                    ..
+                }) => buf.clone(),
+                _ => String::new(),
+            };
+            Some(Some(jstr(vm, &out)))
+        }
+        _ => return Ok(None),
+    })
 }
 
 fn json_arr(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
@@ -31273,5 +31350,118 @@ mod iface_tests {
         assert!(bits == 8 || (bits > 0 && bits <= 32), "bits={bits}");
         // A nonsense address must not crash either.
         let (_b2, _c2) = super::host_iface_prefix_broadcast("203.0.113.99");
+    }
+}
+
+#[cfg(test)]
+mod json_stringer_tests {
+    use super::*;
+
+    fn test_vm() -> Vm {
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn json_stringer_object_key_value_roundtrip() {
+        let mut vm = test_vm();
+        let s = host(&mut vm, "Lorg/json/JSONStringer;", HostState::Empty);
+        let _ = crate::jdk::call(
+            &mut vm,
+            "Lorg/json/JSONStringer;",
+            "<init>",
+            "()V",
+            &[s],
+        );
+        let r = crate::jdk::call(
+            &mut vm,
+            "Lorg/json/JSONStringer;",
+            "object",
+            "()Lorg/json/JSONWriter;",
+            &[s],
+        );
+        assert!(matches!(r, Ok(Some(Some(_)))), "object() must be handled");
+        let k = jstr(&mut vm, "name");
+        let _ = crate::jdk::call(
+            &mut vm,
+            "Lorg/json/JSONStringer;",
+            "key",
+            "(Ljava/lang/String;)Lorg/json/JSONWriter;",
+            &[s, k],
+        );
+        let v = jstr(&mut vm, "anki");
+        let _ = crate::jdk::call(
+            &mut vm,
+            "Lorg/json/JSONStringer;",
+            "value",
+            "(Ljava/lang/Object;)Lorg/json/JSONWriter;",
+            &[s, v],
+        );
+        let k2 = jstr(&mut vm, "n");
+        let _ = crate::jdk::call(
+            &mut vm,
+            "Lorg/json/JSONStringer;",
+            "key",
+            "(Ljava/lang/String;)Lorg/json/JSONWriter;",
+            &[s, k2],
+        );
+        let _ = crate::jdk::call(
+            &mut vm,
+            "Lorg/json/JSONStringer;",
+            "value",
+            "(J)Lorg/json/JSONWriter;",
+            &[s, V::I64(42)],
+        );
+        let _ = crate::jdk::call(
+            &mut vm,
+            "Lorg/json/JSONStringer;",
+            "endObject",
+            "()Lorg/json/JSONWriter;",
+            &[s],
+        );
+        let r = crate::jdk::call(
+            &mut vm,
+            "Lorg/json/JSONStringer;",
+            "toString",
+            "()Ljava/lang/String;",
+            &[s],
+        );
+        let out = match r {
+            Ok(Some(Some(v))) => sv(&vm, v).unwrap_or_default(),
+            _ => panic!("toString unhandled"),
+        };
+        assert_eq!(out, r#"{"name":"anki","n":42}"#, "got: {out}");
+    }
+
+    #[test]
+    fn json_stringer_array_of_scalars_commas() {
+        let mut vm = test_vm();
+        let s = host(&mut vm, "Lorg/json/JSONStringer;", HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, "Lorg/json/JSONStringer;", "<init>", "()V", &[s]);
+        let _ = crate::jdk::call(&mut vm, "Lorg/json/JSONStringer;", "array", "()Lorg/json/JSONWriter;", &[s]);
+        for i in 0..3i64 {
+            let _ = crate::jdk::call(
+                &mut vm,
+                "Lorg/json/JSONStringer;",
+                "value",
+                "(J)Lorg/json/JSONWriter;",
+                &[s, V::I64(i)],
+            );
+        }
+        let _ = crate::jdk::call(&mut vm, "Lorg/json/JSONStringer;", "endArray", "()Lorg/json/JSONWriter;", &[s]);
+        let r = crate::jdk::call(&mut vm, "Lorg/json/JSONStringer;", "toString", "()Ljava/lang/String;", &[s]);
+        let out = match r {
+            Ok(Some(Some(v))) => sv(&vm, v).unwrap_or_default(),
+            _ => panic!("toString unhandled"),
+        };
+        assert_eq!(out, "[0,1,2]", "got: {out}");
     }
 }

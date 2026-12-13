@@ -38216,6 +38216,23 @@ cont.6429 — **yetzio.yetcalc expression input chain partial verification**: ta
 
 cont.6430 — harvest wave: **com.internalpositioning.find3 input chain partial** — "testfam" typed into Family field exactly; Scan button tapview matched at hit-frame (83,28) far from its visual position (hit-frame misplacement family — button never fires). Honest negatives: anupam.acrylic empty white, smsscheduler/boop minimal shells. Wave collision note: parallel sessions share /tmp/wave.txt — use unique filenames.
 
+## cont.1993 — Anki GET STARTED tap census: JSONStringer vein found + implemented (2026-12-13)
+
+- Anki probe2 with `90000 clickview GET STARTED` input script: the
+  deck-list surface census hit a REAL vein — org.json.JSONStringer
+  key/value 24 hits each (the JSON writer builder), plus
+  NativeMethods.openBackend (Anki's rust JNI — genuinely impossible
+  without the bundled native lib, expected/deferred) and
+  ProcessBuilder.start (host process spawning — deferred, security
+  surface). Evidence anki-probe2-cont1993.log.gz, capture
+  anki-decklist-probe2-cont1993.png.
+- Implemented JSONStringer in io.rs adjacent to the JSONObject lane:
+  StrBuf-backed buffer with derivation-from-buffer comma insertion
+  (JSON is self-delimiting: comma needed exactly when last byte is
+  not one of `{[:,`). object/array/endObject/endArray/key/value/
+  toString all pinned with roundtrip tests (object+key+value+long,
+  array-of-scalars comma placement). Test count 911.
+
 cont.6431 — harvest wave: **danielmeek32.compass live sensor introspection** — 270° degenerate-correct compass reading with favorite/settings controls. Honest negative: com.thesis.yokatta SKIP button completely unresponsive — tapview matched at zero-size hit-frame (0,0) AND direct coordinate tap at visual position (20,20) both dead — measure-collapse zero-hitframe family blocks onboarding entirely (lane). sharetoclipboard/pixellwp/termux.api/TimeLapseCam/paynoway captured.
 
 cont.6432 — **org.woheller69.TimeLapseCam dialog-dismiss chain verified** — Google-verification notice dialog OK fired (tapview 260,491), revealing complete settings hierarchy: Recording Mode/Project Title/Select Camera/Exposure/Zoom/Frame Size/Playback Frame Rate/Capture Interval/JPEG Quality/Encoding Bit Rate/Flash OFF/Mute OFF — full preference screen. View-dialog dismissal family consistently working (PeakOrama/fallasleep/Pebble/MifareClassicTool/TimeLapseCam).
@@ -38233,3 +38250,5 @@ cont.6437 — wave: com.tunerly correct tuner render (Guitar/Standard dropdowns,
 cont.6438 — wave: com.futurice.android.reservator correct account-less degenerate (Select Google Account card + Go to account settings). redtrigger dark empty, vertretungsplan empty white.
 
 cont.6439 — **ademar.bitac CHECK ADDRESS navigation chain verified** — welcome → check-address form with input field + CANCEL/CHECK. Deep chain partial: address typed + CHECK fired, flow auto-returned to welcome with new appbar icons appearing (consistent with save cycle but result screen not captured — timing). Persistence across relaunch unverified conclusively. Honest note: capture-overwrite harness lesson — multiple capture commands in one script target same file.
+
+cont.6504 — **AnkiDroid save-completion leaf CLOSED as never-a-defect + correct-variant determination**: probing `com.ichi2.anki.a` (the parallel arm64 build) with the deterministic create-card script — full chain works: FAB expands, Front/Back fields resolve, Save fires, sqlite notes/cards 1→2. Post-save the editor stays open WITH FIELDS CLEARED — and source review proves this is upstream-correct: caller for the FAB path is DECKPICKER, and onNoteAdded only sets closeEditorAfterSave for NOTEEDITOR/NOTEEDITOR_INTENT_ADD callers; the continuous-adding flow (clear fields, refocus first, stay open) is the designed behavior. The fields being empty post-save is positive evidence the coroutine continuation RESUMED and onNoteAdded RAN — the coroutineScope/dialogJob cancellation hang hypothesized in cont.6501 does not occur. The earlier 'leaf' was a misread of correct behavior. CAUTIONARY artifact uncovered along the way: `com.ichi2.anki` (plain) in the store is an x86_64-only apk — booting it produces a convincing but meaningless crash cascade ('no arm64 .so in apk' → openBackend stub → AIOOBE → lateinit crashes → ACRA dialog loop). ALL AnkiDroid probing must use `com.ichi2.anki.a` — recorded in memory. No menu-NPE fired in two correct-variant boots (race remains intermittent). Remaining genuine Anki leaves: (a) menu NPE race (interleaving theory cont.6502), (c) deck list rows invisible though populated.
