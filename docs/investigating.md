@@ -34771,3 +34771,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - de.huttersoft.mightyalarmclock: full help screen with rich bullet formatting renders correctly.
 - org.quicksc0p3r.discordtimestamp: compose UI renders (Enable input method button).
 - com.mirfatif.mylocation: appbar only, body blank.
+
+## cont.6044 — sexytopo bluetooth workflow renders
+
+- org.hwyl.sexytopo: bluetooth setup workflow renders with correct no-device degradation (PAIR/UNPAIR/device log).
+- link.standen.michael.slideshow: changelog dialog double-rendered over content (dialog-inline family).
+- net.seqular.network: blank white.
