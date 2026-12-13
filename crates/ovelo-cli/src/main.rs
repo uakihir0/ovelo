@@ -3713,11 +3713,19 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                     ovelo_framework::drive_dex_layout_pass(vm, *this, dex_frame, win_w, win_h);
                 }
             }
-            ui2.borrow_mut().refresh_dex_tree(vm, *this);
+            // Reentrancy guard (probe53 crash): the dex layout pass above
+            // runs guest code that can re-enter this frame pump while the
+            // outer ui2 borrow is still live — borrow_mut() then panics
+            // "RefCell already borrowed". The pump repeats every frame, so
+            // a skipped refresh is retried one frame later with no
+            // observable loss.
+            if let Ok(mut u) = ui2.try_borrow_mut() {
+                u.refresh_dex_tree(vm, *this);
+            }
             // View attachments queued during materialize — dispatch
             // outside the GuestUi borrow: the callback runs guest code
             // (data loads, runOnUiThread) that re-enters bridged calls.
-            let attaches = ui2.borrow_mut().take_attach_pending();
+            let attaches = ui2.try_borrow_mut().map(|mut u| u.take_attach_pending()).unwrap_or_default();
             for h in attaches {
                 if !vm.view_is_attached(h) {
                     vm.view_window_attached(h);
