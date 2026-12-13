@@ -40979,3 +40979,5 @@ icon-extraction and corner-precedence changes caused zero regressions):
   from typed_array_color's theme-scoped chase or from
   resolve_color_id's terminal behavior, then apply the layered lookup
   there too.
+
+cont.6622 — **lingva (compose) input+dismiss chain verified** — compose dialog "Okay" dismisses (compose-dialog hit POSITIVE here), typed text lands in compose TextField with correct floating-label animation + reactive action icons. Fourth compose-positive structure. Initial "Uh oh" error is upstream (lingva public instances dead).
