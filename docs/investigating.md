@@ -37755,3 +37755,9 @@ leak is unscoped.
 - v4lpt.vpt.f006.yxn: tapping the big red "YES XOR NO?" button produces full-screen "NO." — random decision chain verified (RNG + fullscreen result activity + navigation).
 - org.secuso.privacyfriendlyintervaltimer: SKIP onboarding → complete timer configuration (Workout 01:00 / Rest 00:30 / Sets 6 / Block Periodization toggle / play). 6th secuso chain.
 - com.github.ashutoshgngwr.tenbitclockwidget, com.rcmz.chromalauncher: probed. com.Sommerlichter.social: dark blank.
+
+## cont.6373 — yaacc UPnP introspection render
+
+- de.yaacc: UPnP/DLNA controller renders Servers/Receivers sections — "this device" receiver row with play/pause/stop transport + 47% volume slider, correct empty state "No other receivers found yet", UPnP server toggle bar.
+- one.zagura.IonLauncher: home renders with correct date but clock digits are giant pixelated fragments (typeface/raster corruption).
+- io.gitlab.pycpim.marxist: shell. com.oF2pks.chairlock, anupam.acrylic: probed.
