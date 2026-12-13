@@ -39767,6 +39767,41 @@ cont.6533 — dozencalc partial — dozenal keypad renders (correct base-12 arra
 
 cont.6534 — spacetraderclassic flagship title render — starfield/planet/spaceship bitmap composition + pixel-font START. Honest negative: START dead by tapview-None (custom-drawn text) AND coordinate tap — custom canvas hit family (breakout/BodhiTimer consistent).
 
+## cont.2022 — wrapper mark/reset lane PROVEN correct; exif sniff reads real PNG bytes; R8 read-dispatch is the prime suspect (2026-12-13)
+
+- OVELO_TRACE_THROW probe was decisive in two ways: (1) glide's
+  exif/orientation sniff (`y51.j(BufferedInputStream)`) throws
+  `Invalid byte order: ffff8950` — 0x8950 is the PNG magic — THE
+  SOURCE STREAM YIELDS REAL PNG BYTES during sniffing, so the
+  original load is NOT born-empty; (2) `EOFException: End of input
+  at line 1 column 1` in Config.parseAlbumCovers / getCachedDirectories
+  — the app's own JSON cache files are also empty (same write-side
+  symptom family); (3) ClassNotFoundException Ln22_LifecycleAdapter
+  benign R8 noise.
+- New regression test proves the host wrapper lane correct:
+  buffered_wrapper_mark_reset_rewinds_through_delegation GREEN —
+  BufferedInputStream delegation of mark/reset/read rewinds
+  correctly (suite 923+1 after adding; test count check pending).
+- Refined mechanism: orientation sniff reads real bytes, reset
+  works, yet the cache copy writes zero. Since host lanes are all
+  proven, the defect is in the GUEST-side execution of the copy
+  loop: the R8-renamed guest stream chain (Lz63/Lna2/Li51) — the
+  copy loop's virtual read([B) or read([BII) dispatch on these
+  obfuscated classes misses or misdispatches (read shorthand
+  delegates virtually through find_method_on_chain_sig — exactly
+  the R8-renamed-descriptor failure shape). h22024 reading 95 fine
+  shows SOME guest streams dispatch correctly — so the defect is
+  shape-specific: find which read override shape Lz63/Lna2/Li51
+  use.
+- Next exact step: unit test replicating the precise chain shape —
+  dex InputStream subclass overriding ONLY read() single-byte,
+  wrapped 3-deep in R8-style guest wrappers delegating via `in`
+  field, then host-side copy loop reading read([BII) — assert
+  bytes flow. If green, instrument stream_read_all/copy lanes;
+  if red, the dispatch defect is reproduced and fixable.
+- Suite green; disk 2.3Gi; probes archived in /tmp (galx.log is
+  the TRACE_THROW evidence — copy to docs/evidence next segment).
+
 cont.6535 — fossify.voicerecorder renders (search bar, green record button, bottom nav) but record tap no-op (no permission dialog/state change — recording activation gap). mastodon.moshinda blank negative.
 
 cont.6536 — opensudoku (Kotlin Multiplatform compose!) What's-New renders rich changelog — KMP compose app rendering at all is notable. crossword render (billthefarmer 8th) — Letters:7 custom letter-slot grids green/yellow.
