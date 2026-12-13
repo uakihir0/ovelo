@@ -34760,3 +34760,8 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - org.billthefarmer.accordion: visual showcase — mother-of-pearl texture + full 31-button accordion layout rendered correctly.
 - com.timenotclocks.bookcase: main UI renders, button bitmaps glitch-corrupted (bitmap decode defect recorded).
 - rocks.tbog.tblauncher: no window.
+
+## cont.6042 — omninotes onboarding pager input negative
+
+- it.feio.android.omninotes.foss: onboarding renders beautifully (logo, illustration, page dots), but neither swipes nor coordinate taps on the arrow advance the pager — input negative recorded.
+- de.luhmer.owncloudnewsreader: blank white. rodrigodavy.com.github.pixelartist: toolbar + color palette render.
