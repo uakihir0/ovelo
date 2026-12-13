@@ -35330,3 +35330,29 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
   so a skipped refresh retries immediately). probe54 validates:
   EDITED must land again (it died mid-script in probe53), idem-miss
   stays collapsed, no crash.
+
+## cont.6121 — fixupxer validation chain verified (partial)
+
+- com.fixupxer: polished URL-cleaner UI renders perfectly. PROCESS URL tap triggers processing: output card transitions from placeholder to "Invalid URL format" — input→validation→render chain verified. Honest partial: the URL text did not land in the compose input field (compose semantics indexing gap, lane) so the clean-up itself is unverified.
+- audio.omgsoundboard: blank (dark). info.metadude.android.cccamp.schedule: appbar renders, content empty (needs network fetch).
+
+## cont.6122 — wave harvest
+
+- com.pixelpen.whereitwent.stable: expense tracker renders time-aware month rows (Dec 2026/Nov 2026/Oct 2026 correct current-relative) with FAB.
+- dubrowgn.microtimer: timer UI renders; coordinate tap on start button did not start the timer (negative, recorded).
+- one.zagura.IonLauncher: bitmap/font corruption glitch in launcher clock rendering.
+
+## cont.6123 — wave harvest
+
+- rocks.poopjournal.flashy: flashlight app renders with correct no-flash degradation state.
+- nl.devluuk.sleepywifi: wifi scheduler UI renders with moon logo decode.
+
+## cont.6124 — wave harvest
+
+- org.phramusca.jamuz: dense music-remote UI renders fully (transport controls, playlist filters).
+- dev.konraditurbe.osmosis: camera scanner UI renders.
+- be.humanoids.webthingify: overlapping text collision (measure-collapse family, lane).
+
+## cont.6125 — uNote full CRUD chain verified
+
+- app.varlorg.unote: FULL note-creation chain verified end-to-end: ADD NOTE navigates to editor, both fields typed (title "Shopping list", body "milk eggs bread"), SAVE persists and returns to list with the note rendered. Input→typing→SQLite persistence→list render chain complete.

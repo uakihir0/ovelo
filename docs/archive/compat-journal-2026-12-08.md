@@ -24911,4 +24911,50 @@ lldb hang was the unattended SecurityAgent password dialog — answered with
 the machine account password). Batch lldb (`lldb --batch -o run -o bt -o
 quit -- binary`) now stops all threads at crashes — usable for the K-9
 deterministic corruption repro next.
+## cont.1918 — K-9 deterministic SIGBUS: full forensic capture (lldb)
+
+lldb batch capture of the cont.1916 deterministic repro (store artifact at
+~/ovelo-work/forensics/k9-data-sigbus-2026-12-12/). Crash is on the MAIN
+thread (only 5 threads exist: main + 2 idle workq + NSEvent — all guest
+execution is corosensei-on-main, no guest pthreads involved):
+
+**Stop state**: EXC_BAD_ACCESS (code=2, address=$pc) — execute-permission
+fault. pc == lr == fault target, always 16K-page-aligned inside a 4MB
+contiguous rw- region (e.g. [0x9ffc00000-0xa00000000)); fp/sp are intact
+main-stack addresses. bt shows frame #0 == frame #1 == target: control
+arrived via a corrupted return/function-pointer slot and no valid
+instruction ever executed. The content at the target is byte-identical
+across runs (`sub w5, w26, #0xf80, lsl #12` at +4) — deterministic memory
+content being executed as code, not random garbage.
+
+**Main-stack contents at crash** (sp+0x58 holds exactly the corrupted
+target value — the slot it was loaded from):
+- sp+0x00: a live binary pointer (0x10133d390, binary+~6MB) — frame partially intact
+- sp+0x48: 0x6262626262626262 fill pattern
+- sp+0x50: fp itself; sp+0x58: the corrupted target (loaded as pc/lr)
+- fp frame: repeating (0x18, ptr-into-highmem, 0x7) triplets — small
+  struct array or free-list nodes, pointers into a DIFFERENT high region
+
+**Mechanism conclusion**: a main-stack return/indirect-call slot gets
+overwritten with a page-aligned pointer into the 4MB rw band (coroutine
+stack / guest-memory territory), and the eventual `ret`/indirect call
+executes residual data as code. This is the memory-corruption mega-leaf
+with a deterministic repro for the first time: iterate fixes against
+`rm -rf data && cp -r ~/ovelo-work/forensics/k9-data-sigbus-2026-12-12 data`
+in the k9 store, boot, crash in ~40s (4/4). Instrumentation in tree:
+[sigbus-pc]/[sigbus-bt] handler; lldb recipe: `lldb --batch -o run
+-k 'memory region $pc' -k 'bt 12' -k quit -- ./target/debug/ovelo run
+com.fsck.k9` (batch -o post-run commands do NOT execute after stops —
+must use -k).
+
+**Open next step** (lane): hardware watchpoint on the corrupted slot —
+at the stop, `$sp+0x58` still holds the bad value and is inside the live
+frame; a re-run with `watchpoint set expression -w write -- (void*)($sp+0x58)`
+is racy because sp differs per run, but the determinism means the write
+itself can be caught by watchpointing the slot as soon as the frame is
+entered (the caller chain into FeatureLauncherActivity routing is
+reproducible).
+
+Meanwhile: firstboot nav leaf probing resumes with the requiresRecompose
+machinery (cont.1917 plan) — the two tracks are independent.
 
