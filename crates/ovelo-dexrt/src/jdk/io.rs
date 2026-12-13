@@ -7540,9 +7540,13 @@ fn nio_file_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<
                 Some(args.first().copied().unwrap_or(V::Ref(0)))
             }
             "readString" => {
+                // Route through the canonicalizing decode: a raw lossy
+                // conversion stores astral scalars in their uncollapsed
+                // form, and the plane-16 window then misreads as escape
+                // halves on the way back out.
                 let text = path_at(0)
                     .and_then(|p| std::fs::read(fspath(vm, &p)).ok())
-                    .map(|b| String::from_utf8_lossy(&b).into_owned())
+                    .map(|b| crate::jdk::lang::charset_decode(&b, "UTF-8"))
                     .unwrap_or_default();
                 Some(jstr(vm, &text))
             }
@@ -11652,7 +11656,7 @@ fn url_codec(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                 }
             }
         }
-        String::from_utf8_lossy(&bytes).into_owned()
+        crate::jdk::lang::charset_decode(&bytes, "UTF-8")
     };
     Some(Some(jstr(vm, &out)))
 }
@@ -12835,20 +12839,7 @@ fn charset_encode_loop(vm: &mut Vm, args: &[V]) -> V {
     let whole = s(vm, in_h).unwrap_or_default();
     let units: Vec<u16> = ovelo_dex::utf16_units(&whole);
     let remain_units = &units[(in_pos as usize).min(units.len())..];
-    let text = ovelo_dex::utf16_units_to_string(remain_units);
-    // Encode the lot, then fit into the output window.
-    let encoded: Vec<u8> = if cs.contains("88591") || cs.contains("LATIN1") {
-        // Unit-wise latin-1: astral characters never encode, and the
-        // internal escape halves must not leak as raw chars either.
-        ovelo_dex::utf16_units(&text)
-            .iter()
-            .map(|&u| if u < 256 { u as u8 } else { b'?' })
-            .collect()
-    } else {
-        // Restore the UTF-16 units before UTF-8 encoding — raw internal
-        // bytes would leak the escape halves onto the wire.
-        ovelo_dex::utf8_encode_units(&text)
-    };
+    let latin1 = cs.contains("88591") || cs.contains("LATIN1");
     let out_h = match args.get(2) {
         Some(&V::Ref(h)) => h,
         _ => return V::Ref(0),
@@ -12873,10 +12864,64 @@ fn charset_encode_loop(vm: &mut Vm, args: &[V]) -> V {
         }
         _ => (0, 0, 0, 0),
     };
-    let wrote = encoded.len().min(cap);
+    // Unit-driven incremental encode. Each element — BMP unit, valid
+    // pair, or isolated surrogate — is measured before writing, so a
+    // tight output buffer stops at an exact element boundary: input
+    // consumption covers exactly the units encoded, a valid pair costs
+    // one replacement byte in single-byte charsets, and nothing is ever
+    // half-written. OVERFLOW leaves the remaining input unconsumed.
+    let mut encoded: Vec<u8> = Vec::new();
+    let mut consumed_units = 0usize;
+    let mut overflow = false;
+    let mut ui = 0usize;
+    while ui < remain_units.len() {
+        let u = remain_units[ui] as u32;
+        let hi = (0xD800..0xDC00).contains(&u);
+        let lo = (0xDC00..0xE000).contains(&u);
+        let pair = hi
+            && remain_units
+                .get(ui + 1)
+                .map(|l| (0xDC00..0xE000).contains(&(*l as u32)))
+                .unwrap_or(false);
+        let (bytes, cost): (Vec<u8>, usize) = if pair {
+            let lo_u = remain_units[ui + 1] as u32;
+            let cp = 0x10000 + ((u - 0xD800) << 10) + (lo_u - 0xDC00);
+            if latin1 {
+                // java replaces the whole unmappable pair with a single
+                // replacement byte, consuming both units.
+                (vec![b'?'], 2)
+            } else {
+                let mut buf = [0u8; 4];
+                let n = char::from_u32(cp)
+                    .unwrap_or('\u{FFFD}')
+                    .encode_utf8(&mut buf)
+                    .len();
+                (buf[..n].to_vec(), 2)
+            }
+        } else if hi || lo {
+            (vec![b'?'], 1)
+        } else if latin1 {
+            (vec![if u < 256 { u as u8 } else { b'?' }], 1)
+        } else {
+            let mut buf = [0u8; 4];
+            let n = char::from_u32(u)
+                .unwrap_or('\u{FFFD}')
+                .encode_utf8(&mut buf)
+                .len();
+            (buf[..n].to_vec(), 1)
+        };
+        if encoded.len() + bytes.len() > cap {
+            overflow = true;
+            break;
+        }
+        encoded.extend_from_slice(&bytes);
+        consumed_units += cost;
+        ui += cost;
+    }
+    let wrote = encoded.len();
     if back != 0 {
         if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(back) {
-            for (i, byte) in encoded.iter().take(wrote).enumerate() {
+            for (i, byte) in encoded.iter().enumerate() {
                 if let Some(slot) = data.get_mut(base + pos + i) {
                     *slot = V::I32(*byte as i8 as i32);
                 }
@@ -12884,36 +12929,8 @@ fn charset_encode_loop(vm: &mut Vm, args: &[V]) -> V {
         }
     }
     pseudo_set(vm, out_h, P_BBUF_POS, V::I32((pos + wrote) as i32));
-    // Input position advances by the UTF-16 units actually consumed —
-    // for UTF-8 a partial write may split a multi-byte sequence, but
-    // the byte budget almost always covers whole scalars in practice;
-    // consuming the exact ratio keeps the contract honest for the
-    // latin-1 case and close for UTF-8 without splitting surrogates.
-    let consumed_units = if wrote >= encoded.len() {
-        remain_units.len()
-    } else if cs.contains("88591") || cs.contains("LATIN1") {
-        wrote
-    } else {
-        // Count how many complete scalars fit in `wrote` UTF-8 bytes.
-        let mut n_bytes = 0usize;
-        let mut n_units = 0usize;
-        let text2 = ovelo_dex::utf16_units_to_string(remain_units);
-        for ch in text2.chars() {
-            let l = ch.len_utf8();
-            if n_bytes + l > wrote {
-                break;
-            }
-            n_bytes += l;
-            n_units += ch.len_utf16();
-        }
-        n_units
-    };
     pseudo_set(vm, in_h, P_BBUF_POS, V::I32((in_pos as usize + consumed_units) as i32));
-    let result = if wrote < encoded.len() {
-        "OVERFLOW"
-    } else {
-        "UNDERFLOW"
-    };
+    let result = if overflow { "OVERFLOW" } else { "UNDERFLOW" };
     host(vm, "Ljava/nio/charset/CoderResult;", HostState::StrBuf(result.into()))
 }
 
