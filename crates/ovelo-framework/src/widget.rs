@@ -1165,7 +1165,11 @@ impl Drawable for Button {
             Paint::color(face),
         );
         // An ImageView-style src (FAB icon, ImageButton) draws centered
-        // inside the bounds, fit-center scaled down when larger.
+        // inside the bounds, fit-center scaled down when larger. Only for
+        // icon-only buttons: when a label exists the TextView compound lane
+        // owns the icon (left edge, text after it) and a centered copy here
+        // double-paints it (the ExtendedFAB "++" artifact, cont.6590).
+        if self.tv.text.is_empty() {
         if let Some((iw, ih, px)) = &self.tv.view.image {
             let fit = ((s.w as f32 / *iw as f32).min(s.h as f32 / *ih as f32)).min(1.0);
             let (dw, dh) = ((*iw as f32 * fit) as i32, (*ih as f32 * fit) as i32);
@@ -1180,6 +1184,7 @@ impl Drawable for Button {
                 *ih as usize,
                 px,
             );
+        }
         }
         // The label draws inside the bg; skip tv's own background pass.
         // Button already applied the Android view alpha above: TextView is

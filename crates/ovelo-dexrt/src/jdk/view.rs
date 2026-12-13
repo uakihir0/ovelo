@@ -3799,14 +3799,14 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
     let text_color = match pseudo_get(vm, h, P_TCOLOR) {
         // P_TCOLOR only carries setTextColor args — packed ARGB.
         Some(V::I32(c)) => {
-            if crate::dbg_flag("OVELO_TCOLORDBG") && desc.contains("FixedTextView") {
+            if crate::dbg_flag("OVELO_TCOLORDBG") && (desc.contains("FixedTextView") || desc.contains("FloatingActionButton")) {
                 eprintln!("[tcolordbg] h{h} {desc} direct-i32 {c:08x}");
             }
             Some(c)
         }
         Some(v) => {
-            if crate::dbg_flag("OVELO_TCOLORDBG") && desc.contains("FixedTextView") {
-                eprintln!("[tcolordbg] h{h} {desc} direct-other {v:?}");
+            if crate::dbg_flag("OVELO_TCOLORDBG") && (desc.contains("FixedTextView") || desc.contains("FloatingActionButton")) {
+                eprintln!("[tcolordbg] h{h} {desc} direct-other {v:?} -> {:?}", color_v(vm, v).map(|x| x as u32));
             }
             color_v(vm, v)
         }
@@ -19338,7 +19338,14 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
                 .map(|p| estimated_text_width(p, ts))
                 .collect();
             let real_w = widths.iter().copied().max().unwrap_or(0);
-            let button_w = if is_compound { 28 } else { 0 };
+            // AOSP compound-drawable measure contract: a text-bearing leaf
+            // with a left compound icon measures text + icon + drawable
+            // padding, never text alone — the ExtendedFAB otherwise
+            // measures to text width only, the compound lane then eats the
+            // icon width out of the text budget and the label clips to
+            // zero (cont.6591).
+            let icon_w = if iw > 0 { iw + 8 } else { 0 };
+            let button_w = (if is_compound { 28 } else { 0 }) + icon_w;
             let max_w = pseudo_get(vm, this, P_MAXW)
                 .map(i32v)
                 .or_else(|| attr_find(vm, this, "maxWidth").and_then(|v| lp_px(vm, v)))

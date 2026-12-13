@@ -40947,3 +40947,35 @@ cont.6619 — hacs (hackerspace control): full dashboard render — Übersicht, 
 cont.6620 — **DoliDroid WebView LIVE chain verified** — type https://demo.dolibarr.org + START → navigates into live Dolibarr web demo: logo bitmap + profile chooser cards with cartoon bitmaps fully rendered. input→validation→webview-load→render end-to-end.
 
 cont.6621 — libresudoku (compose): full home render (difficulty/size selectors, bottom nav correct selection state); Play tapview resolves but no navigation (compose hit family negative here). scoreboard: faithful red theme + hand-drawn arrow + custom-font empty state; appbar + tap mutates icon state but no dialog (partial). MjPdfReader: welcome screen rich render (logo bitmap, vector feature icons); icon-only bottom buttons render after warm-up; nav tap no visible effect.
+
+## cont.6591 — FAB visual verification: icon+radius correct, text-color zero leaf precisely localized
+
+Post-gates verification (r17 12/12 first-try green — the layered-theme,
+icon-extraction and corner-precedence changes caused zero regressions):
+
+- **corner_radius=16** — the precedence fix works end-to-end: the chain
+  log shows style=2131952949 (PRIMARY, correct) → shape indirection →
+  corner indirection → dimen terminal.
+- **Icon paints**: white, correctly tinted, left-positioned per the
+  compound contract — after removing a host-side double-paint
+  (Button.draw center-blitted the image unconditionally while tv.draw
+  also compound-blitted it; the center blit is now icon-only).
+- **Measure width fix**: text-bearing leaves with a compound icon now
+  measure text + icon + padding per the AOSP compound contract — the
+  EFAB widened correctly (was text-width only).
+- REMAINING leaf precisely localized: posdbg shows the text painting at
+  the correct position but `color=00000000` — fully transparent. Chain
+  evidence: tcolordbg `direct-i32 00000000` for fab_main — dex-side
+  resolution produces ZERO and P_TCOLOR's first arm takes it raw,
+  bypassing the (now-fixed) fallback chain. csldbg shows dex calling
+  `ColorStateList.valueOf(0)` inside MaterialButton.<init> (Lvz4.c).
+  The primary chain is statically resolvable end-to-end with the layered
+  machinery (overlay binds colorOnContainer → colorOnPrimaryContainer →
+  M3.Light binds a real color 0x7f0602d9) — so the zero is produced by a
+  resolution path that does NOT use the layered lookup. Prime suspect:
+  typed_array_color's chase macro resolves attr indirections through
+  `res.style_item(theme, ...)` — single-theme, the same pre-fix bug
+  shape. NEXT: confirm with one traced boot whether the zero emerges
+  from typed_array_color's theme-scoped chase or from
+  resolve_color_id's terminal behavior, then apply the layered lookup
+  there too.
