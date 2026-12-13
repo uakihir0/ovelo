@@ -35472,3 +35472,7 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 
 - org.sensorkraken: renders; PROBE SENSORS tap does not navigate (negative, recorded).
 - dk.meznik.jan.encrypttext / com.rootminusone8004.bazarnote: render.
+
+## cont.6143 — Fossify Music Player full playback chain verified (flagship)
+
+- org.fossify.musicplayer: complete chain verified: folder navigation (Music 3 Tracks) → track list with correct 00:10 durations → tap seed-tone-1 → player screen ACTUALLY PLAYING seed-tone-2 at 00:05/00:10 with live position progression, correct queue ("Next: seed-tone-3"), speed control. MediaPlayer pipeline end-to-end.
