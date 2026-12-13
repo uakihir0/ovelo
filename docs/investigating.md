@@ -38797,3 +38797,5 @@ may be memoized and served forever, since the cache key is spec-only
 and the adapter-count invalidation may not reach it; (3) compare
 against a minimal wrap→match RecyclerView repro fixture. The
 MATCHEXACT workaround stays env-gated as the bisection control.
+
+cont.6487 — **rsd (Roll Some Dice) flagship chain** — ROLL SOME DICE navigates to dice screen: correct pip rendering (5+6), sum "11" at four rotated player positions (rotation transform correct), tap-anywhere rolls — input→navigation→RNG→arithmetic→multi-rotation render end-to-end. **simplevoicetool flagship-grade compose render** — pitch chart canvas with numbered points/target band/Hz labels + wizard cards + correct disabled Back; honest negative: Next doesn't navigate (compose card/button hit family; tapview finds nothing in custom cards). **everyonestimetable** wizard render but school dropdown empty (async or spinner missing).
