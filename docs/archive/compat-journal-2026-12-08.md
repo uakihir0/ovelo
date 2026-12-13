@@ -25752,3 +25752,36 @@ gate that can pass in the current leaf state passes (canonical-sweep,
 notes-typing, notes-persist, voicerecorder). The eight red gates turn
 green when the composition write/nav leaf is fixed — which concentrates
 all remaining gate value on the cont.1955/1957 thread-attribution leaf.
+
+### cont.1959 — CORRECTION: invalidations ARE consumed in-range; recomposition executes
+
+Careful re-read of the inv3-fb.log census sequence contradicts
+cont.1952's "entries persist unconsumed" reading:
+
+```
+INV=[63/i0,72/i0]        scan [56,58)  — entries AHEAD of range, deferred
+INV=[63/i0,72/i0,100/i0] scan [63,151) — 63 exactly in range
+INV=[99/i0,100/i0]       scan [74,74)  — 63/72 GONE (consumed), new entries
+INV=[120/i0]             scan [103,151) — 99/100 consumed too
+```
+
+Entries at positions ahead of or behind the scan range persist exactly
+as the forward-only walk semantics require (the loop's own comment:
+out-of-range components "will be considered invalid for the next
+composition"); entries inside the range ARE consumed. The loop
+mechanics work. The binary-search/list-mutation dex-execution family is
+exonerated after all.
+
+Revised sharpest form of the leaf (quantum-off firstboot): scopes ARE
+re-executed (invalidations consumed through recomposeToGroupEnd), yet
+(a) observations never re-grow after the mass strip, and (b) no visual
+or navigation effect ever results. The failure therefore sits INSIDE
+the re-execution itself: either the restart lambda's re-run skips
+re-reading the stripped states (compose fine-grained skip logic
+mis-firing — child groups skipping when they should re-execute), or the
+re-execution runs against slot content that no longer corresponds to
+the real UI (stale/moved slot ranges), or the re-reads record into a
+composition other than the live one. This is consistent with every
+census fact banked to date and finally eliminates the machinery layer
+entirely — the leaf is in what re-execution PRODUCES, not whether it
+runs.
