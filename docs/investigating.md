@@ -35602,3 +35602,7 @@ site regardless of how the divergence arises.
 
 - io.cardijey.schulrechner: 5th cordova https://localhost timeout confirmation (deviceready/exec-bridge root cause, deep-webview lane).
 - com.asdoi.gymwen: polished school-app onboarding renders with page dots.
+
+## cont.6160 — wave harvest
+
+- org.freedombox.freedombox: server list UI renders with correct empty state.
