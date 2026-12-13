@@ -38422,3 +38422,5 @@ cont.6471 — wave: **siteswapgenerator GENERATE partial chain** — fired, navi
 cont.6472 — **wivewa input chain partial verified** — typed "wivewa.de" landed in Domain field with correct material floating-label animation. Weiter didn't navigate (fired before typing finished in harness, or compose hit — inconclusive). German typography correct.
 
 cont.6473 — **libreipsum generation verified** — lorem-ipsum Latin text generated on startup ("Faucibusex a suseverit. Tacimatesmus suspendisse reprehendunt...") with Words/Sentences/Paragraphs selectors + count pickers: random-text generation pipeline end-to-end. boop degenerate empty.
+
+cont.6474 — **trenirt input chain partial verified** — high-fidelity dark compose render (correct toggle states throughout). "Milano" landed with correct material focused state + floating label. Honest negative: station autocomplete results never materialize (async network list — silent-network/compose-async lane).
