@@ -37716,3 +37716,10 @@ leak is unscoped.
 
 - ca.chancehorizon.paseo: step-counter dashboard renders with correct date (Dec 13, 2026) + week range, but the "Welcome to Paseo!" overlay and the dashboard are BOTH visible stacked (z-order/window-layering defect — welcome overlay should be opaque or the dashboard hidden beneath).
 - agrigolo.opendrummer: drum machine shell. com.opencamera_sensors.app: landscape blank. org.androidlabs.termuxvault, de.binary_kitchen.doorlock_app: probed.
+
+## cont.6368 — a_rithist 3-level chain; zero-size hit-frame on MaterialButton; babyphone/dnsfilter live
+
+- com.github.sourzo.a_rithist (Gaelic learning): 3-LEVEL NAVIGATION CHAIN VERIFIED — lesson menu → Numbers → Cardinal numbers options screen (correct radios DIGITS TO GAELIC selected, Check accents Yes, max-100 field, START LESSON MaterialButton). START LESSON did NOT fire: tapview matched the MaterialButton but frame=180,160,180,160 — a ZERO-SIZE hit frame (measure-collapse family, lane-owned). Second concrete zero-frame MaterialButton evidence after veldsoft menus.
+- com.serwylo.babyphone: LIVE CALL STATE — purple baby-phone UI with "Baby 0:02" counting timer, mute/dialpad/speaker buttons, red hangup. Timer ticking end-to-end.
+- dnsfilter.android: LIVE DNS TRAFFIC LOG — "[94.140.14.140]::53::UDP" entries visible in the scrollback behind the welcome dialog; ENABLE BLOCKING/AUTOSTART checked. VPN/DNS-filter service pipeline partially live (network introspection evidence).
+- life.furrer.l9, ir.mrahimy.conceal: probed.
