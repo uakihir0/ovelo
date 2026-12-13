@@ -210,7 +210,7 @@ const P_TZ_HOST: u32 = u32::MAX - 1061;
 /// object was zoned with, so toInstant can invert the civil encoding
 /// exactly once (the zone object itself is not retained in the
 /// millis-only host state).
-const P_ZONED_OFF: u32 = u32::MAX - 5066;
+pub(crate) const P_ZONED_OFF: u32 = u32::MAX - 5066;
 // Period component slots — java stores years/months/days SEPARATELY
 // (Period.of(1, 14, 0).getMonths() is 14, not normalized), so each
 // part needs its own slot. The 510-512 range sits inside the
