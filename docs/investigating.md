@@ -35675,3 +35675,7 @@ site regardless of how the divergence arises.
 
 - hpl.apps.android.math: scientific calculator renders fully (correct keypad). Honest partial: digit taps land but expression entry doesn't reflect digits (input mismatch family — recorded).
 - org.akvo.rsr.up: login form renders accurately. de.monocles.browser: splash with live "Loading EasyList" progress state.
+
+## cont.6168 — voyagerfiles file-browser chain (flagship)
+
+- com.voyagerfiles: full file manager chain VERIFIED — home (accurate storage stats 120.3/122.5 GB) → tap Internal storage → real /storage/emulated/0 listing with accurate per-folder timestamps, breadcrumb path bar, filter chips. Input → filesystem enumeration → render end-to-end.
