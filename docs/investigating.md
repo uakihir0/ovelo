@@ -36603,6 +36603,29 @@ leak is unscoped.
 - dubrowgn.microtimer: timer UI renders (HH:MM:SS + green start button).
 - com.bagaturchess: stuck at "Loading ..." splash (chess engine init — interpreter-perf family).
 
+## cont.1943 — empty-AlertDialog defect FIXED end-to-end (2026-12-13)
+
+- probe74 verification capture (docs/evidence/keepass-dialog-populated
+  -probe74-cont1943.png): the discard-changes AlertDialog renders fully
+  populated — "Discard changes?" title with CANCEL/DISCARD buttons
+  inside the panel — where every prior probe showed an empty white box.
+  NestedEntryEDITED lands in the title field simultaneously (the whole
+  edit-save-back-dialog flow verified in one probe).
+- Root cause recap (cont.1942): appcompat's dex layout chain positions
+  the dialog decor in window coordinates; real Android dialogs own a
+  window so those coordinates coincide with the panel, but ovelo panels
+  are centered inside the activity window and the subtraction shifted
+  content out. Write-site enforcement in frame_set (negative-origin
+  writes on the direct dialog content child shift to zero keeping size)
+  closes it structurally — the dex layout noise can no longer corrupt
+  the frame no matter how often passes re-run.
+- attach rows down to ~103/probe (from 11187 pre-fix chain); dialog
+  layout chains still fire per-sweep but the measure cost is bounded by
+  the settled-skip (view_gen re-arm) — residual churn reduction is a
+  throughput item, not correctness.
+- NEXT: black rectangle at edit-form top-left; defStyle residual lane;
+  frame constant factors; static-analysis lane.
+
 ## cont.6283 — timeclock compose negative, iyps/childresuscalc partials
 
 - com.nickspatties.timeclock: clean compose UI renders (task input, Start button, bottom nav) but neither text input nor Start tap lands — compose input gap (lane), honest negative.
