@@ -3397,3 +3397,69 @@ mod media_cursor_tests {
         let _ = std::fs::remove_dir_all(&tmp);
     }
 }
+
+#[cfg(test)]
+mod media_cursor_iter_tests {
+    use super::*;
+    use ovelo_dex::testdex::*;
+
+    #[test]
+    fn media_cursor_iterates_all_rows_with_correct_data_paths() {
+        // fossify.gallery silent-defect lane (cont.2006): rows exist —
+        // verify the full guest iteration protocol end-to-end.
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let tmp = std::env::temp_dir().join(format!("ovelo-mci-{}", std::process::id()));
+        let pics = tmp.join("Pictures");
+        std::fs::create_dir_all(&pics).unwrap();
+        for n in ["a.png", "b.png", "c.png"] {
+            std::fs::write(pics.join(n), b"\x89PNG\r\n\x1a\n").unwrap();
+        }
+        vm.external_root = tmp.clone();
+        let cur = media_cursor(&mut vm, "content://media/external/file", &["_data".to_string()]);
+        let V::Ref(ch) = cur else { panic!("cursor must be a ref") };
+        // Guest-protocol iteration: getColumnIndex then moveToNext loop.
+        let colv = jstr(&mut vm, "_data");
+        let idx = match cursor_call(&mut vm, "getColumnIndex", &[V::Ref(ch), colv]) {
+            Ok(Some(Some(V::I32(i)))) => i,
+            other => panic!("getColumnIndex failed: {}", other.is_ok()),
+        };
+        assert_eq!(idx, 0, "_data must resolve with projection");
+        let mut seen: Vec<String> = Vec::new();
+        loop {
+            let step = match cursor_call(&mut vm, "moveToNext", &[V::Ref(ch)]) {
+                Ok(Some(Some(V::I32(1)))) => true,
+                Ok(Some(Some(V::I32(0)))) => false,
+                _ => panic!("moveToNext unhandled"),
+            };
+            if !step {
+                break;
+            }
+            let v = match cursor_call(&mut vm, "getString", &[V::Ref(ch), V::I32(idx)]) {
+                Ok(Some(Some(v))) => sv(&vm, v).unwrap_or_default(),
+                _ => panic!("getString unhandled"),
+            };
+            seen.push(v);
+        }
+        assert_eq!(seen.len(), 3, "all rows must iterate, got {seen:?}");
+        assert!(
+            seen.iter().all(|p| p.starts_with("/storage/emulated/0/Pictures/")),
+            "guest paths expected, got {seen:?}"
+        );
+        // Count contract: getCount agrees with the iteration.
+        let cnt = match cursor_call(&mut vm, "getCount", &[V::Ref(ch)]) {
+            Ok(Some(Some(V::I32(n)))) => n,
+            _ => panic!("getCount unhandled"),
+        };
+        assert_eq!(cnt, 3);
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+}
