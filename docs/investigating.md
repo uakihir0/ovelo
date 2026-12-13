@@ -36907,3 +36907,12 @@ leak is unscoped.
 - se.constructions.andraw: clean instruction + PICK IMAGE.
 
 - io.github.deweyreed.timer.other: FAB coordinate-tap (135,633 logical) injected cleanly but no transition — compose-clickable gap family, partial.
+
+## cont.6301 — gravityplay landscape game; microg live-tile honest-403
+
+- com.gravityplay: LANDSCAPE game — parallax starfield + nebula, HUD (gems x1, hearts x37500, orbs x137), pause/settings. Another flagship game render.
+- org.microg.nlp.backend.apple: LIVE network tiles — fetched OSM tiles, rendered real 403 "Access blocked" tile pages (honest: UA blocked by OSM policy, but fetch+render pipeline proven).
+- app.cliphistory: rich UI — search field, correct Shizuku-missing helper-app card, honest "History could not be read" error state.
+- org.andstatus.todoagenda: correct first-run widget prompt.
+- s1m.savertuner: deep scrollable battery-profile settings list (5 profiles + share/export/import + toggles).
+- com.Sommerlichter.social: dark blank.
