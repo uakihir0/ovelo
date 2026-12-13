@@ -34823,3 +34823,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - org.scoutant.blokish: visual showcase — full Blokus board grid + red piece tray + 4-color player selector rendered.
 - io.github.yawnoc.strokeinput: complex CJK input-method settings render with correct rare glyphs.
 - com.blackbox.app: PIN pad double-rendered (dialog-inline family).
+
+## cont.6053 — wave harvest
+
+- org.billthefarmer.solver: Wordle solver grid renders with correct color-letter states.
+- eu.webdragon.storygame: word-chip list renders.
+- io.github.fvasco.pinpoi: POI search form renders with correct defaults.
