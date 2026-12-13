@@ -37645,3 +37645,23 @@ leak is unscoped.
   field, wrong-type queries fall back cleanly under obfuscation, and
   absent names stay empty. Both directions pinned against the real
   resolution seam. 903+1 green.
+
+## cont.6357 — regis_cat OSM tile network pipeline
+
+- com.example.regis_cat: OSM TILE NETWORK evidence — map tiles fetched over network and rendered in tiled map view; tiles show the OSM server's own "403 Access blocked — tile usage policy" response images (server-side rejection, not runtime defect). Honest defect: magenta noise corruption blocks across tiles (same family as marswallpaper GL noise — tile/bitmap decode corruption).
+- app.subster: polished dark compose UI renders with correct typography.
+- com.example.muzei.muzeiapod: minimal demo shell. org.woheller69.TimeLapseCam, juloo.keyboard2: probed.
+
+## cont.6358 — REGRESSION FIXED: yetcalc keypad input now lands
+
+- yetzio.yetcalc: PREVIOUSLY the canonical compose-input failure (digits never reached the expression, NaN persisted). NOW: tapping 7/8/9 lands "789" in the expression field with correct result preview 789 — the lane recomposition/compose-input work FIXED this family. Verification tap chain end-to-end. Note: bottom-row zero keys render as odd boxed glyphs (font/vector fidelity, honest defect).
+
+## cont.6359 — FLAGSHIP: Tasks.org full task-creation chain verified
+
+- org.tasks: MAJOR CHAIN — onboarding Continue now breaks through (compose clickable fixed) → main "My Tasks / There are no tasks here" → FAB opens the compose task-creation form (navigation content materializes!) → "Test task" types into title → complete form renders (priority rings correct colors with blue selected, Default list, tags/subtask/reminder rows, Description). Major-app flagship chain. Save-button tap unverified (off-capture).
+- tech.bogomolov.incomingsmsgateway: FAB still stuck at empty-content — different root cause than the fixed compose family.
+
+## cont.6360 — F-Droid progress: bottom-nav interactive, update dialog blocks
+
+- org.fdroid.fdroid: shell now shows bottom nav (Discover/Search/My apps correct icons) and tapping switches tabs (Search screen with Search… field) — compose bottom-nav input works. A first-run update dialog ("New F-Droid changed app hiding…") appears but does NOT dismiss via outside-tap, tapview, or coordinates — dialog-window input routing lane gap blocks everything behind it. "Fetching app repositories…" still pending behind the dialog.
+- app.chompass: Get started still doesn't advance — flaky compose wizard navigation.
