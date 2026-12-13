@@ -34218,3 +34218,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 
 - com.github.ruleant.getback_gps: compass+telemetry render with correct no-GPS degradation.
 - com.cappielloantonio.notquitemy.tempo/com.razeeman.util.simpletimetracker: blank.
+
+## cont.5975 — vibecheck onboarding fidelity + compose negative; hubzilla
+
+- com.aradar.vibecheck: onboarding high-fidelity (lock emoji correct not tofu) but tapview None — compose indexing.
+- com.dfa.hubzilla_android: hub domain list renders behind inline license dialog.
+- com.jkuester.unlauncher: blank.
