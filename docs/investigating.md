@@ -35970,6 +35970,28 @@ leak is unscoped.
   dex-side setup completes and the defect is in the host show/root
   lane (content view never attached to the window root).
 
+## cont.1931 — empty-dialog narrowing: populate chain RUNS, defect is host-side (2026-12-13)
+
+- probe64 TRACE_THROW anatomy of the white-box window: the dialog
+  content-populate chain EXECUTES dex-side — the throw backtraces show
+  DialogFragment.onStart -> AlertDialog.onCreate ->
+  AlertController.installContent -> AppCompatDialog.setContentView ->
+  createSubDecor all firing. The makeOptionalFitsSystemWindows
+  NoSuchMethodException inside is appcompat's normal reflective probe
+  (caught internally, benign on every Android). performCreate throws
+  are AbortFlowException (normal flow control). toFormattedColorInt
+  empty-string throws x22 are guest-caught (the typed-catch lane works
+  in production).
+- Conclusion per the cont.1930 branch: NO fatal throw in populate ->
+  the content inflates dex-side but never reaches the rendered window
+  root — the defect is in the HOST dialog show/attach lane: either the
+  window root we render is not the decor view installContent populated,
+  or the content panel measures zero inside the dialog root lane.
+  NEXT: TREEDBG probe capturing the dialog overlay roots' internal
+  trees (probe62's dump only covered the activity root; the dialog
+  roots h17028126/h342347 internals were never dumped — the one-shot
+  dump must be verified to include overlay-lane roots).
+
 ## cont.6204 — wave harvest
 
 - danielmeek32.compass: compass renders with sensor reading (270° default). org.moire.opensudoku: modern KMP sudoku — changelog renders accurately (dialog-inline family note).
