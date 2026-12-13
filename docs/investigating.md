@@ -35699,3 +35699,23 @@ site regardless of how the divergence arises.
 ## cont.6168 — voyagerfiles file-browser chain (flagship)
 
 - com.voyagerfiles: full file manager chain VERIFIED — home (accurate storage stats 120.3/122.5 GB) → tap Internal storage → real /storage/emulated/0 listing with accurate per-folder timestamps, breadcrumb path bar, filter chips. Input → filesystem enumeration → render end-to-end.
+
+## cont.1926 — tint lane transparent-pixel RGB zeroing (2026-12-13)
+
+- The image-tint lane (SRC_ATOP blend) wrote tint RGB into EVERY pixel
+  including fully transparent ones. Invisible under perfect alpha-aware
+  compositing, but any lane reading the bitmap as opaque/premultiplied
+  shows the whole icon rectangle in the tint color — the KeePassDX
+  orange key/eye blocks. Fixed: transparent pixels keep zeroed RGB.
+  885+37 green. Visual validation probe61 pending.
+- probe60 post-ripple-fix capture: layout improved (Never/Notes rows
+  now render) but the orange icon blocks persisted — leading to the
+  tint-lane hypothesis. The ripple fix IS independently correct
+  (content-less ripples were solid-filled in the placeholder lane —
+  failing-first test pinned), and the Never-row layout improvement is
+  plausibly its visible win.
+- Probe ops note: twice-burned shell chaining — a sed-written probe
+  script inside a `&&`-chain ending in `&`-backgrounded launch never
+  materialized (the chain's foreground commands died with the shell).
+  Write probe scripts with heredoc in their own command and verify
+  existence before launching.
