@@ -35851,3 +35851,7 @@ leak is unscoped.
 ## cont.6189 — wave harvest
 
 - subins2000.manglish: transliterator UI renders; honest negative — input doesn't land in custom field (input family, recorded). com.github.whyrising.flashyalarm: accurate no-flashlight degradation dialog (hardware introspection correct).
+
+## cont.6190 — wave harvest
+
+- felixwiemuth.lincal / com.example.harisont.librery: changelog/tab content renders but overlapping — dialog-inline-render family samples (lane-adjacent, recorded). org.dystopia.email: setup checklist renders accurately.
