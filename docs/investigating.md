@@ -35044,6 +35044,26 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - com.wian.inkorb: interactive tutorial overlay renders with correct step counter.
 - evil.spin: decision wheel UI renders.
 
+## cont.1914 — probe48 validation: attach churn eliminated, frame-reset mechanism still open (2026-12-13)
+
+- probe48 (vestigial cycle removed): vestigial attach rows 0 (was
+  11187) — membership churn eliminated; EDITED lands (3 rows);
+  scanroots n=3. BUT idem-miss rows persist (~11k) with sig reading
+  back (0,0,w,h): the centered frame write does not survive between
+  sweeps. Mechanism chain now precise: (1) attach_pending_dialog_roots
+  re-runs layout_dialog_root EVERY sweep because popup roots are
+  never parented now (its 'detached' retry condition is structurally
+  always-true post-fix); (2) some pass — prime suspect the view_roots
+  frame walker laying overlay roots at origin (the P_PINNED_FRAME
+  re-pin comment names exactly this fight for toasts) — rewrites the
+  dialog frame to (0,0,w,h). Fix shape: either pin dialog frames
+  through the P_PINNED_FRAME lane (the existing mechanism for
+  window-like overlays!) or exclude popup-tagged roots from the
+  walker's positioning while keeping enumeration. Also the retry pass
+  condition needs rethinking post-overlay-lane: layout should re-run
+  only on signature/window change, not detachedness. Evidence:
+  docs/evidence/keepass-dialog-overlaylane-probe48-cont1913.log.gz.
+
 ## cont.6083 — warpclock renders
 
 - com.antonok.warpclock: sleep-duration picker renders correctly.
