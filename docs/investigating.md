@@ -40089,3 +40089,32 @@ cont.6560 — **meditationassistant MEDITATE chain** — MEDITATE fires → butt
 cont.6561 — wave: spass compose render (maze logo+search) but New item tapview-None (compose clickable family). ad_silence correct permission-degradation render. squeezer black; tickmate tap no-op confirmed.
 
 cont.6562 — batterytool CONTINUE chain partial (onboarding → main shell, body empty — root-needing app list). audiosource correct running-state render "Waiting for connection…" (audio service started listening). 
+
+## cont.2030 — BMPDUMP probe negative (0 dumps); lanes verified-correct inventory + narrowed suspect list (2026-12-13)
+
+- OVELO_BMPDUMP probe: ZERO dumps — the condition (src<=64 &&
+  dst>2*src) doesn't match gallery thumbnail shapes; that probe is
+  useless here. Don't retry it.
+- Verified-correct-by-reading this segment: surface.rs
+  blit/blit_scaled stride math, gfx.rs bitmap_blit_affine inverse-
+  affine sampling + stride, android.rs getPixels/setPixels
+  stride+ARGB packing, createBitmap colors-array overloads (both
+  the (colors,w,h) and (colors,offset,stride,w,h) parse correctly).
+- Remaining unverified lanes in the gallery transform path:
+  (a) copyPixelsToBuffer/copyPixelsFromBuffer roundtrip (glide's
+  transformation pipeline manipulates ByteBuffers — endianness or
+  capacity semantics there are unverified); (b) the Canvas(host
+  bitmap) bind lane — whether Canvas created on a pool bitmap
+  actually writes into THAT bitmap's rgba (bitmap_commit target
+  identity); (c) BitmapFactory.Options inJustDecodeBounds/inDensity
+  scaling (decode may produce correctly-sized output but the
+  bitmap_commit in decode_opts writes into inBitmap — does the
+  RENDERER read the same object? handle-identity question).
+- Next exact steps: (1) read copyPixelsFromBuffer arm (android.rs
+  right after 28397) and write the failing-first roundtrip test:
+  createBitmap uniform-red 4x4 -> copyPixelsToBuffer ->
+  copyPixelsFromBuffer into fresh bitmap -> assert pixels identical;
+  red = the noise source found; (2) if green, instrument
+  bitmap_commit with handle logging and probe whether the committed
+  handle is the handle the ImageView render lane reads.
+- Suite 925+1 green; UNPUSHED 0; disk 2.2Gi.
