@@ -37675,3 +37675,9 @@ leak is unscoped.
 
 - Matrix extended with SeekBar, RatingBar, VideoView, SurfaceView —
   all construct clean, negative direction intact. 903+1 green.
+
+## cont.6362 — wave snake/motioneye: FAB negative in view-based motioneye
+
+- S.N.A.K.E: black screen (game doesn't render).
+- com.jairaj.janglegmail.motioneye: correct empty state "No motionEye Servers Added" with camera-off vector + FAB — but FAB tap (both coordinate attempts) does NOT fire in this view-based app: no server-add dialog. Interesting counterpoint to compose FAB fix: view-based FloatingActionButton clickability gap. Worth investigating — may be small.
+- com.gnzalobnites.dailywallpapers: white blank. com.byterdevs.rsswidget, x1125io.initdlight: probed.
