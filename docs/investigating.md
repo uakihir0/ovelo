@@ -34894,3 +34894,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - free.rm.skytube.oss: privacy dialog renders; neither tapview OK (substring-matches BOOKMARKS tab behind — known pitfall) nor coordinate taps dismiss it (dialog-window input routing lane).
 - org.billthefarmer.melodeon: texture + button rows render.
 - app.fedilab.nitterizeme: rich settings list renders fully with instances.
+
+## cont.6062 — tt9 settings renders
+
+- io.github.sspanak.tt9: full settings list renders with correct version info.
+- com.darshancomputing.BatteryIndicatorPro: appbar+tabs render, body blank.
+- askanimus.arbeitszeiterfassung2: backup search dialog renders correctly.
