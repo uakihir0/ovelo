@@ -12629,6 +12629,45 @@ impl Vm {
                                         );
                                         return Ok(Some(V::I32(same as i32)));
                                     }
+                                    // Same bypass for Object.toString/
+                                    // hashCode: the builtin universal
+                                    // fallback renders a dex Instance by
+                                    // RE-DISPATCHING virtual toString —
+                                    // correct for a genuine virtual call,
+                                    // fatal past invoke-super, where the
+                                    // receiver's own override is what
+                                    // called us (protobuf GeneratedMessage
+                                    // Lite.toString opens with
+                                    // `invoke-super Object.toString`:
+                                    // super → universal → virtual → the
+                                    // same dex body, a host-frame-only
+                                    // infinite recursion that burned the
+                                    // whole 64 MiB worker coroutine stack
+                                    // in AnkiDroid's post-save OpChanges
+                                    // logging). Answer identity directly.
+                                    if ms.0 == "Ljava/lang/Object;"
+                                        && ms.1 == "toString"
+                                        && ms.2 == "()Ljava/lang/String;"
+                                    {
+                                        if let Some(V::Ref(h)) = args.first() {
+                                            let ci = self.heap.class_of(*h);
+                                            let d = ci
+                                                .and_then(|c| self.type_desc_of(c).ok())
+                                                .unwrap_or_else(|| "java.lang.Object".into());
+                                            let dotted = d
+                                                .trim_start_matches('L')
+                                                .trim_end_matches(';')
+                                                .replace('/', ".");
+                                            let ident = format!("{dotted}@{h:x}");
+                                            return Ok(Some(jdk::jdynstr(self, &ident)));
+                                        }
+                                    }
+                                    if ms.0 == "Ljava/lang/Object;"
+                                        && ms.1 == "hashCode"
+                                        && ms.2 == "()I"
+                                    {
+                                        return Ok(Some(jdk::lang::hashcode(self, &args)));
+                                    }
                                 }
                                 if crate::dbg_flag("OVELO_SUPERDBG") {
                                     if let Ok(ms) = self.method_sig(midx) {
@@ -15730,7 +15769,26 @@ impl Vm {
         // the 512 MiB main-thread stack — compose snapshot read chains
         // nest far deeper than 1024 frames legitimately, and capping
         // there threw StackOverflowError in a hot recompose loop.
-        if self.depth >= 16384 {
+        static DEPTH_CAP: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+        let depth_cap = *DEPTH_CAP.get_or_init(|| {
+            std::env::var("OVELO_DEPTH_CAP")
+                .ok()
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(16384)
+        });
+        // Non-throwing depth watermark: when a chain grows suspiciously
+        // deep, print its composition WITHOUT throwing — the post-save
+        // AnkiDroid host segfault overflows the 64 MiB worker stack right
+        // at the depth-cap frontier, so the throwing cap can never report
+        // whether the chain is cyclic (infinite recursion) or legitimate.
+        if dbg_flag("OVELO_SOFDBG") && (self.depth == 4096 || self.depth == 8192 || self.depth == 12000) {
+            let mut chain = String::new();
+            for m in self.stack.iter().rev().take(60) {
+                chain.push_str(&format!("{}<-", self.describe_method(*m)));
+            }
+            eprintln!("[sofdbg] watermark depth={} chain: {chain}", self.depth);
+        }
+        if self.depth >= depth_cap {
             if dbg_flag("OVELO_SOFDBG") {
                 let mut chain = String::new();
                 for m in self.stack.iter().rev().take(40) {
@@ -19732,6 +19790,80 @@ mod tests {
             !vm.stub_trace.iter().any(|t| t.contains("Ljava/lang/Object;.equals")),
             "invoke-super Object.equals must be implemented as identity, not recorded as a stub: {:?}",
             vm.stub_trace
+        );
+    }
+
+    // invoke-super Object.toString must bypass the receiver's own dex
+    // override: protobuf-lite's GeneratedMessageLite.toString opens with
+    // exactly this call, and routing it through the universal builtin
+    // fallback (which renders dex instances by re-dispatching virtual
+    // toString) made super → virtual → same-body an infinite mutual
+    // recursion with no intervening dex frames — burning the whole 64 MiB
+    // worker coroutine stack in AnkiDroid's post-save OpChanges logging.
+    #[test]
+    fn invoke_super_object_tostring_uses_identity() {
+        let obj = C {
+            ext: true,
+            class: "Ljava/lang/Object;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "toString",
+                lits: &[],
+                ret: "Ljava/lang/String;",
+                params: &[],
+                is_virtual: true,
+                regs: 0,
+                ins: 0,
+                outs: 0,
+                insns: vec![],
+                tries: vec![],
+            }],
+        };
+        let msg = C {
+            ext: false,
+            class: "Ltest/Msg;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "toString",
+                lits: &[],
+                ret: "Ljava/lang/String;",
+                params: &[],
+                is_virtual: true,
+                regs: 2,
+                ins: 1,
+                outs: 1,
+                insns: vec![
+                    0x106f, 0x0000, 0x0001, // invoke-super {v1}, Object.toString (patched)
+                    0x000c, // move-result-object v0
+                    0x0011, // return-object v0
+                ],
+                tries: vec![],
+            }],
+        };
+        method_flags("Ltest/Msg;", "toString", 0x1);
+        let (mut bytes, ix) = build(&[obj, msg]);
+        let ts = ix.m("Ljava/lang/Object;", "toString") as u16;
+        for i in (0..bytes.len() - 4).step_by(2) {
+            if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x106f {
+                bytes[i + 2..i + 4].copy_from_slice(&ts.to_le_bytes());
+            }
+        }
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let a = vm.alloc_instance_raw("Ltest/Msg;").unwrap();
+        let out = vm.call_virtual_rt(a, "toString", &[]);
+        let text = match out {
+            Ok(Some(r)) => crate::jdk::sv(&vm, r).unwrap_or_default(),
+            other => panic!("super Object.toString recursion or error"),
+        };
+        assert!(
+            text.starts_with("test.Msg@"),
+            "identity rendering expected, got: {text}"
         );
     }
 

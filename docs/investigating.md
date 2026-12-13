@@ -38025,3 +38025,13 @@ cont.6401 — harvest wave: **dev.alcini.cprbeat FLAGSHIP live chain** — START
   ever existed. Lesson banked: compose boot captures need 90s+
   settling before ANY defect attribution. compat.md row updated.
   Evidence: orgtasks-onboarding-rendered-probe2-cont1983.png + log.gz.
+
+cont.6402 — harvest wave: bluepie.ad_silence correct notification-access rationale card. luke.kfz honest negative: Cordova asset WebView fails — "connection to the server was unsuccessful (file:///android_asset/www/...)" error dialog (overlapping render) — the known asset-file-URL lane gap. com.woefe.shoppinglist appbar only, body empty. peterfajdiga.fastdraw odd duplicated launcher entries. com.github.premnirmal.tickerwidget no window (widget-only app, correct degenerate).
+
+cont.6403 — harvest wave mostly blank: me.robbyblue.mylauncher dark-empty (launcher populate gap family), eu.radio_science_institute.smart_radio_telescope blank-dark, com.veszelovszki.signboard/io.github.wandomium.smsloc/amirz.dngprocessor no content; de.dotwee.micropinner appbar+toggle render, body empty.
+
+cont.6404 — harvest wave: com.cointrend dark compose shell correct (bottom nav Market/Favorites/Search/Settings with icons) + "Updating..." spinner — live network fetch in flight at capture but list not yet populated (async timing). mattecarra.accapp correct root-introspection degenerate ("No Root — AccA requires ROOT" + bottom nav) — accurate environment detection, though button/checkbox labels missing (text gaps). com.rohitsuratekar.NCBSinfo sparse (small illustration + Home tab only). de.yaacc/com.grmasa.soundtoggle/com.asksakis.freegate/io.github.openchordbook blank or minimal at capture.
+
+cont.6405 — harvest wave mostly dry: com.iyps tab shell (Test/Generate/Settings icons correct) but body empty — shell-renders-content-empty family. com.hebrewcal/org.schabi.kiba/uk.sensoryunderload.infinilist/tibarj.tranquilstopwatch/com.voyagerfiles/com.shinydiscoballsdev.kifossk/com.plexer0.nitter blank or minimal at capture.
+
+cont.6406 — **iyps empty-body root cause PINPOINTED to androidx Navigation lane**: TRACE_THROW + bytecode disassembly shows MainActivity.onCreate +0148 calls `g4.m()` (getSupportFragmentManager) then `xx.C(fm, id)` — a backward ArrayList/HashMap scan that is FragmentManager's active-fragment lookup — returning NULL because the NavHostFragment never materialized, so getClass() at +0150 NPEs and the whole composition dies. Same null-receiver-getClass family as hail but different root: not a framework null getter — the androidx fragment-attach gap (lane-owned: androidx Navigation). This forensic method (TRACE_THROW offset + disasmq at the offset) is repeatable for the whole empty-body family.
