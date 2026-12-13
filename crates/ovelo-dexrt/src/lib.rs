@@ -11354,6 +11354,7 @@ impl Vm {
                                             | "drainPendingModificationsLocked"
                                             | "recordModificationsOf"
                                             | "performRecompose"
+                                            | "recomposeToGroupEnd"
                                     ) {
                                         let census_method = ms.1.clone();
                                         // cont.1922: for performRecompose the
@@ -11584,6 +11585,52 @@ impl Vm {
                                                                                             }
                                                                                         }
                                                                                         if anc.len() < 400 { stat.push_str(&format!(" anc={anc}")); }
+                                                                                    }
+                                                                                    // cont.1952: the composer's working
+                                                                                    // invalidations list — locations in list
+                                                                                    // order. firstInRange binary-search misses
+                                                                                    // if unsorted or out of range.
+                                                                                    if short == "invn" {
+                                                                                        // recomposeToGroupEnd receiver IS the
+                                                                                        // composer — use it directly; otherwise
+                                                                                        // hop through the composition field.
+                                                                                        let direct = self.find_field_by_name(ci, "invalidations", false, None)
+                                                                                            .and_then(|f| fields.get(&f).copied());
+                                                                                        let comp = match direct {
+                                                                                            Some(V::Ref(_)) => Some(V::Ref(recv)),
+                                                                                            _ => {
+                                                                                                let cfid = self.find_field_by_name(ci, "composer", false, None);
+                                                                                                cfid.and_then(|f| fields.get(&f).copied())
+                                                                                            }
+                                                                                        };
+                                                                                        if let Some(V::Ref(comp)) = comp {
+                                                                                            if comp != 0 {
+                                                                                                if let Some(Obj::Instance { class_idx: cci, fields: cf2, .. }) = self.heap.get(comp) {
+                                                                                                    let ifid = self.find_field_by_name(*cci, "invalidations", false, None);
+                                                                                                    if let Some(V::Ref(il)) = ifid.and_then(|f| cf2.get(&f).copied()) {
+                                                                                                        if il != 0 {
+                                                                                                            let items = crate::jdk::collect::list_snapshot_census(self, il).unwrap_or_default();
+                                                                                                            let mut locs = Vec::new();
+                                                                                                            for it in items.iter().take(16) {
+                                                                                                if let V::Ref(ih) = it {
+                                                                                                    if *ih != 0 {
+                                                                                                        if let Some(Obj::Instance { class_idx: ici, fields: if2, .. }) = self.heap.get(*ih) {
+                                                                                                            let lfid = self.find_field_by_name(*ici, "location", false, None);
+                                                                                                            if let Some(V::I32(lv)) = lfid.and_then(|f| if2.get(&f).copied()) {
+                                                                                                                locs.push(format!("{lv}"));
+                                                                                                                continue;
+                                                                                                            }
+                                                                                                        }
+                                                                                                    }
+                                                                                                }
+                                                                                                locs.push("?".to_string());
+                                                                                                            }
+                                                                                                            stat.push_str(&format!(" invlocs=[{}]", locs.join(",")));
+                                                                                                        }
+                                                                                                    }
+                                                                                                }
+                                                                                            }
+                                                                                        }
                                                                                     }
                                                                                     got = true;
                                                                                 }
@@ -12064,6 +12111,66 @@ impl Vm {
                                                         gd(cg4),
                                                         def4.superclass_idx,
                                                     );
+                                                }
+                                            }
+                                            // cont.1952: at recomposeToGroupEnd
+                                            // the receiver IS the GapComposer —
+                                            // dump the working invalidations
+                                            // list: location + instances-null
+                                            // per entry, in list order. This is
+                                            // the decisive ordering/conditionality
+                                            // evidence for the firstInRange miss.
+                                            if census_method.contains("recomposeToGroupEnd") {
+                                                if let Some(Obj::Instance { class_idx: rci, fields: rf, .. }) = self.heap.get(recv) {
+                                                    let ifid = self.find_field_by_name(*rci, "invalidations", false, None);
+                                                    if let Some(V::Ref(il)) = ifid.and_then(|f| rf.get(&f).copied()) {
+                                                        if il != 0 {
+                                                            if let Some(items) = crate::jdk::collect::list_snapshot_census(self, il) {
+                                                                let mut parts = Vec::new();
+                                                                for it in items.iter().take(14) {
+                                                                    if let V::Ref(ih) = it {
+                                                                        if *ih != 0 {
+                                                                            if let Some(Obj::Instance { class_idx: ici2, fields: if2, .. }) = self.heap.get(*ih) {
+                                                                                let lv = self.find_field_by_name(*ici2, "location", false, None)
+                                                                                    .and_then(|f| if2.get(&f).copied());
+                                                                                let iv = self.find_field_by_name(*ici2, "instances", false, None)
+                                                                                    .and_then(|f| if2.get(&f).copied());
+                                                                                let ls = match lv { Some(V::I32(x)) => format!("{x}"), _ => "?".into() };
+                                                                                let is = match iv { Some(V::Ref(0)) | None => "nul".into(), Some(V::Ref(x)) => format!("r{x}"), Some(V::I32(x)) => format!("i{x}"), _ => "?".into() };
+                                                                                parts.push(format!("{ls}/{is}"));
+                                                                                continue;
+                                                                            }
+                                                                        }
+                                                                    }
+                                                                    parts.push("?".into());
+                                                                }
+                                                                stat.push_str(&format!(" INV=[{}]", parts.join(",")));
+                                                                // reader position: the scanned
+                                                                // range derives from these
+                                                                let rfid = self.find_field_by_name(*rci, "reader", false, None);
+                                                                if let Some(V::Ref(rd)) = rfid.and_then(|f| rf.get(&f).copied()) {
+                                                                    if rd != 0 {
+                                                                        if let Some(Obj::Instance { class_idx: rdci, fields: rdf, .. }) = self.heap.get(rd) {
+                                                                            let mut ints = Vec::new();
+                                                                            for nm in ["currentGroup", "currentEnd", "parent", "size"] {
+                                                                                let fid = self.find_field_by_name(*rdci, nm, false, None);
+                                                                                if let Some(V::I32(x)) = fid.and_then(|f| rdf.get(&f).copied()) {
+                                                                                    ints.push(format!("{nm}={x}"));
+                                                                                }
+                                                                            }
+                                                                            stat.push_str(&format!(" rd={{{}}}", ints.join(",")));
+                                                                        }
+                                                                    }
+                                                                }
+                                                            } else {
+                                                                stat.push_str(" INV=nosnap");
+                                                            }
+                                                        } else {
+                                                            stat.push_str(" INV=zero");
+                                                        }
+                                                    } else {
+                                                        stat.push_str(" INV=nofield");
+                                                    }
                                                 }
                                             }
                                             let a1h = match args.get(1).copied() {

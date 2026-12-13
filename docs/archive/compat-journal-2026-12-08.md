@@ -25541,3 +25541,48 @@ ingredient is either scale (large invalidation lists where a sort/ordering
 defect would actually bite — victim passes show invn up to 10 and the
 composer-level list accumulates more) or the older compose runtime
 tasks.org bundles (1.12.1 vs repro's 2026.09).
+
+### cont.1952 — machinery inputs all proven correct: sorted, in-range, unconditional — yet never consumed
+
+The final fork measurement (recomposeToGroupEnd-entry census of the
+GapComposer's working `invalidations` list plus the reader position):
+
+```
+INV=[53/i0,63/i0,71/i0] rd={currentGroup=3,currentEnd=126,parent=2}
+INV=[63/i0,71/i0,100/i0] rd={currentGroup=63,currentEnd=122,parent=62}
+```
+
+- The list is **correctly sorted ascending** at every one of 44+
+  recomposeToGroupEnd entries — the host-sort/ordering theory is dead.
+- `instances` is null-zero in every entry — **unconditional**
+  invalidations, so `isInvalid()` is true by construction; the
+  conditional/reread theory is dead.
+- Locations are inside the scanned range: e.g. scan start `currentGroup=63`
+  with an entry at exactly `63` — `findInsertLocation` must hit it.
+  Range-mismatch theories are dead for the observed entries.
+
+All inputs to the recompose loop are provably correct, yet entries
+persist across calls unconsumed (63/71 recur), and no recomposition
+side-effects (obs re-reads) ever happen. Note cont.1952 corrects
+cont.1951's interpretation: `RecomposeScopeImpl.compose` is a two-line
+method (`block?.invoke(composer, 1)`) that R8 can inline in tasks.org's
+dex — its zero hit count is a blind spot, not proof. The robust proof
+that scopes never re-execute is the combination: entries never consumed
++ observations never re-read + passes keep running.
+
+TRACE_THROW census of the same boot: the only exception storms are
+AbortFlowException (normal flow control) and ×32 JobCancellationException
+"StandaloneCoroutine was cancelled" inside `StateFlowImpl.collect` on
+the **AndroidUiDispatcher trampoline** — compose-ui-dispatcher flow
+collector coroutines being cancelled mid-boot. Whether this is
+legitimate welcome-dispose cleanup or spurious cancellation of the
+collectors that feed compose state is the next question; no
+compose-runtime exception (slot-table ISE etc.) appears anywhere, so
+the silent-exception-death theory has no supporting evidence.
+
+The remaining viable mechanism space narrows to: the loop body runs but
+`reader.reposition(location)` + `scope.compose` re-execution produces
+no reads because the slot-table content at those locations is not what
+it should be (moved/relocated content with stale position data), i.e.
+the corruption is in the slot-table/anchor CONTENT rather than the
+machinery arithmetic — consistent with every census so far.
