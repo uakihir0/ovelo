@@ -24957,4 +24957,53 @@ reproducible).
 
 Meanwhile: firstboot nav leaf probing resumes with the requiresRecompose
 machinery (cont.1917 plan) — the two tracks are independent.
+## cont.1919 — firstboot nav leaf: strip-without-partial-reread PROVEN by object-level correlation
+
+Instrumentation upgrade: obsdbg census lines now carry the read/written
+object handle (`a1=h<N>`), enabling object-level read/write correlation
+across the whole boot. Probes: firstboot + seeded, same flags, quantum-pinned.
+
+**Mechanism validation**: objects written with keyobs=1 have matching
+recordReadOf events (h16833612: 6 reads) — the correlation channel is sound.
+
+**Seeded control**: post-tap writes are h16885622 (keyobs=0 — noise object,
+keyobs=0 even when healthy) and h16829862 (keyobs=1 — the observed nav-state
+write that drives navigation).
+
+**Firstboot decisive evidence**:
+- The nav-state analog h50381640 IS read initially — 10 recordReadOf events
+  across 3 compositions (h16845179 ×3, h83951067 ×1, h16785822 ×1), all in
+  the live post-tap drain set — so it IS properly observed at first.
+- Yet at write time keyobs=0 in ALL 9 compositions — the observation is gone.
+- obs-count timeline for h16845179: grows to 39 in initial composition;
+  strips at lines 9588 (24→0), 11745 (24→13 visible), 12137; recompose
+  re-reads restore obs to 24 by line 9884 INCLUDING a re-read of the nav
+  state (@10256) — but the FINAL strip-recompose cycle restores only 13 of
+  24 observations and the nav state is never re-read again.
+- post-tap: performRecompose/recordReadOf/shouldExecute ALL ZERO (vs seeded
+  ×116/×2125/×940+) — no invalidation is ever registered because nothing
+  observes the written state.
+
+**Conclusion refinement**: the leaf is NOT never-recorded and NOT global
+strip — it is: the final event-window recompose re-executes only SOME
+invalidated scopes; the nav-reading scope is among the missing. In correct
+compose an invalidated-and-stripped scope ALWAYS re-executes
+(requiresRecompose forcing, cont.1917 chain) — the failure to do so means
+either (a) the scope is DEAD (forgotten/released in the transition churn —
+54 onForgotten pre-tap; dead scopes' observations are culled by
+applyChangesInLocked's `removeScopeIf{!scope.valid}` and their
+invalidations are anchor-pruned — the whole home tree renders as a zombie:
+visible, never updating), or (b) the movable-content adoption that should
+transfer live scopes across the AnimatedContent transition never happens,
+stranding them in a detached composition. Both candidates live in the
+transition-adoption machinery; the discrimination measurement is
+scope-death correlation (recomposeScopeReleased/onForgotten vs the nav
+scope identity).
+
+**Important negative**: composition COUNT is not the discriminator — seeded
+has 44 live compositions vs firstboot 9 — composition count is content-
+dependent noise.
+
+Probe artifacts: /tmp/nr-fb2.log, /tmp/nr-seed.log; analysis scripts
+/tmp/analyze-navread.py.
 

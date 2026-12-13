@@ -11586,8 +11586,126 @@ impl Vm {
                                                     }
                                                 }
                                             }
+                                            // cc: the composer's
+                                            // childrenComposing counter at
+                                            // this exact call — the only
+                                            // record-time gate in compose
+                                            // 1.12's recordReadOf. cc>0 at
+                                            // home-composition reads pins
+                                            // the drop on the subcomposition
+                                            // context.
+                                            if let Some(Obj::Instance {
+                                                class_idx: cci2,
+                                                fields: cfields,
+                                                ..
+                                            }) = self.heap.get(recv)
+                                            {
+                                                let ci3 = *cci2;
+                                                let cfid = self.find_field_by_name(
+                                                    ci3, "composer", false, None,
+                                                );
+                                                if let Some(V::Ref(ch)) = cfid
+                                                    .and_then(|f| cfields.get(&f).copied())
+                                                {
+                                                    if let Some(Obj::Instance {
+                                                        class_idx: gc,
+                                                        fields: gfields,
+                                                        ..
+                                                    }) = self.heap.get(ch)
+                                                    {
+                                                        for (cfnm, ctag) in [
+                                                            ("childrenComposing", "cc"),
+                                                            ("isComposing", "ic"),
+                                                        ] {
+                                                            let ccid = self.find_field_by_name(
+                                                                *gc, cfnm, false, None,
+                                                            );
+                                                            let ccv = ccid
+                                                                .and_then(|f| gfields.get(&f).copied())
+                                                                .unwrap_or(V::I32(-999));
+                                                            stat.push_str(&format!(
+                                                                " {ctag}={ccv:?}"
+                                                            ));
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                            // composing-state census:
+                                            // isComposing /
+                                            // pendingPausedComposition on
+                                            // the composition itself,
+                                            // resolved through the super
+                                            // chain (fields may live on a
+                                            // generated parent).
+                                            if let Some(Obj::Instance {
+                                                class_idx: sci,
+                                                fields: sfields,
+                                                ..
+                                            }) = self.heap.get(recv)
+                                            {
+                                                let mut cur4 = *sci;
+                                                'walk4: for _ in 0..32 {
+                                                    let Some((cg4, def4)) =
+                                                        self.def_loc_of(cur4)
+                                                    else {
+                                                        break;
+                                                    };
+                                                    if let Some(d4) = self.dex_of(cg4) {
+                                                        if let Ok(cd4) =
+                                                            d4.class_data_rc(def4)
+                                                        {
+                                                            for f4 in
+                                                                &cd4.instance_fields
+                                                            {
+                                                                if let Ok(fi4) = d4
+                                                                    .field(f4.field_idx)
+                                                                {
+                                                                    let nm4 = d4
+                                                                        .string(
+                                                                            fi4.name_idx,
+                                                                        )
+                                                                        .unwrap_or_else(
+                                                                            |_| {
+                                                                                "?".to_string()
+                                                                            },
+                                                                        );
+                                                                    if nm4 != "isComposing"
+                                                                        && nm4 != "pendingPausedComposition"
+                                                                        && nm4 != "invalidations"
+                                                                        && nm4 != "invalidationDelegate"
+                                                                    {
+                                                                        continue;
+                                                                    }
+                                                                    let g4 = gx(
+                                                                        gd(cg4),
+                                                                        f4.field_idx,
+                                                                    );
+                                                                    let vv = sfields
+                                                                        .get(&g4)
+                                                                        .copied()
+                                                                        .unwrap_or(V::I32(-999));
+                                                                    stat.push_str(&format!(
+                                                                        " {nm4}={vv:?}"
+                                                                    ));
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                    if def4.superclass_idx == u32::MAX {
+                                                        break 'walk4;
+                                                    }
+                                                    cur4 = gx(
+                                                        gd(cg4),
+                                                        def4.superclass_idx,
+                                                    );
+                                                }
+                                            }
+                                            let a1h = match args.get(1).copied() {
+                                                Some(V::Ref(h)) if h != 0 => format!(" a1=h{h}"),
+                                                _ => String::new(),
+                                            };
                                             eprintln!(
-                                                "[obsdbg] {} h{recv}{stat}",
+                                                "[obsdbg] {} h{recv}{a1h}{stat}",
                                                 census_method
                                             );
                                         }
