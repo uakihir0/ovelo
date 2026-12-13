@@ -41171,6 +41171,30 @@ cont.6642 — **F-Droid regression substantially recovered** on current build �
 
 cont.6643 — secuso circuit training SKIP chain verified (#12) — full timer-config screen (interval steppers, exercise-sets toggle, periodization). START tap unresolved in chain test (appbar icon mutation suggests partial dispatch). mhabit: blank negative.
 
+## cont.2058 — cross-lane contradiction fixture pinned GREEN: static-analysis lane COMPLETE 5/5 (2026-12-13)
+
+- `cross_lane_r8_chain_overload_contradiction_resolves_deepest`
+  PASSES: 12-class chain with R8-collapsed `a` in two overloads at
+  every depth — constructor-chain walking, obfuscated-name lookup and
+  overload resolution all agree, resolving the deepest body for both
+  shapes. Initial RED was a fixture bug (const/4 sign-extends nibbles
+  >= 8 — depth 11 reads back -5); the engine had resolved correctly
+  all along, confirmed by the sign-extension-adjusted expectations.
+- STATIC-ANALYSIS LANE COMPLETE — all five kicker shapes pinned
+  green as permanent detectors: (1) 10-hop R8 chain, (2) wide-slot
+  overload mismatch, (3) 33-class constructor matrix, (4) narrow/wide
+  same-arity mix, (5) cross-lane contradiction. Verdict: virtual
+  dispatch, constructor chaining, overload resolution and register
+  allocation are correct for every tested adversarial shape; no
+  defect found in this lane. Fixtures are the tests themselves;
+  outputs archived here.
+- Next kicker item: census measurement (sweep sub-phases or
+  multi-method widget resolution/boxing) — exact start: MCOUNT
+  output mining per tools/boot-census.sh but with allocs counters;
+  check what allocation instrumentation exists (grep ALLOC or
+  count_alloc in lib.rs) before writing anything new.
+- Suite 931+1 integration green; UNPUSHED 0.
+
 cont.6644 — catima: high-quality welcome render (mascot bitmap, correct empty state, FAB); FAB tap no-op (view-FAB negative instance). privacybrowser: blank negative.
 
 cont.6645 — **plees_tracker sleep-tracking chain verified** — Start FAB → "Sleeping since 2026-12-13 15:29" correct live timestamp + Start→Stop state transition. FAB works when tapped via tapview here.
@@ -41188,3 +41212,21 @@ cont.6650 — superproductivity: flagship-quality Today render (empty state, too
 cont.6651 — simpill deep chain verified — welcome Ok dismiss → ADD navigation → full pill-form render (bitmap icons, correct disabled Create). honest caveat: label overlap measure defects.
 
 cont.6652 — variometer chain verified — Enter → variometer instrument dial render (correct scale, red-X no-sensor correct degradation). shatteredpixeldungeon: black (libgdx-family GL negative).
+
+## cont.2059 — sweep sub-phase census MEASURED: flooded regime allocates 6/sweep at 564ns vs settled 0/sweep at 1ns (2026-12-13)
+
+- Ran sweep_cost_microbench (docs/evidence/sweep-allocs-bench-
+  cont2058.log): settled sweeps cost ~1 ns with 0.00 allocs/sweep;
+  the view_gen-flooded regime — the COMMON case in busy apps where
+  frame output writes bump view_gen nearly every sweep — costs 564
+  ns/sweep with 6.00 allocs/sweep. The allocation delta is entirely
+  in the dirty-tree re-walk the flood forces.
+- Optimization target banked: cache the popup-frame list keyed on
+  (view_gen, popup_root_gen) so repeated sweeps inside one frame
+  reuse the settled walk; expected before/after = 6.00→~0 allocs
+  and 564→single-digit ns in the flooded column, measured by the
+  same bench. This is a measured-defer, not a reject: implement next
+  segment if no higher-value defect lane surfaces.
+- Static-analysis lane is CLOSED (5/5 pinned green, cont.2058).
+  Exact next: implement the sweep cache OR read hwaccel lane for
+  remaining census surface. Suite 931+1 green; UNPUSHED 0.
