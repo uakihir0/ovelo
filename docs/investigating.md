@@ -36389,3 +36389,21 @@ leak is unscoped.
   background arrives outside xml-attr/style detection; (4) 0x7f040103
   proved colorContainer IS bound at runtime — the resolution chain
   works — audit remaining 0xfffb8c00/0xff835500 rows for correctness.
+
+## cont.6261 — wave harvest
+
+- com.k2040.geojoystick: welcome dialog renders correctly MODAL with scrim dimming over the main joystick UI (dialog-window family positive evidence).
+- com.zappbrannigan34.runnnpebridge: fitness-sensor bridge renders accurate degradation introspection (RUNN/HR sensor disconnected states, permissions-completed accurate).
+
+## cont.6262 — wave harvest
+
+- org.xolatgames.burgers: Godot engine fails to initialize (accurate error dialog) — native GL lane as expected.
+
+## cont.6263 — nextcloudcookbook skip chain verified
+
+- de.micmun.android.nextcloudcookbook: SKIP FOR LOCAL STORAGE chain VERIFIED — login screen transitions to main recipe UI (search bar, sort/account actions, correct empty state).
+- io.github.aoc_normal: desk clock renders accurate live-ticking current datetime.
+
+## cont.6264 — markor first-run renders
+
+- net.gsantner.markor: major editor first-run screen renders with embedded UI illustration and accurate explanatory text.
