@@ -34659,3 +34659,8 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 ## cont.6024 — wave batch
 
 - com.subtitlescreen: correct settings UI. ru.seva.finder: dialogs render. zatrit.skinbread: dialog renders.
+
+## cont.6025 — audiometry chain VERIFIED
+
+- org.woheller69.audiometry: VERIFIED — OK dismisses Google-warning dialog → hEARtest main menu (CALIBRATION/INSTRUCTIONS). woheller69 dialog-dismiss family second verification.
+- eu.opencloud.android: bottom nav correct. com.gaika.bilketa: splash aspect-distorted.
