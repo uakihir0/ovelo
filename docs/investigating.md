@@ -35269,6 +35269,16 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - org.zephyrsoft.sdbviewer: Test Song tap navigates to full chord-sheet detail — chords positioned over bilingual lyrics, verse structure, attribution footer — list-detail with complex formatted content end-to-end.
 - org.birthdayadapter: full setup UI renders.
 
+## cont.1917 — sweep ordering fix: re-pin before the dialog retry pass (2026-12-13)
+
+- sweep_popup_frames now re-asserts pinned frames in a pre-pass
+  BEFORE attach_pending_dialog_roots, so layout_dialog_root's sig
+  readback sees the pinned frame rather than the walker's origin
+  reset — the idempotency can finally engage and the per-sweep dex
+  measure/layout churn should collapse. Suite 878+37 green. probe52
+  validates: idem-miss rows should drop from ~13k toward the number
+  of distinct dialog layouts, EDITED + scanroots regression pair.
+
 ## cont.6115 — acode localhost-server webview variant
 
 - com.foxdebug.acode: serves assets via in-app localhost HTTP server (https://localhost/index.html) — distinct from file:// Cordova family, connection fails (localhost server bind or webview-to-localhost path).

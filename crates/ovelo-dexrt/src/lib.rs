@@ -6565,9 +6565,28 @@ impl Vm {
         {
             return;
         }
-        jdk::view::attach_pending_dialog_roots(self);
         let scan_gen = self.view_gen;
         let scan_roots = roots_fp(&self.view_roots);
+        // Re-pin BEFORE the dialog retry pass (cont.1916): the walker
+        // resets overlay frames at the origin between sweeps, so
+        // layout_dialog_root's signature readback must see the pinned
+        // frame restored first or the idempotency never engages and
+        // the dex measure/layout churn reruns every sweep.
+        {
+            let prescan = self.view_roots.clone();
+            for r in prescan {
+                if let Some(V::I64(packed)) = jdk::pseudo_get(self, r, jdk::view::P_PINNED_FRAME) {
+                    let l = ((packed >> 48) & 0xFFFF) as i32;
+                    let t = ((packed >> 32) & 0xFFFF) as i32;
+                    let rr = ((packed >> 16) & 0xFFFF) as i32;
+                    let b = (packed & 0xFFFF) as i32;
+                    if self.dex_view_frame(r) != Some((l, t, rr, b)) {
+                        jdk::view::frame_set(self, r, l, t, rr, b);
+                    }
+                }
+            }
+        }
+        jdk::view::attach_pending_dialog_roots(self);
         let roots = self.view_roots.clone();
         let mut changed = false;
         for r in roots {
