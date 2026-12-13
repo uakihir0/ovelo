@@ -1008,17 +1008,6 @@ pub struct Vm {
     /// is a no-op, so the dead-chain re-arm only re-arms handles that
     /// never fired (their pulse still has real work in it).
     pub(crate) fired_frame_cbs: std::collections::HashSet<u32>,
-    /// Frame callbacks that were removed (Choreographer
-    /// .removeFrameCallback) before ever firing, with the removal time.
-    /// Compose's AndroidUiDispatcher runnable twin cancels the pending
-    /// frame twin whenever it observes an empty frame-work window; the
-    /// awaiting coroutines that would re-post it are themselves parked
-    /// on the frame pulse, so the removal deadlocks the whole chain
-    /// (cont.1717). Real devices escape because the re-registration
-    /// reliably re-posts ahead of the next vsync; the cooperative VM
-    /// cannot reproduce that race faithfully, so a tombstoned callback
-    /// is re-armed once when the system drains to full idle.
-    pub(crate) frame_cb_tombstones: Vec<(u32, i64)>,
     /// Cooperative single-thread scheduling alternates main and worker
     /// queues when both have work. Real Android runs workers on parallel
     /// threads; strict FIFO lets continuously re-posted Compose main-queue
@@ -2022,7 +2011,6 @@ impl Vm {
             last_frame_cb: 0,
             recent_frame_cbs: std::collections::VecDeque::new(),
             fired_frame_cbs: std::collections::HashSet::new(),
-            frame_cb_tombstones: Vec::new(),
             sched_prefer_worker: false,
             gl_renderer_active: false,
             scroll_anim_until_ms: 0,
@@ -4507,17 +4495,8 @@ impl Vm {
             if crate::dbg_flag("OVELO_DRAINDBG") {
                 eprintln!("[drain] REMOVE framecb h{r} {}", self.dbg_class_of(r));
             }
-            // Any still-pending callback is tombstoned, even one that
-            // fired before: compose's dispatchCallback is a singleton
-            // re-pumped across every frame, so a fired-once history
-            // says nothing about whether this pulse carried live work.
-            self.frame_cb_tombstones
-                .push((r, crate::jdk::now_ms()));
         }
-        // EXPERIMENT: do not actually remove pending frame callbacks.
-        if std::env::var_os("OVELO_NO_FCB_REMOVE").is_none() {
-            self.frame_callbacks.retain(|(h, _)| *h != r);
-        }
+        self.frame_callbacks.retain(|(h, _)| *h != r);
         self.recent_frame_cbs.retain(|h| *h != r);
     }
 
@@ -5392,10 +5371,11 @@ impl Vm {
                     .min()
                     .unwrap_or(-1);
                 eprintln!(
-                    "[drain] pass#{p} t={now} q={} fcb={} sleepers={} minwake={minwake} mindelayed={mindelayed}",
+                    "[drain] pass#{p} t={now} q={} fcb={} sleepers={} minwake={minwake} mindelayed={mindelayed} wo={workers_only} depth={}",
                     self.pending_runnables.len(),
                     self.frame_callbacks.len(),
-                    self.coroutine_sleepers.len()
+                    self.coroutine_sleepers.len(),
+                    self.park_depth
                 );
             }
         }
@@ -5655,32 +5635,6 @@ impl Vm {
             // death every posted callback is already consumed) and the
             // continuous pulses starve real work in other apps. See
             // compat.md cont.90-91 for the full evidence chain.
-            // Tombstone re-arm: compose's dispatcher kill (runnable
-            // twin cancels the unfired frame twin) deadlocks the frame
-            // chain because every coroutine that could re-post is
-            // itself parked on the frame pulse. When the system drains
-            // to full idle with a tombstone outstanding, re-post it
-            // once — the only way forward is a fresh pulse. One-shot
-            // per death: if the re-arm fires dead work the tombstone
-            // is gone and the system stays legitimately idle.
-            if due_frame_cbs.is_empty()
-                && self.frame_callbacks.is_empty()
-                && self.pending_runnables.is_empty()
-                && self.coroutine_ready.is_empty()
-                && !self.frame_cb_tombstones.is_empty()
-                && dbg_flag("OVELO_TOMBSTONE_REARM")
-            {
-                let tombstones = std::mem::take(&mut self.frame_cb_tombstones);
-                for (cb, _) in tombstones {
-                    if crate::dbg_flag("OVELO_DRAINDBG") {
-                        eprintln!(
-                            "[drain] rearm tombstone framecb h{cb} {}",
-                            self.dbg_class_of(cb)
-                        );
-                    }
-                    self.frame_callbacks.push((cb, now + 16));
-                }
-            }
             if dbg && !due_frame_cbs.is_empty() {
                 eprintln!(
                     "[drain] framecb due={} pending={}",
