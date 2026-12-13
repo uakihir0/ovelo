@@ -34194,3 +34194,18 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - com.julij.arsovreme: TOP-TIER — live ARSO weather for Ljubljana: correct current date (NED. 13. 12.) + time (16:00), condition, -3°C, wind/humidity, sun times, hourly forecast. Network+localization pipeline alive.
 - dev.cosmoslab.boxbreathing: renders but disclaimer inline-overlap family.
 - com.tananaev.calculator: blank-ish.
+
+## cont.1897 — upstream menu-inflation ground truth (2026-12-13)
+
+- androidx BaseMenuPresenter.getItemView: reuses convertView or
+  inflates a fresh item view per pass (mItemLayoutRes). Presenters
+  that never display (overflow measurement, auxiliary menu passes)
+  inflate views that are never adopted — in real Android they die as
+  garbage; in ovelo they persist in view_roots forever because the
+  inflation-time registration has no abandonment path. The correct
+  fix shape is lifecycle-side: either defer scan-root registration
+  until first layout/attachment or add a generation-bounded prune for
+  entries that stay parentless+unlaid-out. Scan-side filtering is
+  unsound (cont.1895). Recorded as the precise design input; the
+  implementation needs care around the fragment-materialization case
+  that legitimately keeps detached editors scanable.
