@@ -35476,3 +35476,10 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 ## cont.6143 — Fossify Music Player full playback chain verified (flagship)
 
 - org.fossify.musicplayer: complete chain verified: folder navigation (Music 3 Tracks) → track list with correct 00:10 durations → tap seed-tone-1 → player screen ACTUALLY PLAYING seed-tone-2 at 00:05/00:10 with live position progression, correct queue ("Next: seed-tone-3"), speed control. MediaPlayer pipeline end-to-end.
+
+## cont.6144 — wave harvest
+
+- com.bobek.compass: perfect compass rose with degree ticks renders.
+- com.bernaferrari.changedetection: polished onboarding with correct strikethrough price rendering.
+- org.icasdri.mather: renders; coordinate-tap math input did not land (negative, recorded).
+- org.sge.haltestellenanzeige: transit departure board structure renders.
