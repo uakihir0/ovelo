@@ -40132,3 +40132,5 @@ cont.6565 — secuso sudoku SKIP chain (12th secuso) — main menu with difficul
 cont.6566 — wave negatives: fastlyrics shell+search icon only; healthtracker blank.
 
 cont.6567 — activitydiary renders tabs+<No Activity> empty state+camera/edit FABs (top measure cramping). ftpclient bottom-nav correct but body empty.
+
+cont.6568 — **simplelogin (major) input chain** — login fully renders (SIGN IN/PROTON/version); typed test@example.com lands in email field. Honest: clear-icon overlap in field decoration.
