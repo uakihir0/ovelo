@@ -40081,3 +40081,11 @@ cont.6558 — probe rebuilt at 12:38 with lane's RelativeLayout measure fix. **w
   failing-first test: createBitmap from a uniform red int array,
   assert bitmap pixels uniform red.
 - Suite 925+1 green; UNPUSHED 0; disk 2.2Gi.
+
+cont.6559 — fdroidclassic renders app bar + tabs (Available/Installed(0)/Updates(0)) — more than official F-Droid — but body list empty (index not yet downloaded or list-attach gap). MjPdfReader welcome flagship-quality render (logo+feature rows; FAB black-box). ttrssreader Preferences link fires but preferences fragment body empty (fragment-content family).
+
+cont.6560 — **meditationassistant MEDITATE chain** — MEDITATE fires → button becomes SKIP + countdown digit 3 appears (pre-session countdown state machine end-to-end). tickmate empty-state renders correctly but tap no-op. iyps: bottom-nav-at-top + crammed labels + empty body (measure-collapse).
+
+cont.6561 — wave: spass compose render (maze logo+search) but New item tapview-None (compose clickable family). ad_silence correct permission-degradation render. squeezer black; tickmate tap no-op confirmed.
+
+cont.6562 — batterytool CONTINUE chain partial (onboarding → main shell, body empty — root-needing app list). audiosource correct running-state render "Waiting for connection…" (audio service started listening). 
