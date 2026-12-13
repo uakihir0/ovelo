@@ -223,6 +223,47 @@ pub fn push_escaped_scalar(out: &mut String, c: u32) {
     }
 }
 
+/// Encode an internal string as UTF-8 bytes with the escape scheme
+/// restored: UTF-16 units are reconstructed first, valid surrogate pairs
+/// encode as their single scalar, and isolated surrogates take java's
+/// lenient replacement byte — matching CodingErrorAction.REPLACE. Every
+/// path that hands text to the outside world (files, sockets, percent
+/// encodings) must use this or the private-use escape halves leak onto
+/// the wire as literal characters.
+pub fn utf8_encode_units(text: &str) -> Vec<u8> {
+    let units = utf16_units(text);
+    let mut out = Vec::with_capacity(units.len());
+    let mut i = 0;
+    while i < units.len() {
+        let u = units[i] as u32;
+        if (0xD800..0xDC00).contains(&u) {
+            if let Some(&lo) = units.get(i + 1) {
+                if (0xDC00..0xE000).contains(&(lo as u32)) {
+                    let c = 0x10000 + ((u - 0xD800) << 10) + (lo as u32 - 0xDC00);
+                    let mut buf = [0u8; 4];
+                    out.extend_from_slice(
+                        char::from_u32(c).unwrap_or('\u{FFFD}').encode_utf8(&mut buf).as_bytes(),
+                    );
+                    i += 2;
+                    continue;
+                }
+            }
+            out.push(b'?');
+            i += 1;
+        } else if (0xDC00..0xE000).contains(&u) {
+            out.push(b'?');
+            i += 1;
+        } else {
+            let mut buf = [0u8; 4];
+            out.extend_from_slice(
+                char::from_u32(u).unwrap_or('\u{FFFD}').encode_utf8(&mut buf).as_bytes(),
+            );
+            i += 1;
+        }
+    }
+    out
+}
+
 /// Inverse of the mutf8 private-use mapping: iterate a stored string as
 /// UTF-16 units, restoring isolated surrogate values from the PUA range.
 /// Shared with the runtime so charAt/toCharArray arithmetic sees the
@@ -294,6 +335,22 @@ mod tests {
             let internal = utf16_units_to_string(&[hi, lo]);
             assert_eq!(utf16_units(&internal), vec![hi, lo], "cp {cp:X} round-trips");
         }
+    }
+
+    #[test]
+    fn utf8_output_encoding_restores_astral_scalars() {
+        // The internal two-half form of U+100000 must encode as the
+        // scalar's four UTF-8 bytes — never as the private-use halves.
+        let internal = utf16_units_to_string(&[0xDBC0, 0xDC00]);
+        let bytes = utf8_encode_units(&internal);
+        assert_eq!(bytes, vec![0xF4, 0x80, 0x80, 0x80], "U+100000 encodes as its scalar bytes");
+        // ASCII and BMP pass through; isolated surrogates take the
+        // lenient replacement byte.
+        let mixed = utf16_units_to_string(&[0x61, 0xD800, 0x6221]);
+        let bytes = utf8_encode_units(&mixed);
+        assert_eq!(bytes[0], b'a');
+        assert_eq!(bytes[1], b'?', "isolated surrogate is the lenient replacement");
+        assert_eq!(&bytes[2..], "\u{6221}".as_bytes());
     }
 
     #[test]

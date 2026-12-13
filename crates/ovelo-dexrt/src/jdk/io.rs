@@ -4993,7 +4993,7 @@ fn writer_text(vm: &mut Vm, v: V, lo_v: Option<V>, hi_v: Option<V>, len_mode: bo
                 .iter()
                 .map(|v| i64v(*v) as u16)
                 .collect();
-            String::from_utf16_lossy(&units)
+            ovelo_dex::utf16_units_to_string(&units)
         }
         _ => {
             let t = v_to_s(vm, v);
@@ -6490,7 +6490,7 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                     if units.is_empty() && hit_eof {
                         return Ok(Some(Some(V::Ref(0))));
                     }
-                    let line = String::from_utf16_lossy(&units);
+                    let line = ovelo_dex::utf16_units_to_string(&units);
                     // LineNumberReader semantics: the line number counts
                     // lines consumed. Increment on every assembled line —
                     // harmless on plain BufferedReaders, which never read it.
@@ -6618,7 +6618,7 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                     }) = vm.heap.get_mut(target)
                     {
                         use std::io::Write as _;
-                        let _ = f.write_all(text.as_bytes());
+                        let _ = f.write_all(&ovelo_dex::utf8_encode_units(&text));
                     }
                 }
             } else {
@@ -6774,7 +6774,7 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                                 .iter()
                                 .map(|v| i64v(*v) as u16)
                                 .collect();
-                            String::from_utf16_lossy(&units)
+                            ovelo_dex::utf16_units_to_string(&units)
                         }
                         _ => {
                             let t = sv(vm, args[1]).unwrap_or_default();
@@ -6867,7 +6867,7 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                     while end < chars.len() && chars[end] != 10 && chars[end] != 13 {
                         end += 1;
                     }
-                    let line = String::from_utf16_lossy(&chars[start..end]);
+                    let line = ovelo_dex::utf16_units_to_string(&chars[start..end]);
                     if end < chars.len() {
                         let nl = chars[end];
                         end += 1;
@@ -7528,7 +7528,7 @@ fn nio_file_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<
                                 out.push_str(&sv(vm, it).unwrap_or_default());
                                 out.push('\n');
                             }
-                            out.into_bytes()
+                            ovelo_dex::utf8_encode_units(&out)
                         }
                         _ => Vec::new(),
                     },
@@ -7555,7 +7555,10 @@ fn nio_file_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<
                     let _ = std::fs::create_dir_all(parent);
                 }
                 let text = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
-                if std::fs::write(&hp, text.as_bytes()).is_err() {
+                // Restore the UTF-16 units before encoding — writing the
+                // internal string raw leaks the private-use escape halves
+                // of astral characters into the file bytes.
+                if std::fs::write(&hp, ovelo_dex::utf8_encode_units(&text)).is_err() {
                     return Err(vm.throw_builtin("Ljava/io/IOException;", "write failed"));
                 }
                 Some(args.first().copied().unwrap_or(V::Ref(0)))
@@ -11606,23 +11609,19 @@ fn json_arr(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
 fn url_codec(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
     let t = sv(vm, args[0]).unwrap_or_default();
     let out = if name == "encode" {
-        t.chars()
-            .map(|c| {
-                if c.is_ascii_alphanumeric() || "-_.*".contains(c) {
+        // Percent-encode the restored UTF-8 bytes — iterating internal
+        // chars directly leaked the escape halves of astral characters
+        // and split their surrogate pairs into separate percent runs.
+        ovelo_dex::utf8_encode_units(&t)
+            .iter()
+            .map(|&b| {
+                let c = b as char;
+                if b.is_ascii() && (c.is_ascii_alphanumeric() || "-_.*".contains(c)) {
                     c.to_string()
-                } else if c == ' ' {
+                } else if b == b' ' {
                     "+".into()
                 } else {
-                    // encode_utf8 needs a real 4-byte slice — an empty
-                    // vec's zero-length buffer panicked the main thread
-                    // on any URL containing '~' or non-ASCII (OsmAnd's
-                    // index-download URLs, cont.1302 follow-up).
-                    let mut b = [0u8; 4];
-                    c.encode_utf8(&mut b)
-                        .as_bytes()
-                        .iter()
-                        .map(|x| format!("%{x:02X}"))
-                        .collect()
+                    format!("%{b:02X}")
                 }
             })
             .collect::<String>()
@@ -12773,7 +12772,7 @@ fn charbuf_string(vm: &Vm, h: u32) -> Option<String> {
                     });
                 }
             }
-            Some(String::from_utf16_lossy(&units))
+            Some(ovelo_dex::utf16_units_to_string(&units))
         }
         _ => None,
     }
@@ -12836,12 +12835,19 @@ fn charset_encode_loop(vm: &mut Vm, args: &[V]) -> V {
     let whole = s(vm, in_h).unwrap_or_default();
     let units: Vec<u16> = ovelo_dex::utf16_units(&whole);
     let remain_units = &units[(in_pos as usize).min(units.len())..];
-    let text = String::from_utf16_lossy(remain_units);
+    let text = ovelo_dex::utf16_units_to_string(remain_units);
     // Encode the lot, then fit into the output window.
     let encoded: Vec<u8> = if cs.contains("88591") || cs.contains("LATIN1") {
-        text.chars().map(|c| if (c as u32) < 256 { c as u8 } else { b'?' }).collect()
+        // Unit-wise latin-1: astral characters never encode, and the
+        // internal escape halves must not leak as raw chars either.
+        ovelo_dex::utf16_units(&text)
+            .iter()
+            .map(|&u| if u < 256 { u as u8 } else { b'?' })
+            .collect()
     } else {
-        text.into_bytes()
+        // Restore the UTF-16 units before UTF-8 encoding — raw internal
+        // bytes would leak the escape halves onto the wire.
+        ovelo_dex::utf8_encode_units(&text)
     };
     let out_h = match args.get(2) {
         Some(&V::Ref(h)) => h,
@@ -12891,7 +12897,7 @@ fn charset_encode_loop(vm: &mut Vm, args: &[V]) -> V {
         // Count how many complete scalars fit in `wrote` UTF-8 bytes.
         let mut n_bytes = 0usize;
         let mut n_units = 0usize;
-        let text2 = String::from_utf16_lossy(remain_units);
+        let text2 = ovelo_dex::utf16_units_to_string(remain_units);
         for ch in text2.chars() {
             let l = ch.len_utf8();
             if n_bytes + l > wrote {

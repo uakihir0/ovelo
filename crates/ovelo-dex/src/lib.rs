@@ -7,7 +7,7 @@
 
 pub mod insn;
 mod read;
-pub use read::{char_unit_len, push_escaped_scalar, utf16_units, utf16_units_to_string};
+pub use read::{char_unit_len, push_escaped_scalar, utf16_units, utf16_units_to_string, utf8_encode_units};
 #[cfg(feature = "testkit")]
 pub mod testdex;
 
