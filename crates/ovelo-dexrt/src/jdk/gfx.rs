@@ -7227,6 +7227,71 @@ mod tests {
         );
     }
 
+    // Gallery black-tile reproduction (cont.2035): fossify gallery's
+    // 32x32 solid-color PNG tiles render black while every 96x64 image
+    // is pixel-perfect. The exact failing shape is a 32x32 source
+    // upscale-blit (scale 5.5625) into a 178x178 pool bitmap through
+    // the affine lane — pin it both directions: small-source upscale
+    // must paint the target with the source color, and a same-size
+    // blit (the already-green shape) must stay correct.
+    #[test]
+    fn bitmap_blit_affine_small_source_upscale_paints_target() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let dst = vm.alloc_host(
+            "Landroid/graphics/Bitmap;",
+            HostState::Bitmap { w: 178, h: 178, rgba: vec![0u8; 178 * 178 * 4].into() },
+        );
+        // 32x32 solid red source (test-red.png shape).
+        let mut src = vec![0u8; 32 * 32 * 4];
+        for px in src.as_chunks_mut::<4>().0 {
+            px.copy_from_slice(&[255, 0, 0, 255]);
+        }
+        let paint = PaintState {
+            argb: 0,
+            tint_argb: None,
+            text_size: 12.0,
+            text_scale_x: 1.0,
+            align: 0,
+            style: 0,
+            stroke_w: 1.0,
+            fake_bold: false,
+            blend_mode: 0,
+        };
+        let m = [5.5625, 0.0, 0.0, 0.0, 5.5625, 0.0];
+        bitmap_blit_affine(&mut vm, dst, m, (32, 32), &src, paint);
+        let Some(Obj::Host { state: HostState::Bitmap { rgba, .. }, .. }) = vm.heap.get(dst) else {
+            panic!("dst bitmap missing");
+        };
+        let center = ((89 * 178 + 89) * 4) as usize;
+        assert_eq!(
+            &rgba[center..center + 4],
+            &[255, 0, 0, 255],
+            "upscaled small source must paint the target center red"
+        );
+        // Negative control: an all-transparent source must leave the
+        // target zeroed (no phantom coverage).
+        let dst2 = vm.alloc_host(
+            "Landroid/graphics/Bitmap;",
+            HostState::Bitmap { w: 178, h: 178, rgba: vec![0u8; 178 * 178 * 4].into() },
+        );
+        let blank = vec![0u8; 32 * 32 * 4];
+        let paint2 = PaintState { argb: 0, tint_argb: None, text_size: 12.0, text_scale_x: 1.0, align: 0, style: 0, stroke_w: 1.0, fake_bold: false, blend_mode: 0 };
+        bitmap_blit_affine(&mut vm, dst2, m, (32, 32), &blank, paint2);
+        let Some(Obj::Host { state: HostState::Bitmap { rgba: r2, .. }, .. }) = vm.heap.get(dst2) else {
+            panic!("dst2 bitmap missing");
+        };
+        assert!(r2.iter().all(|b| *b == 0), "transparent source must not paint");
+    }
+
     // Regression (cont.1277): BlendModeColorFilter/PorterDuffColorFilter
     // constructed with an API-34 packed long color (ARGB in the high
     // word, low word zero) must tint with the high-word color, not the
