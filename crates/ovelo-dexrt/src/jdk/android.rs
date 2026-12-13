@@ -29366,6 +29366,15 @@ fn bounds_rect(vm: &mut Vm, h: u32) -> V {
 /// path, then a `read(byte[],off,len)` loop for guest wrappers
 /// (Glide's RecyclableBufferedInputStream, ContentLengthInputStream…).
 fn stream_bytes(vm: &mut Vm, h: u32) -> Vec<u8> {
+    if crate::dbg_flag("OVELO_IMGDBG") {
+        let desc = match vm.heap.get(h) {
+            Some(Obj::Host { state, .. }) => format!("host:{:?}", std::mem::discriminant(state)),
+            Some(Obj::Instance { class_idx, .. }) => format!("inst:{}", class_idx),
+            Some(_) => "other".to_string(),
+            None => "missing".to_string(),
+        };
+        eprintln!("[imgdbg] stream_bytes h={} kind={}", h, desc);
+    }
     match vm.heap.get(h) {
         Some(Obj::Host {
             state: HostState::Bytes(b, pos),
@@ -29390,6 +29399,9 @@ fn stream_bytes(vm: &mut Vm, h: u32) -> Vec<u8> {
             &["[B", "I", "I"],
             &[V::Ref(buf), V::I32(0), V::I32(CHUNK as i32)],
         );
+        if crate::dbg_flag("OVELO_IMGDBG") {
+            eprintln!("[imgdbg] stream read fallback h={} r={:?}", h, r);
+        }
         let n = match r {
             Ok(Some(V::I32(n))) if n > 0 => n as usize,
             _ => break,

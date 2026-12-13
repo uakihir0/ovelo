@@ -39316,6 +39316,40 @@ cont.6506 — **voicemailplayer dialog-dismiss chain verified** — OK → main:
 
 cont.6507 — wave: **randomix beautiful splash render** (purple-teal gradient + ornate vector logo) — honest negative: stuck on splash, auto-advance never fires (splash-transition family). **paseo** correct live date (Dec 13 2026) + step counter; z-order overlap defects. **scrumchatter** empty.
 
+## cont.2014 — gallery defect localized: some image streams born empty, reset lane proven working (2026-12-13)
+
+- Probe chain with IMGDBG + read-fallback instrumentation (KEPT in
+  android.rs stream_bytes — gated on OVELO_IMGDBG):
+  * stream h=22024 (95-byte test PNG): reads 95 bytes TWICE — pass 1
+    (bounds) then pass 2 (real decode) — reset/re-read WORKS, decode
+    succeeds (bytes=95 png=true). Small-PNG lane is fully healthy.
+  * stream h=19299 (the larger fossify PNGs forest/mountain/ocean/
+    sunset, 1.6-5.8K): returns -1 (EOF) ON THE VERY FIRST READ —
+    the stream is empty from birth. NOT a reset problem.
+  * decodeStream fires 2x per stream object with shared Options —
+    fossify's two-pass decode confirmed; same-stream re-read is
+    app-expected behavior and works for the small files.
+  * openInputStream fires only 1x total — media loads do NOT go
+    through the content resolver stream lane; the gallery reads
+    files directly (FileInputStream or R8 wrapper Lz63/h04).
+- Defect narrowed precisely: FileInputStream open/read lane yields
+  empty streams for SOME files. Candidates in priority order:
+  (a) the FileInputStream constructor lane reads payload eagerly
+      into HostState::Bytes but fails for these paths (exists was
+      proven true — so open succeeds but payload read fails?);
+  (b) HostState::File lazy lane: host file open succeeds but reads
+      return 0 — e.g. opened wrong host path for THESE files;
+  (c) size-dependent lane: the failing files are all >1.5K while
+      the working ones are <100 bytes — a small-file fast path
+      (inlined payload) vs large-file lazy path split.
+- Next exact probe: `OVELO_STREAMDBG=1 OVELO_METHDBG='FileInputStream'
+  OVELO_PICKER_CANCEL=1 /tmp/ovelo-safe run org.fossify.gallery` —
+  the sdbg read lines print pos/n/want/head per read on Bytes lanes,
+  and constructor METHDBG shows which FileInputStream opens happen.
+  Then write the failing-first test: construct FileInputStream on a
+  >1.5K file in external_root, read fully, assert non-empty (pinned
+  both directions).
+
 cont.6508 — wave: **datastopwatch** dark shell + bottom nav; config content unmaterialized (compose family). **buddhaquotes** appbar-only empty body.
 
 cont.6509 — **orrery flagship** — live ephemeris: correct date (13 Dec 2026), moon phase calc (Waxing Crescent 26%), orbital canvas; tour AUTO-ANIMATES (zoom to inner planets, sun disk, time 11:05→11:06) — animated canvas+camera transforms end-to-end. **materialteatimer flagship countdown chain** — tap starts timer 2m30→2m20 (10s matching script timing), correct pause→play state toggle, tea photo bitmap decode. input→timer arithmetic→live render end-to-end.
