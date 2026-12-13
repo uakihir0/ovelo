@@ -34213,3 +34213,8 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
   unsound (cont.1895). Recorded as the precise design input; the
   implementation needs care around the fragment-materialization case
   that legitimately keeps detached editors scanable.
+
+## cont.5974 — getback gps degradation correct
+
+- com.github.ruleant.getback_gps: compass+telemetry render with correct no-GPS degradation.
+- com.cappielloantonio.notquitemy.tempo/com.razeeman.util.simpletimetracker: blank.
