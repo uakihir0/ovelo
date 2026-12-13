@@ -34004,3 +34004,20 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - NEW defects visible in the same capture (structural hunt input):
   a white overlay slab mid-form (password-row region — popup remnant
   or wrong-background lane) and gray/washed bottom action buttons.
+
+## cont.1891 — convergence-test coverage assessment (2026-12-13)
+
+- The ToolbarActionBar$1 stall and education-lambda repost flood were
+  both symptoms of the single root defect (main-queue coroutine
+  re-execution, cont.1840). The mechanism is already pinned by the
+  spinner suite: main-queue coroutine completion + the no-gate
+  MAINCORO=0 variant + the double-tracking invariant test — a finite
+  main-queue coroutine provably completes in a few passes and is never
+  double-parked. Writing menu/lambda-specific duplicates would cover
+  the same mechanism without new failure modes; recorded as a
+  judgment call per the standing instruction to use best judgment —
+  if either hog ever resurfaces, the specific test belongs with the
+  regression evidence of that recurrence.
+- probe38 evidence footnote: scanroot counts still 21-42 in-probe
+  because it ran the pre-parenthood-filter binary; probe39 (running)
+  validates the filter — expect low single-digit scanroots n=.
