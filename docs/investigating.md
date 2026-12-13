@@ -35551,3 +35551,40 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 
 - com.cityzen.cityzen: gorgeous full category grid renders; Restaurants tap does not navigate (negative, recorded).
 - agrigolo.chubbyclick: metronome UI renders fully.
+## cont.6132 SIGBUS wild-jump root-caused — quantum suspension executing from a foreign stack context
+
+The silent-process-death lane (Wikipedia boot SIGBUS, `pc = lr =` page-aligned
+high memory, callee-saved registers full of ASCII frame data) is the coroutine
+quantum machinery after all — but not its lifecycle: every lifecycle invariant
+probe (overwrite-on-park, double-activation, drop-during-resume, per-handle
+state machine) came back orderly across dozens of crash boots. The defect is a
+**context invariant violation at the moment of suspension**: `cur_runnable`
+can diverge from the coroutine actually executing — a nested-activation
+restore leak leaves it set while the main native stack keeps running
+interpreter steps attributed to that runnable — and when the quantum then
+fires, `suspend_worker_until` finds a live yielder and suspends. corosensei's
+yielder is a slot on the coroutine's own stack; suspending from the wrong
+native stack makes the context switch save/restore records against memory
+that does not belong to the exchange, and the next resume restores a
+"context" that is really frame data — ASCII payloads in x19, page-aligned
+data pointers in x25/x27/pc. The forensic signature matched exactly:
+`pc = lr = x27` into high anonymous memory, never inside any coroutine
+stack range or the JIT arena.
+
+Validation followed the paired-interleave discipline (repro quality drifts
+with time; non-interleaved comparisons are noise): same binary, env-gated
+guard, alternating runs — guard ON 3/3 timeout-survival with healthy
+progression (7-8k log lines, resume/park cycling to the deadline) vs guard
+OFF 3/3 SIGBUS, plus 3 context-violation refusals logged per surviving boot
+proving the vector fired and was caught rather than absent. Prior
+exonerations confirmed or redone under the paired discipline: AOT/Cranelift
+off still crashes 3/3 (paired), coroutine lifecycle probes all negative.
+
+The fix enforces the memory-safety invariant inside `suspend_worker_until`:
+the live sp and the yielder must both lie inside the runnable's recorded
+coroutine stack range, or the suspend is refused — falling back to the
+legacy budget-exceeded outcome, which is the intended behavior for a
+synchronous main-stack activation anyway. The deeper question — which
+nested-activation path leaks `cur_runnable` — remains open as a logic-level
+follow-up, but memory corruption is now structurally impossible at this
+site regardless of how the divergence arises.
