@@ -36537,3 +36537,9 @@ leak is unscoped.
 - nl.eventinfra.wifisetup: 37C3 logo bitmap decodes correctly, full setup copy renders.
 - com.rosan.dhizuku: Material3 render correct (Waiting for activation state, activation cards) but the Policy dialog shows the dialog-inline-render overlap defect AND the Agree tap doesn't dismiss — compose dialog input gap (lane), honest negative.
 - com.rafapps.earthviewformuzei / anysoftkeyboard packs: no window / blank (wallpaper+pack apps expected).
+
+## cont.6277 — shopt2 seeded demo data verified
+
+- eu.domob.shopt2: VERIFIED database seeding + grouped-list render — first-boot demo data populates correctly: "Grocery Store (3)" group with Milk/Eggs/Cookies checkboxes, "Hardware Store (1)" with Nails, FAB, per-group undo. SQLite seed → expandable list pipeline end-to-end. Honest negative: tapping Milk doesn't toggle the checkbox (row-click handling gap or opens unrendered edit screen). Minor fidelity defect: overlapping scrambled text at top-left (measure overlap).
+- info.metadude.android.rc3.schedule: correct themed shell (CCC yellow/blue) but body empty — schedule fetch is network-worker lane.
+- info.aario.mywifipasswords / com.msapps.touchdetector / de.pritcloud.scalelauncher: minimal/blank.
