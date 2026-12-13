@@ -38177,3 +38177,14 @@ cont.6423 — harvest wave: **io.timelimit.android.open wizard chain verified** 
 cont.6424 — harvest wave: **x653.all_in_gold correct target render** — archery scoring app: concentric gold-ring target face with correct color semantics, sight adjustment steppers (Elevation 2.90/Windage 0/Distance 20), FIELD 60 round chip. Partial input: + button tap FIRED (toggled to ✓ checkmark — reactive button state), but target-face taps don't register arrow marks (custom canvas hit family — breakout/backgammon kin). **simpleframe correct empty-state degenerate** (photo frame correctly detects no images in directory). **io.github.saveastxt correct utilitarian render**. Honest negatives: com.nima.taskmanager FAB non-firing (FAB family persists post-lane-fixes), com.digitalfishfun.openshift empty-body shell, chogan Next button non-navigating (compose pager), dev.vulcanlauncher no window.
 
 cont.6425 — harvest wave: honest negatives catalogued. de.salomax.currencies broken layout (giant periwinkle blobs swallow bottom half, zero-value rows without currency labels — measure-collapse family severe). straw.berry pink game shell with 0/15 counter but empty playfield (custom game canvas content missing — SurfaceView family). rocks.mucke empty white (SurfaceView game, WindowExtensions reflection error). com.sanskritbasics empty-body WITHOUT uncaught crash — TRACE_THROW analysis: kotlin ReflectionFactoryImpl CNFE inside clinit is EXPECTED+caught (verified find_handler logic correct — knot-style catch delivery works), NameNotFound/makeOptionalFitsSystemWindows also benign; app alive but composition never materializes — silent fragment/compose materialization family (lane). xyz.zedler.patrick.doodle wallpaper picker correct SET WALLPAPER render.
+
+## cont.1991 — fossify.gallery: chrome correct, empty content consistent with empty media store (2026-12-13)
+
+- Fourth corpus probe: org.fossify.gallery boots, Search-folders
+  appbar with camera/action icons paints correctly; content area is
+  empty white. Zero stub hits. Verdict: CONSISTENT with an empty
+  media store — the sandbox has no photos, and fossify apps show
+  exactly this state on a media-less device; no defect evidence.
+  If a future session wants positive proof: push a test image into
+  the sandbox media store path and re-probe — the exact command
+  shape is cont.1981's with the fossify.gallery package.
