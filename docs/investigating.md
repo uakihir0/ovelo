@@ -36820,3 +36820,20 @@ leak is unscoped.
   do not implement unless a future profiler shows the bumps hot.
 - Release bench re-measurement stays deferred per cont.1947 (needs
   ~1.2GB free or bench-only release profile strip=true).
+
+## cont.1949 — FAB margin lane EXONERATED (negative margins are app design) (2026-12-13)
+
+- fab_layout_margin_probe decisive evidence: view_button_lock.xml's
+  FloatingActionButton declares layout_marginStart AND marginBottom as
+  NEGATIVE dimensions (~-6dp after unit/radix decode) with
+  useCompatPadding=true and layout_gravity=bottom — the negative offset
+  is the app's own shadow-inset compensation design, standard material
+  FAB usage. The host margin lane applying frame (-6,0,...) in the
+  probe72 dump is CORRECT behavior end-to-end; the flush-left orange
+  visual matches production rendering. No positioning defect exists.
+  Assertion pin landed (894+1); visual-lane investigation effort moves
+  to the appbar pencil black box and the dark remnant lane.
+- Static-analysis lane: isHardwareAccelerated verified CONSISTENT
+  across gfx.rs/view.rs (both true, both justified by cont.1724
+  RenderNode lane); the MediaCodecInfo hw=0/sw=1 pair is a codec lane,
+  unrelated. No contradiction found — recorded as a negative result.

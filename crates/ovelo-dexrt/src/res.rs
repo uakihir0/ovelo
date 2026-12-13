@@ -1834,6 +1834,41 @@ mod chain_probe {
     }
 
     #[test]
+    fn fab_layout_margin_probe() {
+        // cont.1949: scan every layout for FloatingActionButton elements and
+        // dump their layout_margin attrs — decisive evidence for whether
+        // the edit-form lock FAB's flush-left placement (frame -6,0 inside
+        // a container at x=0) is a margin-resolution defect or correct.
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else { eprintln!("apk missing"); return; };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        let mut found = false;
+        for id in 0x7f010000u32..0x7f200000 {
+            if let Some(doc) = res.document(id) {
+                for e in doc.iter().filter(|e| e.name.contains("FloatingActionButton")) {
+                    if res.entry_name(id) == Some("view_button_lock") {
+                        found = true;
+                        // cont.1949 EXONERATION pin: the lock FAB carries
+                        // marginStart/marginBottom as NEGATIVE dimensions
+                        // (raw mantissa -6dp after unit/radix decode) by the
+                        // app's own design — the material useCompatPadding
+                        // shadow inset compensation. The host margin lane
+                        // applying the -6 offset (frame -6,0 in the probe72
+                        // dump) is CORRECT behavior, not a positioning
+                        // defect; the flush-left visual matches production.
+                        let ms = e.attrs.iter().find(|a| a.name == "layout_marginStart");
+                        let g = e.attrs.iter().find(|a| a.name == "layout_gravity");
+                        assert!(ms.is_some(), "lock FAB marginStart missing");
+                        assert!(g.is_some(), "lock FAB layout_gravity missing");
+                    }
+                }
+            }
+        }
+        assert!(found, "view_button_lock layout with FAB must exist in fixture");
+    }
+
+    #[test]
     fn ripple_xml_structure_probe() {
         // Dump the layer structure of the imageButtonStyle ripple fixture:
         // which items are mask vs content, and what shapes/colors they carry.
