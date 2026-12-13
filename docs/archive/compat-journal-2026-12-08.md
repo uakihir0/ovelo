@@ -25139,3 +25139,39 @@ invalidateForResult/invalidateChecked/tryImminentInvalidation in filter):
 * Control caveat discovered: seeded roundtrip strips (94->8) are
   confounded by real navigation disposal — not comparable as a control
   for strip-recovery analysis.
+
+cont.1928 — smoking gun: conditionallyInvalidatedScopes never clears; strips fire with zero invalidation activity (2026-12-13)
+
+Definitive anomalies from the kill-fb.log census timeline:
+
+* The two kill strips (103->24 at line 11955, 24->13 at 18199) fire with
+  ZERO invalidateForResult and ZERO tryImminentInvalidation within ±200
+  lines — the strips execute with no contemporaneous invalidation
+  processing at all. In correct compose the strip is driven by scopes
+  freshly added to invalidatedScopes in the same drain.
+* conditionallyInvalidatedScopes census: cinv=3 appears at line 525 and
+  PERSISTS UNCLEARED for thousands of lines across dozens of drains and
+  multiple performRecompose passes (cinv never returns to 0 anywhere in
+  the boot); grows to 4, then the final kill strip at 18199 consumes it
+  4->2, and 2 persists to end of log. The conditional-invalidation
+  machinery is permanently engaged and never graduates: entries added
+  early in boot sit in the set forever, and every drain that trips the
+  conditional strip branch removes observations for scopes whose
+  invalidations have no live re-execution path — strip-without-reread
+  falls out directly.
+* Post-transition write processing confirmed ic=0 everywhere (no stuck
+  isComposing) — the stuck-composer corollary is dead; the redirect-loss
+  mechanism is not needed. The leaf mechanism is in the conditional
+  invalidation lifecycle: scopes enter conditionallyInvalidatedScopes
+  (because they read derivedStateOf products — the tasks.org scaffold
+  navigation state is exactly such a chain), the derived-state
+  re-evaluation that should graduate or clear them never happens in
+  ovelo, and the strip side-effect of their presence destroys the
+  observations they need to be re-read through.
+* Next measurements: (1) how conditional scopes graduate in compose 1.12
+  — the derived-state re-check path in recomposeToGroupEnd /
+  invalidation.isInvalid() — and whether the DerivedState record
+  comparison (record.currentValue vs recomputed) can go false-negative
+  in ovelo, which would both explain non-graduation and predict the fix;
+  (2) census the actual scopes inside conditionallyInvalidatedScopes —
+  identity trackable via the set's elements array.
