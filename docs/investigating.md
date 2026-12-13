@@ -37276,3 +37276,9 @@ leak is unscoped.
 - net.leodesouza.blitz: CHAIN verified — tap white side → white clock counts down live (04:43.7) while black stays frozen at 05:03.0 — EXACT chess-clock state semantics. Input→state machine→live render flagship.
 - ee.malt.diadem: correct "Can't reach Diadem Map" offline degradation over pin map.
 - de.andicodes.vergissnix, org.y20k.stayput, de.sirjofri.fingerlist: blank/minimal.
+
+## cont.6327 — BMI calculator chain verified exact
+
+- com.zola.bmi: CHAIN verified EXACT — 70kg + 175cm → "BMI Score = 22.9 — You are a healthy weight" (70/1.75²=22.857 correct). Input→arithmetic→classification→render end-to-end. Note: tapview hits label TextViews not the EditTexts — coordinate taps needed for multi-field forms (focus-by-proximity gap).
+- io.github.domi04151309.powerapp: full power menu list renders.
+- com.DartChecker: dartboard segment bitmap + settings form; player names tofu (recorded before).
