@@ -35875,3 +35875,7 @@ leak is unscoped.
 ## cont.6195 — wave harvest
 
 - com.bmco.cratesiounofficial: crates.io client shell with correct tabs; content loading family. io.oversec.one: accurate accessibility-service requirement degradation.
+
+## cont.6196 — wave harvest
+
+- net.i2p.android.router: I2P console with language picker rendering all native script names correctly (Arabic/CJK/Greek/Korean). io.github.ronynn.karui: interesting launcher concept stuck at "INITIALIZING RONYNN OS" (init family, recorded).
