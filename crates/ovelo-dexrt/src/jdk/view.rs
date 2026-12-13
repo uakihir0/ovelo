@@ -2186,13 +2186,15 @@ pub(crate) fn view_content_image(
     }
     raw_image.and_then(|v| image_pixels(vm, v)).or_else(|| {
         // MaterialButton and ActionMenuItemView icons are compound
-        // drawables rather than an ImageView src. The host materialization
-        // has one centered image slot, which is correct for the common
-        // icon-only button/menu item; text+icon layout needs real compound
-        // drawable support and is intentionally not approximated.
-        if !icon_only {
-            return None;
-        }
+        // drawables rather than an ImageView src. The host lanes compose
+        // icon+text per the AOSP compound-drawable contract (icon at the
+        // left edge, text after it plus drawable padding), so extraction
+        // is correct for text-bearing buttons too — the historical
+        // icon-only bail starved exactly the MaterialButton/ExtendedFAB
+        // family (cont.6587: every lane below is precise — the compound
+        // array, the amiv-gated instance scan, the explicit icon attr —
+        // so no view gains an image it should not have).
+        let _ = icon_only;
         let compound = match pseudo_get(vm, h, P_COMPOUND_DRAWABLES) {
             Some(V::Ref(ah)) if ah != 0 => match vm.heap.get(ah) {
                 Some(Obj::Array { data, .. }) => data.clone(),
@@ -2211,7 +2213,10 @@ pub(crate) fn view_content_image(
                 // whole appcompat TextView family and the compound lane
                 // above reads empty forever (cont.1349: zero hook fires
                 // across every menu item while dex setIcon provably runs).
-                let amiv = class_of(vm, V::Ref(h)).contains("ActionMenuItemView");
+                let cd_scan = class_of(vm, V::Ref(h));
+                let amiv = cd_scan.contains("ActionMenuItemView")
+                    || cd_scan.contains("MaterialButton")
+                    || vm.extends_named(&cd_scan, "MaterialButton");
                 if crate::dbg_flag("OVELO_IMGDBG2") {
                     eprintln!("[micon] h{h} scan-gate amiv={amiv} icon_only={icon_only}");
                 }
@@ -4298,6 +4303,13 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
         })
     });
     let is_image_view = vm.extends_named(&desc, "ImageView");
+    // MaterialButton's dex onDraw paints only the icon over the
+    // host-rendered face/text, and the capture lane never carries it —
+    // the overrides_draw suppression must not apply to the family or the
+    // icon never transfers (the ExtendedFAB icon leaf, cont.6587).
+    let is_material_button = vm.extends_named(&desc, "MaterialButton")
+        || desc.contains("MaterialButton")
+        || desc.contains("FloatingActionButton");
     // AOSP ActionMenuItemView is icon-only when an icon exists — the
     // title is a contentDescription/tooltip, not drawn text. ovelo's
     // mirror draws whatever text the view carries, so action items with
@@ -4466,7 +4478,7 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
         // BitmapDrawable draw (cont.1184: imgdraw blit count zero across
         // the whole tree). Only genuinely custom-drawn non-ImageView
         // classes keep the suppression.
-        image: if overrides_draw && !is_image_view {
+        image: if overrides_draw && !is_image_view && !is_material_button {
             if crate::dbg_flag("OVELO_IMGDBG2") && class_of(vm, V::Ref(h)).contains("ActionMenuItemView") {
                 eprintln!("[micon] h{h} image-gate SUPPRESSED overrides_draw icon_only={icon_only}");
             }

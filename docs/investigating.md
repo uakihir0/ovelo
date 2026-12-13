@@ -40476,3 +40476,29 @@ Static arsc probe corrections to earlier beliefs:
 cont.6589 — **nextcloudcookbook SKIP-FOR-LOCAL-STORAGE chain** — login screen → main recipe UI (search bar/sort/menu — correct empty state). Navigation chain end-to-end.
 
 cont.6590 — bitsundbaeume schedule appbar correct but body black (network schedule fetch pending family). acrylic/opensound blank negatives.
+
+## cont.6587 — EFAB icon extraction unblocked (speculative, visual verification pending)
+
+The FAB icon leaf decomposed into three precise host-side facts:
+
+1. The framework TextView ALREADY implements the AOSP compound-drawable
+   contract (icon at left edge, text after icon width + padding, measure
+   side accounts for the icon) — the draw machinery was never the gap.
+2. `view_content_image` bailed out entirely for text-bearing views
+   (`if !icon_only return None`) — every lane inside is precise
+   (compound array, amiv-gated scan, explicit icon attr), so the bail
+   starved exactly the MaterialButton/ExtendedFAB family. Removed.
+3. MaterialButton keeps its icon in the `icon` dex instance field (like
+   amiv's mIcon) — the instance-field scan gate now includes the
+   MaterialButton family. And the transfer lane's overrides_draw
+   suppression no longer applies to MaterialButton/FloatingActionButton:
+   the dex onDraw paints only the icon over the host-rendered face/text
+   and the capture lane never carries it, so suppression meant the icon
+   never transferred at all. Double-paint risk is arbitrated downstream
+   by the framework's dex_drew guard (host image blit is skipped when
+   dex draw ops exist), making the change safe for buttons whose dex
+   draw does replay.
+
+926+1 dexrt + 33 framework tests green. Visual verification against the
+AnkiDroid FAB deferred until the running gate suite finishes (boot
+probes corrupt input focus measurement).
