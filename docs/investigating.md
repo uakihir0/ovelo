@@ -39635,6 +39635,36 @@ contract fires correctly (verified).
 
 cont.6526 — vibecheck high-fidelity welcome render (logo bitmap, privacy card, emoji lock, shadowed button) BUT Get started dead by tapview-None AND coordinate tap — compose clickable family again (now the dominant compose blocker: openpetfoodfacts/timeclock/vibecheck/FitTrack/shopwithmom). golem async-empty negative; smokingtracker measure-collapse.
 
+## cont.2019 — BREAKTHROUGH: glide disk-cache poison/write lane is the gallery defect mechanism (2026-12-13)
+
+- FileInputStream opens in gallery: ONLY glide DiskLruCache journal,
+  cache entry files, profileInstalled — NEVER media images. The
+  cache dir contained ZERO-LENGTH entries (3fcf29f0.., e013cbaa..).
+- DECISIVE EXPERIMENT: deleted image_manager_disk_cache entirely
+  and re-probed — the born-empty decodeStream failures VANISHED
+  completely (only the 2 healthy 95-byte decodes remain). The 4
+  failures were reads of poisoned zero-length cache entries.
+  Meanwhile the cache entry e013cbaa..0 was recreated ZERO-LENGTH
+  within the same run — the cache WRITE lane itself produces empty
+  entries even on a fresh write.
+- Mechanism fully established: glide's load pipeline writes source
+  bytes into DiskLruCache; the copy yields zero bytes, poisoning
+  the entry; every subsequent decode of that image reads the
+  poisoned entry through the guest stream chain (Lz63/Lna2/Li51)
+  and EOFs at birth — the exact evidence chain observed all along.
+- Remaining root-cause question narrowed to one lane: WHY does the
+  cache-write copy yield zero bytes — (a) the source stream for
+  the original load is empty (how do media bytes enter glide at
+  all? no content-resolver opens, no media FileInputStream opens
+  fire), or (b) the FileOutputStream/copy write lane drops bytes.
+  Note fossify feeds glide content URIs; the content open lane in
+  db.rs may bypass the METHDBG-visible android.rs methods.
+- Next exact probe: `OVELO_STREAMDBG=1` + add write-side sdbg
+  logging to the FileOutputStream write lane — watch byte counts
+  during cache entry creation; and trace which stream supplies
+  the copy source. Failing-first test follows the finding.
+- Suite 922+1 green. Disk free 2.4Gi.
+
 cont.6527 — **Blitzortung flagship live-data verification** — OSM map tiles (Europe/Africa labels) + REAL-TIME lightning data streaming: strike counter changes 21248→20914 and rate 480.4→476.4/min between captures 8s apart (live network→parse→overlay canvas chain). GOT IT dialog button dispatches but doesn't dismiss (view-button hit anomaly — most view dialogs dismiss fine; investigate).
 
 ## cont.6534 — measure leaf: device ground truth established + AOSP measure machinery mapped

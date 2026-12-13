@@ -235,6 +235,9 @@ pub(crate) fn call(
         let arg = args.get(1).copied().unwrap_or(V::Ref(0));
         if let Some(path) = stream_arg_path(vm, arg) {
             let path = fspath(vm, &path);
+            if std::env::var_os("OVELO_STREAMDBG").is_some() {
+                eprintln!("[sdbg] RandomAccessFile open {} exists={}", path.display(), path.exists());
+            }
             let file = std::fs::OpenOptions::new()
                 .read(true)
                 .write(true)
@@ -1125,6 +1128,10 @@ pub(crate) fn call(
                 // be opened — silently yielding an empty stream made
                 // missing-resource detection impossible for guests.
                 if let Some(p) = stream_arg_path(vm, arg) {
+                    if std::env::var_os("OVELO_STREAMDBG").is_some() {
+                        let hp = fspath(vm, &p);
+                        eprintln!("[sdbg] FileInputStream open {} host={} exists={}", p, hp.display(), hp.exists());
+                    }
                     // Linux proc-fs entries apps probe: serve synthetic
                     // content rather than failing with FNFE — /proc does
                     // not exist on macOS hosts, and guests use cmdline to
