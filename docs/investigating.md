@@ -33984,3 +33984,8 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
   parented_view_is_not_a_scan_root; 852+37 green. Expected effect:
   scanroot counts drop from 21-42 to low single digits — validation
   in the next probe's keydbg scanroots lines.
+
+## cont.5957 — multilocale radio render; blanks
+
+- io.nightdavisao.multilocale: permission chooser with radio buttons renders (Shizuku gap correct-degradation).
+- de.schlikk.calls/systems.sieber.droid_scep: shells only.
