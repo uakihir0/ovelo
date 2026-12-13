@@ -37313,3 +37313,29 @@ leak is unscoped.
   dialog LIFETIME — already noise-level. Verdict: measured and
   dismissed, same as the popup-scan lever; recorded so no future
   session re-chases it.
+
+## cont.6327 — BMI calculator chain verified exact
+
+- com.zola.bmi: CHAIN verified EXACT — 70kg + 175cm → "BMI Score = 22.9 — You are a healthy weight" (70/1.75²=22.857 correct). Input→arithmetic→classification→render end-to-end. Note: tapview hits label TextViews not the EditTexts — coordinate taps needed for multi-field forms (focus-by-proximity gap).
+- io.github.domi04151309.powerapp: full power menu list renders.
+- com.DartChecker: dartboard segment bitmap + settings form; player names tofu (recorded before).
+
+## cont.6328 — background.work.around chain; bote partial
+
+- background.work.around: CHAIN — Continue navigates intro → "Now give the administrator rights / Grant rights" wizard page (view navigation).
+- com.bote.app: FAB tap produces partial navigation evidence (title collapse + back arrow) but create-event screen never materializes — compose clickable family, lane.
+- ru.henridellal.fsassist: empty squad list (needs import).
+
+## cont.6329 — wave: peppercarrot/hikar/dccppthrottle/wgautoconnect/locationMapViewer
+
+- nightlock.peppercarrot: comic grid renders structurally but cover cells all black + tofu — image load pipeline failure (negative).
+- freemap.hikar: landscape AR shell with correct Elevation/Hfov sensor readout overlay; black camera region correct on camera-less host.
+- ru.aleksandr.dccppthrottle: correct empty bluetooth degradation; CONNECT button + version render.
+- de.marionoll.wgautoconnect: dark themed setup steps render (dim = disabled state).
+- de.k3b.android.locationMapViewer: OSM attribution + zoom control render; map tile area blank — tile fetch/render gap (negative).
+
+## cont.6330 — clicc dialog chain; notecryptpro/noisecancel renders
+
+- com.clicc: CHAIN partial — ACCEPT dismisses info dialog AND game auto-starts (Yellow/circle + Score/Record). Honest: pre-game menu button coords went stale after transition, in-game taps untested; "0Score" label overlap measure defect.
+- com.notecryptpro: encrypted-notes database picker renders (CREATE/OPEN chain candidate).
+- dev.danjackson.noisecancel: renders but raw "android/widget/ListView@501" toString leak in list area (same family as unicodepad).
