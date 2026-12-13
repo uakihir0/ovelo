@@ -1762,6 +1762,57 @@ mod chain_probe {
     }
 
     #[test]
+    fn fab_tint_attr_probe() {
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else { eprintln!("apk missing"); return; };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        eprintln!("attr 0x7f040103 name={:?}", res.entry_name(0x7f040103));
+        eprintln!("theme item: {:?}", res.style_item(0x7f120146, 0x7f040103));
+    }
+
+    #[test]
+    fn imagebutton_style_chain_probe() {
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else { eprintln!("apk missing"); return; };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        for sid in [2131886402u32, 2131886401] {
+            eprintln!("style {sid:#x} {:?}", res.entry_name(sid));
+            for attr in [0x0101_00d4u32, 0x0101_0464, 0x7f040003] {
+                if let Some(ev) = res.style_item(sid, attr) {
+                    eprintln!("  attr {attr:#x} -> type={:#x} data={:#x} {:?}", ev.data_type, ev.data, res.entry_name(ev.data));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn bottom_bar_button_attr_probe() {
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else { eprintln!("apk missing"); return; };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        for id in 0x7f010000u32..0x7f200000 {
+            if let Some(doc) = res.document(id) {
+                let hits: Vec<String> = doc.iter().filter(|e| {
+                    (e.name.ends_with("ImageButton") || e.name == "ImageButton")
+                        && !e.name.contains("Checkable")
+                }).map(|e| {
+                    let attrs: Vec<String> = e.attrs.iter()
+                        .filter(|a| matches!(a.name.as_str(), "background"|"style"|"src"|"srcCompat"|"backgroundTint"|"id"|"tint"))
+                        .map(|a| format!("{}={:?}", a.name, a.value)).collect();
+                    format!("<{} {}>", e.name, attrs.join(" "))
+                }).collect();
+                if !hits.is_empty() {
+                    eprintln!("=== {id:#x} {:?}", res.entry_name(id));
+                    for h in hits.iter().take(4) { eprintln!("  {h}"); }
+                }
+            }
+        }
+    }
+
+    #[test]
     fn end_icon_button_attr_probe() {
         let home = std::env::var("HOME").unwrap();
         let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");

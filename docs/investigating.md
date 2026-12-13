@@ -36305,6 +36305,30 @@ leak is unscoped.
 
 - com.fencing.scores: fencing tournament grid renders (rotated fencer names, round columns) though heavy overlap defects (honest negative).
 
+## cont.1938 — gray blobs = raw attr id leaking as a color; CSL lane fixed (2026-12-13)
+
+- probe70 dump analysis: bottom-bar glyphs (lock/X/clip/dots/check) all
+  render correctly; the gray blobs are ONLY on the two end buttons.
+  Treedbg smoking gun: FloatingActionButton bg=Some("0x7f040103") — a
+  raw APP ATTR id (colorContainer, KeePassDX custom attr) interpreted
+  as a color: alpha 0x7f over near-black RGB = the half-transparent
+  gray blob. The leak path: CSL item colors inflate as raw ints; a
+  ?attr item stores the positive attr id; color_state_list_resting_color
+  returned it verbatim and the P_BG_TINT_LIST fill lane used it as-is.
+- Fix (android.rs): color_state_list_resting_color now post-processes
+  positive ints — never meaningful as flattened ARGB fills — through
+  theme_color_apk + one entry-table hop; unresolvable references yield
+  None rather than leaking. Benefits every consumer (text colors too).
+  893+1 green; probe71 running for visual verification (captures at
+  detail +285s / edit-form +340s).
+- Still open after this: h16815270-class ImageButtons showed
+  bg=0xfff57c00 in the probe70 dump even post-cont.1936 — a residual
+  orange lane for buttons whose background arrives outside the
+  xml-attr/style detection (programmatic or defStyle path) — next
+  target after visual confirmation of the blob fix. Also 0xfffb8c00/
+  0xff835500 rows need a correctness audit (may be legitimate chip
+  colors). The empty-dialog host attach lane remains the top defect.
+
 ## cont.6251 — wave harvest
 
 - org.bobstuff.bobball: game canvas renders mid-gameplay (ball + paddle pixels visible) but tiny — measure/scale defect family.

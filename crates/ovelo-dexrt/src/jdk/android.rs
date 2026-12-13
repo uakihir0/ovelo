@@ -18310,7 +18310,42 @@ fn color_state_list_match(vm: &Vm, h: u32, state_set: Option<u32>) -> Option<V> 
 /// Resolve a ColorStateList in the normal enabled/unchecked state,
 /// falling back to its constructor default when no state row matches.
 pub(crate) fn color_state_list_resting_color(vm: &Vm, h: u32) -> Option<V> {
-    color_state_list_match(vm, h, None).or_else(|| slot_of(vm, h))
+    let raw = color_state_list_match(vm, h, None).or_else(|| slot_of(vm, h));
+    // CSL item colors inflate as raw ints — a `?attr/x` item stores the
+    // positive attr id, not a color. Consumers used the raw value as a
+    // fill directly, painting resource ids as colors (the KeePassDX FAB
+    // resting fill 0x7f040103 — an unresolved attr reference rendering
+    // as a half-transparent near-black gray blob, cont.1938). A positive
+    // int is never a meaningful flattened color here (real ARGB fills
+    // carry alpha in the top byte), so chase it through the theme.
+    match raw {
+        Some(V::I32(c)) if c > 0 => {
+            let id = c as u32;
+            if let Some(resolved) = crate::theme_color_apk(vm, id) {
+                return Some(V::I32(resolved as i32));
+            }
+            // Reference chain: the id may be a color resource reference
+            // rather than a bare attr — one hop through the entry table.
+            if let Some(res) = vm.apk_res.as_ref() {
+                if let Some(ev) = res.entry_value(id) {
+                    if ev.data_type == 0x1c || ev.data_type == 0x1d
+                        || (0x10..=0x1f).contains(&ev.data_type)
+                    {
+                        return Some(V::I32(ev.data as i32));
+                    }
+                    if ev.data_type == 0x01 || ev.data_type == 0x02 {
+                        if let Some(resolved) = crate::theme_color_apk(vm, ev.data) {
+                            return Some(V::I32(resolved as i32));
+                        }
+                    }
+                }
+            }
+            // Unresolvable references contribute nothing rather than
+            // leaking the raw id as a color.
+            None
+        }
+        other => other,
+    }
 }
 
 fn active_network(vm: &mut Vm, connectivity: V) -> V {
