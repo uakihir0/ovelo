@@ -36953,3 +36953,12 @@ leak is unscoped.
 - com.sleistikow.roamingborders: rule editor renders; button overlap/clipping defects.
 - io.mkg20001.arubanetworkslogin: clean credential form.
 - com.gasperpintar.smokingtracker: chrome only (empty Home).
+
+## cont.6303 — wave: batterycalibrate onboarding; muzei about
+
+- com.stoptheballs: landscape castle-map game re-confirmed (flagship, was already verified).
+- eu.roggstar.luigithehunter.batterycalibrate: blue-gradient onboarding (full explanatory text + FAB + swipe hint) high fidelity.
+- de.salomax.muzei.thevergewallpapers: clean About screen.
+- systems.sieber.vscreensaver: correct "Please select a video" empty state.
+- com.tiwa.pl: settings rows render, truncated text (measure fidelity).
+- io.github.installalogs: appbar + Search + DELETE LOGS render.
