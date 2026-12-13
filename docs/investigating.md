@@ -36175,3 +36175,7 @@ leak is unscoped.
 ## cont.6234 — teyin storage enumeration verified
 
 - com.rama.teyin: file manager enumerates real /storage/emulated/0 contents accurately (app-created folders from other probes visible: brouter/CustomRiddle/Diary/A2DPVol + system DCIM/Documents/Download) — filesystem pipeline end-to-end, same class as voyagerfiles.
+
+## cont.6235 — wave harvest
+
+- org.ligi.gobandroid_hd: falls back to minimal Tap-me screen — main activity never builds (negative).
