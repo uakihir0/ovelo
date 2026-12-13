@@ -39463,3 +39463,5 @@ under the corrected detector. Runtime caret placement was never broken
 cont.6520 — siggen flagship-grade landscape render (billthefarmer 6th) — 1000.00Hz/-20.00dB readouts, SIN/SQU/SAW selector, big rotary knob custom control, level sliders. virtuosity blank negative.
 
 cont.6521 — NitroShare SKIP chain — onboarding (phone-mockup bitmap, indigo theme) SKIP fires → main interface: appbar+hamburger, accurate "No transfers in progress" empty state, pink share FAB. vadret partial: bottom nav renders but body empty (async load family).
+
+cont.6522 — wave notes: slideshow partial — media-store file enumeration working (A2DPVol/hikar/LoopBoard real entries) + changelog dialog content correct, BUT z-order collapse: dialog+list+version text all overlap without dimming (transition/window-layering family evidence, cf jrbpsurvey). ownCloud negative: bottom-nav labels jammed without spacing at top-left, body empty (measure-collapse).
