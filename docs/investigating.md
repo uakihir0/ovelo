@@ -40217,6 +40217,8 @@ cont.6573 — dsub2000 full music-player shell render (appbar+now-playing bar; e
 
 Decisive probe (new OVELO_FABDBG, kept): all four ExtendedFloatingActionButtons resolve corner_radius=4 — nonzero, so the extraction chain FIRES — but 4px is nearly invisible on an 88x48px view, which is why the FAB reads as sharp-cornered. Material3 ExtendedFAB should be stadium (50% fraction) or large-corner; the chain is resolving SOME valid-looking entry but the wrong one (likely the base component shapeAppearance small-corner instead of the FAB overlay/variant — despite the cont.5659 overlay logic). Even with the radius corrected, the "Add" text and icon would still not paint (host mirror does not reconstruct dex compound-button content), so the full FAB leaf is two independent sub-leaves: (a) shape-appearance resolution fidelity — wrong entry selected, moderate depth, resource-chain debugging; (b) dex-drawn content reconstruction — deep. Parked as fully localized; cosmetic-only.
 
+cont.6574 — **arity dialog-dismiss + keypad input chain** — OK dismisses Google-warning dialog; keypad taps land in input field (−π. echo visible). History shows ln(e^100)=100 and e^(iπ)=−1 correct (note: possibly built-in examples — live computation unproven). **billthefarmer accordion flagship render** (10th billthefarmer) — pearl texture+button arrays+bellows slider. WORKER_QUANTUM override now default in probes per memory note.
+
 ## cont.2033 — transform matrices PROVEN CORRECT; striping likely benign nearest-neighbor upscale; black tiles remain the only true defect (2026-12-13)
 
 - OVELO_IMGDBG matrix probe (7 drawBitmap calls = 6 tiles + 1
