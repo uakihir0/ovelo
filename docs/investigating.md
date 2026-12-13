@@ -36235,3 +36235,7 @@ leak is unscoped.
 
 - org.billthefarmer.siggen: audio signal generator renders accurate instrument UI — large frequency knob, 1000.00Hz/-20.00dB numeric readouts, SIN/SQU/SAW waveform selector, level sliders (billthefarmer instrument family high-fidelity again).
 - dev.ukanth.ufirewall: AFWall+ renders correct "Checking root access" introspection state.
+
+## cont.6243 — wave harvest
+
+- com.example.forgottenumbrella.cardboardmuseum: settings render with full descriptions but some values clipped ("Not" for "None"/"Not set" — measure width defect).
