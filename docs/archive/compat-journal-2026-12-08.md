@@ -24427,3 +24427,37 @@ VERIFICATION PATH (needs dexrt work): trace RecomposeScopeImpl.recordRead
 the reading scope through an UNRELATED invalidation and observe whether
 h50385291 gets re-read with recording (if the re-read in a clean context
 then revives the match, the initial-context-drop theory is confirmed).
+
+## cont.1749 — fb-search revival experiment inconclusive (buffering artifact); tombstone/NO_FCB_REMOVE experiments graduated OUT per cont.1734 verdict
+
+Two items:
+
+(1) EMPIRICAL TEST of the cont.1748 drop-at-record-time theory attempted:
+firstboot probe with input script `tapview Search ×2` before the FAB tap —
+the theory being that opening search recomposes the scaffold in a clean
+(non-child-composition) context, re-recording the nav-state observation,
+after which the FAB tap should navigate. RESULT INCONCLUSIVE: setTask
+fired (×1) but the post-setTask window in the log is 1 line — methdbg
+prints to stdout (block-buffered when piped) and the probe was read
+while the process was still alive, so the negative Navigating/
+performRecompose evidence is meaningless per the AGENTS.md buffering
+rule. Pre-setTask performRecompose ×23 across 4316 lines shows the
+recompose machinery was at least minimally alive. PROTOCOL LESSON for
+future probes of this family: the process must EXIT CLEANLY (or be
+sigterm'd with a flush path) before any negative methdbg evidence is
+admissible — reading a live process's piped stdout only sees completed
+4k blocks. The experiment is cheap enough to redo with a clean-exit
+harness; queued behind the lane's maincoro fix since firstboot probes
+on the bigq config are slow (each iteration ~3-4 min).
+
+(2) GRADUATION EXECUTED: the tombstone re-arm (OVELO_TOMBSTONE_REARM)
+and NO_FCB_REMOVE experiments are REMOVED from crates/ovelo-dexrt per
+the cont.1734 verdict — the "kill sequence" they treated is compose
+AndroidUiDispatcher's normal dual-post discipline, never a defect, and
+both added drain-path complexity. Removed: the frame_cb_tombstones
+field+init, the tombstone collection in the remove path, the
+NO_FCB_REMOVE env gate (removal is now unconditional, matching real
+Choreographer semantics), and the idle re-arm block. The standing
+invariant from cont.1734 holds: a pushed frame callback that never
+fires is a symptom of scheduler/coroutine death upstream, never of the
+frame queue itself.

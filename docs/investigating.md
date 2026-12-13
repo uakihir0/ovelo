@@ -33876,3 +33876,36 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
   TextInputEditText in edit mode receives keys — is probe38.
 - probe37 bonus evidence: TextInputEditText tracing works (62080
   rows in the unlock flow); EntryEdit zero because never entered.
+
+## cont.5944 — localsend interface-selection failure analysis (inconclusive)
+
+- io.github.mouse233.localsendkotlin: "No selected network interface is available" is the app's OWN thrown IOException after its interface-selection criteria find nothing. Verified our NetworkInterface surface is broad: getNetworkInterfaces returns a Vector carrying one synthetic interface with the host's real outbound address; Inet4Address typing correct (inet_desc_for); isUp/isLoopback/supportsMulticast/isSiteLocalAddress all implemented; Enumeration protocol handled generically in collect.rs. Root cause of the selection failure uninvestigated deeper (needs dex-level criteria extraction — perhaps getInterfaceAddresses prefix rows, InterfaceAddress.getAddress(), or site-local filtering on InterfaceAddress rows). Recorded as precise-gap evidence.
+- de.smasi.tickmate: empty-state correct. player.efis.pfd/com.redtrigger: blank.
+
+## cont.5945 — privdnsqt render; blanks
+
+- com.jpwolfso.privdnsqt: DNS mode options render with checked states. fr.xgouchet.packageexplorer/org.mcxa.vortaro: chrome only.
+
+## cont.5946 — omweather ViewPager wizard chain VERIFIED
+
+- org.woheller69.omweather: VERIFIED — NEXT taps advance wizard through pages: dot indicator advances to page 3, button transitions NEXT→OKAY, page content mid-swipe. ViewPager wizard pagination chain alive.
+- com.team242.robozzle: puzzle list renders behind inline terms dialog; synchronizing state visible.
+- org.cry.otp: blank.
+
+## cont.5947 — webtube live YouTube mobile web UI renders; yamlauncher live clock
+
+- cz.martykan.webtube: YouTube mobile web UI renders in-app — pixel-accurate YouTube logo, Sign-in button, feed empty-state copy. WebView content rendering + network alive for this app (contrast: lightning browser page content blank — webview depth is app-dependent).
+- eu.ottop.yamlauncher: minimal launcher with live giant clock (00:17 13 Dec 2026 — correct JST current time) — time-aware chain.
+- tkj.android.homecontrol.mythmote: chrome only.
+
+## cont.5948 — a1tox compose game render but input blocked; gifwallpaper gif decode
+
+- org.og8.a1tox: memory-game stats+board render (LEVEL/SCORE/BEST cards correct) but tapview None — compose indexing family.
+- net.redwarp.gifwallpaper: gif frame decodes.
+- de.nkoeppel.artnet_receiver: chrome+bottom nav render.
+
+## cont.5949 — planisphere FLAGSHIP: full live star-chart ephemeris rendering
+
+- org.tengel.planisphere: TOP-TIER — full star chart: thousands of stars, constellation lines+names correct, ecliptic/horizon circles, planet positions marked, telemetry header "2026-12-12 16:19 GMT-08:00 00:19 UTC 51.31; 9.49 Mag: 6" — live astronomical ephemeris computation with correct UTC conversion. Math-heavy canvas rendering at catalog-best fidelity.
+- jp.ddo.hotmist.unicodepad: tabs render BUT leaked raw object-stringify text "jp/ddo/hotmist/unicodepad/...$b@a82" in font row — object-toString leak family remnant despite cont-era contract fix (different path — record).
+- io.github.friesi23.mhabit: blank.
