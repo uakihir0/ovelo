@@ -29789,6 +29789,9 @@ fn bitmap_decode_opts(vm: &mut Vm, bytes: &[u8], args: &[V]) -> Option<V> {
             }),
         _ => None,
     });
+    if crate::dbg_flag("OVELO_IMGDBG") {
+        eprintln!("[imgdbg] decode_opts inbm={}", in_bm.is_some());
+    }
     if let Some(in_bm) = in_bm {
         if let Ok(img) = image::load_from_memory(bytes) {
             let rgba = img.to_rgba8();

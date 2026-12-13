@@ -40582,3 +40582,34 @@ cont.6594 — openchaoschess board tiles custom-canvas hit family confirmed (pie
 cont.6595 — manglish convert pipeline fires (output box materializes after CONVERT tap) but text dark-on-dark invisible (theme fidelity). notificationlog correct empty-state+permission render. souvenirs minimal + button.
 
 cont.6596 — drinkable high-quality compose render (welcome dialog + ingredient list populating async) but compose-dialog hit family confirmed (Select tapview-None). dailydozen blank body.
+
+## cont.2041 — inBitmap branch NEVER taken (inbm=false x14/14) — pool-reuse-mismatch theory DEAD; gallery app reinstalled after store wipe (2026-12-13)
+
+- decode_opts instrumentation probe: ALL 14 decodes inbm=false —
+  glide never supplies inBitmap in this flow (or the field read
+  misses — but either way the reuse path is inert). The
+  pool-generation-mismatch theory built on inBitmap is therefore
+  DEAD. Decode always returns fresh correct bitmaps.
+- Reconfirmed correct chain: fresh decode → canvas transform write
+  (correct pixels proven) → ??? → black tile only for 32x32.
+- PROCEDURE: gallery app was reinstalled from blob
+  ~/.ovelo/store/apks/2d330eda...1b76 (cp to /tmp/gallery.apk +
+  ovelo-safe install) after the cont.2039 store wipe.
+- Next suspects reordered: (1) the canvas TARGET bitmaps are
+  createBitmap-fresh objects — verify they are what the view
+  binds: the write dst handles (20086/56265+) should appear in
+  the img2 scan if so — they did NOT. Either the view binds a
+  wrapper whose mBitmap field read misses (bdcontract lane), or
+  the drawable-to-view bind for transformed bitmaps is broken
+  ONLY in the small-image shape — e.g. glide uses a SQUARE/
+  center-crop drawable wrapper class for these that the field
+  scan doesn't walk; (2) re-examine: do large tiles' write
+  handles appear in img2 scans? (they render correctly — if their
+  handles ALSO absent, the img2 scan simply doesn't cover the
+  real render path and the disjointness evidence is meaningless —
+  CHECK THIS FIRST before more theory).
+- Exact next probe: same IMGDBG2 log, grep the scan for handles
+  55501/55512/55519/55526/55533 (the cont.2037 write dsts) — if
+  present for large but absent for small, binding defect proven
+  and localized to small-image wrapper shape.
+- Suite 926+1 green; UNPUSHED 0; disk 2.2Gi.
