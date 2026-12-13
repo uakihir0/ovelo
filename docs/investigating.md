@@ -34241,3 +34241,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - cz.martykan.forecastie: TOP-TIER data pipeline — live London forecast rows with correct current date (Sat 12.12.2026 19:00/22:00), rain probability, wind, pressure, humidity, temps. HONEST DEFECT: top summary text renders white-on-white nearly invisible (theme/contrast gap) though data present.
 - com.knirirr.beecount: changelog version history renders correct (inline-dialog family).
 - com.owncloud.android: dark chrome cramped.
+
+## cont.5979 — subz high-fidelity but input negative
+
+- com.flasskamp.subz: high-fidelity cards+toolbar+bottomnav render; coordinate tap on X no dismiss — honest negative.
+- de.felixnuesse.timedsilence: onboarding illustration decodes.
+- com.github.librerandonaut.librerandonaut: measure-collapse overlaps.
