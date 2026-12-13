@@ -34510,3 +34510,7 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 ## cont.6010 — wave batch
 
 - cl.coders.faketraveler / com.frabon.captainslog / com.gmail.anubhavdas54.whatsdeleted: sparse or blank.
+
+## cont.6011 — wave batch
+
+- com.chesire.nekome: clean Kitsu login form correct. com.dozingcatsoftware.vectorcamera: correct no-camera degradation. com.aefyr.sai.fdroid: correct empty state.
