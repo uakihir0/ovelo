@@ -35634,3 +35634,7 @@ site regardless of how the divergence arises.
 ## cont.6163 — wave harvest (negative-heavy)
 
 - com.jvillalba.apod.md / io.github.muntashirakon.Music: shell renders, content not yet loaded in probe window.
+
+## cont.6164 — asafonov.weather live forecast
+
+- org.asafonov.weather: live weather renders — Moscow -4°C, accurate date sequence (Tomorrow/Tue Dec 15/Wed Dec 16/Thu Dec 17), hourly forecast, weather icons decoded, wind data. Network fetch → parse → render pipeline alive.
