@@ -35118,3 +35118,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 
 - io.anuke.mindustry: GL game window renders garbled scanlines (GL lane).
 - de.markusfisch.android.libra: clean empty-state UI renders.
+
+## cont.6093 — kasette time-aware greeting
+
+- com.kasette.app: polished music library UI with correct time-aware "Good afternoon" greeting.
+- eu.veldsoft.house.of.cards: game table renders with overlapping buttons (measure).
+- com.zoffcc.applications.cpuspy: sparse render (cpuinfo reads empty).
