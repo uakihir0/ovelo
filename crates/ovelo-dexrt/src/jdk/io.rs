@@ -1105,6 +1105,9 @@ pub(crate) fn call(
         // Open the real file: arg is a File (Path host), a String, or a
         // FileDescriptor already carrying bytes (`getFD`/ParcelFileDescriptor).
         let arg = args.get(1).copied().unwrap_or(V::Ref(0));
+        if std::env::var_os("OVELO_STREAMDBG").is_some() {
+            eprintln!("[sdbg] FileInputStream<init> fd-lane probe arg={:?}", arg);
+        }
         let fd_bytes = match arg {
             V::Ref(h) => match vm.heap.get(h) {
                 Some(Obj::Host {

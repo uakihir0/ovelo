@@ -39696,3 +39696,34 @@ AOSP/androidx machinery mapped from source (androidx-main):
 cont.6528 — mancala negative: custom-view console (obfuscated Lk/v) — taps hit but typed input never lands (custom text-input family). 
 
 cont.6529 — **bookcase full create chain verified** — MANUAL ENTRY → form → typed "The Hobbit" lands → OK → book card appears in library (input→dialog→persistence→re-render CRUD end-to-end). Honest notes: black background regions + icon bitmap corruption on buttons (draw-family evidence).
+
+## cont.2020 — all byte-entry lanes probed silent; single cache entry = single directory thumbnail; copy-loop unit repro is next (2026-12-13)
+
+- Probe sweep results: openFile 0, loadThumbnail 0, fd-constructor
+  lane 1x (unrelated, Ref(30135) small object). NO media byte-entry
+  lane fires — no FileInputStream opens for media paths, no content
+  resolver opens, no RAF, no fd lane. Yet DiskLruCache commits a
+  CLEAN entry with length 0 every fresh run — the copy mechanically
+  runs and yields zero bytes from a source nothing can see.
+- KEY REALIZATION: only ONE cache entry exists (e013cbaa constant
+  across runs) — the grid is a DIRECTORY view: Pictures is one
+  directory, so exactly ONE thumbnail load happens. The whole
+  defect is a single thumbnail load whose source copy yields zero
+  bytes. The 2 working 95-byte decodes are fossify's separate
+  direct decodeFile lane (not glide).
+- Since every host byte-entry lane is probed silent, the copy
+  source stream must be built by guest code over a host primitive
+  that does not log — prime remaining suspect: the guest copy
+  loop itself (read into byte[] then write) executing with broken
+  array-writeback or loop semantics for this shape, OR a host
+  stream created inside db.rs media lanes invisible to METHDBG.
+- Next exact step: unit-level reproduction of the glide copy shape:
+  host Bytes source stream -> guest-style read([BII) loop ->
+  FileOutputStream write — all through stream_call, asserting byte
+  counts both directions; if green, the defect is in guest
+  bytecode execution of the loop (array writeback / loop-exit) and
+  the next probe is OVELO_STREAMDBG on the exact cache-write file
+  with per-write byte counts. Banked command:
+  `OVELO_STREAMDBG=1 OVELO_PICKER_CANCEL=1 /tmp/ovelo-safe run
+  org.fossify.gallery` after adding write-lane byte logging.
+- Suite 922+1 green; disk free 2.3Gi.
