@@ -38436,3 +38436,50 @@ cont.6473 — **libreipsum generation verified** — lorem-ipsum Latin text gene
 cont.6474 — **trenirt input chain partial verified** — high-fidelity dark compose render (correct toggle states throughout). "Milano" landed with correct material focused state + floating label. Honest negative: station autocomplete results never materialize (async network list — silent-network/compose-async lane).
 
 cont.6475 — wave: **kotori correct GPS-degenerate render** (0.00°, 0.00° correct no-hardware values, all sensor rows). **ehhelper correct CJK render** (purple material buttons correct Chinese typography). freifunk partial (Infos zur Karte button correct, map content absent — tiles/network).
+
+## cont.6509 — AnkiDroid deck-list dark-content leaf ROOT-CAUSED and fixed: DstOut blend capture/replay
+
+The uniformly dark (#191919) deck-list content in deck-present boots was
+NOT a theme/window/mirror/alpha/container problem (all falsified — see
+cont.6503-6505 era probes). Surface-level instrumentation (OVELO_SURFDBG
+on fill_rect/blit) caught the actual painter: a guest-captured canvas op
+`Rect dev(0,0,360,716) argb=0xE6000000` replayed per frame over the exact
+content region. Backtrace: `replay_guest_ops` ← view draw. `dbgh`
+correlation against viewdump identified the view as
+`com.ichi2.anki.ui.BottomFadeFrameLayout` (`decks_fade_wrapper`).
+
+Reading the upstream source: `dispatchDraw` draws a rect with
+`Paint().apply { color = FADE_ALPHA shl 24; setDstOutBlendCompat() }` —
+0xE6000000 with **BlendMode.DST_OUT** — intended to ERASE 90% of the
+alpha of child pixels in the bottom fade band (nav-bar overlap fade),
+not to paint black. ovelo's capture recorded only CLEAR/SRC_IN blend
+modes (bm=0 for this paint) and replay therefore src-over-filled black
+at alpha 230 — 255*(1-230/255)=25 explains the exact observed #191919.
+The shrinking-height variants during boot were the same op captured at
+progressive layout heights.
+
+Fix (three parts):
+- gfx.rs `paint_state`: capture DST_OUT as blend_mode 3 in both the
+  BlendMode-enum lane and the legacy PorterDuffXfermode lane.
+- ovelo-ui: `Paint.dst_out` plumbed like the existing `clear` flag;
+  `Canvas::draw_rect` with dst_out calls new
+  `Surface::fade_rect_alpha` which multiplies destination alpha by
+  (1 - src_alpha) per pixel (straight-alpha approximation, correct for
+  the coverage-1 solid-color case).
+- widget.rs `replay_guest_ops` wires blend_mode==3 into the paint.
+
+Verified: same boot position that sampled uniformly (25,25,25) for
+weeks now renders white content with visible deck counts, the
+"Studied 0 cards in 0 seconds today" summary line, toolbar and FAB —
+see compat evidence. 911+1+37 tests green.
+
+Residual rendering gaps noted for follow-up: deck-row text ("Default")
+not yet visible though counts are; FAB paints as a plain square
+(icon/rounded corners missing); the fade band geometry depends on
+`locationOnScreen` fidelity (bandTop = anchor.screenY - self.screenY +
+paddingTop) which was not separately validated — visually the content
+is clean, so either the geometry is right or the band harmlessly
+overlaps the summary-text region. The saveLayer isolation semantics of
+the erase are approximated (no scratch-layer isolation), which is
+visually adequate here because the erased region sits over the window
+background.

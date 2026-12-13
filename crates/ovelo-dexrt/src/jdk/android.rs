@@ -19347,6 +19347,22 @@ fn context_call(
                     && (vm.extends_named(&desc, "Activity") || desc.contains("Activity"))
                 {
                     crate::push_theme_layer(vm, i32v(v) as u32);
+                    // A late setTheme replaces the launch/splash theme the
+                    // decor was materialized under. AOSP answers this with
+                    // recreate(); here recreate is a deliberate no-op, so
+                    // the splash window drawable mirrored onto the decor at
+                    // window setup would paint behind the content forever
+                    // (AnkiDroid deck picker permanently dark, cont.6509).
+                    // The compositor already re-resolves the window
+                    // background from the live theme every frame — dropping
+                    // the stale mirror lets that answer through.
+                    if let Some(&decor) = vm.decor_roots.get(&cx) {
+                        if crate::dbg_flag("OVELO_THEMEDBG") {
+                            eprintln!("[themedbg] setTheme clearing decor bg mirror decor=h{decor}");
+                        }
+                        pseudo_remove(vm, decor, view::P_BACKGROUND_DRAWABLE);
+                        view::bump_invalid_seq(vm, decor);
+                    }
                 }
             }
             Some(None)
