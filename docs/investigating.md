@@ -36009,3 +36009,7 @@ leak is unscoped.
 ## cont.6213 — salmontracker chain partial
 
 - com.tripperdee.salmontracker: dialog dismiss + CHECK FOR NEW COUNTS chain PARTIAL — "Checking the official source…" state fires correctly, river cards (Kenai sockeye/king, Kaslof) accurate; fetch completion unverified in window. salmon vector decoded.
+
+## cont.6214 — wave harvest
+
+- com.vivatlas.app: server-address dialog renders accurately. top.stevezmt.calsync: CJK notification-sync app renders, dialog-inline family.
