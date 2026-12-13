@@ -25226,3 +25226,15 @@ cont.1930 — movable-content machinery confirmed active in firstboot; adoption 
   handles. This is the next probe.
 * Session state: all analysis artifacts in /tmp/{mega,prc,kill,reread,
   adopt,mov}-fb*.log; journal cont.1921-1930 has the full evidence chain.
+
+## cont.1931 — firstboot nav leaf: owner census negative; write-target objects identified; read-but-never-registered anomaly is the leaf core
+
+Probe `/tmp/own-fb.log` (firstboot, quantum override, owner-census build, fb-fast-input). Three decisive facts:
+
+1. **Owner census uniform — movable-content adoption failure ELIMINATED.** Every scope in every observations map is owned by its own live composition (owners=h<comp>xN self-owned in all fanout compositions). No stranded/orphaned owners. The movable-adoption theory (cont.1930 prime suspect) is dead.
+2. **Post-tap write targets identified.** The setTask chain writes exactly two state objects: h16847338 and h50381664 (both fan out to all ~8 compositions, keyobs=0 everywhere). h16847338 has ZERO recordReadOf hits in the entire boot — never read by any composition ever. h50381664 IS read 10 times mid-boot — including post-strip re-reads at line 10464 with ic=1 in compositions h16845180/h83951068 that ARE in the write fanout — yet keyobs is NEVER 1 at any write, even pre-tap.
+3. **Reads-during-composition never become observations.** h50381664 is read with ic=1 (composer actively composing) in compositions that later receive the write — in correct compose those reads MUST register observations. They never do. The leaf is therefore exactly inside the record-read path: either (a) the reading happens in a scope that is invalid-anchor pruned before the write, (b) the recompose pass that re-reads ABORTS before apply, discarding all re-recorded observations (consistent with the double strip 103→24→13: second strip never re-read), or (c) the reads occur in a context where the composer has no current recording scope (e.g. reads inside snapshot observers or measure passes misattributed as composing).
+
+Also confirmed pre-tap mechanism health: the boot-healthy object h16831877 shows keyobs=1 ×4 pre-tap, each followed by performRecompose ×2 and re-reads — the machinery works when observations exist. Post-tap performRecompose count is exactly ZERO and all 534 nav-fanout addPending events are pre-tap.
+
+Next decisive measurement: instrument the inside of recordReadOf — specifically whether the read scope lookup (composer current recompose scope) succeeds for h50381664 reads, and whether the composing pass that re-reads it ever reaches apply (performRecompose completion vs abandonment). Compose 1.12 source: reads are recorded through the composer into the current RecomposeScopeImpl; a read with no current scope goes only to the global snapshot observer. If h50381664's reads are all attributed to scopes in compositions whose pass later aborts, the fix target is the abort, not the read.
