@@ -34195,6 +34195,10 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - dev.cosmoslab.boxbreathing: renders but disclaimer inline-overlap family.
 - com.tananaev.calculator: blank-ish.
 
+## cont.5973 — batch shells
+
+- com.ominous.batterynotification/com.rohitsuratekar.NCBSinfo/eu.lepiller.nani: shells only.
+
 ## cont.1897 — upstream menu-inflation ground truth (2026-12-13)
 
 - androidx BaseMenuPresenter.getItemView: reuses convertView or
@@ -34222,3 +34226,37 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
   proven unsound. The parenthood filter keeps its real win:
   parented-but-still-registered roots (fragment re-attachment churn)
   no longer double-scan.
+
+## cont.5974 — getback gps degradation correct
+
+- com.github.ruleant.getback_gps: compass+telemetry render with correct no-GPS degradation.
+- com.cappielloantonio.notquitemy.tempo/com.razeeman.util.simpletimetracker: blank.
+
+## cont.5975 — vibecheck onboarding fidelity + compose negative; hubzilla
+
+- com.aradar.vibecheck: onboarding high-fidelity (lock emoji correct not tofu) but tapview None — compose indexing.
+- com.dfa.hubzilla_android: hub domain list renders behind inline license dialog.
+- com.jkuester.unlauncher: blank.
+
+## cont.5976 — brainf IDE render; easynoise chrome
+
+- com.fredhappyface.brainf: full IDE UI renders (editor/input/output/run).
+- com.cliambrown.easynoise: noise-player chrome renders.
+- com.nunosempere.distributioncalculator: blank.
+
+## cont.5977 — sleeptimer picker render
+
+- com.sleeptimer: scroll-wheel time picker renders.
+- com.maxistar.textpad/com.easwareapps.baria: chrome.
+
+## cont.5978 — forecastie live weather data flagship (with honest theme defect)
+
+- cz.martykan.forecastie: TOP-TIER data pipeline — live London forecast rows with correct current date (Sat 12.12.2026 19:00/22:00), rain probability, wind, pressure, humidity, temps. HONEST DEFECT: top summary text renders white-on-white nearly invisible (theme/contrast gap) though data present.
+- com.knirirr.beecount: changelog version history renders correct (inline-dialog family).
+- com.owncloud.android: dark chrome cramped.
+
+## cont.5979 — subz high-fidelity but input negative
+
+- com.flasskamp.subz: high-fidelity cards+toolbar+bottomnav render; coordinate tap on X no dismiss — honest negative.
+- de.felixnuesse.timedsilence: onboarding illustration decodes.
+- com.github.librerandonaut.librerandonaut: measure-collapse overlaps.
