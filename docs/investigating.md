@@ -36079,3 +36079,7 @@ leak is unscoped.
 
 - org.tasks: major-app onboarding renders faithfully (logo, Add account/Continue without sync/Import backup). Honest negative: Continue-without-sync tap does not advance (compose clickable family — lane).
 - org.y20k.transistor: radio shell renders player transport bar.
+
+## cont.6223 — wave harvest
+
+- com.smouldering_durtles.wk: WaniKani API-token setup renders; honest negative — body text nearly invisible (white-on-white theme contrast defect family).
