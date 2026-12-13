@@ -36430,3 +36430,10 @@ leak is unscoped.
 - org.andresoviedo.dddmodel2 (3D model viewer): VERIFIED 3-level dialog navigation chain — Menu → Load Model → Repository → Samples → "Select file" dialog each transition correct (input reaches dialog rows fine). BLOCKER found: the Select file dialog body is EMPTY although the APK bundles 26 assets/ entries incl. assets/models/*.gltf — AssetManager.list IS implemented in android.rs and no stubs fire, so the suspect is either adapter-row materialization inside dialog-hosted lists (cf. closed-unmerged PR #161 family) or the app reading via a path list() doesn't cover. High-value open investigation: fixing this unblocks GL model rendering tests (Avocado/Fox gltf samples).
 - io.github.austriancanvassociety.firehoseremote / org.vpilo.babymonitor / news.androidtv.launchonboot: minimal/blank (TV/broadcast apps, expected).
 - com.akdev.nofbeventscraper: renders with measure-collapse overlap (PASTE button over logo).
+
+## cont.6269 — numberguesser full game chain VERIFIED
+
+- com.numguesser.tonio_rpchp.numberguesser: VERIFIED flagship-tier game chain — typed "50" into the field, tapped GUESS, and the game state machine responded correctly: Tries 5→4, feedback "(50) So close! Is greater than", updated hint "50 < X", and the genie character's facial expression CHANGED (neutral → angry) reacting to game state. Input → RNG logic → reactive UI + reactive vector-art character. End-to-end.
+- sithakuru.sinhala.keyboard: Sinhala complex-script rendering flagship — correct conjunct shaping throughout setup instructions, working toggle switches (ENGLISH/sinhala variants). No tofu anywhere.
+- de.baumann.quitsmoking: clean themed onboarding (correct teal theme, logo, copy).
+- com.mystro256.autooffbluetooth / com.cookiesextractor.app: minimal/blank renders.
