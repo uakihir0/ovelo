@@ -37864,3 +37864,8 @@ leak is unscoped.
 
 - souch.smp (SicMu Player): music player with REAL track list — seed-tone-1/2/3 with 0:10 durations, star ratings, transport controls; first track shows pause-state icon (playback pipeline active). Media enumeration + playback state end-to-end.
 - com.smartfind.app: complete onboarding render (numbered how-it-works cards). com.example.poleidoscope: welcome dialog. com.zygisk_enc.RecorderX, com.oF2pks.jquarks: probed.
+
+## cont.6385 — nanji glyph corruption evidence (y→v-like substitution)
+
+- com.kazufukurou.nanji: settings list renders BUT text shows glyph corruption — "Svstem" for "System", "Toqgle" for "Toggle" — descender letters (y, g) render with wrong glyphs in this font path. New concrete text-fidelity defect family evidence (distinct from tofu).
+- uk.co.bitethebullet.android.token: OTP empty state + FAB. com.xmission.trevin.android.notes: blank-ish. com.rohitsuratekar.NCBSinfo, hu.kadatsoft.smsreply: probed.
