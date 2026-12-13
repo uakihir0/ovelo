@@ -40583,6 +40583,37 @@ cont.6595 — manglish convert pipeline fires (output box materializes after CON
 
 cont.6596 — drinkable high-quality compose render (welcome dialog + ingredient list populating async) but compose-dialog hit family confirmed (Select tapview-None). dailydozen blank body.
 
+## cont.2041 — inBitmap branch NEVER taken (inbm=false x14/14) — pool-reuse-mismatch theory DEAD; gallery app reinstalled after store wipe (2026-12-13)
+
+- decode_opts instrumentation probe: ALL 14 decodes inbm=false —
+  glide never supplies inBitmap in this flow (or the field read
+  misses — but either way the reuse path is inert). The
+  pool-generation-mismatch theory built on inBitmap is therefore
+  DEAD. Decode always returns fresh correct bitmaps.
+- Reconfirmed correct chain: fresh decode → canvas transform write
+  (correct pixels proven) → ??? → black tile only for 32x32.
+- PROCEDURE: gallery app was reinstalled from blob
+  ~/.ovelo/store/apks/2d330eda...1b76 (cp to /tmp/gallery.apk +
+  ovelo-safe install) after the cont.2039 store wipe.
+- Next suspects reordered: (1) the canvas TARGET bitmaps are
+  createBitmap-fresh objects — verify they are what the view
+  binds: the write dst handles (20086/56265+) should appear in
+  the img2 scan if so — they did NOT. Either the view binds a
+  wrapper whose mBitmap field read misses (bdcontract lane), or
+  the drawable-to-view bind for transformed bitmaps is broken
+  ONLY in the small-image shape — e.g. glide uses a SQUARE/
+  center-crop drawable wrapper class for these that the field
+  scan doesn't walk; (2) re-examine: do large tiles' write
+  handles appear in img2 scans? (they render correctly — if their
+  handles ALSO absent, the img2 scan simply doesn't cover the
+  real render path and the disjointness evidence is meaningless —
+  CHECK THIS FIRST before more theory).
+- Exact next probe: same IMGDBG2 log, grep the scan for handles
+  55501/55512/55519/55526/55533 (the cont.2037 write dsts) — if
+  present for large but absent for small, binding defect proven
+  and localized to small-image wrapper shape.
+- Suite 926+1 green; UNPUSHED 0; disk 2.2Gi.
+
 cont.6597 — syncopoli renders correct but FAB no-fire (view-FAB hit family negative side).
 
 cont.6598 — **secscanqr deep generator chain** — menu (4 colored action circles correct) → Generate → generator-type menu (Barcode/Text/Location/Contact/Wifi cards) → Text → input form (Format QR_CODE spinner) → "hello world" types into field. 3-level navigation + input end-to-end. Honest: generate action itself not yet triggered (button off-screen/unfound).
@@ -40590,3 +40621,35 @@ cont.6598 — **secscanqr deep generator chain** — menu (4 colored action circ
 cont.6599 — **spritpreise full wizard chain** — NEXT pager advances through onboarding → OKAY → main Gas Prices app with correct empty state. woheller69 family chain #3 (arity/PeakOrama prior).
 
 cont.6600 — **ViewPager swipe interaction CONFIRMED WORKING** — easyfitness onboarding pager advances page-by-page through 4+ swipes with sliding animation (mid-transition captures). Corrects the Wikipedia-arrow negative: pager swipe is fine; the arrow-button path is separate.
+
+## cont.2042 — write-handles absent from img2 scans even for CORRECTLY-RENDERED large tiles: the disjointness evidence was MEANINGLESS — img2 scan does not cover the real tile render path (2026-12-13)
+
+- Checked cont.2037 write dsts (55501/55512/55519/55526/55533 —
+  including the correctly-rendered large-image writes) against the
+  cont.2038 img2 scan log: ZERO present. Since large tiles render
+  pixel-perfect, the img2 direct/deepscan lanes cannot be the path
+  the tiles actually render through — the "disjoint handle sets"
+  smoking gun is void. h118/h178 were probably placeholder/
+  scrollbar fast-scroller bitmaps, not tile content.
+- Reset defect model with everything still proven: decode correct
+  for all 6, transform matrices correct, canvas write into target
+  correct for all 6 (blit_affine src nonzero proof). Large tiles
+  render perfectly through the REAL render path (unlogged — likely
+  the CanvasOp recording playback: BitmapDrawable.draw() records
+  drawBitmap into the view-root canvas which plays back onto the
+  window surface). The small-tile failure is therefore in the
+  RECORDING or PLAYBACK of the bitmap draw op — e.g. the op
+  captures the bitmap by value at record time BEFORE the
+  transform write lands (generation/copy capture), or playback
+  skips bitmaps below a size threshold.
+- Next exact steps: (1) read the BitmapDrawable draw() lane —
+  does it record CanvasOp::Bitmap with a COPY of the rgba bytes at
+  record time or a handle reference resolved at playback? A copy
+  captured pre-transform = exactly this defect (stale/zero content
+  for late-written bitmaps — and large images might coincidentally
+  write BEFORE their first record while small write after —
+  ordering-dependent); (2) if copy-at-record confirmed, the fix is
+  handle-reference capture; failing-first test: record drawBitmap,
+  THEN bitmap_commit new content, play back — assert playback
+  shows the NEW content.
+- Suite 926+1 green; UNPUSHED 0; disk 2.2Gi.
