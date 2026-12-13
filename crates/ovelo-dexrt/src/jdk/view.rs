@@ -30263,6 +30263,25 @@ pub(crate) fn layout_dialog_root(vm: &mut Vm, dialog: u32, root: u32) {
     let y = ((wh - height) / 2).max(0);
     let pl = pint(vm, parent, P_LEFT);
     let pt = pint(vm, parent, P_TOP);
+    // Idempotency (cont.1908): the sweep re-lays every dialog every
+    // pass — 19782 attach rows in one probe — and the constant
+    // detach+attach churn resets child layout before content settles
+    // (the empty-white-slab dialog defect). When nothing relevant
+    // changed — same parent, dimensions, and position — skip the
+    // detach/attach cycle entirely; the measure passes above are
+    // cheap and keep the signature honest.
+    let sig = [
+        pint(vm, root, P_LEFT),
+        pint(vm, root, P_TOP),
+        pint(vm, root, P_RIGHT),
+        pint(vm, root, P_BOTTOM),
+    ];
+    let want = [x - pl, y - pt, x - pl + width, y - pt + height];
+    let already_member = matches!(pseudo_get(vm, root, P_PARENT), Some(V::Ref(p)) if p == parent);
+    if sig == want && already_member {
+        vm.dialog_layout_active.remove(&root);
+        return;
+    }
     frame_set(vm, root, x - pl, y - pt, x - pl + width, y - pt + height);
     if let Some(V::Ref(old_parent)) = pseudo_get(vm, root, P_PARENT) {
         if old_parent != 0 {

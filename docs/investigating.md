@@ -34635,3 +34635,13 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
   Failing-first test shape: layout a dialog twice with unchanged
   inputs, assert the second pass performs no detach/attach. The
   empty-dialog content defect and this churn may be one root cause.
+
+## cont.1909 — dialog layout idempotency implemented (2026-12-13)
+
+- layout_dialog_root now skips the detach/attach cycle when the
+  dialog's frame signature (l/t/r/b) already matches the computed
+  target AND it is still a member of the same parent — measure passes
+  still run so the signature stays honest. Suite 870+37 green.
+  probe44 validates: attach-row count should collapse from ~19800
+  toward the number of distinct dialogs, and the edit-form capture
+  shows whether content now settles (white slab gone or populated).
