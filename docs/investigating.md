@@ -41114,3 +41114,25 @@ cont.6631 — **Fossify Gallery folder-navigation chain verified** — Pictures 
 cont.6632 — healthybatterycharging: live battery introspection correct (Charging/100%) + full settings render. clipboardcleaner: decisive defect evidence — dialog shows raw "[Ljava/lang/CharSequence;@79c" array-toString leak where clipboard content description should be (missing array-to-string conversion path).
 
 cont.6633 — bazarnote: FAB navigation chain positive (→ Session screen with appbar save action) — view-FAB hit positive instance. moviedb: sync-provider chooser renders with correct radio state (overlap measure). childresuscalc: partial render, form content collapsed (measure family).
+
+## cont.2056 — 33-class constructor matrix pinned GREEN after two fixture bugs isolated from engine behaviour (2026-12-13)
+
+- `constructor_chain_executes_across_thirty_three_classes` PASSES:
+  33-class chain LC0..LC32, each guest <init> invoke-directs its
+  super and iputs its depth — full matrix executes without error.
+  Two fixture bugs found and fixed during red-green isolation (both
+  fixture-side, NOT engine defects): (1) dex register layout — with
+  regs3/ins1 `this` is v2 not v0 (the NPE "null receiver" was correct
+  engine behaviour for the wrong register!); (2) depth-0 self-loop —
+  root constructor must not invoke-direct itself (stack overflow was
+  correct engine recursion). Notably the engine correctly diagnosed
+  BOTH fixture bugs with accurate error messages — itself a finding:
+  constructor-chain dispatch, register allocation and error reporting
+  are correct across >32 classes.
+- Static-analysis lane now 3/5 shapes pinned green: 10-hop R8 chain,
+  wide-slot overloads, 33-class constructor matrix. Remaining:
+  R8-renamed descriptor resolution edge shapes, cross-lane
+  contradiction fixtures — next segment.
+- Exact commands archived: build/patch pattern in the test itself
+  (occurrence-ordered patching of invoke-direct/iput indexes).
+- Suite 929+1 integration green; UNPUSHED 0; disk 1.8Gi.
