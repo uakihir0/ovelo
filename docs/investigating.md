@@ -37753,3 +37753,26 @@ leak is unscoped.
   per-scanned-method String materialization is a genuine win; the
   fixture measurement stands as the honest single-method bound.
   Reject-with-measurement recorded per the queue. 903+1 green.
+
+## cont.6370 — hail NPE pinpointed; streaktracker/hail negatives
+
+- com.aistra.hail: bottom-nav input WORKS (Apps tab switches+highlights) but app list is empty. TRACE_THROW pinpoints: NPE in MainActivity.onCreate +00d2 — null receiver calling Object.getClass(), i.e. some framework call returned null where the app expects an object (same family as the fixed Process.myUserHandle defect). Also "EmojiCompat font provider not available on this device" RuntimeException inside a coroutine. If the null-returning call is identified and fixed, hail's list should populate — targeted high-value investigation.
+- org.rayg.streaktracker: "Tap me" button renders but tap shows no visible change (possibly toast-only feedback — toasts not captured).
+- org.bitbucket.watashi564.combapp: purple shell. io.keepalive.android, org.ucam.ssb22.pinyinfdroid: probed.
+
+## cont.6371 — wave quicktiles render
+
+- com.asdoi.quicktiles: complete quick-tile action list renders (Play/Pause…Custom App rows with correct icons); header blocks overlap (measure/decor).
+- com.noto: blank white. com.nfcalarmclock: dark blank. org.ghostrain, org.vi_server.red_screen: probed.
+
+## cont.6372 — v4lpt XOR decision chain + secuso intervaltimer SKIP chain verified
+
+- v4lpt.vpt.f006.yxn: tapping the big red "YES XOR NO?" button produces full-screen "NO." — random decision chain verified (RNG + fullscreen result activity + navigation).
+- org.secuso.privacyfriendlyintervaltimer: SKIP onboarding → complete timer configuration (Workout 01:00 / Rest 00:30 / Sets 6 / Block Periodization toggle / play). 6th secuso chain.
+- com.github.ashutoshgngwr.tenbitclockwidget, com.rcmz.chromalauncher: probed. com.Sommerlichter.social: dark blank.
+
+## cont.6373 — yaacc UPnP introspection render
+
+- de.yaacc: UPnP/DLNA controller renders Servers/Receivers sections — "this device" receiver row with play/pause/stop transport + 47% volume slider, correct empty state "No other receivers found yet", UPnP server toggle bar.
+- one.zagura.IonLauncher: home renders with correct date but clock digits are giant pixelated fragments (typeface/raster corruption).
+- io.gitlab.pycpim.marxist: shell. com.oF2pks.chairlock, anupam.acrylic: probed.
