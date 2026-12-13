@@ -37881,3 +37881,8 @@ leak is unscoped.
 
 - io.github.kennethchoinfosec.haven (work-profile isolation tool): welcome onboarding renders correctly (icon + explanatory text). HONEST negative: the Next arrow image-button does not fire via coordinate taps — consistent with the view-image-button hit family (motioneye/fatesheets FABs).
 - de.toshsoft.tsvnc: VNC connection form renders (field labels show square-tofu corruption). nightlock.peppercarrot: black-cover grid persists (known). app.hkTransport, com.katsuyamaki.DroidOSFOSSLauncher: probed.
+
+## cont.6387 — timescale geological data tree render
+
+- org.tengel.timescale: geological timescale renders correct nested data — Phanerozoic/Cenozoic 66*, Mesozoic 251.902±0.024*, Paleozoic 538.8±0.2*, Archean/Hadean 4567* with colored era bars. Scientific data-tree rendering (text overlap measure defects noted).
+- com.samebits.beacon.locator: correct Bluetooth-LE-unavailable degradation. m.co.rh.id.a_news_provider: orange splash stuck. com.davidshewitt.admincontrol: probed.
