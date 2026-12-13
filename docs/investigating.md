@@ -38503,3 +38503,22 @@ overlaps the summary-text region. The saveLayer isolation semantics of
 the erase are approximated (no scratch-layer isolation), which is
 visually adequate here because the erased region sits over the window
 background.
+
+## cont.2003 — gallery silent-defect lane: evidence narrows to adapter-never-attached (2026-12-13)
+
+- media_cursor (db.rs) DOES scan external_root recursively with png
+  mime detection — the scan lane is implemented. Probe2 log tail
+  shows `[W/RecyclerView] No adapter attached; skipping layout`
+  repeatedly: the gallery grid never gets its adapter, meaning the
+  data pipeline never completes or a PERMISSION GATE sits in front
+  (fossify apps gate content behind runtime storage/media
+  permission grants). Log has zero permission denials visible —
+  consistent with the grant callback never firing either way.
+  Next exact step: METHDBG probe filtering
+  checkSelfPermission/requestPermissions/onRequestPermissionsResult
+  + shouldShowRequestPermissionRationale on org.fossify.gallery —
+  `pkill -9 -f ovelo-safe; cp target/debug/ovelo /tmp/ovelo-safe;
+  OVELO_METHDBG=Permission OVELO_PICKER_CANCEL=1 /tmp/ovelo-safe run
+  org.fossify.gallery > /tmp/galperm.log 2>&1 &` — then verify
+  whether the host auto-grants and whether the grant callback
+  reaches the activity. Pin with failing-first test.
