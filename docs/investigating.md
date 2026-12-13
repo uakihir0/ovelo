@@ -37676,6 +37676,12 @@ leak is unscoped.
 - Matrix extended with SeekBar, RatingBar, VideoView, SurfaceView —
   all construct clean, negative direction intact. 903+1 green.
 
+## cont.1973 — 5-hop guest chain coverage (2026-12-13)
+
+- constructor_chain_guest_subclass_smoke now covers a five-level chain
+  (D4→D3→D2→D1→D0→TextView): instantiation stays clean when the
+  framework parent is five hops up. 903+1 green.
+
 ## cont.6362 — wave snake/motioneye: FAB negative in view-based motioneye
 
 - S.N.A.K.E: black screen (game doesn't render).
