@@ -6964,11 +6964,18 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
         | "Ljava/util/function/Function;"
         | "Ljava/util/function/BiFunction;"
         | "Ljava/util/function/Consumer;"
+        | "Ljava/util/function/IntConsumer;"
+        | "Ljava/util/function/LongConsumer;"
+        | "Ljava/util/function/DoubleConsumer;"
         | "Ljava/util/function/BiConsumer;"
         | "Ljava/util/function/Predicate;"
         | "Ljava/util/function/BiPredicate;"
         | "Ljava/util/function/UnaryOperator;"
         | "Ljava/util/function/BinaryOperator;" => &[OBJ],
+        "Ljava/util/stream/Stream$Builder;" => &["Ljava/util/function/Consumer;", OBJ],
+        "Ljava/util/stream/IntStream$Builder;" => &["Ljava/util/function/IntConsumer;", OBJ],
+        "Ljava/util/stream/LongStream$Builder;" => &["Ljava/util/function/LongConsumer;", OBJ],
+        "Ljava/util/stream/DoubleStream$Builder;" => &["Ljava/util/function/DoubleConsumer;", OBJ],
         // ----- java.util.date/calendar
         "Ljava/util/Date;" => &[
             "Ljava/io/Serializable;",
