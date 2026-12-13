@@ -35670,3 +35670,8 @@ site regardless of how the divergence arises.
 
 - org.videolan.vlc: SKIP onboarding chain VERIFIED — onboarding (cone logo decoded) → SKIP → main UI with VIDEOS/PLAYLISTS tabs and bottom navigation (Video/Audio/Browse/Playlists/More), loading spinners active. VLC media library scanning family — seeded media gap noted.
 - dnsfilter.android: advanced settings render with correct check states; startup dialog family.
+
+## cont.6167 — wave harvest
+
+- hpl.apps.android.math: scientific calculator renders fully (correct keypad). Honest partial: digit taps land but expression entry doesn't reflect digits (input mismatch family — recorded).
+- org.akvo.rsr.up: login form renders accurately. de.monocles.browser: splash with live "Loading EasyList" progress state.
