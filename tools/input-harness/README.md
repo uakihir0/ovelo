@@ -12,6 +12,12 @@ and similar; they live in the repo so they survive `/tmp` cleanup.
   `CGEventCreateKeyboardEvent.restype = c_void_p` declaration is mandatory;
   without it the process can segfault.
 - `cap.swift list` — print the frontmost ovelo window id for `screencapture -l`.
+  NEVER invoke it in a polling loop as `swift cap.swift` — the interpreter
+  compiles on cache-miss and concurrent/rapid invocations jam on the build
+  lock, silently returning empty window ids while the window is onscreen
+  (cont.7028 — this artifact fabricated an entire phantom boot-latency
+  investigation). For series/loops compile once and loop the binary:
+  `swiftc tools/input-harness/cap.swift -o /tmp/capbin` (0.2s per call).
 - `winpos.swift` — print `window-id x y w h` of ovelo windows.
 
 ## Coordinate conversion
