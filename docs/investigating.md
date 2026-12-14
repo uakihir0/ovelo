@@ -45181,3 +45181,5 @@ cont.2399 — monitor re-entrancy pin GREEN (+1 test): recursive enter pairs com
 cont.7146 — screentime custom 24-hour circular dial canvas correct (correct hour positions + correct Day-Reset marker). weathergrid/diaspora contentful renders.
 
 cont.2400 — move-result-wide cross-frame pin GREEN after fixture fix (+1 test) + shallow census re-confirmed isolated: 5.02 allocs/throw, 1444ns — evidence shallow-throw-confirm-cont2400.log.gz. Fixture lesson: const-wide unit3 is <<48 — 0x4000 in unit3, not 0x0040 (off by 256). Wide results cross frame boundaries exactly. Exact next: fill-array-data wide elements pin + instantiate census cadence; deferred list unchanged.
+
+cont.7147 — reddinator FLAGSHIP live Reddit feed: real posts with decoded photos + correct vote counts (11.0k/7779) + correct comment counts. KEY SPECIMEN: title bar shows "{{a-refresh}" template-token leak — fmt family specimen #3 (neutriNote JustNow-pattern + class-name leaks). solitaire_cg/noice/yacguide contentful renders.
