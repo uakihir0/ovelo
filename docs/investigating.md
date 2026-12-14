@@ -43423,3 +43423,5 @@ Residual uncertainty: whether real-device rest-state width is truly
 56px or a wider pill is UNVERIFIED against a physical device — the
 device-faithful target for this leaf is now uncertain, downgrading it
 from confirmed-defect to cosmetic-divergence-candidate.
+
+cont.6974 — us.spotco.maps WEBVIEW-POSITIVE #4 (most complex yet): full Google Maps renders in webview — Seattle vector tiles with street labels/ferry routes/landmarks, traffic card ("Heavy traffic in this area" — live traffic data!), category chips, zoom controls, scale bar, correct attribution. Remote webview content pipeline handles even tile-based interactive maps. geauxweather/skillapp/miyazaki: dark renders pending. lespas/gctools/primftpd/stepandheightcounter: shells.
