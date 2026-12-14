@@ -69,6 +69,31 @@ relative to the running script clock, with command-specific padding — see
 - Install store layout: `~/.ovelo/store/apps/<pkg>@<hash>/current` is a
   metadata file; the apk blob is `~/.ovelo/store/apks/<sha256>`.
 
+## Debugging technique lessons (hard-won)
+
+- A `[throw]` trace line is not proof of a defect: libraries use
+  exceptions as control flow deliberately (Room's createOpenDelegate
+  throws NotImplementedError by design as version detection, caught
+  for the legacy createOpenHelper fallback). Verify whether the throw
+  is caught before treating it as the bug.
+- Exception stack frames printed by the app's own logger can attribute
+  the failure to downstream propagation frames (feeders's kc2.g NPE
+  looked like corrupt fields but the true origin was rr1.G's reflective
+  annotation scan). Use OVELO_TRACE_THROW=1 to find the TRUE throw
+  origin — it prints at raise time, not catch/print time.
+- `null receiver calling X arg=I32(1)` means a raw boolean/int sits in
+  a reference slot — type confusion upstream, not a null-object bug.
+  Prime suspects: reflective invocation results (Method.invoke must
+  box primitives — JVM contract), move-result/move-result-object width
+  confusion, coroutine register spill/restore mismatches.
+- OVELO_TRACE_FIELD='Lcls;.fieldName' traces both iget and iput for
+  one field — the decisive tool for "is the field corrupt or is the
+  reader confused" questions.
+- When grep-counting in verify scripts, never write `VAR=$(grep -c pat
+  x || echo 0)` — on zero matches grep prints 0 AND exits 1, so the
+  fallback appends a second line breaking arithmetic. Use
+  `VAR=$(grep -c pat x 2>/dev/null | head -1); VAR=${VAR:-0}`.
+
 ## Git/docs workflow notes
 
 - `docs/investigating.md` conflicts constantly under concurrent sessions.
