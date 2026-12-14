@@ -44106,6 +44106,8 @@ cont.2264 — typed static narrow read pins GREEN (+2 tests):
 - NOTE: legacy static_field_persists pin uses 0x69 (sput-object) for an int field and passes because the engine stores width-uniformly — opcode-width strictness is NOT enforced at runtime; benign but worth knowing.
 - Exact next: array-length of object-array or iget-byte/iboolean typed instance reads or shl-long-lit forms; census cadence maintained; deferred list unchanged.
 
+cont.7031 — motioneyeclient: correct empty-state render (dark theme, correct title/icons) but FAB hit-negative (coordinate tap inert) — FAB hit-failure family specimen. openstud/flowitgame/infraarcana: dark/blank shells (native or measure families).
+
 cont.2265 — typed instance byte pin GREEN (+1 test):
 - instance_byte_field_reads_sign_extend: iput-byte/iget-byte 0x80 roundtrips as -128 sign-extended.
 - Fixture bug caught first: wrote iget as 0x1056 (B=1,A=0 — reads object from wrong reg, null-faults) instead of 0x0156 — same (B<<4)|A nibble-order lesson as cont.2260, now recurring twice; the correct habit: ALWAYS compute high byte as (obj<<4)|dest explicitly in the comment.
@@ -44131,3 +44133,5 @@ cont.2266 — if-eq two-register pin GREEN (+1 test, both directions):
 - Fixture arithmetic catch: branch offsets count UNITS from the branch instruction start — +5 for this layout, not the +3 guessed from instruction count.
 - Audit lane data-backed negative: scanned all 22c-format literals in the test suite for reversed (B<<4)|A encodings — zero remaining suspicious patterns after cont.2260/2265 fixes.
 - Exact next: if-ne inverse pin or if-eq reference-identity pin (same object branches, distinct objects fall through); census cadence maintained; deferred list unchanged.
+
+cont.7032 — AntennaPod (MAJOR podcast client) NAV+SEARCH CHAIN: correct empty-state home with correct 5-tab bottom nav → Subscriptions tap fires correct navigation (title change, FAB appears, correct empty state) → search screen correct. Honest: FAB hit-negative (specimen joins FAB family). learndigits/apiflow/dapnetmobile/hacs/TPC/randomix: shells.
