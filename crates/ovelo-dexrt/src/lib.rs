@@ -37802,6 +37802,43 @@ fn monitor_exit_without_enter_is_lenient() {
     }
 }
 
+// array-length on null fault pin (cont.2345): reading array-length of
+// a null reference faults the invoke — null arrays have no length.
+#[test]
+fn array_length_on_null_faults() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Alen;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 2,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0012, // u0: const/4 v0,0 — null
+                0x1021, // u1: array-length v1,v0 — 12x: op 0x21, high byte (B<<4)|A = 0x10 → v1<-v0
+                0x010f, // u2: return v1 — unreachable if fault correct
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Alen;", "mk").into();
+    match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(_) => panic!("array-length on null must fault"),
+        Err(_) => {}
+    }
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
