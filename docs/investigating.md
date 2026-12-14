@@ -41292,3 +41292,5 @@ cont.6660 — moneytracker ADD EXPENSE chain verified — form with correct live
 cont.6661 — moekadu metronome dialog chain verified — checkbox+ACKNOWLEDGED dismiss → clean instrument UI (120 bpm, note glyph, tempo dial, beat staff).
 
 cont.6662 — mhworlddatabase: Monsters shell+tabs render but list body empty (sqlite-asset family evidence). knot: search render with overlap measure defects.
+
+cont.6663 — pile: onboarding render positive, Skip no-op (compose clickable family). biglybt: onboarding pager renders, bottom text overlap (measure family).
