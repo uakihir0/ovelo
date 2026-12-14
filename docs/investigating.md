@@ -43307,3 +43307,5 @@ cont.2168 — const-wide/high16 pin GREEN:
 cont.2169 — move-result-wide pairing pin GREEN:
 - move_result_wide_delivers_both_halves: wide result 0x100000005L crosses invoke-static with both halves intact (truncates to exactly 5) — wide handoff pairing pinned end to end. Suite crosses 1040. Encoding notes: return-wide is 11x op 0x10, move-result-wide 0x0b.
 - Exact next: move-result-object identity pin (same object reference across the handoff); census cadence maintained; deferred list unchanged.
+
+cont.6965 — NewPipe (MAJOR YouTube client) LIVE FEED FLAGSHIP: real live streams fetched + thumbnails decoded (LA CASA DE ALOFOKE 3, Florida severe weather 524 watching, Ali Siddiq TV) + LIVE badges + viewer counts + channel names — network→decode→list end-to-end; first-run "Keep Android Open" info dialog renders with OK/Details (honest caveat: dialog overlaps list — layering correct but visual noise). salmontracker/farebot/drinkable: rich dark renders pending triage.
