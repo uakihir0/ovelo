@@ -43174,3 +43174,7 @@ cont.6949 — kochitransitgo: planner renders with station dropdowns (honest cav
 cont.2159 — census re-confirmation isolated (post char/short fix):
 - virtual_scalar_dispatch_alloc_census ALONE: 4.00 allocs/call, 805 ns/call over 2000 iterations — scalar floor holds on the current post-merge tree including the cont.2156 char/short extension fix. virtual_ref_dispatch_alloc_census ALONE: 8.00 allocs/call, 968 ns/call — ref floor holds (closed lane, expected). Evidence gzipped: scalar-confirm-cont2159.log.gz, ref-dispatch-confirm-cont2159.log.gz.
 - Exact next: boolean array normalization probe or next correctness pin; census cadence maintained; deferred list unchanged.
+
+cont.6950 — justchess partial chain: menu renders with chess-piece bitmaps; Single Player tapview FIRES → black/white choice dialog; White FIRES → NEW GAME screen (honest caveats: piece bitmaps render enormously overscaled — measure/bitmap-scaling defect; NEW GAME tap does NOT transition — board unreachable; hit negative). complica4: splash logo renders.
+
+cont.6951 — batterytemperature FLAGSHIP instrument with honest fidelity caveats: live battery reading 30.0°C + scrolling graph with time axis (-58s..0s) + logging controls + alarm settings all render, BUT severe text-overlap measure defects (y-axis labels overlapping, log file path overlapping menu items, stray menu popup). Content correct, layout fidelity poor — measure family. inofficialgolem: measure-collapse shell (fragmented text). vergissnix: blank.
