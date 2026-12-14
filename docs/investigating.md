@@ -45627,3 +45627,5 @@ empty FAILs were disk-full artifacts (signature documented in
 AGENTS.md), all six pass on rerun with the in-place park change
 included. In-place untimed park implementation validated regression-
 free.
+
+cont.2436 — instanceof array-mismatch pin GREEN first-try (+1 test; int array NOT instanceof [J, no primitive width covariance) + scalar census re-confirmed isolated: 4.00 allocs/call — evidence scalar-confirm-cont2436.log.gz. Exact next: ref census cadence + instanceof up-cast positive pin (subclass instanceof superclass); deferred list unchanged.

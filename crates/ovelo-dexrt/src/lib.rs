@@ -42667,6 +42667,58 @@ fn instanceof_object_matches_array() {
     assert_eq!(r, Some(V::I32(1)), "arrays must be instanceof Object");
 }
 
+// instanceof array-mismatch pin (cont.2436): an int array is NOT an
+// instance of the long-array type — array element types discriminate
+// exactly, no covariance between primitive widths.
+#[test]
+fn instanceof_wrong_array_type_mismatches() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Iom;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 3,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x1112, // u0: const/4 v1,1
+                0x1023, 0x0000, // u1-2: new-array v0,v1,[I — patched with [I
+                0x0220, 0x0000, // u3-4: instance-of v2,v0,[J — patched with [J — mismatch
+                0x020f, // u5: return v2
+            ],
+            tries: vec![],
+        }],
+    };
+    ovelo_dex::testdex::extra_type("[I");
+    ovelo_dex::testdex::extra_type("[J");
+    let (mut bytes, ix) = build(&[cls]);
+    let tarr = ix.t("[I") as u16;
+    let tlong = ix.t("[J") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        let u = u16::from_le_bytes([bytes[i], bytes[i + 1]]);
+        if u == 0x1023 {
+            bytes[i + 2..i + 4].copy_from_slice(&tarr.to_le_bytes());
+        } else if u == 0x0220 {
+            bytes[i + 2..i + 4].copy_from_slice(&tlong.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Iom;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("instanceof mismatch invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(0)), "int array must NOT be instanceof long array");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
