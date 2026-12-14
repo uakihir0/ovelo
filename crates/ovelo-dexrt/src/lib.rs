@@ -44079,6 +44079,95 @@ fn invoke_interface_range_dispatches_to_implementation() {
     assert_eq!(r, Some(V::I32(8)), "range-form interface dispatch must reach implementation");
 }
 
+// invoke-super/range override-bypass pin (cont.2465): the range form of
+// invoke-super must bypass the receiver's override exactly like the
+// register-list form — superclass body executes.
+#[test]
+fn invoke_super_range_bypasses_override() {
+    let sup = C {
+        ext: false,
+        class: "Lpin/SrSup;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "val",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: true,
+            regs: 2,
+            ins: 1,
+            outs: 0,
+            insns: vec![
+                0x3012, // u0: const/4 v0,3 — (3<<4)|0 = 0x30
+                0x000f, // u1: return v0
+            ],
+            tries: vec![],
+        }],
+    };
+    let sub = C {
+        ext: false,
+        class: "Lpin/SrSub;",
+        sup: Some("Lpin/SrSup;"),
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![
+            M {
+                name: "val",
+                lits: &[],
+                ret: "I",
+                params: &[],
+                is_virtual: true,
+                regs: 2,
+                ins: 1,
+                outs: 0,
+                insns: vec![
+                    0x7012, // u0: const/4 v0,7 — the override value
+                    0x000f, // u1: return v0
+                ],
+                tries: vec![],
+            },
+            M {
+                name: "callSup",
+                lits: &[],
+                ret: "I",
+                params: &[],
+                is_virtual: true,
+                regs: 2,
+                ins: 1,
+                outs: 1,
+                insns: vec![
+                    0x0175, 0x0000, 0x0001, // u0-2: invoke-super/range {v1},val — receiver at v1 — idx patched with SUPER method
+                    0x000c, // u3: move-result v0
+                    0x000f, // u4: return v0
+                ],
+                tries: vec![],
+            },
+        ],
+    };
+    let (mut bytes, ix) = build(&[sup, sub]);
+    let mid = ix.m("Lpin/SrSup;", "val") as u16;
+    let mut patched = 0;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        let u = u16::from_le_bytes([bytes[i], bytes[i + 1]]);
+        if u == 0x0175 {
+            bytes[i + 2..i + 4].copy_from_slice(&mid.to_le_bytes());
+            patched += 1;
+        }
+    }
+    assert_eq!(patched, 1);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let obj = vm.alloc_instance_raw("Lpin/SrSub;").unwrap();
+    let r = vm.call_virtual_rt(obj, "callSup", &[]);
+    match r {
+        Ok(Some(V::I32(3))) => {}
+        _ => panic!("super range must bypass override and yield 3"),
+    }
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
