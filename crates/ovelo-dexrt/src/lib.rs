@@ -34558,6 +34558,49 @@ fn shr_long_sign_fills_ushr_long_zero_fills() {
     }
 }
 
+// add-double IEEE absorption pin (cont.2290): 0.1+0.2 must NOT equal
+// 0.3 in f64 — the exact sum is 0.30000000000000004. An engine that
+// "helpfully" rounds decimal-looking results breaks every
+// bit-expecting guest computation.
+#[test]
+fn add_double_point_one_plus_point_two_is_not_point_three() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Ad;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 9,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0018, 0x999au16, 0x9999u16, 0x9999u16, 0x3fb9u16, // u0-3 const-wide v0,0.1d
+                0x0218, 0x999au16, 0x9999u16, 0x9999u16, 0x3fc9u16, // u4-7 const-wide v2,0.2d
+                0x04ab, 0x0200u16, // u8-9 add-double v4,v0,v2 — op 0xab
+                0x0618, 0x3333u16, 0x3333u16, 0x3333u16, 0x3fd3u16, // u10-13 const-wide v6,0.3d
+                0x0830, 0x0604u16, // u14-15 cmpg-double v8,v4,v6 — BB=v4 low=4 CC=v6 high=6
+                0x080f, // u16 return v8 — expect +1: 0.30000000000000004 > 0.3
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Ad;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("add-double invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(1)), "0.1+0.2 must exceed 0.3 — exact IEEE arithmetic");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern

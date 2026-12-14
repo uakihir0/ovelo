@@ -44341,3 +44341,7 @@ cont.2289 — sub-long borrow + shr/ushr-long fill pins GREEN (+2 tests):
 - Exact next: add-long carry pin for completeness or float arithmetic bit-exact pins (mul-float/add-float); census cadence maintained; deferred list unchanged.
 
 cont.7051 — assistral (Vibe/Mastodon webview): ToS dialog renders correct with hyperlinks BUT accept hit-negative — likely webview hit family specimen #6. microtimer/minimalcurconv/heliodos/notificationdictionary render partial; smither dark shell.
+
+cont.2290 — add-double IEEE exactness pin GREEN (+1 test):
+- add_double_point_one_plus_point_two_is_not_point_three: 0.1+0.2 > 0.3 exactly — no decimal-niceness rounding anywhere in the double arithmetic path.
+- Exact next: float absorption pin (1e10f+1.0f=1e10f exactly absorbed) or double overflow-to-infinity pin; census cadence maintained; deferred list unchanged.
