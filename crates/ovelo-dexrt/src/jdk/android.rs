@@ -26960,7 +26960,7 @@ fn graphics_call(
             // (the fossify material-switch white blob: the track vector is
             // a literal-white tint base colored only by runtime setTintList).
             | "setTint" | "setTintList" | "setFillColor" | "getCurrent" | "getState"
-            | "isStateful",
+            | "isStateful" | "getPadding",
         ) if c.ends_with("Drawable;")
             || vm.assignable_desc(c, "Landroid/graphics/drawable/Drawable;") =>
         {
@@ -26979,6 +26979,18 @@ fn graphics_call(
                         // copyBounds() — returns the bounds Rect.
                         Some(Some(bounds_rect(vm, h)))
                     }
+                }
+                "getPadding" => {
+                    // BitmapDrawable without nine-patch chunk data reports
+                    // zero padding. The truthfulness ordering matters: an
+                    // unimplemented no-op leaves the caller's shared scratch
+                    // Rect holding whatever a previous consumer wrote —
+                    // SwitchCompat's mTempRect accumulates stale geometry,
+                    // corrupting thumbWidth = intrinsic - left - right.
+                    if let Some(&V::Ref(dst)) = args.get(1) {
+                        rect_write(vm, dst, 0, 0, 0, 0);
+                    }
+                    Some(Some(V::I32(0)))
                 }
                 "setBounds" => {
                     // (l,t,r,b) or (Rect)
@@ -34983,6 +34995,35 @@ mod insets_tests {
                 pseudo_get(vm, h, P_RECT_B).map(i32v).unwrap_or(0),
             ],
         )
+    }
+
+    #[test]
+    fn drawable_get_padding_zero_fills_scratch_rect() {
+        let mut vm = test_vm();
+        let drawable = host(&mut vm, "Landroid/graphics/drawable/Drawable;", HostState::Empty);
+        // The caller's shared scratch Rect arrives holding stale geometry
+        // from a previous consumer (SwitchCompat's mTempRect pattern) —
+        // getPadding must overwrite every edge, not leave leftovers.
+        let rect = host(&mut vm, "Landroid/graphics/Rect;", HostState::Empty);
+        if let V::Ref(rh) = rect {
+            rect_write(&mut vm, rh, 40, 30, 240, 48);
+        }
+        let ret = call1(
+            &mut vm,
+            "Landroid/graphics/drawable/Drawable;",
+            "getPadding",
+            "(Landroid/graphics/Rect;)Z",
+            &[drawable, rect],
+        );
+        assert_eq!(ret, V::I32(0), "zero padding reports false per contract");
+        let V::Ref(rh) = rect else { panic!("rect ref") };
+        let after = [
+            pseudo_get(&vm, rh, P_RECT_L).map(i32v).unwrap_or(-1),
+            pseudo_get(&vm, rh, P_RECT_T).map(i32v).unwrap_or(-1),
+            pseudo_get(&vm, rh, P_RECT_R).map(i32v).unwrap_or(-1),
+            pseudo_get(&vm, rh, P_RECT_B).map(i32v).unwrap_or(-1),
+        ];
+        assert_eq!(after, [0, 0, 0, 0], "scratch rect fully zero-filled");
     }
 
     #[test]
