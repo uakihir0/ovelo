@@ -2064,13 +2064,24 @@ impl GuestUi {
                 |ui, vm, a| {
                     let this = ref_arg(a, 0)?;
                     let raw = match a.get(1) {
-                        Some(V::Ref(h)) => match vm.color_state_list_resting(*h) {
-                            // A resolved zero is a valid transparent color;
-                            // only an absent/unresolved list falls back to
-                            // the theme's primary text color.
-                            Some(V::I32(c)) => Some(c),
-                            _ => ovelo_dexrt::theme_color(vm, 0x01010036).map(|c| c as i32),
-                        },
+                        Some(V::Ref(h)) => {
+                            // Resolve through the view's own context chain
+                            // when bound: flattened slots carrying positive
+                            // reference ids re-chase overlay-only attrs
+                            // (colorOnContainer family) post-overlay, exactly
+                            // like the device's lazy ColorStateList.
+                            let resolved = match vm.view_context(this) {
+                                Some(cx) => vm.color_state_list_resting_for_context(cx, *h),
+                                None => vm.color_state_list_resting(*h),
+                            };
+                            match resolved {
+                                // A resolved zero is a valid transparent color;
+                                // only an absent/unresolved list falls back to
+                                // the theme's primary text color.
+                                Some(V::I32(c)) => Some(c),
+                                _ => ovelo_dexrt::theme_color(vm, 0x01010036).map(|c| c as i32),
+                            }
+                        }
                         Some(V::I32(c)) => Some(*c),
                         _ => return Err(crate::err("guest.arg.type")),
                     };
@@ -3582,6 +3593,24 @@ impl GuestUi {
                                     this,
                                     ovelo_dexrt::P_ATTRS,
                                     V::Ref(at),
+                                );
+                            }
+                        }
+                        // mContext is the constructor-arg context on device:
+                        // material widgets chain the MaterialThemeOverlay-
+                        // wrapped context up here, and it carries the
+                        // overlay theme layer every context-aware color lane
+                        // needs. Inflation-time materialization seeds the
+                        // ACTIVITY context instead, which is exactly the
+                        // pre-wrap context the constructor chain replaced
+                        // (the EFAB transparent-label lane, cont.6788).
+                        if let Some(V::Ref(cx)) = a.get(1).copied() {
+                            if cx != 0 {
+                                ovelo_dexrt::pseudo_set(
+                                    _vm,
+                                    this,
+                                    ovelo_dexrt::P_CONTEXT,
+                                    V::Ref(cx),
                                 );
                             }
                         }

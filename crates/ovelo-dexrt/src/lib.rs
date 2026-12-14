@@ -7352,6 +7352,22 @@ impl Vm {
             .or_else(|| jdk::android::color_state_list_resting_color(self, h))
     }
 
+    /// Context-aware resting resolution: positive reference ids carried
+    /// in flattened slots chase through the owning context's overlay-first
+    /// theme chain, so overlay-only attrs (the M3 colorOnContainer family)
+    /// resolve exactly like the device's composited applyStyle layers.
+    pub fn color_state_list_resting_for_context(&self, cx: u32, h: u32) -> Option<V> {
+        jdk::android::color_state_list_resting_color_for_context(self, cx, h)
+    }
+
+    /// The view's owning context handle, when bound.
+    pub fn view_context(&self, h: u32) -> Option<u32> {
+        match jdk::pseudo_get(self, h, jdk::view::P_CONTEXT) {
+            Some(V::Ref(cx)) if cx != 0 => Some(cx),
+            _ => None,
+        }
+    }
+
     /// Resolve `name` on `ci`'s chain for `args`, retrying with each
     /// scalar boxed into its `Number` mirror (`HostState::Slot`) when
     /// the plain image misses. A raw `V::I64` out of a JSON map fed
@@ -27101,6 +27117,70 @@ fn invoke_static_move_result_delivers_exactly() {
         Err(_) => panic!("invoke-static invoke must succeed"),
     };
     assert_eq!(r, Some(V::I32(7)), "move-result must deliver exactly what callee returned");
+}
+
+// Argument-passing pin (cont.2144): an argument passed through
+// invoke-static's register nibbles must arrive in the callee's tail
+// parameter register exactly — the 35c register encoding and the
+// params-in-tail layout both exercised in one value-asserting pin.
+#[test]
+fn invoke_static_argument_arrives_exactly() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Ap;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![
+            M {
+                name: "dbl",
+                lits: &[],
+                ret: "I",
+                params: &["I"],
+                is_virtual: false,
+                regs: 1,
+                ins: 1,
+                outs: 0,
+                insns: vec![
+                    0x00b0, 0x0000, // hmm — add-int/2addr v0,v0: A=0,B=0 → 0x00b0 — v0 += v0 doubles
+                    0x000f, // return v0
+                ],
+                tries: vec![],
+            },
+            M {
+                name: "caller",
+                lits: &[],
+                ret: "I",
+                params: &[],
+                is_virtual: false,
+                regs: 1,
+                ins: 0,
+                outs: 1,
+                insns: vec![
+                    0x5012, // const/4 v0,5
+                    0x1071, 0x0000, 0x0000, // invoke-static {v0}, dbl — count in bits 12-15, G bits 8-11
+                    0x000c, // move-result v0
+                    0x000f, // return v0
+                ],
+                tries: vec![],
+            },
+        ],
+    };
+    let (mut bytes, ix) = build(&[cls]);
+    let ci = ix.m("Lpin/Ap;", "dbl") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x1071 {
+            bytes[i + 2..i + 4].copy_from_slice(&ci.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Ap;", "caller").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("argument invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(10)), "5 passed in must double to exactly 10");
 }
 
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a

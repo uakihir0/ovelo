@@ -43030,3 +43030,64 @@ cont.2143 — invoke-static + move-result pin GREEN:
 - Exact next: argument-passing pin (35c register nibbles); census re-confirmation; deferred list unchanged.
 
 cont.6938 — bouncy: GAME #23 PLAYABLE — coordinate tap chain starts the pinball table; live game canvas renders (bumpers/lanes/flippers wireframe + ball in play + score 0 + pause + 3 remaining-ball indicators). Coordinate taps DO work on this custom-canvas app (vs shipcaptain/mobapp negatives — hit-reliability is app-specific). platypush/nanji/BatteryIndicator/slideshow/tuttocounter probed in wave.
+
+cont.2144 — argument-passing pin GREEN:
+- invoke_static_argument_arrives_exactly: 5 passed through invoke-static's register encoding arrives in the callee's tail param and doubles to exactly 10 — 35c register nibbles and params-in-tail layout pinned together.
+- 35c nail-down: arg count is bits 12-15 (HIGH nibble of high byte), G/5th-reg bits 8-11 — inverted from the naive reading; a count-in-low-nibble encoding silently passes ZERO arguments (fifth fixture-encoding catch class).
+- Exact next: census re-confirmation; one correctness pin per segment; deferred list unchanged.
+
+## cont.6879 — EFAB "Add"-label leaf CLOSED as device-faithful (upstream source ground truth); P_CONTEXT constructor seeding + pseudo-slot collision fix
+
+**The multi-session EFAB transparent-text leaf was a false premise.** Full
+mechanism decode from dex disassembly plus the upstream AnkiDroid source
+(`DeckPickerFloatingActionMenu.kt`, local copy `~/ovelo-work/ankidroid-src`):
+
+- `init { binding.fabMain.isExtended = false }` — the speed-dial controller
+  collapses fab_main at init ON DEVICE TOO. `extend()` is only ever called
+  from `showFloatingActionMenu()` (the tap-to-open path). The circular
+  "+"-only FAB with transparent text IS the device-correct resting state.
+- material EFAB internals (R8-obfuscated names decoded): `setExtended(Z)`
+  picks strategy `k0`/`j0` (ut2 instances); `ut2.h()` gates the run on
+  state-change + icon non-null + text non-empty; `ut2.g()` writes
+  `EFAB.r0`, then either reapplies original colors `A(u0)` (extend) or
+  `A(ColorStateList.valueOf(0))` (shrink, text present). `A()` is a
+  private super-only `setTextColor` backdoor that bypasses the
+  u0-refreshing override so the collapse never pollutes the saved colors.
+- ovelo executes this EXACTLY: init-collapse writes transparent once
+  (observed), nothing re-extends (methdbg: exactly 2 setExtended calls
+  boot-wide, matching the dex call graph). The behavior is 1:1
+  device-faithful; the residual visual divergences are the FAB resting
+  position (top-left 20,20 instead of bottom-end — measure/CoordinatorLayout
+  family) and width-collapse animation completeness, NOT color.
+- The sibling write through `j10.l()` is `setCreateDeckButtonLabel()` —
+  it targets the add_deck_button sibling (not fab_main) and correctly
+  restored `ff1d1b20` — proving the u0 capture/reapply lane and the
+  overlay-chain color resolution both work end-to-end.
+
+The investigation chain was NOT wasted: it produced per-context
+Theme.applyStyle compositing, framework constructor emulation, the
+bridge-ctor shadowing fix, and chain-aware color resolution — all
+verified correctness improvements. This segment adds:
+
+- **Bridge ctor seeds P_CONTEXT from the constructor-arg context**
+  (guest.rs): mContext is definitionally the ctor-arg context on device,
+  and material widgets chain the MaterialThemeOverlay-wrapped context up
+  to it. Inflation-time materialization seeds the pre-wrap activity
+  context instead — the bridge-registered classes (Button/TextView/View
+  family) never saw the wrapper, blinding every context-aware color lane
+  on exactly the M3 widgets that need it. Inflate-time seeding only
+  applies `is_none` (view.rs:17394), so the constructor stamp wins.
+- **Bridge setTextColor(CSL) resolves through the view's own context
+  chain** (`color_state_list_resting_for_context` exported in lib.rs):
+  flattened slots carrying positive reference ids re-chase overlay-only
+  attrs post-overlay, like the device's lazy ColorStateList.
+- **Pseudo-slot collision fixed at the root**: P_THEME_OWNER and
+  P_TRANSY both occupied MAX-944 in main (a cross-session merge
+  collision the uniqueness test caught) — theme-owner writes were
+  aliasing translation-Y state. P_THEME_OWNER renumbered to MAX-899.
+- TypedArray.getColor chain-aware resolution (previous segment's
+  uncommitted work) included: overlay-first chain captured on the
+  TypedArray consults `theme_color_apk_in_chain` before the global lane.
+
+compat.md correction: the "fab_main transparent text-color lane" is not a
+defect — removed from AnkiDroid.A remaining gaps.
