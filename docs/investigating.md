@@ -42906,3 +42906,7 @@ cont.6919 — zazentimer: sessions list correct (Zazen and Kinhin 55:30 etc); ST
 cont.2123 — if-eqz branch pins GREEN:
 - if_eqz_branches_on_zero_and_falls_through_on_nonzero: zero takes the branch (returns 7), nonzero falls through (returns 5) — value-asserting in both directions. Branch lane opened. Branch offsets are in units relative to the if instruction itself.
 - Exact next: sparse/packed-switch lane probe; census re-confirmation; deferred list unchanged.
+
+cont.2124 — sparse-switch pin GREEN:
+- sparse_switch_dispatches_on_key_and_default: matching key jumps to case target (I32(7)), non-matching key falls to default (I32(6)) — payload machinery (ident 0x0200, key tables, signed targets relative to switch insn) verified end-to-end. Switch lane opened. const/4 positive range is only 0-7 (nibble 8-15 sign-extends) — third literal-encoding catch.
+- Exact next: packed-switch pin; census re-confirmation; deferred list unchanged.

@@ -26174,6 +26174,61 @@ fn if_eqz_branches_on_zero_and_falls_through_on_nonzero() {
     assert_eq!(r, Some(V::I32(5)), "nonzero must fall through");
 }
 
+// sparse-switch pin (cont.2124): matching keys must jump to their
+// case targets and a non-matching key must fall through to default —
+// the payload machinery (idents, key tables, signed targets) is the
+// most intricate control-flow encoding in dex.
+#[test]
+fn sparse_switch_dispatches_on_key_and_default() {
+    fn switch_method(name: &'static str, key_nib: u16) -> M {
+        M {
+            name,
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 2,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                (key_nib << 12) | 0x12, // const/4 v0,key (signed nibble)
+                0x002c, 0x0007, 0x0000, // sparse-switch v0,+7 — payload at unit8
+                0x6112, // const/4 v1,6 — default value at unit4
+                0x010f, // return v1 (unit5)
+                0x7112, // const/4 v1,7 — case target (unit6)
+                0x010f, // return v1 (unit7)
+                0x0200, 0x0001, // payload: sparse ident, size=1 (units 8-9)
+                0x0005, 0x0000, // key 5 (s32 le)
+                0x0005, 0x0000, // target +5 from unit1 → unit6
+            ],
+            tries: vec![],
+        }
+    }
+    let cls = C {
+        ext: false,
+        class: "Lpin/Sw;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![switch_method("hit", 5), switch_method("miss", 3)],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let hit: GIdx = ix.m("Lpin/Sw;", "hit").into();
+    let r = match vm.invoke(hit, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("hit invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(7)), "matching key must hit the case");
+    let miss: GIdx = ix.m("Lpin/Sw;", "miss").into();
+    let r = match vm.invoke(miss, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("miss invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(6)), "non-matching key must hit default");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
