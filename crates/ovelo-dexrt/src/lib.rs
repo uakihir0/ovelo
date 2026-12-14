@@ -26847,6 +26847,55 @@ fn array_store_covariant_subtype_succeeds() {
     }
 }
 
+// Shift semantics pin (cont.2138): shr-int must sign-extend and
+// ushr-int must zero-fill — the arithmetic/logical distinction on
+// negative operands is the classic bit-op defect.
+#[test]
+fn shift_arithmetic_vs_logical_on_negative() {
+    fn m(name: &'static str, op: u16) -> M {
+        M {
+            name,
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 3,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x8012, // const/4 v0,-8 — lit nibble 8 sign-extends
+                0x1112, // const/4 v1,1
+                op, 0x0100, // shr/ushr-int v2,v0,v1
+                0x020f, // return v2
+            ],
+            tries: vec![],
+        }
+    }
+    let cls = C {
+        ext: false,
+        class: "Lpin/Sh;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![m("arith", 0x0299), m("logic", 0x029a)],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let a: GIdx = ix.m("Lpin/Sh;", "arith").into();
+    let r = match vm.invoke(a, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("shr invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(-4)), "-8 >> 1 must be -4 (sign-extended)");
+    let l: GIdx = ix.m("Lpin/Sh;", "logic").into();
+    let r = match vm.invoke(l, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("ushr invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(2147483644)), "-8 >>> 1 must be 2147483644 (zero-filled)");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern

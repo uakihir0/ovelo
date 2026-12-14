@@ -42995,3 +42995,7 @@ cont.2136 — covariant array store pin GREEN:
 cont.2137 — full-suite re-verification GREEN:
 - Whole dexrt lib suite re-verified on post-merge tree: 991 passed, 0 failed, 20 ignored (1011 total) — all pins from cont.2108-2136 compose cleanly with the concurrent session's edits.
 - Exact next: bit-shift/int-op correctness pins; census re-confirmation; deferred list unchanged.
+
+cont.2138 — shift semantics pin GREEN:
+- shift_arithmetic_vs_logical_on_negative: -8>>1 = -4 sign-extended, -8>>>1 = 2147483644 zero-filled — the arithmetic/logical distinction pinned on negative operands. Bit-op lane opened. Suite 1012+.
+- Exact next: census re-confirmation; one correctness pin per segment; deferred list unchanged.
