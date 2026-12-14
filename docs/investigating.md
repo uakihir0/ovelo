@@ -42081,3 +42081,5 @@ cont.6758 — wave: pyload license-dialog render w/ tab bar.
 cont.6759 — tally: beautiful onboarding render but compose hit-negative (Add first account no-op; tapview can't resolve compose text).
 
 cont.6760 — buran: gemini-browser input chain verified (URL typed into address bar) but IME-enter submit no-op (confirms enter-key family).
+
+cont.6761 — nitroshare: SKIP onboarding chain verified → correct empty-transfers main UI.
