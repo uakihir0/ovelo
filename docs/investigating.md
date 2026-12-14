@@ -42221,3 +42221,6 @@ cont.6785 — findmybus: high-fidelity welcome w/ correct emoji glyphs + radio p
 cont.6786 — secuso ruler #16: FLAGSHIP instrument render — cm ruler w/ correct mm subdivision ticks both edges.
 
 cont.2080-verify — merged-tree verification GREEN: full suite 940 passed / 0 failed on the cont.2079 auto-merge of lib.rs (concurrent session edits compose cleanly with the lazy throw-site capture and ordering pins). Suite grew 937 → 940 across the concurrent merges.
+
+cont.2081 — mixed ref+depth-3 chain census, new surface: 706ns/8.00 allocs/call isolated (evidence: virtual-ref-deep-chain-census-cont2081.log.gz) — identical to the flat ref lane: inheritance-chain DEPTH adds zero steady-state cost, the numeric-key cache absorbs the full chain walk after first resolution. Combined with cont.2078 (overload multiplicity free), the resolver cost model is fully closed: cost depends only on argument-desc shape (scalar 4.00, ref 8.00), never on hierarchy depth or overload count. No new optimization surface; lane stays closed with cont.2071 reject rationale.
+- Exact next: one correctness pin per segment; census re-confirmations after merges; instantiate 9-10 attribution open-but-reject-documented; deferred list unchanged.
