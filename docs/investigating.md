@@ -41923,3 +41923,5 @@ it end-to-end.
 cont.6735 — amarok: OK chain verified — main UI with correct Visible/HIDE state, wolf bitmap, actions. Compose render high fidelity.
 
 cont.6736 — mobileledger: CREATE PROFILE chain — full profile form materializes (name/URL/auth/version settings all correct).
+
+cont.6737 — bagaturchess: play-button render but tap no-op (custom canvas hit family).
