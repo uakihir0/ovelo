@@ -45819,3 +45819,40 @@ Remaining live hypotheses for the recursion leaf, ranked:
 2. WARMING ORDER — the ModuleData lazy is first touched inside the
    circular context in ovelo, while device warms it earlier in a
    non-circular context. Largely untestable without (1)'s resolution.
+
+
+## cont.7133 — moshi reflection path is device-normal; recursion is an input-independent kotlin-reflect circular init; severity model reframed
+
+Decisive upstream facts:
+
+1. feeder's sync uses **moshi-kotlin** (`moshi.adapter<T>()`, no
+   codegen — no `*JsonAdapter` classes exist in the dex beyond
+   MoshiKt). The deep kotlin-reflect introspection path is therefore
+   the PRIMARY device-normal path, not a fallback — cont.7132
+   hypothesis 1 (plugin short-circuit) is dead.
+2. Both recurdbg firings share the same inner cycle shape —
+   `hf3.o → tf3.f → hu1.t` ping-pong with nested lazy invokes — but
+   DIFFERENT outer contexts (CleanupOrphanedFilesJob.doWork;
+   RssLocalSync.syncFeed → FeedParser.<init> via a `by lazy` delegate
+   chain). The circularity is intrinsic to kotlin-reflect's runtime
+   module-data initialization: resolving types requires ModuleData;
+   initializing ModuleData resolves types. Same-thread re-entry
+   confirmed in both.
+3. This matches a known upstream kotlin-reflect bug family
+   (LockBasedStorageManager circular initialization — reported against
+   kotlin-reflect in multi-threaded first-use scenarios). Feeder's own
+   AGENTS.md calls the sync feature 'experimental and not 100%
+   reliable' — it is now plausible that devices hit this occasionally
+   too, and ovelo merely hits it more reliably. Divergence severity
+   uncertain.
+
+Reframe: the recursion may NOT be an ovelo fidelity bug at all — it
+could be device-faithful failure of an experimental feature. The
+user-facing question that actually matters is whether SEARCH (the
+spinner-forever leaf) is causally downstream of sync failing or an
+independent leaf. The boot-time sync crash and the search stall have
+different shapes (crash-and-log vs silent stall) — the search stall
+deserves its own discriminating probe rather than more recursion
+analysis. Meanwhile kotlin-reflect's bundled version and the exact
+upstream bug tracker entry are worth a cheap lookup when the leaf
+resumes.
