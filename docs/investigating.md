@@ -46087,3 +46087,5 @@ cont.7258 — clock_gettime_translates_linux_monotonic pin GREEN (+1 test, nativ
 cont.7257 — bahnvorhersage high-fidelity FLAGSHIP: correct ICE pixel-art bitmap + correct dark theme + correct German typography + correct form with LIVE prefilled datetime 14.12.2026 15:54 (time pipeline) + correct toggle/checkbox/dropdown states. pilltime/diaspora/voicemailplayer dense positives.
 
 cont.7258 — thirukuraldaily Tamil complex-script shaping positive: correct திருக்குறள் logotype + correct Kural 510 verse with correct conjunct ligatures. dadosd/uturn dense positives.
+
+cont.7259 — clock_nanosleep_abstime_past_deadline_returns_immediately pin GREEN (+1 test, native.rs 1420 total): TIMER_ABSTIME arithmetic — past deadline returns 0 without sleeping, nsec ≥ 1e9 EINVAL, null req EINVAL. deep-throw census re-confirmed isolated: 7.02 allocs/throw (2084ns) — evidence deep-throw-confirm-cont7259.log.gz. Next: shallow census rotation; native lane continues — getrandom shim, syscall translation.

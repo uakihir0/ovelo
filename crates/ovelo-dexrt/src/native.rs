@@ -11150,6 +11150,22 @@ mod chk_shim_tests {
         // null output pointer must fail rather than crash
         assert_eq!(super::sh_clock_gettime(1, 0), -1);
     }
+
+    /// clock_nanosleep pin (cont.7259): TIMER_ABSTIME arithmetic —
+    /// a deadline in the PAST must return 0 immediately without
+    /// sleeping; invalid nanoseconds must EINVAL; null req EINVAL.
+    #[test]
+    fn clock_nanosleep_abstime_past_deadline_returns_immediately() {
+        // abstime zero (1970) is far in the past — flags bit 0 = TIMER_ABSTIME
+        let req = [0u64, 0u64];
+        let rc = super::sh_clock_nanosleep(1, 1, req.as_ptr() as usize, 0);
+        assert_eq!(rc, 0, "past abstime deadline completes immediately");
+        // invalid nsec ≥ 1e9 must EINVAL even for relative sleeps
+        let bad = [0u64, 1_000_000_000u64];
+        assert_eq!(super::sh_clock_nanosleep(1, 0, bad.as_ptr() as usize, 0), 22);
+        // null req pointer must EINVAL rather than crash
+        assert_eq!(super::sh_clock_nanosleep(1, 0, 0, 0), 22);
+    }
 }
 
 #[cfg(test)]
