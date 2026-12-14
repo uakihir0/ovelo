@@ -44816,3 +44816,5 @@ cont.2352 — invoke-direct constructor chaining pin GREEN (+1 test) + instantia
 cont.7107 — opencalculator compose keypad renders high-fidelity correct. Key taps: display state changed (0 appears) + small badge artifacts appear on keys but NO digits entered — compose keypad hit-negative PERSISTS under latest lane pins (canonical specimen unchanged). urlchecker/pendulums/marswallpaper contentful renders.
 
 cont.7108 — geoshare compose chain partial: correct high-fidelity main + correct welcome card → Random link FIRES input population with random geo URI (generation end-to-end). Honest caveats: input text renders scrambled/overlapping (text-overflow defect); Show coordinates produces no visible result (parse chain unverified).
+
+cont.7109 — bitcointicker LIVE MARKET FLAGSHIP: correct BTC/EUR 43,472 + correct down 1.92% 24HRS indicator + correct USD cross-rate 46,721 + correct currency toggle states + correct time-range slider. Live market data end-to-end. Honest caveat: price-history chart canvas empty (chart-canvas family). billthefarmer.notes/quaap.primary contentful renders.
