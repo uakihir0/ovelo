@@ -43530,3 +43530,7 @@ Closure evidence chain: upstream DayFragment.kt/DayEventsAdapter.kt
 (fossify calendar source, github clone) + runtime METHDBG setAdapter
 witnesses. compat.md row corrected. Residual leaf in the row is only
 the cosmetic text-advance overlap.
+
+cont.2192 — static cross-class isolation pin GREEN:
+- static_fields_are_isolated_across_classes: Fa.v=3 and Fb.v=7 coexist exactly (3+7*4=31) — canonical field keying includes the class. Suite 1058+.
+- Exact next: instance field cross-class isolation sibling or next lane; census cadence maintained; deferred list unchanged.

@@ -29749,6 +29749,101 @@ fn invoke_virtual_prefers_subclass_override() {
     assert_eq!(r, Some(V::I32(2)), "subclass override must win through the superclass-declared ref (2 not 5)");
 }
 
+// Static field cross-class isolation pin (cont.2192): same-named
+// static fields on DIFFERENT classes must be independent storage —
+// a canonicalization keyed on name alone would cross-contaminate
+// every coincidence in real code.
+#[test]
+fn static_fields_are_isolated_across_classes() {
+    let a = C {
+        ext: false,
+        class: "Lpin/Fa;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[("I", "v")],
+        ifields: &[],
+        methods: vec![],
+    };
+    let b = C {
+        ext: false,
+        class: "Lpin/Fb;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[("I", "v")],
+        ifields: &[],
+        methods: vec![],
+    };
+    let driver = C {
+        ext: false,
+        class: "Lpin/Fdrv;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 3,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x3012, // const/4 v0,3
+                0x0069, 0x0000, // sput v0,Fa.v — op 0x67 sput? verify: sput 0x67 — patched idx
+                0x7012, // const/4 v0,7 — wait reg — (7<<4)|0 = 0x70 → 0x7012 is v0 lit7 ✓
+                0x0069, 0x0000, // sput v0,Fb.v — patched idx
+                0x0160, 0x0000, // sget v1,Fa.v — op 0x60; AA=1 → 0x0160 — patched idx
+                0x0260, 0x0000, // sget v2,Fb.v — AA=2 → 0x0260 — patched idx
+                // result = v1 + v2*4 → 3 + 28 = 31 if isolated
+                0x1412, // hmm need *4: shl v2 by 2 — use mul? simplest: v2*4 via shl-int/lit not in 23x — reuse add chain: v2+v2 then +v2+v2 again? use: v2*4 = v2<<2 — shl-int v2,v2,v? need const 2 — use v0=2: const/4 v0,2 → 0x2012? (2<<4)|0 = 0x20 → 0x2012
+                0x000e, // placeholder — rewritten below
+            ],
+            tries: vec![],
+        }],
+    };
+    let mut driver = driver;
+    driver.methods[0].insns = vec![
+        0x3012, // const/4 v0,3
+        0x0069, 0x0000, // sput v0,Fa.v — patched
+        0x7012, // const/4 v0,7
+        0x0069, 0x0000, // sput v0,Fb.v — patched
+        0x0160, 0x0000, // sget v1,Fa.v — patched
+        0x0260, 0x0000, // sget v2,Fb.v — patched
+        0x0290, 0x0202, // add-int v2,v2,v2 — v2 doubled (14)
+        0x0290, 0x0202, // add-int v2,v2,v2 — doubled again (28)
+        0x0190, 0x0201, // add-int v1,v1,v2 — 3+28=31 (AA=1; BB=v1 low=1, CC=v2 high=2 → 0x0201)
+        0x010f, // return v1
+    ];
+    let (mut bytes, ix) = build(&[a, b, driver]);
+    let fa = ix.f("Lpin/Fa;", "v") as u16;
+    let fb = ix.f("Lpin/Fb;", "v") as u16;
+    let mut sites = 0u8;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        let w = u16::from_le_bytes([bytes[i], bytes[i + 1]]);
+        if w == 0x0069 || w == 0x0160 || w == 0x0260 {
+            // first two sput sites: Fa then Fb; first sget: Fa; second: Fb
+            let idx = match sites {
+                0 => fa,
+                1 => fb,
+                2 => fa,
+                _ => fb,
+            };
+            bytes[i + 2..i + 4].copy_from_slice(&idx.to_le_bytes());
+            sites += 1;
+        }
+    }
+    assert_eq!(sites, 4, "all four field sites patched");
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Fdrv;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("static isolation invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(31)), "Fa.v=3 and Fb.v=7 must coexist (3+7*4=31)");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
