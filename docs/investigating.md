@@ -43478,3 +43478,7 @@ decision, not a bug fix.
 cont.2185 — monitor reentrancy pin GREEN:
 - monitor_reenter_same_object_succeeds: nested enter on the same object with balanced exits completes cleanly — synchronized-calls-synchronized shape pinned. Suite 1053+.
 - Exact next: monitor-exit-without-enter error direction probe or next lane; census cadence maintained; deferred list unchanged.
+
+cont.2186 — wide invoke argument pin GREEN:
+- invoke_static_wide_arg_arrives_in_pair: 0x100000005L crosses invoke-static with both halves in the callee's register-tail pair (truncates to exactly 5) — wide param slot layout pinned. Invoke coverage now spans scalar/wide/object args both directions. Suite 1054+.
+- Exact next: mixed wide+scalar arg ordering pin or next lane; census cadence maintained; deferred list unchanged.
