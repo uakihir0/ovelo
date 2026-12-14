@@ -41740,3 +41740,5 @@ cont.6713 — tickmate: correct empty-state render but tap-here no navigation. c
 cont.6714 — pixelartist: canvas+palette render but swipe draws nothing (custom-canvas draw-negative — contrasts planetario hit-positive).
 
 cont.6715 — socialdeductiongame: flagship menu render (watercolor bitmap, correct disabled-state introspection) but New game no-op (compose hit-negative).
+
+cont.6716 — dozenalclock: live dozenal time render (15;6959 — time introspection live).
