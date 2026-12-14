@@ -38100,6 +38100,64 @@ fn new_array_zero_length_is_valid() {
     assert_eq!(r, Some(V::I32(0)), "zero-length array must report length 0");
 }
 
+// check-cast to interface pin (cont.2350): an object whose class
+// implements the interface passes check-cast to that interface type —
+// interface assignability extends beyond the superclass chain.
+#[test]
+fn check_cast_to_implemented_interface_passes() {
+    let iface = C {
+        ext: false,
+        class: "Lpin/Iface;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![],
+    };
+    let cls = C {
+        ext: false,
+        class: "Lpin/Impl;",
+        sup: None,
+        ifaces: &["Lpin/Iface;"],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 2,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0022, 0x0000, // u0-1: new-instance v0,Lpin/Impl; — patched
+                0x001f, 0x0000, // u2-3: check-cast v0,Lpin/Iface; — 21c op 0x1f AA=0; patched
+                0x5112, // u4: const/4 v1,5 — lit bits12-15=5, A bits8-11=1
+                0x010f, // u5: return v1
+            ],
+            tries: vec![],
+        }],
+    };
+    let (mut bytes, ix) = build(&[iface, cls]);
+    let tself = ix.t("Lpin/Impl;") as u16;
+    let tiface = ix.t("Lpin/Iface;") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        match u16::from_le_bytes([bytes[i], bytes[i + 1]]) {
+            0x0022 => bytes[i + 2..i + 4].copy_from_slice(&tself.to_le_bytes()),
+            0x001f => bytes[i + 2..i + 4].copy_from_slice(&tiface.to_le_bytes()),
+            _ => {}
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Impl;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("check-cast to implemented interface must pass"),
+    };
+    assert_eq!(r, Some(V::I32(5)), "method must complete past the interface check-cast");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
