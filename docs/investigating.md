@@ -42646,3 +42646,36 @@ cont.6867 — wave: cinelog correct shell+empty state, gymroutines blank.
 cont.6868 — fishberserker: GAME #22 verified. ARCADE STYLE hit fires from the landscape menu; the live game canvas runs — striped viking tent, five life-axes, big score counter, viking ship hulls, animated sea texture, and the golden hook mid-swing. Landscape window rotation correct.
 
 cont.6869 — memetastic: FLAGSHIP dialog-chain + complete meme grid. License dialog OK dismisses revealing the full template grid — dozens of correctly bitmap-decoded meme templates (rage faces, photo memes, trollface, penguins) with star-rating overlays, correct bottom navigation (Create/Favs/Saved/Hidden/More). Grid + bitmap decode + dialog chain end-to-end.
+
+## cont.6786 — EFAB tcolor chain fires but resolves pre-overlay black; gates r24 12/12 on the cont.6785 fix
+
+Gate suite r24 (run on the cont.6785 bridge-seeding fix): **12/12 PASS** —
+the r23 empty-detail failures confirmed environmental (disk-full window),
+and the bridge-side P_ATTRS/ctor-style seeding has zero regressions.
+
+EFAB probe with CTORDBG+TCDBG+CTOR_STYLE (first ever textcolor seeds for
+the EFAB chain): `ctor-tcolor h… <- 0xff000000` — the extraction chain
+RUNS and lands a color, but resolves **opaque black**. Trace ordering:
+`seed EFAB def_attr=0x7f040287` → `ctor-tcolor <- 0xff000000` →
+`applyStyle res=0x7f130402` (ThemeOverlay.Material3.EFAB.Primary). The
+EFAB-specific overlay applies AFTER the Button.<init> super-call —
+device ordering too — so the seed resolves
+`m3_fab_efab_foreground_color_selector` against a chain holding only the
+rz3.T wrap overlay (0x7f130318), where the selector's `?attr/colorOn…`
+entries fall back to black.
+
+Resource decode (new probe tests in res.rs): M3 themes map
+`extendedFloatingActionButtonStyle` (0x7f040287) via a TYPE_ATTRIBUTE
+hop to `extendedFloatingActionButtonPrimaryStyle` (0x7f040284) →
+`Widget.Material3.EFAB.Icon.Primary` → parent chain carries
+`android:textColor = m3_fab_efab_foreground_color_selector` — the data
+path is intact end-to-end; only the resolution CONTEXT is early.
+
+Remaining leaf is narrow: either re-resolve the seeded color after the
+EFAB overlay lands (the dex body reads `TextView.getTextColors` in
+<init> — it snapshots whatever we seeded, propagating the black), or
+resolve selector entries against the context's post-body overlay chain.
+Also still open: whether the collapsed "+ only" FAB rendering is
+label-absence or device-correct collapsed state — EFAB.<init> calls
+getTextColors + setShapeAppearanceModel but no setText/setTextColor;
+the "Add" text source itself is unverified.
