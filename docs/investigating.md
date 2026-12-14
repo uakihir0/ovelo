@@ -43994,6 +43994,8 @@ cont.2249 — ref census re-confirmed isolated:
 - virtual_ref_dispatch: 1021 ns/call, 8.00 allocs/call over 2000 iterations — floor holds. Evidence docs/evidence/ref-dispatch-confirm-cont2249.log.gz.
 - Exact next: ushr-int/lit8 logical fill pin or double rem sign; deferred list unchanged.
 
+cont.7024 — meshcore.signaltester COMPLEX-DIAGNOSTIC FLAGSHIP: full mesh-radio diagnostic surface renders — correct v1.3.4 introspection + correct disconnected state + complete settings (CSV import/export, graph options, packet position) + correct degradation. balance/randomlydie: shells.
+
 cont.2250 — ushr-int/lit8 logical fill pin GREEN:
 - ushr_int_lit8_zero_fills: -256 ushr-lit 7 = 33554430 positive — lit-form shift fill semantics match register form. Lit family now: add/rsub/div-zero/shl-mask/xor/ushr (lit8), mul/add-sign (lit16). Suite 1107+.
 - Exact next: rem-double sign pin or move-result-wide after long-returning invoke; census cadence maintained; deferred list unchanged.
@@ -44017,3 +44019,5 @@ cont.2251 — rem-double sign pin GREEN:
 - Next: lit8/lit16 family remaining forms (shr/ushr lit8, and/or lit8, sub lit16 path)
   or move-object-wide pin. Exact next command:
   CARGO_TARGET_DIR=target/2254 cargo test -p ovelo-dexrt --lib
+
+cont.7025 — trellowidget: widget-settings render correct with color swatches/hex values. radar/TTime/ebooksearchtaiwan/guanggoo: shells/dark.
