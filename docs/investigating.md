@@ -43424,6 +43424,8 @@ Residual uncertainty: whether real-device rest-state width is truly
 device-faithful target for this leaf is now uncertain, downgrading it
 from confirmed-defect to cosmetic-divergence-candidate.
 
+cont.6974 — us.spotco.maps WEBVIEW-POSITIVE #4 (most complex yet): full Google Maps renders in webview — Seattle vector tiles with street labels/ferry routes/landmarks, traffic card ("Heavy traffic in this area" — live traffic data!), category chips, zoom controls, scale bar, correct attribution. Remote webview content pipeline handles even tile-based interactive maps. geauxweather/skillapp/miyazaki: dark renders pending. lespas/gctools/primftpd/stepandheightcounter: shells.
+
 cont.2181 — exception identity pin GREEN:
 - caught_exception_is_the_thrown_instance: field written pre-athrow reads back exactly post-move-exception — the caught object IS the thrown object, not a copy/rewrap. Try fixture format nail-down: Try = (start, len, typed-handlers, Option<catchall>). Suite 1049+.
 - Exact next: nested exception rethrow identity or next lane; census cadence maintained; deferred list unchanged.
@@ -43431,3 +43433,17 @@ cont.2181 — exception identity pin GREEN:
 cont.2182 — move-object aliasing pin GREEN; suite crosses 1050:
 - move_object_copies_reference_not_object: write through the alias reads back exactly through the original — reference-copy semantics pinned (never object-copy). move-object op nail-down: 0x07, 12x format. Suite 1050+.
 - Exact next: census cadence; next lane — monitor reentrancy or multidimensional array; deferred list unchanged.
+
+cont.6944 — drain-structure telemetry for the boot-latency leaf: 243
+printed passes over 58 boot seconds (~4-6 passes/sec at idle tail);
+242/243 have q=0 (empty queue — drain machinery itself is not the
+cost). Tail passes show sleepers=9 with minwake 2000-2500ms in the
+future — long coroutine sleeps dominate the boot timeline structure.
+Open question for the latency lane: when a coroutine delay expires,
+does resumption happen at the next frame tick or does pass cadence
+quantize it? At the tail, passes run ~5-6/sec not at the 65fps frame
+rate — if due-work resumption inherits that cadence, sequential
+coroutine handoff chains pay up to ~200ms per hop. Decisive probe:
+timestamp delay-expiry vs actual resumption inside one boot.
+
+cont.6975 — geauxweather: full dashboard structure renders (sunrise/sunset/rain-hourly sections + bottom nav correct) with correct zero-degradation dashes — no location so no live data evidence.
