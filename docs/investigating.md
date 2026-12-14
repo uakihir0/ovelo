@@ -45171,3 +45171,5 @@ worker pickup, task execution — and find the exact hop that dies.
 Instrumentation needed at: kotlinx scheduler task submission vs worker
 scan, plus whether feeder search coroutines land on ovelo-runnable
 workers at all.
+
+cont.2399 — monitor re-entrancy pin GREEN (+1 test): recursive enter pairs complete with balanced exits. Monitor family coverage: simple pairing, leniency on unmatched exit (documented ART deviation), re-entrancy. Exact next: shallow-throw census cadence + fill-array-data wide elements or move-result after invoke-static pin; deferred list unchanged.

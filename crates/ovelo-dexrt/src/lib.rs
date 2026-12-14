@@ -40968,6 +40968,55 @@ fn iget_wide_unwritten_field_is_zero() {
     assert_eq!(r, Some(V::I64(0)), "unwritten wide instance field must be zero");
 }
 
+// monitor re-entrancy pin (cont.2399): dex monitors are recursive —
+// entering the same object twice from one thread is legal and both
+// exits must balance the pair.
+#[test]
+fn monitor_reentrant_enter_exit_pairs_complete() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Mon;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 2,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0122, 0x0000, // u0-1: new-instance v1 — 21c AA=1, type idx patched
+                0x011d, // u2: monitor-enter v1 — 11x AA=1 → 0x011d
+                0x011d, // u3: monitor-enter v1 again — re-entrant
+                0x011e, // u4: monitor-exit v1
+                0x011e, // u5: monitor-exit v1 — balanced
+                0x1112, // u6: const/4 v1,1
+                0x010f, // u7: return v1
+            ],
+            tries: vec![],
+        }],
+    };
+    let (mut bytes, ix) = build(&[cls]);
+    let tself = ix.t("Lpin/Mon;") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x0122 {
+            bytes[i + 2..i + 4].copy_from_slice(&tself.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Mon;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("re-entrant monitor pairing must complete"),
+    };
+    assert_eq!(r, Some(V::I32(1)), "re-entrant enter/exit pairs must complete");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
