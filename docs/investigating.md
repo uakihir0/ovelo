@@ -45493,6 +45493,8 @@ cont.2420 — double-to-long NaN-zero pin GREEN after fixture fix (+1 test) + in
 
 cont.7171 — infraarcana SDL-negative specimen: 'SDL C/Java version mismatch (expected 2.30.9, got )' — empty native version string; SDL native-lib family negative.
 
+cont.7172 — phikal.regex correct about-text render (honest note: title fragment overlap). opendrummer correct chrome + empty-state prompt. binaryeye dense dark.
+
 ## cont.7127 — MAJOR CORRECTION: network IS working — the cont.7120 "pre-socket stall" verdict was contaminated by early measurement
 
 Re-analysis of the SAME probe logs with complete buffering: feeder-net
