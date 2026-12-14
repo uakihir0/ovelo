@@ -43170,3 +43170,7 @@ cont.2158 — array default-initialization pin GREEN:
 - Exact next: census re-confirmation (isolated); one correctness pin per segment; deferred list unchanged.
 
 cont.6949 — kochitransitgo: planner renders with station dropdowns (honest caveat: overlapping dropdown labels — measure family) + bottom nav; FIND METROS fires (back-arrow state change) but results area empty (same-station selection → likely validation no-op). appbundlereporter/TTime/gamepad2/bubble/networktools/screenshottile/nyaapantsu probed in wave.
+
+cont.2159 — census re-confirmation isolated (post char/short fix):
+- virtual_scalar_dispatch_alloc_census ALONE: 4.00 allocs/call, 805 ns/call over 2000 iterations — scalar floor holds on the current post-merge tree including the cont.2156 char/short extension fix. virtual_ref_dispatch_alloc_census ALONE: 8.00 allocs/call, 968 ns/call — ref floor holds (closed lane, expected). Evidence gzipped: scalar-confirm-cont2159.log.gz, ref-dispatch-confirm-cont2159.log.gz.
+- Exact next: boolean array normalization probe or next correctness pin; census cadence maintained; deferred list unchanged.
