@@ -45470,6 +45470,86 @@ fn invoke_static_five_args_arrive_in_order() {
     assert_eq!(r, Some(V::I32(-13)), "all five args must arrive in order");
 }
 
+// Register preservation across throw pin (cont.7248): catching an
+// exception must NOT clobber the live registers of the catching
+// frame — dex semantics preserve the full register state across
+// exception dispatch; only the move-exception target is overwritten.
+#[test]
+fn catch_dispatch_preserves_existing_register_values() {
+    let exc = C {
+        ext: false,
+        class: "Ljava/lang/RuntimeException;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "<init>",
+            lits: &[],
+            ret: "V",
+            params: &[],
+            is_virtual: false,
+            regs: 1,
+            ins: 1,
+            outs: 0,
+            insns: vec![0x000e],
+            tries: vec![],
+        }],
+    };
+    let cls = C {
+        ext: false,
+        class: "Lpin/Rp;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "run",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 3,
+            ins: 0,
+            outs: 1,
+            insns: vec![
+                c4(0, 7), // u0: const/4 v0,7 — live value that must survive the throw
+                0x0122, 0x0000, // u1-2: new-instance v1 — patched
+                0x1170, 0x0000, 0x0001, // u3-5: invoke-direct {v1},<init> — patched
+                0x0127, // u6: athrow v1
+                c4(0, 0), // u7: const/4 v0,0 — normal path clobber (unreached on throw)
+                0x000f, // u8: return v0 — normal path
+                0x020d, // u9: move-exception v2 — handler entry
+                0x000f, // u10: return v0 — must still be the SURVIVING 7
+            ],
+            // try covers the constructor sequence and athrow; catch-all
+            // handler at u9. If dispatch clobbered v0 the handler reads 0.
+            tries: vec![(1, 6, vec![], Some(9))],
+        }],
+    };
+    let (mut bytes, ix) = build(&[exc, cls]);
+    let ty = ix.t("Ljava/lang/RuntimeException;") as u16;
+    let init = ix.m("Ljava/lang/RuntimeException;", "<init>") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        match u16::from_le_bytes([bytes[i], bytes[i + 1]]) {
+            0x0122 => bytes[i + 2..i + 4].copy_from_slice(&ty.to_le_bytes()),
+            0x1170 => bytes[i + 2..i + 4].copy_from_slice(&init.to_le_bytes()),
+            _ => {}
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Rp;", "run").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("catch-all must catch — invoke must succeed"),
+    };
+    assert_eq!(
+        r,
+        Some(V::I32(7)),
+        "catch dispatch must preserve the catching frame's live registers"
+    );
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
