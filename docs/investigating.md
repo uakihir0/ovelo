@@ -45755,3 +45755,5 @@ need (KClass introspection, declared members, annotations), and which
 ovelo reflection answer diverges from device. This is now a bounded
 reflection-fidelity leaf — the coroutine/lock/park corruption space is
 fully closed.
+
+cont.7197 — x653.bullseye darts scoring chain: correct dartboard bitmap + correct 501/501 start; keypad entry scored 98 → correct subtraction 403 remaining (501−98). Custom-keypad darts arithmetic end-to-end. T/D (triple/double) keys correct.
