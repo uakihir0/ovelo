@@ -32608,6 +32608,44 @@ fn div_int_lit16_truncates_toward_zero() {
     assert_eq!(r, Some(V::I32(-3)), "-7/2 = -3 truncating toward zero");
 }
 
+// rem-int lit16 dividend-sign pin (cont.2258): -7%2 = -1 — sign follows dividend.
+#[test]
+fn rem_int_lit16_follows_dividend_sign() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/R16;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 2,
+            ins: 0,
+            outs: 0,
+            // u0-1 const/16 v0,-7; u2-3 rem-int/lit16 v1,v0,2 (op 0xd4); u4 return v1
+            insns: vec![
+                0x0013, 0xfff9u16,
+                0x01d4u16, 0x0002u16,
+                0x010f,
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/R16;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("pin invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(-1)), "-7%2 = -1 sign follows dividend");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
