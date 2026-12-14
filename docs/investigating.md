@@ -42075,3 +42075,5 @@ cont.6756 — wave: spotit correct permission-introspection list, investmenttrac
 cont.6757 — nanji: settings materialized BUT decisive GLYPH-CORRUPTION evidence — "System" renders "Svstem", "Toggle" renders "Toaqle" (specific lowercase glyphs wrong). butterfly blank (Flutter EGL wall confirmed).
 
 cont.6757b — wifianalyzer: major-app shell w/ tab bar + correct icons; body empty (wifi-scan degradation plausible).
+
+cont.6758 — wave: pyload license-dialog render w/ tab bar.
