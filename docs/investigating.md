@@ -42880,3 +42880,7 @@ cont.2119 — check-cast positive pins GREEN + deep-throw census confirm:
 - check_cast_exact_and_superclass_pass: check-cast to exact class and to superclass both pass cleanly. Cast lane opened.
 - Deep-chain throw 2254ns/7.02 allocs/throw re-confirmed in isolated process on current tree (evidence: deep-throw-confirm-cont2119.log.gz) — post-merge floor intact.
 - Exact next: check-cast negative pin (unrelated → ClassCastException); census re-confirmations; deferred list unchanged.
+
+cont.6915 — wave: midnight dream-journal correct empty state, shoppinglist shell.
+
+cont.6916 — worldcup2026: FLAGSHIP live fixtures. Real 2026 World Cup data with correct update timestamp (2026-12-13 23:58:50 — current), correct results (Mexico 2-0 South Africa, USA 4-1 Paraguay), correct real venues (Mexico City/Guadalajara/Toronto/Inglewood/Santa Clara), correct matchday grouping, working tab strip (All/Today/Results with correct selected state).
