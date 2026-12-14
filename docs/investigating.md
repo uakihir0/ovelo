@@ -45553,3 +45553,5 @@ cont.7178 — flip_a_coin correct coin bitmap (honest note: black rectangle defe
 cont.2427 — float-to-int positive-infinity saturation pin GREEN (+1 test) + deep census re-confirmed isolated: 7.02 allocs/throw — evidence deep-throw-confirm-cont2427.log.gz. +inf → INT_MAX completes sign symmetry of conversion saturation. Exact next: shallow census cadence + invoke-static arg-order pin or double-to-int positive-infinity counterpart; deferred list unchanged.
 
 cont.7179 — hotdeath GAME #33 chain positive: NEW GAME fired → correct green felt table + correct DRAW/PASS/HELP bar + draw-pile card back visible (honest note: player hand region empty — cards not visible, measure/surface defect).
+
+cont.2428 — double-to-int positive-infinity saturation pin GREEN (+1 test) + shallow census re-confirmed isolated: 5.02 allocs/throw — evidence shallow-throw-confirm-cont2428.log.gz. Infinity saturation width × sign matrix complete. Exact next: instantiate census cadence + invoke-static arg-order discrimination pin; deferred list unchanged.
