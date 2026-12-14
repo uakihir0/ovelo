@@ -44125,3 +44125,9 @@ text, starving the script clock — a tapview step must only target text
 guaranteed to appear. Bonus finding from the same probes: AnkiDroid
 boots NPE-free 5/5 with byte-identical complete renders (worker-only
 drain mitigation holding); boot-to-content is 3-4s uncontended.
+
+cont.2266 — if-eq two-register pin GREEN (+1 test, both directions):
+- if_eq_takes_branch_only_when_equal: equal ints branch to target, unequal fall through — first two-register comparison pin (only if-eqz/ge/lt existed).
+- Fixture arithmetic catch: branch offsets count UNITS from the branch instruction start — +5 for this layout, not the +3 guessed from instruction count.
+- Audit lane data-backed negative: scanned all 22c-format literals in the test suite for reversed (B<<4)|A encodings — zero remaining suspicious patterns after cont.2260/2265 fixes.
+- Exact next: if-ne inverse pin or if-eq reference-identity pin (same object branches, distinct objects fall through); census cadence maintained; deferred list unchanged.

@@ -33072,6 +33072,55 @@ fn instance_byte_field_reads_sign_extend() {
     assert_eq!(r, Some(V::I32(-128)), "instance byte 0x80 must read back sign-extended");
 }
 
+// if-eq/if-ne two-register pins (cont.2266): integer equality both
+// directions — taken when equal, fall-through when unequal, and the
+// inverse for if-ne.
+#[test]
+fn if_eq_takes_branch_only_when_equal() {
+    let mk = |name: &'static str, x: i16, y: i16| M {
+        name,
+        lits: &[],
+        ret: "I",
+        params: &[],
+        is_virtual: false,
+        regs: 3,
+        ins: 0,
+        outs: 0,
+        // u0-1 const/16 v0,x; u2-3 const/16 v1,y
+        // u4-5 if-eq v0,v1,+3 — 22t: op|A<<8|B<<12? verify: 22t A bits 8-11 B bits 12-15 — offset in second unit
+        // target: u9 return 7 (taken); fallthrough u6-8 const/16 v2,5 return 5 hmm — layout below
+        insns: vec![
+            0x0013, x as u16,
+            0x0113, y as u16,
+            0x1032, 0x0005u16, // if-eq v0,v1,+5 — op 0x32 — target unit9 from unit4
+            0x0213, 0x0005, // fallthrough: const/16 v2,5
+            0x020f, // return v2 — 5
+            0x0213, 0x0007, // target: const/16 v2,7
+            0x020f, // return v2 — 7
+        ],
+        tries: vec![],
+    };
+    let cls = C {
+        ext: false,
+        class: "Lpin/Eq;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![mk("eq", 4, 4), mk("ne", 4, 5)],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    for (name, want) in [("eq", 7), ("ne", 5)] {
+        let midx: GIdx = ix.m("Lpin/Eq;", name).into();
+        let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+            Ok(v) => v,
+            Err(_) => panic!("if-eq invoke must succeed"),
+        };
+        assert_eq!(r, Some(V::I32(want)), "if-eq {name} must yield {want}");
+    }
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
