@@ -41876,6 +41876,59 @@ fn const_wide16_sign_extends_negative_literal() {
     assert_eq!(r, Some(V::I64(-1)), "lit16 -1 must sign-extend to wide -1");
 }
 
+// sget-object unwritten null pin (cont.2418): an object static field
+// that was never written reads back null — zero-init covers reference
+// statics, confirmed through if-eqz null discrimination.
+#[test]
+fn sget_object_unwritten_static_is_null() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Sun;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[("Ljava/lang/Object;", "o")],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 2,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0062, 0x0000, // u0-1: sget-object v0,field — 21c op 0x62 AA=0; idx patched
+                0x0038, 0x0004, // u2-3: if-eqz v0,+4 — null expected taken
+                0x0112, // u4: const/4 v1,0 — non-null path returns 0
+                0x010f, // u5: return v1
+                0x1112, // u6: const/4 v1,1 — null path returns 1
+                0x010f, // u7: return v1
+            ],
+            tries: vec![],
+        }],
+    };
+    ovelo_dex::testdex::extra_type("Ljava/lang/Object;");
+    ovelo_dex::testdex::extra_fref("Lpin/Sun;", "Ljava/lang/Object;", "o");
+    let (mut bytes, ix) = build(&[cls]);
+    let fidx = ix.f("Lpin/Sun;", "o") as u16;
+    let mut patched = 0;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x0062 {
+            bytes[i + 2..i + 4].copy_from_slice(&fidx.to_le_bytes());
+            patched += 1;
+        }
+    }
+    assert_eq!(patched, 1, "sget-object site must be patched");
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Sun;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("sget-object unwritten invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(1)), "unwritten object static must be null");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
