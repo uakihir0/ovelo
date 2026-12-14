@@ -39708,6 +39708,45 @@ fn div_int_three_register_zero_divisor_throws() {
     }
 }
 
+// rem-int zero-divisor three-register fault pin (cont.2375): plain-
+// form integer modulo by zero throws — the rejection is uniform
+// across div and rem.
+#[test]
+fn rem_int_three_register_zero_divisor_throws() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Remz3;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 3,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x5012, // u0: const/4 v0,5
+                0x0112, // u1: const/4 v1,0 — zero divisor
+                0x0294, 0x0100, // u2-3: rem-int v2,v0,v1 — must throw
+                0x020f, // u4: return v2 — unreached if correct
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Remz3;", "mk").into();
+    match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(_) => panic!("three-register rem by zero must throw"),
+        Err(_) => {}
+    }
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern

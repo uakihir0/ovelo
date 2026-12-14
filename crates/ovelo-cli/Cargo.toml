@@ -5,6 +5,7 @@ description = "ovelo CLI: inspect / install / run / diagnose and compatibility l
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
 
 [dependencies]
 libc = "0.2"
@@ -24,3 +25,11 @@ workspace = true
 [[bin]]
 name = "ovelo"
 path = "src/main.rs"
+
+[[example]]
+name = "cli_sigdbg"
+path = "examples/sigdbg.rs"
+
+[[example]]
+name = "cli_styleprobe"
+path = "examples/styleprobe.rs"
