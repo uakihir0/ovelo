@@ -45651,3 +45651,5 @@ ReentrantLock lock/unlock owner attribution across a suspension
 (cur_thread before/after resume) — if they mismatch, (a) is proven
 and the fix is pinning lock ownership to the runnable/continuing
 thread identity rather than the instantaneous cur_thread.
+
+cont.7189 — randomlydie correct dice-roller UI (correct range chips + 2d6 FAB) but Tap-to-Roll hit-negative (compose hit family). markor/stagefever dense.
