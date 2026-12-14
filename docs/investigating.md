@@ -44420,3 +44420,5 @@ cont.2298 — move-wide/from16 pin GREEN (+1 test) + deep-throw census re-confir
 cont.7062 — lavatories (woheller69 family #8) ONBOARDING CHAIN: correct onboarding renders → NEXT fires twice advancing pages correctly (pager dots correct, correct final OK state) — onboarding navigation positive end-to-end. ahorcado/aisleron/fixupxer/vibrato render shells.
 
 cont.7063 — botox ONBOARDING CHAIN: correct illustration bitmaps + correct pager → NEXT fires repeatedly advancing correctly → subscription screen reached. Honest: input-field decorations render as x-marked boxes (glyph defect). hupl/usagedirectplus render partial; todoagenda correct shell.
+
+cont.7064 — farrelltonsolar INSTRUMENT FLAGSHIP: five correct analog gauges with correct color-coded arcs + correct zero-position needles + correct scale numerals + brushed-metal texture — custom canvas instrument rendering at high fidelity. PLUS fmt specimen: tab label leaks "android/widget/ListView@418" — class-name+hash toString leak (moneytracker family specimen #2). forecastie/speakthat render partial.
