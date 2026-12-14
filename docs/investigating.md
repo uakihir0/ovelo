@@ -41539,3 +41539,5 @@ cont.6692 — woheller69 audio analyzer dialog-dismiss chain verified (#6 wohell
 cont.6693 — disky: clean onboarding render. bookcase (badreads fork): full render matching original app.
 
 cont.6694 — dmfs.tasks: FAB tap mutates appbar state (partial hit evidence) but no editor materializes.
+
+cont.6695 — passandroid (major passbook app): full render — correct empty-state instructions, dark theme, hamburger+help appbar.
