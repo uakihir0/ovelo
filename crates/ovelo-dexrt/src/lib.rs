@@ -35657,6 +35657,92 @@ fn rem_double_infinity_dividend_is_nan() {
     assert_eq!(r, Some(V::I32(-1)), "inf % 1.5 must be NaN");
 }
 
+// div-double IEEE edge pins (cont.2309): finite/zero yields signed
+// infinity (never throws) — the double-width completion of the float
+// division matrix.
+#[test]
+fn div_double_by_zero_yields_infinity_not_throw() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Ddz;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 9,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                // u0-4: const-wide v0,1.5 — units 0,0,0,0x3ff8
+                0x0018, 0x0000, 0x0000, 0x0000, 0x3ff8u16,
+                // u5-9: const-wide v2,0.0
+                0x0218, 0x0000, 0x0000, 0x0000, 0x0000,
+                // u10-11: div-double v4,v0,v2 — op 0xae 23x
+                0x04ae, 0x0200,
+                // u12-16: const-wide v6,+inf — AA=6 → 0x0618; units 0,0,0,0x7ff0
+                0x0618, 0x0000, 0x0000, 0x0000, 0x7ff0u16,
+                // u17-18: cmpl-double v8,v4,v6 — equal infinities → 0; AA=8; BB=v4 low, CC=v6 high → 0x0604
+                0x082f, 0x0604,
+                0x080f, // u19: return v8 — 11x AA=8
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Ddz;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("div-double by zero must not throw"),
+    };
+    assert_eq!(r, Some(V::I32(0)), "1.5/0.0 must equal +inf exactly (cmpl 0)");
+}
+
+// div-double zero-over-zero pin (cont.2309): 0.0/0.0 is NaN.
+#[test]
+fn div_double_zero_over_zero_is_nan() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Dzz;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 8,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0018, 0x0000, 0x0000, 0x0000, 0x0000, // const-wide v0,0.0
+                0x0218, 0x0000, 0x0000, 0x0000, 0x0000, // const-wide v2,0.0
+                0x04ae, 0x0200, // div-double v4,v0,v2
+                0x062f, 0x0404, // cmpl-double v6,v4,v4 — NaN → -1
+                0x060f, // return v6
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Dzz;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("div-double 0/0 must not throw"),
+    };
+    assert_eq!(r, Some(V::I32(-1)), "0.0/0.0 must be NaN");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
