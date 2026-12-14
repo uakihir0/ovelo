@@ -43838,3 +43838,5 @@ cont.7012 — secuso solitaire: SKIP fires → correct menu (card vector art) BU
 cont.2233 — aput negative index pin GREEN:
 - aput_negative_index_does_not_succeed: store at -1 throws — both load and store bounds paths pinned two-sided. Suite 1092+.
 - Exact next: fill-array byte-width or const-string-jumbo pin; census cadence maintained; deferred list unchanged.
+
+cont.7013 — thermocouples ENGINEERING-REFERENCE FLAGSHIP: correct Type B metallurgy (Platinum-30%/6% Rhodium) + correct 0-1700°C range + canvas-drawn ANSI/NFE/DIN/JIS wire color-code diagrams + correct bottom nav — technical data + vector canvas end-to-end. paynoway/screenrotationcontrol/simpleaccounting/apod: shells.
