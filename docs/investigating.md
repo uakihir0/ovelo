@@ -44578,3 +44578,5 @@ cont.2315 — int-to-double exactness pin GREEN (+1 test) + full-suite re-verify
 cont.2316 — long-to-int truncation pin GREEN (+1 test):
 - long_to_int_truncates_high_bits: 0x100000041L → 0x41 exact low-bits truncation — first-try green.
 - Exact next: int-to-byte/char/short narrowing conversion pins; census cadence maintained; deferred list unchanged.
+
+cont.7079 — weatheroverview LIVE WEATHER FLAGSHIP: correct current conditions (-1C, feels-like -6C, humidity 66%, wind 13 km/h) + correct hourly forecast rows with correct condition vector icons (partly-cloudy/sun) + correct per-hour temps. Weather network end-to-end.
