@@ -43369,3 +43369,36 @@ cont.2177 — double NaN comparison bias pin GREEN:
 - Exact next: double arithmetic exactness pin or next lane; census cadence maintained; deferred list unchanged.
 
 cont.6972 — bookstash: high-fidelity dark M3 compose render (correct tab pills/badge/empty-state copy) but Discover bottom-nav coordinate tap hit-negative — compose hit family. flip_a_coin: coin bitmap renders with duplication defect; FLIP tap ambiguous-negative. sqliteviewer/baria/boutscoring/ricevapp/guanggoo/signalsense/clipboardeditor: shells/dark.
+
+cont.2178 — live-reference if-eqz pin GREEN:
+- if_eqz_falls_through_on_live_reference: live reference reads as nonzero (fall-through) — both directions of the null-check idiom now pinned (null-branches direction already covered by cont.2153). const/4 reg/lit nibble nail-down fired AGAIN during fixture iteration (0x7012 writes v0 not v1 — high byte is (lit<<4)|A). Suite 1048+.
+- Exact next: census re-confirmation (due); next lane — exception object identity (thrown instance is the caught instance) or goto/16 wide jump; deferred list unchanged.
+
+cont.6941 — performance leaf DECISIVE negative evidence: AnkiDroid boot
+is ~90% idle-waiting, NOT cpu-bound. ps sampling over 48 boot seconds:
+5.11 cpu-seconds total, 3-8% cpu after the first seconds. Frame-pump
+cadence is healthy: 1970 frames in 30s (~65fps at vsync rate) with the
+per-frame mem telemetry showing delayed=1 sleepers=9 ready=0 pending=0
+— the system is idle most of boot wall-time, parked on coroutine delays
+and drain round-trips. Visual completion measured at ~30-40s (full deck
+list rendered), so the 55-70s figure in older notes is inflated by
+probe waitidle margins. Consequence: interpreter micro-optimization is
+worthless for boot latency; the leverage is in the coroutine-delay/drain
+structure — either reducing round-trip counts or dilating virtual time
+when only sleepers are pending.
+
+cont.6942 — EFAB width-collapse leaf mechanism fully decoded (static):
+Lut2.g() writes lp.width/height DIRECTLY from xt2.k() (not animation-
+frame-driven) — but the shrink spec Ltt2.k() with mode byte n=0 returns
+LayoutParams(-2,-2) WRAP_CONTENT, so the post-shrink lp is wrap and the
+fab measures icon+transparent-text wide (~88px). On device the shrink
+ANIMATOR's update listener rewrites lp.width/height toward the collapsed
+pixel size each frame, ending fixed; methdbg shows ofFloat ×22 +
+addUpdateListener ×7 in an AnkiDroid boot but ZERO start invocations —
+the animator chain never starts (or starts on a class the filter
+missed), so the lp stays wrap forever. ovelo's animator-completion
+infrastructure (drain_animators + getAnimatedValue + update/end
+listener firing) is complete and waiting; the gap is upstream — either
+start() never fires in dex flow or it fires on AnimatorSet/wrapper
+objects. Next probe: widen the methdbg filter to bare 'start' + '-set'
+on animator-ish receivers and catch the actual start path.
