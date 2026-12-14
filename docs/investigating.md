@@ -42103,6 +42103,9 @@ cont.2076 — virtual scalar dispatch census re-confirmed on post-merge tree: 79
 
 cont.6766 — websdr: FLAGSHIP SDR-radio instrument render (waterfall axis/bandwidth/mode radios correct preselection).
 
+cont.2077 — wide-type (J) virtual dispatch census, new surface: 584ns/4.00 allocs/call isolated (evidence: virtual-wide-dispatch-census-cont2077.log) — identical alloc profile to the narrow-scalar lane; the cont.2067 numeric-key cache covers wide scalar tags through the same interned path, nothing to optimize (measured parity, not assumed). hwaccel/native path census is structurally non-separable in-process: frame production lives in the macOS host app's GPU pipeline (ovelo crate, Metal/IOSurface), not in the dexrt interpreter the alloctrace harness instruments — per-frame allocs can't be attributed without host-side instrumentation, recorded as a measured limitation (no cargo-test fixture can exercise it; the deferred full-profile bench is the correct vehicle). Census surfaces: scalar 4.00, wide 4.00, ref 8.00 (reject-rationale), instantiate 9-10 (rejected), shallow-throw 5.02, deep-throw 7.02.
+- Exact next: one correctness/edge-case pin per segment; re-confirm census suite after concurrent merges; deferred list unchanged.
+
 cont.6767 — leafpad: rich changelog render; X-dismiss + FAB chain not verified (dialog intercepts).
 
 cont.6768 — activitydiary: orange-theme render correct empty state. beecount: version-changelog render w/ z-order overlap defect.
