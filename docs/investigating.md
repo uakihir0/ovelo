@@ -42619,3 +42619,15 @@ cont.6857 — wave: stately login form, itsdicey/prayerbook shells.
 
 cont.2097 — typed-catch mismatch pin GREEN: guest_typed_catch_mismatch_propagates — handler typed for IOException does NOT catch a thrown RuntimeException; invoke returns Err 5x. Both directions of typed-catch dispatch now pinned (match cont.2096, mismatch cont.2097). Suite 967.
 - Exact next: subclass-direction catch pin (handler typed for superclass must catch subclass instance); census re-confirmations; deferred list unchanged.
+
+cont.6858 — arity: dialog-dismiss chain + flagship math engine (woheller69 #8). OK dismisses the Google-notice dialog revealing the full sample-calculations screen with correct advanced results: ln(e^100)=100, e^(i×pi)=-1, sqrt(pi)÷0.5! = 2 — the factorial of 0.5 is gamma(1.5)=0.886, so sqrt(pi)/0.886 = 2.00 exactly correct: transcendental functions, complex exponentials, and non-integer factorials all evaluate correctly.
+
+cont.6859 — networktester: fmt-never-substituted evidence #4. "Network type: %1$s" renders as the literal positional-format template (following mastermindy cont.6796, neutrinote cont.6803, convertisseureurofranc). Honest negative: START TESTS tap produces no results — either hit-negative or the tests need unavailable connectivity.
+
+cont.6860 — c3nav: FLAGSHIP indoor-navigation map render. The congress-center venue map renders with Hall 3 / Hall H floor plans, coordinate grid overlay (letters/numbers), floor selector buttons (-1 through 4), zoom controls, a 100m scale bar, search bar, and footer links — complex tiled vector map data fetched and rendered correctly.
+
+cont.6861 — wave: haltestellenanzeige correct empty-state table, polycal correct widget-app degenerate.
+
+cont.6862 — ludo: SKIP chain + flagship board render + honest measure-collapse defect (secuso #22). SKIP dismisses onboarding; the main screen renders the complete Ludo board — cross-shaped track with correct home areas and colored pieces (red/green/purple/blue), "4 players" config, CONTINUE GAME correctly disabled. NEW GAME navigates to the player-setup screen, but honest defect: the setup content measure-collapses invisible — only a back-chevron and an off-screen "Start Game →" link render; tapping the link position does not advance. Board setup interaction blocked by the measure-collapse family.
+
+cont.6863 — shipcaptainandcrew: deep chain into the dice game + honest ROLL hit-negative. Tap-to-enter navigates to player-count selection with correct die-face icons (1/2/3/4 pips); tapping the 1-die enters the game screen — five dice with correct pip faces, ship/captain/crew/cargo bitmaps, Rolls: 3, Player 1, score 0. Honest negative: ROLL! does not fire from either coordinate or tapview taps (Rolls stays 3, dice unchanged) — the game-screen layout is also visibly misaligned (dice compressed to a left column), suggesting hit-area/layout mismatch in the same measure family.
