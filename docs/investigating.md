@@ -45696,3 +45696,5 @@ cont.2440 — if-eq distinct-reference pin GREEN after fixing OWN fixture const/
 cont.7192 — gravityplay GAME #35: live gameplay directly visible — correct space starfield + correct HUD (hearts x37458 + x52 counters + pause/restart buttons). Dense game canvas end-to-end.
 
 cont.7193 — datum FLAGSHIP live map: satellite-style world tiles fully rendered (Europe/North Africa visible) + correct crosshair + correct Esri/OSM attribution + correct dialog. Honest note: 'Got it' hit-negative.
+
+cont.2441 — fill-array-data null-array fault pin GREEN first-try (+1 test; null array fill faults before payload read) + scalar census re-confirmed isolated: 4.00 allocs/call — evidence scalar-confirm-cont2441.log.gz. Null fault matrix extended to fill lane. Exact next: ref census cadence + array-length null fault pin or two-dimensional array type pin; deferred list unchanged.
