@@ -44345,3 +44345,5 @@ cont.7051 — assistral (Vibe/Mastodon webview): ToS dialog renders correct with
 cont.2290 — add-double IEEE exactness pin GREEN (+1 test):
 - add_double_point_one_plus_point_two_is_not_point_three: 0.1+0.2 > 0.3 exactly — no decimal-niceness rounding anywhere in the double arithmetic path.
 - Exact next: float absorption pin (1e10f+1.0f=1e10f exactly absorbed) or double overflow-to-infinity pin; census cadence maintained; deferred list unchanged.
+
+cont.7052 — bluecheese: encryption UI renders correct structure (input field, self-destruct option, ciphertext area) BUT measure divergence — overlapping icon buttons, clipped labels. termuxvault/simplesmsremote dark shells; rs.ltt blank; weatherusa/taswast partial.
