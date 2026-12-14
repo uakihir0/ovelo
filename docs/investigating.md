@@ -44359,3 +44359,5 @@ cont.7054 — tempusromanum CALENDAR FLAGSHIP: correct current date + correct BC
 cont.2292 — add-long carry pin GREEN (+1 test):
 - add_long_carries_across_halves: 0xFFFFFFFF+1=0x100000000 — LONG ARITHMETIC FAMILY COMPLETE: add/sub/mul carries, div/rem signs+overflow, bitwise across halves, shift fills, cmp signs.
 - Exact next: xor-long direct pin (only or covered) or 2addr-form pins (add-int/2addr destructive-read semantics); census cadence maintained; deferred list unchanged.
+
+cont.7055 — wagebit FLAGSHIP dashboard: high-fidelity dark-M3 metric cards with live correct arithmetic — correct current-date reference "since 2026-12-14" (today), correct derived metrics chain (work days/months saved, efficiency percentage, freedom-clock date arithmetic) — date/arithmetic pipeline end-to-end. geoportail/whohere render partial; pin correct shell.
