@@ -14078,8 +14078,16 @@ fn json_stringer(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Op
             Some(Some(V::Ref(h)))
         }
         "value" => {
-            let v = json_unbox(vm, args.get(1).copied().unwrap_or(V::Ref(0)));
-            let piece = json_dump_v(vm, v);
+            let v = args.get(1).copied().unwrap_or(V::Ref(0));
+            // Primitive boolean and int share the same V::I32 storage, so the
+            // invocation signature is the only faithful discriminator. Boxed
+            // Booleans must keep their object identity here too: unboxing them
+            // before dumping would erase the same type information.
+            let piece = if sig.starts_with("(Z)") {
+                if i32v(v) == 0 { "false".into() } else { "true".into() }
+            } else {
+                json_dump_v(vm, v)
+            };
             json_stringer_push(vm, h, &piece, true);
             Some(Some(V::Ref(h)))
         }
@@ -34721,6 +34729,40 @@ mod json_stringer_tests {
             _ => panic!("toString unhandled"),
         };
         assert_eq!(out, r#"{"name":"anki","n":42}"#, "got: {out}");
+    }
+
+    #[test]
+    fn json_stringer_primitive_boolean_values_stay_boolean() {
+        let mut vm = test_vm();
+        let s = host(&mut vm, "Lorg/json/JSONStringer;", HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, "Lorg/json/JSONStringer;", "<init>", "()V", &[s]);
+        let _ = crate::jdk::call(&mut vm, "Lorg/json/JSONStringer;", "array", "()Lorg/json/JSONWriter;", &[s]);
+        for b in [1, 0] {
+            let _ = crate::jdk::call(
+                &mut vm,
+                "Lorg/json/JSONStringer;",
+                "value",
+                "(Z)Lorg/json/JSONWriter;",
+                &[s, V::I32(b)],
+            );
+        }
+        for b in [1, 0] {
+            let boxed = vm.alloc_host("Ljava/lang/Boolean;", HostState::Slot(V::I32(b)));
+            let _ = crate::jdk::call(
+                &mut vm,
+                "Lorg/json/JSONStringer;",
+                "value",
+                "(Ljava/lang/Object;)Lorg/json/JSONWriter;",
+                &[s, V::Ref(boxed)],
+            );
+        }
+        let _ = crate::jdk::call(&mut vm, "Lorg/json/JSONStringer;", "endArray", "()Lorg/json/JSONWriter;", &[s]);
+        let r = crate::jdk::call(&mut vm, "Lorg/json/JSONStringer;", "toString", "()Ljava/lang/String;", &[s]);
+        let out = match r {
+            Ok(Some(Some(v))) => sv(&vm, v).unwrap_or_default(),
+            _ => panic!("toString unhandled"),
+        };
+        assert_eq!(out, "[true,false,true,false]", "got: {out}");
     }
 
     #[test]
