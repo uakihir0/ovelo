@@ -30700,6 +30700,123 @@ fn rem_long_follows_dividend_sign() {
     }
 }
 
+// double-to-long saturation pin (cont.2212): long-width float
+// conversion must saturate like the int-width pins — +inf → i64::MAX,
+// NaN → 0. Proven at the bit level: i64::MAX read back through
+// return-wide, NaN conversion exactly 0.
+#[test]
+fn double_to_long_saturates_like_int_width() {
+    fn fin(name: &'static str, num_lit: u16, den_zero: bool) -> M {
+        // build num/den by double division: +inf = 1.0/0.0, NaN = 0.0/0.0
+        // const-wide/16 v0,<<bits>> — use small ints: 1.0 hard via const-wide/16; instead use int-to-double.
+        // simpler: const/16 ints then int-to-double then div-double.
+        let num = if den_zero && num_lit == 0 { 0 } else { num_lit };
+        let _ = num;
+        let mut m = M {
+            name,
+            lits: &[],
+            ret: "J",
+            params: &[],
+            is_virtual: false,
+            regs: 8,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0013, 0x0000, // u0-1 const/16 v0,num — patched
+                0x0281, // u2 int-to-long?? no — need int-to-double — patched below
+                0x0413, 0x0000, // u3-4 const/16 v4,0 — denominator
+                0x0481, // u5 int-to-double v4,v4?? — patched
+                0x02ae, 0x0400, // u6-7 div-double v2,v0?? — operands pairs; patched
+                0x068b, // u8 double-to-long v6,v2 — patched
+                0x0610, // u9 return-wide v6
+            ],
+            tries: vec![],
+        };
+        m.insns[1] = num_lit;
+        // int-to-double op 0x83: high byte (B<<4)|A — v0,v0: A=0 B=0 → 0x0083
+        m.insns[2] = 0x0083;
+        // denominator 0 → int-to-double v4,v4: 0x4483
+        m.insns[5] = 0x4483;
+        // div-double v2,v0,v4 — op 0xae AA=2; BB=v0 low=0 CC=v4 high=4 → operand 0x0400
+        m.insns[6] = 0x02ae;
+        m.insns[7] = 0x0400;
+        // double-to-long v6,v2 — op 0x8b high byte (2<<4)|6 = 0x26 → 0x268b
+        m.insns[8] = 0x268b;
+        m
+    }
+    let cls = C {
+        ext: false,
+        class: "Lpin/Dl;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![fin("pinf", 1, true), fin("nan", 0, true)],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    for (name, want) in [("pinf", i64::MAX), ("nan", 0i64)] {
+        let midx: GIdx = ix.m("Lpin/Dl;", name).into();
+        let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+            Ok(v) => v,
+            Err(_) => panic!("double-to-long {name} invoke must succeed"),
+        };
+        assert_eq!(r, Some(V::I64(want)), "double-to-long saturation wrong for {name}");
+    }
+}
+
+// float-to-long saturation pin (cont.2213): the float-width input of
+// the long conversion must saturate the same way — +inf → i64::MAX,
+// NaN → 0. Complements double-to-long; float rounding boundaries
+// differ enough to merit its own pin.
+#[test]
+fn float_to_long_saturates() {
+    fn fin(name: &'static str, num_lit: u16) -> M {
+        let mut m = M {
+            name,
+            lits: &[],
+            ret: "J",
+            params: &[],
+            is_virtual: false,
+            regs: 8,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0013, 0x0000, // u0-1 const/16 v0,num — patched
+                0x0082, // u2 int-to-float v0,v0 — op 0x82
+                0x0413, 0x0000, // u3-4 const/16 v4,0 — denominator
+                0x0482, // u5 int-to-float v4,v4 — patched high byte below
+                0x02a9, 0x0400, // u6-7 div-float v2,v0,v4 — op 0xa9 AA=2; BB=v0 low CC=v4 high
+                0x2688, // u8 float-to-long v6,v2 — op 0x88 high byte (2<<4)|6 = 0x26
+                0x0610, // u9 return-wide v6
+            ],
+            tries: vec![],
+        };
+        m.insns[1] = num_lit;
+        m.insns[5] = 0x4482; // int-to-float v4,v4
+        m
+    }
+    let cls = C {
+        ext: false,
+        class: "Lpin/Fl;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![fin("pinf", 1), fin("nan", 0)],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    for (name, want) in [("pinf", i64::MAX), ("nan", 0i64)] {
+        let midx: GIdx = ix.m("Lpin/Fl;", name).into();
+        let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+            Ok(v) => v,
+            Err(_) => panic!("float-to-long {name} invoke must succeed"),
+        };
+        assert_eq!(r, Some(V::I64(want)), "float-to-long saturation wrong for {name}");
+    }
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern

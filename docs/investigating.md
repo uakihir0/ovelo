@@ -43702,3 +43702,11 @@ cont.2211 — rem-int pin already covered (data-backed dedupe):
 - Exact next: long-width float conversion saturation (double-to-long NaN/±inf) — int-width done (cont.2198-2200), long-width unpinned.
 
 cont.6999 — Öffi (MAJOR German transit) FULL CHAIN: region picker renders with correct network logos (DB/BVG/VBB/VGN bitmaps) → Deutsche Bahn tap fires → main "Nearby Stations - Deutsche Bahn" UI materializes with correct no-GPS degradation + DB attribution — major transit app chain end-to-end. easyphone: large-text senior phone UI renders (correct French locale). crossword/codeword/prayertimemuter/lightning: shells/dark.
+
+cont.2212 — double-to-long saturation pin GREEN:
+- double_to_long_saturates_like_int_width: +inf → i64::MAX, NaN → 0 at 64-bit width — conversion saturation matrix now spans both widths both directions. Fixture catch: int-to-double is 0x83 not 0x85 (long-to-float) — verified at decode site. Suite 1076+.
+- Exact next: census cadence; float-to-long complement or mul-double exactness pin; deferred list unchanged.
+
+cont.2213 — float-to-long saturation pin GREEN:
+- float_to_long_saturates: +inf → i64::MAX, NaN → 0 — conversion saturation matrix complete: {float,double} × {int,long} all pinned. Suite 1077+.
+- Exact next: census cadence (ref lane isolated re-confirm due); next correctness lane — mul-double exactness or check-cast null-passes pin; deferred list unchanged.
