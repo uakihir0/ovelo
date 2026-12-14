@@ -45175,3 +45175,5 @@ scan, plus whether feeder search coroutines land on ovelo-runnable
 workers at all.
 
 cont.2399 — monitor re-entrancy pin GREEN (+1 test): recursive enter pairs complete with balanced exits. Monitor family coverage: simple pairing, leniency on unmatched exit (documented ART deviation), re-entrancy. Exact next: shallow-throw census cadence + fill-array-data wide elements or move-result after invoke-static pin; deferred list unchanged.
+
+cont.2400 — move-result-wide cross-frame pin GREEN after fixture fix (+1 test) + shallow census re-confirmed isolated: 5.02 allocs/throw, 1444ns — evidence shallow-throw-confirm-cont2400.log.gz. Fixture lesson: const-wide unit3 is <<48 — 0x4000 in unit3, not 0x0040 (off by 256). Wide results cross frame boundaries exactly. Exact next: fill-array-data wide elements pin + instantiate census cadence; deferred list unchanged.
