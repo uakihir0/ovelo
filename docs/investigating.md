@@ -42335,3 +42335,5 @@ cont.6796 — mastermindy: decisive fmt-never-substituted evidence "#%1$d" liter
   — `FIRST_TIME_APP_RUN` must be wiped before every first-boot measurement
   or the consent flow silently never appears (bisected as a false
   regression once).
+
+cont.6797 — bahnhofsfotos: wizard NEXT chain verified (correct pager-dot progress, START replacement). fairscan: scanner shell w/ correct camera-absent degradation + disabled 0-pages.
