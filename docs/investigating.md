@@ -44560,3 +44560,7 @@ cont.2312 — ushr-long mask+fill pin GREEN (+1 test):
 cont.2313 — double-to-int boundary pin GREEN (+1 test):
 - double_to_int_boundary_is_exact: 2147483647.0 exact + 2147483648.0 saturates to INT_MAX — first-try green, no off-by-one at the boundary.
 - Exact next: float-to-int boundary or long-to-float rounding pin; census cadence maintained; deferred list unchanged.
+
+cont.2314 — long-to-float rounding pin GREEN (+1 test):
+- long_to_float_rounds_large_values_to_nearest: 16777217L → 16777216.0f round-to-nearest-even exact (cmpl 0) — first-try green.
+- Exact next: int-to-double exactness pin (all ints exact in double) or float-to-byte; census cadence maintained; deferred list unchanged.
