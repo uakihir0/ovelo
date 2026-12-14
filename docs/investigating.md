@@ -41470,3 +41470,5 @@ cont.6678 — **photoediting filter chain verified** — flagship photo render (
 cont.6679 — jedentageinset: tulip bitmap render (dark). a2dp.Vol: legacy holo render w/ correct empty devices.
 
 cont.6680 — wallabag wizard chain verified — NEXT → server-type step w/ correct radio preselection. deep multi-step wizard navigation.
+
+cont.6681 — **yetcalc arithmetic chain verified** — 7×8=56 correct in display (programmer multi-base). honest caveat: heavy vector-icon corruption collisions over digits.
