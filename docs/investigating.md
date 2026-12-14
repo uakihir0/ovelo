@@ -45243,3 +45243,54 @@ cont.2403 — aget-object unwritten null pin GREEN (+1 test) + deep-throw census
 cont.7151 — mobilizon live webview: real mobilizon.fr event page fully rendered (correct logo/French content/search form). it.diab/easyfitness/attendance/synconwifi contentful; clauncher blank-dark shell.
 
 cont.2404 — iput-object null value pin GREEN after two fixture fixes (+1 test) + scalar census re-confirmed isolated: 4.00 allocs/call, 849ns — evidence scalar-confirm-cont2404.log.gz. Fixture lessons: (1) iput-object is 0x5b NOT 0x5d (0x5d=iput-byte); (2) const/4 v1,1 is 0x1112 NOT 0x1312 — high nibble of high byte is lit, low nibble is A (0x13 = v3); dex.code.reg_idx load validation caught it. Null stores legally into object instance fields. Exact next: ref census cadence + iget-object live reference pin; deferred list unchanged.
+
+cont.7152 — astroclock FLAGSHIP astronomical canvas: correct star chart + constellations + 24h dial + compass + planet labels + accurate current date/time fields + correct coordinates + live-transit times + ECHTZEIT mode. Heavy custom-canvas math rendering end-to-end.
+
+cont.7153 — v4lpt.vpt.f005.rsd GAME #30 full chain: intro → ROLL tap fired → Player-1 prompt → tap anywhere → two dice actually rolled (6+5 pips correct) with correct sum 11 displayed in all four orientations. Dice arithmetic end-to-end.
+
+cont.7154 — anonaddy high-fidelity compose welcome (correct logo/buttons/colors) — honest note: giant background text overlapping top area (layering defect specimen). photobuf/secureotp/clipboardeditor contentful.
+
+## cont.7120 — decisive: the fetch never even ENTERS connect — stall is entirely upstream of the socket layer
+
+Added an entry-level netdbg trace at connect_socket_state (the outcome
+print only fires post-completion, so zero outcomes was ambiguous).
+Probe with verified visual stall reproduction (spinner spinning, URL
+typed, Search tapped): ZERO connect-enter, ZERO outcomes, ZERO reads.
+The raw-dex okhttp machinery never reaches Socket.connect at all —
+the stall is upstream: dispatcher-boundary crossing (flowOn(Default),
+withContext(IO)), the coroutine resumption chain, or the okhttp/ktor
+machinery execution itself. The socket layer remains unvalidated but
+is NOT yet implicated. Also confirmed in the same probes: boot-sync
+machinery runs deep (FEEDER_RSS logs flow) but likewise never reaches
+network — everything network-bound dies at the same pre-socket
+boundary regardless of entry path, which points at the shared
+dispatcher/resumption machinery rather than anything fetch-specific.
+Next segmentation step: determine whether withContext/flowOn
+cross-dispatcher resumptions complete AT ALL post-boot (e.g. trace
+continuation resumeWith invocations by shape, or test whether a
+deliberate Dispatchers.Default round-trip returns in a controlled
+harness).
+
+cont.7155 — sensorkraken compose hit-negative: PROBE SENSORS tap didn't fire (compose hit family). easy_xkcd correct chrome+introspection (3336 comic count correct) but list body empty — async-data family.
+
+## cont.7121 — unpark mechanism validated: 69/69 RESOLVED, zero unresolved — ovelo-level wakeup delivery works
+
+Re-analysis of the drain probe: every unpark in the boot resolves its
+target thread to a runnable correctly (kotlinx o81 workers and plain
+threads alike). The park/unpark/wake machinery at the ovelo level is
+not the failure point. The exq/unpark activity stops around log line
+46k of 232k — after that, total scheduler silence (q=0 sleepers=5
+empty passes). The atomic-primitive layer (Unsafe CAS/volatile family)
+was re-reviewed: effectively correct under the VM's cooperative
+single-lock execution model (width coercion handled, object CAS uses
+identity). Remaining candidate failure region narrows to: the guest
+kotlinx CoroutineScheduler's OWN control-plane execution (bit-packed
+atomic state machine running as raw dex) — either a subtle defect in
+primitive semantics it depends on (signedness, width-edge behavior),
+or the submission path never being reached because the resume/dispatch
+chain upstream already died. Next concrete discriminator queued:
+trace resumeWith invocations by shape (ContinuationImpl.resumeWith is
+the single funnel every resumption crosses) and count pre/post-tap —
+if zero post-tap, the coroutine never even reaches its first
+suspension resumption; if nonzero, resumptions happen but terminate
+early, narrowing further downstream.
