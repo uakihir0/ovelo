@@ -44708,3 +44708,15 @@ cont.2333 — ushr-long/2addr fill pin GREEN (+1 test) — WIDE 2ADDR FAMILY COM
 - Exact next: float 2addr family (add-float/2addr 0xc6 etc) or instantiate census cadence; deferred list unchanged.
 
 cont.7092 — kanaquiz PLAYABLE QUIZ: correct giant hiragana glyph rendering (correct strokes for あ then お) + correct romaji answer grid → answer tap LANDS: kana advances to next question + Score label appears. Quiz loop end-to-end. Honest caveat: score value renders blank/zero-width.
+
+cont.2334 — sub-float/2addr operand-order pin GREEN (+1 test):
+- sub_float_2addr_operand_order_is_dest_minus_src: 5.0-2.0=3.0 exact — float 2addr family opened.
+- Exact next: div-double/2addr order pin or rem-float/2addr; census cadence maintained; deferred list unchanged.
+
+cont.2335 — div-double/2addr operand-order pin GREEN (+1 test):
+- div_double_2addr_operand_order_is_dest_over_src: 7.0/2.0=3.5 exact — first-try green. Float/double 2addr order coverage opened both widths.
+- Exact next: rem-double/2addr or mul-float/2addr rounding pin; census cadence maintained; deferred list unchanged.
+
+cont.2336 — rem-double/2addr operand-order pin GREEN (+1 test):
+- rem_double_2addr_operand_order_is_dest_mod_src: 7.0%2.0=1.0 — first-try green. Order-sensitive 2addr coverage now spans int/long/float/double for sub/div/rem.
+- Exact next: instantiate census cadence re-confirm + mixed-arity or aput-wide index pin; deferred list unchanged.
