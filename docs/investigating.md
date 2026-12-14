@@ -41427,3 +41427,5 @@ overlay attrs are CONTEXT-scoped — no amount of global layering fixes
 widget construction colors; the fix is threading the view context's
 theme chain into the resolution lanes (theme-object modeling, same
 requirement as the reverted applyStyle, cont.6594).
+
+cont.6670 — babyphone: full monitor UI render with live ticking timer 0:01 (audio-monitor state machine evidence).
