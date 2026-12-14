@@ -41727,6 +41727,28 @@ cont.6707 — vishnu quotes: SKIP chain navigates but main tab chips measure-col
 
 cont.6708 — qonvert: rich programmer-converter render — custom keypad, base toggles, checkboxes. oeffi/vanilla/etc probed.
 
+## cont.2069 — frame pooling ALREADY EXISTS (reg_pool); item closed as already-implemented; residual attribution refined (2026-12-13)
+
+- Dissection of exec_frame_inner_impl: the register-vec pooling the
+  optimization plan called for is ALREADY IMPLEMENTED — reg_pool
+  (capacity <= 1024, pool cap 128) recycles frame register vectors
+  on every pop. Whether it predates or landed via the concurrent
+  session, the lane is closed: no further frame-pooling win exists.
+  The measured 4.00 allocs/call already reflect pooled registers.
+- Residual 4 allocs/call on virtual-scalar dispatch, final
+  attribution by elimination: (1) caller-side args Vec construction
+  per call_virtual site, (2) invoke args Vec (the one capacity+1
+  copy — inherent to the owned-args invoke API), (3) CodeItem/table
+  Rc clone per frame (refcount bump only — no alloc), (4) misc per-
+  frame bookkeeping. The two Vec constructions are API-inherent:
+  removing them means borrowing args through the invoke boundary, a
+  signature change across every host+guest call site — high blast
+  radius, diminishing returns. DATA-BACKED REJECT recorded: further
+  virtual-dispatch alloc reduction below 4 requires an invoke-API
+  redesign measured not to be worth it at current app profiles
+  (665-765ns/call is already 25-35% faster than baseline).
+- ALLOC LANE CLOSED. Suite 932+1 green; UNPUSHED 0; disk 1.4Gi.
+
 cont.6709 — swatchbeatclock: live beat time render @721.65 (decimal precision — ticking evidence). arxiv: donate dialog dismiss verified but dashboard empty (async-network family).
 
 cont.6710 — isitprime: input chain verified (97 lands in field) but no submit path visible (IME-enter family).
@@ -41746,3 +41768,39 @@ cont.6716 — dozenalclock: live dozenal time render (15;6959 — time introspec
 cont.6717 — omninotes (major): onboarding render flagship + ViewPager swipe chain verified (page 2 Categories reached — swipe-pager path confirmed again).
 
 cont.6718 — pianoli: LANDSCAPE piano keyboard render — correct black-key overlap layout, full octave colors; window rotation handled. Sound/press unverifiable visually.
+
+## cont.6600 — design note: worker-only main-park draining vs device semantics
+
+Analysis ahead of the r20 gate verdict on making OVELO_MAINPARK_WORKERONLY
+the default. The flag changes one decision inside park_drain_within: when
+the MAIN thread is parked (nested drain, depth<8), drain only
+worker-attributed runnables instead of everything.
+
+**Why this matches device semantics more closely than the default:** on
+Android, when the main thread blocks inside runBlocking/park, other
+main-dispatched coroutines CANNOT run — the single main thread is busy
+parking. ovelo's default nested drain instead interleaves other
+main-attributed coroutines into the parking main thread's timeslice —
+an interleaving real Android never exhibits. Dex code written against
+Android's serialization assumptions (menu inflation completing before
+any other main coroutine observes the menu) is then exposed to
+half-constructed state — the menu-NPE race mechanism (cont.6507).
+
+**The deadlock surface:** if the parked main waits for completion of a
+coroutine that is itself main-attributed, worker-only draining can never
+complete it — the park unwinds with ovelo.park error or burns the spin
+budget. On device this same shape is a genuine hard deadlock, so
+correctly-written dex never depends on it. The regression risk is
+therefore limited to (a) dex that accidentally relies on ovelo's
+over-permissive interleaving — exactly the race-family we want to
+eliminate — or (b) ovelo's own host machinery mis-attributing main work
+that host primitives depend on (the attribution is enqueue-time
+`runnable_main`, and host-internal completions sometimes ride
+main-attributed posts even when device semantics would make them
+worker). Risk (b) is the one to watch in r20: compose's heavyweight
+main-dispatched apply/recompose machinery is the stress test.
+
+**Preliminary telemetry (cont.6599):** AnkiDroid 3/3 clean complete
+boots, menu-NPE 0/3, tasks.org firstboot harness PASS. If r20 gates
+green: make it the default with an inverse escape hatch
+(OVELO_MAINPARK_ALL) rather than deleting the knob, then re-gate.
