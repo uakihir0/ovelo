@@ -35369,6 +35369,57 @@ fn filled_new_array_seeds_elements_in_register_order() {
     assert_eq!(r, Some(V::I32(22)), "element 1 must be the second register value 22 in order");
 }
 
+// new-array object null-init pin (cont.2305): freshly allocated
+// object arrays must have every element null — the unwritten slot
+// compares equal to the zero constant by reference identity.
+#[test]
+fn new_object_array_elements_start_null() {
+    ovelo_dex::testdex::extra_type("[Ljava/lang/Object;");
+    let cls = C {
+        ext: false,
+        class: "Lpin/Noan;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 5,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x2012, // u0: const/4 v0,2 — size 2
+                0x0123, 0x0000, // u1-2: new-array v1,v0,type — op 0x23 22c high byte (B<<4)|A: A=v1=1,B=v0=0 → 0x01; type idx patched
+                0x0212, // u3: const/4 v2,0 — index 0
+                0x0346, 0x0201, // u4-5: aget-object v3,v1,v2 — op 0x46 23x: AA=3; BB=v1 low,CC=v2 high → 0x0201
+                0x0412, // u6: const/4 v4,0 — zero constant
+                0x4332, 0x0005, // u7-8: if-eq v3,v4,+5 — op 0x32 22t high byte (B<<4)|A: A=3,B=4 → 0x43; target u12 (null-confirm path) — offset counted in units from u7
+                0x0013, 0x0000, // u9-10: NOT null — const/16 v4,0 (result 0 = fail)
+                0x0128, // u11: goto u13 — 10t offset +2 high byte signed
+                0x1412, // u12: null path — const/4 v4,1 (result 1 = pass); lit 1 bits12-15, A=4 bits8-11 → 0x1412
+                0x040f, // u13: return v4
+            ],
+            tries: vec![],
+        }],
+    };
+    let (mut bytes, ix) = build(&[cls]);
+    let ty = ix.t("[Ljava/lang/Object;");
+    let pos = bytes.windows(4).position(|w| w == [0x23u8, 0x01, 0x00, 0x00]).expect("new-array pattern");
+    bytes[pos + 2] = (ty & 0xff) as u8;
+    bytes[pos + 3] = (ty >> 8) as u8;
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Noan;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("new-array invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(1)), "unwritten object-array slot must be null");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
