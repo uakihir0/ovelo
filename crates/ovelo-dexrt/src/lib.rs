@@ -33828,6 +33828,84 @@ fn double_to_int_truncates_toward_zero() {
     }
 }
 
+// float-to-int truncation pin (cont.2280): 3.99f truncates to 3
+// toward zero — mirror of the double pin in the narrow width.
+#[test]
+fn float_to_int_truncates_toward_zero() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/F2i;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 3,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0014, 0x5c29u16, 0x407fu16, // u0-2 const v0,3.99f bits
+                0x0187, // u3 float-to-int v1,v0 — op 0x87, 12x (0<<4)|1 = 0x01
+                0x010f, // u4 return v1
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/F2i;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("float-to-int invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(3)), "3.99f must truncate to 3 toward zero");
+}
+
+// double-to-long truncation pin (cont.2280): -3.99 truncates to -3L
+// toward zero, verified through cmp-long against exactly -3.
+#[test]
+fn double_to_long_truncates_toward_zero() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/D2l;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 8,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0018, 0x51ecu16, 0x1eb8u16, 0xeb85u16, 0xc00fu16, // u0-3 const-wide v0,-3.99
+                0x028b, // u4 double-to-long v2,v0 — op 0x8b, 12x (0<<4)|2 = 0x02
+                0x0418, 0xfffd, 0xffffu16, 0xffffu16, 0xffffu16, // u5-8 const-wide v4,-3
+                0x0631, 0x0402u16, // u9-10 cmp-long v6,v2,v4 — BB=v2 low=2 CC=v4 high=4
+                0x060f, // u11 return v6
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/D2l;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("double-to-long invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(0)), "-3.99 must truncate to exactly -3L");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
