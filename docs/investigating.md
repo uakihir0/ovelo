@@ -45092,3 +45092,5 @@ Evidence chain (feeder source now cloned at /tmp/feedersrc for reference):
 This is the systemic root behind the whole coroutine-fidelity family (feeder stall, and plausibly the menu-NPE remainder): green threads cannot block, and the emulation's unwind-restart silently abandons parked in-flight tasks. The correct fix is architectural: either reifiable/stackful green-thread continuations (preserve the parked Java stack and resume it in place when the blocking primitive completes), or making every blocking primitive reachable from worker tasks non-blocking end-to-end so mid-task parking never happens. Both are multi-session projects — recorded here as the top structural item; NOT deferred-for-human, just large.
 
 Interim instrumentation step (next segment): trace the unwind path firing with the executing-task identity to prove step 5 directly, plus a counter for abandoned in-flight tasks.
+
+cont.7140 — Fossify Calendar FLAGSHIP accurate render: correct December grid + correct current-day highlight on 14th (today) + correct greyed adjacent-month days + correct weekday alignment. svarka odds calculator contentful; fallasleep dark contentful.
