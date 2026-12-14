@@ -45570,8 +45570,12 @@ cont.2431 — int-to-char zero-extension pin GREEN (+1 test) + instantiate censu
 
 cont.7183 — mentalmath correct settings structure but operator chips unlabeled/empty (compose label-visibility defect). trylbry/basov contentful.
 
+cont.2432 — invoke-direct private-method pin GREEN first-try (+1 test) + scalar census re-confirmed isolated: 4.00 allocs/call — evidence scalar-confirm-cont2432.log.gz. invoke-direct reaches private instance methods — direct family coverage beyond constructors. Exact next: deep census cadence + full-suite re-verification soon; deferred list unchanged.
+
 cont.7184 — planetario FLAGSHIP astronomy chain: map-touch fired → planetarium sky view with correct horizon silhouette + correct cardinal directions + correct planets + accurate current date + correct zoom/goto controls. Heavy astronomy rendering end-to-end.
 
 cont.7185 — arxiv dismiss-chain positive: 'Not now' fired → donate dialog gone, dashboard visible (honest note: feed area empty — async data family). seguime correct pager structure but icon massively oversized (measure defect).
 
 cont.7186 — secuso recknoningskills correct onboarding but SKIP hit-negative. dolidroidpro/mifareclassic contentful.
+
+cont.2433 — full-suite re-verification on merged tree: 1338 passed / 0 failed / 19 ignored + deep census re-confirmed isolated: 7.02 allocs/throw — evidence deep-throw-confirm-cont2433.log.gz. Exact next: shallow census cadence + sparse-switch negative-key ordering edge or invoke-interface default-method pin; deferred list unchanged.

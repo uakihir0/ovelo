@@ -42500,6 +42500,72 @@ fn int_to_char_truncates_and_zero_extends() {
     assert_eq!(r, Some(V::I32(65535)), "0x1ffff truncates to char 65535 — zero-extended");
 }
 
+// invoke-direct private-method pin (cont.2432): invoke-direct reaches
+// a private instance method exactly — no virtual dispatch, no fault.
+#[test]
+fn invoke_direct_calls_private_method() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Idp;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![
+            M {
+                name: "p",
+                lits: &[],
+                ret: "I",
+                params: &[],
+                is_virtual: true,
+                regs: 2,
+                ins: 1,
+                outs: 0,
+                insns: vec![
+                    0x5012, // u0: const/4 v0,5 — high byte (lit5<<4)|A0 = 0x50 — working reg v0, param at v1
+                    0x000f, // u1: return v0
+                ],
+                tries: vec![],
+            },
+            M {
+                name: "mk",
+                lits: &[],
+                ret: "I",
+                params: &[],
+                is_virtual: false,
+                regs: 2,
+                ins: 0,
+                outs: 1,
+                insns: vec![
+                    0x0022, 0x0000, // u0-1: new-instance v0 — patched
+                    0x1070, 0x0000, 0x0000, // u2-4: invoke-direct {v0},p — 35c count1: unit0 high byte (A<<4)|G = (1<<4)|0 = 0x10 → 0x1070; unit1 idx patched; unit2 = C=0 → 0x0000
+                    0x010c, // u5: move-result v1 — AA=1 → 0x010c
+                    0x010f, // u6: return v1
+                ],
+                tries: vec![],
+            },
+        ],
+    };
+    let (mut bytes, ix) = build(&[cls]);
+    let tself = ix.t("Lpin/Idp;") as u16;
+    let midx_p = ix.m("Lpin/Idp;", "p") as u16;
+    for i in (0..bytes.len().saturating_sub(6)).step_by(2) {
+        let u = u16::from_le_bytes([bytes[i], bytes[i + 1]]);
+        if u == 0x0022 {
+            bytes[i + 2..i + 4].copy_from_slice(&tself.to_le_bytes());
+        } else if u == 0x1070 {
+            bytes[i + 2..i + 4].copy_from_slice(&midx_p.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Idp;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("invoke-direct invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(5)), "private method must return its constant");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
