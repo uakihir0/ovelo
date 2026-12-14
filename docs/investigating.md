@@ -43546,3 +43546,11 @@ cont.2193 — instance cross-class isolation pin GREEN:
 - Exact next: census cadence; next lane — string building ops or arithmetic boundary values; deferred list unchanged.
 
 cont.6984 — devinettes RIDDLE CHAIN: list enumerates → tap fires → riddle detail ("What walks on four legs in the morning..." — correct Sphinx riddle) + guess field + submit; about page also navigable (multi-screen). piholedroid: android_asset family specimen #4 (consistent cordova asset failure). tomtasche.reader/mindfulscale/doodle/admincontrol/freegate: shells.
+
+cont.2194 — INT_MIN/-1 division pin GREEN:
+- int_min_div_minus_one_wraps_silently: the overflowing division wraps silently to exactly INT_MIN — no ArithmeticException, matching art. const 31t literal encoding nail-down: op 0x14, s32 literal in two following units little-endian. Arithmetic boundary coverage: div-by-zero throw, rem sign, overflow wrap, INT_MIN/-1 wrap, shifts, bitwise. Suite 1060+.
+- Exact next: INT_MIN%-1 = 0 sibling pin; census cadence maintained; deferred list unchanged.
+
+cont.2195 — INT_MIN%-1 remainder pin GREEN:
+- int_min_rem_minus_one_is_zero: exactly 0, no throw — both overflow-pair edges pinned. Suite 1061+.
+- Exact next: long division boundary or next lane; census cadence maintained; deferred list unchanged.

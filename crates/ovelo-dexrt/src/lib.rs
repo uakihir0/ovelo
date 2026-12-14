@@ -29930,6 +29930,98 @@ fn instance_fields_are_isolated_across_classes() {
     assert_eq!(r, Some(V::I32(31)), "ga.v=3 and gb.v=7 must coexist (3+7*4=31)");
 }
 
+// INT_MIN/-1 division pin (cont.2194): the mathematically overflowing
+// division must WRAP silently to INT_MIN — art raises no exception
+// for it, unlike the zero divisor. Every hash/sign code path depends
+// on the exact wrap.
+#[test]
+fn int_min_div_minus_one_wraps_silently() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Min;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 3,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0014, 0x00008000u16, // const v0,0x8000 — hmm const is 21s? op 0x14 const: AA<<8 lit32 hi/lo? — const v0, INT_MIN needs 32-bit literal: op 0x14 format 31s? verify: const = 0x14 31t? Actually const vAA,#+BBBBBBBB — two literal units follow. encode below.
+                0x0000, 0x0000, // literal continuation — patched
+                0x1112, // const/4 v1,-1 — nibble 0xf sign-extends ✓ (1<<8)|... high byte (0xf<<4)|1 = 0xf1 → 0xf112
+                0x0293, 0x0100, // div-int v2,v0,v1 — op 0x93; AA=2; BB=v0 low=0, CC=v1 high=1 → 0x0100
+                0x020f, // return v2
+            ],
+            tries: vec![],
+        }],
+    };
+    let mut cls = cls;
+    // const v0, INT_MIN: op 0x14 AA=0 → first u16 0x0014; literal s32 in
+    // next TWO units little-endian: 0x80000000 → lo 0x0000, hi 0x8000
+    cls.methods[0].insns = vec![
+        0x0014, 0x0000, 0x8000u16, // const v0,0x80000000 (INT_MIN)
+        0xf112, // const/4 v1,-1 — high byte (lit<<4)|A = (0xf<<4)|1 = 0xf1
+        0x0293, 0x0100, // div-int v2,v0,v1
+        0x020f, // return v2
+    ];
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Min;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("INT_MIN/-1 must not throw — wraps silently"),
+    };
+    assert_eq!(r, Some(V::I32(i32::MIN)), "INT_MIN/-1 wraps to exactly INT_MIN");
+}
+
+// INT_MIN%-1 remainder pin (cont.2195): the remainder of the
+// overflowing pair is exactly 0 and must not throw — sibling edge of
+// cont.2194, pinned separately because rem implementations often
+// special-case division but not remainder.
+#[test]
+fn int_min_rem_minus_one_is_zero() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Mr;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 3,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0014, 0x0000, 0x8000u16, // const v0,INT_MIN
+                0xf112, // const/4 v1,-1
+                0x0294, 0x0100, // rem-int v2,v0,v1 — op 0x94
+                0x020f, // return v2
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Mr;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("INT_MIN%%-1 must not throw"),
+    };
+    assert_eq!(r, Some(V::I32(0)), "INT_MIN%%-1 remainder is exactly 0");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
