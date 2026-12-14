@@ -45294,3 +45294,25 @@ the single funnel every resumption crosses) and count pre/post-tap —
 if zero post-tap, the coroutine never even reaches its first
 suspension resumption; if nonzero, resumptions happen but terminate
 early, narrowing further downstream.
+
+## cont.7122 — flowOn/channel hypothesis: the search path is the ONLY flow-channel consumer in the working set
+
+Selectivity analysis: boot sync (WorkManager coroutines, direct
+dispatch) reaches deep execution; tasks.org Room flows (executor-
+bridged, not kotlinx channels) complete; the search path is uniquely
+built on `.flowOn(Dispatchers.Default)` — which routes upstream flow
+execution through a kotlinx CHANNEL (the channelFlow/produce
+machinery — lock-free linked-queue CAS rendezvous, the trickiest
+concurrent state machine in kotlinx). If the channel CAS protocol has
+a subtle defect in emulation, the collector parks forever waiting for
+elements that never rendezvous — exactly the observed silent stall,
+and consistent with every other path working. Counter-evidence to
+weigh: compose internally uses channels successfully on the main
+thread, so basic channel mechanics run — but mostly uncontended
+single-producer/single-consumer same-thread rendezvous; the cross-
+dispatcher producer/consumer split under flowOn stresses the
+suspending-rendezvous paths far harder. Discriminator queued:
+construct a minimal channel stress in testdex (two coroutines,
+produce/consume across dispatchers) — or more practically, trace
+kotlinx channel atomic-node shapes. This is currently the prime
+suspect leaf.
