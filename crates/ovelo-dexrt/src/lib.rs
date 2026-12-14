@@ -27764,6 +27764,57 @@ fn instance_fields_are_isolated_per_object() {
     assert_eq!(r, Some(V::I32(31)), "obj1.x=3, obj2.x=7 must hold simultaneously (7*4+3=31)");
 }
 
+// Byte array sign-extension pin (cont.2155): aget-byte must SIGN-
+// extend — storing 200 (0xc8) and reading back must yield -56, not
+// 200. Zero-extension here silently corrupts every binary protocol
+// in real code.
+#[test]
+fn byte_array_reads_sign_extend() {
+    ovelo_dex::testdex::extra_type("[B");
+    let cls = C {
+        ext: false,
+        class: "Lpin/Ba;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 4,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x3012, // const/4 v0,3 — size
+                0x0123, 0x0000, // new-array v1,v0,[B — patched
+                0x0213, 0x00c8, // const/16 v2,200
+                0x0012, // const/4 v0,0 — index
+                0x024f, 0x0001, // aput-byte v2,v1,v0 — op 0x4f: BB=v1 low=1, CC=v0 high=0
+                0x0348, 0x0001, // aget-byte v3,v1,v0 — op 0x48
+                0x030f, // return v3
+            ],
+            tries: vec![],
+        }],
+    };
+    let (mut bytes, ix) = build(&[cls]);
+    let ty = ix.t("[B") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x0123 {
+            bytes[i + 2..i + 4].copy_from_slice(&ty.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Ba;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("byte array invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(-56)), "byte 200 must read back sign-extended as -56");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
