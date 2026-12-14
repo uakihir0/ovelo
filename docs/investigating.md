@@ -42258,3 +42258,43 @@ cont.2084 — instantiate lane CONVERGED: shape_cache implementation merged, mea
 - Exact next: census re-confirmations after concurrent merges; one correctness pin per segment; deferred list unchanged.
 
 cont.6795 — politrics: FLAGSHIP board-game render (full color board + both piece sets). billthefarmer crossword #19: anagram grid render.
+
+cont.2085 — census refresh on merged tree (post-shape_cache): scalar dispatch 772ns/4.00 allocs, shallow-throw 5.02, deep-throw 7.02 allocs — ALL HOLD through the cont.2084 merge, confirming the shape_cache didn't regress the dispatch or throw lanes (evidence: scalar/shallow-throw/deep-throw-confirm-cont2085.log.gz). Shallow-throw convergence analysis: the 5.02 composition is exception object alloc + <init> invoke (now cached) + athrow + snapshot box — the snapshot is already lazy-minimal (1 alloc) and the object+invoke share is the same machinery as the converged instantiate lane; residual is structural (one exception object + one frame per throw is irreducible), recorded as measured floor not bare claim.
+- Exact next: census re-confirmations after merges; one correctness pin per segment; deferred list unchanged.
+
+## cont.6784 — constructor-style extraction regresses sudoku layout; extraction made opt-in (cont.6746 revert-in-part)
+
+**Symptom** — gates r22 canonical-sweep FAIL isolated to
+org.secuso.privacyfriendlysudoku (k9/math canonical EXACT, notes fuzzy 0px).
+Probe captures were stable-pair deterministic at 31502 px delta vs canonical:
+the NEW GAME / CONTINUE GAME buttons shifted ~15 logical px down versus the
+pinned reference.
+
+**Bisect (two decisive probes)** —
+1. `OVELO_NO_CTOR_EMU=1` (skip the whole cont.6746 framework constructor
+   emulation): layout reverts exactly (ConstraintLayout 74→43 tall, CheckBox
+   back to 0,0,28,28). Emulation is the cause.
+2. `OVELO_NO_CTOR_STYLE=1` (keep context/attrs seeding, skip only the
+   `apply_ctor_style` extraction call): pixdiff drops to 709 px (under the
+   1200 fuzz gate). The extraction — not the seeding — shifts the layout.
+
+**Mechanism** — with extraction active the AppCompatRatingBar (a ProgressBar
+descendant in the dex constructor chain) measures 330x425 inside a
+wrap_content ConstraintLayout; seeded padding/minWidth/minHeight/textSize
+values inflate the constraint solver's wrap_content measurement, growing the
+row by 31 px and pushing every later sibling down. Whether the extraction is
+device-faithful is unproven — the canonical reference was validated visually
+against device-like rendering, and the extraction diverges from it, so the
+extraction is wrong at least in values, precedence, or applicability for this
+chain. Notably the ratingbar measures huge in the same boot even with
+extraction disabled — that anomaly is layout-inert in sudoku but unexplained.
+
+**Landing** — `apply_ctor_style` invocation inside the constructor emulation
+is now opt-in (`OVELO_CTOR_STYLE=1`); P_CONTEXT/P_ATTRS seeding stays
+default-on. Default-configuration verification: sudoku capture md5
+`12c164ef1188e0d233e55fd60a2c7aa0` — byte-exact canonical match, 0 px delta.
+The `OVELO_NO_CTOR_EMU` escape hatch remains for future bisects. Extraction
+fidelity (which attrs, which precedence, which classes) needs device-ground
+validation before default-on; the EFAB textColor leaf does not depend on it
+because the material-chain constructor emulation never dispatches anyway
+(cont.6747 open question).
