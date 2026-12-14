@@ -37881,6 +37881,83 @@ fn const_wide32_sign_extends_negative_literal() {
     );
 }
 
+// move-exception live-reference pin (cont.2347): the object delivered
+// to the handler by move-exception is a live reference of the thrown
+// class — instance-of against the thrown type yields 1 inside the
+// handler, proving delivery is not null or a placeholder.
+#[test]
+fn move_exception_delivers_live_reference_of_thrown_type() {
+    let exc = C {
+        ext: false,
+        class: "Ljava/lang/RuntimeException;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "<init>",
+            lits: &[],
+            ret: "V",
+            params: &[],
+            is_virtual: false,
+            regs: 1,
+            ins: 1,
+            outs: 0,
+            insns: vec![0x000e],
+            tries: vec![],
+        }],
+    };
+    let cls = C {
+        ext: false,
+        class: "Lpin/Mex;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "run",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 2,
+            ins: 0,
+            outs: 1,
+            insns: vec![
+                0x0022, 0x0000, // u0-1: new-instance v0 — patched type
+                0x1070, 0x0000, 0x0000, // u2-4: invoke-direct {v0} <init> — patched method
+                0x0027, // u5: athrow v0
+                0x000d, // u6: move-exception v0 — handler entry; op 0x0d 11x AA=0
+                0x0120, 0x0000, // u7-8: instance-of v1,v0,type — 22c (B<<4)|A = 0x01; type idx patched
+                0x010f, // u9: return v1
+            ],
+            tries: vec![(0, 6, vec![], Some(6))],
+        }],
+    };
+    let (mut bytes, ix) = build(&[exc, cls]);
+    let ty = ix.t("Ljava/lang/RuntimeException;") as u16;
+    let init = ix.m("Ljava/lang/RuntimeException;", "<init>") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        match u16::from_le_bytes([bytes[i], bytes[i + 1]]) {
+            0x0022 => bytes[i + 2..i + 4].copy_from_slice(&ty.to_le_bytes()),
+            0x1070 => bytes[i + 2..i + 4].copy_from_slice(&init.to_le_bytes()),
+            0x0120 => bytes[i + 2..i + 4].copy_from_slice(&ty.to_le_bytes()),
+            _ => {}
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Mex;", "run").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("handler invoke must succeed"),
+    };
+    assert_eq!(
+        r,
+        Some(V::I32(1)),
+        "caught object must be a live instance of the thrown type"
+    );
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
