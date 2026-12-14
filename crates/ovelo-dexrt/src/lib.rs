@@ -37399,6 +37399,87 @@ fn if_lez_takes_branch_for_zero() {
     assert_eq!(r, Some(V::I32(1)), "0 <= 0 must take the branch (boundary inclusive)");
 }
 
+// if-eqz/if-nez complement pins (cont.2338): eqz falls through for
+// nonzero (fallthrough path value 7), nez takes for nonzero (taken
+// value 1) — exact complements with distinct discriminating values.
+#[test]
+fn if_eqz_falls_through_for_nonzero() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Eqzn;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 2,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x5012, // u0: const/4 v0,5 — nonzero
+                0x0038, 0x0004, // u1-2: if-eqz v0,+4 — target u5 (taken path)
+                0x7112, // u3: const/4 v1,7 — fallthrough; lit 7 bits12-15, A=1 bits8-11 → 0x7112
+                0x0228, // u4: goto u6 — +2 high byte
+                0x1112, // u5: const/4 v1,1 — taken path; lit 1 A=1 → 0x1112
+                0x010f, // u6: return v1
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Eqzn;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("if-eqz invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(7)), "nonzero input must fall through to 7");
+}
+
+#[test]
+fn if_nez_takes_branch_for_nonzero() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Nezn;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 2,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x5012, // u0: const/4 v0,5 — nonzero
+                0x0039, 0x0004, // u1-2: if-nez v0,+4 — op 0x39; target u5
+                0x7112, // u3: const/4 v1,7 — fallthrough
+                0x0228, // u4: goto u6
+                0x1112, // u5: const/4 v1,1 — taken
+                0x010f, // u6: return v1
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Nezn;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("if-nez invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(1)), "nonzero input must take the branch to 1");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern

@@ -44729,6 +44729,10 @@ cont.2337 — zero-compare branch family pins GREEN (+4 tests) + instantiate cen
 
 cont.7093 — gptassist CHATGPT WEBVIEW FLAGSHIP: ChatGPT production web UI fully rendered — correct input pill + correct voice buttons + correct Surprise-me chip + correct terms links. Heavy production webview positive (woheller69 family 9). island MAJOR: correct island vector art + correct full privacy text but title/body overlap defect. termux.api contentful render.
 
+cont.2338 — if-eqz/if-nez complement pins GREEN (+2 tests):
+- nonzero discrimination with distinct path values 7-vs-1 — first-try green both, hardened against the vacuous-pass merge hazard from cont.2337.
+- Exact next: ref census cadence re-confirm + if-eqz object-null pin; deferred list unchanged.
+
 cont.7094 — veilleuse high-fidelity dark settings: correct French UI + correct FLASH/ECRAN toggle states + correct seekbars (flash brightness 100%, extinction timer 15 min) + correct version v1.20.0 — seekbar rendering positive. anuto mixed: correct TD chrome (2X/NEXT WAVE HUD + tower context menus) but game canvas BLACK (game-surface family) + severe layering overlaps; tutorial dismiss partially fires.
 
 cont.7095 — paindiary secuso #25 SKIP chain: correct body-diagram onboarding → SKIP fires → correct calendar diary main: correct month grid with correct weekday alignment + correct prev/next arrows. letterbox high-fidelity custom vector apple with correct gradient highlights.
