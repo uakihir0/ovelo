@@ -43421,3 +43421,7 @@ Residual uncertainty: whether real-device rest-state width is truly
 56px or a wider pill is UNVERIFIED against a physical device — the
 device-faithful target for this leaf is now uncertain, downgrading it
 from confirmed-defect to cosmetic-divergence-candidate.
+
+cont.2181 — exception identity pin GREEN:
+- caught_exception_is_the_thrown_instance: field written pre-athrow reads back exactly post-move-exception — the caught object IS the thrown object, not a copy/rewrap. Try fixture format nail-down: Try = (start, len, typed-handlers, Option<catchall>). Suite 1049+.
+- Exact next: nested exception rethrow identity or next lane; census cadence maintained; deferred list unchanged.
