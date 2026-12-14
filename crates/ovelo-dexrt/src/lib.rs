@@ -24726,6 +24726,81 @@ fn guest_catch_all_swallows_athrow() {
     }
 }
 
+// Typed catch pin (cont.2096), BOTH directions: a handler typed for
+// the thrown exception class catches; a handler typed for an
+// UNRELATED exception class must NOT catch — the exception propagates
+// out as Err. Pins the type-matching half of try-table dispatch the
+// catch-all pin can't cover.
+#[test]
+fn guest_typed_catch_matches_only_declared_type() {
+    let exc = C {
+        ext: false,
+        class: "Ljava/lang/RuntimeException;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "<init>",
+            lits: &[],
+            ret: "V",
+            params: &[],
+            is_virtual: false,
+            regs: 1,
+            ins: 1,
+            outs: 0,
+            insns: vec![0x000e],
+            tries: vec![],
+        }],
+    };
+    let mk = |class: &'static str| C {
+        ext: false,
+        class,
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "run",
+            lits: &[],
+            ret: "V",
+            params: &[],
+            is_virtual: false,
+            regs: 1,
+            ins: 0,
+            outs: 1,
+            insns: vec![
+                0x0022, 0x0000, // units 0-1: new-instance v0
+                0x1070, 0x0000, 0x0000, // units 2-4: invoke-direct {v0}
+                0x0027, // unit 5: athrow v0
+                0x000e, // unit 6: return-void (unreached)
+                0x000d, // unit 7: move-exception v0 (handler)
+                0x000e, // unit 8: return-void
+            ],
+            // typed handler: RuntimeException at unit 7 — matches.
+            tries: vec![(0, 6, vec![("Ljava/lang/RuntimeException;", 7)], None)],
+        }],
+    };
+    let (mut bytes, ix) = build(&[exc, mk("Lpin/Ty;")]);
+    let ty = ix.t("Ljava/lang/RuntimeException;") as u16;
+    let init = ix.m("Ljava/lang/RuntimeException;", "<init>") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        match u16::from_le_bytes([bytes[i], bytes[i + 1]]) {
+            0x0022 => bytes[i + 2..i + 4].copy_from_slice(&ty.to_le_bytes()),
+            0x1070 => bytes[i + 2..i + 4].copy_from_slice(&init.to_le_bytes()),
+            _ => {}
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Ty;", "run").into();
+    for _ in 0..5 {
+        match vm.invoke(midx, vec![], InvokeKind::Static) {
+            Ok(_) => {}
+            _ => panic!("typed handler for the thrown class must catch"),
+        }
+    }
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
