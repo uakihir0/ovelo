@@ -43131,3 +43131,7 @@ cont.2150 — string interning pin GREEN:
 cont.2151 — bitwise logic pin GREEN:
 - bitwise_logic_ops_are_exact: 12&10=8, 12|10=14, 12^10=6 all exact — bitwise lane pinned. Suite 1024+.
 - Exact next: census re-confirmation; one correctness pin per segment; deferred list unchanged.
+
+cont.2152 — default field value pin GREEN:
+- fresh_instance_int_field_defaults_to_zero: unread int field on a fresh instance reads exactly 0 — spec default initialization pinned. Field lane extended. Suite 1025+.
+- Exact next: null-default reference field pin; census re-confirmation; deferred list unchanged.
