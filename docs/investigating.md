@@ -45533,3 +45533,5 @@ cont.2421 — float-to-long NaN-zero pin GREEN (+1 test) + scalar census re-conf
 cont.2422 — throw-inside-handler propagation pin GREEN after fixture fix (+1 test) + deep census re-confirmed isolated: 7.02 allocs/throw — evidence deep-throw-confirm-cont2422.log.gz. Handler throws are not self-caught — they propagate outward; guards against handler self-capture loops. Fixture lesson recurrence: even UNREACHABLE registers count in reg_idx load validation (v2 in dead code needed regs=3). Exact next: shallow census cadence + exception-table empty try or multi-catch ordering pin; deferred list unchanged.
 
 cont.7174 — stendhalgame CONNECT hit-negative. jrbpsurvey/vadret contentful.
+
+cont.2423 — nop execution pin GREEN (+1 test) + shallow census re-confirmed isolated: 5.02 allocs/throw — evidence shallow-throw-confirm-cont2423.log.gz. Nops skip cleanly mid-stream. Exact next: instantiate census cadence + move-object copy independence or return-void completion pin; deferred list unchanged.

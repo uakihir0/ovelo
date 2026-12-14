@@ -42112,6 +42112,46 @@ fn throw_inside_handler_propagates_outward() {
     );
 }
 
+// nop execution pin (cont.2423): nop units are skipped — execution
+// continues at the next instruction with no register effects.
+#[test]
+fn nop_is_skipped_execution_continues() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Nop;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 1,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0000, // u0: nop
+                0x0000, // u1: nop
+                0x1012, // u2: const/4 v0,1
+                0x0000, // u3: nop
+                0x000f, // u4: return v0
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Nop;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("nop invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(1)), "execution must pass through nops");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
