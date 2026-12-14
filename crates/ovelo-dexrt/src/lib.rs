@@ -42061,6 +42061,57 @@ fn float_to_long_of_nan_is_zero() {
     assert_eq!(r, Some(V::I64(0)), "float NaN to long must be zero");
 }
 
+// exception-in-handler propagation pin (cont.2422): a throw executed
+// INSIDE a catch handler is not re-caught by the same try region —
+// it propagates outward, terminating the frame when nothing outer
+// catches it. Guards against handler self-capture loops.
+#[test]
+fn throw_inside_handler_propagates_outward() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Tih;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 3,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0022, 0x0000, // u0-1: new-instance v0 — patched (try start)
+                0x0027, // u2: throw v0 (try end exclusive: u3)
+                0x010d, // u3: move-exception v1 — catch-all handler
+                0x0122, 0x0000, // u4-5: new-instance v1 — handler throws a NEW exception — patched
+                0x0127, // u6: throw v1 — must NOT re-enter the same handler
+                0x0212, // u7: const/4 v2,1 — unreachable if propagation correct
+                0x020f, // u8: return v2
+            ],
+            tries: vec![(0, 3, vec![], Some(3))],
+        }],
+    };
+    let (mut bytes, ix) = build(&[cls]);
+    let tself = ix.t("Lpin/Tih;") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        let u = u16::from_le_bytes([bytes[i], bytes[i + 1]]);
+        if u == 0x0022 || u == 0x0122 {
+            bytes[i + 2..i + 4].copy_from_slice(&tself.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Tih;", "mk").into();
+    let r = vm.invoke(midx, vec![], InvokeKind::Static);
+    assert!(
+        r.is_err(),
+        "throw inside handler must propagate outward — uncaught here"
+    );
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern

@@ -45527,3 +45527,5 @@ two-line grep artifact masked it further. REVISED UNDERSTANDING:
    built and probed after the gate suite finishes.
 
 cont.2421 — float-to-long NaN-zero pin GREEN (+1 test) + scalar census re-confirmed isolated: 4.00 allocs/call — evidence scalar-confirm-cont2421.log.gz. NaN conversion matrix complete both widths to long. Exact next: deep census cadence + cmpg-float/cmpl-double NaN counterpart or goto/16 boundary pin; deferred list unchanged.
+
+cont.2422 — throw-inside-handler propagation pin GREEN after fixture fix (+1 test) + deep census re-confirmed isolated: 7.02 allocs/throw — evidence deep-throw-confirm-cont2422.log.gz. Handler throws are not self-caught — they propagate outward; guards against handler self-capture loops. Fixture lesson recurrence: even UNREACHABLE registers count in reg_idx load validation (v2 in dead code needed regs=3). Exact next: shallow census cadence + exception-table empty try or multi-catch ordering pin; deferred list unchanged.
