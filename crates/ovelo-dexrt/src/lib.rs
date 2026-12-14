@@ -31543,6 +31543,61 @@ fn aput_negative_index_does_not_succeed() {
     assert!(r.is_err(), "aput with negative index must throw — not silently write");
 }
 
+// fill-array-data byte-width pin (cont.2234): width=1 elements are
+// packed BYTES in the payload — the width dispatch must not read
+// them as u16/u32 units. Bonus: element 0x80 read back through the
+// byte-array sign-extension path must be -128, exercising payload
+// seeding and canonicalized readback in one pin.
+#[test]
+fn fill_array_data_byte_width_seeds_signed_bytes() {
+    ovelo_dex::testdex::extra_type("[B");
+    let cls = C {
+        ext: false,
+        class: "Lpin/Fb;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 3,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x3012, // u0 const/4 v0,3 — size
+                0x0123, 0x0000, // u1-2 new-array v1,v0,[B — idx patched
+                0x0126, 0x0007, 0x0000, // u3-5 fill-array-data v1,+7 — payload at unit10
+                0x1012, // u6 const/4 v0,1 — index 1
+                0x0248, 0x0001, // u7-8 aget-byte v2,v1,v0 — op 0x48; BB=v1 low=1 CC=v0 high=0 → 0x0001
+                0x020f, // u9 return v2
+                0x0300, 0x0001, // u10-11 payload ident 0x0300, width=1
+                0x0003, 0x0000, // u12-13 size=3 u32 le
+                0x807f, // u14 bytes 0x7f,0x80 packed le — elem0=0x7f elem1=0x80
+                0x0005, // u15 bytes 0x05,0x00 — elem2=5 + padding byte
+            ],
+            tries: vec![],
+        }],
+    };
+    let (mut bytes, ix) = build(&[cls]);
+    let ty = ix.t("[B") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x0123 {
+            bytes[i + 2..i + 4].copy_from_slice(&ty.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Fb;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("byte fill-array invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(-128)), "byte element 0x80 must seed then read back sign-extended -128");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern

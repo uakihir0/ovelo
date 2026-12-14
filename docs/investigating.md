@@ -43840,3 +43840,7 @@ cont.2233 — aput negative index pin GREEN:
 - Exact next: fill-array byte-width or const-string-jumbo pin; census cadence maintained; deferred list unchanged.
 
 cont.7013 — thermocouples ENGINEERING-REFERENCE FLAGSHIP: correct Type B metallurgy (Platinum-30%/6% Rhodium) + correct 0-1700°C range + canvas-drawn ANSI/NFE/DIN/JIS wire color-code diagrams + correct bottom nav — technical data + vector canvas end-to-end. paynoway/screenrotationcontrol/simpleaccounting/apod: shells.
+
+cont.2234 — fill-array byte-width pin GREEN:
+- fill_array_data_byte_width_seeds_signed_bytes: width=1 payload seeds correctly; elem 0x80 reads back -128 — width dispatch + byte canonicalization composed in one pin. Suite 1093+.
+- Exact next: const-string-jumbo or goto/16 backward jump pin; census cadence maintained; deferred list unchanged.
