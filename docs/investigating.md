@@ -42429,3 +42429,38 @@ cont.6816 — simplehiit: FLAGSHIP deep settings chain (correct cycle arithmetic
 cont.6817 — vitoshadm: ROLL chain verified (wheel segment highlight end-to-end random selection).
 
 cont.6818 — frenchcalendar: FLAGSHIP calendar-arithmetic (correct live Gregorian+Republican conversion 22/3/235 + correct plant-of-day Bruyere).
+
+## cont.6785 — constructor-emulation shadowing root-caused: GuestUi `ctor` bridge overwrites the exact-midx host binding
+
+The cont.6746 constructor emulation registered for Button/TextView/View/
+ImageView/EditText/ViewGroup/LinearLayout never executed — proven dead by
+the OVELO_CTORRES dispatch probe: the EFAB chain's
+`Landroid/widget/Button;-><init>(C,A,I)V` invoke (midx5332) reaches
+`call_builtin` with `host_found=true`, zero borrow failures, yet the
+emulation closure never fires while closures for classes NOT in the
+bridge list (ImageButton, ProgressBar, CompoundButton…) fire normally.
+
+Mechanism: the GuestUi `Self::ctor` bridge registers the same four
+constructor protos for the same classes LATER in `register()`, and
+`register_host`'s `hosts.insert(gx(di,midx), f)` overwrite is
+last-write-wins. The bridge closure therefore owns the exact-midx
+binding for every class in both lists, and it did none of the
+construction-time work (no P_ATTRS seed, no apply_ctor_style) — which is
+why the MaterialButton/EFAB chain was constructed with no attrs and no
+style seed boot-wide. Fourth dimension of the shadowing problem
+(documented as two/three-dimensional in AGENTS.md): registration ORDER
+within register_host for identical (class, name, proto) keys.
+
+Fix: the bridge `ctor` closure now performs the construction-time work
+itself — P_ATTRS seeding when unset, and opt-in (OVELO_CTOR_STYLE)
+apply_ctor_style — and the emulation list is trimmed to the classes the
+bridge does not cover (ImageButton, CheckBox, RadioButton,
+CompoundButton, ProgressBar, SeekBar). Verified by probe: EFAB seeds
+fire 4x per boot (`def_attr=0x7f040287`) where zero fired before.
+
+Residual: extraction fidelity for the EFAB chain still yields no
+textcolor entries (extract lines absent for EFAB handles) — the
+ctor_textcolor_chain/ctor_style_value lane for material defStyleAttr
+styles; extraction remains opt-in pending that lane plus the cont.6784
+sudoku measure-fidelity question. The FAB renders with its + icon
+visible in white regardless.
