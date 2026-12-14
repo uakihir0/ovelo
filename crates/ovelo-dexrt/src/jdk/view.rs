@@ -13671,8 +13671,21 @@ pub(crate) fn call(
             let arg1 = args.get(1).copied().unwrap_or(V::I32(0));
             let color = match arg1 {
                 V::I32(c) => Some(c),
-                V::Ref(h) if h != 0 => android::color_state_list_resting_color(vm, h)
-                    .map(i32v),
+                V::Ref(h) if h != 0 => {
+                    let cx = match pseudo_get(vm, this, P_CONTEXT) {
+                        Some(V::Ref(c)) => c,
+                        _ => 0,
+                    };
+                    if crate::dbg_flag("OVELO_TCDBG") {
+                        eprintln!("[tcin] stc-csl h{this} cx={cx} cslh={h}");
+                    }
+                    if cx != 0 {
+                        android::color_state_list_resting_color_for_context(vm, cx, h)
+                            .map(i32v)
+                    } else {
+                        android::color_state_list_resting_color(vm, h).map(i32v)
+                    }
+                }
                 _ => None,
             };
             if crate::dbg_flag("OVELO_TCDBG") {
@@ -16759,7 +16772,22 @@ pub(crate) fn typed_array(vm: &mut Vm, args: &[V]) -> V {
     // device.
     if let Some(V::Ref(cx)) = args.first().copied() {
         if cx != 0 {
-        let mut chain = context_theme_chain(vm, cx);
+        // Theme receivers (Resources$Theme.obtainStyledAttributes — the
+        // androidx ColorStateListInflaterCompat lane, cont.6735) carry
+        // their own overlay-first chain snapshot; a theme object is not
+        // a context, so walking P_CONTEXT off it yields nothing.
+        let mut chain: Vec<u32> = match pseudo_get(vm, cx, P_TA_THEME_CHAIN) {
+            Some(V::Ref(ah)) => match vm.heap.get(ah) {
+                Some(Obj::Array { data, .. }) if !data.is_empty() => {
+                    data.iter().map(|v| crate::jdk::i32v(*v) as u32).collect()
+                }
+                _ => Vec::new(),
+            },
+            _ => Vec::new(),
+        };
+        if chain.is_empty() {
+            chain = context_theme_chain(vm, cx);
+        }
         if crate::dbg_flag("OVELO_TCDBG") {
             eprintln!("[tcin] TA-create cx={cx} chain={chain:x?}");
         }

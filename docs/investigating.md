@@ -42122,3 +42122,51 @@ cont.6773 — bullseye: GAME #17 scoring chain verified — keypad input + turn 
 
 cont.2078 — reference-overload resolution census, new surface: 936ns/8.00 allocs/call isolated, THREE same-name overloads (String/Object/Integer) with a String argument (evidence: virtual-ref-overload-census-cont2078.log) — identical alloc profile to the single-overload ref lane (8.00), i.e. overload multiplicity adds ZERO steady-state cost: the numeric-key cache absorbs the full overload set after first resolution. The residual 8.00 vs scalar 4.00 delta is entirely the runtime-desc pattern construction already reject-documented in cont.2071; no new optimization surface. Measured parity across overload multiplicity closes the resolver-shape question. Census surfaces: scalar 4.00, wide 4.00, ref 8.00, ref-overload 8.00, instantiate 9-10, shallow-throw 5.02, deep-throw 7.02.
 - Exact next: one correctness/edge-case pin per segment; census re-confirmation after concurrent merges; deferred list unchanged.
+
+cont.6774 — blackjack: casino render w/ correct bankroll+card-suit glyphs; Place Bet hit-negative.
+
+cont.6775 — mifareclassictool: OK dialog-dismiss chain verified → clean NFC-tool grid.
+
+cont.6776 — wave: freeotp welcome render, aggregator dark shell w/ bottom nav.
+
+cont.6777 — wave: plexus splash, squeezer black.
+
+cont.6778 — klondike: NEW GAME chain verified — green felt board + cards dealing (animation progressing between frames). Honest: vendor splash "ebingo" overlay stuck on canvas.
+
+## cont.6746 — Theme-lane chain blindness fixed; EFAB label leaf fully mapped
+
+**Gates r21: 12/12 in 34 minutes** — worker-only default + trimmed
+settle margins validated; the suite now runs in half the r16 time.
+
+**Bytecode-decided constructor lane facts (probes in res.rs):** the
+bundled material library's wrap IS in the constructor path — AnkiDroid's
+obfuscated `rz3` is MaterialThemeOverlay; rz3.S news up `nj1` (the
+R8-mangled ContextThemeWrapper subclass) and applies overlays through
+`wrapper.getTheme().applyStyle(...)` — the constructor-arg lane alone
+never carried them. Per-context applyStyle (cont.6734) makes
+`applyStyle res=0x7f130402` fire 4x/boot, and TA creation now snapshots
+chains containing the EFAB overlay (`chain=[7f130402]` observed) — the
+per-context chain infrastructure is verified working end-to-end. The
+FAB icon tint now resolves white-on-blue correctly.
+
+**This round's chain-blind spots fixed:** `Theme.obtainStyledAttributes`
+created TAs that treated the theme object as a context (chain garbage —
+the androidx ColorStateListInflaterCompat lane inflates item colors
+through exactly this path); `Theme.resolveAttribute` consulted only the
+global layered lane including its TYPE_ATTRIBUTE recursion. Both now
+read the receiver theme's overlay-first chain. 935+10 tests green.
+
+**Remaining EFAB text leaf — fully mapped, not yet fixed:** the write
+trap shows fab_main's only P_TCOLOR write is I32(0) through
+`EFAB.A(CSL) → invoke-super TextView.setTextColor` during
+setExtended — but ut2.g() mints that CSL via `ColorStateList.valueOf`
+from an int lane (xt2.k) that was never seeded: NO construction-time
+text color write ever happens for the dex-material EFAB (the host
+`apply_ctor_style` extracts padding/minWidth but not textColor, and
+MaterialButton's constructor relies on framework-side attribute
+extraction). The zero is therefore not a resolution-lane failure but a
+missing construction-time seed; every downstream value reshuffles the
+unset zero. Next: constructor-time textColor/textAppearance extraction
+in apply_ctor_style through the (now chain-complete) ctor lanes.
+
+cont.6779 — gridle: billthefarmer #15 FLAGSHIP word-game board (5×5 letter grid w/ color-coded states, score in appbar). owncloud: major-app shell w/ bottom nav.
