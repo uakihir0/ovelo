@@ -44766,3 +44766,5 @@ cont.7094 — z-order clip VALIDATED + versioned feature names + harness-bug har
   WebSettings.getDefaultUserAgent — the hardcoded Chrome/137 answer built a UA that
   codeberg's bot wall rejects ('Access denied, old Chrome version'). Bumped to 143: full
   wiki homepage renders. Lesson: static fake version strings ROT — prefer high-round values.
+
+cont.7097 — omninotes MAJOR correct welcome: correct material document/pencil bitmap + correct pager dots — arrow taps negative (ViewPager arrow hit family, same as aegis). truewatcher.tower/chogan contentful renders.
