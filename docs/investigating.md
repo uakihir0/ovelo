@@ -43018,3 +43018,5 @@ cont.2141 — wide instance field pin GREEN + shallow-throw census confirm:
 - wide_instance_field_roundtrip_is_exact: iput-wide/iget-wide threads the register pair exactly (7 reads back 7) — wide-field lane opened.
 - Shallow-throw 1125ns/5.02 allocs/throw re-confirmed isolated on current tree (evidence: shallow-throw-confirm-cont2141.log.gz) — floor intact. Throw census surfaces now re-confirmed at both depths this era (deep 7.02 cont.2119, shallow 5.02 cont.2141).
 - Exact next: census re-confirmations; one correctness pin per segment; deferred list unchanged.
+
+cont.6937 — timenotification: FLAGSHIP instrument — correct battery introspection (5.0 V — standard charge voltage), live voltage graph canvas with axis labels, size controls, correct radio preselection (WHITE). buran: about page render correct. opendrummer/fourthtools/searchbar/contactevents/datastats probed in wave.
