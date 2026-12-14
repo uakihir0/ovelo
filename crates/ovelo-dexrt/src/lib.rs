@@ -44978,10 +44978,10 @@ fn fill_array_data_count_mismatch_faults() {
             ins: 0,
             outs: 0,
             insns: vec![
-                0x3012, // const/4 v0,3 — size 3 array
+                c4(0, 3), // const/4 v0,3 — size 3 array
                 0x0123, 0x0000, // new-array v1,v0,[I — patched (units 1-2)
                 0x0126, 0x0007, 0x0000, // fill-array-data v1,+7 — payload at unit10 (units 3-5)
-                0x1012, // const/4 v0,1 (unit6)
+                c4(0, 1), // const/4 v0,1 (unit6)
                 0x0244, 0x0001, // aget v2,v1,v0 (units 7-8)
                 0x020f, // return v2 (unit9)
                 0x0300, 0x0004, // payload ident, width=4 (units 10-11)
