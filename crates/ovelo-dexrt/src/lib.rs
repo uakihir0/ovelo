@@ -43404,6 +43404,61 @@ fn move_object16_aliases_same_instance() {
     assert_eq!(r, Some(V::I32(5)), "write through copy must be visible through original — same instance");
 }
 
+// static short canonicalization pin (cont.2451): a short static field
+// holds 16 bits sign-extended — storing 0x00018001 reads back
+// 0xffff8001, discriminating both no-mask and zero-extension.
+#[test]
+fn sput_sget_short_canonicalizes_sign_extended() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Ssc;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[("S", "x")],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 2,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0014, 0x8001, 0x0001, // u0-2: const v0,0x00018001 — stray high bits
+                0x006d, 0x0000, // u3-4: sput-short v0,x — 21c — fref patched
+                0x0166, 0x0000, // u5-6: sget-short v1,x — fref patched
+                0x010f, // u7: return v1
+            ],
+            tries: vec![],
+        }],
+    };
+    ovelo_dex::testdex::extra_fref("Lpin/Ssc;", "S", "x");
+    let (mut bytes, ix) = build(&[cls]);
+    let fx = ix.f("Lpin/Ssc;", "x") as u16;
+    let mut patched = 0;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        let u = u16::from_le_bytes([bytes[i], bytes[i + 1]]);
+        if u == 0x006d || u == 0x0166 {
+            bytes[i + 2..i + 4].copy_from_slice(&fx.to_le_bytes());
+            patched += 1;
+        }
+    }
+    assert_eq!(patched, 2, "both short field sites patched");
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Ssc;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("sput/sget short invoke must succeed"),
+    };
+    assert_eq!(
+        r,
+        Some(V::I32(0xffff8001u32 as i32)),
+        "short must mask to 16 bits and sign-extend"
+    );
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
