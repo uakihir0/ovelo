@@ -30890,7 +30890,7 @@ fn instanceof_of_null_is_always_false() {
             outs: 0,
             insns: vec![
                 0x0012, // u0 const/4 v0,0 — null
-                0x1020, 0x0000, // u1-2 instance-of v1,v0,Object — 22c A=1 dest B=0 src → high byte 0x10 — idx patched
+                0x0120, 0x0000, // u1-2 instance-of v1,v0,Object — 22c high byte (B<<4)|A = 0x01 — idx patched
                 0x010f, // u3 return v1
             ],
             tries: vec![],
@@ -30899,7 +30899,7 @@ fn instanceof_of_null_is_always_false() {
     let (mut bytes, ix) = build(&[cls]);
     let ty = ix.t("Ljava/lang/Object;") as u16;
     for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
-        if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x1020 {
+        if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x0120 {
             bytes[i + 2..i + 4].copy_from_slice(&ty.to_le_bytes());
         }
     }
@@ -32644,6 +32644,77 @@ fn rem_int_lit16_follows_dividend_sign() {
         Err(_) => panic!("pin invoke must succeed"),
     };
     assert_eq!(r, Some(V::I32(-1)), "-7%2 = -1 sign follows dividend");
+}
+
+// instanceof positive matrix pin (cont.2260): exact-type, subclass-up,
+// and unrelated-sibling directions — complementing the null-is-false pin.
+#[test]
+fn instanceof_positive_matrix_exact_up_unrelated() {
+    let base = C {
+        ext: false, class: "Lpin/IoB;", sup: None, ifaces: &[], sfields: &[], ifields: &[], methods: vec![],
+    };
+    let sub = C {
+        ext: false, class: "Lpin/IoS;", sup: Some("Lpin/IoB;"), ifaces: &[], sfields: &[], ifields: &[], methods: vec![],
+    };
+    let sib = C {
+        ext: false, class: "Lpin/IoX;", sup: None, ifaces: &[], sfields: &[], ifields: &[], methods: vec![],
+    };
+    let mk = |name: &'static str| M {
+        name,
+        lits: &[],
+        ret: "I",
+        params: &[],
+        is_virtual: false,
+        regs: 2,
+        ins: 0,
+        outs: 0,
+        insns: vec![
+            0x0022, 0x0000, // u0-1 new-instance v0, Lpin/IoS;
+            0x0120, 0x0000, // u2-3 instance-of v1,v0,target — 22c high byte (B<<4)|A = 0x01 — patched
+            0x010f, // u4 return v1
+        ],
+        tries: vec![],
+    };
+    let tester = C {
+        ext: false,
+        class: "Lpin/IoT;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![mk("exact"), mk("up"), mk("unrel")],
+    };
+    let (mut bytes, ix) = build(&[base, sub, sib, tester]);
+    let sty = ix.t("Lpin/IoS;") as u16;
+    let bty = ix.t("Lpin/IoB;") as u16;
+    let xty = ix.t("Lpin/IoX;") as u16;
+    let mut news = 0u32;
+    let mut insts: Vec<usize> = vec![];
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        let w = u16::from_le_bytes([bytes[i], bytes[i + 1]]);
+        if w == 0x0022 {
+            bytes[i + 2..i + 4].copy_from_slice(&sty.to_le_bytes());
+            news += 1;
+        } else if w == 0x0120 {
+            insts.push(i);
+        }
+    }
+    assert_eq!(news, 3, "three new-instance sites");
+    assert_eq!(insts.len(), 3, "three instance-of sites");
+    // order in built bytes follows method order: exact, up, unrel
+    for (n, ty) in [(0usize, sty), (1usize, bty), (2usize, xty)] {
+        let i = insts[n];
+        bytes[i + 2..i + 4].copy_from_slice(&ty.to_le_bytes());
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    for (name, want) in [("exact", 1), ("up", 1), ("unrel", 0)] {
+        let midx: GIdx = ix.m("Lpin/IoT;", name).into();
+        let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+            Ok(v) => v,
+            Err(_) => panic!("instanceof invoke must succeed"),
+        };
+        assert_eq!(r, Some(V::I32(want)), "instanceof {name} must be {want}");
+    }
 }
 
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
