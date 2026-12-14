@@ -34113,6 +34113,63 @@ fn neg_double_flips_sign_bit_of_zero() {
     assert_eq!(r, Some(V::I32(0)), "1.0/neg-double(+0.0) must be -inf");
 }
 
+// sget-object identity pin (cont.2284): a reference stored into a
+// static object field must read back as the SAME object — identity
+// verified through if-eq reference comparison.
+#[test]
+fn static_object_field_preserves_reference_identity() {
+    let victim = C {
+        ext: false, class: "Lpin/SoV;", sup: None, ifaces: &[], sfields: &[], ifields: &[], methods: vec![],
+    };
+    let holder = C {
+        ext: false,
+        class: "Lpin/SoH;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[("Ljava/lang/Object;", "inst")],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 3,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0022, 0x0000, // u0-1 new-instance v0,V — patched
+                0x0069, 0x0000, // u2-3 sput-object v0,inst — op 0x69 — patched
+                0x0162, 0x0000, // u4-5 sget-object v1,inst — op 0x62 — patched
+                0x1032, 0x0005u16, // u6-7 if-eq v0,v1,+5 — same object → branch
+                0x0213, 0x0005, // u8-9 const/16 v2,5 — fallthrough
+                0x020f, // u10 return v2
+                0x0213, 0x0007, // u11-12 const/16 v2,7
+                0x020f, // u13 return v2
+            ],
+            tries: vec![],
+        }],
+    };
+    let (mut bytes, ix) = build(&[victim, holder]);
+    let ty = ix.t("Lpin/SoV;") as u16;
+    let fi = ix.f("Lpin/SoH;", "inst") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        let w = u16::from_le_bytes([bytes[i], bytes[i + 1]]);
+        if w == 0x0022 {
+            bytes[i + 2..i + 4].copy_from_slice(&ty.to_le_bytes());
+        } else if w == 0x0069 || w == 0x0162 {
+            bytes[i + 2..i + 4].copy_from_slice(&fi.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/SoH;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("static object invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(7)), "sget-object must return the identical reference");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
