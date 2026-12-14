@@ -44047,3 +44047,5 @@ cont.2257 — div-int lit16 truncation pin GREEN (+1 test):
 cont.2258 — rem-int lit16 dividend-sign pin GREEN (+1 test):
 - rem_int_lit16_follows_dividend_sign: -7%2=-1 — completes rem sign matrix across int forms (reg-wide, lit8, lit16).
 - Exact next: move-object-wide pair pin or aget-wide type pin or lit16 and/or/xor bitwise forms; census cadence maintained; deferred list unchanged.
+
+cont.7028 — butterfly (linwood): blank — flutter-family wall consistent. tangram (trevin): menu renders correct (chain already evidenced). monocles.chat/infinilist/spokennumbers/pilfershushjammer: shells/dark.
