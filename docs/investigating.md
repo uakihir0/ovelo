@@ -43259,3 +43259,7 @@ cont.6958 — missednotificationsreminder: correct permission introspection ("no
 cont.6959 — hotdeath deeper: after AI turns resolve, DRAW/PASS/HELP action bar appears (player turn reached — game state machine correct) BUT player hand cards NOT rendering (empty felt) — custom canvas card-render defect, honest gameplay caveat: game reaches player turn but is not playable without visible hand. Downgraded from "playable" to "state machine correct + render defect".
 
 cont.6960 — sleeptimer INPUT CHAIN: tap minutes field fires → typed "5" lands formatted as "05" (zero-pad formatting correct); honest caveat: START tap does not visibly start countdown — hit negative or disabled-state unclear. regex (phikal): full about/source text renders (formatted typography correct). whohasmystuff/hamfisted/vi8: blank shells. lifecounter: onboarding renders (already chained in prior session).
+
+cont.2164 — int-to-char conversion pin GREEN:
+- int_to_char_truncates_zero_extended: -256 converts to exactly 65280 — low-16 zero-extended per spec. Width matrix now closed across all surfaces: array reads, instance field reads, static field reads, and conversion ops. Suite 1036+.
+- Exact next: long-to-int truncation pin (needs shift-built high bits); census cadence maintained; deferred list unchanged.
