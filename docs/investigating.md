@@ -43670,3 +43670,21 @@ cont.6995 — egyptianwriter: hieroglyph figure vectors render + correct empty s
 cont.2209 — if-ge/if-lt signedness pin GREEN:
 - if_ge_and_if_lt_compare_signed: -1 vs 1 — ge not-taken, lt taken — signed two-register comparison pinned both directions. Suite 1074+.
 - Exact next: rem-long sign or double arithmetic roundtrip; census cadence maintained; deferred list unchanged.
+
+cont.6996 — nounours: photo-perfect teddy bitmap + gradient background render (rmen family fidelity). fulguris full: browser dark shell. vibe/pyload/pulse/neumorphic/midandpad: shells/dark.
+
+## cont.6981 — Material Files drill-in verified; toolbar icon tint leaf noted
+
+Breadth verification: me.zhanghai.android.files boots rendering real
+shared-storage content ("6 folders, 1 file", real free-space numbers)
+and tapview-driven drill-in works — the listing shows real files with
+correct names/timestamps/sizes (notes.txt 17B at the storage root,
+written by the fossify-notes persistence lane). Zero framework-stub
+hits boot-wide (STUBDBG clean — surface complete for this app too).
+
+New cosmetic leaf: the toolbar action icons (search/sort/view/more)
+render washed-out white-on-light, near-invisible — theme colorControl
+or tint resolution divergence specific to this app's toolbar theme
+(fossify toolbars render correctly dark-on-color). Also the breadcrumb
+text is lightly clipped ("emulate"). Both cosmetic; file functionality
+is correct.
