@@ -41319,3 +41319,35 @@ cont.6662 — mhworlddatabase: Monsters shell+tabs render but list body empty (s
 cont.6663 — pile: onboarding render positive, Skip no-op (compose clickable family). biglybt: onboarding pager renders, bottom text overlap (measure family).
 
 cont.6664 — deepanjan notepad: flagship-quality M3 dark render (search bar, color filter chips w/ correct selection, empty state, FAB) but FAB no-op (compose clickable family). gdroid: shell+tabs render, body empty (network family).
+
+## cont.6594 — r18 canonical regression bisect: measure-icon-width and global applyStyle reverted; P_TA_THEME change survives
+
+r18 gates: 11/12 with canonical-sweep red — fossify.notes deterministic
+hash miss, sudoku massive dark-theme flip. Bisect results:
+
+1. **measure-icon-width REVERTED**: the compound-icon width addition
+   widened action-bar items whose text is visually suppressed but present
+   in the host model — toolbar icon positions shifted (358 diff pixels in
+   the icon band). Post-revert fossify.notes AND fossify.math capture
+   byte-exact canonical (pixdiff 0). The change was correct for the EFAB
+   but indiscriminate; returns when the compound lane is distinguished
+   from plain images.
+2. **global applyStyle REVERTED to no-op**: pushing overlays onto global
+   theme_layers polluted every context that never applied them —
+   secuso-sudoku's window background flipped dark and buttons went
+   low-contrast (232779 diff pixels). Post-revert the flip is gone.
+   Correct overlay application is per-context (ContextThemeWrapper) and
+   ovelo's theme objects do not yet model the receiver chain — recorded
+   as a design requirement, not a small fix.
+3. **P_TA_THEME in typed_array_color SURVIVES**: with it active all
+   three captures are exact-or-better — no evidence of harm.
+4. sudoku residual 936px fuzzy-pass delta is a title-arrow improvement:
+   canonical pinned a chevron-like broken arrow (missing shaft), the
+   current render draws the full ← with shaft and proper title
+   indentation — more correct, not a regression. Canonical re-pin
+   candidate once confidence is confirmed by the suite.
+
+Methodology note: r17's green canonical-sweep did NOT cover the
+icon-extraction/corner-precedence changes — the sweep runs first and
+r17's binary was swapped mid-run. Pixel-canonical gates only cover
+what the binary at their start contains.

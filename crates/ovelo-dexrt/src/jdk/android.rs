@@ -25380,21 +25380,15 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
             }
         }
         ("Landroid/content/res/Resources$Theme;", "applyStyle") => {
-            // MaterialThemeOverlay.wrap flows through here: the material3
-            // component styles bind `materialThemeOverlay` and the widget
-            // constructors wrap their context with it so overlay attrs
-            // (colorOnContainer → colorOn{Primary,…}Container indirections)
-            // resolve during construction-time dex color resolution. The
-            // no-op stub dropped the overlay entirely, so colorOnContainer
-            // missed through every layer and dex resolved text/icon colors
-            // to the transparent-zero default — the invisible AnkiDroid
-            // ExtendedFAB label (cont.6592). Layers compose in application
-            // order (latest wins, undefined attrs fall through), which is
-            // exactly the layered lookup's semantics.
-            let res_id = args.get(1).map(|v| i32v(*v) as u32).unwrap_or(0);
-            if res_id != 0 {
-                crate::push_theme_layer(vm, res_id);
-            }
+            // REVERTED to no-op (cont.6594): pushing the overlay onto the
+            // GLOBAL theme_layers pollutes every context that never applied
+            // it — secuso-sudoku's window background and button colors
+            // flipped dark/low-contrast (canonical diff 232779 pixels). The
+            // overlay contract is per-context (ContextThemeWrapper); a
+            // correct implementation must record the overlay on the
+            // receiver theme's context chain, which ovelo's theme objects
+            // do not yet model. The AnkiDroid FAB overlay benefit never
+            // materialized either (the zero-lane is elsewhere, cont.6593).
             Some(None)
         }
         (

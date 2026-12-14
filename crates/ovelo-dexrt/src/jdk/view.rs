@@ -19342,14 +19342,15 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
                 .map(|p| estimated_text_width(p, ts))
                 .collect();
             let real_w = widths.iter().copied().max().unwrap_or(0);
-            // AOSP compound-drawable measure contract: a text-bearing leaf
-            // with a left compound icon measures text + icon + drawable
-            // padding, never text alone — the ExtendedFAB otherwise
-            // measures to text width only, the compound lane then eats the
-            // icon width out of the text budget and the label clips to
-            // zero (cont.6591).
-            let icon_w = if iw > 0 { iw + 8 } else { 0 };
-            let button_w = (if is_compound { 28 } else { 0 }) + icon_w;
+            // REVERTED (cont.6594): the compound-icon width addition was
+            // correct for the ExtendedFAB but indiscriminate — action-bar
+            // items whose text is visually suppressed yet present in the
+            // host model widened by icon+padding each, shifting action bar
+            // layout (canonical-sweep toolbar icon positions, 358 diff
+            // pixels in the icon band). It returns when the compound lane
+            // is distinguished from plain images; the EFAB benefit was
+            // invisible anyway while the zero-text-color leaf stands.
+            let button_w = if is_compound { 28 } else { 0 };
             let max_w = pseudo_get(vm, this, P_MAXW)
                 .map(i32v)
                 .or_else(|| attr_find(vm, this, "maxWidth").and_then(|v| lp_px(vm, v)))
