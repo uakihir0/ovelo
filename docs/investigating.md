@@ -42114,3 +42114,5 @@ cont.6770 — osmtracker: SKIP chain verified → correct empty track-list.
 cont.6771 — pitch_pipe: chromatic instrument render w/ correct sharp/flat enharmonic glyphs. toposuite: serif about render.
 
 cont.6772 — nztides: FLAGSHIP live tide data (Auckland, accurate tide predictions week-ahead, ASCII tide-curve canvas, correct current date, live countdown). birday: welcome render.
+
+cont.6773 — bullseye: GAME #17 scoring chain verified — keypad input + turn submission, correct arithmetic 501−56=445. Dartboard bitmap + T/D keypad.
