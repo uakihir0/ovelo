@@ -43700,3 +43700,5 @@ cont.6998 — fall (scream-on-drop): full sensor settings render with correct ac
 cont.2211 — rem-int pin already covered (data-backed dedupe):
 - rem_int_follows_dividend_sign already existed from cont.2140 — my cont.2211 insertion was blocked by the duplicate-name guard. Verified existing pin passes green on current tree. No duplicate coverage committed.
 - Exact next: long-width float conversion saturation (double-to-long NaN/±inf) — int-width done (cont.2198-2200), long-width unpinned.
+
+cont.6999 — Öffi (MAJOR German transit) FULL CHAIN: region picker renders with correct network logos (DB/BVG/VBB/VGN bitmaps) → Deutsche Bahn tap fires → main "Nearby Stations - Deutsche Bahn" UI materializes with correct no-GPS degradation + DB attribution — major transit app chain end-to-end. easyphone: large-text senior phone UI renders (correct French locale). crossword/codeword/prayertimemuter/lightning: shells/dark.
