@@ -1056,6 +1056,69 @@ impl GuestUi {
                 })) as HostCall,
             );
         }
+        // Framework widget constructor emulation (cont.6746): dex-material
+        // widgets (MaterialButton/EFAB chain) super-call the framework
+        // constructor with the WRAPPED context — but host-only framework
+        // constructors never fire the dexrt "<init>" interception, so the
+        // context/attrs/defStyle triple vanished at the framework boundary:
+        // no P_CONTEXT seeding (every context-aware theme lane blind) and
+        // no constructor-time style extraction (apply_ctor_style never ran
+        // — zero CTORDBG seeds boot-wide). Registering emulation for the
+        // framework classes androidx/material widgets directly extend
+        // captures the wrapped context exactly like the device.
+        for class in [
+            "Landroid/view/View;",
+            "Landroid/widget/TextView;",
+            "Landroid/widget/Button;",
+            "Landroid/widget/ImageView;",
+            "Landroid/widget/ImageButton;",
+            "Landroid/widget/EditText;",
+            "Landroid/widget/CheckBox;",
+            "Landroid/widget/RadioButton;",
+            "Landroid/widget/CompoundButton;",
+            "Landroid/widget/ProgressBar;",
+            "Landroid/widget/SeekBar;",
+            "Landroid/view/ViewGroup;",
+        ] {
+            for proto in [
+                "(Landroid/content/Context;)V",
+                "(Landroid/content/Context;Landroid/util/AttributeSet;)V",
+                "(Landroid/content/Context;Landroid/util/AttributeSet;I)V",
+                "(Landroid/content/Context;Landroid/util/AttributeSet;II)V",
+            ] {
+                let _ = vm.register_host(
+                    class,
+                    "<init>",
+                    proto,
+                    Rc::new(RefCell::new(|vm: &mut Vm, a: &[V]| {
+                        if let (Some(V::Ref(this)), Some(V::Ref(c))) =
+                            (a.first().copied(), a.get(1).copied())
+                        {
+                            if this != 0 && c != 0 {
+                                if ovelo_dexrt::pseudo_get(vm, this, ovelo_dexrt::P_CONTEXT).is_none() {
+                                    ovelo_dexrt::pseudo_set(vm, this, ovelo_dexrt::P_CONTEXT, V::Ref(c));
+                                }
+                            }
+                        }
+                        if let (Some(V::Ref(this)), Some(V::Ref(at))) =
+                            (a.first().copied(), a.get(2).copied())
+                        {
+                            if this != 0 && at != 0 {
+                                if ovelo_dexrt::pseudo_get(vm, this, ovelo_dexrt::P_ATTRS).is_none() {
+                                    ovelo_dexrt::pseudo_set(vm, this, ovelo_dexrt::P_ATTRS, V::Ref(at));
+                                }
+                            }
+                        }
+                        if let Some(V::Ref(this)) = a.first().copied() {
+                            if this != 0 {
+                                ovelo_dexrt::apply_ctor_style(vm, this, a);
+                            }
+                        }
+                        Ok(None)
+                    })) as HostCall,
+                );
+            }
+        }
         // Fragment host callbacks are only partially modeled; once a
         // fragment transaction reaches onGetLayoutInflater, returning
         // null makes every fragment onCreateView fault before it can

@@ -5806,14 +5806,14 @@ mod tint_style_probe {
         for e in entries.iter().filter(|e| e.name.ends_with(".dex")) {
             let Ok(data) = ovelo_apk::zip::read_entry(&bytes, e) else { continue };
             let Ok(dex) = ovelo_dex::DexFile::open(data) else { continue };
-            let t = "Lcom/google/android/material/floatingactionbutton/ExtendedFloatingActionButton;";
+            let t = "Landroidx/appcompat/widget/AppCompatButton;";
             let Ok(Some(tidx)) = dex.type_index_of(t) else { continue };
             let Some(def) = dex.class_defs().iter().find(|d| d.class_idx as u32 == tidx) else { continue };
             let Ok(cd) = dex.class_data(def) else { continue };
             for m in cd.direct_methods.iter().chain(cd.virtual_methods.iter()) {
                 let Ok(mid) = dex.method(m.method_idx) else { continue };
                 let Ok(mname) = dex.string(mid.name_idx) else { continue };
-                if !matches!(mname.as_str(), "A" | "B" | "setTextColor") { continue; }
+                if mname != "<init>" { continue; }
                 if m.code_off == 0 { continue; }
                 let proto = dex.proto(mid.proto_idx as u32).unwrap();
                 let params = dex.proto_params(proto).unwrap_or_default();
