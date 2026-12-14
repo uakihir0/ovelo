@@ -42236,3 +42236,5 @@ cont.6789b — secuso dicer #17: GAME #20 chain — dice rolled w/ correct pip p
 cont.6790 — fulguris browser welcome render. lincal: changelog render w/ z-order overlap (same family as beecount).
 
 cont.6791 — tasks.org: MAJOR-APP deep chain verified — Continue-without-sync → full task UI w/ correct empty state + bottom-bar FAB.
+
+cont.6792 — tasks.org FAB hit-negative (task-creation unverified).
