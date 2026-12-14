@@ -44434,3 +44434,9 @@ cont.7064 — farrelltonsolar INSTRUMENT FLAGSHIP: five correct analog gauges wi
 cont.2301 — goto/32 30t pin GREEN (+1 test):
 - goto32_jumps_by_signed_unit_offset: skips the wrong const, lands exactly — first-try green. Branch-form coverage now spans 10t/20t/30t.
 - Exact next: iget-wide quick path or packed-switch negative-key pin; census cadence maintained; deferred list unchanged.
+
+cont.2302 — packed-switch negative-first-key pin GREEN (+1 test):
+- packed_switch_negative_first_key_indexes_signed: input -2 selects middle target with first_key=-3 — signed key arithmetic exact.
+- Fixture lesson: packed-switch payload size field is ONE unit (not u32!) — layout: ident 1u, size 1u, first_key 2u, targets 2u each. Writing size as 2 units shifts first_key/targets by one unit → dex.code.branch_target at LOAD validation. Validation caught the corruption before execution — the loader's switch-case verifier is itself proven working.
+- Scalar census re-confirmed cont.2301: 4.00 allocs/call, 665ns — evidence scalar-confirm-cont2301.log.gz.
+- Exact next: sparse-switch negative-key pin or sget-wide pin; census cadence maintained; deferred list unchanged.
