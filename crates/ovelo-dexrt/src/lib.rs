@@ -27702,6 +27702,68 @@ fn fresh_instance_ref_field_defaults_to_null() {
     assert_eq!(r, Some(V::I32(7)), "unread reference field must be null");
 }
 
+// Instance isolation pin (cont.2154): two instances of the same
+// class must NOT share field state — write 3 to one and 7 to the
+// other, read back each exactly. A shared-slot defect corrupts every
+// multi-instance program.
+#[test]
+fn instance_fields_are_isolated_per_object() {
+    // layout: v0=obj1, v1=obj2, v2=scratch values, v3/v4 readbacks
+    let cls = C {
+        ext: false,
+        class: "Lpin/Iso;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[("I", "x")],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 5,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0022, 0x0000, // new-instance v0 (units 0-1)
+                0x0122, 0x0000, // new-instance v1 (units 2-3)
+                0x3212, // const/4 v2,3
+                0x0259, 0x0000, // iput v2,v0,field — regs[0]=value v2 (A=2 low nibble), regs[1]=obj v0 (B=0) → high byte 0x02
+                0x7212, // const/4 v2,7
+                0x1259, 0x0000, // iput v2,v1,field — value v2 (A=2), obj v1 (B=1) → high byte (1<<4)|2 = 0x12
+                0x0352, 0x0000, // iget v3,v0,field — dest v3 (A=3), obj v0 (B=0) → high byte 0x03
+                0x1452, 0x0000, // iget v4,v1,field — dest v4 (A=4), obj v1 (B=1) → high byte (1<<4)|4 = 0x14
+                // result = v3*10 + v4 via mul+add: use mul-int/lit16? simpler: return v3 if v4 correct separately — encode: sub check
+                // v3 should be 3, v4 should be 7. return v4*4+v3? use mul-int/lit16 v4,v4,4 → no — simplest: shift v4 left 4 then add v3: shl-int/lit16? use lit8 op 0xe0 hmm — fall back to mul-int with const
+                0x4112, // const/4 v1,4 — multiplier (v1 free after object use)
+                0x0492, 0x0104, // mul-int v4,v4,v1 — AA=4; BB=v4 low=4, CC=v1 high=1 → operand u16 0x0104
+                0x0490, 0x0304, // add-int v4,v4,v3 — BB=v4 low=4, CC=v3 high=3 → 0x0304 — result 7*4+3=31
+                0x040f, // return v4
+            ],
+            tries: vec![],
+        }],
+    };
+    let (mut bytes, ix) = build(&[cls]);
+    let ty = ix.t("Lpin/Iso;") as u16;
+    let fi = ix.f("Lpin/Iso;", "x") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        let w = u16::from_le_bytes([bytes[i], bytes[i + 1]]);
+        if w == 0x0022 || w == 0x0122 {
+            bytes[i + 2..i + 4].copy_from_slice(&ty.to_le_bytes());
+        } else if w == 0x0259 || w == 0x1259 || w == 0x0352 || w == 0x1452 {
+            bytes[i + 2..i + 4].copy_from_slice(&fi.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Iso;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("isolation invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(31)), "obj1.x=3, obj2.x=7 must hold simultaneously (7*4+3=31)");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
