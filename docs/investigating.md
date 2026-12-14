@@ -41700,3 +41700,5 @@ in lane execution, not data or lane design. Next probe specified: trace
 lane-3 execution for attr 0x7f04042a during EFAB construction (the
 existing [lane3] debug fires only for textAppearance-ish names — extend
 to materialThemeOverlay).
+
+cont.6707 — vishnu quotes: SKIP chain navigates but main tab chips measure-collapsed (illegible overlap family).
