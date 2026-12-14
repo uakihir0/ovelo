@@ -28287,6 +28287,52 @@ fn int_to_char_truncates_zero_extended() {
     assert_eq!(r, Some(V::I32(65280)), "int -256 must convert to char 65280");
 }
 
+// long-to-int truncation pin (cont.2165): conversion must drop the
+// high 32 bits — 0x100000005L becomes exactly 5, never 0x100000005
+// truncated wrong or sign-extended from bit 31. High bits are built
+// by shifting so no 64-bit literal encoding is needed.
+#[test]
+fn long_to_int_drops_high_bits() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/L2i;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 6,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0016, 0x0001, // const-wide/16 v0,1 — pair v0-v1
+                0x0413, 0x0020, // const/16 v4,32
+                0x00a3, 0x0400, // shl-long v0,v0,v4 — op 0xa3; AA=0; BB=v0 low=0, CC=v4 high=4 → 0x0400
+                0x0216, 0x0005, // const-wide/16 v2,5 — pair v2-v3
+                0x009b, 0x0200, // add-long v0,v0,v2 — op 0x9b; BB=v0 low=0, CC=v2 high=2 → 0x0200
+                0x5084, // long-to-int v5,v0 — op 0x84; 12x high byte (B<<4)|A: A=v5=5, B=v0=0 → 0x05? — patched below
+                0x050f, // return v5
+            ],
+            tries: vec![],
+        }],
+    };
+    let mut cls = cls;
+    cls.methods[0].insns[10] = 0x0584; // long-to-int: 12x high byte (B<<4)|A = (0<<4)|5 = 0x05
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/L2i;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("long-to-int invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(5)), "0x100000005L must truncate to exactly int 5");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern

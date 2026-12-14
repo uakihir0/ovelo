@@ -43265,3 +43265,7 @@ cont.2164 — int-to-char conversion pin GREEN:
 - Exact next: long-to-int truncation pin (needs shift-built high bits); census cadence maintained; deferred list unchanged.
 
 cont.6961 — calculatorYou KEYPAD INPUT POSITIVE (compose): coordinate taps on digits land — display shows two digits ("87" from taps 7,8 — honest caveat: digit ORDER unclear/possibly reversed or third tap artifact; input lands either way — contrast OpenCalculator hit-negative: compose keypad hit reliability is app-structure-dependent). Catima (MAJOR loyalty-card app): perfect empty-state render (cat vector logo + FAB) but FAB coordinate tap does NOT transition — compose hit negative. progressbars/dailylog/nightlight/ameixamonochrome/investmenttracker: shells. tblauncher/smart_radio_telescope: no window/dark.
+
+cont.2165 — long-to-int truncation pin GREEN:
+- long_to_int_drops_high_bits: shift-built 0x100000005L truncates to exactly int 5 — conversion correct in engine; incidentally pins shl-long/add-long wide register pairing end to end. Suite 1037+.
+- Exact next: census re-confirmation (due); conversion matrix residual (float-to-long exactness) or next lane; deferred list unchanged.
