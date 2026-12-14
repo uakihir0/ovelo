@@ -35966,6 +35966,50 @@ fn double_to_int_boundary_is_exact() {
     assert_eq!(r2, Some(V::I32(i32::MAX)), "2147483648.0 must saturate to INT_MAX");
 }
 
+// long-to-float rounding pin (cont.2314): 16777217L (2^24+1) loses
+// precision in float — rounds to nearest-even 2^24 exactly, matching
+// the constant bit-for-bit (cmpl-float 0).
+#[test]
+fn long_to_float_rounds_large_values_to_nearest() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/L2fr;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 5,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                // const-wide v0,16777217 = 0x1000001 — units LE pairs: 0x0001,0x0100,0,0
+                0x0018, 0x0001, 0x0100, 0x0000, 0x0000,
+                0x0285, // long-to-float v2,v0 — op 0x85? verify: long-to-float; 12x high byte (B<<4)|A: A=v2=2,B=v0=0 → 0x02 → hmm high byte 0x02 → unit 0x0285
+                // const v3,16777216.0f — bits 0x4b800000 — const (31t) op 0x14: AA=v3 high byte 0x03; s32 LE units 0x0000,0x4b80
+                0x0314, 0x0000, 0x4b80u16,
+                // cmpl-float v4,v2,v3 — op 0x2d 23x: AA=4; BB=v2 low, CC=v3 high → 0x0302
+                0x042d, 0x0302,
+                0x040f, // return v4
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/L2fr;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("long-to-float invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(0)), "16777217L as float must equal 16777216.0f exactly (round-to-nearest-even)");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern

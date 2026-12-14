@@ -44564,3 +44564,7 @@ cont.2313 — double-to-int boundary pin GREEN (+1 test):
 - Exact next: float-to-int boundary or long-to-float rounding pin; census cadence maintained; deferred list unchanged.
 
 cont.7077 — solovyev Calculator++ MAJOR: SKIP fires correct confirm dialog → YES fires → full keypad materializes with correct layout/operator column. Honest caveats: (1) keys stretched vertically + right column clipped (measure defect specimen), (2) keypad taps land NOTHING — hit-negative consistent with measure-mismatch family. knightstalker correct dark IPTV empty state. plees_tracker/contentful renders.
+
+cont.2314 — long-to-float rounding pin GREEN (+1 test):
+- long_to_float_rounds_large_values_to_nearest: 16777217L → 16777216.0f round-to-nearest-even exact (cmpl 0) — first-try green.
+- Exact next: int-to-double exactness pin (all ints exact in double) or float-to-byte; census cadence maintained; deferred list unchanged.
