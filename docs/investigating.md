@@ -43594,3 +43594,5 @@ cont.2202 — unary neg/not pin GREEN:
 - Exact next: census cadence; next lane — wide unary or array-length-of-zero edge; deferred list unchanged.
 
 cont.6990 — web2pdf: full converter form renders (url/rename fields + paper-size radios). rsyncserver/savertuner/liftmath/usb.gps.provider: shells/dark. acrylic: blank.
+
+cont.6991 — yucata.envoy: correct no-login degradation ("[please configure a username]" + X placeholders + "incomplete login information"). bikesharinghub: correct "Last update: never" but welcome-dialog overlap measure defect. k9/videowallpaper/mqtt/gpgapp: shells/dark.
