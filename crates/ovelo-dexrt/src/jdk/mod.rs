@@ -2261,11 +2261,48 @@ pub(crate) fn class_desc_of(vm: &Vm, h: u32) -> Option<String> {
     }
 }
 
+/// Java `Double.toString` shape: decimal notation for magnitudes in
+/// [1e-3, 1e7), scientific `d.dddE±x` outside — shortest round-trip
+/// digits either way. Rust's `{:e}` supplies the shortest digits; the
+/// reshape handles point placement.
 pub(crate) fn fmt_f64(f: f64) -> String {
-    if f == f.trunc() && f.is_finite() && f.abs() < 1e15 {
-        format!("{f:.1}")
+    if f.is_nan() {
+        return "NaN".to_string();
+    }
+    if f.is_infinite() {
+        return if f < 0.0 { "-Infinity".to_string() } else { "Infinity".to_string() };
+    }
+    if f == 0.0 {
+        return if f.is_sign_negative() { "-0.0".to_string() } else { "0.0".to_string() };
+    }
+    // rust scientific: `[-]d[.ddd]e[-]x` with shortest-round-trip digits
+    let sci = format!("{f:e}");
+    let (mant, exp) = sci.split_once('e').unwrap();
+    let exp: i32 = exp.parse().unwrap_or(0);
+    let neg = mant.starts_with('-');
+    let digits: String = mant.trim_start_matches('-').replace('.', "");
+    let digits = digits.trim_end_matches('0');
+    let digits = if digits.is_empty() { "0" } else { digits };
+    let sign = if neg { "-" } else { "" };
+    if (-3..=6).contains(&exp) {
+        // decimal notation — point sits after exp+1 digits
+        let point = exp + 1;
+        let body = if point <= 0 {
+            format!("0.{}{}", "0".repeat((-point) as usize), digits)
+        } else if (point as usize) >= digits.len() {
+            format!("{}{}", digits, "0".repeat(point as usize - digits.len()))
+        } else {
+            format!("{}.{}", &digits[..point as usize], &digits[point as usize..])
+        };
+        // java always carries at least one fractional digit
+        if body.contains('.') {
+            format!("{sign}{body}")
+        } else {
+            format!("{sign}{body}.0")
+        }
     } else {
-        format!("{f}")
+        let frac = if digits.len() > 1 { &digits[1..] } else { "0" };
+        format!("{sign}{}.{frac}E{exp}", &digits[..1])
     }
 }
 
@@ -2273,10 +2310,36 @@ pub(crate) fn fmt_f64(f: f64) -> String {
 /// not the exact binary value widened to f64 (`1.07`, not
 /// `1.0700000524520874`).
 pub(crate) fn fmt_f32(f: f32) -> String {
-    if f == f.trunc() && f.is_finite() && f.abs() < 1e15 {
-        format!("{f:.1}")
+    if f.is_nan() || f.is_infinite() || f == 0.0 {
+        return fmt_f64(f as f64);
+    }
+    // same reshape as fmt_f64 but seeded from the f32's own shortest
+    // digits — widening first would expose binary noise.
+    let sci = format!("{f:e}");
+    let (mant, exp) = sci.split_once('e').unwrap();
+    let exp: i32 = exp.parse().unwrap_or(0);
+    let neg = mant.starts_with('-');
+    let digits: String = mant.trim_start_matches('-').replace('.', "");
+    let digits = digits.trim_end_matches('0');
+    let digits = if digits.is_empty() { "0" } else { digits };
+    let sign = if neg { "-" } else { "" };
+    if (-3..=6).contains(&exp) {
+        let point = exp + 1;
+        let body = if point <= 0 {
+            format!("0.{}{}", "0".repeat((-point) as usize), digits)
+        } else if (point as usize) >= digits.len() {
+            format!("{}{}", digits, "0".repeat(point as usize - digits.len()))
+        } else {
+            format!("{}.{}", &digits[..point as usize], &digits[point as usize..])
+        };
+        if body.contains('.') {
+            format!("{sign}{body}")
+        } else {
+            format!("{sign}{body}.0")
+        }
     } else {
-        format!("{f}")
+        let frac = if digits.len() > 1 { &digits[1..] } else { "0" };
+        format!("{sign}{}.{frac}E{exp}", &digits[..1])
     }
 }
 
@@ -2307,6 +2370,16 @@ pub(crate) fn v_to_s(vm: &mut Vm, v: V) -> String {
                     }
                     HostState::StrBuf(t) | HostState::Path(t) | HostState::Regex(t) => t.clone(),
                     HostState::Slot(inner) => {
+                        if desc == "Ljava/lang/Character;" {
+                            // String.valueOf(Character) — the character
+                            // itself, not its codepoint integer.
+                            let cp = match inner {
+                                V::I32(i) => *i as u32,
+                                V::I64(i) => *i as u32,
+                                _ => 0,
+                            };
+                            return char::from_u32(cp).map(|c| c.to_string()).unwrap_or_default();
+                        }
                         if desc == "Ljava/lang/Boolean;" {
                             // String.valueOf(Boolean) — "true"/"false", not 0/1.
                             if matches!(inner, V::I32(0)) {

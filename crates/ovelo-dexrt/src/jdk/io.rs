@@ -9454,6 +9454,1239 @@ mod format_oracle_tests {
         assert!(f(&mut vm, "%tY", &[inst]).is_err(), "%tY of Instant must throw");
     }
 
+
+    #[test]
+    fn format_differential_matrix() {
+        // generated matrix — expectations mirrored from JDK 21 (en-US)
+        let fmts: &[&str] = &[
+            "%d",
+            "%5d",
+            "%-5d",
+            "%05d",
+            "%+d",
+            "% d",
+            "%,d",
+            "%(d",
+            "%(08d",
+            "%x",
+            "%X",
+            "%#x",
+            "%5x",
+            "%o",
+            "%5o",
+            "%s",
+            "%S",
+            "%10s",
+            "%-10s",
+            "%.3s",
+            "%10.3s",
+            "%f",
+            "%.2f",
+            "%8.2f",
+            "%08.2f",
+            "%-8.2f",
+            "%+.2f",
+            "% (.2f",
+            "%e",
+            "%E",
+            "%.1e",
+            "%g",
+            "%G",
+            "%.10g",
+            "%a",
+            "%A",
+            "%b",
+            "%B",
+            "%h",
+            "%H",
+            "%c",
+            "%C",
+            "%5c",
+            "%d%%",
+            "%,.2f",
+            "%x|%X",
+            "%1$d %1$d",
+            "%2$s %1$s",
+        ];
+        let oracle: &[&str] = &[
+            "[42]",
+            "[-42]",
+            "[0]",
+            "[1234567]",
+            "[-2147483648]",
+            "[255]",
+            "[-56]",
+            "[-1]",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "[null]",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "[   42]",
+            "[  -42]",
+            "[    0]",
+            "[1234567]",
+            "[-2147483648]",
+            "[  255]",
+            "[  -56]",
+            "[   -1]",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "[ null]",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "[42   ]",
+            "[-42  ]",
+            "[0    ]",
+            "[1234567]",
+            "[-2147483648]",
+            "[255  ]",
+            "[-56  ]",
+            "[-1   ]",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "[null ]",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "[00042]",
+            "[-0042]",
+            "[00000]",
+            "[1234567]",
+            "[-2147483648]",
+            "[00255]",
+            "[-0056]",
+            "[-0001]",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "[ null]",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "[+42]",
+            "[-42]",
+            "[+0]",
+            "[+1234567]",
+            "[-2147483648]",
+            "[+255]",
+            "[-56]",
+            "[-1]",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "[null]",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "[ 42]",
+            "[-42]",
+            "[ 0]",
+            "[ 1234567]",
+            "[-2147483648]",
+            "[ 255]",
+            "[-56]",
+            "[-1]",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "[null]",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "[42]",
+            "[-42]",
+            "[0]",
+            "[1,234,567]",
+            "[-2,147,483,648]",
+            "[255]",
+            "[-56]",
+            "[-1]",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "[null]",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "[42]",
+            "[(42)]",
+            "[0]",
+            "[1234567]",
+            "[(2147483648)]",
+            "[255]",
+            "[(56)]",
+            "[(1)]",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "[null]",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "[00000042]",
+            "[(000042)]",
+            "[00000000]",
+            "[01234567]",
+            "[(2147483648)]",
+            "[00000255]",
+            "[(000056)]",
+            "[(000001)]",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "[    null]",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "[2a]",
+            "[ffffffd6]",
+            "[0]",
+            "[12d687]",
+            "[80000000]",
+            "[ff]",
+            "[c8]",
+            "[ffff]",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "[null]",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "[2A]",
+            "[FFFFFFD6]",
+            "[0]",
+            "[12D687]",
+            "[80000000]",
+            "[FF]",
+            "[C8]",
+            "[FFFF]",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "[NULL]",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "[0x2a]",
+            "[0xffffffd6]",
+            "[0x0]",
+            "[0x12d687]",
+            "[0x80000000]",
+            "[0xff]",
+            "[0xc8]",
+            "[0xffff]",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "[null]",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "[   2a]",
+            "[ffffffd6]",
+            "[    0]",
+            "[12d687]",
+            "[80000000]",
+            "[   ff]",
+            "[   c8]",
+            "[ ffff]",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "[ null]",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "[52]",
+            "[37777777726]",
+            "[0]",
+            "[4553207]",
+            "[20000000000]",
+            "[377]",
+            "[310]",
+            "[177777]",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "[null]",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "[   52]",
+            "[37777777726]",
+            "[    0]",
+            "[4553207]",
+            "[20000000000]",
+            "[  377]",
+            "[  310]",
+            "[177777]",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "[ null]",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "[42]",
+            "[-42]",
+            "[0]",
+            "[1234567]",
+            "[-2147483648]",
+            "[255]",
+            "[-56]",
+            "[-1]",
+            "[3.14159]",
+            "[-2.5]",
+            "[0.0]",
+            "[1.0E10]",
+            "[1.0E-10]",
+            "[NaN]",
+            "[Infinity]",
+            "[123456.789]",
+            "[hello]",
+            "[xy]",
+            "[null]",
+            "[true]",
+            "[false]",
+            "[A]",
+            "[a]",
+            "[42]",
+            "[-42]",
+            "[0]",
+            "[1234567]",
+            "[-2147483648]",
+            "[255]",
+            "[-56]",
+            "[-1]",
+            "[3.14159]",
+            "[-2.5]",
+            "[0.0]",
+            "[1.0E10]",
+            "[1.0E-10]",
+            "[NAN]",
+            "[INFINITY]",
+            "[123456.789]",
+            "[HELLO]",
+            "[XY]",
+            "[NULL]",
+            "[TRUE]",
+            "[FALSE]",
+            "[A]",
+            "[A]",
+            "[        42]",
+            "[       -42]",
+            "[         0]",
+            "[   1234567]",
+            "[-2147483648]",
+            "[       255]",
+            "[       -56]",
+            "[        -1]",
+            "[   3.14159]",
+            "[      -2.5]",
+            "[       0.0]",
+            "[    1.0E10]",
+            "[   1.0E-10]",
+            "[       NaN]",
+            "[  Infinity]",
+            "[123456.789]",
+            "[     hello]",
+            "[        xy]",
+            "[      null]",
+            "[      true]",
+            "[     false]",
+            "[         A]",
+            "[         a]",
+            "[42        ]",
+            "[-42       ]",
+            "[0         ]",
+            "[1234567   ]",
+            "[-2147483648]",
+            "[255       ]",
+            "[-56       ]",
+            "[-1        ]",
+            "[3.14159   ]",
+            "[-2.5      ]",
+            "[0.0       ]",
+            "[1.0E10    ]",
+            "[1.0E-10   ]",
+            "[NaN       ]",
+            "[Infinity  ]",
+            "[123456.789]",
+            "[hello     ]",
+            "[xy        ]",
+            "[null      ]",
+            "[true      ]",
+            "[false     ]",
+            "[A         ]",
+            "[a         ]",
+            "[42]",
+            "[-42]",
+            "[0]",
+            "[123]",
+            "[-21]",
+            "[255]",
+            "[-56]",
+            "[-1]",
+            "[3.1]",
+            "[-2.]",
+            "[0.0]",
+            "[1.0]",
+            "[1.0]",
+            "[NaN]",
+            "[Inf]",
+            "[123]",
+            "[hel]",
+            "[xy]",
+            "[nul]",
+            "[tru]",
+            "[fal]",
+            "[A]",
+            "[a]",
+            "[        42]",
+            "[       -42]",
+            "[         0]",
+            "[       123]",
+            "[       -21]",
+            "[       255]",
+            "[       -56]",
+            "[        -1]",
+            "[       3.1]",
+            "[       -2.]",
+            "[       0.0]",
+            "[       1.0]",
+            "[       1.0]",
+            "[       NaN]",
+            "[       Inf]",
+            "[       123]",
+            "[       hel]",
+            "[        xy]",
+            "[       nul]",
+            "[       tru]",
+            "[       fal]",
+            "[         A]",
+            "[         a]",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "[3.141590]",
+            "[-2.500000]",
+            "[0.000000]",
+            "[10000000000.000000]",
+            "[0.000000]",
+            "[NaN]",
+            "[Infinity]",
+            "[123456.789000]",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "[null]",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "[3.14]",
+            "[-2.50]",
+            "[0.00]",
+            "[10000000000.00]",
+            "[0.00]",
+            "[NaN]",
+            "[Infinity]",
+            "[123456.79]",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "[nu]",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "[    3.14]",
+            "[   -2.50]",
+            "[    0.00]",
+            "[10000000000.00]",
+            "[    0.00]",
+            "[     NaN]",
+            "[Infinity]",
+            "[123456.79]",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "[      nu]",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "[00003.14]",
+            "[-0002.50]",
+            "[00000.00]",
+            "[10000000000.00]",
+            "[00000.00]",
+            "[     NaN]",
+            "[Infinity]",
+            "[123456.79]",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "[      nu]",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "[3.14    ]",
+            "[-2.50   ]",
+            "[0.00    ]",
+            "[10000000000.00]",
+            "[0.00    ]",
+            "[NaN     ]",
+            "[Infinity]",
+            "[123456.79]",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "[nu      ]",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "[+3.14]",
+            "[-2.50]",
+            "[+0.00]",
+            "[+10000000000.00]",
+            "[+0.00]",
+            "[NaN]",
+            "[+Infinity]",
+            "[+123456.79]",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "[nu]",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "[ 3.14]",
+            "[(2.50)]",
+            "[ 0.00]",
+            "[ 10000000000.00]",
+            "[ 0.00]",
+            "[NaN]",
+            "[ Infinity]",
+            "[ 123456.79]",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "[nu]",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "[3.141590e+00]",
+            "[-2.500000e+00]",
+            "[0.000000e+00]",
+            "[1.000000e+10]",
+            "[1.000000e-10]",
+            "[NaN]",
+            "[Infinity]",
+            "[1.234568e+05]",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "[null]",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "[3.141590E+00]",
+            "[-2.500000E+00]",
+            "[0.000000E+00]",
+            "[1.000000E+10]",
+            "[1.000000E-10]",
+            "[NAN]",
+            "[INFINITY]",
+            "[1.234568E+05]",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "[NULL]",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "[3.1e+00]",
+            "[-2.5e+00]",
+            "[0.0e+00]",
+            "[1.0e+10]",
+            "[1.0e-10]",
+            "[NaN]",
+            "[Infinity]",
+            "[1.2e+05]",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "[n]",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "[3.14159]",
+            "[-2.50000]",
+            "[0.00000]",
+            "[1.00000e+10]",
+            "[1.00000e-10]",
+            "[NaN]",
+            "[Infinity]",
+            "[123457]",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "[null]",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "[3.14159]",
+            "[-2.50000]",
+            "[0.00000]",
+            "[1.00000E+10]",
+            "[1.00000E-10]",
+            "[NAN]",
+            "[INFINITY]",
+            "[123457]",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "[NULL]",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "[3.141590000]",
+            "[-2.500000000]",
+            "[0.000000000]",
+            "[1.000000000e+10]",
+            "[1.000000000e-10]",
+            "[NaN]",
+            "[Infinity]",
+            "[123456.7890]",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "[null]",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "[0x1.921f9f01b866ep1]",
+            "[-0x1.4p1]",
+            "[0x0.0p0]",
+            "[0x1.2a05f2p33]",
+            "[0x1.b7cdfd9d7bdbbp-34]",
+            "[NaN]",
+            "[Infinity]",
+            "[0x1.e240c9fbe76c9p16]",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "[null]",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "[0X1.921F9F01B866EP1]",
+            "[-0X1.4P1]",
+            "[0X0.0P0]",
+            "[0X1.2A05F2P33]",
+            "[0X1.B7CDFD9D7BDBBP-34]",
+            "[NAN]",
+            "[INFINITY]",
+            "[0X1.E240C9FBE76C9P16]",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "[NULL]",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "[true]",
+            "[true]",
+            "[true]",
+            "[true]",
+            "[true]",
+            "[true]",
+            "[true]",
+            "[true]",
+            "[true]",
+            "[true]",
+            "[true]",
+            "[true]",
+            "[true]",
+            "[true]",
+            "[true]",
+            "[true]",
+            "[true]",
+            "[true]",
+            "[false]",
+            "[true]",
+            "[false]",
+            "[true]",
+            "[true]",
+            "[TRUE]",
+            "[TRUE]",
+            "[TRUE]",
+            "[TRUE]",
+            "[TRUE]",
+            "[TRUE]",
+            "[TRUE]",
+            "[TRUE]",
+            "[TRUE]",
+            "[TRUE]",
+            "[TRUE]",
+            "[TRUE]",
+            "[TRUE]",
+            "[TRUE]",
+            "[TRUE]",
+            "[TRUE]",
+            "[TRUE]",
+            "[TRUE]",
+            "[FALSE]",
+            "[TRUE]",
+            "[FALSE]",
+            "[TRUE]",
+            "[TRUE]",
+            "[2a]",
+            "[ffffffd6]",
+            "[0]",
+            "[12d687]",
+            "[80000000]",
+            "[ff]",
+            "[ffffffc8]",
+            "[ffffffff]",
+            "[b012a797]",
+            "[c0040000]",
+            "[0]",
+            "[6202a05f]",
+            "[e40cc164]",
+            "[7ff80000]",
+            "[7ff00000]",
+            "[df4052c5]",
+            "[5e918d2]",
+            "[f01]",
+            "[null]",
+            "[4cf]",
+            "[4d5]",
+            "[41]",
+            "[61]",
+            "[2A]",
+            "[FFFFFFD6]",
+            "[0]",
+            "[12D687]",
+            "[80000000]",
+            "[FF]",
+            "[FFFFFFC8]",
+            "[FFFFFFFF]",
+            "[B012A797]",
+            "[C0040000]",
+            "[0]",
+            "[6202A05F]",
+            "[E40CC164]",
+            "[7FF80000]",
+            "[7FF00000]",
+            "[DF4052C5]",
+            "[5E918D2]",
+            "[F01]",
+            "[NULL]",
+            "[4CF]",
+            "[4D5]",
+            "[41]",
+            "[61]",
+            "[*]",
+            "THROW IllegalFormatCodePointException",
+            "[ ]",
+            "THROW IllegalFormatCodePointException",
+            "THROW IllegalFormatCodePointException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatCodePointException",
+            "THROW IllegalFormatCodePointException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "[null]",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "[A]",
+            "[a]",
+            "[*]",
+            "THROW IllegalFormatCodePointException",
+            "[ ]",
+            "THROW IllegalFormatCodePointException",
+            "THROW IllegalFormatCodePointException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatCodePointException",
+            "THROW IllegalFormatCodePointException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "[NULL]",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "[A]",
+            "[A]",
+            "[    *]",
+            "THROW IllegalFormatCodePointException",
+            "[     ]",
+            "THROW IllegalFormatCodePointException",
+            "THROW IllegalFormatCodePointException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatCodePointException",
+            "THROW IllegalFormatCodePointException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "[ null]",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "[    A]",
+            "[    a]",
+            "[42%]",
+            "[-42%]",
+            "[0%]",
+            "[1234567%]",
+            "[-2147483648%]",
+            "[255%]",
+            "[-56%]",
+            "[-1%]",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "[null%]",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "[3.14]",
+            "[-2.50]",
+            "[0.00]",
+            "[10,000,000,000.00]",
+            "[0.00]",
+            "[NaN]",
+            "[Infinity]",
+            "[123,456.79]",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "[nu]",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW MissingFormatArgumentException",
+            "THROW MissingFormatArgumentException",
+            "THROW MissingFormatArgumentException",
+            "THROW MissingFormatArgumentException",
+            "THROW MissingFormatArgumentException",
+            "THROW MissingFormatArgumentException",
+            "THROW MissingFormatArgumentException",
+            "THROW MissingFormatArgumentException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW MissingFormatArgumentException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "[42 42]",
+            "[-42 -42]",
+            "[0 0]",
+            "[1234567 1234567]",
+            "[-2147483648 -2147483648]",
+            "[255 255]",
+            "[-56 -56]",
+            "[-1 -1]",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "[null null]",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW IllegalFormatConversionException",
+            "THROW MissingFormatArgumentException",
+            "THROW MissingFormatArgumentException",
+            "THROW MissingFormatArgumentException",
+            "THROW MissingFormatArgumentException",
+            "THROW MissingFormatArgumentException",
+            "THROW MissingFormatArgumentException",
+            "THROW MissingFormatArgumentException",
+            "THROW MissingFormatArgumentException",
+            "THROW MissingFormatArgumentException",
+            "THROW MissingFormatArgumentException",
+            "THROW MissingFormatArgumentException",
+            "THROW MissingFormatArgumentException",
+            "THROW MissingFormatArgumentException",
+            "THROW MissingFormatArgumentException",
+            "THROW MissingFormatArgumentException",
+            "THROW MissingFormatArgumentException",
+            "THROW MissingFormatArgumentException",
+            "THROW MissingFormatArgumentException",
+            "THROW MissingFormatArgumentException",
+            "THROW MissingFormatArgumentException",
+            "THROW MissingFormatArgumentException",
+            "THROW MissingFormatArgumentException",
+            "THROW MissingFormatArgumentException",
+        ];
+
+        fn arg(vm: &mut Vm, kind: &str, val: &str) -> V {
+            match kind {
+                // javac boxes primitives into the Object[] varargs —
+                // mirror that or null/identity edge cases test shapes
+                // no guest can produce.
+                "i" => crate::jdk::host(vm, "Ljava/lang/Integer;", crate::jdk::HostState::Slot(V::I32(val.parse().unwrap()))),
+                "l" => crate::jdk::host(vm, "Ljava/lang/Long;", crate::jdk::HostState::Slot(V::I64(val.parse().unwrap()))),
+                "d" => V::F64(match val {
+                    "NaN" => f64::NAN,
+                    "inf" => f64::INFINITY,
+                    x => x.parse().unwrap(),
+                }),
+                "s" => crate::jdk::jstr(vm, val),
+                "null" => V::Ref(0),
+                "bool" => {
+                    let x = crate::jdk::host(vm, "Ljava/lang/Boolean;", crate::jdk::HostState::Slot(V::I32(if val == "true" { 1 } else { 0 })));
+                    x
+                }
+                "byte" => {
+                    crate::jdk::host(vm, "Ljava/lang/Byte;", crate::jdk::HostState::Slot(V::I32(val.parse::<i32>().unwrap() as i8 as i32)))
+                }
+                "short" => {
+                    crate::jdk::host(vm, "Ljava/lang/Short;", crate::jdk::HostState::Slot(V::I32(val.parse::<i32>().unwrap() as i16 as i32)))
+                }
+                "ch" => {
+                    crate::jdk::host(vm, "Ljava/lang/Character;", crate::jdk::HostState::Slot(V::I32(val.chars().next().unwrap() as i32)))
+                }
+                "chi" => {
+                    crate::jdk::host(vm, "Ljava/lang/Character;", crate::jdk::HostState::Slot(V::I32(val.parse().unwrap())))
+                }
+                _ => panic!("kind {kind}"),
+            }
+        }
+        let kinds = ["i","i","i","i","i","l","byte","short","d","d","d","d","d","d","d","d","s","s","null","bool","bool","ch","chi"];
+        let vals = ["42","-42","0","1234567","-2147483648","255","200","-1","3.14159","-2.5","0.0","1e10","1e-10","NaN","inf","123456.789","hello","xy","","true","false","A","97"];
+        let mut k = 0;
+        let mut divergence = String::new();
+        for f in fmts {
+            for ai in 0..kinds.len() {
+                let expect = oracle[k];
+                k += 1;
+                let mut vm = mkvm();
+                let v = arg(&mut vm, kinds[ai], vals[ai]);
+                let r = crate::jdk::io::simple_format_impl(&mut vm, f, &[v]);
+                let mut fam_of = String::new();
+                let got = match r {
+                    Ok(s) => format!("[{s}]"),
+                    Err(crate::E::Throw(h)) => {
+                        let d = match vm.heap.get(h) {
+                            Some(crate::Obj::Throwable { descriptor, .. }) => descriptor.clone(),
+                            _ => format!("{h:?}"),
+                        };
+                        fam_of = d.trim_start_matches("Ljava/util/").trim_end_matches(';').to_string();
+                        format!("THROW {fam_of}")
+                    }
+                    Err(_) => "THROW VM-ERROR".to_string(),
+                };
+                if expect.starts_with("THROW") {
+                    // compare exception family
+                    let fam = expect.trim_start_matches("THROW ");
+                    if fam_of != fam {
+                        divergence.push_str(&format!("{} | {}:{} -> oracle {} vs got {}\n", f, kinds[ai], vals[ai], fam, if fam_of.is_empty() { "NO-THROW" } else { &fam_of }));
+                    }
+                } else if got != expect {
+                    divergence.push_str(&format!("{} | {}:{} -> oracle {} vs got {}\n", f, kinds[ai], vals[ai], expect, got));
+                }
+            }
+        }
+        assert!(divergence.is_empty(), "divergences:\n{divergence}");
+    }
+
+
     #[test]
     fn format_review2_oracle() {
         let mut vm = mkvm();
@@ -9502,6 +10735,21 @@ mod format_oracle_tests {
         assert!(f(&mut vm, "%tc", &[V::Ref(0)]).is_ok(), "%tc of null renders null");
         let tc = fu(f(&mut vm, "%tc", &[z]));
         assert!(tc.contains("2024") && tc.contains(":"), "composite shape, got {tc}");
+
+        // round-4 yellows — oracle: `%tc` width-pads and uppercases
+        // (`%40tc` space-pads, `%Tc` uppercases the whole composite),
+        // and the composite's zone meaning makes it throw for the
+        // zone-less LocalDateTime.
+        let tc_wide = fu(f(&mut vm, "%40tc", &[z]));
+        assert!(tc_wide.len() >= 40, "width must pad the composite, got [{tc_wide}]");
+        assert!(tc_wide.starts_with(' '), "padding is leading spaces, got [{tc_wide}]");
+        let tc_up = fu(f(&mut vm, "%Tc", &[z]));
+        assert_eq!(tc_up, tc_up.to_uppercase(), "%Tc uppercases, got [{tc_up}]");
+        assert!(tc_up.contains("2024"));
+        let ldt = crate::jdk::call(&mut vm, "Ljava/time/LocalDateTime;", "of", "", &[V::I32(2024), V::I32(1), V::I32(15), V::I32(10), V::I32(30)]);
+        if let Ok(Some(Some(ldt))) = ldt {
+            assert!(f(&mut vm, "%tc", &[ldt]).is_err(), "%tc of zone-less LocalDateTime must throw");
+        }
 
         // yellow 4 — oracle: `%5%` width-pads, `%-5%` left-aligns,
         // `%05%` throws IllegalFormatFlagsException, `%5n` throws
@@ -9619,6 +10867,16 @@ fn format_hashcode(vm: &mut Vm, v: V) -> i32 {
         }
         V::I32(x) => x,
         V::I64(x) => (x as i32) ^ ((x >> 32) as i32),
+        // oracle: `%h` of a boxed double is its Double.hashCode —
+        // NaN canonicalizes to 0x7ff8000000000000 first.
+        V::F64(x) => {
+            let bits = if x.is_nan() { 0x7ff8000000000000u64 } else { x.to_bits() };
+            (bits as i32) ^ ((bits >> 32) as i32)
+        }
+        V::F32(x) => {
+            let bits = if x.is_nan() { 0x7fc00000u32 } else { x.to_bits() };
+            bits as i32
+        }
         _ => 0,
     }
 }
@@ -9657,6 +10915,20 @@ fn fmt_unpack(vm: &mut Vm, args: &[V]) -> (String, Vec<V>) {
 /// — `%.3s` truncates, `%10s` right-aligns, `%-10s` left-aligns,
 /// uppercase conversions uppercase first. Shared by `%s` proper, the
 /// null-argument rendering, and the `%b` boolean word.
+// oracle: `%tZ`/`%tc` render the temporal argument's own zone, not the
+// host zone. Zoned temporals carry only a numeric offset — when it
+// matches the host zone's offset at that instant the host zone id is the
+// right label; otherwise the offset-only GMT±hh:mm form is the honest
+// approximation (matching java's rendering of ZoneOffset-based zones).
+fn tz_label(ms0: i64, off: i64, zoned: bool) -> String {
+    if !zoned || off == crate::jdk::time::host_tz_offset_ms(ms0) {
+        return crate::jdk::time::host_tz_id_pub(ms0);
+    }
+    let total = off / 60_000;
+    let sign = if total < 0 { '-' } else { '+' };
+    format!("GMT{sign}{:02}:{:02}", total.abs() / 60, total.abs() % 60)
+}
+
 fn fmt_strpad(width_spec: &str, upper: bool, t: &str) -> String {
     let t = if upper { t.to_uppercase() } else { t.to_string() };
     let t = if let Some(dot) = width_spec.find('.') {
@@ -9672,8 +10944,10 @@ fn fmt_strpad(width_spec: &str, upper: bool, t: &str) -> String {
     };
     let spec_body = width_spec.split('.').next().unwrap_or("");
     let left = spec_body.starts_with('-');
-    let width: usize = spec_body
+    let digits_start = spec_body
         .trim_start_matches('-')
+        .trim_start_matches(|c| matches!(c, '+' | ' ' | ',' | '(' | '#' | '0'));
+    let width: usize = digits_start
         .chars()
         .take_while(|c| c.is_ascii_digit())
         .collect::<String>()
@@ -9878,7 +11152,14 @@ fn simple_format_impl(vm: &mut Vm, fmt: &str, args: &[V]) -> Rt<String> {
             'd' | 'x' | 'X' | 'o' => {
                 // oracle: integral conversions of non-integral arguments
                 // throw IllegalFormatConversionException — `%d` of a
-                // string silently printed 0 before.
+                // string silently printed 0 before. Raw floats are
+                // boxed floating objects conceptually — reject them too.
+                if matches!(v, V::F64(_) | V::F32(_)) {
+                    return Err(vm.throw_builtin(
+                        "Ljava/util/IllegalFormatConversionException;",
+                        &format!("{conv} != java.lang.Double"),
+                    ));
+                }
                 if let V::Ref(h) = v {
                     if h != 0 {
                         let desc = format_wrapper_desc(vm, v).unwrap_or_default();
@@ -9944,7 +11225,13 @@ fn simple_format_impl(vm: &mut Vm, fmt: &str, args: &[V]) -> Rt<String> {
                     (1u64 << bits) - 1
                 };
                 let u = (n as u64) & mask;
+                // oracle: the `#` flag is the alternate form — hex and
+                // octal carry their base prefix.
+                let alt = width_spec.contains('#');
                 let raw = match conv {
+                    'x' if alt => format!("0x{u:x}"),
+                    'X' if alt => format!("0X{u:X}"),
+                    'o' if alt => format!("0{u:o}"),
                     'x' => format!("{u:x}"),
                     'X' => format!("{u:X}"),
                     'o' => format!("{u:o}"),
@@ -10045,9 +11332,10 @@ fn simple_format_impl(vm: &mut Vm, fmt: &str, args: &[V]) -> Rt<String> {
                     _ => v,
                 });
                 // oracle: non-finite values render as Infinity/-Infinity
-                // /NaN in every float conversion — rust's {:e}/{:f}
-                // produce "inf"/"NaN" byte shapes instead. Uppercase
-                // conversions uppercase the word.
+                // /NaN in every float conversion — width and the sign
+                // flags still apply (`%+f` of infinity is "+Infinity",
+                // `%8f` of NaN space-pads; zero-padding is NOT applied
+                // to non-finite output even under the `0` flag).
                 if !f.is_finite() {
                     let word = if f.is_nan() {
                         "NaN"
@@ -10061,7 +11349,33 @@ fn simple_format_impl(vm: &mut Vm, fmt: &str, args: &[V]) -> Rt<String> {
                     } else {
                         word.to_string()
                     };
-                    out.push_str(&word);
+                    let spec_body = width_spec.split('.').next().unwrap_or("");
+                    let signed = if !f.is_nan() && !word.starts_with('-') && spec_body.contains('+') {
+                        format!("+{word}")
+                    } else if !f.is_nan() && !word.starts_with('-') && spec_body.contains(' ') {
+                        format!(" {word}")
+                    } else {
+                        word
+                    };
+                    let digits_start = spec_body
+                        .trim_start_matches('-')
+                        .trim_start_matches(|c| matches!(c, '+' | ' ' | ',' | '(' | '#' | '0'));
+                    let width: usize = digits_start
+                        .chars()
+                        .take_while(|c| c.is_ascii_digit())
+                        .collect::<String>()
+                        .parse()
+                        .unwrap_or(0);
+                    if width > signed.len() {
+                        let pad = width - signed.len();
+                        if spec_body.starts_with('-') {
+                            out.push_str(&format!("{signed}{}", " ".repeat(pad)));
+                        } else {
+                            out.push_str(&format!("{}{signed}", " ".repeat(pad)));
+                        }
+                    } else {
+                        out.push_str(&signed);
+                    }
                     continue;
                 }
                 // honor ".N" precision
@@ -10131,7 +11445,15 @@ fn simple_format_impl(vm: &mut Vm, fmt: &str, args: &[V]) -> Rt<String> {
                     // `0x1.xxxxxxp±d` — the exact binary representation
                     // used in scientific/numeric logging.
                     ('a', _) => {
-                        if !f.is_finite() || f == 0.0 {
+                        if f == 0.0 {
+                            // oracle: zero has a hex shape too —
+                            // `0x0.0p0` / negative `0x-0.0p0`.
+                            if f.is_sign_negative() {
+                                "0x-0.0p0".to_string()
+                            } else {
+                                "0x0.0p0".to_string()
+                            }
+                        } else if !f.is_finite() {
                             fmt_f64(f)
                         } else {
                             let bits = f.to_bits();
@@ -10195,6 +11517,31 @@ fn simple_format_impl(vm: &mut Vm, fmt: &str, args: &[V]) -> Rt<String> {
                 } else {
                     (t, false)
                 };
+                // `%,f` grouping — comma-separated thousands in the
+                // integer part; fraction, exponent and sign untouched.
+                let t = if width_spec.contains(',') {
+                    let neg_prefix = t.starts_with('-') || t.starts_with('(');
+                    let body_start = if neg_prefix { 1 } else { 0 };
+                    let int_end = t[body_start..]
+                        .find(|c| c == '.' || c == 'e' || c == 'E' || c == 'p' || c == 'P')
+                        .map(|i| i + body_start)
+                        .unwrap_or(t.len());
+                    let int_part = &t[body_start..int_end];
+                    if int_part.len() > 3 && int_part.chars().all(|c| c.is_ascii_digit()) {
+                        let mut grouped = String::new();
+                        for (i, c) in int_part.chars().enumerate() {
+                            if i > 0 && (int_part.len() - i) % 3 == 0 {
+                                grouped.push(',');
+                            }
+                            grouped.push(c);
+                        }
+                        format!("{}{}{}", &t[..body_start], grouped, &t[int_end..])
+                    } else {
+                        t
+                    }
+                } else {
+                    t
+                };
                 // `+`/space sign flags apply to non-negative output.
                 let t = if plus && !t.starts_with('-') && !t.starts_with('(') {
                     format!("+{t}")
@@ -10236,28 +11583,79 @@ fn simple_format_impl(vm: &mut Vm, fmt: &str, args: &[V]) -> Rt<String> {
                 }
             }
             'c' | 'C' => {
-                // oracle: `%C` uppercases the character — the missing
-                // arm printed the raw codepoint integer before.
-                let ch = char::from_u32(i32v(match v {
-                    V::Ref(h) => slot_of(vm, h).unwrap_or(v),
-                    _ => v,
-                }) as u32)
-                .map(|c| c.to_string())
-                .unwrap_or_default();
-                if conv == 'C' { ch.to_uppercase() } else { ch }
+                // oracle: `%c` accepts only Byte/Short/Integer/Character
+                // — Long and everything else throw
+                // IllegalFormatConversionException. Out-of-range values
+                // throw IllegalFormatCodePointException. Width applies.
+                let mut valid_type = matches!(v, V::I32(_));
+                let mut cp_val: Option<i64> = None;
+                if let V::I32(i) = v {
+                    cp_val = Some(i as i64);
+                }
+                if let V::Ref(h) = v {
+                    if h != 0 {
+                        let desc = format_wrapper_desc(vm, v).unwrap_or_default();
+                        match desc.as_str() {
+                            "Ljava/lang/Byte;" | "Ljava/lang/Short;" | "Ljava/lang/Integer;"
+                            | "Ljava/lang/Character;" => {
+                                valid_type = true;
+                                cp_val = Some(i64v(slot_of(vm, h).unwrap_or(v)));
+                            }
+                            _ => {
+                                return Err(vm.throw_builtin(
+                                    "Ljava/util/IllegalFormatConversionException;",
+                                    &format!("{conv} != {desc}"),
+                                ));
+                            }
+                        }
+                    }
+                }
+                if matches!(v, V::I64(_) | V::F64(_) | V::F32(_)) {
+                    return Err(vm.throw_builtin(
+                        "Ljava/util/IllegalFormatConversionException;",
+                        &format!("{conv} != numeric type"),
+                    ));
+                }
+                if !valid_type {
+                    return Err(vm.throw_builtin(
+                        "Ljava/util/IllegalFormatConversionException;",
+                        &format!("{conv} != argument type"),
+                    ));
+                }
+                let cp = cp_val.unwrap_or(0);
+                let Some(c) = char::from_u32(cp as u32).filter(|_| (0..=0x10ffff).contains(&cp)) else {
+                    return Err(vm.throw_builtin(
+                        "Ljava/util/IllegalFormatCodePointException;",
+                        &format!("Code point = {cp:#x}"),
+                    ));
+                };
+                // surrogate halves are not valid code points in java
+                if (0xd800..=0xdfff).contains(&cp) {
+                    return Err(vm.throw_builtin(
+                        "Ljava/util/IllegalFormatCodePointException;",
+                        &format!("Code point = {cp:#x}"),
+                    ));
+                }
+                let ch = c.to_string();
+                let ch = if conv == 'C' { ch.to_uppercase() } else { ch };
+                fmt_strpad(width_spec, false, &ch)
             }
             'b' | 'B' => {
-                // Java: false only for null or Boolean.FALSE — any other
-                // non-null object formats as "true".
+                // oracle: false ONLY for null or Boolean.FALSE — every
+                // other non-null object is "true", including Integer 0.
                 let truth = if is_null(v) {
                     false
                 } else if let V::Ref(h) = v {
-                    match slot_of(vm, h) {
-                        Some(x) => i32v(x) != 0,
-                        None => true,
+                    match vm.heap.get(h) {
+                        Some(Obj::Host { desc, state: HostState::Slot(inner), .. })
+                            if desc == "Ljava/lang/Boolean;" =>
+                        {
+                            i32v(*inner) != 0
+                        }
+                        _ => true,
                     }
                 } else {
-                    i32v(v) != 0
+                    true
                 };
                 let b = truth.to_string();
                 if conv == 'B' { b.to_uppercase() } else { b }
@@ -10352,6 +11750,9 @@ fn simple_format_impl(vm: &mut Vm, fmt: &str, args: &[V]) -> Rt<String> {
                 };
                 let time_suffix = matches!(suffix, 'H'|'M'|'S'|'L'|'N'|'p'|'I'|'k'|'l'|'R'|'T'|'r'|'c');
                 let date_suffix = matches!(suffix, 'Y'|'y'|'m'|'d'|'e'|'D'|'F'|'A'|'a'|'B'|'b'|'h'|'j'|'c');
+                // oracle: `%tc` composites a zone into the output — it
+                // requires zone meaning too, throwing for LocalDateTime.
+                let composite = suffix == 'c';
                 // `%tL`/`%tN` are zone-independent sub-second fields —
                 // oracle: an Instant renders both (`234`/`234000000`)
                 // even though calendar time suffixes throw for it.
@@ -10360,7 +11761,7 @@ fn simple_format_impl(vm: &mut Vm, fmt: &str, args: &[V]) -> Rt<String> {
                     || (subsec_suffix && !has_time && !has_epoch)
                     || (date_suffix && !has_date)
                     || (epoch_suffix && !has_epoch)
-                    || (zone_suffix && !has_zone)
+                    || ((zone_suffix || composite) && !has_zone)
                 {
                     return Err(vm.throw_builtin(
                         "Ljava/util/IllegalFormatConversionException;",
@@ -10370,23 +11771,23 @@ fn simple_format_impl(vm: &mut Vm, fmt: &str, args: &[V]) -> Rt<String> {
                 // civil field extraction: epoch arguments shift into the
                 // host zone; wall-clock arguments read their stored
                 // fields directly with no zone adjustment.
-                let (ms0, ms, off) = match ta {
+                let (ms0, ms, off, zoned) = match ta {
                     TA::Epoch(ms0) => {
                         let off = crate::jdk::time::host_tz_offset_ms(ms0);
-                        (ms0, ms0 + off, off)
+                        (ms0, ms0 + off, off, false)
                     }
                     TA::Wall(w, zo, _, _) => {
                         let off = zo.unwrap_or(0);
                         // for zoned arguments the epoch conversions read
                         // wall-minus-offset — oracle: `%ts` of
                         // 2024-01-01T12:00+09:00 is 1704078000.
-                        (w - off, w, off)
+                        (w - off, w, off, zo.is_some())
                     }
-                    TA::Inst(ms0) => (ms0, ms0, 0),
+                    TA::Inst(ms0) => (ms0, ms0, 0, false),
                     TA::Bad => unreachable!(),
                 };
                 let (y, mo, d, h, mi, s, milli) = crate::jdk::time::ms_fields(ms);
-                match suffix {
+                let t_out = match suffix {
                     'Y' => format!("{y:04}"),
                     'y' => format!("{:02}", y.rem_euclid(100)),
                     'm' => format!("{mo:02}"),
@@ -10469,7 +11870,7 @@ fn simple_format_impl(vm: &mut Vm, fmt: &str, args: &[V]) -> Rt<String> {
                         format!(
                             "{} {} {:02} {:02}:{:02}:{:02} {} {}",
                             DN[dow], MN[(mo - 1) as usize], d, h, mi, s,
-                            crate::jdk::time::host_tz_id_pub(ms0), y
+                            tz_label(ms0, off, zoned), y
                         )
                     }
                     'z' => {
@@ -10477,8 +11878,16 @@ fn simple_format_impl(vm: &mut Vm, fmt: &str, args: &[V]) -> Rt<String> {
                         let sign = if total < 0 { '-' } else { '+' };
                         format!("{sign}{:02}{:02}", total.abs() / 60, total.abs() % 60)
                     }
-                    'Z' => crate::jdk::time::host_tz_id_pub(ms0),
+                    'Z' => tz_label(ms0, off, zoned),
                     _ => String::new(),
+                };
+                // oracle: width and uppercase apply across the whole
+                // temporal family — `%40tc` space-pads, `%Tc` uppercases.
+                let t_out = t_out;
+                if conv == 'T' {
+                    fmt_strpad(width_spec, true, &t_out)
+                } else {
+                    fmt_strpad(width_spec, false, &t_out)
                 }
             }
             // oracle: an unrecognized conversion letter throws
