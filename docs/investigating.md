@@ -43345,3 +43345,5 @@ cont.6967 — moneytracker ADD EXPENSE CHAIN: tap fires → full form materializ
 cont.2173 — hierarchy interface dispatch pin GREEN:
 - invoke_interface_walks_superclass_hierarchy: interface implemented by superclass resolves correctly when invoked on the subclass instance — inherited-implementation dispatch pinned. Suite 1044+.
 - Exact next: virtual override-vs-interface precedence pin or next lane; census re-confirmation due soon; deferred list unchanged.
+
+cont.6968 — habsgleich: android_asset family specimen #3 — "connection to server unsuccessful (file:///android_asset/www/...)" cordova asset-path failure consistent. survivalmanual (ligi): full FM 3-05.70 field-manual CONTENT renders but nav-drawer items overlap content text — drawer z-order/measure defect (content correct, layering broken). mintime/koler/shopwithmom/midnightbeam: shells. c_beam/foehnix/weatherforecast: dark shells.
