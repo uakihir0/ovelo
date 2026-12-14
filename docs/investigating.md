@@ -44804,3 +44804,5 @@ cont.2349 — zero-length array pin GREEN (+1 test) + shallow-throw census re-co
 cont.7104 — billthefarmer Print family #20: markdown-rendered content correct — correct printer bitmap + correct headings + correct bold/links/bullets pipeline end-to-end. ticktock correct layout but severe giant-digit text overlap (measure defect specimen) + correct input fields.
 
 cont.7105 — fossify.clock LIVE CLOCK: correct seconds-precision time 17:16:02 + correct date Mon 14 Dec (matches system time) + correct bottom-nav selection — live ticking positive. fsclock fullscreen clock renders but shows 09:15 vs system 17:16 — timezone/time-arithmetic suspect specimen. meteroid contentful dark render.
+
+cont.7106 — newpipe LIVE FEED FLAGSHIP reproduces with fresh binary: correct decoded livestream thumbnails (Pat McAfee Show with correct LIVE badge + correct 54418 watching count) + correct red theme chrome. Live YouTube end-to-end.
