@@ -44245,3 +44245,5 @@ cont.2274 — fill-array-data int-width pin GREEN (+1 test):
 - fill_array_data_int_width_seeds_exact_elements: width-4 payload seeds exact le ints — 0x9abcdef0 bit-exact through aget.
 - Fixture lesson: payload units hold LE BYTE PAIRS not byte-swapped halves — int 0x9ABCDEF0 needs units 0xdef0,0x9abc (written value = le bytes interpreted as u16); first attempt double-swapped and the engine correctly returned the corrupted bytes 0xbc9af0de — actually a strong accidental proof the engine copies payload bytes faithfully.
 - Exact next: fill-array-data short/width-2 sign handling or aput-wide direct pin; census cadence maintained; deferred list unchanged.
+
+cont.7041 — starpath: correct system introspection dashboard (Notification Access OFF correct ✗, Notifications ON correct ✓, Battery Optimization unrestricted correct ✓, Delivery BLOCKED correct ✗) BUT white-on-white button text defect — specimen #2 of white-on-white text family (joins AndStatus). sqliteviewer/tagdrop/outfield shells; noirgym/deufeitage render partial.
