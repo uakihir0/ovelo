@@ -45547,3 +45547,5 @@ cont.2425 — return-void pin GREEN as documented-behavior pin (+1 test) + scala
 cont.7177 — es.pile correct onboarding (honest note: hero image blank — async bitmap family). syncmemories/polycal contentful.
 
 cont.2426 — const/16 sign-extension pin GREEN (+1 test) + ref census re-confirmed isolated: 8.00 allocs/call — evidence ref-dispatch-confirm-cont2426.log.gz. lit16 negative sign-extends narrow. Exact next: deep census cadence + xor-long register-shape or iget-wide pair-alignment pin; deferred list unchanged.
+
+cont.7178 — flip_a_coin correct coin bitmap (honest note: black rectangle defect region) but FLIP hit-negative.
