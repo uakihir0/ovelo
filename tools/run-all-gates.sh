@@ -2,7 +2,7 @@
 # run-all-gates.sh — every deterministic end-to-end regression gate in
 # sequence (cont.318). Run on an otherwise-idle machine: the canonical
 # sweep is wall-clock sensitive (cont.306 addendum). Expect 35-50 minutes
-# (15 gates as of cont.7029; machine contention stretches it further).
+# (16 gates as of cont.7049; machine contention stretches it further).
 #
 # usage: tools/run-all-gates.sh
 # exit nonzero if any gate fails; prints a summary at the end
@@ -57,6 +57,7 @@ run voicerecorder bash tools/voicerecorder-verify.sh
 run tasks-create bash tools/tasks-create-verify.sh
 run calendar-write bash tools/calendar-write-verify.sh
 run tasks-firstboot bash tools/tasks-firstboot-verify.sh
+run reviewer bash tools/reviewer-verify.sh
 echo "=== gate summary ==="
 printf "%b\n" "$results"
 printf "%b\n" "$results" | grep -q FAIL && exit 1
