@@ -43121,3 +43121,5 @@ cont.6942 — wave batch: retromusic (MAJOR) bottom-nav shell renders (For you/S
 cont.2149 — integer overflow wrap pin GREEN:
 - int_add_overflow_wraps_silently: INT_MAX+1 wraps to INT_MIN with no exception — silent-wrap semantics pinned. Arithmetic lane extended to overflow behavior. Suite 1022+.
 - Exact next: string interning identity pin; census re-confirmation; deferred list unchanged.
+
+cont.6943 — dayexam: privacy dialog with correct CJK render but 同意 hit-negative (dialog-button family edge case). gdroid shell+tabs, feed async family. maceditor/simbadroid/portknocker/distributioncalculator/soundtree/meditationassistant/audioanchor/markusborg.test probed.
