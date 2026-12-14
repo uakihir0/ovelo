@@ -38215,6 +38215,119 @@ fn check_cast_to_unimplemented_interface_throws() {
     }
 }
 
+// invoke-direct constructor chaining pin (cont.2352): a subclass
+// constructor invokes the superclass constructor via invoke-direct on
+// the same receiver — superclass field initialization runs through
+// the chain and is visible on the instance.
+#[test]
+fn invoke_direct_chains_superclass_constructor() {
+    let sup = C {
+        ext: false,
+        class: "Lpin/Sup;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[("f", "I")],
+        methods: vec![M {
+            name: "<init>",
+            lits: &[],
+            ret: "V",
+            params: &[],
+            is_virtual: false,
+            regs: 2,
+            ins: 1,
+            outs: 0,
+            insns: vec![
+                0x7012, // u0: const/4 v0,7 — lit bits12-15=7, A=0
+                0x1059, 0x0000, // u1-2: iput v0,v1,f — 22c (B<<4)|A = (1<<4)|0 = 0x10, op 0x59; field idx patched; receiver in tail reg v1
+                0x000e, // u3: return-void
+            ],
+            tries: vec![],
+        }],
+    };
+    let sub = C {
+        ext: false,
+        class: "Lpin/Sub;",
+        sup: Some("Lpin/Sup;"),
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![
+            M {
+                name: "<init>",
+                lits: &[],
+                ret: "V",
+                params: &[],
+                is_virtual: false,
+                regs: 1,
+                ins: 1,
+                outs: 1,
+                insns: vec![
+                    0x1070, 0x0000, 0x0000, // u0-2: invoke-direct {v0} Sup.<init> — patched
+                    0x000e, // u3: return-void
+                ],
+                tries: vec![],
+            },
+            M {
+                name: "mk",
+                lits: &[],
+                ret: "I",
+                params: &[],
+                is_virtual: false,
+                regs: 3,
+                ins: 0,
+                outs: 1,
+                insns: vec![
+                    0x0022, 0x0000, // u0-1: new-instance v0,Lpin/Sub; — patched
+                    0x1070, 0x0000, 0x0000, // u2-4: invoke-direct {v0} Sub.<init> — patched
+                    0x0152, 0x0000, // u5-6: iget v1,v0,f — 22c (B<<4)|A = (0<<4)|1 = 0x01, op 0x52; field idx patched
+                    0x010f, // u7: return v1
+                ],
+                tries: vec![],
+            },
+        ],
+    };
+    ovelo_dex::testdex::extra_fref("Lpin/Sup;", "I", "f");
+    let (mut bytes, ix) = build(&[sup, sub]);
+    let tsub = ix.t("Lpin/Sub;") as u16;
+    let minit_sup = ix.m("Lpin/Sup;", "<init>") as u16;
+    let minit_sub = ix.m("Lpin/Sub;", "<init>") as u16;
+    let fidx = ix.f("Lpin/Sup;", "f") as u16;
+    let mut seen_news = 0;
+    let mut seen_inits = 0;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        match u16::from_le_bytes([bytes[i], bytes[i + 1]]) {
+            0x0022 => bytes[i + 2..i + 4].copy_from_slice(&tsub.to_le_bytes()),
+            0x1070 => {
+                // two invoke-direct sites: first in stream order is Sub.<init>→Sup,
+                // second is mk→Sub — but stream order depends on layout; patch by
+                // occurrence: use field/method heuristics not safe — patch both pairs
+                // in order seen.
+                if seen_inits == 0 {
+                    bytes[i + 2..i + 4].copy_from_slice(&minit_sup.to_le_bytes());
+                } else {
+                    bytes[i + 2..i + 4].copy_from_slice(&minit_sub.to_le_bytes());
+                }
+                seen_inits += 1;
+            }
+            0x0152 => bytes[i + 2..i + 4].copy_from_slice(&fidx.to_le_bytes()),
+            0x1059 => bytes[i + 2..i + 4].copy_from_slice(&fidx.to_le_bytes()),
+            _ => {}
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Sub;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("constructor chain invoke must succeed"),
+    };
+    assert_eq!(
+        r,
+        Some(V::I32(7)),
+        "superclass constructor must have initialized f through the chain"
+    );
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
