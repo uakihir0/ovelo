@@ -43273,3 +43273,23 @@ cont.2165 — long-to-int truncation pin GREEN:
 - Exact next: census re-confirmation (due); conversion matrix residual (float-to-long exactness) or next lane; deferred list unchanged.
 
 cont.6963 — stoptheballs FLAGSHIP game render: landscape island-city map canvas (walls/buildings/water/bridges all correct) + HUD counters (x57) + pause/settings — landscape rotation correct; game appears live at boot. fossify.voicerecorder: full shell render (search + mic FAB + correct bottom-nav selection); honest negative: mic FAB tap produces no visible change — hit negative or permission-flow failure. occm/felicity/monocles.chat/tagdrop: shells/blank.
+
+cont.2166 — const/high16 pin GREEN:
+- const_high16_places_literal_in_high_bits: 0x3f80 lands in high bits yielding float 1.0 (float-to-int reads back exactly 1) — the encoding path of every real float literal pinned. f32v reinterprets I32 bit patterns, so the chain is type-sound. Suite 1038+.
+- Exact next: census re-confirmation (due); const-wide/high16 sibling pin; deferred list unchanged.
+
+cont.6939 — fossify gallery mass-strip leaf CLOSED as a false premise.
+Live probe chain: folder view renders "Pictures 4" + a green-striped
+thumbnail; opening the folder shows all four thumbnails pixel-faithful
+to the sources. The gallery.db rows, the MediaStore scan (93 rows over
+the persistent shared-storage tree — correct), and every decode are all
+correct. The "green-striped corruption family" of cont.6743 was a
+misdiagnosis: the cont-era test images forest/mountain/ocean/sunset.png
+ARE synthetic green-stripe/blue-gradient patterns — the runtime renders
+them exactly as-encoded. Two probe-methodology corrections landed along
+the way: (1) external_root is the PERSISTENT install store
+`~/.ovelo/store/shared-storage/emulated/0` since the legacy-tmpdir
+migration — seeding test media into `$TMPDIR/ovelo-guest` does nothing
+(the migration marker `.legacy-migrated` is already set); (2) a stale
+app-private cache db can make enumeration look frozen — verify against
+the real store tree before concluding enumeration is broken.
