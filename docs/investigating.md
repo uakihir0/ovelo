@@ -46028,3 +46028,5 @@ cont.7222 — tinyweatherforecastgermany correct splash (GPL3 logo bitmap + app 
 cont.7223 — nanji correct settings structure BUT glyph-substitution specimen: 'System' renders 'Svstem', 'Toggle' renders 'Toagle' — specific lowercase glyphs (y/g) substituted with wrong glyphs (lunatracker corruption family variant — subtle partial substitution).
 
 cont.7224 — opencamera correct camera UI: correct live timestamp 2026-12-14 14:29:55 + correct free-storage 1.8GB introspection + correct shutter button + correct help dialog. Honest: dialog-overlap minor layering + black preview correct no-hardware degenerate.
+
+cont.7225 — yourlocalweather onboarding chain: correct permission introspection badges (Location/Background/Notifications all correct granted) → Get Started fired → correct main weather UI with correct no-GPS degenerate ('Location not found' + correct question-mark icon) + correct conditions card grid + correct 5-tab nav. Permission introspection end-to-end.
