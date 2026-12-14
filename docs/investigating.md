@@ -45490,3 +45490,5 @@ cont.2419 — iget-object unwritten null pin GREEN (+1 test) + shallow census re
 cont.7170 — stargw applist FLAGSHIP PackageManager introspection #3: correct per-app decoded icons + names + versions + package ids for full probe corpus. contactsimport/secuso.intervaltimer contentful.
 
 cont.7171 — infraarcana SDL-negative specimen: 'SDL C/Java version mismatch (expected 2.30.9, got )' — empty native version string; SDL native-lib family negative.
+
+cont.7172 — phikal.regex correct about-text render (honest note: title fragment overlap). opendrummer correct chrome + empty-state prompt. binaryeye dense dark.
