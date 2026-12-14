@@ -42550,3 +42550,17 @@ cont.2093 — throwing-constructor pin GREEN + census confirm:
 - throwing_constructor_propagates_without_stale_state: ctor athrow propagates as error (no half-initialized handle escapes), and immediate subsequent valid instantiations succeed 5x — no stale cache/heap state after ctor throws. Pins the failing-first direction the kicker queue demanded since cont.2074. Suite 963.
 - Scalar dispatch 582ns/4.00 allocs/call confirmed (evidence: scalar-confirm-cont2093.log.gz).
 - Exact next: census re-confirmations; one correctness pin per segment; deferred list unchanged.
+
+cont.6833 — satstat: FLAGSHIP GPS instrument render (radar canvas + correct zero-degraded fields).
+
+cont.6834 — giggity: FLAGSHIP temporal classification (correct Later/Over buckets vs current date).
+
+cont.6835 — acode: DECISIVE webview-android_asset-load failure evidence (file:///android_asset/index.html unsuccessful). moneywallet blank.
+
+cont.6836 — dodge: GAME #21 playable (NEW GAME chain verified, live falling-asteroid canvas).
+
+cont.6837 — starkeverben: correct conjugation database render (werfen/warf/geworfen end-to-end).
+
+cont.6838 — blockbuster: correct landscape menu render but Start hit-negative.
+
+cont.6839 — wave: warpclock correct defaults render, squeezer blank.
