@@ -44140,3 +44140,5 @@ cont.2267 — if-eq reference identity pin GREEN (+1 test, both directions):
 - if_eq_compares_references_by_identity: same object branches equal (7), distinct instances fall through (5).
 - Fixture catch pre-run: move-object is 12x op 0x07 not 0x04 (move-wide) — opcode family confusion caught in comment review before executing.
 - Exact next: if-ne inverse reference pin or if-ne int pin; then two-register comparison family complete; census cadence maintained; deferred list unchanged.
+
+cont.7033 — nitroshare SKIP CHAIN: onboarding (rich phone-mock bitmap) → SKIP fires → main UI materializes: correct no-transfers empty state + upload FAB + correct title. tunefriend/nitterizeme/salty dark shells (native/web families); meteroid dark.
