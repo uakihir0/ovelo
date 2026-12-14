@@ -44315,6 +44315,11 @@ cont.7047 — headless WKWebView probe: loadHTMLString DOES fire navigation dele
 - Standalone swift harness (invisible NSWindow, no focus theft): loadHTMLString fires didStartProvisionalNavigation AND didFinishNavigation reliably, including repeated loads. The cont.7046 callback chain is viable end-to-end at the host level.
 - Measured detail: with nil baseURL the finished URL reports `about:blank`; with a real baseURL it reports the base. AnkiDroid's reviewer loads with its NanoHTTPD server base, but the blanket about:blank filter first placed in the CLI would have dropped LEGITIMATE nil-base loadData completions — fixed precisely: the host counts its own teardown about:blank loads in an atomic and suppresses exactly that many blank events (2 per teardown: start+finish), everything else reaches dex. Bounded-leak edge (interrupted teardown) noted in code.
 
+cont.2286 — aput-object element identity pin GREEN (+1 test):
+- aput_object_element_preserves_reference_identity: object array element keeps identity through roundtrip.
+- Opcode lesson: aget-object is 0x46 NOT 0x4e — the aput family starts at 0x4b so 0x4e is aput-boolean; wrote it as aget and the fixture silently executed aput-boolean v3,(uninitialized) over index 0 — identity failed for fixture reasons. Array op table: aget 44/wide45/obj46/bool47/byte48/char49/short4a, aput 4b-51 same order.
+- Exact next: aput-wide double element bit-exact pin or invoke-interface default-method pin; census cadence maintained; deferred list unchanged.
+
 cont.7048 — fencing.scores: landscape pool-table renders correct grid structure + correct color-coding (yellow V/arrows, red P) BUT severe glyph corruption — cell contents render as barcode-like vertical stripes (glyph-corruption family specimen; layout arithmetic itself correct). numerus/lifedots/teclado/awhip shells.
 
 cont.7049 — maze_squirrel GAME FLAGSHIP (#26 playable): landscape maze fully live — correct maze tiles, squirrel sprites, acorn/star/key collectibles, correct HUD counters, virtual dpads, pause/settings. High-fidelity game rendering end-to-end. quaap.primary renders correct; thunderbird shell correct; de1984/aod/fairphone shells.

@@ -34272,6 +34272,66 @@ fn instance_object_field_preserves_reference_identity() {
     assert_eq!(r, Some(V::I32(7)), "iget-object must return the identical reference");
 }
 
+// aput-object element identity pin (cont.2286): object array elements
+// keep reference identity through the store/load roundtrip.
+#[test]
+fn aput_object_element_preserves_reference_identity() {
+    ovelo_dex::testdex::extra_type("[Ljava/lang/Object;");
+    let victim = C {
+        ext: false, class: "Lpin/ApV;", sup: None, ifaces: &[], sfields: &[], ifields: &[], methods: vec![],
+    };
+    let tester = C {
+        ext: false,
+        class: "Lpin/ApT;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 5,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x1012, // u0 const/4 v0,1 — size
+                0x0123, 0x0000, // u1-2 new-array v1,v0,[LO; — patched
+                0x0222, 0x0000, // u3-4 new-instance v2,V — patched
+                0x0012, // u5 const/4 v0,0 — index 0
+                0x024d, 0x0001u16, // u6-7 aput-object v2,v1,v0 — AA=2; BB=v1 low=1 CC=v0 high=0
+                0x0346, 0x0001u16, // u8-9 aget-object v3,v1,v0 — op 0x46; AA=3; BB=v1 low=1 CC=v0 high=0
+                0x3232, 0x0005u16, // u10-11 if-eq v2,v3,+5 — high byte (B<<4)|A = (3<<4)|2 = 0x32
+                0x0413, 0x0005, // u12-13 const/16 v4,5 — fallthrough
+                0x040f, // u14 return v4
+                0x0413, 0x0007, // u15-16 const/16 v4,7
+                0x040f, // u17 return v4
+            ],
+            tries: vec![],
+        }],
+    };
+    let (mut bytes, ix) = build(&[victim, tester]);
+    let aty = ix.t("[Ljava/lang/Object;") as u16;
+    let vty = ix.t("Lpin/ApV;") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        let w = u16::from_le_bytes([bytes[i], bytes[i + 1]]);
+        if w == 0x0123 {
+            bytes[i + 2..i + 4].copy_from_slice(&aty.to_le_bytes());
+        } else if w == 0x0222 {
+            bytes[i + 2..i + 4].copy_from_slice(&vty.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/ApT;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("aput-object identity invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(7)), "array element must keep reference identity");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
