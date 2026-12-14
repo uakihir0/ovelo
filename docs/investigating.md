@@ -43606,3 +43606,5 @@ cont.2204 — wide array high-bits pin GREEN:
 cont.6991 — yucata.envoy: correct no-login degradation ("[please configure a username]" + X placeholders + "incomplete login information"). bikesharinghub: correct "Last update: never" but welcome-dialog overlap measure defect. k9/videowallpaper/mqtt/gpgapp: shells/dark.
 
 cont.6992 — possin (crypto payment terminal) FLAGSHIP render: correct v1.9 version introspection + payment/settings icon grid + branding all materialized. tvremote/dnshero/coverfetch/chordprogressionhelper: shells/dark.
+
+cont.6993 — thirukuraldaily TAMIL COMPLEX-SCRIPT FLAGSHIP: Thirukkural verse 510 renders with correct combining vowel signs/conjuncts + commentary — complex-script shaping pipeline evidence (non-latin beyond CJK). mobilosignal/passportreader/screentimetracker: shells. patolli/badpixels: dark.
