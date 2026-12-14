@@ -42242,6 +42242,8 @@ cont.6791 — tasks.org: MAJOR-APP deep chain verified — Continue-without-sync
 
 cont.6792 — tasks.org FAB hit-negative (task-creation unverified).
 
+cont.6793 — wave: mancala command-prompt shell, routingapp setup prompt.
+
 cont.2083 — instantiate constructor-path per-site attribution COMPLETE (code-level, evidence-linked):
 - methods_by_name_shape has NO cache: every constructor resolution re-scans direct+virtual methods, and for each slot-matching candidate materializes ptypes as Vec<String> via type_descriptor_rc().to_string() — allocations per instantiate: candidate Vec + per-param String clones + the out Vec, plus instantiate_with's args Vec (1) and invoke frame setup. This is the entire 5-6 alloc delta vs the virtual lane (which uses chain_cache_num); object alloc itself is 0.01 (cont.2082).
 - Banked implementation design: cache slot-matching candidates keyed ((di,def_i), name, nslots) as Rc<Vec<(GIdx, Vec<Rc<str>>)>> BEFORE the arg-fit filter; per-hit iterate cached candidates applying the identical fits logic (comparison-only, zero alloc) — semantics preserved exactly because proto param types are immutable per method and the fits filter is pure. Refactor: methods_by_name_shape internally keeps Rc types instead of to_string materialization. Expected: instantiate 9-10 → 4-5 (converging to the virtual profile). Failing-first pins required both directions: ctor args/field-init + super chaining correctness with reduced allocs; throwing ctor leaves no stale state.
