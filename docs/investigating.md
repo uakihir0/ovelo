@@ -44568,3 +44568,5 @@ cont.7077 — solovyev Calculator++ MAJOR: SKIP fires correct confirm dialog →
 cont.2314 — long-to-float rounding pin GREEN (+1 test):
 - long_to_float_rounds_large_values_to_nearest: 16777217L → 16777216.0f round-to-nearest-even exact (cmpl 0) — first-try green.
 - Exact next: int-to-double exactness pin (all ints exact in double) or float-to-byte; census cadence maintained; deferred list unchanged.
+
+cont.7078 — messagefinder NEXT chain: correct red-swirl onboarding → NEXT fires → ViewPager LATERAL PAGE TRANSITION captured mid-animation (both pages sliding, correct dot advance, BACK appears) — pager-transition positive evidence. dhwanicontrol high-fidelity dark dashboard: correct feature cards + correct status badges (READY/PERMISSION REQUIRED/ENABLED) + correct toggles; mild measure defect (NEED HELP duplication/overlap).
