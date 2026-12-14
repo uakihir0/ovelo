@@ -42564,3 +42564,9 @@ cont.6837 — starkeverben: correct conjugation database render (werfen/warf/gew
 cont.6838 — blockbuster: correct landscape menu render but Start hit-negative.
 
 cont.6839 — wave: warpclock correct defaults render, squeezer blank.
+
+cont.2094 — full evidence refresh + ref-overload pin:
+- Refreshed on post-merge tree (evidence: refresh-*-cont2094.log.gz): scalar dispatch 577ns/4.00 allocs, shallow-throw 927ns/5.02, deep-throw 1778ns/7.02 — ALL hold through every merge including shape_cache.
+- cont.2086 closure restated as final data-backed reject with exact numbers: construct-only 4.02 vs throw 5.02 = 1.00 throw-mechanism alloc — the lane is closed, no convergence variant exists.
+- New pin GREEN: ref_overload_dispatch_prefers_exact_type — String arg over (String)/(Object) overloads dispatches correctly through 20 cached resolutions. Suite 964.
+- Exact next: census re-confirmations after merges; one correctness pin per segment; deferred list unchanged.
