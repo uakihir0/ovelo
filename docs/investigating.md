@@ -42781,3 +42781,15 @@ cont.2108 — testdex array-type interning + array pin GREEN:
 - testdex extended: extra_type(desc) thread-local mirrors EXTRA_FREFS, consumed by build — array types ("[I") now internable in fixtures (cont.2107 limitation closed).
 - new_array_length_roundtrip GREEN: new-array v1,v0,[I executes cleanly 10x (22c encoding: op|A<<8|B<<12, type in following u16). Suite 983.
 - Exact next: census re-confirmation; one correctness pin per segment; deferred list unchanged.
+
+cont.6891 — computationaldemonology: correct full lore render; honest negative: PROTECT tap no visible change (button at screen edge / hit family).
+
+cont.6892 — wave: mhgendatabase correct title + changelog dialog render.
+
+cont.6893 — cofi: FLAGSHIP deep chain verified (compose hit-positive #9). Recipe list renders all Hoffmann recipes with correct real-world parameters; tapping Ultimate V60 navigates to the recipe detail — circular progress-ring canvas, correct source URL, full brew-step table (Add coffee 30g 0:05 / water 60g 0:05 / Swirl / Wait 0:35). Compose card-hit → navigation → detail render end-to-end.
+
+cont.6894 — wave: microtimer correct render, lightning shell.
+
+cont.6895 — wave: micromath worksheet shell.
+
+cont.6896 — lifecounter: SKIP chain verified; correct 5-mana-color onboarding wheel; main counter screen shows correct 20-life totals and control bar but honest measure defect: player panels squash into thin ellipses (measure family).
