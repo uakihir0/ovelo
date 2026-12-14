@@ -41498,3 +41498,5 @@ cont.6681 — **yetcalc arithmetic chain verified** — 7×8=56 correct in displ
 cont.6682 — secuso notes SKIP partial (#15) — onboarding exits but main body renders white/empty (shell-only family evidence).
 
 cont.6683 — solovyev calculator multi-step wizard-exit chain verified — SKIP → confirm-dialog YES → full keypad. tempo blank negative.
+
+cont.6684 — nlweer: Netherlands province-map renders correctly (bitmap/canvas map pipeline positive).
