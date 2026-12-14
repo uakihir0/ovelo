@@ -44734,3 +44734,5 @@ cont.2338 — if-eqz/if-nez complement pins GREEN (+2 tests):
 - Exact next: ref census cadence re-confirm + if-eqz object-null pin; deferred list unchanged.
 
 cont.7094 — veilleuse high-fidelity dark settings: correct French UI + correct FLASH/ECRAN toggle states + correct seekbars (flash brightness 100%, extinction timer 15 min) + correct version v1.20.0 — seekbar rendering positive. anuto mixed: correct TD chrome (2X/NEXT WAVE HUD + tower context menus) but game canvas BLACK (game-surface family) + severe layering overlaps; tutorial dismiss partially fires.
+
+cont.2339 — if-eqz reference pins GREEN (+2 tests): null reference takes the eqz branch; live reference falls through — zero-compare family now covers refs both directions. Exact next: ref census cadence re-confirm + monitor/fill-array or wide-branch pin; deferred list unchanged.

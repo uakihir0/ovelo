@@ -37480,6 +37480,94 @@ fn if_nez_takes_branch_for_nonzero() {
     assert_eq!(r, Some(V::I32(1)), "nonzero input must take the branch to 1");
 }
 
+// if-eqz reference-null pin (cont.2339): a null reference takes the
+// eqz branch (references test as null in zero-compares).
+#[test]
+fn if_eqz_takes_branch_for_null_reference() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Eqzr;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 2,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0012, // u0: const/4 v0,0 — null reference
+                0x0038, 0x0004, // u1-2: if-eqz v0,+4 — target u5
+                0x7112, // u3: const/4 v1,7 — fallthrough
+                0x0228, // u4: goto u6 — +2
+                0x1112, // u5: const/4 v1,1 — taken (null)
+                0x010f, // u6: return v1
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Eqzr;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("if-eqz null invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(1)), "null reference must take the eqz branch");
+}
+
+// if-eqz live-reference pin (cont.2339): a live object reference
+// falls through the eqz branch — nonzero test applies to references.
+#[test]
+fn if_eqz_falls_through_for_live_reference() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Eqzl;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 2,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0022, 0x0000, // u0-1: new-instance v0,Lpin/Eqzl; — type idx patched
+                0x0038, 0x0004, // u2-3: if-eqz v0,+4 — target u6 (taken)
+                0x7112, // u4: const/4 v1,7 — fallthrough
+                0x0228, // u5: goto u7 — +2
+                0x1112, // u6: const/4 v1,1 — taken
+                0x010f, // u7: return v1
+            ],
+            tries: vec![],
+        }],
+    };
+    let (mut bytes, ix) = build(&[cls]);
+    let ty = ix.t("Lpin/Eqzl;") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x0022 {
+            bytes[i + 2..i + 4].copy_from_slice(&ty.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Eqzl;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("if-eqz live-ref invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(7)), "live reference must fall through to 7");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
