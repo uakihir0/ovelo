@@ -41934,3 +41934,15 @@ it end-to-end.
 - Suite count growing: 934+1 green (test itself passes; full-suite
   confirmation piggybacks on the next cargo run).
 - UNPUSHED 0; disk 1.3Gi.
+
+cont.6735 — amarok: OK chain verified — main UI with correct Visible/HIDE state, wolf bitmap, actions. Compose render high fidelity.
+
+cont.6736 — mobileledger: CREATE PROFILE chain — full profile form materializes (name/URL/auth/version settings all correct).
+
+cont.6737 — bagaturchess: play-button render but tap no-op (custom canvas hit family).
+
+cont.6738 — diatronome: flagship tuner instrument render — cents arc dial with correct red zones, needle, note display Sol#4/+15c. Custom canvas instrument complete.
+
+cont.6739 — musicsearch: render correct (bottom nav correct) but search input doesn't land (compose textfield hit family).
+
+cont.6740 — librespeed: gauge bitmap render, stuck at "Selecting server" (network-fetch family). aeonsend shell only.
