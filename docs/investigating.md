@@ -44339,3 +44339,5 @@ cont.2289 — sub-long borrow + shr/ushr-long fill pins GREEN (+2 tests):
 - sub_long_borrows_across_halves: 0x100000000-1=0xFFFFFFFF borrow exact.
 - shr_long_sign_fills_ushr_long_zero_fills: MIN>>s32=0xFFFFFFFF80000000 vs MIN>>>32=0x0000000080000000 — fill discrimination at the half boundary. Long arithmetic family now covered: add/sub/mul/div/rem/and/or/xor/shifts.
 - Exact next: add-long carry pin for completeness or float arithmetic bit-exact pins (mul-float/add-float); census cadence maintained; deferred list unchanged.
+
+cont.7051 — assistral (Vibe/Mastodon webview): ToS dialog renders correct with hyperlinks BUT accept hit-negative — likely webview hit family specimen #6. microtimer/minimalcurconv/heliodos/notificationdictionary render partial; smither dark shell.
