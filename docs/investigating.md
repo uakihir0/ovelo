@@ -42256,3 +42256,5 @@ cont.2084 — instantiate lane CONVERGED: shape_cache implementation merged, mea
 - Both-directions pins: constructor_chain_executes_across_thirty_three_classes (super chaining + field init correctness), overloads_narrow_wide_same_arity / scalar_interning_boundary (resolution correctness across arg shapes), lazy_throw_site pins (throwing constructors/frames materialize correctly) — all GREEN in full suite 942 passed / 0 failed. No stale-state risk: cache stores only immutable proto metadata, fits re-applied per call.
 - Lane status: virtual scalar 4.00, wide 4.00, ref 8.00, ref-overload 8.00, ref-deep-chain 8.00, instantiate 3.00/4.00, shallow-throw 5.02, deep-throw 7.02 — every measured surface now at or near its floor; instantiate lane CLOSED as converged.
 - Exact next: census re-confirmations after concurrent merges; one correctness pin per segment; deferred list unchanged.
+
+cont.6795 — politrics: FLAGSHIP board-game render (full color board + both piece sets). billthefarmer crossword #19: anagram grid render.
