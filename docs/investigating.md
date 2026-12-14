@@ -45234,6 +45234,8 @@ the testdex harness and compare position bookkeeping against expected
 indices. This is a bounded leaf, independent of the coroutine
 mega-project.
 
+cont.2402 — unused-opcode rejection pin GREEN after redesign (+1 test) + instantiate census re-confirmed isolated: 0.01 allocs/call, 278ns — evidence instantiate-confirm-cont2402.log.gz. Discovery: dex parser rejects unused opcodes AT LOAD (dex.opcode.unsupported) — stronger than runtime fault; pin asserts load-time rejection. Exact next: deep-throw census cadence + return-void-barrier or const-class array-type pin; deferred list unchanged.
+
 cont.7150 — aurora.adroid (F-Droid alternative client): correct bottom nav + correct shimmer skeleton placeholders mid-load (network fetch pending — async data family, honest note). solitaire_cg: correct chrome+hint+live timer but card surface blank — game-surface family specimen.
 
 cont.7151 — mobilizon live webview: real mobilizon.fr event page fully rendered (correct logo/French content/search form). it.diab/easyfitness/attendance/synconwifi contentful; clauncher blank-dark shell.

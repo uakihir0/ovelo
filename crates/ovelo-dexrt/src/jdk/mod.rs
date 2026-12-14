@@ -45,6 +45,9 @@ pub const P_TAB_CONTENT_ID: u32 = u32::MAX - 42;
 pub const P_CURRENT_TAB: u32 = u32::MAX - 45;
 /// The `P_DATA` pseudo key (Intent data, `*Info` name, ...).
 pub const P_DATA: u32 = u32::MAX - 2;
+pub(crate) const P_FS_FILE: u32 = u32::MAX - 5149;
+pub(crate) const P_FS_OTHER: u32 = u32::MAX - 5150;
+pub(crate) const P_FS_REASON: u32 = u32::MAX - 5151;
 pub(crate) const P_FLAGS: u32 = u32::MAX - 3;
 pub(crate) const P_LENIENT: u32 = u32::MAX - 4;
 pub(crate) const P_GROUPING: u32 = u32::MAX - 903;
@@ -661,6 +664,81 @@ pub(crate) fn cs_text_arg(vm: &mut Vm, v: V) -> String {
 
 pub(crate) fn jstr(vm: &mut Vm, t: &str) -> V {
     V::Ref(vm.heap.intern_str(t))
+}
+
+pub(crate) fn file_system_exception_family(desc: &str) -> bool {
+    let canon;
+    let desc = if desc.starts_with("Lj$/") {
+        canon = desc.replacen("Lj$/", "Ljava/", 1);
+        canon.as_str()
+    } else {
+        desc
+    };
+    matches!(
+        desc,
+        "Ljava/nio/file/FileSystemException;"
+            | "Ljava/nio/file/AccessDeniedException;"
+            | "Ljava/nio/file/AtomicMoveNotSupportedException;"
+            | "Ljava/nio/file/DirectoryNotEmptyException;"
+            | "Ljava/nio/file/FileAlreadyExistsException;"
+            | "Ljava/nio/file/FileSystemLoopException;"
+            | "Ljava/nio/file/NoSuchFileException;"
+            | "Ljava/nio/file/NotDirectoryException;"
+            | "Ljava/nio/file/NotLinkException;"
+    )
+}
+
+pub(crate) fn file_system_exception_message(
+    file: Option<&str>,
+    other: Option<&str>,
+    reason: Option<&str>,
+) -> Option<String> {
+    if file.is_none() && other.is_none() {
+        return reason.map(str::to_string);
+    }
+    let mut out = String::new();
+    if let Some(file) = file {
+        out.push_str(file);
+    }
+    if let Some(other) = other {
+        out.push_str(" -> ");
+        out.push_str(other);
+    }
+    if let Some(reason) = reason {
+        out.push_str(": ");
+        out.push_str(reason);
+    }
+    Some(out)
+}
+
+pub(crate) fn seed_file_system_exception(
+    vm: &mut Vm,
+    h: u32,
+    file: Option<V>,
+    other: Option<V>,
+    reason: Option<V>,
+) {
+    let file_text = file.and_then(|v| sv(vm, v));
+    let other_text = other.and_then(|v| sv(vm, v));
+    let reason_text = reason.and_then(|v| sv(vm, v));
+    let message = file_system_exception_message(
+        file_text.as_deref(),
+        other_text.as_deref(),
+        reason_text.as_deref(),
+    );
+    for (key, value) in [
+        (P_FS_FILE, file),
+        (P_FS_OTHER, other),
+        (P_FS_REASON, reason),
+    ] {
+        if let Some(v) = value {
+            pseudo_set(vm, h, key, v);
+        }
+    }
+    if let Some(message) = message {
+        let v = jdynstr(vm, &message);
+        pseudo_set(vm, h, P_DATA, v);
+    }
 }
 
 /// Runtime-produced string result — unlike literals, these are not
@@ -2462,7 +2540,7 @@ pub(crate) fn v_to_s(vm: &mut Vm, v: V) -> String {
                     _ => identity,
                 }
             }
-            Some(Obj::Throwable { descriptor, detail }) => {
+            Some(Obj::Throwable { descriptor, detail, .. }) => {
                 let d = dotted(descriptor);
                 let message = throwable_detail_message(detail);
                 if message.is_empty() {
@@ -2716,7 +2794,9 @@ pub(crate) fn throwable_detail_message(detail: &str) -> &str {
 
 pub(crate) fn fields_mut(vm: &mut Vm, h: u32) -> Option<&mut HashMap<u64, V>> {
     match vm.heap.get_mut(h) {
-        Some(Obj::Instance { fields, .. }) | Some(Obj::Host { fields, .. }) => Some(fields),
+        Some(Obj::Instance { fields, .. })
+        | Some(Obj::Host { fields, .. })
+        | Some(Obj::Throwable { fields, .. }) => Some(fields),
         _ => None,
     }
 }
@@ -2724,9 +2804,9 @@ pub(crate) fn fields_mut(vm: &mut Vm, h: u32) -> Option<&mut HashMap<u64, V>> {
 pub(crate) fn field_get(vm: &Vm, h: u32, owner: &str, name: &str) -> Option<V> {
     let idx = vm.field_index_of(owner, name).map(|g| vm.canon_field(g))?;
     match vm.heap.get(h) {
-        Some(Obj::Instance { fields, .. }) | Some(Obj::Host { fields, .. }) => {
-            fields.get(&idx).copied()
-        }
+        Some(Obj::Instance { fields, .. })
+        | Some(Obj::Host { fields, .. })
+        | Some(Obj::Throwable { fields, .. }) => fields.get(&idx).copied(),
         _ => None,
     }
 }
@@ -2742,9 +2822,9 @@ pub(crate) fn field_set(vm: &mut Vm, h: u32, owner: &str, name: &str, v: V) {
 /// Read a pseudo field (`P_*` key) off a host/instance object.
 pub fn pseudo_get(vm: &Vm, h: u32, key: impl Into<u64>) -> Option<V> {
     match vm.heap.get(h) {
-        Some(Obj::Instance { fields, .. }) | Some(Obj::Host { fields, .. }) => {
-            fields.get(&key.into()).copied()
-        }
+        Some(Obj::Instance { fields, .. })
+        | Some(Obj::Host { fields, .. })
+        | Some(Obj::Throwable { fields, .. }) => fields.get(&key.into()).copied(),
         _ => None,
     }
 }

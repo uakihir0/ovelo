@@ -1374,6 +1374,7 @@ fn coil_error_result(vm: &mut Vm, req: u32, detail: &str) -> Result<u32> {
     let throwable = vm.heap.alloc(Obj::Throwable {
         descriptor: "Ljava/lang/RuntimeException;".into(),
         detail: detail.into(),
+        fields: Default::default(),
     });
     vm.instantiate_with(
         "Lcoil3/request/ErrorResult;",

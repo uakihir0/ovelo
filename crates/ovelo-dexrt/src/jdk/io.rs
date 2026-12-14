@@ -7098,7 +7098,25 @@ fn open_directory_stream(vm: &mut Vm, guest: &str) -> V {
     host(vm, "Ljava/nio/file/DirectoryStream;", HostState::List(items))
 }
 
+fn throw_fs(vm: &mut Vm, descriptor: &str, file: &str) -> crate::E {
+    vm.throw_file_exception(descriptor, file, None, None)
+}
+
 fn nio_file_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+    if file_system_exception_family(class)
+        || vm.assignable_desc(class, "Ljava/nio/file/FileSystemException;")
+    {
+        let h = match args.first() {
+            Some(V::Ref(h)) => *h,
+            _ => 0,
+        };
+        return Ok(Some(match name {
+            "getFile" => Some(pseudo_get(vm, h, P_FS_FILE).unwrap_or(V::Ref(0))),
+            "getOtherFile" => Some(pseudo_get(vm, h, P_FS_OTHER).unwrap_or(V::Ref(0))),
+            "getReason" => Some(pseudo_get(vm, h, P_FS_REASON).unwrap_or(V::Ref(0))),
+            _ => return Ok(None),
+        }));
+    }
     if class == "Ljava/nio/file/FileSystem;" {
         // Glue surface: a path's filesystem object. Real usage in the
         // java8.nio backport only ever routes back to the provider.
@@ -7173,7 +7191,7 @@ fn nio_file_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<
                 // NoSuchFileException to implement FileSystem.exists.
                 let guest = arg_path(vm);
                 if std::fs::symlink_metadata(fspath(vm, &guest)).is_err() {
-                    return Err(vm.throw_builtin("Ljava/nio/file/NoSuchFileException;", &guest));
+                    return Err(throw_fs(vm, "Ljava/nio/file/NoSuchFileException;", &guest));
                 }
                 Some(host(
                     vm,
@@ -7219,11 +7237,11 @@ fn nio_file_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<
                     .unwrap_or_default();
                 let (from_h, to_h) = (fspath(vm, &from), fspath(vm, &to));
                 if std::fs::symlink_metadata(&from_h).is_err() {
-                    return Err(vm.throw_builtin("Ljava/nio/file/NoSuchFileException;", &from));
+                    return Err(throw_fs(vm, "Ljava/nio/file/NoSuchFileException;", &from));
                 }
                 let replace = options_include(vm, args, 3, "REPLACE_EXISTING");
                 if std::fs::symlink_metadata(&to_h).is_ok() && !replace {
-                    return Err(vm.throw_builtin("Ljava/nio/file/FileAlreadyExistsException;", &to));
+                    return Err(throw_fs(vm, "Ljava/nio/file/FileAlreadyExistsException;", &to));
                 }
                 if let Some(parent) = to_h.parent() {
                     let _ = std::fs::create_dir_all(parent);
@@ -7315,10 +7333,7 @@ fn nio_file_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<
                 let path = path_text(vm, p).or_else(|| sv(vm, p)).unwrap_or_default();
                 return match std::fs::File::open(&path) {
                     Ok(f) => Ok(Some(Some(host(vm, class, HostState::File(f))))),
-                    Err(_) => Err(vm.throw_builtin(
-                        "Ljava/nio/file/NoSuchFileException;",
-                        &format!("open failed: {}", path),
-                    )),
+                    Err(_) => Err(throw_fs(vm, "Ljava/nio/file/NoSuchFileException;", &path)),
                 };
             }
             "size" => {
@@ -7545,11 +7560,11 @@ fn nio_file_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<
                 };
                 let (from_h, to_h) = (fspath(vm, &from), fspath(vm, &to));
                 if std::fs::symlink_metadata(&from_h).is_err() {
-                    return Err(vm.throw_builtin("Ljava/nio/file/NoSuchFileException;", &from));
+                    return Err(throw_fs(vm, "Ljava/nio/file/NoSuchFileException;", &from));
                 }
                 let replace = options_include(vm, args, 2, "REPLACE_EXISTING");
                 if std::fs::symlink_metadata(&to_h).is_ok() && !replace {
-                    return Err(vm.throw_builtin("Ljava/nio/file/FileAlreadyExistsException;", &to));
+                    return Err(throw_fs(vm, "Ljava/nio/file/FileAlreadyExistsException;", &to));
                 }
                 if let Some(parent) = to_h.parent() {
                     let _ = std::fs::create_dir_all(parent);
@@ -7592,7 +7607,7 @@ fn nio_file_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<
                     if name == "deleteIfExists" {
                         return Ok(Some(Some(V::I32(0))));
                     }
-                    return Err(vm.throw_builtin("Ljava/nio/file/NoSuchFileException;", &guest));
+                    return Err(throw_fs(vm, "Ljava/nio/file/NoSuchFileException;", &guest));
                 };
                 let is_link = meta.file_type().is_symlink();
                 let nonempty_dir = !is_link
@@ -7600,7 +7615,7 @@ fn nio_file_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<
                     && std::fs::read_dir(&p).is_ok_and(|mut d| d.next().is_some());
                 if nonempty_dir {
                     return Err(
-                        vm.throw_builtin("Ljava/nio/file/DirectoryNotEmptyException;", &guest)
+                        throw_fs(vm, "Ljava/nio/file/DirectoryNotEmptyException;", &guest)
                     );
                 }
                 let ok = if !is_link && meta.is_dir() {
@@ -7693,7 +7708,7 @@ fn nio_file_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<
                 let hp = fspath(vm, &guest);
                 if hp.exists() {
                     return Err(
-                        vm.throw_builtin("Ljava/nio/file/FileAlreadyExistsException;", &guest)
+                        throw_fs(vm, "Ljava/nio/file/FileAlreadyExistsException;", &guest)
                     );
                 }
                 if let Some(parent) = hp.parent() {
@@ -7773,7 +7788,7 @@ fn nio_file_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<
             "readAttributes" => {
                 let p = path_at(0).unwrap_or_default();
                 if std::fs::symlink_metadata(fspath(vm, &p)).is_err() {
-                    return Err(vm.throw_builtin("Ljava/nio/file/NoSuchFileException;", &p));
+                    return Err(throw_fs(vm, "Ljava/nio/file/NoSuchFileException;", &p));
                 }
                 Some(host(
                     vm,
@@ -26281,6 +26296,305 @@ mod crypto_tests {
 }
 
 #[cfg(test)]
+mod nio_file_exception_tests {
+    use super::*;
+    use ovelo_dex::testdex::{build, C, M};
+    use ovelo_dex::DexFile;
+
+    fn test_vm() -> Vm {
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        Vm::new(DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    fn nullable_str(vm: &mut Vm, text: Option<&str>) -> V {
+        match text {
+            Some(text) => jstr(vm, text),
+            None => V::Ref(0),
+        }
+    }
+
+    fn string_result(vm: &mut Vm, class: &str, name: &str, this: u32) -> Option<String> {
+        let r = crate::jdk::call(vm, class, name, "()Ljava/lang/String;", &[V::Ref(this)]);
+        match r {
+            Ok(Some(Some(v))) => sv(vm, v),
+            Ok(other) => panic!("{class}.{name} unexpected result {other:?}"),
+            Err(_) => panic!("{class}.{name} unresolved"),
+        }
+    }
+
+    #[test]
+    fn runtime_nio_exception_carries_file_accessors_and_message() {
+        let mut vm = test_vm();
+        let missing_text = "/nonexistent-ovelo-fs-exception-test/file.bin";
+        let missing = host(
+            &mut vm,
+            "Ljava/nio/file/Path;",
+            HostState::Path(missing_text.into()),
+        );
+        let r = crate::jdk::call(
+            &mut vm,
+            "Ljava/nio/file/Files;",
+            "readAttributes",
+            "(Ljava/nio/file/Path;Ljava/lang/Class;)Ljava/nio/file/attribute/BasicFileAttributes;",
+            &[missing],
+        );
+        let Err(crate::E::Throw(h)) = r else {
+            panic!("missing readAttributes must throw")
+        };
+        for owner in [
+            "Ljava/nio/file/NoSuchFileException;",
+            "Ljava/nio/file/FileSystemException;",
+        ] {
+            assert_eq!(
+                string_result(&mut vm, owner, "getFile", h).as_deref(),
+                Some(missing_text),
+                "{owner} getFile"
+            );
+            assert_eq!(
+                string_result(&mut vm, owner, "getOtherFile", h),
+                None,
+                "{owner} getOtherFile"
+            );
+            assert_eq!(
+                string_result(&mut vm, owner, "getReason", h),
+                None,
+                "{owner} getReason"
+            );
+            assert_eq!(
+                string_result(&mut vm, owner, "getMessage", h).as_deref(),
+                Some(missing_text),
+                "{owner} getMessage"
+            );
+        }
+        assert_eq!(
+            string_result(&mut vm, "Ljava/nio/file/NoSuchFileException;", "toString", h),
+            Some(format!("java.nio.file.NoSuchFileException: {missing_text}"))
+        );
+    }
+
+    #[test]
+    fn runtime_file_exception_can_carry_other_and_reason() {
+        let mut vm = test_vm();
+        let crate::E::Throw(h) = vm.throw_file_exception(
+            "Ljava/nio/file/FileSystemException;",
+            "from",
+            Some("to"),
+            Some("bad"),
+        ) else {
+            panic!("file exception must throw")
+        };
+        let owner = "Ljava/nio/file/FileSystemException;";
+        assert_eq!(
+            string_result(&mut vm, owner, "getFile", h).as_deref(),
+            Some("from")
+        );
+        assert_eq!(
+            string_result(&mut vm, owner, "getOtherFile", h).as_deref(),
+            Some("to")
+        );
+        assert_eq!(
+            string_result(&mut vm, owner, "getReason", h).as_deref(),
+            Some("bad")
+        );
+        assert_eq!(
+            string_result(&mut vm, owner, "getMessage", h).as_deref(),
+            Some("from -> to: bad")
+        );
+    }
+
+    #[test]
+    fn dex_constructor_and_virtual_accessor_round_trip_file() {
+        let exception = C {
+            ext: true,
+            class: "Ljava/nio/file/NoSuchFileException;",
+            sup: Some("Ljava/nio/file/FileSystemException;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![
+                M {
+                    name: "<init>",
+                    ret: "V",
+                    params: &["Ljava/lang/String;"],
+                    is_virtual: false,
+                    regs: 0,
+                    ins: 0,
+                    outs: 0,
+                    insns: vec![],
+                    tries: vec![],
+                    lits: &[],
+                },
+                M {
+                    name: "getFile",
+                    ret: "Ljava/lang/String;",
+                    params: &[],
+                    is_virtual: true,
+                    regs: 0,
+                    ins: 0,
+                    outs: 0,
+                    insns: vec![],
+                    tries: vec![],
+                    lits: &[],
+                },
+            ],
+        };
+        let entry = C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "main",
+                ret: "Ljava/lang/String;",
+                params: &[],
+                is_virtual: false,
+                regs: 2,
+                ins: 0,
+                outs: 2,
+                insns: vec![
+                    0x0022, 0x0000,
+                    0x011a, 0x0000,
+                    0x2070, 0x0000, 0x0010,
+                    0x106e, 0x0000, 0x0000,
+                    0x000c,
+                    0x0011,
+                ],
+                tries: vec![],
+                lits: &["missing"],
+            }],
+        };
+        let (mut bytes, ix) = build(&[exception, entry]);
+        let ty = ix.t("Ljava/nio/file/NoSuchFileException;") as u16;
+        let init = ix.m("Ljava/nio/file/NoSuchFileException;", "<init>") as u16;
+        let get_file = ix.m("Ljava/nio/file/NoSuchFileException;", "getFile") as u16;
+        let missing = ix.s_idx("missing") as u16;
+        for i in (0..bytes.len() - 4).step_by(2) {
+            match u16::from_le_bytes([bytes[i], bytes[i + 1]]) {
+                0x0022 => bytes[i + 2..i + 4].copy_from_slice(&ty.to_le_bytes()),
+                0x011a => bytes[i + 2..i + 4].copy_from_slice(&missing.to_le_bytes()),
+                0x2070 => bytes[i + 2..i + 4].copy_from_slice(&init.to_le_bytes()),
+                0x106e => bytes[i + 2..i + 4].copy_from_slice(&get_file.to_le_bytes()),
+                _ => {}
+            }
+        }
+        let mut vm = Vm::new(DexFile::open(bytes).unwrap()).unwrap();
+        let r = vm.run("LT;", "main", &[]);
+        let Ok(Some(v)) = r else {
+            panic!("dex constructor/accessor round trip must resolve")
+        };
+        assert_eq!(sv(&vm, v).as_deref(), Some("missing"));
+    }
+
+    #[test]
+    fn subclass_single_arg_constructor_carries_file_and_message() {
+        let mut vm = test_vm();
+        let obj = host(
+            &mut vm,
+            "Ljava/nio/file/NoSuchFileException;",
+            HostState::Empty,
+        );
+        let V::Ref(h) = obj else { panic!("exception must be a ref") };
+        let file = jdynstr(&mut vm, "missing");
+        let init = crate::jdk::call(
+            &mut vm,
+            "Ljava/nio/file/NoSuchFileException;",
+            "<init>",
+            "(Ljava/lang/String;)V",
+            &[obj, file],
+        );
+        assert!(matches!(init, Ok(Some(None))), "constructor must be handled");
+        let direct = crate::jdk::call(
+            &mut vm,
+            "Ljava/nio/file/NoSuchFileException;",
+            "getFile",
+            "()Ljava/lang/String;",
+            &[V::Ref(h)],
+        );
+        assert!(
+            matches!(direct, Ok(Some(Some(got))) if got == file),
+            "getFile must preserve the constructor string object"
+        );
+        for owner in [
+            "Ljava/nio/file/NoSuchFileException;",
+            "Ljava/nio/file/FileSystemException;",
+        ] {
+            assert_eq!(
+                string_result(&mut vm, owner, "getFile", h).as_deref(),
+                Some("missing")
+            );
+            assert_eq!(
+                string_result(&mut vm, owner, "getMessage", h).as_deref(),
+                Some("missing")
+            );
+        }
+    }
+
+    #[test]
+    fn file_system_exception_constructor_formats_component_matrix() {
+        let mut vm = test_vm();
+        let cases: [(Option<&str>, Option<&str>, Option<&str>, Option<&str>); 8] = [
+            (Some("a"), None, None, Some("a")),
+            (Some("a"), Some("b"), Some("bad"), Some("a -> b: bad")),
+            (None, None, Some("bad"), Some("bad")),
+            (Some("a"), None, Some("bad"), Some("a: bad")),
+            (Some("a"), Some("b"), None, Some("a -> b")),
+            (None, Some("b"), Some("bad"), Some(" -> b: bad")),
+            (Some(""), None, None, Some("")),
+            (None, None, None, None),
+        ];
+        for (file, other, reason, message) in cases {
+            let obj = host(
+                &mut vm,
+                "Ljava/nio/file/FileSystemException;",
+                HostState::Empty,
+            );
+            let V::Ref(h) = obj else { panic!("exception must be a ref") };
+            let fv = nullable_str(&mut vm, file);
+            let ov = nullable_str(&mut vm, other);
+            let rv = nullable_str(&mut vm, reason);
+            let init = crate::jdk::call(
+                &mut vm,
+                "Ljava/nio/file/FileSystemException;",
+                "<init>",
+                "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V",
+                &[obj, fv, ov, rv],
+            );
+            assert!(matches!(init, Ok(Some(None))), "constructor must be handled");
+            assert_eq!(
+                string_result(&mut vm, "Ljava/nio/file/FileSystemException;", "getFile", h),
+                file.map(str::to_string),
+                "getFile for {file:?}/{other:?}/{reason:?}"
+            );
+            assert_eq!(
+                string_result(&mut vm, "Ljava/nio/file/FileSystemException;", "getOtherFile", h),
+                other.map(str::to_string),
+                "getOtherFile for {file:?}/{other:?}/{reason:?}"
+            );
+            assert_eq!(
+                string_result(&mut vm, "Ljava/nio/file/FileSystemException;", "getReason", h),
+                reason.map(str::to_string),
+                "getReason for {file:?}/{other:?}/{reason:?}"
+            );
+            assert_eq!(
+                string_result(&mut vm, "Ljava/nio/file/FileSystemException;", "getMessage", h),
+                message.map(str::to_string),
+                "getMessage for {file:?}/{other:?}/{reason:?}"
+            );
+        }
+    }
+}
+
+#[cfg(test)]
 mod regex_matcher_tests {
     use super::*;
     // Regression for the void-arm collapse bug class: in dispatchers whose
@@ -29165,7 +29479,7 @@ mod sdf_tests {
         );
         match init {
             Err(crate::E::Throw(h)) => match vm.heap.get(h) {
-                Some(Obj::Throwable { descriptor, detail }) => {
+                Some(Obj::Throwable { descriptor, detail, .. }) => {
                     assert_eq!(descriptor, "Ljava/lang/IllegalArgumentException;");
                     assert_eq!(detail, "Unmatched braces in the pattern.");
                 }
@@ -29198,7 +29512,7 @@ mod sdf_tests {
             );
             match init {
                 Err(crate::E::Throw(h)) => match vm.heap.get(h) {
-                    Some(Obj::Throwable { descriptor, detail }) => {
+                    Some(Obj::Throwable { descriptor, detail, .. }) => {
                         assert_eq!(descriptor, "Ljava/lang/IllegalArgumentException;");
                         assert_eq!(detail, expected);
                     }
@@ -29243,7 +29557,7 @@ mod sdf_tests {
         );
         match formatted {
             Err(crate::E::Throw(h)) => match vm.heap.get(h) {
-                Some(Obj::Throwable { descriptor, detail }) => {
+                Some(Obj::Throwable { descriptor, detail, .. }) => {
                     assert_eq!(descriptor, "Ljava/lang/ArrayIndexOutOfBoundsException;");
                     assert_eq!(detail, "Index 0 out of bounds for length 0");
                 }
