@@ -43157,3 +43157,5 @@ cont.2155 — byte array sign-extension pin GREEN:
 - Exact next: census re-confirmation; one correctness pin per segment; deferred list unchanged.
 
 cont.6948 — gobandandroid_hd: falls back to stub activity (native lib family likely). souvenirs/calculator/gruzzolo/resumebuilder/ns_usbloader/news_provider/vinylmusicplayer/unitconverterultimate/dsaassistent/synctool probed in wave.
+
+cont.6949 — kochitransitgo: planner renders with station dropdowns (honest caveat: overlapping dropdown labels — measure family) + bottom nav; FIND METROS fires (back-arrow state change) but results area empty (same-station selection → likely validation no-op). appbundlereporter/TTime/gamepad2/bubble/networktools/screenshottile/nyaapantsu probed in wave.
