@@ -27599,6 +27599,109 @@ fn bitwise_logic_ops_are_exact() {
     }
 }
 
+// Default field value pin (cont.2152): a fresh object's unread int
+// field must be 0 — spec-required default initialization that every
+// constructor-skipping read depends on.
+#[test]
+fn fresh_instance_int_field_defaults_to_zero() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Df;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[("I", "x")],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 2,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0022, 0x0000, // new-instance v0, Lpin/Df; — patched
+                0x0152, 0x0000, // iget v1,v0,field — high byte (B<<4)|A: A=dest v1, B=obj v0
+                0x010f, // return v1
+            ],
+            tries: vec![],
+        }],
+    };
+    let (mut bytes, ix) = build(&[cls]);
+    let ty = ix.t("Lpin/Df;") as u16;
+    let fi = ix.f("Lpin/Df;", "x") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        let w = u16::from_le_bytes([bytes[i], bytes[i + 1]]);
+        if w == 0x0022 {
+            bytes[i + 2..i + 4].copy_from_slice(&ty.to_le_bytes());
+        } else if w == 0x0152 {
+            bytes[i + 2..i + 4].copy_from_slice(&fi.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Df;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("default-field invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(0)), "unread int field must default to 0");
+}
+
+// Null-default reference field pin (cont.2153): an unread reference
+// field must read back as null — spec-required for reference types,
+// and null-checks in real code depend on it.
+#[test]
+fn fresh_instance_ref_field_defaults_to_null() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Rd;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[("Ljava/lang/Object;", "o")],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 3,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0022, 0x0000, // new-instance v0, Lpin/Rd; — patched
+                0x0152, 0x0000, // iget v1,v0,field — idx patched; v1 = field value
+                // null test: if-eqz v1 → null branch. return 7 if null, 3 otherwise.
+                0x0138, 0x0004, // if-eqz v1,+4 → equal-to-null path at unit8 (units 4-5)
+                0x3212, // const/4 v2,3 — non-null path (unit6)
+                0x020f, // return v2 (unit7)
+                0x7212, // const/4 v2,7 — null path (unit8)
+                0x020f, // return v2 (unit9)
+            ],
+            tries: vec![],
+        }],
+    };
+    let (mut bytes, ix) = build(&[cls]);
+    let ty = ix.t("Lpin/Rd;") as u16;
+    let fi = ix.f("Lpin/Rd;", "o") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        let w = u16::from_le_bytes([bytes[i], bytes[i + 1]]);
+        if w == 0x0022 {
+            bytes[i + 2..i + 4].copy_from_slice(&ty.to_le_bytes());
+        } else if w == 0x0152 {
+            bytes[i + 2..i + 4].copy_from_slice(&fi.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Rd;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("ref-default invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(7)), "unread reference field must be null");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
