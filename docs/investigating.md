@@ -43119,3 +43119,7 @@ cont.2148 — null array-store pin GREEN + ref census confirm:
 cont.2149 — integer overflow wrap pin GREEN:
 - int_add_overflow_wraps_silently: INT_MAX+1 wraps to INT_MIN with no exception — silent-wrap semantics pinned. Arithmetic lane extended to overflow behavior. Suite 1022+.
 - Exact next: string interning identity pin; census re-confirmation; deferred list unchanged.
+
+cont.2150 — string interning pin GREEN:
+- const_string_same_index_is_identical_reference: two const-string loads of the same table entry compare reference-EQUAL through if-eq — spec-required string interning pinned. String lane extended. const/4 reg-in-bits-8-11 trap caught yet again (0x3212 not 0x3012) — most repetitive fixture bug class.
+- Exact next: census re-confirmation; one correctness pin per segment; deferred list unchanged.
