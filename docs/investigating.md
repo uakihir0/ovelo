@@ -42848,3 +42848,8 @@ cont.6905 — malp: OK dismiss chain verified — MPD now-playing control bar wi
 cont.6906 — librespeed: correct splash+telemetry render; honest negative: server-list fetch still pending at 17s — async network family.
 
 cont.6907 — wave: magpie/ltt blanks.
+
+cont.2116 — null receiver iget pin GREEN:
+- null_receiver_iget_does_not_succeed: iget on a null object reference returns Err — engine raises NPE semantics on instance-field access. NPE lane opened (joins null-array aget).
+- Fixture notes: ix.f takes (class, name) not (class, type, name); iget 22c encoding op|A<<8|B<<12 with reg in bits 12-15 (v1 object → 0x1052).
+- Exact next: census re-confirmation; one correctness pin per segment; deferred list unchanged.
