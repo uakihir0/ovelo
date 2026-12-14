@@ -45773,3 +45773,5 @@ cont.2446 — mul-int/lit8 sign-extension pin GREEN after fixture fix (+1 test).
 cont.7200 — train_manager correct server-select structure (discovered/saved tabs + refresh FAB + correct empty degenerate — no model-train server on LAN). biz stress dense positive. amaze filemanager structure.
 
 cont.2447 — rem-int/lit8 dividend-sign pin GREEN first-try (+1 test; -7%%3 = -1) + ref census re-confirmed isolated: 8.00 allocs/call — evidence ref-dispatch-confirm-cont2447.log.gz. lit8 arithmetic family nearly complete (add/rsub/mul/div/rem/and/or/xor). Exact next: deep census cadence + move-object/16 or div-int/lit8 zero-divisor fault pin; deferred list unchanged.
+
+cont.7201 — locationMapViewer live OpenStreetMap tile flagship: correct world coastlines + correct multilingual labels incl Arabic ليبيا AND TIFINAGH ⵍⵉⴱⵢⴰ (complex-script shaping evidence — new script family beyond Tamil/Bengali/Sinhala) + correct OSM attribution. Honest note: left portion of canvas blank — partial tile coverage artifact.
