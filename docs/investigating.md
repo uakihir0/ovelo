@@ -42960,3 +42960,7 @@ cont.2130 — float comparison NaN pin GREEN:
 - Exact next: const-string lane probe; census re-confirmation; deferred list unchanged.
 
 cont.6930 — trailence: IMPORTANT counter-evidence — WebView content RENDERS (full landing page with feature pills, bitmap screenshots, styled buttons) — webview pipeline is NOT universally dead; acode/waistline failures are specifically the android_asset/local-file path, remote/simple pages render. Honest caveat: in-page button tap hit-negative (webview hit-routing family, consistent with datum evidence).
+
+cont.2131 — const-string pin GREEN:
+- const_string_yields_live_reference: string literal loads as a live non-null reference through return-object — the highest-traffic literal path pinned. String lane opened. Suite 1005+.
+- Exact next: instantiate census re-confirmation; one correctness pin per segment; deferred list unchanged.

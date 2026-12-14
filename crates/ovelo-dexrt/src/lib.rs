@@ -26518,6 +26518,53 @@ fn float_compare_nan_bias_is_correct() {
     assert_eq!(r, Some(V::I32(1)), "cmpg-float NaN bias must be +1");
 }
 
+// const-string pin (cont.2131): loading a string literal must yield
+// a live reference — string constants are the highest-traffic literal
+// in real apps, and the interning path must produce a usable object.
+#[test]
+fn const_string_yields_live_reference() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Cs;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &["hello-pin"],
+            ret: "Ljava/lang/Object;",
+            params: &[],
+            is_virtual: false,
+            regs: 1,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x001a, 0x0000, // const-string v0, string@0 — 21c, idx patched
+                0x0011, // return-object v0
+            ],
+            tries: vec![],
+        }],
+    };
+    let (mut bytes, ix) = build(&[cls]);
+    let si = ix.s_idx("hello-pin") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x001a {
+            bytes[i + 2..i + 4].copy_from_slice(&si.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Cs;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("const-string invoke must succeed"),
+    };
+    match r {
+        Some(V::Ref(h)) => assert!(h != 0, "string reference must be live, not null"),
+        other => panic!("const-string must yield a reference, got {other:?}"),
+    }
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
