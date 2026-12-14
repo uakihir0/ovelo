@@ -43800,3 +43800,5 @@ cont.2225 — narrowing conversion boundary pin GREEN:
 cont.2226 — add-int overflow pin DUPLICATE deduped:
 - int_add_overflow_wraps_silently already existed from cont.2149 — my cont.2226 insertion reverted uncommitted, no duplicate coverage landed. Lesson reinforcing: grep the coverage concept not just the exact test name before writing (name variance defeats the duplicate guard).
 - Exact next: sub-int borrow wrap or float division rounding pin; deferred list unchanged.
+
+cont.7008 — geoperion: correct randomized flag bitmaps render per boot (Israel/Norway/Bhutan verified correct) BUT Guess-Country tap does not navigate — hit-negative. freeotp/robot36/todoagenda/jiten_webview/wordtracer: shells/dark.
