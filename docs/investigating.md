@@ -44232,3 +44232,5 @@ Note: the drain pass caps at `max` ITERATIONS total (not completions)
 so the inline pump is strictly bounded; regression risk is limited to
 child-first ordering, which is a legal on-device interleaving. Full
 gate suite validation pending — run before relying on this in gates.
+
+cont.7039 — edifier rc10d1 remote: button grid renders correct iconography (mute/power/vol/L1/L2/OPT/COX/BT) BUT honest measure divergence — cluster top-packed, bottom labels cut/overlapped. moneywallet/gallery.memories/vector.app blank (compose/native families); grocerymanager/balance/smsloc/worldmap/eatpoopyoucat shells.
