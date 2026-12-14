@@ -44363,3 +44363,7 @@ cont.2292 — add-long carry pin GREEN (+1 test):
 cont.2293 — add-int/2addr destructive pin GREEN (+1 test):
 - add_int_2addr_updates_in_place_preserving_source: v0+=v1 → v0=42, v1 unchanged 32, proven by recombination 42+32=74. In-place semantics exact.
 - Exact next: mul-int/2addr or sub-int/2addr operand-order pin (order matters for sub!); census cadence maintained; deferred list unchanged.
+
+cont.2294 — sub/div 2addr operand-order pins GREEN (+2 tests):
+- sub_int_2addr (10-32=-22 dest-minus-src) / div_int_2addr (7/2=3 dest-over-src) — order-sensitive 2addr forms exact. First-try green both.
+- Exact next: rem-int/2addr order or shl-int/2addr count-source order pin; census cadence maintained; deferred list unchanged.
