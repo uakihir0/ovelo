@@ -43235,3 +43235,5 @@ first try including canonical-sweep; the M3 context-correctness changes
 are regression-free across the full regression surface. Also deduped a
 harmless copy-paste doubling of the context_apply_layers walk in
 context_theme_chain (push_theme_once dedupes; behavior-neutral).
+
+cont.6956 — nekome VALIDATION CHAIN flagship (compose hit-positive #8): email field tap fires (floating-label animation correct) → typing lands → password field tap fires → masked typing lands with cursor → LOGIN BUTTON ENABLES (grey→blue state transition correct) — input→validation state machine→render end-to-end. Compose hit-positive list +nekome.
