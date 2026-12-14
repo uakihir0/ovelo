@@ -44940,3 +44940,5 @@ cont.2366 — or/xor long three-register pins GREEN (+2 tests) + deep-throw cens
 cont.7120 — titancompanion correct migration dialog with accurate version introspection (0.38-beta); HONEST hit-negative: Close untappable. tuty.fruty.slot casino render mixed: correct bitmaps/reel chrome but stat values empty (fmt/measure). paintroid/hanumanchalisa/spencerpages contentful renders.
 
 cont.2367 — shr/ushr long three-register fill pins GREEN (+2 tests): negative wide input -256 sign-fills to -16 vs zero-fills to 0x0ffffffffffffff0 — discriminating pair python-verified. Long shifts take NARROW count register confirmed live. Long three-form matrix nearly complete (arith+bitwise+shifts). Exact next: float/double three-register arithmetic lane opening + instantiate census cadence; deferred list unchanged.
+
+cont.7121 — markdown_widget HONEST negative specimen: markdown shown RAW unrendered (# Test / * list as literal text) — markdown pipeline defect contrasting billthefarmer-print correct rendering. opencontacts correct SAF setup flow. secuso battleship contentful (family 27).
