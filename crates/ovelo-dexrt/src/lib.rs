@@ -29844,6 +29844,92 @@ fn static_fields_are_isolated_across_classes() {
     assert_eq!(r, Some(V::I32(31)), "Fa.v=3 and Fb.v=7 must coexist (3+7*4=31)");
 }
 
+// Instance field cross-class isolation pin (cont.2193): same-named
+// instance fields on DIFFERENT classes must key independently — a
+// name-only canonicalization cross-contaminates every coincidence.
+#[test]
+fn instance_fields_are_isolated_across_classes() {
+    let a = C {
+        ext: false,
+        class: "Lpin/Ga;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[("I", "v")],
+        methods: vec![],
+    };
+    let b = C {
+        ext: false,
+        class: "Lpin/Gb;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[("I", "v")],
+        methods: vec![],
+    };
+    let driver = C {
+        ext: false,
+        class: "Lpin/Gdrv;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 5,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0022, 0x0000, // u0-1: new-instance v0,Ga — patched
+                0x0122, 0x0000, // u2-3: new-instance v1,Gb — patched
+                0x3212, // u4: const/4 v2,3
+                0x2059, 0x0000, // u5-6: iput v2,v0,Ga.v — A=v2=2,B=v0=0 → 0x0259 — patched idx — first u16 patched below
+                0x7012, // u7: const/4 v2,7 — wait reg/lit: (7<<4)|2 = 0x72 → 0x7212 not 0x7012! patched
+                0x2159, 0x0000, // u8-9: iput v2,v1,Gb.v — A=v2=2,B=v1=1 → 0x1259 — patched below
+                0x1352, 0x0000, // u10-11: iget v3,v0,Ga.v — A=v3=3,B=v0=0 → 0x0352 — patched
+                0x1452, 0x0000, // u12-13: iget v4,v1,Gb.v — A=v4=4,B=v1=1 → 0x1452 — patched
+                // result = v3 + v4*4 = 3+28 = 31
+                0x0490, 0x0404, // u14-15: add-int v4,v4,v4 — 14
+                0x0490, 0x0404, // u16-17: add-int v4,v4,v4 — 28
+                0x0390, 0x0403, // u18-19: add-int v3,v3,v4 — 31 (BB=v3 low=3, CC=v4 high=4 → 0x0403)
+                0x030f, // u20: return v3
+            ],
+            tries: vec![],
+        }],
+    };
+    let mut driver = driver;
+    driver.methods[0].insns[5] = 0x0259; // iput v2,v0 — A=2,B=0 → 0x0259
+    driver.methods[0].insns[7] = 0x7212; // const/4 v2,7
+    driver.methods[0].insns[8] = 0x1259; // iput v2,v1 — A=2,B=1 → 0x1259
+    driver.methods[0].insns[10] = 0x0352; // iget v3,v0 — A=3,B=0 → 0x0352
+    let (mut bytes, ix) = build(&[a, b, driver]);
+    let ta = ix.t("Lpin/Ga;") as u16;
+    let tb = ix.t("Lpin/Gb;") as u16;
+    let fa = ix.f("Lpin/Ga;", "v") as u16;
+    let fb = ix.f("Lpin/Gb;", "v") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        let w = u16::from_le_bytes([bytes[i], bytes[i + 1]]);
+        match w {
+            0x0022 => bytes[i + 2..i + 4].copy_from_slice(&ta.to_le_bytes()),
+            0x0122 => bytes[i + 2..i + 4].copy_from_slice(&tb.to_le_bytes()),
+            0x0259 | 0x0352 => bytes[i + 2..i + 4].copy_from_slice(&fa.to_le_bytes()),
+            0x1259 | 0x1452 => bytes[i + 2..i + 4].copy_from_slice(&fb.to_le_bytes()),
+            _ => {}
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Gdrv;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("instance cross-class isolation invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(31)), "ga.v=3 and gb.v=7 must coexist (3+7*4=31)");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern

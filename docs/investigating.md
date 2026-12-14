@@ -43538,3 +43538,7 @@ cont.2192 — static cross-class isolation pin GREEN:
 - Exact next: instance field cross-class isolation sibling or next lane; census cadence maintained; deferred list unchanged.
 
 cont.6982 — bluelinesolarinfo: correct no-GPS degradation BUT "Timezone: UTC (1969-12-31 16:00:00)" — EPOCH-ZERO time leaking into UI (unset timestamp rendered instead of hidden — time/fmt family specimen). gdroid/esperantajvortaroj/archerystats: shells. smp/ordunte: dark.
+
+cont.2193 — instance cross-class isolation pin GREEN:
+- instance_fields_are_isolated_across_classes: ga.v=3 and gb.v=7 coexist exactly — field canonicalization keyed class-including for instance storage too. Isolation coverage complete: per-object (cont.2154), static cross-class (cont.2192), instance cross-class (cont.2193). Suite 1059+.
+- Exact next: census cadence; next lane — string building ops or arithmetic boundary values; deferred list unchanged.
