@@ -42953,3 +42953,8 @@ cont.2129 — double arithmetic pin GREEN:
 cont.6928 — wave batch: mobapp.game menu renders (custom-drawn text menu) but Play hit-negative (custom canvas text-hit family, consistent with space-trader). dosse.speedtest stuck at Selecting server (async family). alwayson/kasette/heliodos/quotes/pto probed.
 
 cont.6929 — sensors2.osc: OK dismiss chain — notice overlay dismisses revealing sensor dispatch UI (MULTI-TOUCH/Bluetooth/DEVICES sections). noirgym/gardine/webmini/ameixa/codeword/flashlight probed in wave.
+
+cont.2130 — float comparison NaN pin GREEN:
+- float_compare_nan_bias_is_correct: cmpl-float NaN bias exactly -1, cmpg-float exactly +1 — the sign-asymmetry bug farm pinned in both directions. Comparison lane opened.
+- Encoding nail-down: const (31s, op 0x14) carries lit32 as lo/hi u16 pair following the op; cmp ops are 23x with AA in the op's high byte.
+- Exact next: const-string lane probe; census re-confirmation; deferred list unchanged.
