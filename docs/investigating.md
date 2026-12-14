@@ -45761,3 +45761,5 @@ fully closed.
 cont.7197 — x653.bullseye darts scoring chain: correct dartboard bitmap + correct 501/501 start; keypad entry scored 98 → correct subtraction 403 remaining (501−98). Custom-keypad darts arithmetic end-to-end. T/D (triple/double) keys correct.
 
 cont.2444 — mixed wide+scalar param ordering pin GREEN first-try (+1 test; I before J pair, discriminates to -7 if swapped) + shallow census re-confirmed isolated: 5.02 allocs/throw — evidence shallow-throw-confirm-cont2444.log.gz. Encoding notes: const-wide/32 0x17 sign-extends lit32 across pair; sub-int 23x unit1 = CC<<8|BB. Exact next: instantiate census cadence + invoke-range wide variant pin; deferred list unchanged.
+
+cont.7198 — deltacam landscape hang-glider sim live canvas: blue sky + correct white glider sprites + moving instrument strips (landscape input mapping applies). liedgutverzeichnis dense positive. NCBSinfo structure.
