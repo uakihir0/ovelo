@@ -32235,6 +32235,30 @@ pub(crate) fn register_menu_overrides(vm: &mut Vm) {
                 }))
             })) as HostCall,
         );
+        // The signature androidx actually ships — create(Resources,
+        // resId, Theme) — verified against the dex method table (the
+        // 2-arg Context form above does not exist in the osmand build at
+        // all). This is the canonical programmatic vector-creation entry
+        // in androidx; unhooked, the dex body inflates fully guest-side
+        // through the same fragile TypedArray dimension decoding the
+        // 2-arg hook exists to bypass. Answer with the host-backed
+        // raster: same dex shell, correct intrinsic extent.
+        let _ = vm.register_host(
+            cls,
+            "create",
+            "(Landroid/content/res/Resources;ILandroid/content/res/Resources$Theme;)Landroidx/vectordrawable/graphics/drawable/VectorDrawableCompat;",
+            Rc::new(RefCell::new(|vm: &mut Vm, a: &[V]| {
+                let res = a.get(1).copied().map(i64v).unwrap_or(0);
+                if crate::dbg_flag("OVELO_IMGDBG2") {
+                    eprintln!("[veccreate3] res={res:#x}");
+                }
+                Ok(Some(if res > 0 {
+                    super::vector::drawable_for_res_pkg(vm, res as u32, None)
+                } else {
+                    V::Ref(0)
+                }))
+            })) as HostCall,
+        );
     }
     // VectorDrawableCompat.inflate: when dex-side inflation happens at
     // all (menu icons bind through TintTypedArray/appcompat paths that

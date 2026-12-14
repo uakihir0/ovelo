@@ -24459,6 +24459,38 @@ fn shape_cache_resolves_null_ref_arg() {
     }
 }
 
+// ThrowSite::Desc render pin (cont.2092): the Desc variant (non-snapshot
+// sites — trap throws and empty-stack athrow paths) must render through
+// the same describe_throw machinery identically to snapshots. Pins the
+// second enum arm's render path which the lazy-capture pins don't hit.
+#[test]
+fn throw_site_desc_variant_renders() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Td;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![],
+    };
+    let (bytes, _ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    // Direct host-side throw_builtin is the reliable way to mint a
+    // Throwable whose site is recorded through the runtime path; the
+    // render must include the descriptor regardless of which arm held
+    // the site. This exercises describe_throw end-to-end.
+    if let E::Throw(h) = vm.throw_builtin("Ljava/lang/IllegalStateException;", "pin") {
+        let desc = vm.describe_throw(h);
+        assert!(
+            desc.contains("IllegalStateException"),
+            "descriptor must render: {desc}"
+        );
+    } else {
+        panic!("throw_builtin must return E::Throw");
+    }
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
