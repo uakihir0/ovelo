@@ -44955,6 +44955,58 @@ fn cross_frame_mismatched_typed_handler_is_skipped() {
     );
 }
 
+// fill-array-data count mismatch pin (cont.7241): payload element
+// count must equal the array length exactly — a short payload on a
+// longer array throws ArrayIndexOutOfBounds rather than partial-filling.
+#[test]
+fn fill_array_data_count_mismatch_faults() {
+    ovelo_dex::testdex::extra_type("[I");
+    let cls = C {
+        ext: false,
+        class: "Lpin/Fm;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 3,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x3012, // const/4 v0,3 — size 3 array
+                0x0123, 0x0000, // new-array v1,v0,[I — patched (units 1-2)
+                0x0126, 0x0007, 0x0000, // fill-array-data v1,+7 — payload at unit10 (units 3-5)
+                0x1012, // const/4 v0,1 (unit6)
+                0x0244, 0x0001, // aget v2,v1,v0 (units 7-8)
+                0x020f, // return v2 (unit9)
+                0x0300, 0x0004, // payload ident, width=4 (units 10-11)
+                0x0002, 0x0000, // size=2 u32 le — MISMATCH: array len is 3 (units 12-13)
+                10, 0x0000, // elem0 = 10
+                20, 0x0000, // elem1 = 20
+            ],
+            tries: vec![],
+        }],
+    };
+    let (mut bytes, ix) = build(&[cls]);
+    let ty = ix.t("[I") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x0123 {
+            bytes[i + 2..i + 4].copy_from_slice(&ty.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Fm;", "mk").into();
+    match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Err(_) => {}
+        Ok(_) => panic!("count-mismatched fill-array-data must fault, not partial-fill"),
+    }
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
