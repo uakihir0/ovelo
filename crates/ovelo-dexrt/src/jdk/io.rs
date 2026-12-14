@@ -32604,11 +32604,15 @@ fn host_iface_prefix_broadcast(addr: &str) -> (i32, Option<String>) {
                     // BSD/macOS ifaddrs overlays broadcast onto
                     // ifa_dstaddr — valid as broadcast only when the
                     // interface has IFF_BROADCAST (0x2).
-                    if !ifa.ifa_dstaddr.is_null()
-                        && (*ifa.ifa_dstaddr).sa_family as i32 == libc::AF_INET
+                    #[cfg(target_os = "macos")]
+                    let broadaddr = ifa.ifa_dstaddr;
+                    #[cfg(not(target_os = "macos"))]
+                    let broadaddr = ifa.ifa_ifu;
+                    if !broadaddr.is_null()
+                        && (*broadaddr).sa_family as i32 == libc::AF_INET
                         && (ifa.ifa_flags as u32 & 0x2) != 0
                     {
-                        let bs = &*(ifa.ifa_dstaddr as *const libc::sockaddr_in);
+                        let bs = &*(broadaddr as *const libc::sockaddr_in);
                         bcast = Some(
                             std::net::Ipv4Addr::from(u32::from_be(bs.sin_addr.s_addr)).to_string(),
                         );

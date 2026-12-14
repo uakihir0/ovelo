@@ -801,12 +801,19 @@ pub(crate) fn bitmap_fonts<R>(f: impl FnOnce(&ovelo_ui::FontSet) -> R) -> R {
                 "/System/Library/Fonts/Helvetica.ttc",
                 "/System/Library/Fonts/HelveticaNeue.ttc",
                 "/System/Library/Fonts/Geneva.ttf",
+                "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+                "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+                "/usr/share/fonts/truetype/freefont/FreeSans.ttf",
             ] {
                 fonts.load_file(path);
             }
             fonts.load_dirs(&[
                 "/System/Library/Fonts",
                 "/System/Library/Fonts/Supplemental",
+                "/usr/share/fonts/truetype/dejavu",
+                "/usr/share/fonts/truetype/liberation",
+                "/usr/share/fonts/truetype/freefont",
+                "/usr/share/fonts/opentype/noto",
             ]);
             *cell.borrow_mut() = Some(fonts);
         }
