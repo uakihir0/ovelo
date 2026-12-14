@@ -43127,3 +43127,5 @@ cont.6943 — dayexam: privacy dialog with correct CJK render but 同意 hit-neg
 cont.2150 — string interning pin GREEN:
 - const_string_same_index_is_identical_reference: two const-string loads of the same table entry compare reference-EQUAL through if-eq — spec-required string interning pinned. String lane extended. const/4 reg-in-bits-8-11 trap caught yet again (0x3212 not 0x3012) — most repetitive fixture bug class.
 - Exact next: census re-confirmation; one correctness pin per segment; deferred list unchanged.
+
+cont.6944 — wave batch: opennotescanner camera shell + STACKED dialogs evidence (Usage Stats over Install OpenCV Manager — z-order family). claymodeler toolbar/sliders render, 3D canvas dark (GL surface family). fossify.paint shell; filmchecker/chairlock/omgsoundboard/deltacam/birthdaycountdown/circo probed.
