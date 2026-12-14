@@ -43953,3 +43953,7 @@ Thread.sleep(java) in plain threads is also untracked by the census
 (coroutine park registrations only) — backend retry loops are the
 classic carrier. Next instrumentation: census the blocking-wait
 family + Thread.sleep durations.
+
+cont.2246 — mul-int/lit16 pin GREEN:
+- mul_int_lit16_uses_wide_literal: 7*300=2100 — 22s encoding (A bits 8-11, B bits 12-15, s16 literal second unit — decode verified insn.rs:218). Lit16 family opened. Suite 1104+.
+- Exact next: sub-int/lit16 negative literal sign-extension or or-int/lit8 bitwise pin; census cadence maintained; deferred list unchanged.
