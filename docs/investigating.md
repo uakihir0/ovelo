@@ -42076,3 +42076,25 @@ cont.2075 — exception slow-path lazy capture ACCEPTED on deep-chain evidence (
 - Measured (isolated, one-bench-per-process): deep-chain 9.02→7.02 allocs (-22%), 2194→1872ns; shallow 5.02→5.02 neutral — strictly dominant, ACCEPTED. Evidence: docs/evidence/exception-deep-chain-lazy-cont2075.log + exception-shallow-lazy-cont2075.log.
 - Pin: lazy_throw_site_materializes_full_detail_after_unwind — exception inspected AFTER frames unwound still carries correct type + throwing method identity (no stale/missing state). Suite 937+green.
 - Exact next: re-run virtual-scalar + widget census isolated to confirm 4.00 on this tree; measure next unmeasured census surface; one correctness/edge-case pin per segment.
+
+cont.6756 — wave: spotit correct permission-introspection list, investmenttracker blank.
+
+cont.6757 — nanji: settings materialized BUT decisive GLYPH-CORRUPTION evidence — "System" renders "Svstem", "Toggle" renders "Toaqle" (specific lowercase glyphs wrong). butterfly blank (Flutter EGL wall confirmed).
+
+cont.6757b — wifianalyzer: major-app shell w/ tab bar + correct icons; body empty (wifi-scan degradation plausible).
+
+cont.6758 — wave: pyload license-dialog render w/ tab bar.
+
+cont.6759 — tally: beautiful onboarding render but compose hit-negative (Add first account no-op; tapview can't resolve compose text).
+
+cont.6760 — buran: gemini-browser input chain verified (URL typed into address bar) but IME-enter submit no-op (confirms enter-key family).
+
+cont.6761 — nitroshare: SKIP onboarding chain verified → correct empty-transfers main UI.
+
+cont.6762 — apiflow: FLAGSHIP M3 API-workspace render but Send request hit-negative despite tapview Button resolution (same signature as twistcubee PLAY).
+
+cont.6763 — onpc: rich AV-receiver-control render (tabs/seekbars/search dialog). k9mail: same upgrading-databases stall as Thunderbird (migration family evidence #2).
+
+cont.6764 — siggen: billthefarmer #14 instrument render, LANDSCAPE rotation, accurate 1000Hz/-20dB display.
+
+cont.6765 — wave: tabletoptools partial render, snake black.
