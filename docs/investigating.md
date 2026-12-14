@@ -41950,3 +41950,5 @@ cont.6740 — librespeed: gauge bitmap render, stuck at "Selecting server" (netw
 cont.6741 — secuso minesweeper (#16): deep chain — SKIP → difficulty carousel → NEW GAME → FULL GAME BOARD renders (grid tiles, mine counter 7 correct, MARK MINES). Custom game-grid family COUNTER-EXAMPLE — board renders here.
 
 cont.6742 — keystoneradio: correct "Connecting… 0%" degenerate render. cryptomator lite no window.
+
+cont.6743 — fossify gallery: media-store enumeration correct (Pictures folder count 4) + thumbnail decodes (green-striped corruption family — partial). Layout measure issues.
