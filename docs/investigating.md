@@ -43134,6 +43134,8 @@ cont.2151 — bitwise logic pin GREEN:
 - bitwise_logic_ops_are_exact: 12&10=8, 12|10=14, 12^10=6 all exact — bitwise lane pinned. Suite 1024+.
 - Exact next: census re-confirmation; one correctness pin per segment; deferred list unchanged.
 
+cont.6945 — tuxmath: beautiful flagship title render (earth bitmap bg + logo + full menu with math glyph icons) but menu hit-negative via both tapview AND coordinates (custom-canvas menu hit family, same as space-trader/mobapp). mintime/hexviewer/sharetoinputstick/wipe/brightness/folderlogs/fas/wasgeht/gitlab probed in wave.
+
 cont.2152 — default field value pin GREEN:
 - fresh_instance_int_field_defaults_to_zero: unread int field on a fresh instance reads exactly 0 — spec default initialization pinned. Field lane extended. Suite 1025+.
 - Exact next: null-default reference field pin; census re-confirmation; deferred list unchanged.
