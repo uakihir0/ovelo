@@ -41317,3 +41317,5 @@ cont.6661 — moekadu metronome dialog chain verified — checkbox+ACKNOWLEDGED 
 cont.6662 — mhworlddatabase: Monsters shell+tabs render but list body empty (sqlite-asset family evidence). knot: search render with overlap measure defects.
 
 cont.6663 — pile: onboarding render positive, Skip no-op (compose clickable family). biglybt: onboarding pager renders, bottom text overlap (measure family).
+
+cont.6664 — deepanjan notepad: flagship-quality M3 dark render (search bar, color filter chips w/ correct selection, empty state, FAB) but FAB no-op (compose clickable family). gdroid: shell+tabs render, body empty (network family).
