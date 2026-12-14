@@ -43355,3 +43355,9 @@ cont.2174 — interface override precedence pin GREEN:
 - Exact next: full-suite re-verification + census cadence; deferred list unchanged.
 
 cont.6970 — probe rebuilt with lane dispatch pins (cont.2170-2174: invoke-interface/hierarchy/override precedence). bummerlzaehler: charming stick-figure vector menu renders fully; Zwara tap produces partial state change (action icon appears in bar) but no game navigation — partial hit evidence. mediclog/warmongr/omn.fdroid/digalnet/syncopoli/microphone/docspellshare: shells/blank.
+
+cont.2175 — full suite re-verification GREEN: 1025 passed / 20 ignored / 0 failed (lib) on the post-merge tree including the interface dispatch pin trio. Width-canonicalization fixes hold across the whole suite.
+
+cont.2176 — invoke-super pin GREEN:
+- invoke_super_bypasses_override: super dispatch bypasses the override hitting the superclass implementation exactly (6 not 4) — the super.method() path pinned. Invoke-kind coverage now spans static (zero/two-arg, ordering), virtual (exact dispatch, null receiver), interface (direct/inherited/override precedence), super. Suite 1046+.
+- Exact next: invoke-direct constructor chaining pin (this-ctor delegation) or next lane; census cadence maintained; deferred list unchanged.
