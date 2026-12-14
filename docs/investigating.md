@@ -45104,3 +45104,5 @@ cont.2396 — array-length non-array rejection pin GREEN (+1 test): array-length
 cont.7141 — sithakuru sinhala keyboard: correct Sinhala complex-script shaping throughout settings (correct conjuncts) + correct toggle states — complex-script evidence #3 (after Tamil thirukkural + Bengali unmukt). opennotescanner contentful.
 
 cont.7142 — house.of.cards overlapping scrambled menu bitmaps (layering/measure family). ttrssreader/hsware.neo/vivatlas contentful renders.
+
+cont.7143 — librelynx browser live webview positive: Mojeek search homepage fully rendered (correct logo + correct search box + correct promo cards) + correct browser chrome. disrootapp dark contentful; transistor correct chrome but empty station list (no stations preset).
