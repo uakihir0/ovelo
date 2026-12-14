@@ -43826,3 +43826,7 @@ cont.2230 — packed-switch boundary pin GREEN:
 cont.2231 — deep-throw census re-confirmed isolated:
 - exception deep-chain: 2006 ns/throw, 7.02 allocs/throw over 500 iterations — floor holds post-merge. Evidence docs/evidence/deep-throw-confirm-cont2231.log.gz.
 - Exact next: fill-array-data byte-width pin or move-result after void invoke; deferred list unchanged.
+
+cont.2232 — negative array index pin GREEN:
+- aget_negative_index_does_not_succeed: index -1 throws — two-sided bounds checking pinned (positive side cont.2117 era). Suite 1091+.
+- Exact next: aput negative index complement or fill-array byte width; census cadence maintained; deferred list unchanged.
