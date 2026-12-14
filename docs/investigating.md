@@ -43732,3 +43732,7 @@ only implemented framework surface during boot. The single residual
 hit catalog-wide was Activity.getLaunchedFromUid in AnkiDroid — now
 implemented returning -1 (no launching app in ovelo's single-app
 model) instead of the root-uid 0 the catchall produced.
+
+cont.2216 — instanceof-null pin GREEN:
+- instanceof_of_null_is_always_false: null instanceof Object = 0 — the null asymmetry (passes check-cast, fails instanceof) fully pinned both sides. Suite 1079+.
+- Exact next: mul-double exactness or const-class pin; census cadence maintained; deferred list unchanged.

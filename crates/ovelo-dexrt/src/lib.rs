@@ -30867,6 +30867,52 @@ fn check_cast_of_null_always_passes() {
     assert_eq!(r, Some(V::I32(7)), "check-cast null must fall through to success sentinel");
 }
 
+// instanceof-null pin (cont.2216): null is instanceof NOTHING in
+// art — even though it passes every check-cast. The asymmetry is the
+// spec'd behavior and a classic confusion point for implementers.
+#[test]
+fn instanceof_of_null_is_always_false() {
+    ovelo_dex::testdex::extra_type("Ljava/lang/Object;");
+    let cls = C {
+        ext: false,
+        class: "Lpin/In;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 2,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0012, // u0 const/4 v0,0 — null
+                0x1020, 0x0000, // u1-2 instance-of v1,v0,Object — 22c A=1 dest B=0 src → high byte 0x10 — idx patched
+                0x010f, // u3 return v1
+            ],
+            tries: vec![],
+        }],
+    };
+    let (mut bytes, ix) = build(&[cls]);
+    let ty = ix.t("Ljava/lang/Object;") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x1020 {
+            bytes[i + 2..i + 4].copy_from_slice(&ty.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/In;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("instanceof null invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(0)), "null instanceof anything must be 0");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
