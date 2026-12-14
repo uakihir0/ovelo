@@ -41871,3 +41871,5 @@ cont.6731 — enchanted fortress FLAGSHIP: FULL GAME LOOP — NEW GAME → setup
 cont.6732 — titancompanion: dialog renders but Close no-op.
 
 cont.6733 — lunadial: live clock — correct "Sunday, December 13" weekday+date arithmetic, seconds-precision time.
+
+cont.6734 — markusfisch screentime: 24h circular dial canvas render correct (zero-degenerate "0 Last 7 days").
