@@ -44431,6 +44431,8 @@ cont.2300 — move/16 F32x pin GREEN (+1 test):
 
 cont.7064 — farrelltonsolar INSTRUMENT FLAGSHIP: five correct analog gauges with correct color-coded arcs + correct zero-position needles + correct scale numerals + brushed-metal texture — custom canvas instrument rendering at high fidelity. PLUS fmt specimen: tab label leaks "android/widget/ListView@418" — class-name+hash toString leak (moneytracker family specimen #2). forecastie/speakthat render partial.
 
+cont.7065 — hexodus GAME FLAGSHIP: correct spherical hexagonal-grid puzzle with correct geodesic projection distortion + correct score/timer HUD + correct controls — mathematical canvas rendering end-to-end. dccppthrottle/mobapp.game render dark partial; wavelines dark.
+
 cont.2301 — goto/32 30t pin GREEN (+1 test):
 - goto32_jumps_by_signed_unit_offset: skips the wrong const, lands exactly — first-try green. Branch-form coverage now spans 10t/20t/30t.
 - Exact next: iget-wide quick path or packed-switch negative-key pin; census cadence maintained; deferred list unchanged.
@@ -44440,3 +44442,5 @@ cont.2302 — packed-switch negative-first-key pin GREEN (+1 test):
 - Fixture lesson: packed-switch payload size field is ONE unit (not u32!) — layout: ident 1u, size 1u, first_key 2u, targets 2u each. Writing size as 2 units shifts first_key/targets by one unit → dex.code.branch_target at LOAD validation. Validation caught the corruption before execution — the loader's switch-case verifier is itself proven working.
 - Scalar census re-confirmed cont.2301: 4.00 allocs/call, 665ns — evidence scalar-confirm-cont2301.log.gz.
 - Exact next: sparse-switch negative-key pin or sget-wide pin; census cadence maintained; deferred list unchanged.
+
+cont.7066 — secuso battleship SETUP CHAIN (secuso family #24): SKIP fires → correct game-setup screen (correct 2-player mode icons, correct 5x5 board-size stepper, correct RANDOM/MANUAL buttons). Honest: RANDOM PLACEMENT hit-negative — hit variance within app continues. photoediting/anonvpn/trovepass render rich partial; watt blank.
