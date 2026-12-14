@@ -35420,6 +35420,107 @@ fn new_object_array_elements_start_null() {
     assert_eq!(r, Some(V::I32(1)), "unwritten object-array slot must be null");
 }
 
+// instance boolean field pin (cont.2306): a boolean instance field
+// must canonicalize to 0/1 on read — storing a wide-bit pattern like
+// 0x100 yields exactly 0 back (low bit masked).
+#[test]
+fn instance_boolean_field_reads_masked() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Iz;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[("Z", "iz")],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 4,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0022, 0x0000, // u0-1 new-instance v0,Lpin/Iz; — patched
+                0x0313, 0x0100u16, // u2-3 const/16 v3,0x100 — low bit zero
+                0x035c, 0x0000, // u4-5 iput-boolean v3,v0,field — op 0x5c; 22c high byte (B<<4)|A = 0x03 — patched
+                0x0155, 0x0000, // u6-7 iget-boolean v1,v0,field — op 0x55 — patched
+                0x010f, // u8 return v1
+            ],
+            tries: vec![],
+        }],
+    };
+    let (mut bytes, ix) = build(&[cls]);
+    let fi = ix.f("Lpin/Iz;", "iz") as u16;
+    let ty = ix.t("Lpin/Iz;") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        let w = u16::from_le_bytes([bytes[i], bytes[i + 1]]);
+        if w == 0x0022 {
+            bytes[i + 2..i + 4].copy_from_slice(&ty.to_le_bytes());
+        } else if w == 0x035c || w == 0x0155 {
+            bytes[i + 2..i + 4].copy_from_slice(&fi.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Iz;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("instance boolean invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(0)), "0x100 stored in boolean field must read back masked to 0");
+}
+
+// instance char field pin (cont.2306): char reads must zero-extend —
+// 0x8000 reads back positive 32768, never sign-extended negative.
+#[test]
+fn instance_char_field_reads_zero_extend() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Ic;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[("C", "ic")],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 4,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0022, 0x0000, // u0-1 new-instance v0,Lpin/Ic; — patched
+                0x0313, 0x8000u16, // u2-3 const/16 v3,-32768 — bit pattern 0x8000
+                0x035e, 0x0000, // u4-5 iput-char v3,v0,field — op 0x5e — patched
+                0x0157, 0x0000, // u6-7 iget-char v1,v0,field — op 0x57 — patched
+                0x010f, // u8 return v1
+            ],
+            tries: vec![],
+        }],
+    };
+    let (mut bytes, ix) = build(&[cls]);
+    let fi = ix.f("Lpin/Ic;", "ic") as u16;
+    let ty = ix.t("Lpin/Ic;") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        let w = u16::from_le_bytes([bytes[i], bytes[i + 1]]);
+        if w == 0x0022 {
+            bytes[i + 2..i + 4].copy_from_slice(&ty.to_le_bytes());
+        } else if w == 0x035e || w == 0x0157 {
+            bytes[i + 2..i + 4].copy_from_slice(&fi.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Ic;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("instance char invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(32768)), "char 0x8000 must read back zero-extended positive");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
