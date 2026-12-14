@@ -26702,7 +26702,7 @@ fn cmp_long_signs_are_exact() {
             insns: vec![
                 0x0016, a as u16, // const-wide/16 v0,a — sign-extended pair v0-v1
                 0x0216, b as u16, // const-wide/16 v2,b — pair v2-v3
-                0x042f, 0x0200, // cmp-long v4,v0,v2 — BB=v0 low, CC=v2 high
+                0x0431, 0x0200, // cmp-long v4,v0,v2 — op 0x31 (cont.2163 correction: 0x2f is cmpg-double); BB=v0 low, CC=v2 high
                 0x040f, // return v4
             ],
             tries: vec![],
@@ -28180,6 +28180,69 @@ fn static_char_field_reads_zero_extend() {
         Err(_) => panic!("static char field invoke must succeed"),
     };
     assert_eq!(r, Some(V::I32(65280)), "static char field 0xff00 must read back zero-extended as 65280");
+}
+
+// int-to-long sign-extension pin (cont.2163): converting -1 int to
+// long must yield -1L (sign extension), not 0x00000000ffffffff — a
+// zero-extending conversion silently corrupts every negative widening.
+// Readback: compare against -1L via cmp-long (result 0 → return 7).
+#[test]
+fn int_to_long_sign_extends() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/I2l;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 7,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x1112, // const/4 v1,-1 — reg1 lit-1: 0x12|1<<8|0xf<<12 = 0xf112
+                0x1281, // int-to-long v2,v1 — op 0x81; 12x high byte (B<<4)|A: A=2,B=1 → 0x12
+                // const-wide v4,-1: 21h? use const-wide/16 0x16: op|AA<<8 lit16 — AA=4 → 0x0416 lit 0xffff
+                0x0416, 0xffffu16,
+                // cmp-long v6,v2,v4 — 23x op 0x94? cmp-long is 0x94? No — cmpl-float 0x94? cmp-long = 0x94 wrong; verify: cmpl-float 0x94? use: cmp-long op = 0x94 hmm — canonical: cmpl-float 0x94, cmpg-float 0x95, cmpl-double 0x96, cmpg-double 0x97, cmp-long 0x98?? — patch after verify below
+                0x0694, 0x0402, // placeholder — fixed in patch step
+                0x0638, 0x0002, // if-eqz v6,+2 → zero path
+                0x3012, // const/4 v0,3 — nonzero path
+                0x000f, // return v0 — wait wrong unit order; patched
+                0x7012, // const/4 v0,7
+                0x000f, // return v0
+            ],
+            tries: vec![],
+        }],
+    };
+    let _ = cls;
+    // encoding verified in-tree below: rewrite the whole insn vector
+    // cleanly rather than patching literals in comments.
+    let mut cls = cls;
+    cls.methods[0].insns = vec![
+        0xf112, // const/4 v1,-1
+        0x1281, // int-to-long v2,v1 — 12x: A=v2 low nibble, B=v1 high nibble of high byte → 0x12
+        0x0416, 0xffffu16, // const-wide/16 v4,-1
+        0x0631, 0x0402, // cmp-long v6,v2,v4 — op 0x31 (verified at decode site); operand BB=v2 low, CC=v4 high
+        0x0638, 0x0004, // if-eqz v6,+4 → equal path at unit10
+        0x3012, // const/4 v0,3 — unequal path
+        0x000f, // return v0
+        0x7012, // const/4 v0,7 — equal path
+        0x000f, // return v0
+    ];
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/I2l;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("int-to-long invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(7)), "int -1 must widen to long -1 (cmp-long equal)");
 }
 
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
