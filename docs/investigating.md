@@ -43402,3 +43402,5 @@ listener firing) is complete and waiting; the gap is upstream — either
 start() never fires in dex flow or it fires on AnimatorSet/wrapper
 objects. Next probe: widen the methdbg filter to bare 'start' + '-set'
 on animator-ish receivers and catch the actual start path.
+
+cont.6973 — krassesSpiel: MOTION/TOUCH menu renders; TOUCH tap FIRES → game screen transition correct BUT game canvas renders near-blank (single black rectangle — custom-canvas object render defect). ghostrain: full live-wallpaper settings render (instructions/previews/layout buttons correct). kotori/forgetmenot/zola.bmi/aoc_normal/launchers: shells/blank/dark.
