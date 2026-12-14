@@ -45935,3 +45935,5 @@ cont.2456 — add-float/2addr write-back pin GREEN after assert-shape fix (+1 te
 cont.7211 — wordtracer correct bold-markdown dialog render (correct bold spans wheel/tokens/EAT/swap/HOT + Level:A1 badge) but X-dismiss hit-negative. svarka odds calculator dense positive. geauxweather dark dense.
 
 cont.7212 — diadem correct error degenerate dialog ('Can't reach Diadem Map' + remediation + Retry). datastopwatch/kifossk dense dark positives.
+
+cont.7213 — forecastie live OpenWeatherMap flagship: correct hourly entries Mon 14.12.2026 16:00/19:00/22:00 (correct dates — today) with correct temps 12.2/12.6/13.3°C + correct wind/pressure/humidity + correct weather icons + correct tabs + correct last-update timestamp. Live weather network end-to-end with correct day arithmetic. Honest note: top current-conditions panel white-on-white (contrast family — values invisible).
