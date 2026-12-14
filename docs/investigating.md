@@ -43227,3 +43227,11 @@ cont.6953 — musicsearch (MusicBrainz client, compose M3): shell renders with c
 cont.6954 — probe rebuilt with lane array sign-extension pins (cont.2155-7) + vector compat raster propagation (#996). canidrive: setup form renders but severe measure collapse (clipped labels, overlapping fields) — measure family fidelity evidence. hikar: landscape AR shell with correct elevation/HFOV readouts (landscape rotation works; black GL area — no camera). trylbry: measure-collapse input. roboyard/v2compose: blank/dark. photobackup: shell.
 
 cont.6955 — GAME #24 PLAYABLE: hotdeath (UNO-variant card game) — coordinate tap on NEW GAME fires → game starts on green felt table: card deck renders + "North draws 2" AI opponent logic executing live (UNO penalty draw logic). Honest caveat: player hand not visible at capture (AI turn sequence in progress or hand render pending). nekome: high-fidelity login render (cat logo vector + icon fields + correctly-disabled Login button state). fdroidbuildstatus: renders with severe overlap measure defects. NOTE: hotdeath menu uses custom decorative raster font — tapview resolution FAILS on it (raster-matching can't read stylized glyphs); coordinate tap worked.
+
+cont.6938 — gates r25: 12/12 all-pass telemetry for the cont.6879 landing
+(constructor P_CONTEXT seeding + context-aware CSL resolution +
+chain-aware TypedArray + P_THEME_OWNER renumber). Every gate green on the
+first try including canonical-sweep; the M3 context-correctness changes
+are regression-free across the full regression surface. Also deduped a
+harmless copy-paste doubling of the context_apply_layers walk in
+context_theme_chain (push_theme_once dedupes; behavior-neutral).
