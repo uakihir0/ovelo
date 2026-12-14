@@ -5087,6 +5087,64 @@ fn dex_object_tint(vm: &Vm, v: V) -> Option<u32> {
     None
 }
 
+/// Mine a VectorDrawableCompat's self-rendered cache bitmap: walk
+/// mVectorState → mCachedBitmap (both unobfuscated androidx field names,
+/// verified against the dex field table) and extract the host raster the
+/// vector's own draw pipeline produced. Returns None when caching never
+/// ran, the cache is not yet populated, or the instance is not a compat
+/// vector at all.
+fn vector_cached_bitmap_content(vm: &Vm, h: u32) -> Option<(u32, u32, std::rc::Rc<Vec<u8>>)> {
+    let cd = class_of(vm, V::Ref(h));
+    if !cd.contains("VectorDrawableCompat") {
+        return None;
+    }
+    let owner = "Landroidx/vectordrawable/graphics/drawable/VectorDrawableCompat;";
+    let stowner = "Landroidx/vectordrawable/graphics/drawable/VectorDrawableCompat$VectorDrawableCompatState;";
+    let state = vm.get_object_field(h, owner, "mVectorState")?;
+    let V::Ref(sh) = state else {
+        return None;
+    };
+    if sh == 0 {
+        return None;
+    }
+    // The runtime rasterize lane stamps every nested object of a vector
+    // shell — including the shared constant state — with the host-raster
+    // P_BITMAP_SLOT ("menu duplication produces a blank icon" fix). A
+    // clone sharing that state reaches the SAME object through its own
+    // mVectorState, so the raster is recoverable here even though the
+    // clone handle itself was never stamped.
+    if let Some(V::Ref(bh)) = pseudo_get(vm, sh, P_BITMAP_SLOT) {
+        if bh != 0 {
+            if let Some(px) = super::android::bitmap_pixels(vm, V::Ref(bh)) {
+                if crate::dbg_flag("OVELO_IMGDBG2") {
+                    let nonzero = px.2.chunks(4).filter(|c| c[3] != 0).count();
+                    eprintln!("[vecache] h{h} state h{sh} PSEUDO slot bmp h{bh} {}x{} nonzero={nonzero}", px.0, px.1);
+                }
+                return Some(px);
+            }
+        }
+    }
+    let bm = vm.get_object_field(sh, stowner, "mCachedBitmap")?;
+    let V::Ref(bh) = bm else {
+        return None;
+    };
+    if bh == 0 {
+        if crate::dbg_flag("OVELO_IMGDBG2") {
+            eprintln!("[vecache] h{h} state h{sh} cached bitmap null");
+        }
+        return None;
+    }
+    let px = super::android::bitmap_pixels(vm, V::Ref(bh));
+    if crate::dbg_flag("OVELO_IMGDBG2") {
+        let desc = px.as_ref().map(|(w, hh, px)| {
+            let nonzero = px.chunks(4).filter(|c| c[3] != 0).count();
+            format!("{w}x{hh} opaque={nonzero}")
+        });
+        eprintln!("[vecache] h{h} state h{sh} bitmap h{bh} content={desc:?}");
+    }
+    px
+}
+
 fn image_pixels(vm: &Vm, v: V) -> Option<(u32, u32, std::rc::Rc<Vec<u8>>)> {
     let mut seen = hashbrown::HashSet::new();
     image_pixels_at(vm, v, 0, &mut seen)
@@ -5181,6 +5239,20 @@ fn image_pixels_at(
                 }
             }
             if owner_drawn && pseudo_get(vm, h, P_BITMAP_SLOT).is_none() {
+                // VectorDrawableCompat self-rendered-cache mining
+                // (cont.6831): the androidx vector pipeline renders its
+                // own path content into VectorDrawableCompatState's
+                // mCachedBitmap — a real host bitmap, since Bitmap.
+                // createBitmap is host-backed — whenever draw() runs
+                // with caching on. Cache-creating clones share the state
+                // object, so osmand's icon-cache clones (born via
+                // constantState.newDrawable with no raster pseudos) can
+                // still reach the rendered content through the shared
+                // state. The cached raster is the vector's own truthful
+                // rendering — far better than blanking the control.
+                if let Some(px) = vector_cached_bitmap_content(vm, h) {
+                    return Some(px);
+                }
                 return None;
             }
             if crate::dbg_flag("OVELO_IMGDBG2") && depth == 0 {
@@ -32281,6 +32353,71 @@ pub(crate) fn register_menu_overrides(vm: &mut Vm) {
                 }))
             })) as HostCall,
         );
+    }
+    // Constant-state clone propagation (cont.6831 chain): osmand's icon
+    // cache clones one rasterized vector per use via
+    // `constantState.newDrawable()`. The androidx constructor COPIES the
+    // constant state (verified: the clone's mVectorState is a fresh
+    // object, never the seeded receiver) so handle-keyed raster pseudos
+    // cannot travel through the shared-state channel — but the RECEIVER
+    // state at newDrawable time is the seeded original, so copying the
+    // pseudos onto the freshly constructed clone restores exactly the
+    // content Android's constant-state contract guarantees. The method
+    // body is replicated faithfully — `new VectorDrawableCompat(this)`
+    // through the dex constructor itself — construction fidelity does
+    // not depend on reimplementing anything.
+    for (cls, stcls) in [
+        (
+            "Landroidx/vectordrawable/graphics/drawable/VectorDrawableCompat;",
+            "Landroidx/vectordrawable/graphics/drawable/VectorDrawableCompat$VectorDrawableCompatState;",
+        ),
+        (
+            "Landroid/support/graphics/drawable/VectorDrawableCompat;",
+            "Landroid/support/graphics/drawable/VectorDrawableCompat$VectorDrawableCompatState;",
+        ),
+    ] {
+        for sig in [
+            "()Landroid/graphics/drawable/Drawable;",
+            "(Landroid/content/res/Resources;)Landroid/graphics/drawable/Drawable;",
+            "(Landroid/content/res/Resources;Landroid/content/res/Resources$Theme;)Landroid/graphics/drawable/Drawable;",
+        ] {
+            let _ = vm.register_host(
+                stcls,
+                "newDrawable",
+                sig,
+                Rc::new(RefCell::new(move |vm: &mut Vm, a: &[V]| {
+                    let V::Ref(sth) = a.first().copied().unwrap_or(V::Ref(0)) else {
+                        return Ok(Some(V::Ref(0)));
+                    };
+                    let clone = vm.instantiate_with(cls, &[V::Ref(sth)]);
+                    match clone {
+                        Ok(ch) => {
+                            for key in [P_BITMAP_SLOT, P_INTRINSIC_W, P_INTRINSIC_H] {
+                                if let Some(v) = pseudo_get(vm, sth, key) {
+                                    pseudo_set(vm, ch, key, v);
+                                }
+                            }
+                            if let Some(v) = pseudo_get(vm, sth, crate::jdk::P_DRAWABLE_RESID) {
+                                pseudo_set(vm, ch, crate::jdk::P_DRAWABLE_RESID, v);
+                            }
+                            if crate::dbg_flag("OVELO_IMGDBG2") {
+                                eprintln!(
+                                    "[vecclone] state h{sth} newDrawable -> h{ch} slot={:?}",
+                                    pseudo_get(vm, ch, P_BITMAP_SLOT).is_some()
+                                );
+                            }
+                            Ok(Some(V::Ref(ch)))
+                        }
+                        Err(e) => {
+                            if crate::dbg_flag("OVELO_IMGDBG2") {
+                                eprintln!("[vecclone] state h{sth} construct FAILED: {e}");
+                            }
+                            Ok(Some(V::Ref(0)))
+                        }
+                    }
+                })) as HostCall,
+            );
+        }
     }
     // VectorDrawableCompat.inflate: when dex-side inflation happens at
     // all (menu icons bind through TintTypedArray/appcompat paths that
