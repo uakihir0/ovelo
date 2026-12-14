@@ -32226,6 +32226,104 @@ fn xor_int_lit8_is_bitwise() {
     assert_eq!(r, Some(V::I32(0x55)), "0x5a ^ 0x0f must be 0x55 bitwise");
 }
 
+// ushr-int/lit8 logical-fill pin (cont.2250): the literal-form
+// unsigned shift must zero-fill exactly like the register form —
+// -256 ushr-lit 7 = 33554430 (positive). A copy-paste of the shr
+// implementation lands negative.
+#[test]
+fn ushr_int_lit8_zero_fills() {
+    let mut cls = C {
+        ext: false,
+        class: "Lpin/U8;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 2,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0013, 0xff00u16, // u0-1 const/16 v0,-256
+                0x01e2, 0x0000, // u2-3 ushr-int/lit8 v1,v0,+7 — op 0xe2 AA=1; BB=v0 low, lit high — patched
+                0x010f, // u4 return v1
+            ],
+            tries: vec![],
+        }],
+    };
+    cls.methods[0].insns[3] = 0x0700; // BB=0 low byte, lit=7 high byte
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/U8;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("ushr-lit8 invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(33554430)), "-256 ushr-lit 7 must zero-fill to 33554430");
+}
+
+// rem-double sign pin (cont.2251): double remainder follows the
+// dividend sign — -7.5 % 3.0 = -1.5 exactly. Completes the remainder
+// sign matrix across all four numeric widths.
+#[test]
+fn rem_double_follows_dividend_sign() {
+    // doubles: -7.5 = 0xC01E000000000000; 3.0 = 0x4008000000000000; -1.5 = 0xBFF8000000000000
+    fn w(x: u64) -> [u16; 4] {
+        [
+            (x & 0xffff) as u16,
+            ((x >> 16) & 0xffff) as u16,
+            ((x >> 32) & 0xffff) as u16,
+            ((x >> 48) & 0xffff) as u16,
+        ]
+    }
+    let dd = w(0xC01E000000000000u64); // -7.5
+    let dv = w(0x4008000000000000); // 3.0
+    let ex = w(0xBFF8000000000000u64); // -1.5
+    let cls = C {
+        ext: false,
+        class: "Lpin/Rd;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 12,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0018, dd[0], dd[1], dd[2], dd[3], // u0-4 const-wide v0 = -7.5
+                0x0418, dv[0], dv[1], dv[2], dv[3], // u5-9 const-wide v4 = 3.0
+                0x0818, ex[0], ex[1], ex[2], ex[3], // u10-14 const-wide v8 = expected -1.5
+                0x02af, 0x0400, // u15-16 rem-double v2,v0,v4 — op 0xaf AA=2; BB=v0 low CC=v4 high
+                0x0631, 0x0802, // u17-18 cmp-long?? no — cmpg-double v6,v2,v8 — op 0x30 — patched below
+                0x060f, // u19 return v6
+            ],
+            tries: vec![],
+        }],
+    };
+    let mut cls = cls;
+    cls.methods[0].insns[17] = 0x0630; // cmpg-double v6 — AA=6 op 0x30
+    cls.methods[0].insns[18] = 0x0802; // BB=v2 low=2 CC=v8 high=8
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Rd;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("rem-double invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(0)), "-7.5 % 3.0 must be exactly -1.5 — dividend sign");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern

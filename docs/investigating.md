@@ -43995,3 +43995,11 @@ cont.2249 — ref census re-confirmed isolated:
 - Exact next: ushr-int/lit8 logical fill pin or double rem sign; deferred list unchanged.
 
 cont.7024 — meshcore.signaltester COMPLEX-DIAGNOSTIC FLAGSHIP: full mesh-radio diagnostic surface renders — correct v1.3.4 introspection + correct disconnected state + complete settings (CSV import/export, graph options, packet position) + correct degradation. balance/randomlydie: shells.
+
+cont.2250 — ushr-int/lit8 logical fill pin GREEN:
+- ushr_int_lit8_zero_fills: -256 ushr-lit 7 = 33554430 positive — lit-form shift fill semantics match register form. Lit family now: add/rsub/div-zero/shl-mask/xor/ushr (lit8), mul/add-sign (lit16). Suite 1107+.
+- Exact next: rem-double sign pin or move-result-wide after long-returning invoke; census cadence maintained; deferred list unchanged.
+
+cont.2251 — rem-double sign pin GREEN:
+- rem_double_follows_dividend_sign: -7.5%3.0=-1.5 exactly — remainder sign matrix complete across all four numeric widths (int/long/float/double). Suite 1108+.
+- Exact next: move-result-wide after long-returning range invoke or neg-float sign flip pin; census cadence maintained; deferred list unchanged.
