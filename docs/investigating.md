@@ -43295,3 +43295,15 @@ app-private cache db can make enumeration look frozen — verify against
 the real store tree before concluding enumeration is broken.
 
 cont.6964 — prevo FLAGSHIP dictionary workflow: Esperanto language list renders with correct diacritics (Ĉ/ĝ/ĥ/ĵ) → tap "angla" fires → FULL English-Esperanto dictionary enumerates: alphabetically-ordered entries with correct linguistic annotations ((bed) cover, suffix entries, chemical names) + search field with correct ĉ — local DB query → list render end-to-end. nicotind: high-fidelity gradient login render (webview shell). watt/unscopemydata/callblocker: blank. dokuwiki/determapp/vibrato: shells.
+
+cont.2167 — census re-confirmation isolated:
+- exception_deep_chain_alloc_census ALONE: 7.02 allocs/throw, 2094 ns/throw over 500 iterations — deep-throw floor holds on the current tree (post width-canonicalization fixes). Evidence gzipped: deep-throw-confirm-cont2167.log.gz.
+- Exact next: const-wide/high16 pin or next lane; census cadence maintained; deferred list unchanged.
+
+cont.2168 — const-wide/high16 pin GREEN:
+- const_wide_high16_places_literal_in_high_bits: 0x3ff0 lands in the wide pair's high bits yielding double 1.0 (double-to-int reads back exactly 1) — double literal encoding path pinned. Literal-placement coverage now spans const/4, const/16, const/high16, const-wide/16, const-wide/high16. Suite 1039+.
+- Exact next: move-wide register pairing pin or next lane; census cadence maintained; deferred list unchanged.
+
+cont.2169 — move-result-wide pairing pin GREEN:
+- move_result_wide_delivers_both_halves: wide result 0x100000005L crosses invoke-static with both halves intact (truncates to exactly 5) — wide handoff pairing pinned end to end. Suite crosses 1040. Encoding notes: return-wide is 11x op 0x10, move-result-wide 0x0b.
+- Exact next: move-result-object identity pin (same object reference across the handoff); census cadence maintained; deferred list unchanged.
