@@ -40820,6 +40820,51 @@ fn move_wide_copy_independent_of_source_mutation() {
     );
 }
 
+// array-length non-array rejection pin (cont.2396): array-length on a
+// plain object reference (not an array) is invalid dex semantics — the
+// runtime must reject rather than fabricate a length.
+#[test]
+fn array_length_on_non_array_object_faults() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Aln;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 3,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0122, 0x0000, // u0-1: new-instance v1 — 21c AA=1, type idx patched
+                0x1021, // u2: array-length v0,v1 — 12x (B<<4)|A = (1<<4)|0 = 0x10, op 0x21 — v1 NOT an array
+                0x000f, // u3: return v0 — must be unreachable
+            ],
+            tries: vec![],
+        }],
+    };
+    let (mut bytes, ix) = build(&[cls]);
+    let tself = ix.t("Lpin/Aln;") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x0122 {
+            bytes[i + 2..i + 4].copy_from_slice(&tself.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Aln;", "mk").into();
+    let r = vm.invoke(midx, vec![], InvokeKind::Static);
+    assert!(
+        r.is_err(),
+        "array-length on a non-array object must fault"
+    );
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
