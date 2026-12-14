@@ -35140,6 +35140,45 @@ fn cmpg_double_nan_bias_is_positive_one() {
     assert_eq!(r, Some(V::I32(1)), "cmpg-double with NaN must yield +1 (greater bias)");
 }
 
+// move/16 F32x pin (cont.2300): the three-unit form carries both
+// register indices as full units — a copy through it must land the
+// source value exactly (completes the move-format matrix).
+#[test]
+fn move_wide16_form_copies_exact_value() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Mw16;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 6,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0013, 0x4d2u16, // const/16 v0,1234
+                0x0003, 0x0005, 0x0000, // move/16 v5,v0 — F32x: unit0 = 0x00|op (0x03), unit1 = AAAA=5, unit2 = BBBB=0
+                0x050f, // return v5 — 11x AA=5 high byte
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Mw16;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("move/16 invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(1234)), "move/16 v5,v0 must copy 1234 exactly");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
