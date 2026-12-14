@@ -44284,3 +44284,7 @@ cont.2281 — float IEEE division pins GREEN (+2 tests):
 cont.2282 — rem-float IEEE edge pins GREEN (+2 tests):
 - rem_float_by_zero_is_nan_not_throw: 1.0f%0.0f=NaN no-throw; rem_float_infinity_dividend_is_nan: inf%1.0f=NaN — IEEE remainder edges both confirmed.
 - Exact next: double division/remainder mirror pins or neg-double sign-flip pin (neg-float done); census cadence maintained; deferred list unchanged.
+
+cont.2283 — neg-double sign-flip pin GREEN (+1 test):
+- neg_double_flips_sign_bit_of_zero: 1.0d/neg-double(+0.0d) = -inf — wide-width mirror of the float pin. IEEE signed-zero unary negation confirmed both widths.
+- Exact next: double division-by-zero pins or cmpl-double less-bias negative operand pin; census cadence maintained; deferred list unchanged.

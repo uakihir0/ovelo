@@ -34070,6 +34070,49 @@ fn rem_float_infinity_dividend_is_nan() {
     assert_eq!(r, Some(V::I32(1)), "inf%1.0f must be NaN (cmpg bias +1)");
 }
 
+// neg-double sign-flip pin (cont.2283): negating +0.0 must produce
+// -0.0 — proven through 1.0/neg(+0.0) = -inf, mirroring the float pin
+// in the wide width.
+#[test]
+fn neg_double_flips_sign_bit_of_zero() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Nd;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 10,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0018, 0x0000, 0x0000, 0x0000, 0x0000, // u0-4 const-wide v0,+0.0d
+                0x0280, // u5 neg-double v2,v0 — op 0x80, 12x (0<<4)|2 = 0x02
+                0x0418, 0x0000, 0x0000, 0x0000, 0x3ff0u16, // u6-10 const-wide v4,1.0d
+                0x06ae, 0x0204u16, // u11-12 div-double v6,v4,v2 — BB=v4 low=4 CC=v2 high=2
+                0x0818, 0x0000, 0x0000, 0x0000, 0xfff0u16, // u13-17 const-wide v8,-inf bits
+                0x0030, 0x0806u16, // u18-19 cmpg-double v0,v6,v8 — BB=v6 low=6 CC=v8 high=8
+                0x000f, // u20 return v0
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Nd;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("neg-double invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(0)), "1.0/neg-double(+0.0) must be -inf");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
