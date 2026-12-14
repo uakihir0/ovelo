@@ -6982,6 +6982,30 @@ fn throwable_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<O
                 // messages — previously every guest-built exception
                 // reported an empty detail.
                 if let Some(text) = sv(vm, a) {
+                    // Recursion-guard capture (cont.7131): Kodein's lazy
+                    // recursion error is swallowed by its own stack-trim
+                    // cascade before logging ever sees it — capture the
+                    // original message at construction instead. Repeated
+                    // crashes naming the SAME lazy 'under' suffix mean a
+                    // poisoned cell (stale in-progress sentinel); different
+                    // ones mean lock non-exclusion or true recursion.
+                    if assertion_error
+                        && text.contains("Recursion")
+                        && crate::dbg_flag("OVELO_RECURDBG")
+                    {
+                        eprintln!(
+                            "[recurdbg] {} thread={} r={} stack={:?}",
+                            text,
+                            vm.cur_thread,
+                            vm.cur_runnable,
+                            vm.describe_stack()
+                                .iter()
+                                .rev()
+                                .take(60)
+                                .cloned()
+                                .collect::<Vec<_>>()
+                        );
+                    }
                     if let Some(Obj::Throwable { detail, .. }) = vm.heap.get_mut(h) {
                         if detail.is_empty() {
                             *detail = text;

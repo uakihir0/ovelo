@@ -42984,6 +42984,45 @@ fn fill_array_data_on_null_array_faults() {
     }
 }
 
+// cmpg-float NaN positive-bias pin (cont.2442): cmpg-float must yield +1
+// when either operand is NaN — the positive-bias family complement of
+// cmpl-float's negative bias.
+#[test]
+fn cmpg_float_nan_yields_positive_one() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Cgf;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 3,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0014, 0x0000, 0x7fc0, // u0-2: const v0,0x7fc00000 — NaN bits
+                0x022e, 0x0000, // u3-4: cmpg-float v2,v0,v0 — 23x A=2,B=0,C=0
+                0x020f, // u5: return v2
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Cgf;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("cmpg-float invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(1)), "cmpg-float with NaN must yield +1 (positive bias)");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
