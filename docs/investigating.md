@@ -42902,3 +42902,7 @@ cont.2122 — athrow null pin GREEN:
 - Exact next: census re-confirmation; one correctness pin per segment; deferred list unchanged.
 
 cont.6919 — zazentimer: sessions list correct (Zazen and Kinhin 55:30 etc); START MEDITATION hit-negative (honest). studytracker/kboard/minimalist/om/dib2calc probe batch.
+
+cont.2123 — if-eqz branch pins GREEN:
+- if_eqz_branches_on_zero_and_falls_through_on_nonzero: zero takes the branch (returns 7), nonzero falls through (returns 5) — value-asserting in both directions. Branch lane opened. Branch offsets are in units relative to the if instruction itself.
+- Exact next: sparse/packed-switch lane probe; census re-confirmation; deferred list unchanged.
