@@ -41742,3 +41742,5 @@ cont.6714 — pixelartist: canvas+palette render but swipe draws nothing (custom
 cont.6715 — socialdeductiongame: flagship menu render (watercolor bitmap, correct disabled-state introspection) but New game no-op (compose hit-negative).
 
 cont.6716 — dozenalclock: live dozenal time render (15;6959 — time introspection live).
+
+cont.6717 — omninotes (major): onboarding render flagship + ViewPager swipe chain verified (page 2 Categories reached — swipe-pager path confirmed again).
