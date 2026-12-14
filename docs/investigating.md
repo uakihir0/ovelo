@@ -44329,3 +44329,5 @@ cont.2287 — aput-wide double bit-exact pin GREEN (+1 test):
 cont.7049 — maze_squirrel GAME FLAGSHIP (#26 playable): landscape maze fully live — correct maze tiles, squirrel sprites, acorn/star/key collectibles, correct HUD counters, virtual dpads, pause/settings. High-fidelity game rendering end-to-end. quaap.primary renders correct; thunderbird shell correct; de1984/aod/fairphone shells.
 
 cont.7050 — gridle (billthefarmer wordle) GAME FLAGSHIP: correct wordle grid with correct color semantics — green correct-position, yellow present-wrong-position, grey absent letters + correct score + correct language label (billthefarmer family #19). Game-state rendering end-to-end. blockstv/nexus/bits render rich dark shells; stendhal blank (game-surface family).
+
+cont.7051 — assistral (Vibe/Mastodon webview): ToS dialog renders correct with hyperlinks BUT accept hit-negative — likely webview hit family specimen #6. microtimer/minimalcurconv/heliodos/notificationdictionary render partial; smither dark shell.
