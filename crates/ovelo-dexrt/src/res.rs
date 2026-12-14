@@ -15,6 +15,8 @@ use ovelo_apk::zip::{parse_central_directory, read_entry, CentralEntry, ZipLimit
 
 use crate::res_attrs::framework_attr_name;
 
+type StyleMemo = HashMap<(u32, u32), Option<(u32, usize)>>;
+
 /// A style resource: parent style id plus its attribute items.
 #[derive(Default)]
 struct StyleDef {
@@ -76,7 +78,7 @@ pub struct ApkResources {
     /// behavior of a missing mid-chain style exactly. The walk is per
     /// attribute per view during inflation — measured at ~8% of active
     /// leaf time — while repeated lookups dominate heavily.
-    style_memo: RefCell<HashMap<(u32, u32), Option<(u32, usize)>>>,
+    style_memo: RefCell<StyleMemo>,
 }
 
 impl ApkResources {
@@ -580,6 +582,7 @@ impl ApkResources {
         self.entry_names.iter().map(|(k, v)| (*k, v.as_str()))
     }
 
+    /// res_id → entry key name, when the id exists in the resource table.
     pub fn entry_name(&self, res_id: u32) -> Option<&str> {
         self.entry_names.get(&res_id).map(|s| s.as_str())
     }
@@ -1189,6 +1192,8 @@ pub fn framework_attr_color_res(attr_id: u32) -> Option<u32> {
     }
 }
 
+/// Default ARGB values for framework theme attributes used by the emulated
+/// platform light theme.
 pub fn framework_attr_color(attr_id: u32) -> Option<u32> {
     match attr_id {
         0x01010030 => Some(0xff00_0000), // colorForeground
@@ -1245,6 +1250,7 @@ fn framework_color_document(res_id: u32) -> Option<Vec<Element>> {
     ])
 }
 
+/// Default ARGB values for `android.R.color` resources.
 pub fn framework_color(res_id: u32) -> Option<u32> {
     match res_id {
         0x01060000 => Some(0xffaaaaaa), // darker_gray
@@ -1790,7 +1796,7 @@ mod chain_probe {
         // (verified against AOSP public-final ids) — the selectable
         // detection must treat that framework attr as terminal.
         assert_eq!(ev.data, 0x0101_039c, "must chain to framework actionBarItemBackground");
-        assert_eq!(res.entry_name(0x7f040003).as_deref(), Some("actionBarItemBackground"));
+        assert_eq!(res.entry_name(0x7f040003), Some("actionBarItemBackground"));
     }
 
     #[test]
@@ -2022,7 +2028,7 @@ mod chain_probe {
         let home = std::env::var("HOME").unwrap();
         let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
         let Ok(bytes) = std::fs::read(&path) else { eprintln!("apk missing"); return; };
-        let res = std::sync::Arc::new(crate::res::ApkResources::open(bytes).expect("open"));
+        let res = crate::res::ApkResources::open(bytes).expect("open");
         use crate::jdk::vector::{drawable_flat_color, drawable_shape_kind, RCtx};
         let rv = RCtx { res: &res, theme: 0x7f120146, depth: 0 };
         assert_eq!(drawable_flat_color(rv, 0x7f08007b), Some(0xff43_a047),
@@ -2058,7 +2064,7 @@ mod chain_probe {
         let home = std::env::var("HOME").unwrap();
         let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
         let Ok(bytes) = std::fs::read(&path) else { eprintln!("apk missing"); return; };
-        let res = std::sync::Arc::new(crate::res::ApkResources::open(bytes).expect("open"));
+        let res = crate::res::ApkResources::open(bytes).expect("open");
         // The slash/key vectors exist.
         for v in [2131230941u32, 2131230942u32] {
             assert!(res.document(v).is_some(), "vector {v:#x} must exist");
@@ -2080,7 +2086,7 @@ mod chain_probe {
             for _ in 0..10 {
                 let Some(ev) = cur else { break };
                 match ev.data_type {
-                    0x1c | 0x1d | 0x1e | 0x1f => { out = Some(ev.data); break; }
+                    0x1c..=0x1f => { out = Some(ev.data); break; }
                     0x01 => { cur = res.entry_value(ev.data).cloned(); }
                     0x02 => { cur = res.style_item(0x7f120146, ev.data).cloned(); }
                     _ => break,
@@ -2383,7 +2389,7 @@ mod chain_probe {
             "referenced color must be a literal color, got type {:#x}",
             target.data_type
         );
-        assert_eq!(target.data as u32, 4278442694, "design_default_color_secondary value");
+        assert_eq!(target.data, 4278442694, "design_default_color_secondary value");
     }
 
     #[test]
@@ -2684,7 +2690,9 @@ mod chain_probe {
             for p in px.chunks(4) {
                 if p[3] > 128 { cr += p[0] as u32; cg += p[1] as u32; cb += p[2] as u32; cnt += 1; }
             }
-            let (ar, ag, ab) = if cnt > 0 { (cr/cnt, cg/cnt, cb/cnt) } else { (0, 0, 0) };
+            let (ar, ag, ab) = std::num::NonZeroU32::new(cnt)
+                .map(|n| (cr / n.get(), cg / n.get(), cb / n.get()))
+                .unwrap_or((0, 0, 0));
             if corner_a > 0 { bad_corner += 1; }
             if w > 48 || h > 48 { bad_size += 1; }
             if ratio > 0.7 { mostly_opaque += 1; }
@@ -3314,6 +3322,7 @@ mod chain_probe {
         }
     }
 
+    #[allow(dead_code)]
     fn theme_parent_chain_probe() {
         // cont.1045: is the style parent chain truncated? dump raw
         // parent links around the app theme and the appcompat base.
@@ -3354,6 +3363,7 @@ mod chain_probe {
         }
     }
 
+    #[allow(dead_code)]
     fn ctl_ripple_effect_color_probe() {
         // cont.1067: does the CTL icon ripple 0x7f08007b carry an amber
         // effect color that a wrong at-rest paint would show as a solid
@@ -3447,7 +3457,7 @@ mod chain_probe {
         let home = std::env::var("HOME").unwrap();
         let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
         let Ok(bytes) = std::fs::read(&path) else { eprintln!("apk missing"); return; };
-        let res = std::sync::Arc::new(crate::res::ApkResources::open(bytes).expect("open"));
+        let res = crate::res::ApkResources::open(bytes).expect("open");
         use crate::jdk::vector::{render_vector, RCtx};
         let rv = RCtx { res: &res, theme: 0x7f120146, depth: 0 };
         let Some((w, h, px)) = render_vector(rv, 0x7f0800de) else {
@@ -3483,7 +3493,7 @@ mod chain_probe {
         let home = std::env::var("HOME").unwrap();
         let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
         let Ok(bytes) = std::fs::read(&path) else { eprintln!("apk missing"); return; };
-        let res = std::sync::Arc::new(crate::res::ApkResources::open(bytes).expect("open"));
+        let res = crate::res::ApkResources::open(bytes).expect("open");
         use crate::jdk::vector::{render_vector, RCtx};
         let rv = RCtx { res: &res, theme: 0x7f120146, depth: 0 };
         let mut solid = 0u32;
@@ -3673,7 +3683,7 @@ mod chain_probe {
                     0x02 => {
                         // attribute reference: resolve through the theme
                         cur_ev = res.style_item(0x7f120146, ev.data).cloned();
-                        chain.push(format!("attr-hop theme->"));
+                        chain.push("attr-hop theme->".to_string());
                     }
                     _ => break,
                 }
@@ -3756,7 +3766,7 @@ mod chain_probe {
         let home = std::env::var("HOME").unwrap();
         let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
         let Ok(bytes) = std::fs::read(&path) else { eprintln!("apk missing"); return; };
-        let res = std::sync::Arc::new(crate::res::ApkResources::open(bytes).expect("open"));
+        let res = crate::res::ApkResources::open(bytes).expect("open");
         use crate::jdk::vector::{drawable_shape_kind, RCtx};
         let rv = RCtx { res: &res, theme: 0x7f120146, depth: 0 };
         // 0x7f08007b — the ctl icon bg ripple
@@ -4135,6 +4145,7 @@ mod chain_probe {
         eprintln!("[ccprobe] attr name: {:?}", res.entry_name(CC));
     }
 
+    #[allow(dead_code)]
     fn overflow_style_chain_probe() {
         // Offline resolution audit for the overflow-icon lane (cont.1386):
         // does any theme bind actionOverflowButtonStyle (0x7f040021), to
@@ -4302,6 +4313,7 @@ mod chain_probe {
         }
     }
 
+    #[allow(dead_code)]
     fn vector_raster_probe() {
         // Rasterize the entry-toolbar vectors and dump alpha coverage —
         // a correctly rasterized small icon is mostly transparent; the
@@ -4337,6 +4349,7 @@ mod chain_probe {
         }
     }
 
+    #[allow(dead_code)]
     fn ctl_toolbar_layout_probe() {
         let home = std::env::var("HOME").unwrap();
         let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
@@ -5409,8 +5422,8 @@ mod checkbox_alpha_probe {
         eprintln!("checkbox raster {w}x{h}");
         // corners must be transparent
         for (x, y, tag) in [(0usize, 0usize, "tl"), ((w - 1) as usize, 0usize, "tr"), (0usize, (h - 1) as usize, "bl"), ((w - 1) as usize, (h - 1) as usize, "br")] {
-            let a = px[((y * w as usize + x) * 4 + 3) as usize];
-            let r = px[((y * w as usize + x) * 4) as usize];
+            let a = px[(y * w as usize + x) * 4 + 3];
+            let r = px[(y * w as usize + x) * 4];
             eprintln!("  corner {tag}: alpha={a} r={r}");
             assert_eq!(a, 0, "checkbox surround corner {tag} must be transparent (got alpha={a})");
         }
@@ -5432,7 +5445,7 @@ mod row_layout_probe {
         // scan layouts for ones referencing checkbox + uri-ish text
         for id in 0x7f0c0000u32..0x7f0d0000u32 {
             let Some(els) = res.document(id) else { continue };
-            let name = res.entry_name(id).unwrap_or("?".into());
+            let name = res.entry_name(id).unwrap_or("?");
             if !(name.contains("file") || name.contains("item") || name.contains("database")) { continue; }
             let has_checkbox = els.iter().any(|e| e.name.contains("CheckBox"));
             if !has_checkbox { continue; }
@@ -5475,11 +5488,6 @@ mod style_attr_probe {
         // attrs — what does the card style bind, and does the ?attr chain
         // resolve to a color? data_type 2 = TYPE_ATTRIBUTE (unresolved
         // indirection = the cont.957 gap).
-        for (label, attr) in [
-            ("cardBackgroundColor", 0x7f040000u32),
-        ] {
-            let _ = (label, attr);
-        }
         // scan attrs 0x7f040000..0x7f050000 for cardBackgroundColor by name
         for id in 0x7f040000u32..0x7f050000u32 {
             if res.entry_name(id).map(|n| n.contains("cardBackgroundColor")) == Some(true) {
@@ -5862,7 +5870,7 @@ mod tint_style_probe {
             let Ok(dex) = ovelo_dex::DexFile::open(data) else { continue };
             let t = "Landroidx/appcompat/widget/AppCompatButton;";
             let Ok(Some(tidx)) = dex.type_index_of(t) else { continue };
-            let Some(def) = dex.class_defs().iter().find(|d| d.class_idx as u32 == tidx) else { continue };
+            let Some(def) = dex.class_defs().iter().find(|d| d.class_idx == tidx) else { continue };
             let Ok(cd) = dex.class_data(def) else { continue };
             for m in cd.direct_methods.iter().chain(cd.virtual_methods.iter()) {
                 let Ok(mid) = dex.method(m.method_idx) else { continue };
@@ -5902,7 +5910,7 @@ mod tint_style_probe {
             let Ok(dex) = ovelo_dex::DexFile::open(data) else { continue };
             for t in ["Lx85;", "Lut2;"] {
                 let Ok(Some(tidx)) = dex.type_index_of(t) else { continue };
-                let Some(def) = dex.class_defs().iter().find(|d| d.class_idx as u32 == tidx) else { continue };
+                let Some(def) = dex.class_defs().iter().find(|d| d.class_idx == tidx) else { continue };
                 let Ok(cd) = dex.class_data(def) else { continue };
                 eprintln!("[pb] {t} in {}", e.name);
                 for m in cd.direct_methods.iter().chain(cd.virtual_methods.iter()) {
@@ -5944,7 +5952,7 @@ mod tint_style_probe {
             let Ok(data) = ovelo_apk::zip::read_entry(&bytes, e) else { continue };
             let Ok(dex) = ovelo_dex::DexFile::open(data) else { continue };
             let Ok(Some(tidx)) = dex.type_index_of("Lrz3;") else { continue };
-            let Some(def) = dex.class_defs().iter().find(|d| d.class_idx as u32 == tidx) else { continue };
+            let Some(def) = dex.class_defs().iter().find(|d| d.class_idx == tidx) else { continue };
             let Ok(cd) = dex.class_data(def) else { continue };
             eprintln!("[pb] Lrz3 found in {}", e.name);
             for m in cd.direct_methods.iter().chain(cd.virtual_methods.iter()) {
@@ -6025,7 +6033,7 @@ mod tint_style_probe {
             }
             for t in targets {
                 let Ok(Some(tidx)) = dex.type_index_of(t) else { continue };
-                let Some(def) = dex.class_defs().iter().find(|d| d.class_idx as u32 == tidx) else { continue };
+                let Some(def) = dex.class_defs().iter().find(|d| d.class_idx == tidx) else { continue };
                 let Ok(cd) = dex.class_data(def) else { continue };
                 for m in cd.direct_methods.iter().chain(cd.virtual_methods.iter()) {
                     let Ok(mid) = dex.method(m.method_idx) else { continue };
@@ -6068,7 +6076,7 @@ mod tint_style_probe {
             let Ok(dex) = ovelo_dex::DexFile::open(data) else { continue };
             for t in targets {
                 let Ok(Some(tidx)) = dex.type_index_of(t) else { continue };
-                let Some(def) = dex.class_defs().iter().find(|d| d.class_idx as u32 == tidx) else { continue };
+                let Some(def) = dex.class_defs().iter().find(|d| d.class_idx == tidx) else { continue };
                 let Ok(cd) = dex.class_data(def) else { continue };
                 eprintln!("[pb] {t} in {name}");
                 for m in cd.direct_methods.iter().chain(cd.virtual_methods.iter()) {
@@ -6198,6 +6206,7 @@ mod tint_style_probe {
         }
     }
 
+    #[allow(dead_code)]
     fn probe_fab_textcolor_chain() {
         let path = "/Users/devin/.ovelo/store/apks/08bef0665ef3cad3e1b6352a7f22e51278dfb2a1a8d468cf20ad945735ed0785";
         let Ok(bytes) = std::fs::read(path) else {
@@ -6468,6 +6477,7 @@ mod tint_style_probe {
         }
     }
 
+    #[allow(dead_code)]
     fn probe_anki_theme_layers() {
         let path = "/Users/devin/.ovelo/store/apks/c7056f611c66fc91a8e290e18268a0d708e813704f51c66e4af1534d468f6790";
         // Probe fixture: skip when the anki blob is absent from this
@@ -6623,7 +6633,7 @@ mod efab_probe6 {
             for t in ["Lcom/google/android/material/floatingactionbutton/ExtendedFloatingActionButton;",
                       "Lcom/google/android/material/button/MaterialButton;"] {
                 let Ok(Some(tidx)) = dex.type_index_of(t) else { continue };
-                let Some(def) = dex.class_defs().iter().find(|d| d.class_idx as u32 == tidx) else { continue };
+                let Some(def) = dex.class_defs().iter().find(|d| d.class_idx == tidx) else { continue };
                 let Ok(cd) = dex.class_data(def) else { continue };
                 eprintln!("[eb] {t} in {}", e.name);
                 for m in cd.direct_methods.iter().chain(cd.virtual_methods.iter()) {
@@ -6766,7 +6776,7 @@ mod efab_probe11 {
         let Ok(bytes) = std::fs::read(path) else { eprintln!("fixture absent"); return; };
         let res = crate::res::ApkResources::open(bytes).expect("open");
         // style 0x7f130536 (EFAB.Secondary) items for textAppearance
-        let mut cur = res.style_item(0x7f130536, 0x01010034).cloned();
+        let cur = res.style_item(0x7f130536, 0x01010034).cloned();
         eprintln!("textAppearance item: {:?}", cur.as_ref().map(|e| (e.data_type, e.data)));
         // chase attr hops through a plausible theme
         if let Some(ev) = cur {
