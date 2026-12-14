@@ -42234,3 +42234,5 @@ cont.6789 — wave: tinyweatherfg welcome render, neumorphic-calc blank.
 cont.6789b — secuso dicer #17: GAME #20 chain — dice rolled w/ correct pip patterns, Sum 19 correct arithmetic (1+3+6+3+6). Honest: dice-count label suspicious "56". billthefarmer scope #18: FLAGSHIP oscilloscope graticule render.
 
 cont.6790 — fulguris browser welcome render. lincal: changelog render w/ z-order overlap (same family as beecount).
+
+cont.6791 — tasks.org: MAJOR-APP deep chain verified — Continue-without-sync → full task UI w/ correct empty state + bottom-bar FAB.
