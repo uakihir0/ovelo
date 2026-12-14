@@ -45383,3 +45383,27 @@ cont.2410 — neg-long LONG_MIN wrap pin GREEN after fixture fix (+1 test) + sha
 cont.7161 — batterytemperature live sensor: correct 30.0°C readout + live graph plotting + correct controls (honest note: mid-screen layout overlap defects). thunderbird: correct chrome + 'Upgrading databases' startup state — stuck in migration (startup-block family, honest note). billthefarmer currency: correct chrome+EU flag but rates list empty (async-data family).
 
 cont.2411 — not-int inversion pin GREEN (+1 test) + scalar census re-confirmed isolated: 4.00 allocs/call, 655ns — evidence scalar-confirm-cont2411.log.gz. Fixture lesson: int-to-long is 0x81 NOT 0x85 (0x85=long-to-float) — conversion opcode family in insn.rs is ground truth; the misencoded fixture ran long-to-float and produced F32(-1.0), a perfect discriminator. Duplicate int_to_long_sign pin removed — coverage already existed. Exact next: ref census cadence + ushr-long zero-fill pin; deferred list unchanged.
+
+cont.7162 — same GAME #32 chain positive: tap on board circle fired → board re-randomized (composition changed 4p/3n/2c → 6n/3c). Compose game interaction end-to-end (honest note: whether scoring counted can't be read from stats line).
+
+## cont.7124 — untimed LockSupport.park NEVER FIRES in feeder at all — the park-unwind corruption theory is empirically dead for this app
+
+Instrumented the new in-place untimed-park suspension path (cont.7123)
+with parkdbg: ZERO untimed park invocations across the entire boot +
+search-stall reproduction. The kotlinx CoroutineScheduler workers park
+through parkNanos (the BOUNDED path), which already returns in place
+via drain-or-sleep slices and never unwinds — so no restart-corruption
+of the scheduler control plane ever happens through parking. The
+in-place untimed park implementation (cont.7123) is correct-by-
+construction and harmless but inert in practice. CONSEQUENCE: the
+search stall is not a parking artifact at all. The remaining candidate
+space, given all validated exclusions (connect never entered, unparks
+resolve, atomics sound under the cooperative lock, workers are
+stackful and park correctly): the defect is in the guest-visible
+EXECUTION of the obfuscated coroutine machinery itself — either the
+flowOn channel protocol execution, the dispatcher state machine's
+dex-level behavior, or a primitive-semantics defect (monitor/atomic
+edge) that only the obfuscated kotlinx execution pattern exercises.
+The next leverage point is genuinely the method-body-level analysis
+of the obfuscated scheduler/channel bytecode, or a controlled testdex
+reproduction of flowOn-across-dispatchers.

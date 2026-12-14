@@ -8667,6 +8667,37 @@ fn unsafe_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 }
                 return Ok(Some(None));
             }
+            // In-place suspension for coroutine-backed workers
+            // (cont.7123): a worker with a registered corosensei
+            // yielder can park with its entire Java stack preserved —
+            // the resume lands exactly after this call, so the guest's
+            // post-park control-plane transitions (the kotlinx
+            // scheduler's bit-packed worker-state CAS protocol) execute
+            // in program order instead of being skipped wholesale by
+            // the unwind-and-restart-from-top path. Spurious wakeups
+            // are legal under the park contract, so a bounded slice
+            // suffices: the targeted unpark (wake_runnable →
+            // coroutine_ready) is the primary wakeup and the slice only
+            // bounds loss recovery. Workers without a yielder (main
+            // thread, foreign stacks) fall through to the legacy paths
+            // — suspend_worker_until refuses them itself.
+            if vm.cur_thread != 0 {
+                let due = (crate::jdk::now_ms().saturating_add(25)).max(0) as u64;
+                if crate::dbg_flag("OVELO_PARKDBG") {
+                    eprintln!(
+                        "[parkdbg] untimed park thread={} r={} yielder={}",
+                        vm.cur_thread,
+                        vm.cur_runnable,
+                        vm.worker_yielders.contains_key(&vm.cur_runnable)
+                    );
+                }
+                if crate::jdk::suspend_worker_until(vm, due) {
+                    if crate::dbg_flag("OVELO_PARKDBG") {
+                        eprintln!("[parkdbg] in-place resume r={}", vm.cur_runnable);
+                    }
+                    return Ok(Some(None));
+                }
+            }
             // Parked threads can't resume their Java stack, so run
             // queued work inline (see `park_drain`); past the nesting
             // cap it falls back to the preempt-and-requeue unwind. The
