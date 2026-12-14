@@ -45071,6 +45071,8 @@ cont.2391 — int-to-float rounding boundary pin GREEN (+1 test) + shallow-throw
 
 cont.7137 — FOSS Browser FLAGSHIP live webview: actual Codeberg site fully rendered — correct ToS banner + correct repo page (Gaukler_Faun/FOSS_Browser viewing its own repo!) with correct stats (20 watchers/84 stars/16 forks) + correct wiki content + correct HTTPS chrome. Heavy production webview positive. robot36/dapnetmobile/soundtree contentful renders.
 
+cont.7138 — edifier rc10e IR remote high-fidelity custom render: correct remote button layout with correct vector icons (power/mute/volume/inputs/bluetooth/transport). biglybt/mpvremote/whereitwent contentful renders; fennec_fdroid err (slow heavy boot).
+
 cont.2392 — long-to-double rounding boundary pin GREEN (+1 test): 2^53+1 rounds to nearest-even 2^53 — conversion rounding boundary pinned both widths (int→float 2^24, long→double 2^53). Exact next: instantiate census cadence + double-to-float narrowing rounding pin; deferred list unchanged.
 
 cont.2393 — double-to-float narrowing rounding pin GREEN (+1 test) + instantiate census re-confirmed isolated: 0.01 allocs/call, 339ns — evidence instantiate-confirm-cont2393.log.gz. 0.1d narrows to correctly-rounded 0.1f. Exact next: float-to-double widening exactness pin + deep-throw census cadence; deferred list unchanged.
