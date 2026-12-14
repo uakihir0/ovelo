@@ -44342,6 +44342,14 @@ cont.2289 — sub-long borrow + shr/ushr-long fill pins GREEN (+2 tests):
 
 cont.7051 — assistral (Vibe/Mastodon webview): ToS dialog renders correct with hyperlinks BUT accept hit-negative — likely webview hit family specimen #6. microtimer/minimalcurconv/heliodos/notificationdictionary render partial; smither dark shell.
 
+cont.2290 — add-double IEEE exactness pin GREEN (+1 test):
+- add_double_point_one_plus_point_two_is_not_point_three: 0.1+0.2 > 0.3 exactly — no decimal-niceness rounding anywhere in the double arithmetic path.
+- Exact next: float absorption pin (1e10f+1.0f=1e10f exactly absorbed) or double overflow-to-infinity pin; census cadence maintained; deferred list unchanged.
+
 cont.7052 — bluecheese: encryption UI renders correct structure (input field, self-destruct option, ciphertext area) BUT measure divergence — overlapping icon buttons, clipped labels. termuxvault/simplesmsremote dark shells; rs.ltt blank; weatherusa/taswast partial.
 
 cont.7053 — blokish GAME FLAGSHIP: correct Blokus board grid + correct red polyomino piece shapes in tray (correct distinct piece geometries) + correct 4-color player indicators + correct corner-start marker — board-game rendering end-to-end. myexpenses blank (heavy app family); veilleuse dark; gtfsrealtimemap partial.
+
+cont.2291 — mul-float overflow pin GREEN (+1 test):
+- mul_float_overflow_yields_infinity: 1e30f*1e30f=+inf — overflow produces IEEE infinity, never saturates/throws.
+- Exact next: double overflow mirror or add-long carry completion pin; census cadence maintained; deferred list unchanged.

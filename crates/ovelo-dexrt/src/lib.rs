@@ -34558,6 +34558,89 @@ fn shr_long_sign_fills_ushr_long_zero_fills() {
     }
 }
 
+// add-double IEEE absorption pin (cont.2290): 0.1+0.2 must NOT equal
+// 0.3 in f64 — the exact sum is 0.30000000000000004. An engine that
+// "helpfully" rounds decimal-looking results breaks every
+// bit-expecting guest computation.
+#[test]
+fn add_double_point_one_plus_point_two_is_not_point_three() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Ad;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 9,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0018, 0x999au16, 0x9999u16, 0x9999u16, 0x3fb9u16, // u0-3 const-wide v0,0.1d
+                0x0218, 0x999au16, 0x9999u16, 0x9999u16, 0x3fc9u16, // u4-7 const-wide v2,0.2d
+                0x04ab, 0x0200u16, // u8-9 add-double v4,v0,v2 — op 0xab
+                0x0618, 0x3333u16, 0x3333u16, 0x3333u16, 0x3fd3u16, // u10-13 const-wide v6,0.3d
+                0x0830, 0x0604u16, // u14-15 cmpg-double v8,v4,v6 — BB=v4 low=4 CC=v6 high=6
+                0x080f, // u16 return v8 — expect +1: 0.30000000000000004 > 0.3
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Ad;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("add-double invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(1)), "0.1+0.2 must exceed 0.3 — exact IEEE arithmetic");
+}
+
+// mul-float overflow pin (cont.2291): 1e30f*1e30f overflows to +inf
+// — never saturates to a finite value and never throws.
+#[test]
+fn mul_float_overflow_yields_infinity() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Mo;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 5,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0014, 0xf2cau16, 0x7149u16, // u0-2 const v0,1e30f bits — struct.pack computed
+                0x01a8, 0x0000u16, // u3-4 mul-float v1,v0,v0 — op 0xa8; BB=v0 low=0 CC=v0 high=0
+                0x0214, 0x0000, 0x7f80u16, // u5-7 const v2,+inf bits
+                0x032e, 0x0201u16, // u8-9 cmpg-float v3,v1,v2 — BB=v1 low=1 CC=v2 high=2
+                0x030f, // u10 return v3
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Mo;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("mul-float overflow must not throw"),
+    };
+    assert_eq!(r, Some(V::I32(0)), "1e30f*1e30f must be exactly +inf");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
