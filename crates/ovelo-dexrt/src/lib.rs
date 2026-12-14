@@ -24189,6 +24189,50 @@ fn instantiate_bare_alloc_census() {
     eprintln!("[bench] instantiate bare (no ctor): {el:.0} ns/call, {allocs:.2} allocs/call over {n} iterations");
 }
 
+// Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
+// scalar and a reference argument — the pattern interning covers pure
+// scalar shapes, so mixed shapes exercise the non-interned pattern
+// construction path. New census surface.
+#[test]
+fn virtual_mixed_arity2_dispatch_alloc_census() {
+    let cls = C {
+        ext: false,
+        class: "Lbench/Mx;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "setTagLevel",
+            lits: &[],
+            ret: "V",
+            params: &["I", "Ljava/lang/Object;"],
+            is_virtual: true,
+            regs: 3,
+            ins: 3,
+            outs: 0,
+            insns: vec![0x000e],
+            tries: vec![],
+        }],
+    };
+    let (bytes, _ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let target = vm.instantiate("Lbench/Mx;").unwrap();
+    let s = crate::jdk::jstr(&mut vm, "x");
+    for _ in 0..200 {
+        let _ = vm.call_virtual(target, "setTagLevel", &[V::I32(3), s]);
+    }
+    let n = 2000u32;
+    let a0 = alloctrace::ALLOCS.load(std::sync::atomic::Ordering::Relaxed);
+    let t0 = std::time::Instant::now();
+    for _ in 0..n {
+        let _ = vm.call_virtual(target, "setTagLevel", &[V::I32(3), s]);
+    }
+    let el = t0.elapsed().as_nanos() as f64 / n as f64;
+    let allocs = (alloctrace::ALLOCS.load(std::sync::atomic::Ordering::Relaxed) - a0) as f64 / n as f64;
+    eprintln!("[bench] virtual mixed arity-2 dispatch: {el:.0} ns/call, {allocs:.2} allocs/call over {n} iterations");
+}
+
 // Mixed ref+depth-3 chain census (cont.2081): virtual dispatch with a
 // reference argument through a 3-deep override chain — resolution walks
 // the chain per miss but the cache should make steady state depth-free.
