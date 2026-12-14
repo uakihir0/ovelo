@@ -42348,3 +42348,5 @@ cont.6799 — wave: markor intro render, traficparis shell.
 cont.6800 — gravityplay: FLAGSHIP landscape space-game render (nebula+stars canvas, HUD counters correct). solitaire-collection shell-only.
 
 cont.6801 — diceoverflow: correct board render w/ accurate dice pips. wikianime blank.
+
+cont.6802 — andstatus: correct version introspection; GET STARTED navigates but body empty (transition partial).
