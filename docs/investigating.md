@@ -43544,3 +43544,5 @@ cont.6983 — passwordgenerator FULL CHAIN: GENERATE RANDOM PASSWORD tap fires �
 cont.2193 — instance cross-class isolation pin GREEN:
 - instance_fields_are_isolated_across_classes: ga.v=3 and gb.v=7 coexist exactly — field canonicalization keyed class-including for instance storage too. Isolation coverage complete: per-object (cont.2154), static cross-class (cont.2192), instance cross-class (cont.2193). Suite 1059+.
 - Exact next: census cadence; next lane — string building ops or arithmetic boundary values; deferred list unchanged.
+
+cont.6984 — devinettes RIDDLE CHAIN: list enumerates → tap fires → riddle detail ("What walks on four legs in the morning..." — correct Sphinx riddle) + guess field + submit; about page also navigable (multi-screen). piholedroid: android_asset family specimen #4 (consistent cordova asset failure). tomtasche.reader/mindfulscale/doodle/admincontrol/freegate: shells.
