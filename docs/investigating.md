@@ -43532,3 +43532,5 @@ Closure evidence chain: upstream DayFragment.kt/DayEventsAdapter.kt
 (fossify calendar source, github clone) + runtime METHDBG setAdapter
 witnesses. compat.md row corrected. Residual leaf in the row is only
 the cosmetic text-advance overlap.
+
+cont.6982 — bluelinesolarinfo: correct no-GPS degradation BUT "Timezone: UTC (1969-12-31 16:00:00)" — EPOCH-ZERO time leaking into UI (unset timestamp rendered instead of hidden — time/fmt family specimen). gdroid/esperantajvortaroj/archerystats: shells. smp/ordunte: dark.
