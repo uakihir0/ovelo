@@ -6650,3 +6650,166 @@ mod efab_probe6 {
         }
     }
 }
+
+#[cfg(test)]
+mod efab_probe7 {
+    /// Dump the m3_fab_efab_foreground_color_selector (0x7f0600e0)
+    /// compiled XML — which state items and which attr refs the runtime
+    /// pick must resolve.
+    #[test]
+    #[ignore]
+    fn probe_efab_selector_doc() {
+        let path = "/Users/devin/.ovelo/store/apks/08bef0665ef3cad3e1b6352a7f22e51278dfb2a1a8d468cf20ad945735ed0785";
+        let Ok(bytes) = std::fs::read(path) else { eprintln!("fixture absent"); return; };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        let Some(doc) = res.document(0x7f0600e0) else { eprintln!("no doc"); return; };
+        for e in doc.iter() {
+            let mut line = format!("d{} <{}>", e.depth, e.name);
+            for a in &e.attrs {
+                line.push_str(&format!(" {}={:?}", a.name, a.value));
+            }
+            eprintln!("{line}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod efab_probe8 {
+    #[test]
+    #[ignore]
+    fn probe_efab_selector_attrs() {
+        let path = "/Users/devin/.ovelo/store/apks/08bef0665ef3cad3e1b6352a7f22e51278dfb2a1a8d468cf20ad945735ed0785";
+        let Ok(bytes) = std::fs::read(path) else { eprintln!("fixture absent"); return; };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        for a in [2130968892u32, 2130968906] {
+            eprintln!("ATTR {a:#x} name={:?}", res.entry_name(a).unwrap_or("?"));
+            let defs = res.styles_with_attr(a);
+            eprintln!("  defined in {} styles; first:", defs.len());
+            for (sid, nm) in defs.iter().take(6) {
+                let it = res.style_item(*sid, a);
+                eprintln!("    {sid:#x} {nm} -> {:?}", it.map(|e| (e.data_type, e.data)));
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod efab_probe9 {
+    #[test]
+    #[ignore]
+    fn probe_efab_theme_colors() {
+        let path = "/Users/devin/.ovelo/store/apks/08bef0665ef3cad3e1b6352a7f22e51278dfb2a1a8d468cf20ad945735ed0785";
+        let Ok(bytes) = std::fs::read(path) else { eprintln!("fixture absent"); return; };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        for th in [0x7f130475u32, 0x7f130479, 0x7f130478, 0x7f130402, 0x7f130318] {
+            eprintln!("THEME {th:#x} {:?}", res.entry_name(th).unwrap_or("?"));
+            for a in [0x7f04013cu32, 0x7f04014a] {
+                let it = res.style_item(th, a);
+                eprintln!("    {a:#x} ({:?}) -> {:?}", res.entry_name(a).unwrap_or("?"), it.map(|e| (e.data_type, e.data)));
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod efab_probe10 {
+    /// Replay resolve_color_id_impl's hops statically for the EFAB
+    /// foreground selector with the observed runtime chain
+    /// [Xiaomi, Theme_Light, Theme_Dark.Launcher] — pinpoint the failing hop.
+    #[test]
+    #[ignore]
+    fn probe_efab_replay() {
+        let path = "/Users/devin/.ovelo/store/apks/08bef0665ef3cad3e1b6352a7f22e51278dfb2a1a8d468cf20ad945735ed0785";
+        let Ok(bytes) = std::fs::read(path) else { eprintln!("fixture absent"); return; };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        let chain = [0x7f130475u32, 0x7f130479, 0x7f130478];
+        // style resolution first: xml_style 0x7f130536 -> textColor item
+        for style in [0x7f130536u32, 0x7f13052f] {
+            let it = res.style_item(style, 0x01010098);
+            eprintln!("STYLE {style:#x} textColor -> {:?}", it.map(|e| (e.data_type, e.data)));
+        }
+        // selector entry
+        let mut id = 0x7f0600e0u32;
+        for _ in 0..8 {
+            let Some(ev) = res.entry_value(id) else { eprintln!("entry_value {id:#x} -> NONE"); break; };
+            eprintln!("EV {id:#x} type={:#x} data={:#x} str={:?}", ev.data_type, ev.data, ev.string);
+            if ev.data_type == 0x01 { id = ev.data; continue; }
+            if ev.data_type == 0x03 {
+                // document pick: resting item attr
+                let doc = res.document(id).unwrap();
+                for e in doc.iter().filter(|e| e.depth == 1 && e.name == "item") {
+                    let state = e.attrs.iter().any(|a| a.name.starts_with("state_"));
+                    eprintln!("  item state={state} color={:?}", e.android("color"));
+                }
+                // resting pick = attr 0x7f04014a -> chain
+                let attr = 0x7f04014au32;
+                for theme in chain {
+                    if let Some(n) = res.style_item(theme, attr) {
+                        eprintln!("  attr {attr:#x} in theme {theme:#x} -> type={:#x} data={:#x} name={:?}", n.data_type, n.data, res.entry_name(n.data).unwrap_or("-"));
+                        if n.data_type == 0x01 { id = n.data; }
+                        break;
+                    }
+                }
+                continue;
+            }
+            break;
+        }
+    }
+}
+
+#[cfg(test)]
+mod efab_probe11 {
+    /// M3 styles carry android:textAppearance (?attr/textAppearanceLabelLarge)
+    /// rather than android:textSize — verify the appearance chain reaches a
+    /// textSize the ctor extraction could seed.
+    #[test]
+    #[ignore]
+    fn probe_efab_appearance() {
+        let path = "/Users/devin/.ovelo/store/apks/08bef0665ef3cad3e1b6352a7f22e51278dfb2a1a8d468cf20ad945735ed0785";
+        let Ok(bytes) = std::fs::read(path) else { eprintln!("fixture absent"); return; };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        // style 0x7f130536 (EFAB.Secondary) items for textAppearance
+        let mut cur = res.style_item(0x7f130536, 0x01010034).cloned();
+        eprintln!("textAppearance item: {:?}", cur.as_ref().map(|e| (e.data_type, e.data)));
+        // chase attr hops through a plausible theme
+        if let Some(ev) = cur {
+            if ev.data_type == 0x02 {
+                for theme in [0x7f130479u32, 0x7f130478] {
+                    if let Some(n) = res.style_item(theme, ev.data) {
+                        eprintln!("  attr {:#x} in {theme:#x} -> type={:#x} data={:#x} name={:?}", ev.data, n.data_type, n.data, res.entry_name(n.data).unwrap_or("-"));
+                        if n.data_type == 0x01 {
+                            let app = n.data;
+                            for (k,_) in res.style_attrs(app) {
+                                if let Some(e2) = res.style_item(app, k) {
+                                    eprintln!("    appearance item {k:#x} {:?} type={:#x} data={:#x}", res.entry_name(k).unwrap_or("?"), e2.data_type, e2.data);
+                                }
+                            }
+                        }
+                        break;
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod efab_probe12 {
+    #[test]
+    #[ignore]
+    fn probe_efab_appearance_items() {
+        let path = "/Users/devin/.ovelo/store/apks/08bef0665ef3cad3e1b6352a7f22e51278dfb2a1a8d468cf20ad945735ed0785";
+        let Ok(bytes) = std::fs::read(path) else { eprintln!("fixture absent"); return; };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        for id in [0x7f1302e6u32] {
+            eprintln!("APP {id:#x} {:?}", res.entry_name(id).unwrap_or("?"));
+            for k in [0x01010095u32, 0x01010098, 0x01010094, 0x010103ac] {
+                eprintln!("    {k:#x} -> {:?}", res.style_item(id, k).map(|e| (e.data_type, e.data)));
+            }
+            // dump all direct attrs
+            for (k, _) in res.style_attrs(id) {
+                eprintln!("    attr {k:#x} {:?} -> {:?}", res.entry_name(k).unwrap_or("?"), res.style_item(id, k).map(|e| (e.data_type, e.data)));
+            }
+        }
+    }
+}
