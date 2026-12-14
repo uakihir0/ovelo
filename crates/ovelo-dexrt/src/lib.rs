@@ -28376,6 +28376,48 @@ fn const_high16_places_literal_in_high_bits() {
     assert_eq!(r, Some(V::I32(1)), "0x3f80 in high bits is float 1.0 — converts to int 1");
 }
 
+// const-wide/high16 pin (cont.2168): the literal must land in the
+// high 16 bits of the wide pair — 0x3ff0 becomes 0x3ff0000000000000,
+// the bit pattern of double 1.0. Every double constant in real dex
+// encodes this way.
+#[test]
+fn const_wide_high16_places_literal_in_high_bits() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Wh;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 4,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0019, 0x3ff0, // const-wide/high16 v0,0x3ff0 — op 0x19; bits of double 1.0 in pair v0-v1
+                0x028a, // double-to-int v2,v0 — op 0x8a; 12x high byte (B<<4)|A = (0<<4)|2 = 0x02 — patched
+                0x020f, // return v2
+            ],
+            tries: vec![],
+        }],
+    };
+    let mut cls = cls;
+    cls.methods[0].insns[2] = 0x028a; // high byte = (B<<4)|A = (0<<4)|2 = 0x02 — already correct; no-op patch guard
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Wh;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("const-wide/high16 invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(1)), "0x3ff0 in wide high bits is double 1.0 — converts to int 1");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
