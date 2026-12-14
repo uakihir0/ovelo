@@ -43033,3 +43033,7 @@ cont.2144 — argument-passing pin GREEN:
 - invoke_static_argument_arrives_exactly: 5 passed through invoke-static's register encoding arrives in the callee's tail param and doubles to exactly 10 — 35c register nibbles and params-in-tail layout pinned together.
 - 35c nail-down: arg count is bits 12-15 (HIGH nibble of high byte), G/5th-reg bits 8-11 — inverted from the naive reading; a count-in-low-nibble encoding silently passes ZERO arguments (fifth fixture-encoding catch class).
 - Exact next: census re-confirmation; one correctness pin per segment; deferred list unchanged.
+
+cont.2145 — two-argument invoke pin GREEN:
+- invoke_static_two_args_arrive_in_order: 7,2 through the 35c nibble packing subtract to exactly 5 — argument ORDER through the C/D nibbles pinned. Suite 1018+.
+- Exact next: guest-side invoke-virtual pin; census re-confirmation; deferred list unchanged.
