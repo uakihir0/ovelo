@@ -45691,6 +45691,8 @@ cont.2439 — per-instance field independence pin GREEN first-try (+1 test; writ
 
 cont.7191 — billthefarmer tuner (family #23) FLAGSHIP instrument: correct C₀ note display + correct cent deviation + correct 440Hz reference + correct stave + correct cent scale with center needle + correct 44100Hz sample rate.
 
+cont.2440 — if-eq distinct-reference pin GREEN after fixing OWN fixture const/4 nibble recurrence (0x2112 writes v1 not v2 — lit is HIGH nibble: correct (1<<4)|2=0x12 → 0x1212; the RECURRING offender). Lesson reinforced: a failing pin is a fixture bug until proven otherwise — check const/4 nibble encoding FIRST before suspecting the engine; existing if_eq_compares_references_by_identity pin already proved the lane correct. + instantiate census re-confirmed isolated: 0.01 allocs/call — evidence instantiate-confirm-cont2440.log.gz. Exact next: scalar census cadence + fill-array null-array fault pin (fresh lane); deferred list unchanged.
+
 cont.7192 — gravityplay GAME #35: live gameplay directly visible — correct space starfield + correct HUD (hearts x37458 + x52 counters + pause/restart buttons). Dense game canvas end-to-end.
 
 cont.7193 — datum FLAGSHIP live map: satellite-style world tiles fully rendered (Europe/North Africa visible) + correct crosshair + correct Esri/OSM attribution + correct dialog. Honest note: 'Got it' hit-negative.
