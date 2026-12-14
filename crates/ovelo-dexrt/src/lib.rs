@@ -453,6 +453,44 @@ type HostMethodIndex = HashMap<String, Vec<(usize, u32)>>;
 
 /// DEX interpreter over one or more [`DexFile`]s (multi-dex apps) —
 /// heap, threads, and interpreter state for one guest.
+
+/// Lazy throw-site capture (cont.2075): at `athrow` the live frame
+/// indexes are boxed (one allocation, depth-independent) instead of
+/// formatting `describe_method` per frame eagerly. The description is
+/// rendered only when an uncaught-report or stack-trace path actually
+/// reads it — most caught exceptions never pay the formatting cost.
+pub(crate) enum ThrowSite {
+    Snapshot(Box<[GIdx]>),
+    Desc(Box<str>),
+}
+
+impl ThrowSite {
+    pub(crate) fn render(&self, vm: &Vm) -> String {
+        match self {
+            ThrowSite::Desc(s) => s.to_string(),
+            ThrowSite::Snapshot(frames) => {
+                let mut out = String::new();
+                let mut prev = None;
+                for &midx in frames.iter().rev() {
+                    if Some(midx) == prev {
+                        continue;
+                    }
+                    prev = Some(midx);
+                    if !out.is_empty() {
+                        out.push_str(" <- ");
+                    }
+                    out.push_str(&vm.describe_method(midx));
+                    if out.len() > 700 {
+                        out.push_str(" <- ...");
+                        break;
+                    }
+                }
+                out
+            }
+        }
+    }
+}
+
 pub struct Vm {
     dexes: Vec<DexFile>,
     /// Object heap (public for tests / host plumbing).
@@ -553,8 +591,11 @@ pub struct Vm {
     depth: u32,
     /// Method refs of live frames, for recursion diagnosis.
     stack: Vec<GIdx>,
-    /// handle → guest method that `athrow`ed it (for uncaught reports).
-    throw_sites: HashMap<u32, String>,
+    /// handle → lazy capture of the throwing stack (for uncaught
+    /// reports). Snapshot-at-throw costs one boxed-slice alloc
+    /// regardless of depth; formatting is deferred until a report
+    /// actually reads it.
+    throw_sites: HashMap<u32, ThrowSite>,
     /// handle → ParseException error offset — throwable objects carry
     /// no pseudo-field map, so parse failures record the offset here
     /// for `getErrorOffset` to read back.
@@ -7091,7 +7132,7 @@ impl Vm {
         let site = self
             .throw_sites
             .get(&h)
-            .map(|s| format!(" thrown in {s}"))
+            .map(|s| format!(" thrown in {}", s.render(self)))
             .unwrap_or_default();
         let mut base = match self.heap.get(h) {
             Some(Obj::Throwable { descriptor, detail }) => {
@@ -9080,8 +9121,8 @@ impl Vm {
         // Runtime-generated throws carry no `throw` insn — credit the
         // frame that produced it so diagnostics name the method.
         if !self.stack.is_empty() {
-            let site = self.throw_site_desc();
-            self.throw_sites.insert(h, site);
+            self.throw_sites
+                .insert(h, ThrowSite::Snapshot(self.stack.as_slice().into()));
         }
         E::Throw(h)
     }
@@ -15905,7 +15946,7 @@ impl Vm {
                 descriptor: "Ljava/lang/ArithmeticException;".into(),
                 detail: desc.into(),
             });
-            v.throw_sites.insert(h, site.clone());
+            v.throw_sites.insert(h, ThrowSite::Desc(site.clone().into()));
             Err(E::Throw(h))
         };
         match trap {
@@ -17652,11 +17693,14 @@ impl Vm {
                 // helper (FragmentManager force-complete & co) would
                 // otherwise clobber the real origin site.
                 if !self.stack.is_empty() {
-                    let site = self.throw_site_desc();
-                    self.throw_sites.entry(h).or_insert(site);
+                    self.throw_sites
+                        .entry(h)
+                        .or_insert(ThrowSite::Snapshot(self.stack.as_slice().into()));
                 } else {
                     let site = self.describe_method(fr.loc.midx).to_string();
-                    self.throw_sites.entry(h).or_insert(site);
+                    self.throw_sites
+                        .entry(h)
+                        .or_insert(ThrowSite::Desc(site.into()));
                 }
                 return Err(E::Throw(h));
             }
@@ -23458,6 +23502,207 @@ fn dispatch_cost_microbench() {
 /// allocate the removed per-call args copy. Not a strict count assert
 /// (heap object + frame internals legitimately allocate); the census
 /// prints allocs/instantiate for docs/evidence comparisons.
+// Lazy throw-site pin (cont.2075), BOTH directions:
+// (1) a caught/uncaught exception keeps correct type + throw-site
+// identity materialized lazily with full detail (no stale/missing
+// state) even when inspected late, after the frames have unwound;
+// (2) the snapshot is captured at athrow time — the site names the
+// throwing method chain, not whatever the stack looks like later.
+#[test]
+fn lazy_throw_site_materializes_full_detail_after_unwind() {
+    let exc = C {
+        ext: false,
+        class: "Ljava/lang/RuntimeException;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "<init>",
+            lits: &[],
+            ret: "V",
+            params: &[],
+            is_virtual: false,
+            regs: 1,
+            ins: 1,
+            outs: 0,
+            insns: vec![0x000e],
+            tries: vec![],
+        }],
+    };
+    let chain = C {
+        ext: false,
+        class: "Lpin/D;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "c",
+            lits: &[],
+            ret: "V",
+            params: &[],
+            is_virtual: false,
+            regs: 1,
+            ins: 0,
+            outs: 1,
+            insns: vec![
+                0x0022, 0x0000,
+                0x1070, 0x0000, 0x0000,
+                0x0027,
+                0x000e,
+            ],
+            tries: vec![],
+        }],
+    };
+    let (mut bytes, ix) = build(&[exc, chain]);
+    let ty = ix.t("Ljava/lang/RuntimeException;") as u16;
+    let init = ix.m("Ljava/lang/RuntimeException;", "<init>") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        match u16::from_le_bytes([bytes[i], bytes[i + 1]]) {
+            0x0022 => bytes[i + 2..i + 4].copy_from_slice(&ty.to_le_bytes()),
+            0x1070 => bytes[i + 2..i + 4].copy_from_slice(&init.to_le_bytes()),
+            _ => {}
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/D;", "c").into();
+    let h = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Err(E::Throw(h)) => h,
+        _ => panic!("expected throw"),
+    };
+    // Frames have fully unwound by now — the lazy snapshot must still
+    // materialize the original throwing method, proving no stale or
+    // missing state after the stack is gone.
+    let desc = vm.describe_throw(h);
+    assert!(
+        desc.contains("Ljava/lang/RuntimeException;"),
+        "type missing from materialized description: {desc}"
+    );
+    assert!(
+        desc.contains("c(") || desc.contains(";.c"),
+        "throwing method missing from late materialization: {desc}"
+    );
+}
+
+// Deep-chain exception census (cont.2075): guest A calls B calls C
+// which throws — the throw propagates through guest frames, the shape
+// real apps produce. invoke-static encoding: 0x71/35c patched.
+#[test]
+fn exception_deep_chain_alloc_census() {
+    let exc = C {
+        ext: false,
+        class: "Ljava/lang/RuntimeException;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "<init>",
+            lits: &[],
+            ret: "V",
+            params: &[],
+            is_virtual: false,
+            regs: 1,
+            ins: 1,
+            outs: 0,
+            insns: vec![0x000e],
+            tries: vec![],
+        }],
+    };
+    let chain = C {
+        ext: false,
+        class: "Lbench/D;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![
+            M {
+                name: "c",
+                lits: &[],
+                ret: "V",
+                params: &[],
+                is_virtual: false,
+                regs: 1,
+                ins: 0,
+                outs: 1,
+                insns: vec![
+                    0x0022, 0x0000, // new-instance v0,RuntimeException
+                    0x1070, 0x0000, 0x0000, // invoke-direct {v0},<init>
+                    0x0027, // athrow v0
+                    0x000e,
+                ],
+                tries: vec![],
+            },
+            M {
+                name: "b",
+                lits: &[],
+                ret: "V",
+                params: &[],
+                is_virtual: false,
+                regs: 1,
+                ins: 0,
+                outs: 0,
+                insns: vec![
+                    0x0071, 0x0000, 0x0000, // invoke-static {},c (patched)
+                    0x000e,
+                ],
+                tries: vec![],
+            },
+            M {
+                name: "a",
+                lits: &[],
+                ret: "V",
+                params: &[],
+                is_virtual: false,
+                regs: 1,
+                ins: 0,
+                outs: 0,
+                insns: vec![
+                    0x0071, 0x0000, 0x0000, // invoke-static {},b (patched)
+                    0x000e,
+                ],
+                tries: vec![],
+            },
+        ],
+    };
+    let (mut bytes, ix) = build(&[exc, chain]);
+    let ty = ix.t("Ljava/lang/RuntimeException;") as u16;
+    let init = ix.m("Ljava/lang/RuntimeException;", "<init>") as u16;
+    let mc = ix.m("Lbench/D;", "c") as u16;
+    let mb = ix.m("Lbench/D;", "b") as u16;
+    let mut invoke_seen = 0usize;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        match u16::from_le_bytes([bytes[i], bytes[i + 1]]) {
+            0x0022 => bytes[i + 2..i + 4].copy_from_slice(&ty.to_le_bytes()),
+            0x1070 => bytes[i + 2..i + 4].copy_from_slice(&init.to_le_bytes()),
+            0x0071 => {
+                // first invoke-static occurrence is in b() targeting c;
+                // second is in a() targeting b.
+                let m = if invoke_seen == 0 { mc } else { mb };
+                invoke_seen += 1;
+                bytes[i + 2..i + 4].copy_from_slice(&m.to_le_bytes());
+            }
+            _ => {}
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lbench/D;", "a").into();
+    for _ in 0..50 {
+        let _ = vm.invoke(midx, vec![], InvokeKind::Static);
+    }
+    let n = 500u32;
+    let a0 = alloctrace::ALLOCS.load(std::sync::atomic::Ordering::Relaxed);
+    let t0 = std::time::Instant::now();
+    for _ in 0..n {
+        let _ = vm.invoke(midx, vec![], InvokeKind::Static);
+    }
+    let el = t0.elapsed().as_nanos() as f64 / n as f64;
+    let allocs = (alloctrace::ALLOCS.load(std::sync::atomic::Ordering::Relaxed) - a0) as f64 / n as f64;
+    eprintln!("[bench] exception deep-chain throw: {el:.0} ns/throw, {allocs:.2} allocs/throw over {n} iterations");
+}
+
 // Exception slow-path census (cont.2073): measure the per-throw
 // cost of the uncaught-exception materialization lane — new-instance
 // + <init> + athrow inside a guest method, invoked through the host
