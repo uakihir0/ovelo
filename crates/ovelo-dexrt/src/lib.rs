@@ -38374,6 +38374,51 @@ fn iput_wide_on_null_receiver_throws() {
     }
 }
 
+// iget-wide null receiver fault pin (cont.2354): reading a wide field
+// through a null receiver faults — the null-fault family is complete
+// across widths in both directions.
+#[test]
+fn iget_wide_on_null_receiver_throws() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Iguw;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[("J", "g")],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "J",
+            params: &[],
+            is_virtual: false,
+            regs: 4,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0012, // u0: const/4 v0,0 — null receiver
+                0x0253, 0x0000, // u1-2: iget-wide v2,v0,g — 22c (B<<4)|A = (0<<4)|2 = 0x02, op 0x53; field idx patched; must fault on null
+                0x0210, // u3: return-wide v2 — unreached if correct
+            ],
+            tries: vec![],
+        }],
+    };
+    ovelo_dex::testdex::extra_fref("Lpin/Iguw;", "J", "g");
+    let (mut bytes, ix) = build(&[cls]);
+    let fidx = ix.f("Lpin/Iguw;", "g") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x0253 {
+            bytes[i + 2..i + 4].copy_from_slice(&fidx.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Iguw;", "mk").into();
+    match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(_) => panic!("iget-wide on null receiver must throw"),
+        Err(_) => {}
+    }
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
