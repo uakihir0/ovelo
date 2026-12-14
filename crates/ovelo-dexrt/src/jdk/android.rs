@@ -21738,6 +21738,10 @@ fn context_call(
                     let c = class_of(vm, args[0]);
                     Some(Some(jstr(vm, &dotted(&c))))
                 }
+                // -1 (no launching uid): ovelo never launches an activity
+                // from another app — the bare 0 stub_ret produced is the
+                // ROOT uid, the worst possible wrong answer.
+                "getLaunchedFromUid" => Some(Some(V::I32(-1))),
                 "getComponentName" => Some(Some(component_name_for(
                     vm,
                     vm.guest_package.clone(),
