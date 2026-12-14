@@ -33,11 +33,11 @@ if ! bash tools/input-harness/wait-input-done.sh "$LOG" 'script complete' 1 60 1
 fi
 sleep 2
 pkill -f "ovelo run" 2>/dev/null || true
-FEATURES=$(grep -c "glue. invoke kind=1 method=getSupportedFeatures" "$LOG" 2>/dev/null || echo 0)
-CONVERT=$(grep -c "glue. invoke kind=3 method=convertSettings" "$LOG" 2>/dev/null || echo 0)
-DARKEN=$(grep -c "glue. invoke kind=4 method=setAlgorithmicDarkeningAllowed" "$LOG" 2>/dev/null || echo 0)
-UOE=$(grep -c "UnsupportedOperationException" "$LOG" 2>/dev/null || echo 0)
-NAV=$(grep -c "nav onPageFinished delivered" "$LOG" 2>/dev/null || echo 0)
+FEATURES=$(grep -c "glue. invoke kind=1 method=getSupportedFeatures" "$LOG" 2>/dev/null | head -1); FEATURES=${FEATURES:-0}
+CONVERT=$(grep -c "glue. invoke kind=3 method=convertSettings" "$LOG" 2>/dev/null | head -1); CONVERT=${CONVERT:-0}
+DARKEN=$(grep -c "glue. invoke kind=4 method=setAlgorithmicDarkeningAllowed" "$LOG" 2>/dev/null | head -1); DARKEN=${DARKEN:-0}
+UOE=$(grep -c "UnsupportedOperationException" "$LOG" 2>/dev/null | head -1); UOE=${UOE:-0}
+NAV=$(grep -c "nav onPageFinished delivered" "$LOG" 2>/dev/null | head -1); NAV=${NAV:-0}
 if [ "$FEATURES" -ge 1 ] && [ "$CONVERT" -ge 1 ] && [ "$DARKEN" -ge 1 ] && [ "$UOE" -eq 0 ] && [ "$NAV" -ge 1 ]; then
   echo "PASS: androidx.webkit glue chain complete (features=$FEATURES convert=$CONVERT nav=$NAV)"
   exit 0
