@@ -46053,3 +46053,5 @@ cont.7230 — panosp high-fidelity permission-introspection: correct per-permiss
 cont.2471 — packed-switch-inside-loop pin GREEN first-try (+1 test; 3 iterations accumulate 1+10+100=111 — dispatch re-entry correct) + shallow census re-confirmed isolated: 5.02 allocs/throw — evidence shallow-throw-confirm-cont2471.log.gz. Fixture: 22b add-int/lit8 unit1 = lit<<8|BB; packed payload targets relative to switch start. Suite crossed 1400 total tests. Exact next: instantiate census cadence + sparse-switch-in-loop or try-in-loop interaction pin; deferred list unchanged.
 
 cont.7231 — secuso todolist (family #29): SKIP chain → correct main (All tasks + correct 'No tasks available' empty + ADD NEW TASK + FAB). HONEST NEGATIVE: FAB hit-negative — toolbar state changed but no add dialog (FAB hit family, antennaPod same).
+
+cont.7232 — billthefarmer crossword (family #24) correct anagram grid (1-7 numbered cells correct green/yellow + Letters:7 HUD). yahtzeedicer/easydice correct shells. geojoystick dense.
