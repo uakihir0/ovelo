@@ -41758,6 +41758,46 @@ fn shl_long_one_shift63_is_long_min() {
     assert_eq!(r, Some(V::I64(i64::MIN)), "1 shl 63 must reach the sign bit");
 }
 
+// div-int truncation pin (cont.2415): integer division truncates
+// toward zero — -7 / 2 is -3, never floor -4. Sign-discriminating
+// since floor and truncation diverge exactly on negative dividends.
+#[test]
+fn div_int_negative_dividend_truncates_toward_zero() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Dtz;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 4,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0113, 0xfff9, // u0-1: const/16 v1,-7 — 21s unit0 = 0x13|(1<<8); lit16 -7 = 0xfff9
+                0x2212, // u2: const/4 v2,2 — high byte (lit2<<4)|A2 = 0x22
+                0x0393, 0x0201, // u3-4: div-int v3,v1,v2 — div-int 0x93; 23x unit0 = 0x93|(3<<8); unit1 = CC<<8|BB = (2<<8)|1
+                0x030f, // u5: return v3
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Dtz;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("div-int invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(-3)), "-7/2 must truncate to -3, not floor -4");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern

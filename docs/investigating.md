@@ -45468,3 +45468,5 @@ dispatcher wrapper family and trace the submission chain inward.
 cont.2414 — shl-long high-bit pin GREEN (+1 test) + shallow census re-confirmed isolated: 5.02 allocs/throw — evidence shallow-throw-confirm-cont2414.log.gz. Long shift family completed at the top-bit boundary: shl reaches sign bit, shr sign-fills, ushr zero-fills. Exact next: instantiate census cadence + float-to-int NaN saturation pin or div-lit16; deferred list unchanged.
 
 cont.7165 — periodical correct December-2026 month grid with correct day-of-week alignment (Dec 6 Sunday correct) + correct weekday header. bonjourbrowser/rumble contentful.
+
+cont.2415 — div-int truncation pin GREEN after fixture fix (+1 test) + instantiate census re-confirmed isolated: 0.01 allocs/call — evidence instantiate-confirm-cont2415.log.gz. Fixture lesson recurrence: 23x dest register counts against regs size — v3 needs regs=4 not 3; reg_idx load validation catches it every time. -7/2 truncates to -3 (toward zero, not floor). Exact next: scalar census cadence + rem-int dividend-sign pin; deferred list unchanged.
