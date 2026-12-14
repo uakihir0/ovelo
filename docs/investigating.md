@@ -45992,3 +45992,5 @@ to the dex, so device avoidance must come from INPUTS, not threading:
     in the bundled kotlin version.
 (c) The user-facing severity model is unchanged: everything in
     feeder funnels through this one bug.
+
+cont.2460 — mul-long/2addr write-back pin GREEN after fixture fix (+1 test; 65536² = 2³² wide multiply). Encoding nail-down reinforcement: const-wide 51l payload units are LE u16s at <<0/16/32/48 — 65536 needs unit1=0x0001 (NOT unit2), misplacement made operands 2³² and product wrapped to exactly 0 — perfectly discriminating again. + instantiate census re-confirmed isolated: 0.01 allocs/call — evidence instantiate-confirm-cont2460.log.gz. Exact next: scalar census cadence + div-float/2addr pin; deferred list unchanged.
