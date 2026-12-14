@@ -43606,3 +43606,31 @@ cont.2204 — wide array high-bits pin GREEN:
 cont.6991 — yucata.envoy: correct no-login degradation ("[please configure a username]" + X placeholders + "incomplete login information"). bikesharinghub: correct "Last update: never" but welcome-dialog overlap measure defect. k9/videowallpaper/mqtt/gpgapp: shells/dark.
 
 cont.6992 — possin (crypto payment terminal) FLAGSHIP render: correct v1.9 version introspection + payment/settings icon grid + branding all materialized. tvremote/dnshero/coverfetch/chordprogressionhelper: shells/dark.
+
+## cont.6979 — fossify calendar write path verified end-to-end (event creation)
+
+Full interactive pipeline verified working with zero defects found:
+FAB tap → speed-dial menu opens (Task/Event) → clickview "Event" →
+New Event activity renders correctly (title/location/description
+fields, ALL-DAY toggle, date-time rows, reminder rows) → type lands
+in the title EditText ("Test event" verified in the view tree) →
+clickview "Save" → the upstream-designed ReminderWarningDialog
+("Disclaimer") appears — the save correctly BLOCKS on it exactly as
+on-device (initially misread as a save defect: events table stayed
+empty because the dialog was never acknowledged) → tapview "OK"
+confirms → saveEvent runs on its background thread → the event
+persists into events.db (verified row: id=1 'Test event'
+start_ts=1797249600).
+
+Harness lessons cemented: (1) viewdump frames are PARENT-relative —
+absolute input coordinates need parent-chain accumulation (the FAB at
+parent-relative y 644-700 sits at window-absolute ~708-764 because the
+CoordinatorLayout starts at y=64; taps at the naive coords hit the
+ViewPager above it); (2) clickview scans only the activity view tree —
+dialog windows are structurally invisible to it, but tapview works
+because it indexes rastered visible text per frame. Dialog hit-testing
+itself is implemented (P_POPUP_ROOT/P_DIALOG_BUTTON_WHICH) and works.
+
+Minor cosmetic leaf noted: the dialog title/body overlap slightly
+("Disclaimer" over the body text) — dialog measure spacing, low
+priority.
