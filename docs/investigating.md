@@ -45239,3 +45239,5 @@ cont.2402 — unused-opcode rejection pin GREEN after redesign (+1 test) + insta
 cont.7150 — aurora.adroid (F-Droid alternative client): correct bottom nav + correct shimmer skeleton placeholders mid-load (network fetch pending — async data family, honest note). solitaire_cg: correct chrome+hint+live timer but card surface blank — game-surface family specimen.
 
 cont.2403 — aget-object unwritten null pin GREEN (+1 test) + deep-throw census re-confirmed isolated: 7.02 allocs/throw, 2122ns — evidence deep-throw-confirm-cont2403.log.gz. Object arrays zero-init elements to null. Exact next: scalar census cadence + iput-object null value legality pin; deferred list unchanged.
+
+cont.7151 — mobilizon live webview: real mobilizon.fr event page fully rendered (correct logo/French content/search form). it.diab/easyfitness/attendance/synconwifi contentful; clauncher blank-dark shell.
