@@ -32226,6 +32226,47 @@ fn xor_int_lit8_is_bitwise() {
     assert_eq!(r, Some(V::I32(0x55)), "0x5a ^ 0x0f must be 0x55 bitwise");
 }
 
+// ushr-int/lit8 logical-fill pin (cont.2250): the literal-form
+// unsigned shift must zero-fill exactly like the register form —
+// -256 ushr-lit 7 = 33554430 (positive). A copy-paste of the shr
+// implementation lands negative.
+#[test]
+fn ushr_int_lit8_zero_fills() {
+    let mut cls = C {
+        ext: false,
+        class: "Lpin/U8;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 2,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0013, 0xff00u16, // u0-1 const/16 v0,-256
+                0x01e2, 0x0000, // u2-3 ushr-int/lit8 v1,v0,+7 — op 0xe2 AA=1; BB=v0 low, lit high — patched
+                0x010f, // u4 return v1
+            ],
+            tries: vec![],
+        }],
+    };
+    cls.methods[0].insns[3] = 0x0700; // BB=0 low byte, lit=7 high byte
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/U8;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("ushr-lit8 invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(33554430)), "-256 ushr-lit 7 must zero-fill to 33554430");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
