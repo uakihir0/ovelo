@@ -44930,3 +44930,5 @@ cont.2363 — div/rem three-register order pins GREEN (+2 tests): int arithmetic
 cont.2364 — sub/mul long three-register pins GREEN (+2 tests): wide pairs in src1-src2 order (1000-58=942, 1000*58=58000) — long three-form matrix opening. Exact next: div/rem long three-register order pins + deep-throw census cadence re-confirm; deferred list unchanged.
 
 cont.2365 — div/rem long three-register order pins GREEN (+2 tests): 1000/58=17 truncating, 1000%58=14 python-verified. Exact next: long bitwise three-register (and/or/xor) + deep-throw census cadence; deferred list unchanged.
+
+cont.2366 — or/xor long three-register pins GREEN (+2 tests) + deep-throw census re-confirmed isolated: 7.02 allocs/throw, 2232ns — evidence deep-throw-confirm-cont2366.log.gz. Long bitwise lane opens in plain form. Exact next: shl/shr/ushr long three-register fill pins (completes long three-form matrix) + instantiate census cadence; deferred list unchanged.
