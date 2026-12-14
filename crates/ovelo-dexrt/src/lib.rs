@@ -38054,6 +38054,52 @@ fn rethrow_inside_inner_handler_caught_by_outer() {
     assert_eq!(r, Some(V::I32(7)), "outer handler must catch the rethrown exception");
 }
 
+// zero-length array pin (cont.2349): new-array with size 0 is legal
+// dex and yields length 0 — zero is not a fault, only negative is.
+#[test]
+fn new_array_zero_length_is_valid() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Zarr;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 3,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0012, // u0: const/4 v0,0 — size zero
+                0x0123, 0x0000, // u1-2: new-array v1,v0,[I — 22c high byte (B<<4)|A = (0<<4)|1 = 0x01; type idx patched
+                0x1221, // u3: array-length v2,v1 — 12x high byte (B<<4)|A = (1<<4)|2 = 0x12
+                0x020f, // u4: return v2 — 11x AA=2
+            ],
+            tries: vec![],
+        }],
+    };
+    ovelo_dex::testdex::extra_type("[I");
+    let (mut bytes, ix) = build(&[cls]);
+    let ty = ix.t("[I") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x0123 {
+            bytes[i + 2..i + 4].copy_from_slice(&ty.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Zarr;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("zero-length new-array must be legal"),
+    };
+    assert_eq!(r, Some(V::I32(0)), "zero-length array must report length 0");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern

@@ -16,7 +16,7 @@ pub(crate) mod io;
 pub(crate) mod kser;
 pub(crate) mod lang;
 pub(crate) mod math;
-mod rx;
+pub(crate) mod rx;
 pub(crate) mod text;
 pub(crate) mod time;
 pub(crate) mod util;

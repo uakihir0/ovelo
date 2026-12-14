@@ -44799,6 +44799,8 @@ cont.7103 — bouncy REGRESSION-PASS under latest arithmetic pins: pinball table
 
 cont.2348 — nested rethrow pin GREEN (+1 test) + scalar census re-confirmed isolated: 4.00 allocs/call, 844ns — evidence scalar-confirm-cont2348.log.gz. Rethrow inside inner handler escapes to outer catch-all: half-open handler scopes + innermost-priority both pinned. Exact next: shallow-throw census cadence + fill-array-object or iput-wide instance roundtrip pin; deferred list unchanged.
 
+cont.2349 — zero-length array pin GREEN (+1 test) + shallow-throw census re-confirmed isolated: 5.02 allocs/throw, 1125ns — evidence shallow-throw-confirm-cont2349.log.gz (census throw floor trifecta current: shallow 5.02/deep 7.02, mechanism exactly 1.00). Exact next: check-cast to interface or invoke-direct constructor chaining pin; census cadence maintained; deferred list unchanged.
+
 cont.7104 — billthefarmer Print family #20: markdown-rendered content correct — correct printer bitmap + correct headings + correct bold/links/bullets pipeline end-to-end. ticktock correct layout but severe giant-digit text overlap (measure defect specimen) + correct input fields.
 
 cont.7105 — fossify.clock LIVE CLOCK: correct seconds-precision time 17:16:02 + correct date Mon 14 Dec (matches system time) + correct bottom-nav selection — live ticking positive. fsclock fullscreen clock renders but shows 09:15 vs system 17:16 — timezone/time-arithmetic suspect specimen. meteroid contentful dark render.
