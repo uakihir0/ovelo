@@ -45076,3 +45076,5 @@ cont.7138 — edifier rc10e IR remote high-fidelity custom render: correct remot
 cont.2392 — long-to-double rounding boundary pin GREEN (+1 test): 2^53+1 rounds to nearest-even 2^53 — conversion rounding boundary pinned both widths (int→float 2^24, long→double 2^53). Exact next: instantiate census cadence + double-to-float narrowing rounding pin; deferred list unchanged.
 
 cont.2393 — double-to-float narrowing rounding pin GREEN (+1 test) + instantiate census re-confirmed isolated: 0.01 allocs/call, 339ns — evidence instantiate-confirm-cont2393.log.gz. 0.1d narrows to correctly-rounded 0.1f. Exact next: float-to-double widening exactness pin + deep-throw census cadence; deferred list unchanged.
+
+cont.2394 — long-to-int narrowing truncation pin GREEN (+1 test): (2^32+5) narrows to 5 — modulo truncation, no saturation. float-to-double widening pin was DUPLICATE (already pinned — conversion matrix coverage denser than tracked). Exact next: deep-throw census cadence + move-wide register independence or array-length-immutability probe; deferred list unchanged.
