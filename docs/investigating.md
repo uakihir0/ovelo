@@ -42696,3 +42696,15 @@ cont.2101 — nested-try pin GREEN + census confirm:
 - guest_nested_try_falls_through_to_outer_handler: inner typed handler mismatching falls through to outer catch-all — try-list innermost-first search skipping non-matching handlers pinned. Catch coverage now 5-directional. Suite 973.
 - Scalar dispatch 682ns/4.00 allocs/call confirmed (evidence: scalar-confirm-cont2101.log.gz).
 - Exact next: one correctness pin per segment; census re-confirmations; deferred list unchanged.
+
+cont.6872 — wave: fastlyrics shell.
+
+cont.6873 — wave: memento correct empty state (honest defect: FAB misplaced top-left instead of bottom-right — measure family), diskusage scan view.
+
+cont.6874 — wave: vault shell.
+
+cont.6875 — kanjirecog: correct handwriting-canvas layout render; honest negative — swipes do not register strokes (counter stays 0) — custom-canvas draw-family negative consistent with pixel artist.
+
+cont.6876 — wave: klingonassistant correct shell, sudoq blank.
+
+cont.6877 — wave: numericriddlegenerator correct readme dialog, monocles.chat shell.
