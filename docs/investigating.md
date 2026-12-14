@@ -43598,3 +43598,7 @@ cont.2203 — wide unary pin GREEN (fixture patch-by-index bug caught again):
 - Exact next: census cadence; neg-long complement pin or aput-wide roundtrip; deferred list unchanged.
 
 cont.6990 — web2pdf: full converter form renders (url/rename fields + paper-size radios). rsyncserver/savertuner/liftmath/usb.gps.provider: shells/dark. acrylic: blank.
+
+cont.2204 — wide array high-bits pin GREEN:
+- wide_array_roundtrip_preserves_high_bits: 0x0000000100000000 roundtrips exactly (cmp-long vs original = 0) — closes the upper-half blind spot left by cont.2134's small-value roundtrip. Suite 1070+.
+- Exact next: census re-confirmation (scalar lane, isolated) then next correctness lane — packed-switch negative keys or iput-wide field roundtrip; deferred list unchanged.
