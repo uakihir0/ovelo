@@ -43161,6 +43161,76 @@ fn invoke_static_mixed_wide_scalar_params_in_order() {
     assert_eq!(r, Some(V::I32(7)), "10 - 3 must arrive ordered (I first, J pair after)");
 }
 
+// invoke-range wide pairing pin (cont.2445): invoke-static/range passes a
+// CONSECUTIVE register range — a wide argument spanning v1-v2 must
+// arrive bit-exactly.
+#[test]
+fn invoke_range_wide_param_arrives_in_order() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Irw;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![
+            M {
+                name: "pass",
+                lits: &[],
+                ret: "J",
+                params: &["J"],
+                is_virtual: false,
+                regs: 2,
+                ins: 2,
+                outs: 0,
+                insns: vec![
+                    0x0010, // u0: return-wide v0
+                ],
+                tries: vec![],
+            },
+            M {
+                name: "mk",
+                lits: &[],
+                ret: "J",
+                params: &[],
+                is_virtual: false,
+                regs: 3,
+                ins: 0,
+                outs: 2,
+                insns: vec![
+                    0x0118, 0x7788, 0x5566, 0x3344, 0x1122, // u0-4: const-wide v1,0x1122334455667788 — AA=1 → 0x0118
+                    0x0277, 0x0000, 0x0001, // u5-7: invoke-static/range {v1..v2},pass — 3rc count=2, op 0x77 (0x74=virtual!) → 0x0277, idx patched, first reg v1=1
+                    0x000b, // u8: move-result-wide v0
+                    0x0010, // u9: return-wide v0
+                ],
+                tries: vec![],
+            },
+        ],
+    };
+    let (mut bytes, ix) = build(&[cls]);
+    let mid = ix.m("Lpin/Irw;", "pass") as u16;
+    let mut patched = 0;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        let u = u16::from_le_bytes([bytes[i], bytes[i + 1]]);
+        if u == 0x0277 {
+            bytes[i + 2..i + 4].copy_from_slice(&mid.to_le_bytes());
+            patched += 1;
+        }
+    }
+    assert_eq!(patched, 1, "invoke-range site patched");
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Irw;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("invoke-range wide invoke must succeed"),
+    };
+    assert_eq!(
+        r,
+        Some(V::I64(0x1122334455667788u64 as i64)),
+        "wide param through invoke-range must round-trip bit-exactly"
+    );
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
