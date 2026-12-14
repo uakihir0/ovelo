@@ -41954,3 +41954,5 @@ cont.6742 — keystoneradio: correct "Connecting… 0%" degenerate render. crypt
 cont.6743 — fossify gallery: media-store enumeration correct (Pictures folder count 4) + thumbnail decodes (green-striped corruption family — partial). Layout measure issues.
 
 cont.6744 — pulsemusic: beautiful home render (colorful quick actions + correct bottom nav) but Track picker no navigation.
+
+cont.6745 — infraarcana DECISIVE SDL evidence: "SDL C/Java version mismatch (expected 2.30.9, got )" — SDL native-version query returns EMPTY STRING. Root-cause for SDL game family: native library version introspection gap.
