@@ -44787,6 +44787,8 @@ cont.2344 — monitor-exit leniency pin GREEN (+1 test): unbalanced monitor-exit
 
 cont.2345 — array-length on null fault pin GREEN (+1 test). Exact next: sput-wide static roundtrip pin or const-wide/32 form; census cadence maintained; deferred list unchanged.
 
+cont.7101 — wallabag SKIP chain reproduces: correct main UI with correct 3 tabs + correct search chrome. duress/ietfsched contentful renders.
+
 cont.2346 — const-wide/32 sign-extension pin GREEN (+1 test): negative s32 literal sign-extends across the wide pair (0xFFFFFFFF80000000). Exact next: const-wide positive/zero boundary or move-exception value pin; census cadence maintained; deferred list unchanged.
 
 cont.2347 — move-exception live-reference pin GREEN (+1 test): handler-delivered object is a live instance of the thrown type (instance-of = 1 inside handler) — delivery is not null/placeholder. Exact next: scalar census cadence re-confirm + nested-try rethrow-to-outer pin or invoke-interface dispatch pin; deferred list unchanged.
