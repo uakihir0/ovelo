@@ -26336,6 +26336,59 @@ fn fill_array_data_seeds_elements_exactly() {
     assert_eq!(r, Some(V::I32(20)), "element 1 must be exactly the seeded 20");
 }
 
+// Backward-branch loop pin (cont.2127): a goto loop with a decrement
+// and a conditional exit must iterate exactly the right number of
+// times — backward branches, loop-carried registers, and branch
+// offset signs all exercised in one value-asserting pin.
+//
+// unit layout:
+//   0: const/4 v0,3        counter
+//   1: const/4 v1,0        accumulator
+//   2-3: if-eqz v0,+7      exit to unit9 when counter hits 0
+//   4-5: add-int v1,v1,v0  acc += counter
+//   6-7: add-int/lit16 v0,v0,-1  counter--
+//   8: goto -6             back to unit2
+//   9: return v1
+#[test]
+fn countdown_loop_iterates_exactly() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Lp;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 2,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x3012, // const/4 v0,3 (unit0)
+                0x0112, // const/4 v1,0 (unit1)
+                0x0038, 0x0007, // if-eqz v0,+7 → unit9 (units 2-3)
+                0x0190, 0x0001, // add-int v1,v1,v0 — AA=1; BB=v1 low=1, CC=v0 high=0 (units 4-5)
+                0x00d0, 0xffff, // add-int/lit16 v0,v0,-1 — 22s: A=0,B=0 first u16, lit16 second (units 6-7)
+                0xfa28, // goto -6 → unit2 — 10t: s8 offset in high byte (unit8)
+                0x010f, // return v1 (unit9)
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Lp;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("loop invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(6)), "3+2+1 must accumulate to 6");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern

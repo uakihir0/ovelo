@@ -42928,3 +42928,7 @@ cont.2126 — fill-array-data pin GREEN, suite passes 1000:
 - Exact next: measured improvement probe or further correctness pins; census re-confirmations; deferred list unchanged.
 
 cont.6923 — pausinghealthily: secuso #23 SKIP chain — main exercise list renders with FAB. Honest fidelity caveat: exercise card illustrations render on black backgrounds (transparency/inversion defect family). tessel: beautiful flagship title render (geometric tile artwork) but icon-only bottom-nav tap negative (honest).
+
+cont.2127 — backward-branch loop pin GREEN:
+- countdown_loop_iterates_exactly: goto loop accumulates 3+2+1=6 exactly — backward branches, loop-carried registers, signed offsets verified in one value-asserting pin. add-int/lit16 (22s, op 0xd0) encoding confirmed; goto 10t carries s8 offset in the high byte. Suite 1002+.
+- Exact next: wide-arithmetic lane probe; census re-confirmation; deferred list unchanged.
