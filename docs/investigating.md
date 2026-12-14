@@ -41379,3 +41379,51 @@ cont.6667 — soothingloop dialog-dismiss chain verified — full sound mixer (n
 cont.6668 — fireflyiii: sign-in render positive, DEMO tap no navigation (network-handshake family). easy_xkcd: appbar w/ correct live comic count 3336 (network introspection positive) but body spinner.
 
 cont.6669 — diaguard: rich dashboard render (correct empty stats, HbA1c, trend degradation) but FAB no-op (view-FAB negative instance).
+
+## cont.6595 — experimental flag: worker-only nested drain for main-thread parks (menu-NPE family attack)
+
+Implemented behind OVELO_MAINPARK_WORKERONLY (default off, zero-suite-risk):
+when the main thread parks inside nested dex execution, the nested drain
+runs worker-side work ONLY instead of the full queue. Rationale
+(cont.6508): the menu-inflation NPE fires because a freshly-posted
+main-queue coroutine resumption (the sync-state collector) is drained
+REENTRANTLY in the middle of the inflating dex stack — real Android only
+runs it after the outer frame unwinds. Worker-only draining still
+completes the runBlocking escape whenever the waited child finishes on a
+worker (the incidental resource-loading cases the drain exists for);
+genuinely main-dependent waits degrade to the deadlock real Android also
+has. Verification spec post-gates: boot AnkiDroid with the flag —
+watch (a) menu-NPE frequency vs baseline (~1/3 of boots), (b) boot
+completion and deck-list rendering (a drain-starvation regression shows
+as stalls), (c) tasks.org firstboot FAB navigation still passing. If
+clean, consider defaulting after a full suite.
+
+## cont.6596 — FAB zero-lane structural discovery: framework-side setTextColor registrations shadow the dexrt interception
+
+The "tcin never fires yet P_TCOLOR is populated" contradiction is
+RESOLVED structurally: `crates/ovelo-framework/src/guest.rs` registers
+its OWN setTextColor host overrides (lines ~1912 `(I)V` raw passthrough,
+~1950 `(ColorStateList)V` resting-resolution) via the CLI/framework
+registration layer — these SHADOW the dexrt interception at
+view.rs:13622 entirely (the documented CLI-override hazard). The pseudo
+write therefore never passes through the dexrt arm. Instrumentation now
+lives at the shared chokepoint instead: pseudo_set itself traces every
+P_TCOLOR write with caller file:line + dex stack under OVELO_TCDBG —
+the post-gates probe identifies the exact writer lane and caller.
+
+Refined asymmetry theory for WHY fab_main zero but siblings ff1d1b20:
+NOT primary-vs-secondary (both styles bind the identical foreground
+selector) — candidate is STATE-dependent item selection: fab_main is
+enabled, matching the selector's `state_enabled=true` item →
+colorOnContainer → overlay-dependent → unresolvable through any lane
+that lacks the per-context overlay → zero-ish. The gone/hidden siblings
+plausibly resolve through the stateless resting item → colorOnSurface →
+base-theme resolvable → ff1d1b20. HOLE in the theory: the documented
+resting lane picks the stateless item regardless, so the asymmetry
+requires a state-matching lane somewhere in the chain — the writer
+stack from the probe localizes it exactly. KEY structural conclusion
+either way: ovelo's color resolution is GLOBAL-theme only, but M3
+overlay attrs are CONTEXT-scoped — no amount of global layering fixes
+widget construction colors; the fix is threading the view context's
+theme chain into the resolution lanes (theme-object modeling, same
+requirement as the reverted applyStyle, cont.6594).

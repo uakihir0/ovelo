@@ -4364,6 +4364,24 @@ impl Vm {
         self.park_depth += 1;
         let was = self.draining;
         self.draining = false;
+        // Experimental (cont.6595): a main-thread nested park draining the
+        // full queue runs freshly-posted main-queue coroutine resumptions
+        // REENTRANTLY in the middle of the inflating dex call stack — on a
+        // real device they run only after the outer frame unwinds (the
+        // menu-inflation NPE family, cont.6508). Draining worker-side work
+        // only still completes the runBlocking escape whenever the waited
+        // child finishes on a worker (the incidental resource-loading
+        // cases), while genuinely main-dependent waits degrade to the same
+        // deadlock real Android has. Flag-gated pending end-to-end
+        // verification.
+        if crate::dbg_flag("OVELO_MAINPARK_WORKERONLY")
+            && (self.cur_thread == 0 || self.cur_thread == self.main_thread_h)
+        {
+            self.drain_runnables_impl(64, true);
+            self.draining = was;
+            self.park_depth -= 1;
+            return Ok(());
+        }
         self.drain_runnables(64);
         self.draining = was;
         self.park_depth -= 1;
