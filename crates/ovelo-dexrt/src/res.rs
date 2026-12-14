@@ -5784,6 +5784,55 @@ mod tint_style_probe {
     #[ignore]
     #[test]
     #[ignore]
+    fn probe_efab_style_chase() {
+        let path = "/Users/devin/.ovelo/store/apks/08bef0665ef3cad3e1b6352a7f22e51278dfb2a1a8d468cf20ad945735ed0785";
+        let Ok(bytes) = std::fs::read(path) else { eprintln!("fixture absent"); return; };
+        let res = crate::res::ApkResources::open(bytes).expect("arsc");
+        // chase the indirection chain for extendedFloatingActionButtonStyle
+        // starting at the base M3 dark theme, mimicking lane 3.
+        let mut attr = 0x7f040287u32;
+        let theme = 0x7f1300a4u32; // Base.V14.Theme.Material3.Light
+        for hop in 0..8 {
+            match res.style_item(theme, attr) {
+                Some(ev) => {
+                    let nm = res.attr_name(attr).unwrap_or("?");
+                    eprintln!("[pb] hop{hop} attr {attr:#x}({nm}) -> dt={:#x} data={:#x}", ev.data_type, ev.data);
+                    if ev.data_type == 0x02 { attr = ev.data; continue; }
+                    if ev.data_type == 0x01 {
+                        let snm = res.entry_name(ev.data).unwrap_or("?");
+                        eprintln!("[pb] FINAL style ref {:#x} {snm}", ev.data);
+                        // does that style have materialThemeOverlay?
+                        let mto = res.style_item(ev.data, 0x7f04042a).map(|e| (e.data_type, e.data));
+                        eprintln!("[pb]   its materialThemeOverlay = {:?}", mto);
+                    }
+                    break;
+                }
+                None => { eprintln!("[pb] hop{hop} attr {attr:#x} MISS in {theme:#x}"); break; }
+            }
+        }
+    }
+
+    #[test]
+    #[ignore]
+    fn probe_overlay_names() {
+        let path = "/Users/devin/.ovelo/store/apks/08bef0665ef3cad3e1b6352a7f22e51278dfb2a1a8d468cf20ad945735ed0785";
+        let Ok(bytes) = std::fs::read(path) else { eprintln!("fixture absent"); return; };
+        let res = crate::res::ApkResources::open(bytes).expect("arsc");
+        for id in [2131952121u32, 2131952122, 2131952152, 2131952642, 2131952643] {
+            eprintln!("[pb] {id} ({id:#x}) = {}", res.entry_name(id).unwrap_or("?"));
+        }
+        // what does the extendedFloatingActionButtonStyle theme attr resolve to?
+        let attr = res.attr_id_named("extendedFloatingActionButtonStyle").unwrap_or(0);
+        eprintln!("[pb] efabStyle attr = {attr:#x}");
+        // search every style defining it
+        for (sid, nm) in res.styles_with_attr(attr).iter().take(4) {
+            let ev = res.style_item(*sid, attr).map(|e| (e.data_type, e.data));
+            eprintln!("[pb] definer {sid:#x} {nm} -> {:?}", ev);
+        }
+    }
+
+    #[test]
+    #[ignore]
     fn probe_efab_overlay() {
         // What does the EFAB style's materialThemeOverlay point at, and
         // does THAT overlay (or its parents) define colorOnContainer?
