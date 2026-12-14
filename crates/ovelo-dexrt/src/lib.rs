@@ -31193,6 +31193,55 @@ fn and_long_is_bit_exact_across_halves() {
     assert_eq!(r, Some(V::I32(0)), "and-long must be bit-exact across both halves");
 }
 
+// int-to-byte/short edge pin (cont.2225): narrowing conversions must
+// truncate THEN sign-extend — 128 → byte is -128 (not 128), 32768 →
+// short is -32768. The sign-flip at exactly the type boundary is the
+// classic defect. Complements int-to-char (zero-extended) — byte and
+// short are signed.
+#[test]
+fn int_to_byte_and_short_sign_extend_at_boundary() {
+    fn fin(name: &'static str, op: u16, lit: u16) -> M {
+        let mut m = M {
+            name,
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 2,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0013, 0x0000, // u0-1 const/16 v0,lit — patched
+                0x108d, // u2 int-to-byte v1,v0 — patched op; high byte (0<<4)|1 = 0x01
+                0x010f, // u3 return v1
+            ],
+            tries: vec![],
+        };
+        m.insns[1] = lit;
+        m.insns[2] = 0x0100 | op; // high byte 0x01, op low
+        m
+    }
+    let cls = C {
+        ext: false,
+        class: "Lpin/Nr;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![fin("byte", 0x8d, 128), fin("short", 0x8f, 32768)],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    for (name, want) in [("byte", -128), ("short", -32768)] {
+        let midx: GIdx = ix.m("Lpin/Nr;", name).into();
+        let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+            Ok(v) => v,
+            Err(_) => panic!("narrowing {name} invoke must succeed"),
+        };
+        assert_eq!(r, Some(V::I32(want)), "int-to-{name} boundary sign wrong");
+    }
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
