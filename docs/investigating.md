@@ -44656,3 +44656,15 @@ cont.2325 — filled-new-array/range pin GREEN (+1 test):
 cont.2326 — invoke-static/range wide-argument pin GREEN (+1 test):
 - invoke_static_range_passes_wide_argument_pair: full 64-bit value through range pair bit-exact — first-try green.
 - Exact next: scalar census cadence re-confirm + aput-wide index-boundary or wide move-result pairing pin; deferred list unchanged.
+
+cont.7080 — gate-suite validity constraint discovered the hard way (r28 confound):
+- r28 showed 5 FAILs (voicerecorder/tasks-create/calendar-write/reviewer/fossbrowser) but the
+  fossbrowser log evidence met every pass threshold when examined after the fact. Cause: the
+  suite's per-gate `cargo build` picks up whatever the WORKING TREE contains at that moment —
+  mid-edit uncommitted states (half-written refactors that may not even compile, falling back
+  to stale binaries) — because work continued in the same checkout while the suite ran.
+  Hard rule: NEVER edit crates/ in the merge checkout while a gate suite or rerun is in
+  flight. Docs-only edits are safe (cargo ignores them). When continuous work must overlap,
+  do it in a separate clone.
+- Same lesson applies to the verify scripts' rebuild-on-entry design: it exists so binary
+  updates land mid-suite, but that design assumes a quiescent tree.
