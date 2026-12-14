@@ -42755,3 +42755,6 @@ cont.6884 — wave: opencomicvine blank.
 cont.2103 — full merged-tree verification GREEN: 960 passed / 0 failed / 20 ignored (suite total 980). All throw-semantics pins compose cleanly with concurrent session edits.
 
 cont.6885 — x4x4: flagship audio-DSP control render. openDSP-4x4 renders the complete control surface — seven colored preset slots, input/output strips with correct per-channel colors, a routing-matrix grid showing correct 1:1 default diagonal routing (In A→Out 1, In B→Out 2 highlighted), correct degraded hardware introspection ("Not connected", "WebHID isn't available"), AGPL/source links. Complex audio-engineering UI correct.
+
+cont.2104 — inherited-field iput pin GREEN: inherited_field_iput_resolves_to_same_slot — subclass <init> iputs the superclass-declared field through the inherited chain 10x cleanly. Suite 981.
+- Exact next: census re-confirmations; one correctness pin per segment; deferred list unchanged.
