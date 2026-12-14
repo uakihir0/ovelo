@@ -43263,3 +43263,5 @@ cont.6960 — sleeptimer INPUT CHAIN: tap minutes field fires → typed "5" land
 cont.2164 — int-to-char conversion pin GREEN:
 - int_to_char_truncates_zero_extended: -256 converts to exactly 65280 — low-16 zero-extended per spec. Width matrix now closed across all surfaces: array reads, instance field reads, static field reads, and conversion ops. Suite 1036+.
 - Exact next: long-to-int truncation pin (needs shift-built high bits); census cadence maintained; deferred list unchanged.
+
+cont.6961 — calculatorYou KEYPAD INPUT POSITIVE (compose): coordinate taps on digits land — display shows two digits ("87" from taps 7,8 — honest caveat: digit ORDER unclear/possibly reversed or third tap artifact; input lands either way — contrast OpenCalculator hit-negative: compose keypad hit reliability is app-structure-dependent). Catima (MAJOR loyalty-card app): perfect empty-state render (cat vector logo + FAB) but FAB coordinate tap does NOT transition — compose hit negative. progressbars/dailylog/nightlight/ameixamonochrome/investmenttracker: shells. tblauncher/smart_radio_telescope: no window/dark.
