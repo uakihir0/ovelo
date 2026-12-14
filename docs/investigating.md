@@ -42100,3 +42100,5 @@ cont.6764 — siggen: billthefarmer #14 instrument render, LANDSCAPE rotation, a
 cont.6765 — wave: tabletoptools partial render, snake black.
 
 cont.6766 — websdr: FLAGSHIP SDR-radio instrument render (waterfall axis/bandwidth/mode radios correct preselection).
+
+cont.6767 — leafpad: rich changelog render; X-dismiss + FAB chain not verified (dialog intercepts).
