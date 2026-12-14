@@ -46089,3 +46089,46 @@ cont.7257 — bahnvorhersage high-fidelity FLAGSHIP: correct ICE pixel-art bitma
 cont.7258 — thirukuraldaily Tamil complex-script shaping positive: correct திருக்குறள் logotype + correct Kural 510 verse with correct conjunct ligatures. dadosd/uturn dense positives.
 
 cont.7259 — clock_nanosleep_abstime_past_deadline_returns_immediately pin GREEN (+1 test, native.rs 1420 total): TIMER_ABSTIME arithmetic — past deadline returns 0 without sleeping, nsec ≥ 1e9 EINVAL, null req EINVAL. deep-throw census re-confirmed isolated: 7.02 allocs/throw (2084ns) — evidence deep-throw-confirm-cont7259.log.gz. Next: shallow census rotation; native lane continues — getrandom shim, syscall translation.
+
+## cont.7259 kotlin-reflect circular-lazy root FIXED — phantom kotlin/Any mirror was the type-graph cycle
+
+The feeder search+sync killer (moshi/kotlinx kotlin-reflect circular lazy
+initialization, cont.7115-7214 chain) is root-fixed. ReflectRepro now runs the
+full introspection battery green: `Any members=3`, `String members=14`,
+`bisect Empty/Prims/OnlyList/OnlySelf ok`, `outer-ok`, `selfref-ok`,
+`generic-ok` — including the exact feeder-shaped classes.
+
+Root cause chain, three independent reflection-fidelity defects:
+
+1. **Phantom kotlin/Any mirror — THE cycle source.** `forName`/`loadClass`
+   blanketed `Lkotlin/`+`Lkotlinx/` as always-resolvable, so
+   `Class.forName("kotlin.Any")` minted a live mirror for a class with NO
+   artifact in the apk (on device: ClassNotFoundException — verified the
+   repro dex contains zero bytes `kotlin/Any;`). kotlin-reflect's java
+   resolution then created a LazyJavaClassDescriptor over the phantom whose
+   supertype graph loops (kotlin.Any → Object → kotlin.Any identity), and
+   LazyJavaClassMemberScope.computeFunctionNames genuinely re-entered the
+   same intolerant lazy cell — the exact `Recursion detected in a lazy
+   value under LockBasedStorageManager` AssertionError. Dropping the two
+   blanket prefixes (dex-defined or genuinely-host-emulated kotlin classes
+   still resolve: kotlin.Unit survives because it IS type-referenced in
+   every dex) made `Any::class.members` complete with 3 members.
+2. **getGenericSuperclass fabrication** (earlier this session): every
+   class without a dex Signature minted ParameterizedType(raw=sup,
+   args=[Object]) — corrupting java type graphs including interfaces.
+   Fixed to contract behavior (null for interfaces/Object).
+3. **Missing type parameters for java.lang generics.** After (1) the
+   consistency check `deserialized class Comparable and Lazy Java class
+   java.lang.Comparable should have same number of type parameters, but
+   1 / 0` hard-failed every String/Comparable-touching introspection.
+   type_param_names now covers Comparable/Class/Enum/Comparator/Iterator/
+   ListIterator/Optional/Spliterator.
+
+Verified input correctness along the way (all correct, not the bug):
+Any/Object mirror unification identical objects, superwalk terminates
+Empty→Object→null in 2 steps, Object superclass/interfaces/genericSuperclass
+all null/empty, hashprobe mirror interning consistent.
+
+Also in this commit: ServiceLoader host_supers Iterable conformance
+(kotlin-reflect MetadataExtensions.INSTANCES cast), OVELO_CREFDBG
+receiver tracing instrumentation, getGenericSuperclass null-contract fix.
