@@ -43534,3 +43534,5 @@ witnesses. compat.md row corrected. Residual leaf in the row is only
 the cosmetic text-advance overlap.
 
 cont.6982 — bluelinesolarinfo: correct no-GPS degradation BUT "Timezone: UTC (1969-12-31 16:00:00)" — EPOCH-ZERO time leaking into UI (unset timestamp rendered instead of hidden — time/fmt family specimen). gdroid/esperantajvortaroj/archerystats: shells. smp/ordunte: dark.
+
+cont.6983 — passwordgenerator FULL CHAIN: GENERATE RANDOM PASSWORD tap fires → completely new 40-char password renders (matches length setting exactly) — input→secure-random→render end-to-end. Honest measure defects: overlapping checkbox labels. spider/g2l/duress.ultimate/audiotag/passegares: shells/dark.
