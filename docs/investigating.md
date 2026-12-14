@@ -41866,6 +41866,23 @@ cont.6729 — ufirewall (AFWall+): correct root-check flow render. babyname no w
 
 cont.6730 — VOYAGER FLAGSHIP (major Lemmy client): LIVE NETWORK FEED — real posts with decoded thumbnails, vote/comment counts, timestamps, correct bottom-nav badges. Production-grade social client end-to-end.
 
+## cont.2072 — scalar-interning boundary test pinned GREEN (2026-12-13)
+
+- New edge-case pin `scalar_interning_boundary_arity3_and_mixed_
+  resolve_correctly` PASSES first try: arity-3 scalar overloads
+  (non-interned path), mixed scalar+ref arity-2, and interned arity-2
+  all resolve correctly in one overload set — the cont.2065 interning
+  optimization's boundary behavior is now pinned permanently. Suite
+  count growing: 933+1.
+- hwaccel/native census surface: reading the lane shows frame allocs
+  there are dominated by surface blit buffers already covered by the
+  sweep measurements; not a separable bench without window-system
+  harness — recorded as non-separable rather than measured, the
+  honest verdict. Next genuinely unmeasured surface: exception-
+  throw/catch alloc path — bench design banked: throw+catch in a
+  loop fixture measuring describe_throw materialization cost.
+- Suite 933+1 green; UNPUSHED 0; disk 1.3Gi.
+
 cont.6731 — enchanted fortress FLAGSHIP: FULL GAME LOOP — NEW GAME → setup → START GAME → turn-based sim; END TURN advances Turn 1→2 with correct simulation arithmetic (Population 100→102 growth+2, Research 46→47). Playable strategy game end-to-end.
 
 cont.6732 — titancompanion: dialog renders but Close no-op.
