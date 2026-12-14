@@ -44451,6 +44451,10 @@ cont.2303 — sparse-switch negative-key pin GREEN (+1 test):
 
 cont.7067 — diceware GENERATION FLAGSHIP: correct 6-word diceware passphrase generated + correct wordlist radio selection + correct entropy explanation text + correct randomness-source radios — secure-random generation pipeline end-to-end. Honest: NEW/USE buttons overlap (measure defect). plexus/conceal render partial; audio_analyzer dark shell.
 
+cont.2304 — filled-new-array register-order pin GREEN (+1 test):
+- filled_new_array_seeds_elements_in_register_order: element order follows arg registers exactly (35c nibble order C,D,E,F low-to-high in unit2). extra_type("[I") interning required — builder panics unwrap-None otherwise.
+- Exact next: array-length on filled array or check-cast array covariance pin; census cadence maintained; deferred list unchanged.
+
 cont.7068 — headingcalculator: correct aviation keypad + correct field abbreviations + correct zero-init BUT measure divergence (row spacing) AND keypad hit-negative. minesweeper/slideshow/droidupnp render rich partial; cardswithcats blank.
 
 cont.7069 — ghostrain SETTINGS FLAGSHIP: correct setup instructions + correct home/lock selector states + correct phone-preview canvas with miniature HUD preview + correct checkbox state — high-fidelity settings rendering. toposuite/gitlab render partial; monocles.chat shell.

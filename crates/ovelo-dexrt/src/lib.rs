@@ -35318,6 +35318,57 @@ fn sparse_switch_negative_key_matches_signed() {
     assert_eq!(r, Some(V::I32(50)), "input -5 must match the lowest sorted key exactly");
 }
 
+// filled-new-array pin (cont.2304): the 35c form must build an array
+// whose elements are the argument registers IN ORDER — element 1
+// holds the second register's value exactly.
+#[test]
+fn filled_new_array_seeds_elements_in_register_order() {
+    ovelo_dex::testdex::extra_type("[I");
+    let cls = C {
+        ext: false,
+        class: "Lpin/Fna;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 6,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0013, 0x000b, // u0-1: const/16 v0,11
+                0x0113, 0x0016, // u2-3: const/16 v1,22
+                0x0213, 0x0021, // u4-5: const/16 v2,33
+                0x1512, // u6: const/4 v5,1 — lit 1 bits12-15, A=5 bits8-11 → 0x1512
+                // u7-9: filled-new-array {v0,v1,v2},[I — op 0x24; count=3 bits12-15 → 0x3024; type idx patched; unit2 nibble order C,D,E,F low-to-high: v0,v1,v2 → 0x0210
+                0x3024, 0x0000, 0x0210,
+                0x030c, // u10: move-result-object v3 — 11x AA=3
+                0x0444, 0x0503, // u11-12: aget v4,v3,v5 — op 0x44 23x: AA=4 high byte; unit1 BB=v3 low, CC=v5 high → 0x0503
+                0x040f, // u13: return v4 — 11x AA=4
+            ],
+            tries: vec![],
+        }],
+    };
+    let (mut bytes, ix) = build(&[cls]);
+    let ty = ix.t("[I");
+    // patch filled-new-array type idx: find pattern bytes of 0x3024 unit [0x24,0x30] then idx units zero
+    let pos = bytes.windows(4).position(|w| w == [0x24u8, 0x30, 0x00, 0x00]).expect("filled-new-array pattern");
+    bytes[pos + 2] = (ty & 0xff) as u8;
+    bytes[pos + 3] = (ty >> 8) as u8;
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Fna;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("filled-new-array invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(22)), "element 1 must be the second register value 22 in order");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
