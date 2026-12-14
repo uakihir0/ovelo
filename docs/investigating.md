@@ -45918,6 +45918,8 @@ cont.2452 — and-int/lit16 sign-extension pin GREEN first-try (+1 test; (-1)&(l
 
 cont.7207 — tower correct custom-canvas vector art (perspective-correct receding squares + node markers + sky/ground gradient). monocles.mail/home/paperlaunch dense positive shells.
 
+cont.2453 — invoke-virtual/range receiver pin GREEN first-try (+1 test; receiver first in consecutive range, dynamic dispatch resolves) + deep census re-confirmed isolated: 7.02 allocs/throw — evidence deep-throw-confirm-cont2453.log.gz. Exact next: shallow census cadence + or-int/lit16 or xor-int/lit16 sign-extension pin; deferred list unchanged.
+
 cont.7208 — sheepyhorn correct large epic-face bitmap render. coffee/windvolt/cdlcplayer/passportreader dense positive shells.
 
 cont.7209 — phonefonefun (quaap family) measure-collapse specimen: HELLO/BYE/RING buttons correct colors but squished to top strip, body black (measure-collapse family). catima correct shell.
