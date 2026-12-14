@@ -45437,3 +45437,28 @@ version (the error strings and protocol shape pin the version
 family).
 
 cont.2413 — shr-long sign-fill pin GREEN (+1 test) + deep census re-confirmed isolated: 7.02 allocs/throw — evidence deep-throw-confirm-cont2413.log.gz. LONG_MIN shr 63 = -1 complements ushr 63 = 1 — fill semantics discriminated both directions at the extreme bit. Exact next: shallow census cadence + shl-long or long shift-count masking pin; deferred list unchanged.
+
+## cont.7126 — CORRECTION to cont.7118: the Runnable shape EXISTS in the feeder dex — Executor.execute implementations are everywhere
+
+Direct androguard enumeration of `Ljava/util/concurrent/Executor;`
+implementors in the feeder dex finds a dozen classes with intact
+`execute(Ljava/lang/Runnable;)V` methods — the earlier byte-scan
+verdict ("zero ;Ljava/lang/Runnable;)V descriptors", cont.7118) was
+WRONG (scan artifact — likely the descriptor search pattern missed
+the encoding or hit a truncated index). CONSEQUENCES: (1) the
+HOSTIO obf-shape detector never firing is NOT explained by shape
+absence — the real reason is that Executor.execute invocations on
+kotlinx dispatcher wrappers either route through the existing
+executor interception paths or run as plain dex BEFORE the lib.rs
+dispatch interception would see them; the detector arm as designed
+is in the wrong interception layer. (2) The kotlinx-internal
+scheduler dispatch is Task-typed (obfuscated class names), so the
+shape-based approach cannot reach it regardless — but the public
+entry surface exists and is interceptable. (3) Since the entire
+CoroutineScheduler is a self-contained dex state machine whose
+workers demonstrably wake correctly at the ovelo level, the search
+stall root cause most plausibly sits in primitive-semantics territory
+the scheduler specifically exercises — candidate classes: the
+Executor implementors Len6/Lf8/Lge1/Lib/Lil1/Lmk1/Lnk1/Lq81/Ltj/
+Lwf7 need method-body disassembly to identify which is the kotlinx
+dispatcher wrapper family and trace the submission chain inward.
