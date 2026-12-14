@@ -45869,6 +45869,8 @@ cont.2450 — move-object/16 aliasing pin GREEN first-try (+1 test; write throug
 
 cont.7205 — musicsearch correct MusicBrainz shell (resource spinner + 4-tab nav) but compose search-field typing negative — no text echo, spinner persists (compose input family).
 
+cont.7206 — GAME #36 shipcaptainandcrew full chain: tap-to-enter → correct player-count die-face buttons (1/2/3/4 accurate pips) → live gameplay: 5 dice correct pip faces + correct ship/captain-hat/crew-hat bitmaps + correct cargo boxes + correct Rolls:3/Score HUD → ROLL fired: Rolls 3→2 correct decrement + dice lock logic advanced (RESET GAME appeared). Deep game-logic chain end-to-end. Honest note: minor label overlap High Score vs Rolls.
+
 cont.2451 — sput/sget-short canonicalization pin GREEN first-try (+1 test; 0x00018001 → 0xffff8001 sign-extended, discriminates no-mask AND zero-extension) + scalar census re-confirmed isolated: 4.00 allocs/call — evidence scalar-confirm-cont2451.log.gz. Opcode-coverage sweep method banked: extract opcode names from insn.rs, grep test region — 28 unmentioned incl. sget/sput-short (now pinned), invoke range variants, several /2addr, lit16 logicals, fa-ff method-handle family (deliberately unsupported?). Exact next: ref census cadence + and-int/lit16 pin (0xd5 lane); deferred list unchanged.
 
 
@@ -45913,3 +45915,5 @@ differently. The kotlin-reflect jar is already extracted at
 /tmp/kreflect-x for bytecode-level comparison.
 
 cont.2452 — and-int/lit16 sign-extension pin GREEN first-try (+1 test; (-1)&(lit16 -1) = -1, zero-extension would give 0xffff — discriminating) + ref census re-confirmed isolated: 8.00 allocs/call — evidence ref-dispatch-confirm-cont2452.log.gz. 22s format note: A/B nibbles in unit0 high byte (B<<4|A), lit16 in unit1. Exact next: deep census cadence + invoke-virtual/range receiver pin (0x74 lane, free); deferred list unchanged.
+
+cont.7207 — tower correct custom-canvas vector art (perspective-correct receding squares + node markers + sky/ground gradient). monocles.mail/home/paperlaunch dense positive shells.
