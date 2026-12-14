@@ -45929,3 +45929,5 @@ cont.7209 — phonefonefun (quaap family) measure-collapse specimen: HELLO/BYE/R
 cont.2455 — xor-int/lit16 sign-extension pin GREEN first-try (+1 test; lit16 logical family complete: and/or/xor all sign-extend) + instantiate census re-confirmed isolated: 0.01 allocs/call — evidence instantiate-confirm-cont2455.log.gz. Exact next: scalar census cadence + /2addr float family pin (add-float/2addr 0xc6 lane free); deferred list unchanged.
 
 cont.7210 — mastermindy FMT-LEAK specimen: literal '#%1$d' positional-format token rendered raw (canonical positional fmt-leak family — another specimen for the lane). moasdawiki dense positive.
+
+cont.2456 — add-float/2addr write-back pin GREEN after assert-shape fix (+1 test). Pin-authoring lesson: float arithmetic results come back as TYPED V::F32 not raw I32 bits — assert V::F32(4.0) not bit patterns. + scalar census re-confirmed isolated: 4.00 allocs/call — evidence scalar-confirm-cont2456.log.gz. Exact next: ref census cadence + mul-float/2addr or sub-double/2addr pin; deferred list unchanged.
