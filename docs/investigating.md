@@ -44806,3 +44806,5 @@ cont.7104 — billthefarmer Print family #20: markdown-rendered content correct 
 cont.2350 — check-cast to implemented interface pin GREEN (+1 test): interface assignability beyond superclass chain passes check-cast. Exact next: check-cast interface NEGATIVE (unimplemented interface throws) + instantiate census cadence; deferred list unchanged.
 
 cont.7105 — fossify.clock LIVE CLOCK: correct seconds-precision time 17:16:02 + correct date Mon 14 Dec (matches system time) + correct bottom-nav selection — live ticking positive. fsclock fullscreen clock renders but shows 09:15 vs system 17:16 — timezone/time-arithmetic suspect specimen. meteroid contentful dark render.
+
+cont.2351 — check-cast interface negative pin GREEN (+1 test): unimplemented interface cast throws — interface check-cast not vacuously permissive; interface lattice pinned both directions. Exact next: instantiate census cadence + invoke-direct constructor chaining or double-width if-cmp pin; deferred list unchanged.
