@@ -26937,6 +26937,58 @@ fn two_addr_add_accumulates_in_place() {
     assert_eq!(r, Some(V::I32(8)), "v0 += v1 must accumulate in place to 8");
 }
 
+// rem-int sign pin (cont.2140): dalvik remainder follows the sign of
+// the DIVIDEND (unlike some other languages) — -7 % 3 must be -1 and
+// 7 % -3 must be +1. Both directions pinned since sign flips are the
+// classic defect.
+#[test]
+fn rem_int_follows_dividend_sign() {
+    fn m(name: &'static str, a: u16, b: u16) -> M {
+        M {
+            name,
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 3,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                (a << 12) | 0x12, // const/4 v0,a (nibble-encoded signed)
+                (b << 12) | 0x12 | 0x0100, // const/4 v1,b
+                0x0294, 0x0100, // rem-int v2,v0,v1
+                0x020f, // return v2
+            ],
+            tries: vec![],
+        }
+    }
+    let cls = C {
+        ext: false,
+        class: "Lpin/Rm;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        // -7 % 3 = -1: nibble for -7 is 9 (sign-extended), 3 is 3
+        // 7 % -3 = +1: 7 is 7, nibble for -3 is 0xd (13-16)
+        methods: vec![m("negdiv", 9, 3), m("negdivisor", 7, 0xd)],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let n1: GIdx = ix.m("Lpin/Rm;", "negdiv").into();
+    let r = match vm.invoke(n1, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("negdiv invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(-1)), "-7 % 3 must be -1");
+    let n2: GIdx = ix.m("Lpin/Rm;", "negdivisor").into();
+    let r = match vm.invoke(n2, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("negdivisor invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(1)), "7 % -3 must be +1");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern

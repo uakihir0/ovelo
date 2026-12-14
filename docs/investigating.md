@@ -43005,3 +43005,7 @@ cont.2138 — shift semantics pin GREEN:
 cont.2139 — /2addr arithmetic pin GREEN:
 - two_addr_add_accumulates_in_place: v0+=v1 accumulates to exactly 8 — the 12x-nibble two-address decode path (dominant in real compiler output) pinned independently of the 23x forms. Suite 1013+.
 - Exact next: rem-int sign semantics pin; census re-confirmation; deferred list unchanged.
+
+cont.2140 — rem-int sign pin GREEN:
+- rem_int_follows_dividend_sign: -7%3=-1 and 7%-3=+1 — dividend-sign semantics pinned in both directions. Arithmetic lane extended. Suite 1014+.
+- Exact next: shallow-throw census re-confirmation; one correctness pin per segment; deferred list unchanged.
