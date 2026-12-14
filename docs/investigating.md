@@ -44033,3 +44033,7 @@ cont.2255 — or-lit8 + shr-lit8 pins GREEN (+2 tests):
 - shr_lit8_sign_fill_pin: -256>>s4=-16 sign-filling — lit8 shift family complete (ushr cont.2250, shl-mask earlier).
 - Dedup-guard lesson: substring guards false-positive on overlapping names (xor_ contains or_) — use '\nfn <name>' boundary form.
 - Exact next: lit16 family remaining (sub/div/rsub/and/or/xor lit16 forms) or move-object-wide pair pin; census cadence maintained; deferred list unchanged.
+
+cont.2256 — rsub-int lit16 reversed-order pin GREEN (+1 test):
+- sub_int_lit16_uses_wide_literal (actually rsub): 300-70000=-69700 — lit16 form computes lit-minus-register reversed. Fixture catch: lit16 unit is a plain i16 (0x012c), NOT byte-swapped.
+- Exact next: lit16 and/or/xor forms or move-object-wide pair pin or aget-wide type pin; census cadence maintained; deferred list unchanged.
