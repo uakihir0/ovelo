@@ -39747,6 +39747,81 @@ fn rem_int_three_register_zero_divisor_throws() {
     }
 }
 
+// div/rem long zero-divisor fault pins (cont.2376): wide division and
+// modulo by a zero wide divisor throw — zero-divide rejection extends
+// across widths.
+#[test]
+fn div_long_zero_divisor_throws() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Divlz;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "J",
+            params: &[],
+            is_virtual: false,
+            regs: 6,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0016, 0x03e8, // u0-1: const-wide/16 v0,1000
+                0x0216, 0x0000, // u2-3: const-wide/16 v2,0 — zero wide divisor
+                0x049e, 0x0200, // u4-5: div-long v4,v0,v2 — must throw
+                0x0410, // u6: return-wide v4 — unreached if correct
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Divlz;", "mk").into();
+    match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(_) => panic!("div-long by zero must throw"),
+        Err(_) => {}
+    }
+}
+
+#[test]
+fn rem_long_zero_divisor_throws() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Remlz;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "J",
+            params: &[],
+            is_virtual: false,
+            regs: 6,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0016, 0x03e8, // u0-1: const-wide/16 v0,1000
+                0x0216, 0x0000, // u2-3: const-wide/16 v2,0
+                0x049f, 0x0200, // u4-5: rem-long v4,v0,v2 — must throw
+                0x0410, // u6: return-wide v4 — unreached if correct
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Remlz;", "mk").into();
+    match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(_) => panic!("rem-long by zero must throw"),
+        Err(_) => {}
+    }
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
