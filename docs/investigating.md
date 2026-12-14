@@ -44954,3 +44954,5 @@ cont.2370 — sub/div double three-register order pins GREEN (+2 tests): 2.5-0.5
 cont.2371 — rem/mul double three-register pins GREEN (+2 tests): double arithmetic three-form matrix COMPLETE (sub/div/rem/mul all order-discriminated or exact). Arithmetic three-form coverage now complete across int/long/float/double — the full width matrix for plain-form arithmetic. Exact next: shallow-throw census cadence + add-int/add-long/add-float/add-double commutative-exact pins or new lane; deferred list unchanged.
 
 cont.2372 — add-int three-register wrap pin GREEN (+1 test) + shallow-throw census re-confirmed isolated: 5.02 allocs/throw, 1098ns — evidence shallow-throw-confirm-cont2372.log.gz. INT_MAX+1 wraps to INT_MIN untrapped in plain form. Exact next: mul-int wrap/overflow pin or full-suite re-verification; census cadence maintained; deferred list unchanged.
+
+cont.2373 — mul-int overflow-truncation pin GREEN (+1 test): 2^16*2^16 truncates to zero untrapped in plain form. Exact next: div-int zero-divisor three-register fault pin + scalar census cadence; deferred list unchanged.
