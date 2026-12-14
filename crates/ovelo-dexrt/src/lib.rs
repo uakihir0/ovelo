@@ -4915,6 +4915,91 @@ impl Vm {
         covered * 2 > total
     }
 
+    /// Rects where substantive dex chrome overlaps the webview from
+    /// above (later siblings in z-order). The host overlay is a native
+    /// view composited ABOVE the entire dex framebuffer, so any chrome
+    /// the app intentionally overlaps — bottom toolbars, floating
+    /// buttons — is invisible and untouchable unless the overlay's frame
+    /// is clipped to exclude these regions (FOSS Browser's bottom bar,
+    /// cont.7069). The framebuffer already renders the chrome in those
+    /// regions, so clipping the overlay is sufficient for both visual
+    /// and input correctness when the chrome is opaque; translucent
+    /// overlap is the documented approximation loss (page content does
+    /// not show through beneath it).
+    pub fn webview_overlap_rects(&self, webview: u32) -> Vec<(i32, i32, i32, i32)> {
+        fn intersects(a: (i32, i32, i32, i32), b: (i32, i32, i32, i32)) -> bool {
+            a.0 < b.2 && a.2 > b.0 && a.1 < b.3 && a.3 > b.1
+        }
+        fn intersect(a: (i32, i32, i32, i32), b: (i32, i32, i32, i32)) -> Option<(i32, i32, i32, i32)> {
+            if !intersects(a, b) {
+                return None;
+            }
+            Some((a.0.max(b.0), a.1.max(b.1), a.2.min(b.2), a.3.min(b.3)))
+        }
+        fn collect(
+            vm: &Vm,
+            h: u32,
+            rect: (i32, i32, i32, i32),
+            depth: usize,
+            out: &mut Vec<(i32, i32, i32, i32)>,
+        ) {
+            if depth > 96 || out.len() >= 16 {
+                return;
+            }
+            let Some(info) = vm.dex_view(h) else {
+                return;
+            };
+            if !info.visible {
+                return;
+            }
+            let here = vm.view_abs_frame(h);
+            let substantive = info.bg_color.is_some_and(|c| (c as u32) >> 24 != 0)
+                || info.text.is_some()
+                || info.image.is_some();
+            if substantive {
+                if let Some(f) = here.and_then(|f| intersect(f, rect)) {
+                    out.push(f);
+                }
+                return;
+            }
+            if !here.is_some_and(|f| intersects(f, rect)) {
+                return;
+            }
+            for child in info.children.iter() {
+                collect(vm, *child, rect, depth + 1, out);
+            }
+        }
+
+        let mut out = Vec::new();
+        let Some(info) = self.dex_view(webview) else {
+            return out;
+        };
+        if !info.visible {
+            return out;
+        }
+        let Some(rect) = self.view_abs_frame(webview) else {
+            return out;
+        };
+        let mut child = webview;
+        let mut parent = info.parent;
+        for _ in 0..64 {
+            if parent == 0 {
+                break;
+            }
+            let Some(pinfo) = self.dex_view(parent) else {
+                break;
+            };
+            if let Some(pos) = pinfo.children.iter().position(|h| *h == child) {
+                for sibling in pinfo.children.iter().skip(pos + 1) {
+                    collect(self, *sibling, rect, 0, &mut out);
+                }
+            }
+            child = parent;
+            parent = pinfo.parent;
+        }
+        out
+    }
+
     /// Drain WebView navigation/script requests in guest order.
     pub fn drain_webview_requests(&mut self) -> Vec<(u32, String, Option<u32>)> {
         std::mem::take(&mut self.webview_requests)
