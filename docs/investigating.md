@@ -42596,3 +42596,5 @@ cont.6850 — tripeaks: NEW GAME chain navigates (green felt + dealt card) but p
 cont.6851 — quickdic: FLAGSHIP live dictionary catalog (correct flags+sizes+CJK glyphs, network-fed).
 
 cont.6852 — wave: sexytopo correct bt-introspection setup render, dmfs-tasks shell.
+
+cont.6853 — oeffi: FLAGSHIP region-picker render (correct operator logos, umlauts, hierarchy).
