@@ -40327,6 +40327,89 @@ fn if_ge_falls_through_when_first_less_than_second() {
     assert_eq!(r, Some(V::I32(7)), "2 >= 5 must fall through the ge branch");
 }
 
+// if-gt/if-le equality-boundary pins (cont.2387): gt is exclusive at
+// equality, le is inclusive — the boundary direction discriminates
+// the two forms with a single input pair.
+#[test]
+fn if_gt_falls_through_at_equality() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Ifgt;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 3,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x5012, // u0: const/4 v0,5
+                0x5112, // u1: const/4 v1,5 — equal
+                0x1036, 0x0004, // u2-3: if-gt v0,v1,+4 — op 0x36; 5>5 false must fall through
+                0x7212, // u4: const/4 v2,7
+                0x0228, // u5: goto u7
+                0x1212, // u6: const/4 v2,1 — taken
+                0x020f, // u7: return v2
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Ifgt;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("if-gt invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(7)), "5 > 5 must fall through — gt exclusive at equality");
+}
+
+#[test]
+fn if_le_takes_branch_at_equality() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Ifle;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 3,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x5012, // u0: const/4 v0,5
+                0x5112, // u1: const/4 v1,5 — equal
+                0x1037, 0x0004, // u2-3: if-le v0,v1,+4 — op 0x37; 5<=5 true must take
+                0x7212, // u4: const/4 v2,7
+                0x0228, // u5: goto u7
+                0x1212, // u6: const/4 v2,1 — taken
+                0x020f, // u7: return v2
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Ifle;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("if-le invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(1)), "5 <= 5 must take — le inclusive at equality");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
