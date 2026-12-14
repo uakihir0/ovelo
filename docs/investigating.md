@@ -45181,3 +45181,24 @@ cont.2399 — monitor re-entrancy pin GREEN (+1 test): recursive enter pairs com
 cont.7146 — screentime custom 24-hour circular dial canvas correct (correct hour positions + correct Day-Reset marker). weathergrid/diaspora contentful renders.
 
 cont.2400 — move-result-wide cross-frame pin GREEN after fixture fix (+1 test) + shallow census re-confirmed isolated: 5.02 allocs/throw, 1444ns — evidence shallow-throw-confirm-cont2400.log.gz. Fixture lesson: const-wide unit3 is <<48 — 0x4000 in unit3, not 0x0040 (off by 256). Wide results cross frame boundaries exactly. Exact next: fill-array-data wide elements pin + instantiate census cadence; deferred list unchanged.
+
+## cont.7118 — obfuscated-coroutine dispatch investigation: the Runnable anchor does not exist in feeder
+
+Empirical negative results (feeder dex byte-scan): ZERO descriptors of
+the kotlinx dispatch shape `;Ljava/lang/Runnable;)V` in either dex,
+zero methods named dispatch/dispatchYield, zero `Lkotlin/` or
+`Lkotlinx/` classes — R8 full-mode renames everything including the
+kotlin stdlib coroutine machinery itself. The `kotlinx.coroutines`
+string hits that remain are metadata/debug echoes, not live type
+names. Implication: EVERY name-keyed interception in the runtime —
+not just the okhttp bridge but the OVELO_HOSTIO dispatch bypass, the
+CORDBG tracers, any kotlinx-aware special-casing — is structurally
+blind for this app family. An obfuscation-tolerant signature-shape
+dispatch detector was added behind OVELO_HOSTIO (matches
+`(L<one-ref>;Ljava/lang/Runnable;)V` with a dex-instance receiver) but
+never fires because that descriptor shape does not exist in feeder's
+dex at all — how dispatch actually appears in fully-obfuscated kotlinx
+(inlined away? specialized? routed through internal worker-run shapes?)
+is the open question for the next segment; answering it needs
+method-body-level analysis of the obfuscated scheduler, not surface
+signatures. Cross-cutting lesson recorded in AGENTS.md.
