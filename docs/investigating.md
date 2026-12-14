@@ -45318,3 +45318,5 @@ construct a minimal channel stress in testdex (two coroutines,
 produce/consume across dispatchers) — or more practically, trace
 kotlinx channel atomic-node shapes. This is currently the prime
 suspect leaf.
+
+cont.7157 — chmupocasi FLAGSHIP live Czech weather: real CHMI regional forecast fully rendered — correct Czech text, correct temperatures, correct structured sections (day/night/tomorrow). Network parse render end-to-end.
