@@ -44976,3 +44976,5 @@ cont.7127 — qso-again dense audio-recorder control grid renders correct (speed
 cont.2377 — LONG_MIN%-1 zero pin GREEN (+1 test): overflowing wide remainder yields exactly zero untrapped — wide overflow edge complete (div wrap already pinned at 31351; duplicate guard caught before writing). Exact next: ref census cadence + float/double NaN propagation pin or full-suite re-verification; deferred list unchanged.
 
 cont.7128 — cardswithcats HONEST blank negative (Flutter wall family — dozingcat Flutter app). maceditor correct Xposed-module-disabled degradation with accurate Unknown MAC introspection. phosphor dark contentful render.
+
+cont.2378 — add-float NaN propagation pin GREEN (+1 test) + full-suite re-verification: 1275 passed / 0 failed / 19 ignored all green on post-merge tree. IEEE quiet-NaN propagates untrapped in plain form. Exact next: mul-double infinity propagation pin + ref census cadence; deferred list unchanged.

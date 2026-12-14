@@ -39866,6 +39866,49 @@ fn long_min_rem_minus_one_is_zero() {
     );
 }
 
+// add-float NaN propagation pin (cont.2378): a NaN operand propagates
+// through plain-form float addition — IEEE quiet-NaN semantics, no
+// trapping, no accidental zeroing.
+#[test]
+fn add_float_nan_operand_propagates() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Nanf;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "F",
+            params: &[],
+            is_virtual: false,
+            regs: 3,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0014, 0x0000, 0x7fc0, // u0-2: const v0,bits(NaN) — struct.pack-verified
+                0x0114, 0x0000, 0x4020, // u3-5: const v1,bits(2.5f)
+                0x02a6, 0x0100, // u6-7: add-float v2,v0,v1 — op 0xa6
+                0x020f, // u8: return v2
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Nanf;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("add-float NaN invoke must succeed"),
+    };
+    match r {
+        Some(V::F32(f)) => assert!(f.is_nan(), "NaN operand must propagate, got {f}"),
+        other => panic!("expected float result, got {other:?}"),
+    }
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
