@@ -39822,6 +39822,50 @@ fn rem_long_zero_divisor_throws() {
     }
 }
 
+// LONG_MIN%-1 wide remainder pin (cont.2377): the overflowing wide
+// remainder yields exactly zero — the dividend fits an integral
+// number of times, so no exception and no residue.
+#[test]
+fn long_min_rem_minus_one_is_zero() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Lmrw;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "J",
+            params: &[],
+            is_virtual: false,
+            regs: 6,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0018, 0x0000, 0x0000, 0x0000, 0x8000, // u0-4: const-wide v0,LONG_MIN
+                0x0218, 0xffff, 0xffff, 0xffff, 0xffff, // u5-9: const-wide v2,-1
+                0x049f, 0x0200, // u10-11: rem-long v4,v0,v2 — op 0x9f; must be 0 not throw
+                0x0410, // u12: return-wide v4
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Lmrw;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("LONG_MIN%-1 must not throw"),
+    };
+    assert_eq!(
+        r,
+        Some(V::I64(0)),
+        "LONG_MIN % -1 must be exactly zero — the division is integral"
+    );
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
