@@ -42679,3 +42679,5 @@ Also still open: whether the collapsed "+ only" FAB rendering is
 label-absence or device-correct collapsed state — EFAB.<init> calls
 getTextColors + setShapeAppearanceModel but no setText/setTextColor;
 the "Add" text source itself is unverified.
+
+cont.6870 — wave: diditakemymeds correct empty state, rpn blank.
