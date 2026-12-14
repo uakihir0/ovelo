@@ -42971,3 +42971,7 @@ cont.2132 — instance field roundtrip pin GREEN + instantiate census confirm:
 - iput_iget_roundtrip_reads_back_exact_value: write 7 read back exactly 7 — field slot identity pinned value-first. Field lane extended.
 - Instantiate 3.00/4.00 allocs/call re-confirmed isolated on current tree (evidence: instantiate-confirm-cont2132.log.gz) — post-merge floor intact.
 - Exact next: census re-confirmations; one correctness pin per segment; deferred list unchanged.
+
+cont.2133 — cmp-long pin GREEN:
+- cmp_long_signs_are_exact: less=-1, equal=0, greater=+1 all exact through wide register pairs (const-wide/16 sign-extended loading). Wide-comparison lane opened. Suite 1008+.
+- Exact next: wide-array lane probe; census re-confirmation; deferred list unchanged.

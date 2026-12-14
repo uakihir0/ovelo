@@ -26612,6 +26612,51 @@ fn iput_iget_roundtrip_reads_back_exact_value() {
     assert_eq!(r, Some(V::I32(7)), "iget must read back exactly what iput wrote");
 }
 
+// cmp-long pin (cont.2133): the wide comparison must thread register
+// pairs and sign exactly — less, equal, greater all asserted through
+// one fixture since the bias directions are the classic defect.
+#[test]
+fn cmp_long_signs_are_exact() {
+    fn m(name: &'static str, a: i16, b: i16) -> M {
+        M {
+            name,
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 5,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0016, a as u16, // const-wide/16 v0,a — sign-extended pair v0-v1
+                0x0216, b as u16, // const-wide/16 v2,b — pair v2-v3
+                0x042f, 0x0200, // cmp-long v4,v0,v2 — BB=v0 low, CC=v2 high
+                0x040f, // return v4
+            ],
+            tries: vec![],
+        }
+    }
+    let cls = C {
+        ext: false,
+        class: "Lpin/Cl;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![m("lt", 5, 7), m("eq", 7, 7), m("gt", 7, 5)],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    for (name, want) in [("lt", -1), ("eq", 0), ("gt", 1)] {
+        let midx: GIdx = ix.m("Lpin/Cl;", name).into();
+        let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+            Ok(v) => v,
+            Err(_) => panic!("cmp-long {name} invoke must succeed"),
+        };
+        assert_eq!(r, Some(V::I32(want)), "cmp-long {name} sign wrong");
+    }
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
