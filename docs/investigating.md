@@ -46083,3 +46083,5 @@ cont.7257 — eventfd_write_is_readable_on_same_descriptor pin GREEN (+1 test, n
 cont.7256 — tuxmath gorgeous high-fidelity menu (correct logo+Earth photo+correct category buttons) but Additions hit-negative (honest). shatteredpixeldungeon blank black (game-surface family, heavy GL engine). soundbored2 dense positive.
 
 cont.7258 — clock_gettime_translates_linux_monotonic pin GREEN (+1 test, native.rs 1419 total): Linux MONOTONIC(1) → Darwin monotonic translation produces plausible reading; null output pointer fails with -1 rather than crashing. ref census re-confirmed isolated: 8.00 allocs/call (812ns) — evidence ref-dispatch-confirm-cont7258.log.gz. Next: deep census rotation; native lane continues — clock_nanosleep TIMER_ABSTIME arithmetic, getrandom shim.
+
+cont.7257 — bahnvorhersage high-fidelity FLAGSHIP: correct ICE pixel-art bitmap + correct dark theme + correct German typography + correct form with LIVE prefilled datetime 14.12.2026 15:54 (time pipeline) + correct toggle/checkbox/dropdown states. pilltime/diaspora/voicemailplayer dense positives.
