@@ -43993,3 +43993,5 @@ cont.2248 — xor-int/lit8 bitwise pin GREEN:
 cont.2249 — ref census re-confirmed isolated:
 - virtual_ref_dispatch: 1021 ns/call, 8.00 allocs/call over 2000 iterations — floor holds. Evidence docs/evidence/ref-dispatch-confirm-cont2249.log.gz.
 - Exact next: ushr-int/lit8 logical fill pin or double rem sign; deferred list unchanged.
+
+cont.7024 — meshcore.signaltester COMPLEX-DIAGNOSTIC FLAGSHIP: full mesh-radio diagnostic surface renders — correct v1.3.4 introspection + correct disconnected state + complete settings (CSV import/export, graph options, packet position) + correct degradation. balance/randomlydie: shells.
