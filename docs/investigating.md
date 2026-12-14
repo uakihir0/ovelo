@@ -44259,6 +44259,8 @@ cont.2277 — int-to-float rounding pin GREEN (+1 test):
 - deep-throw census re-confirmed isolated: 7.02 allocs/throw, 1972ns — evidence deep-throw-confirm-cont2276.log.gz.
 - Exact next: long-to-double rounding pin (2^63-1 rounds to 2^63) or long-to-float; census cadence maintained; deferred list unchanged.
 
+cont.7043 — DartChecker: dart-board canvas renders correct segments + checkboxes/spinners present BUT honest defects — checkbox label overlap, white-on-white START/spinner text, tofu digits in spinners; START hit-negative. mediclog/openlink/bazarnote shells.
+
 cont.2278 — long-to-double rounding pin GREEN (+1 test):
 - long_to_double_rounds_to_nearest: 2^63-1 rounds to exactly 2^63 — first-try green. Widening-rounding family now covers int→float and long→double at the inexactness boundary.
 - Exact next: int-to-double exactness pin (always exact — never loses bits) or double-to-int truncation-toward-zero pin; census cadence maintained; deferred list unchanged.
