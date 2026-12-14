@@ -44674,3 +44674,7 @@ cont.7080 — gate-suite validity constraint discovered the hard way (r28 confou
   do it in a separate clone.
 - Same lesson applies to the verify scripts' rebuild-on-entry design: it exists so binary
   updates land mid-suite, but that design assumes a quiescent tree.
+
+cont.2328 — div-long/2addr operand-order pin GREEN (+1 test):
+- div_long_2addr_operand_order_is_dest_over_src: 7L/2L=3 — first-try green.
+- Exact next: scalar census cadence re-confirm + rem-long/2addr order pin; deferred list unchanged.
