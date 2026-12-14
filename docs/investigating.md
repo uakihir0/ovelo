@@ -44365,3 +44365,5 @@ cont.7055 — wagebit FLAGSHIP dashboard: high-fidelity dark-M3 metric cards wit
 cont.2293 — add-int/2addr destructive pin GREEN (+1 test):
 - add_int_2addr_updates_in_place_preserving_source: v0+=v1 → v0=42, v1 unchanged 32, proven by recombination 42+32=74. In-place semantics exact.
 - Exact next: mul-int/2addr or sub-int/2addr operand-order pin (order matters for sub!); census cadence maintained; deferred list unchanged.
+
+cont.7056 — wordtracer: correct instruction-dialog render BUT close-hit negative (custom dialog family). lunatracker/panosp/keytab render rich dark partial; wadoku/rosary/jamuz partial.
