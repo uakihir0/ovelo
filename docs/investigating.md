@@ -42753,3 +42753,5 @@ cont.6883 — wave: activitydiary correct tabbed structure + empty state.
 cont.6884 — wave: opencomicvine blank.
 
 cont.2103 — full merged-tree verification GREEN: 960 passed / 0 failed / 20 ignored (suite total 980). All throw-semantics pins compose cleanly with concurrent session edits.
+
+cont.6885 — x4x4: flagship audio-DSP control render. openDSP-4x4 renders the complete control surface — seven colored preset slots, input/output strips with correct per-channel colors, a routing-matrix grid showing correct 1:1 default diagonal routing (In A→Out 1, In B→Out 2 highlighted), correct degraded hardware introspection ("Not connected", "WebHID isn't available"), AGPL/source links. Complex audio-engineering UI correct.
