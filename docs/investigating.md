@@ -42394,6 +42394,11 @@ cont.6803 — neutrinote: correct date introspection BUT decisive fmt-family evi
 
 cont.6804 — classyshark3xodus: FLAGSHIP installed-apps enumeration (correct icons per app, tracker counts, dates). Rich PackageManager introspection end-to-end.
 
+cont.2089 — census re-confirm + cache-key separation pin:
+- Scalar dispatch 633ns/4.00 allocs/call on current tree (evidence: scalar-confirm-cont2089.log.gz) — holds through all merges.
+- New pin GREEN: shape_cache_separates_same_name_ctors_by_slots — arity-0/arity-1 <init> sharing the (di,def_i,fnv) key prefix interleaved 10x each never cross-resolve; slots key component separation pinned. Suite 958.
+- Exact next: census re-confirmation after merges; one correctness pin per segment; deferred list unchanged.
+
 cont.6805 — connectfourstudio: correct 7x6 board render BUT decisive deserialization evidence "Bad varint" book-load failure (protobuf-family decode gap). z-order dialog overlap also visible.
 
 cont.6806 — fossify voicerecorder: shell+nav render but center blob measure defect. Tab labels truncate.
