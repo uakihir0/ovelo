@@ -15,7 +15,7 @@ const START_TAG: i32 = 2;
 const END_TAG: i32 = 3;
 
 const PARSER: &str = "Landroid/content/res/XmlResourceParser;";
-const P_XML_HANDLER: u64 = 0xFFFD_FEE8;
+const P_XML_HANDLER: u64 = 0xFFFD_FF42;
 
 /// `Resources.getXml(resId)` — a pull parser over the resource's binary
 /// XML; throws `Resources.NotFoundException` for ids that aren't

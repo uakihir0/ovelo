@@ -13,12 +13,12 @@ use crate::value::{CanvasOp, HostState, Obj, PaintState, V};
 use crate::{Rt, Vm};
 
 /// pseudo key on the GLSurfaceView: its `GLSurfaceView.Renderer` handle.
-pub(crate) const P_GLES_RENDERER: u64 = 0xFFFD_FE10;
+pub(crate) const P_GLES_RENDERER: u64 = 0xFFFD_FF36;
 /// pseudo key on the GLSurfaceView: the shared GL10 object handle.
 const P_GLES_GL: u64 = 0xFFFD_FE11;
 /// Pseudo-field: the GLES client version a context was created with
 /// (EGL_CONTEXT_CLIENT_VERSION), answered by eglQueryContext.
-const P_EGL_CLIENT_VER: u64 = 0xFFFD_FE12;
+const P_EGL_CLIENT_VER: u64 = 0xFFFD_FF37;
 /// pseudo keys on the GL object pinning the current vertex/color
 /// buffers — GC only traces `Obj` fields, so `GlState`'s raw handles
 /// would not keep the buffers alive across collections.
