@@ -34851,6 +34851,84 @@ fn shl_int_2addr_shifts_dest_value_by_source_count() {
     assert_eq!(r, Some(V::I32(16)), "v0<<v1 must be 1<<4 = 16 — dest is value, source is count");
 }
 
+// rem-int/2addr operand-order pin (cont.2296): 7%2 = 1 in dest%src
+// order — reversed 2%7 = 2 is the discriminator.
+#[test]
+fn rem_int_2addr_operand_order_is_dest_mod_src() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/R2a;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 2,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x7012, // const/4 v0,7
+                0x2112, // const/4 v1,2
+                0x10b4, // rem-int/2addr v0,v1 — op 0xb4
+                0x000f, // return v0
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/R2a;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("rem-2addr invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(1)), "v0 %= v1 must be 7%2 = 1 in dest%src order");
+}
+
+// ushr-int/2addr logical-fill pin (cont.2296): negative value shifts
+// logically in the 2addr form — filling zeros not ones.
+#[test]
+fn ushr_int_2addr_zero_fills() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/U2a;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 2,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0013, 0xff00u16, // const/16 v0,-256
+                0x4112, // const/4 v1,4
+                0x10ba, // ushr-int/2addr v0,v1 — op 0xba
+                0x000f, // return v0
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/U2a;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("ushr-2addr invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(0x0ffffff0u32 as i32)), "-256 >>> 4 = 0x0ffffff0 logical");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
