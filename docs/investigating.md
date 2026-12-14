@@ -43026,3 +43026,8 @@ cont.2142 — docs/evidence census-floor refresh LANDED:
 cont.2143 — invoke-static + move-result pin GREEN:
 - invoke_static_move_result_delivers_exactly: guest-to-guest call delivers callee's return exactly through move-result — the invoke/result handoff pinned. Invoke lane opened. Suite 1016+.
 - Exact next: argument-passing pin (35c register nibbles); census re-confirmation; deferred list unchanged.
+
+cont.2144 — argument-passing pin GREEN:
+- invoke_static_argument_arrives_exactly: 5 passed through invoke-static's register encoding arrives in the callee's tail param and doubles to exactly 10 — 35c register nibbles and params-in-tail layout pinned together.
+- 35c nail-down: arg count is bits 12-15 (HIGH nibble of high byte), G/5th-reg bits 8-11 — inverted from the naive reading; a count-in-low-nibble encoding silently passes ZERO arguments (fifth fixture-encoding catch class).
+- Exact next: census re-confirmation; one correctness pin per segment; deferred list unchanged.
