@@ -42484,3 +42484,5 @@ cont.6823 — binaryeye: correct camera-absent degradation + full scanner chrome
 cont.6824 — wave: passportreader form render, notificationcron shell, felicity blank.
 
 cont.6825 — equate: keypad input chain verified (77 lands) but button labels missing (grey blob measure family).
+
+cont.6826 — privacyfriendlypin: keypad input chain verified (secuso #19) digits land correctly.
