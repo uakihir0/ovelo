@@ -32827,6 +32827,107 @@ fn instanceof_interface_type_matches_implementor() {
     assert_eq!(r, Some(V::I32(1)), "implementor instance must satisfy interface instanceof");
 }
 
+// check-cast interface pin (cont.2263): casting an implementor
+// instance to its interface type must pass; casting a non-implementor
+// must throw ClassCastException.
+#[test]
+fn check_cast_interface_passes_for_implementor() {
+    let iface = C {
+        ext: true, class: "Lpin/CiF;", sup: None, ifaces: &[], sfields: &[], ifields: &[], methods: vec![],
+    };
+    let implc = C {
+        ext: false, class: "Lpin/CiC;", sup: None, ifaces: &["Lpin/CiF;"], sfields: &[], ifields: &[], methods: vec![],
+    };
+    let tester = C {
+        ext: false,
+        class: "Lpin/CiT;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "V",
+            params: &[],
+            is_virtual: false,
+            regs: 1,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0022, 0x0000, // new-instance v0, Lpin/CiC;
+                0x001f, 0x0000, // check-cast v0, Lpin/CiF; — patched
+                0x000e, // return-void
+            ],
+            tries: vec![],
+        }],
+    };
+    let (mut bytes, ix) = build(&[iface, implc, tester]);
+    let cty = ix.t("Lpin/CiC;") as u16;
+    let fty = ix.t("Lpin/CiF;") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        let w = u16::from_le_bytes([bytes[i], bytes[i + 1]]);
+        if w == 0x0022 {
+            bytes[i + 2..i + 4].copy_from_slice(&cty.to_le_bytes());
+        } else if w == 0x001f {
+            bytes[i + 2..i + 4].copy_from_slice(&fty.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/CiT;", "mk").into();
+    let r = vm.invoke(midx, vec![], InvokeKind::Static);
+    assert!(r.is_ok(), "check-cast to implemented interface must pass");
+}
+
+#[test]
+fn check_cast_interface_throws_for_non_implementor() {
+    let iface = C {
+        ext: true, class: "Lpin/CjF;", sup: None, ifaces: &[], sfields: &[], ifields: &[], methods: vec![],
+    };
+    let plain = C {
+        ext: false, class: "Lpin/CjC;", sup: None, ifaces: &[], sfields: &[], ifields: &[], methods: vec![],
+    };
+    let tester = C {
+        ext: false,
+        class: "Lpin/CjT;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "V",
+            params: &[],
+            is_virtual: false,
+            regs: 1,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0022, 0x0000, // new-instance v0, Lpin/CjC;
+                0x001f, 0x0000, // check-cast v0, Lpin/CjF; — patched
+                0x000e,
+            ],
+            tries: vec![],
+        }],
+    };
+    let (mut bytes, ix) = build(&[iface, plain, tester]);
+    let cty = ix.t("Lpin/CjC;") as u16;
+    let fty = ix.t("Lpin/CjF;") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        let w = u16::from_le_bytes([bytes[i], bytes[i + 1]]);
+        if w == 0x0022 {
+            bytes[i + 2..i + 4].copy_from_slice(&cty.to_le_bytes());
+        } else if w == 0x001f {
+            bytes[i + 2..i + 4].copy_from_slice(&fty.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/CjT;", "mk").into();
+    let r = vm.invoke(midx, vec![], InvokeKind::Static);
+    assert!(r.is_err(), "check-cast to unrelated interface must throw");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern

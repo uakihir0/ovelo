@@ -44091,3 +44091,7 @@ boots — variance is environmental, not a runtime defect.
 cont.2262 — instanceof interface pin GREEN (+1 test):
 - instanceof_interface_type_matches_implementor: implementor instance satisfies interface instanceof=1 — iface-table assignability distinct from superclass chain. First-try green.
 - Exact next: check-cast interface positive pin or sget-char/byte typed static reads; census cadence maintained; deferred list unchanged.
+
+cont.2263 — check-cast interface pins GREEN (+2 tests, both directions):
+- check_cast_interface_passes_for_implementor / _throws_for_non_implementor — interface cast asymmetry pinned both directions. First-try green.
+- Exact next: typed static narrow reads (sget-byte sign-extend / sget-boolean mask positive controls) or array-length of object-array pin; census cadence maintained; deferred list unchanged.
