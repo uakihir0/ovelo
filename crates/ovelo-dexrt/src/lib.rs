@@ -27344,6 +27344,69 @@ fn guest_invoke_virtual_dispatches_exactly() {
     assert_eq!(r, Some(V::I32(7)), "virtual dispatch must select the subclass override");
 }
 
+// Null invoke-virtual pin (cont.2147): a virtual call on a null
+// receiver must surface NPE semantics — the single most common
+// exception in real guest code.
+#[test]
+fn invoke_virtual_on_null_receiver_fails() {
+    let base = C {
+        ext: false,
+        class: "Lpin/Nv;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "val",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: true,
+            regs: 2,
+            ins: 1,
+            outs: 0,
+            insns: vec![0x3012, 0x000f],
+            tries: vec![],
+        }],
+    };
+    let caller = C {
+        ext: false,
+        class: "Lpin/Nvc;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 2,
+            ins: 0,
+            outs: 1,
+            insns: vec![
+                0x0012, // const/4 v0,0 — null receiver
+                0x106e, 0x0000, 0x0000, // invoke-virtual {v0}, val — idx patched
+                0x000c,
+                0x000f,
+            ],
+            tries: vec![],
+        }],
+    };
+    let (mut bytes, ix) = build(&[base, caller]);
+    let vi = ix.m("Lpin/Nv;", "val") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x106e {
+            bytes[i + 2..i + 4].copy_from_slice(&vi.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Nvc;", "mk").into();
+    let r = vm.invoke(midx, vec![], InvokeKind::Static);
+    assert!(r.is_err(), "invoke-virtual on null receiver must fail");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern

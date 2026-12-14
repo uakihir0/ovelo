@@ -43102,3 +43102,7 @@ cont.2146 — guest invoke-virtual pin GREEN + post-merge re-verify:
 - Exact next: census re-confirmation; one correctness pin per segment; deferred list unchanged.
 
 cont.6939 — fossify.gallery (MAJOR): FLAGSHIP media pipeline — folder view enumerates real stored media (Pictures 4), folder tap navigates in, 4 image thumbnails decode and grid-render correctly. End-to-end media enumeration + bitmap decode + navigation. darknetcrawler/BodhiTimer/times/shopwithmom/determapp/fall/chemistrylab/autooffbluetooth probed in wave.
+
+cont.2147 — null invoke-virtual pin GREEN:
+- invoke_virtual_on_null_receiver_fails: virtual call on null receiver errors — NPE semantics on the most common exception path in real guest code. Suite 1020.
+- Exact next: ref-lane census re-confirmation; one correctness pin per segment; deferred list unchanged.
