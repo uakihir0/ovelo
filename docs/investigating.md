@@ -45320,3 +45320,5 @@ construct a minimal channel stress in testdex (two coroutines,
 produce/consume across dispatchers) — or more practically, trace
 kotlinx channel atomic-node shapes. This is currently the prime
 suspect leaf.
+
+cont.2406 — sput-object null value pin GREEN (+1 test) + shallow census re-confirmed isolated: 5.02 allocs/throw — evidence shallow-throw-confirm-cont2406.log.gz. Null static-object stores legal. Null legality now pinned across array/field × instance/static object storage. Exact next: instantiate census cadence + if-eq reference identity pin; deferred list unchanged.
