@@ -44794,3 +44794,5 @@ cont.2346 — const-wide/32 sign-extension pin GREEN (+1 test): negative s32 lit
 cont.7102 — feinstaubwidget chain positive: correct cloud bitmap + correct Luftdaten attribution → LOAD SENSOR LOCATIONS fires → correct loading-progress state 'sensor locations are being loaded and processed' — network-fetch chain initiated end-to-end. keytab/pin contentful renders.
 
 cont.2347 — move-exception live-reference pin GREEN (+1 test): handler-delivered object is a live instance of the thrown type (instance-of = 1 inside handler) — delivery is not null/placeholder. Exact next: scalar census cadence re-confirm + nested-try rethrow-to-outer pin or invoke-interface dispatch pin; deferred list unchanged.
+
+cont.7103 — bouncy REGRESSION-PASS under latest arithmetic pins: pinball table wireframe renders correct behind correct menu (Select Table/START GAME/HIGH SCORES). rapidsplit/hugassist/bwarearea contentful renders.
