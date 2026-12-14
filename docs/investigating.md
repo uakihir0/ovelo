@@ -42354,3 +42354,42 @@ cont.6801 — diceoverflow: correct board render w/ accurate dice pips. wikianim
 
 cont.2088 — shape_cache correctness pin GREEN: shape_cache_hit_path_preserves_overload_resolution — 21 instantiations through miss+hit paths all resolve the same-shape constructor identically, each producing a fresh object (no stale resolution, no shared instance state). Suite 956. Fixture authoring note reconfirmed: regs=3/ins=2 instance method layout puts `this` in v1 and the param in v2 — the engine again correctly diagnosed my fixture bug (refv I32) rather than executing it, itself evidence of correct dex type checking.
 - Exact next: census re-confirmation after merges; one correctness pin per segment; deferred list unchanged.
+
+cont.6802 — andstatus: correct version introspection; GET STARTED navigates but body empty (transition partial).
+## cont.6785 — framework borderless-button seed: blank-button root cause fixed (2026-12-14)
+
+- OsmAnd first-run Welcome rendered its bottom-right action as a solid
+  orange rectangle with no visible label. viewdbg identified the view:
+  `AppCompatButton` text `"SKIP DOWNLOAD"` with `tc == bg == 0xFFD28521`
+  — orange text on an orange fill, invisible by construction.
+- arsc decode of the layout/style chain established the design intent:
+  the button's XML style is `Widget.AppCompat.Button.ButtonBar.AlertDialog`
+  chaining through `Widget.AppCompat.Button.Borderless.Colored` — a
+  borderless text button (transparent touch-ripple background, accent
+  text) — and its textColor `?attr/active_color_basic` orange was CORRECT.
+  The solid orange fill was the defect.
+- Mechanism: appcompat borderless chains terminate at framework widget
+  styles (`Base.Widget.AppCompat.Button.Borderless.Colored` →
+  `android:Widget.Material.Button.Borderless.Colored` = 0x0103_025a,
+  observed in the osmand arsc). Those framework styles were never seeded,
+  so the parent walk found no `android:background` item and extraction
+  fell through to the theme buttonStyle's `backgroundTint` — the orange
+  fill normal osmand buttons legitimately wear, but layered-resolution
+  wrong here: in real Android the XML style's borderless background
+  (transparent ripple) outranks the theme style for the background attr,
+  and the tint over a transparent ripple paints nothing at rest.
+- Fix: seed `Widget.Material.Button.Borderless` (0x0103_0259) and
+  `.Borderless.Colored` (0x0103_025a) with a fully transparent
+  `android:background`, parented on Widget.Material.Button — the flattened
+  fill model's honest answer for a ripple with no resting content,
+  matching the cont.1935 selectable-bg doctrine. Oracle
+  `framework_borderless_button_seed_is_transparent` pins the seed.
+- Visual verification: first-run Welcome now renders orange
+  "SKIP DOWNLOAD" text directly on the dark background — the correct
+  borderless presentation. App-wide impact: every alert-dialog button
+  row and borderless text button in material apps shares this chain.
+  945+10 lib tests green; wiki/contacts regression boots complete.
+
+cont.6803 — neutrinote: correct date introspection BUT decisive fmt-family evidence #3 "JustNowPattern JustNowPastSuffix" relative-time placeholders unfilled.
+
+cont.6804 — classyshark3xodus: FLAGSHIP installed-apps enumeration (correct icons per app, tracker counts, dates). Rich PackageManager introspection end-to-end.
