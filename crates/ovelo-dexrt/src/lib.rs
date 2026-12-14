@@ -43459,6 +43459,45 @@ fn sput_sget_short_canonicalizes_sign_extended() {
     );
 }
 
+// and-int/lit16 sign-extended-mask pin (cont.2452): the lit16 operand
+// sign-extends — (-1) & (lit16 -1) must stay -1, discriminating a
+// zero-extended mask which would yield 0x0000ffff.
+#[test]
+fn and_int_lit16_sign_extends_mask() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Al16;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 2,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0xf012, // u0: const/4 v0,-1 — complement nibble 0xf, A=0 → 0xf0
+                0x01d5, 0xffff, // u1-2: and-int/lit16 v1,v0,-1 — 22s op 0xd5 — lit16 -1 sign-extends to all-ones
+                0x010f, // u3: return v1
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Al16;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("and-lit16 invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(-1)), "(-1) & sign-extended(-1) = -1 — zero-extension would give 0xffff");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
