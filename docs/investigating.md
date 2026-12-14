@@ -42429,3 +42429,5 @@ cont.6816 — simplehiit: FLAGSHIP deep settings chain (correct cycle arithmetic
 cont.6817 — vitoshadm: ROLL chain verified (wheel segment highlight end-to-end random selection).
 
 cont.6818 — frenchcalendar: FLAGSHIP calendar-arithmetic (correct live Gregorian+Republican conversion 22/3/235 + correct plant-of-day Bruyere).
+
+cont.6819 — whereitwent: correct backwards month arithmetic (Dec/Nov/Oct 2026) + correct zero amounts.
