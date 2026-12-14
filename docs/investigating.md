@@ -46084,6 +46084,8 @@ cont.7241 — fill_array_data_count_mismatch_faults pin GREEN (+1 test, suite ~1
 
 cont.7242 — quaap primary: correct consent-dismiss chain + correct subject selection (M1/M2/M3 correct + correct 'Plus und Minus. Zahlenraum bis 25' description). HONEST NEGATIVE: LOS GEHT'S hit-negative. blitz dense dark. trackworktime correct.
 
+cont.7242 — testdex c4() encoding helper added (crates/ovelo-dex/src/testdex.rs): kills the recurring const/4 nibble trap at the source — c4(a, lit) encodes (lit<<4)|A correctly with debug_asserts on nibble ranges. Verified against known encodings (c4(0,3)=0x3012, c4(3,0)=0x0312, c4(0,-1)=0xf012). Reference usage in fill_array_data_count_mismatch_faults. New pins should use c4() instead of hand-encoded hex for const/4. Suite green, no behavior change. Next: deep-throw census rotation + next behavioral pin.
+
 cont.7243 — mykanji quiz CHAIN VERIFIED: correct kanji 母(はは) render + correct streak/mascot/progress → Mother answer tap FIRED: quiz advanced to next kanji 家族(かぞく) with correct new choices. Kanji+kana educational quiz loop end-to-end (same class as Kana Quiz chain). dumpseeker/getflow/minos dense positives.
 
 cont.7244 — jedentageinset correct pixel-art bitmap render (hands+heart) but very dark (brightness/contrast family). opentracks/impressremote/localsend correct shells. speedtest dense.

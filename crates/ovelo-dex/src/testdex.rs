@@ -39,6 +39,17 @@ pub fn sleb(v: i32) -> Vec<u8> {
     out
 }
 
+/// Encode `const/4 vA, #lit` — the nibble-order trap: the high byte
+/// is (lit << 4) | A, so `c4(0, 3)` is 0x3012 (register LOW nibble).
+/// Hand-encoding this opcode has been the single most recurring test
+/// fixture bug; use this instead of raw hex.
+pub fn c4(a: u8, lit: i8) -> u16 {
+    debug_assert!(a < 16, "const/4 register nibble");
+    debug_assert!((-8..=7).contains(&lit), "const/4 signed nibble literal");
+    let hi = ((((lit as u8) & 0x0f) << 4) | (a & 0x0f)) as u16;
+    0x12 | (hi << 8)
+}
+
 /// (start_addr, insn_count, typed handlers (desc, addr), catch_all_addr)
 pub type Try = (u32, u16, Vec<(&'static str, u32)>, Option<u32>);
 
