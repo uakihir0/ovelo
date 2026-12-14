@@ -45020,3 +45020,24 @@ cont.7131 — equate mixed chain: OK dismisses changelog (dismiss-chain positive
 cont.2382 — cmpl-float operand-order pin GREEN (+1 test): 2.5 cmpl 0.5 = +1 discriminates src1-vs-src2 order. Exact next: cmpg-double operand order or cmp-long order pins + deep-throw census cadence; deferred list unchanged.
 
 cont.2383 — cmp-long operand-order pin GREEN (+1 test) + deep-throw census re-confirmed isolated: 7.02 allocs/throw, 2357ns — evidence deep-throw-confirm-cont2383.log.gz. Exact next: cmpg-double operand-order pin + instantiate census cadence; deferred list unchanged.
+
+## cont.7113 — feeder stall refined: job cancellation immediately after Search, flow-machinery leaf
+
+Post-Search evidence:  (kotlin Job cancellation)
+fires right after the tap — the search flow's coroutine is cancelled
+before any network activity. Feeder's searchForFeeds (upstream source
+now cloned at /tmp/feedersrc for reference) is a cold Flow: collection
+drives feedParser.getSiteMetaData(url) → parseFeedUrl — heavily
+suspend/interleaving-dependent kotlinx machinery. The cancellation is
+likely device-normal effect-restart behavior; the defect is that the
+restarted flow never progresses — the flow emission/collection
+interleaving (the exact coroutine-fidelity shape behind the menu-NPE
+family, cont.6507-6508) stalls silently. Drain evidence: ~9700
+worker park/re-drain cycles in 40s across 4 kotlinx worker handles
+(idle-poll cadence, probably intentional per the closed wakeup-latency
+leaf) — the workers are alive but the flow resumption never lands.
+
+This leaf is the systemic coroutine-scheduler fidelity project:
+feeder, the menu-NPE remainder, and potentially other flow-heavy apps
+share the root. Deferred to a dedicated segment — it needs careful
+reading of the kotlinx scheduler emulation, not more black-box probes.
