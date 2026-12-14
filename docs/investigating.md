@@ -43028,3 +43028,5 @@ cont.2142 — docs/evidence census-floor refresh LANDED:
 cont.2143 — invoke-static + move-result pin GREEN:
 - invoke_static_move_result_delivers_exactly: guest-to-guest call delivers callee's return exactly through move-result — the invoke/result handoff pinned. Invoke lane opened. Suite 1016+.
 - Exact next: argument-passing pin (35c register nibbles); census re-confirmation; deferred list unchanged.
+
+cont.6938 — bouncy: GAME #23 PLAYABLE — coordinate tap chain starts the pinball table; live game canvas renders (bumpers/lanes/flippers wireframe + ball in play + score 0 + pause + 3 remaining-ball indicators). Coordinate taps DO work on this custom-canvas app (vs shipcaptain/mobapp negatives — hit-reliability is app-specific). platypush/nanji/BatteryIndicator/slideshow/tuttocounter probed in wave.
