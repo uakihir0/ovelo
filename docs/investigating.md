@@ -43980,6 +43980,8 @@ deferred as the open performance question with all negative results
 recorded. Thread.sleep census instrumentation added to the lang.rs
 worker path (ms>=10 only) for future probes.
 
+cont.7023 — eidetic: number-memory game renders with correct heart-lives HUD + numbered cards (measure clipping defects). voltagedrop: correct form labels with measure defects. webtube/brainf/circuittraining/basiccashflow: shells/dark.
+
 cont.2247 — add-int/lit16 sign-extension pin GREEN:
 - add_int_lit16_sign_extends_literal: 7+(-300)=-293 — lit16 signedness pinned. Lit family coverage: lit8 add/rsub/div-zero/shl-mask, lit16 mul/add-sign. Suite 1105+.
 - Exact next: xor-int/lit8 bitwise pin or iget-object field identity; census cadence maintained; deferred list unchanged.
