@@ -45381,3 +45381,25 @@ cont.7160 — numberguesser GAME #31 full chain: typed 42 → GUESS fired → Tr
 cont.2410 — neg-long LONG_MIN wrap pin GREEN after fixture fix (+1 test) + shallow census re-confirmed isolated: 5.02 allocs/throw — evidence shallow-throw-confirm-cont2410.log.gz. Fixture lesson: neg-long is 0x7d NOT 0x7b (0x7b=neg-int) — unary opcode table in insn.rs is ground truth, not memory. -LONG_MIN wraps to LONG_MIN. Exact next: scalar census cadence + not-int or xor-long register-shape pin; deferred list unchanged.
 
 cont.7161 — batterytemperature live sensor: correct 30.0°C readout + live graph plotting + correct controls (honest note: mid-screen layout overlap defects). thunderbird: correct chrome + 'Upgrading databases' startup state — stuck in migration (startup-block family, honest note). billthefarmer currency: correct chrome+EU flag but rates list empty (async-data family).
+
+## cont.7124 — untimed LockSupport.park NEVER FIRES in feeder at all — the park-unwind corruption theory is empirically dead for this app
+
+Instrumented the new in-place untimed-park suspension path (cont.7123)
+with parkdbg: ZERO untimed park invocations across the entire boot +
+search-stall reproduction. The kotlinx CoroutineScheduler workers park
+through parkNanos (the BOUNDED path), which already returns in place
+via drain-or-sleep slices and never unwinds — so no restart-corruption
+of the scheduler control plane ever happens through parking. The
+in-place untimed park implementation (cont.7123) is correct-by-
+construction and harmless but inert in practice. CONSEQUENCE: the
+search stall is not a parking artifact at all. The remaining candidate
+space, given all validated exclusions (connect never entered, unparks
+resolve, atomics sound under the cooperative lock, workers are
+stackful and park correctly): the defect is in the guest-visible
+EXECUTION of the obfuscated coroutine machinery itself — either the
+flowOn channel protocol execution, the dispatcher state machine's
+dex-level behavior, or a primitive-semantics defect (monitor/atomic
+edge) that only the obfuscated kotlinx execution pattern exercises.
+The next leverage point is genuinely the method-body-level analysis
+of the obfuscated scheduler/channel bytecode, or a controlled testdex
+reproduction of flowOn-across-dispatchers.
