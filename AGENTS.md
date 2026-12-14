@@ -58,6 +58,14 @@ relative to the running script clock, with command-specific padding — see
 - Host objects carry state in `HostState` variants + `pseudo_set/get`
   keyed fields; guest field reads on framework classes are served by
   `jdk::ifield` (owner, name) match arms.
+- Constructors of host-only framework classes (ContextThemeWrapper et al)
+  NEVER fire the dexrt "<init>" interception when dex instantiates them
+  directly — the arm only fires through dex-subclass super-chains. Direct
+  instantiation needs explicit constructor emulation registered via
+  `vm.register_host` in ovelo-framework's guest.rs (the view constructor
+  loop and the cont.6598 ContextThemeWrapper registration are the
+  templates). Instrument first: a `<init>` arm that never fires is
+  indistinguishable from correct behavior without a counter.
 - Install store layout: `~/.ovelo/store/apps/<pkg>@<hash>/current` is a
   metadata file; the apk blob is `~/.ovelo/store/apks/<sha256>`.
 
