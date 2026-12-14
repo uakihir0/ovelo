@@ -44634,3 +44634,5 @@ cont.7083 — kasette high-fidelity compose: correct time-of-day greeting 'Good 
 cont.2322 — iget/iput null-receiver pins GREEN (+2 tests):
 - both directions throw Err on null — first-try green, null-fault coverage extended to field access (array/access pins already existed).
 - Exact next: aput null-array reject complement or invoke-virtual null receiver pin; census cadence maintained; deferred list unchanged.
+
+cont.7084 — argentum E-COMMERCE WEBVIEW FLAGSHIP: live American Girl store fully rendered — correct logo + LIVE JS flash-sale countdown (13 hrs 55 min 26 sec) + correct decoded doll product photography + correct sale banner + correct GDPR-style cookie-consent overlay. Heavy commercial web content end-to-end — most complex real-world webview specimen yet.
