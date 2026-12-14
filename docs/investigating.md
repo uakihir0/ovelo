@@ -44243,3 +44243,7 @@ cont.2274 — fill-array-data int-width pin GREEN (+1 test):
 - fill_array_data_int_width_seeds_exact_elements: width-4 payload seeds exact le ints — 0x9abcdef0 bit-exact through aget.
 - Fixture lesson: payload units hold LE BYTE PAIRS not byte-swapped halves — int 0x9ABCDEF0 needs units 0xdef0,0x9abc (written value = le bytes interpreted as u16); first attempt double-swapped and the engine correctly returned the corrupted bytes 0xbc9af0de — actually a strong accidental proof the engine copies payload bytes faithfully.
 - Exact next: fill-array-data short/width-2 sign handling or aput-wide direct pin; census cadence maintained; deferred list unchanged.
+
+cont.2275 — fill-array-data short-width pin GREEN (+1 test):
+- fill_array_data_short_width_sign_extends: width-2 payload 0x8000 reads back -32768 sign-extended through aget-short — multi-byte element sign handling exact.
+- Exact next: aput-wide direct pair pin or new-array negative-size-already-pinned check → maybe sget-object static ref pin; census cadence maintained; deferred list unchanged.
