@@ -44448,3 +44448,5 @@ cont.7066 — secuso battleship SETUP CHAIN (secuso family #24): SKIP fires → 
 cont.2303 — sparse-switch negative-key pin GREEN (+1 test):
 - sparse_switch_negative_key_matches_signed: input -5 matches lowest sorted key exactly — first-try green. Switch signed-key coverage complete for both payload forms.
 - Exact next: filled-new-array pin or iget-wide quick-path pin; census cadence maintained; deferred list unchanged.
+
+cont.7067 — diceware GENERATION FLAGSHIP: correct 6-word diceware passphrase generated + correct wordlist radio selection + correct entropy explanation text + correct randomness-source radios — secure-random generation pipeline end-to-end. Honest: NEW/USE buttons overlap (measure defect). plexus/conceal render partial; audio_analyzer dark shell.
