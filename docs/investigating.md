@@ -43225,3 +43225,11 @@ cont.6952 — VLC (MAJOR media player) SKIP CHAIN: onboarding renders (cone bitm
 cont.6953 — musicsearch (MusicBrainz client, compose M3): shell renders with correct bottom-nav selection + Artist resource dropdown; honest negative: coordinate tap on search field does NOT focus/type — compose hit family negative. aard2: lookup-field shell, no dicts. stagefever: shell with overlapping measure defects. anecdote/sun: no window (crash/not-yet). acardemulator/feedwatcher/a1tox: shells.
 
 cont.6954 — probe rebuilt with lane array sign-extension pins (cont.2155-7) + vector compat raster propagation (#996). canidrive: setup form renders but severe measure collapse (clipped labels, overlapping fields) — measure family fidelity evidence. hikar: landscape AR shell with correct elevation/HFOV readouts (landscape rotation works; black GL area — no camera). trylbry: measure-collapse input. roboyard/v2compose: blank/dark. photobackup: shell.
+
+cont.6938 — gates r25: 12/12 all-pass telemetry for the cont.6879 landing
+(constructor P_CONTEXT seeding + context-aware CSL resolution +
+chain-aware TypedArray + P_THEME_OWNER renumber). Every gate green on the
+first try including canonical-sweep; the M3 context-correctness changes
+are regression-free across the full regression surface. Also deduped a
+harmless copy-paste doubling of the context_apply_layers walk in
+context_theme_chain (push_theme_once dedupes; behavior-neutral).
