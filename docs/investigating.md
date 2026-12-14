@@ -44739,6 +44739,8 @@ cont.2339 — if-eqz reference pins GREEN (+2 tests): null reference takes the e
 
 cont.7095 — paindiary secuso #25 SKIP chain: correct body-diagram onboarding → SKIP fires → correct calendar diary main: correct month grid with correct weekday alignment + correct prev/next arrows. letterbox high-fidelity custom vector apple with correct gradient highlights.
 
+cont.2340 — aput-wide last-valid-index roundtrip pin GREEN (+1 test) + ref census re-confirmed isolated: 8.00 allocs/call, 953ns — evidence ref-dispatch-confirm-cont2340.log.gz. Exact next: aput-wide out-of-bounds fault pin or monitor pair pin; census cadence maintained; deferred list unchanged.
+
 cont.7096 — chess.clock correct dual-clock layout (correct 10:00 + Moves:0 + time controls) → tap fires correct ADJUST dialog: correct hour/minute/second pickers (00:10:00) + correct CANCEL/SAVE TIME. Interaction chain positive. diskusage mostly empty (storage-scan dependent).
 
 cont.7094 — z-order clip VALIDATED + versioned feature names + harness-bug harvest:
@@ -44768,3 +44770,5 @@ cont.7094 — z-order clip VALIDATED + versioned feature names + harness-bug har
   wiki homepage renders. Lesson: static fake version strings ROT — prefer high-round values.
 
 cont.7097 — omninotes MAJOR correct welcome: correct material document/pencil bitmap + correct pager dots — arrow taps negative (ViewPager arrow hit family, same as aegis). truewatcher.tower/chogan contentful renders.
+
+cont.2341 — aput-wide out-of-bounds fault pin GREEN (+1 test): index == len faults the invoke; wide-store bounds matrix now at-len/at-last-valid. Exact next: negative wide index fault pin or monitor-enter/exit pairing pin; deferred list unchanged.
