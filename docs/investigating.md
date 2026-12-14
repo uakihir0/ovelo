@@ -44721,6 +44721,12 @@ cont.2336 — rem-double/2addr operand-order pin GREEN (+1 test):
 - rem_double_2addr_operand_order_is_dest_mod_src: 7.0%2.0=1.0 — first-try green. Order-sensitive 2addr coverage now spans int/long/float/double for sub/div/rem.
 - Exact next: instantiate census cadence re-confirm + mixed-arity or aput-wide index pin; deferred list unchanged.
 
+cont.2337 — zero-compare branch family pins GREEN (+4 tests) + instantiate census:
+- if_ltz negative taken / if_gez zero taken-inclusive / if_gtz zero falls-through-exclusive / if_lez zero taken-inclusive — family complete with boundary discrimination both sides of zero.
+- Fixture lessons ×2: (1) 10t goto offset lives in the HIGH byte signed — +2 is 0x0228 not 0x0128; the +1 misencode made fallthrough fall INTO the taken path and 3 of 4 pins passed vacuously — the cont.2260 vacuous-pass hazard again, caught only because if_gtz's exclusive boundary discriminated. (2) const/4 negative literal: lit nibble is bits12-15 SEPARATE from A bits8-11 — v0,-1 is 0xf012 not 0xf112.
+- instantiate census isolated: 0.01 allocs/call, 204ns — evidence instantiate-confirm-cont2337.log.gz.
+- Exact next: if-nez nonzero/eqz zero complement pins or object-reference if-eqz null pin; census cadence maintained; deferred list unchanged.
+
 cont.7093 — gptassist CHATGPT WEBVIEW FLAGSHIP: ChatGPT production web UI fully rendered — correct input pill + correct voice buttons + correct Surprise-me chip + correct terms links. Heavy production webview positive (woheller69 family 9). island MAJOR: correct island vector art + correct full privacy text but title/body overlap defect. termux.api contentful render.
 
 cont.7094 — veilleuse high-fidelity dark settings: correct French UI + correct FLASH/ECRAN toggle states + correct seekbars (flash brightness 100%, extinction timer 15 min) + correct version v1.20.0 — seekbar rendering positive. anuto mixed: correct TD chrome (2X/NEXT WAVE HUD + tower context menus) but game canvas BLACK (game-surface family) + severe layering overlaps; tutorial dismiss partially fires.
