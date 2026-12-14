@@ -26989,6 +26989,58 @@ fn rem_int_follows_dividend_sign() {
     assert_eq!(r, Some(V::I32(1)), "7 % -3 must be +1");
 }
 
+// Wide instance field pin (cont.2141): iput-wide/iget-wide must
+// thread the register pair through field storage exactly — wide
+// fields are the pair-alignment defect corner of object state.
+#[test]
+fn wide_instance_field_roundtrip_is_exact() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Wf;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[("J", "x")],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 7,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0022, 0x0000, // new-instance v0, Lpin/Wf; — patched
+                0x0216, 0x0007, // const-wide/16 v2,7 — pair v2-v3
+                0x025a, 0x0000, // iput-wide v2,v0,field — high byte (B<<4)|A=0x02, idx patched
+                0x0453, 0x0000, // iget-wide v4,v0,field — pair v4-v5, idx patched
+                0x4684, // long-to-int v6,v4 — high byte (4<<4)|6
+                0x060f, // return v6
+            ],
+            tries: vec![],
+        }],
+    };
+    let (mut bytes, ix) = build(&[cls]);
+    let ty = ix.t("Lpin/Wf;") as u16;
+    let fi = ix.f("Lpin/Wf;", "x") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        let w = u16::from_le_bytes([bytes[i], bytes[i + 1]]);
+        if w == 0x0022 {
+            bytes[i + 2..i + 4].copy_from_slice(&ty.to_le_bytes());
+        } else if w == 0x025a || w == 0x0453 {
+            bytes[i + 2..i + 4].copy_from_slice(&fi.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Wf;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("wide field invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(7)), "wide field must read back exactly");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
