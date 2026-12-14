@@ -44328,6 +44328,11 @@ cont.2287 — aput-wide double bit-exact pin GREEN (+1 test):
 
 cont.7049 — maze_squirrel GAME FLAGSHIP (#26 playable): landscape maze fully live — correct maze tiles, squirrel sprites, acorn/star/key collectibles, correct HUD counters, virtual dpads, pause/settings. High-fidelity game rendering end-to-end. quaap.primary renders correct; thunderbird shell correct; de1984/aod/fairphone shells.
 
+cont.2288 — mul-long carry + or-long bit pins GREEN (+2 tests):
+- mul_long_carries_across_halves: 0x100000000*3=0x300000000 cross-half carry exact. Opcode catch: mul-long is 0x9d not 0x97 (xor-int) — long arithmetic block 0x9b-0xa5.
+- or_xor_long_are_bit_exact_across_halves: 0xFF00000000|0xFF000000FF exact across halves.
+- Exact next: sub-long borrow pin or shr-long/ushr-long register-form pins; census cadence maintained; deferred list unchanged.
+
 cont.7050 — gridle (billthefarmer wordle) GAME FLAGSHIP: correct wordle grid with correct color semantics — green correct-position, yellow present-wrong-position, grey absent letters + correct score + correct language label (billthefarmer family #19). Game-state rendering end-to-end. blockstv/nexus/bits render rich dark shells; stendhal blank (game-surface family).
 
 cont.7051 — assistral (Vibe/Mastodon webview): ToS dialog renders correct with hyperlinks BUT accept hit-negative — likely webview hit family specimen #6. microtimer/minimalcurconv/heliodos/notificationdictionary render partial; smither dark shell.
