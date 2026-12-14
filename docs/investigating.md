@@ -43780,3 +43780,5 @@ cont.7005 — sixshooter SPIN CHAIN: Spin! fires → revolver cylinder visibly r
 cont.2222 — div-long overflow pin GREEN:
 - long_min_div_minus_one_wraps_silently: LONG_MIN/-1 wraps without throwing — overflow division matrix complete both widths. Suite 1084+.
 - Exact next: and-long/and-int bitwise complement or iget-wide pair alignment pin; census cadence maintained; deferred list unchanged.
+
+cont.7006 — kingpong: neon menu renders beautifully but CAMPAIGN tap inert — custom-canvas hit-negative family (consistent). retekey/hourglass/mines: shells.
