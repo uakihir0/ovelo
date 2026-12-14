@@ -482,7 +482,7 @@ pub(crate) const P_LAYOUT_PUBLISHED: u32 = u32::MAX - 915;
 pub(crate) const P_MEAS_W: u32 = 0xFFFD_FFE5;
 pub(crate) const P_MEAS_H: u32 = 0xFFFD_FFE4;
 const P_MEASURING: u32 = 0xFFFD_FFB2;
-const P_MEAS_SETDIM: u32 = 0xFFFD_FFE8;
+const P_MEAS_SETDIM: u32 = 0xFFFD_FF5F;
 // Set only by setMeasuredDimension: distinguishes a genuine dex measurement
 // from the measure-entry raw-spec preseed, so the collapse dampener never
 // treats the preseed as real content evidence (kp485 MaterialToolbar: the
@@ -620,7 +620,7 @@ pub const P_TSIZE: u32 = 0xFFFD_FFE2;
 /// Auto-size step granularity in px — written by
 /// `setAutoSizeTextTypeUniformWithConfiguration`; `UNSET` (-1) per
 /// AOSP when no uniform configuration is active.
-pub const P_AUTOSIZE_STEP: u32 = 0xFFFD_FFDF;
+pub const P_AUTOSIZE_STEP: u32 = 0xFFFD_FF5E;
 /// Live `setBackgroundColor` — always a packed ARGB literal, even
 /// when the alpha byte reads as a positive int (never a res id).
 pub const P_BGCOLOR: u32 = 0xFFFD_FFE1;

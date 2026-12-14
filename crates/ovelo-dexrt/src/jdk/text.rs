@@ -10,13 +10,13 @@ use crate::value::{HostState, V};
 /// Cursor position on a `BreakIterator` — the text itself is `P_DATA`.
 pub(crate) const P_BIPOS: u64 = 0xFFFD_FEF4;
 /// Instance flavor — 1 for word iterators, 0 otherwise.
-const P_BIKIND: u64 = 0xFFFD_FEF5;
+const P_BIKIND: u64 = 0xFFFD_FF4E;
 /// `android.text.Layout`: outer width, paint text size, maxLines and
 /// the `TextPaint` the Builder saw (getPaint returns it).
 const P_LWIDTH: u64 = 0xFFFD_FEF5;
 const P_LSIZE: u64 = 0xFFFD_FEF6;
 const P_LMAXL: u64 = 0xFFFD_FEF7;
-const P_LPAINT: u64 = 0xFFFD_FEF8;
+const P_LPAINT: u64 = 0xFFFD_FF4F;
 /// Builder-recorded alignment enum object (0xFFFD_FE** is fully
 /// allocated — grep before ever extending that range).
 const P_LALIGN: u64 = u32::MAX as u64 - 5311;
