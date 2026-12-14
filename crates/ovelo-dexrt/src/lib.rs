@@ -33281,6 +33281,58 @@ fn if_eq_null_reference_equals_zero_constant() {
     assert_eq!(r, Some(V::I32(7)), "null reference must compare equal to zero constant");
 }
 
+// if-gt/if-le two-register pins (cont.2269): strict-greater and
+// less-or-equal signed comparisons — boundary equality is the defect
+// discriminator (gt must fall through on equal, le must branch).
+#[test]
+fn if_gt_and_if_le_boundary_exact() {
+    let mk = |name: &'static str, op_unit: u16, x: i16, y: i16| M {
+        name,
+        lits: &[],
+        ret: "I",
+        params: &[],
+        is_virtual: false,
+        regs: 3,
+        ins: 0,
+        outs: 0,
+        insns: vec![
+            0x0013, x as u16,
+            0x0113, y as u16,
+            op_unit, 0x0005u16, // if-XX v0,v1,+5 — target unit9 from unit4
+            0x0213, 0x0005, // fallthrough: const/16 v2,5
+            0x020f, // return v2
+            0x0213, 0x0007, // target: const/16 v2,7
+            0x020f, // return v2
+        ],
+        tries: vec![],
+    };
+    // 22t high byte (B<<4)|A = (1<<4)|0 = 0x10 → 0x1036 if-gt / 0x1037 if-le
+    let cls = C {
+        ext: false,
+        class: "Lpin/Gl;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![
+            mk("gt_taken", 0x1036, 5, 4),
+            mk("gt_equal", 0x1036, 4, 4),
+            mk("le_taken", 0x1037, 4, 4),
+            mk("le_over", 0x1037, 5, 4),
+        ],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    for (name, want) in [("gt_taken", 7), ("gt_equal", 5), ("le_taken", 7), ("le_over", 5)] {
+        let midx: GIdx = ix.m("Lpin/Gl;", name).into();
+        let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+            Ok(v) => v,
+            Err(_) => panic!("if-gt/le invoke must succeed"),
+        };
+        assert_eq!(r, Some(V::I32(want)), "if-gt/le {name} must yield {want}");
+    }
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern

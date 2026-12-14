@@ -44168,3 +44168,7 @@ to the parent) fixes the ordering without needing full coroutine-backed
 main activations. The pattern generalizes — start-thread-then-spin/join
 is a pervasive Android idiom. Repro: boot com.ichi2.anki.a, tapview
 Default, watch logcat for the budget cascade.
+
+cont.2269 — if-gt/if-le boundary pins GREEN (+1 test, 4 directions):
+- if_gt_and_if_le_boundary_exact: gt branches strict-greater but falls through on equal; le branches on equal but falls through when over — boundary equality discrimination exact. BRANCH FAMILY COMPLETE: eqz/eq/ne/lt/le/gt/ge all pinned both directions.
+- Exact next: aput-wide/aget-wide pair pin or invoke-direct private-method pin; census cadence maintained; deferred list unchanged.
