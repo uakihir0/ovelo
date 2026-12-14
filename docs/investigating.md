@@ -41663,3 +41663,5 @@ invisible pending the extraction-lane fix.
 cont.6702 — tomtasche OpenDocument Reader (major): high-fidelity render — expandable sections, correct vector icons, rich help layout.
 
 cont.6703 — skytube: shell+tabs render, privacy dialog OK-dismiss verified; trending feed empty at 3s post-dismiss (async-network or youtube-block family). iyps: measure-collapse tabs.
+
+cont.6704 — planetario FLAGSHIP: map-canvas tap (custom canvas HIT-POSITIVE) → full planetarium — Sydney skyline bitmap, cardinal directions, sun+planets at positions, correct current date 2026-12-13, zoom controls. Custom canvas hit family contradiction evidence!
