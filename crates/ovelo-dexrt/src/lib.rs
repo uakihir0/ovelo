@@ -5066,6 +5066,83 @@ impl Vm {
         }
     }
 
+    /// Deliver a navigation failure (didFailProvisionalNavigation /
+    /// didFailNavigation) to the dex WebViewClient as onReceivedError.
+    /// Modern-signature clients get minted WebResourceRequest /
+    /// WebResourceError host objects; legacy-only clients get the
+    /// (int, String, String) form — matching Android's own dispatch,
+    /// which prefers the modern overload when both exist.
+    pub fn webview_error_event(&mut self, url: &str, code: i32, desc: &str) {
+        let Some((view, _)) = self.primary_webview_document() else {
+            return;
+        };
+        let Some(client) = crate::jdk::pseudo_get(self, view, crate::jdk::view::P_WEBVIEW_CLIENT)
+        else {
+            return;
+        };
+        let V::Ref(client_h) = client else {
+            return;
+        };
+        if client_h == 0 {
+            return;
+        }
+        let Some(ci) = self.heap.class_of(client_h) else {
+            return;
+        };
+        let modern = self
+            .find_method_on_chain_sig(
+                ci,
+                "onReceivedError",
+                &[
+                    "Landroid/webkit/WebView;",
+                    "Landroid/webkit/WebResourceRequest;",
+                    "Landroid/webkit/WebResourceError;",
+                ],
+            )
+            .ok()
+            .flatten()
+            .is_some();
+        if modern {
+            let req = crate::jdk::host(self, "Landroid/webkit/WebResourceRequest;", HostState::Empty);
+            if let V::Ref(rh) = req {
+                let uv = V::Ref(self.intern_str(url));
+                crate::jdk::pseudo_set(self, rh, crate::jdk::view::P_WRR_URL, uv);
+                crate::jdk::pseudo_set(self, rh, crate::jdk::view::P_WRR_MAINFRAME, V::I32(1));
+            }
+            let err = crate::jdk::host(self, "Landroid/webkit/WebResourceError;", HostState::Empty);
+            if let V::Ref(eh) = err {
+                crate::jdk::pseudo_set(self, eh, crate::jdk::view::P_WRE_CODE, V::I32(code));
+                let dv = V::Ref(self.intern_str(desc));
+                crate::jdk::pseudo_set(self, eh, crate::jdk::view::P_WRE_DESC, dv);
+            }
+            let _ = self.call_virtual(client_h, "onReceivedError", &[V::Ref(view), req, err]);
+            return;
+        }
+        let legacy = self
+            .find_method_on_chain_sig(
+                ci,
+                "onReceivedError",
+                &[
+                    "Landroid/webkit/WebView;",
+                    "I",
+                    "Ljava/lang/String;",
+                    "Ljava/lang/String;",
+                ],
+            )
+            .ok()
+            .flatten()
+            .is_some();
+        if legacy {
+            let dv = V::Ref(self.intern_str(desc));
+            let uv = V::Ref(self.intern_str(url));
+            let _ = self.call_virtual(
+                client_h,
+                "onReceivedError",
+                &[V::Ref(view), V::I32(code), dv, uv],
+            );
+        }
+    }
+
     /// The most recently used WebView and its current document URL.
     /// HTML5 games generally create exactly one browser view; javascript
     /// pseudo-loads do not replace the document tracked here.

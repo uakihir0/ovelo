@@ -44629,6 +44629,8 @@ cont.2321 — const-class pin GREEN (+1 test) + deep census re-confirmed:
 - const_class_yields_live_reference — first-try green. deep-throw census isolated: 7.02 allocs/throw, 2065ns — evidence deep-throw-confirm-cont2320.log.gz.
 - Exact next: move-result-wide pairing or array-length wide-reg pin; census cadence maintained; deferred list unchanged.
 
+cont.7083 — kasette high-fidelity compose: correct time-of-day greeting 'Good morning' (time-aware pipeline) + correct empty state + correct bottom nav. diaguard MAJOR diabetes app: correct dashboard structure (stats grid + HbA1c + Trend) but dark-text-on-dark-background contrast defect — inverted white-on-white family specimen. uhabits REMAINS blank (compose-attach family, lane dispatch pins no effect).
+
 cont.2322 — iget/iput null-receiver pins GREEN (+2 tests):
 - both directions throw Err on null — first-try green, null-fault coverage extended to field access (array/access pins already existed).
 - Exact next: aput null-array reject complement or invoke-virtual null receiver pin; census cadence maintained; deferred list unchanged.
