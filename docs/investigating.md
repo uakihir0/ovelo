@@ -43271,3 +43271,19 @@ cont.6962 — wasgeht: rich city-picker renders (correct slider range labels 3-4
 cont.2165 — long-to-int truncation pin GREEN:
 - long_to_int_drops_high_bits: shift-built 0x100000005L truncates to exactly int 5 — conversion correct in engine; incidentally pins shl-long/add-long wide register pairing end to end. Suite 1037+.
 - Exact next: census re-confirmation (due); conversion matrix residual (float-to-long exactness) or next lane; deferred list unchanged.
+
+cont.6939 — fossify gallery mass-strip leaf CLOSED as a false premise.
+Live probe chain: folder view renders "Pictures 4" + a green-striped
+thumbnail; opening the folder shows all four thumbnails pixel-faithful
+to the sources. The gallery.db rows, the MediaStore scan (93 rows over
+the persistent shared-storage tree — correct), and every decode are all
+correct. The "green-striped corruption family" of cont.6743 was a
+misdiagnosis: the cont-era test images forest/mountain/ocean/sunset.png
+ARE synthetic green-stripe/blue-gradient patterns — the runtime renders
+them exactly as-encoded. Two probe-methodology corrections landed along
+the way: (1) external_root is the PERSISTENT install store
+`~/.ovelo/store/shared-storage/emulated/0` since the legacy-tmpdir
+migration — seeding test media into `$TMPDIR/ovelo-guest` does nothing
+(the migration marker `.legacy-migrated` is already set); (2) a stale
+app-private cache db can make enumeration look frozen — verify against
+the real store tree before concluding enumeration is broken.
