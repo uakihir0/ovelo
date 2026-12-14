@@ -46075,3 +46075,5 @@ cont.7255 — strchr_chk_respects_scan_bound pin GREEN (+1 test, native.rs 1416 
 cont.7255 — jamuz dense music-remote render (correct control grid+seekbar) but fmt-null leak specimens ("null incl.", bare "null" field, "Ligne 1-4" placeholders) — fmt family variant evidence. jmule/tallybook dense positives.
 
 cont.7255b — labcoat correct welcome (correct GitLab fox vector + correct URL field + LOGIN). timeclock/soundtoggle dense positives.
+
+cont.7256 — tuxmath gorgeous high-fidelity menu (correct logo+Earth photo+correct category buttons) but Additions hit-negative (honest). shatteredpixeldungeon blank black (game-surface family, heavy GL engine). soundbored2 dense positive.
