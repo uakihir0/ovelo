@@ -28924,6 +28924,97 @@ fn invoke_interface_prefers_subclass_override() {
     assert_eq!(r, Some(V::I32(4)), "override must shadow the superclass implementation (4 not 6)");
 }
 
+// invoke-super pin (cont.2176): invoke-super must bypass the
+// override and hit the SUPERCLASS implementation directly — the
+// dispatch every `super.method()` call in real code depends on.
+#[test]
+fn invoke_super_bypasses_override() {
+    let sup_cls = C {
+        ext: false,
+        class: "Lpin/Su;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "val",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: true,
+            regs: 2,
+            ins: 1,
+            outs: 0,
+            insns: vec![
+                0x0013, 0x0006, // const/16 v0,6 — superclass value
+                0x000f,
+            ],
+            tries: vec![],
+        }],
+    };
+    let sub = C {
+        ext: false,
+        class: "Lpin/Sb;",
+        sup: Some("Lpin/Su;"),
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![
+            M {
+                name: "val",
+                lits: &[],
+                ret: "I",
+                params: &[],
+                is_virtual: true,
+                regs: 2,
+                ins: 1,
+                outs: 0,
+                insns: vec![
+                    0x0013, 0x0004, // const/16 v0,4 — override value
+                    0x000f,
+                ],
+                tries: vec![],
+            },
+            M {
+                name: "mk",
+                lits: &[],
+                ret: "I",
+                params: &[],
+                is_virtual: false,
+                regs: 3,
+                ins: 0,
+                outs: 1,
+                insns: vec![
+                    0x0022, 0x0000, // new-instance v0,Sub — patched
+                    // invoke-super {v0}, Su.val — op 0x6f; count1 bits12-15 → 0x106f; third u16 C=v0
+                    0x106f, 0x0000, 0x0000, // idx patched
+                    0x010a, // move-result v1
+                    0x010f, // return v1
+                ],
+                tries: vec![],
+            },
+        ],
+    };
+    let (mut bytes, ix) = build(&[sup_cls, sub]);
+    let ty = ix.t("Lpin/Sb;") as u16;
+    let mi = ix.m("Lpin/Su;", "val") as u16;
+    for i in (0..bytes.len().saturating_sub(6)).step_by(2) {
+        let w = u16::from_le_bytes([bytes[i], bytes[i + 1]]);
+        if w == 0x0022 {
+            bytes[i + 2..i + 4].copy_from_slice(&ty.to_le_bytes());
+        } else if w == 0x106f {
+            bytes[i + 2..i + 4].copy_from_slice(&mi.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Sb;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("invoke-super invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(6)), "invoke-super must bypass the override (6 not 4)");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
