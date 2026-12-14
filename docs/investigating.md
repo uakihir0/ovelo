@@ -44772,3 +44772,5 @@ cont.7094 — z-order clip VALIDATED + versioned feature names + harness-bug har
 cont.7097 — omninotes MAJOR correct welcome: correct material document/pencil bitmap + correct pager dots — arrow taps negative (ViewPager arrow hit family, same as aegis). truewatcher.tower/chogan contentful renders.
 
 cont.2341 — aput-wide out-of-bounds fault pin GREEN (+1 test): index == len faults the invoke; wide-store bounds matrix now at-len/at-last-valid. Exact next: negative wide index fault pin or monitor-enter/exit pairing pin; deferred list unchanged.
+
+cont.7098 — libresudoku correct compose main (correct difficulty/size chevron selectors + correct bottom-nav selection) but Play hit-negative (compose hit variance family). aurora store welcome reproduces correct under fresh binary. hpl math contentful render.
