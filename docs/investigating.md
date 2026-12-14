@@ -44980,3 +44980,5 @@ cont.7128 — cardswithcats HONEST blank negative (Flutter wall family — dozin
 cont.2378 — add-float NaN propagation pin GREEN (+1 test) + full-suite re-verification: 1275 passed / 0 failed / 19 ignored all green on post-merge tree. IEEE quiet-NaN propagates untrapped in plain form. Exact next: mul-double infinity propagation pin + ref census cadence; deferred list unchanged.
 
 cont.7129 — OpenKeychain (major PGP) correct onboarding: correct robot-lock vector illustration + correct CREATE-MY-KEY/USE-SECURITY-TOKEN choices. vpt.f003.gdp/fourthtools/usbgadget contentful renders.
+
+cont.2379 — mul-double infinity propagation pin GREEN (+1 test): +inf * 2.5 stays +inf untrapped in wide width. Housekeeping: disk recovered 1.2→1.7Gi after stale target cleanup. Exact next: ref census cadence re-confirm + div-double inf-sign or zero-sign pin; deferred list unchanged.
