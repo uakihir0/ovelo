@@ -36701,6 +36701,122 @@ fn xor_int_lit8_sign_extends_literal() {
     assert_eq!(r, Some(V::I32(-6)), "5 xor -1 must be bitwise NOT = -6 — sign-extended literal");
 }
 
+// filled-new-array/range pin (cont.2325): the 3rc form reads count
+// consecutive registers in order — element indexing must match the
+// register range exactly.
+#[test]
+fn filled_new_array_range_seeds_from_consecutive_registers() {
+    ovelo_dex::testdex::extra_type("[I");
+    let cls = C {
+        ext: false,
+        class: "Lpin/Fnar;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 7,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0013, 0x000b, // u0-1: const/16 v0,11
+                0x0113, 0x0016, // u2-3: const/16 v1,22
+                0x0213, 0x0021, // u4-5: const/16 v2,33
+                0x1312, // u6: const/4 v3,1 — index 1 (A=3 lit 1 → 0x1312)
+                // u7-9: filled-new-array/range {v0..v2},[I — op 0x25 3rc: count=3 in unit0 high byte → 0x0325; unit1 type idx patched; unit2 start reg v0 = 0x0000
+                0x0325, 0x0000, 0x0000,
+                0x040c, // u10: move-result-object v4 — AA=4
+                0x0544, 0x0304, // u11-12: aget v5,v4,v3 — op 0x44 23x: AA=5; BB=v4 low, CC=v3 high → 0x0304
+                0x050f, // u13: return v5
+            ],
+            tries: vec![],
+        }],
+    };
+    let (mut bytes, ix) = build(&[cls]);
+    let arrty = ix.t("[I") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x0325 {
+            bytes[i + 2..i + 4].copy_from_slice(&arrty.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Fnar;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("filled-new-array/range invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(22)), "element 1 must be the second range register value 22");
+}
+
+// invoke-static/range wide-argument pin (cont.2326): a long argument
+// occupies two consecutive range registers — the callee must read the
+// full 64-bit value, high half intact.
+#[test]
+fn invoke_static_range_passes_wide_argument_pair() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Isrw;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![
+            M {
+                name: "take",
+                lits: &[],
+                ret: "J",
+                params: &["J"],
+                is_virtual: false,
+                regs: 2,
+                ins: 2,
+                outs: 0,
+                insns: vec![
+                    0x0010, // return-wide v0 — hmm wide param in tail: regs2 ins2 → v0,v1 are the param pair; return v0 pair — 11x AA=0
+                ],
+                tries: vec![],
+            },
+            M {
+                name: "mk",
+                lits: &[],
+                ret: "J",
+                params: &[],
+                is_virtual: false,
+                regs: 4,
+                ins: 0,
+                outs: 2,
+                insns: vec![
+                    // const-wide v0,0x123456789abcdef0 — LE units
+                    0x0018, 0xdef0u16, 0x9abcu16, 0x5678u16, 0x1234u16,
+                    // invoke-static/range {v0..v1},take — op 0x77 3rc: count=2 unit0 high byte → 0x0277; method idx patched; unit2 start v0
+                    0x0277, 0x0000, 0x0000,
+                    0x020b, // move-result-wide v2 — op 0x0b, AA=2
+                    0x0210, // return-wide v2
+                ],
+                tries: vec![],
+            },
+        ],
+    };
+    let (mut bytes, ix) = build(&[cls]);
+    let mi = ix.m("Lpin/Isrw;", "take") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x0277 {
+            bytes[i + 2..i + 4].copy_from_slice(&mi.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Isrw;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("invoke-static/range wide invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I64(0x123456789abcdef0u64 as i64)), "wide argument must pass through range form bit-exact");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
