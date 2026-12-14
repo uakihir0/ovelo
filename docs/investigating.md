@@ -44620,3 +44620,7 @@ cont.2319 — check-cast array-to-Object pin GREEN (+1 test):
 cont.2320 — const-string/jumbo pin GREEN (+1 test):
 - const_string_jumbo_yields_live_reference: 31c u32-idx form yields live ref — first-try green after fixture fix (u32 mask needs explicit `as u16` before to_le_bytes — copy_from_slice is length-strict).
 - Exact next: deep census re-confirm + const-class pin or move-result-wide pairing; census cadence maintained; deferred list unchanged.
+
+cont.2321 — const-class pin GREEN (+1 test) + deep census re-confirmed:
+- const_class_yields_live_reference — first-try green. deep-throw census isolated: 7.02 allocs/throw, 2065ns — evidence deep-throw-confirm-cont2320.log.gz.
+- Exact next: move-result-wide pairing or array-length wide-reg pin; census cadence maintained; deferred list unchanged.
