@@ -45058,3 +45058,5 @@ cont.2386 — if-lt/if-ge operand-order pins GREEN (+2 tests): 2<5 takes lt / fa
 cont.2387 — if-gt/if-le equality-boundary pins GREEN (+2 tests): gt exclusive / le inclusive at equality — two-register if family complete (eq/ne/lt/ge/gt/le both directions with boundary discrimination). Exact next: scalar census cadence + object-array covariant store subtype pin or move-result-object identity; deferred list unchanged.
 
 cont.2388 — sput/sget-object roundtrip pin GREEN (+1 test) + scalar census re-confirmed isolated: 4.00 allocs/call, 652ns — evidence scalar-confirm-cont2388.log.gz. Static object storage preserves liveness through store/load cycle. Exact next: aput-object/aget-object array reference roundtrip pin + full-suite re-verification soon; census cadence maintained; deferred list unchanged.
+
+cont.2389 — aput/aget-object array roundtrip pin GREEN (+1 test): object element storage preserves liveness through store/load at same index. Exact next: array-store null value pin (storing null into object array is legal) + shallow-throw census cadence; deferred list unchanged.
