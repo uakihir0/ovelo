@@ -30913,6 +30913,50 @@ fn instanceof_of_null_is_always_false() {
     assert_eq!(r, Some(V::I32(0)), "null instanceof anything must be 0");
 }
 
+// Signed-zero comparison pin (cont.2217): IEEE doubles -0.0 and
+// +0.0 compare EQUAL (cmp-long style 0) even though their bit
+// patterns differ — cmp* family must implement IEEE equality, not
+// bitwise equality. Defect: comparing raw bits classifies them
+// unequal and breaks every zero-sign-agnostic guest computation.
+#[test]
+fn cmpl_double_treats_signed_zeros_equal() {
+    let mut m = M {
+        name: "mk",
+        lits: &[],
+        ret: "I",
+        params: &[],
+        is_virtual: false,
+        regs: 8,
+        ins: 0,
+        outs: 0,
+        insns: vec![
+            0x0018, 0x0000, 0x0000, 0x0000, 0x0000, // u0-4 const-wide v0,+0.0 (all zero bits)
+            0x0418, 0x0000, 0x0000, 0x0000, 0x8000u16, // u5-9 const-wide v4,-0.0 (sign bit only: 0x8000000000000000 le units: 0,0,0,0x8000)
+            0x0630, 0x0400, // u10-11 cmpg-double v6,v0,v4 — op 0x30 AA=6; BB=v0 low CC=v4 high → 0x0400
+            0x060f, // u12 return v6
+        ],
+        tries: vec![],
+    };
+    let _ = &mut m;
+    let cls = C {
+        ext: false,
+        class: "Lpin/Sz;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![m],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Sz;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("signed-zero cmp invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(0)), "-0.0 vs +0.0 must compare equal (0) — not bitwise");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern

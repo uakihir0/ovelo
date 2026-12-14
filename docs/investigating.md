@@ -43736,3 +43736,7 @@ model) instead of the root-uid 0 the catchall produced.
 cont.2216 — instanceof-null pin GREEN:
 - instanceof_of_null_is_always_false: null instanceof Object = 0 — the null asymmetry (passes check-cast, fails instanceof) fully pinned both sides. Suite 1079+.
 - Exact next: mul-double exactness or const-class pin; census cadence maintained; deferred list unchanged.
+
+cont.2217 — signed-zero IEEE comparison pin GREEN:
+- cmpl_double_treats_signed_zeros_equal: -0.0 vs +0.0 → 0 despite different bit patterns — IEEE equality not bitwise. Suite 1080+.
+- Exact next: mul-double exactness or aput-object covariance edge; census cadence maintained; deferred list unchanged.
