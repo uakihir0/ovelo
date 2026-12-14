@@ -45242,6 +45242,8 @@ cont.2403 — aget-object unwritten null pin GREEN (+1 test) + deep-throw census
 
 cont.7151 — mobilizon live webview: real mobilizon.fr event page fully rendered (correct logo/French content/search form). it.diab/easyfitness/attendance/synconwifi contentful; clauncher blank-dark shell.
 
+cont.2404 — iput-object null value pin GREEN after two fixture fixes (+1 test) + scalar census re-confirmed isolated: 4.00 allocs/call, 849ns — evidence scalar-confirm-cont2404.log.gz. Fixture lessons: (1) iput-object is 0x5b NOT 0x5d (0x5d=iput-byte); (2) const/4 v1,1 is 0x1112 NOT 0x1312 — high nibble of high byte is lit, low nibble is A (0x13 = v3); dex.code.reg_idx load validation caught it. Null stores legally into object instance fields. Exact next: ref census cadence + iget-object live reference pin; deferred list unchanged.
+
 cont.7152 — astroclock FLAGSHIP astronomical canvas: correct star chart + constellations + 24h dial + compass + planet labels + accurate current date/time fields + correct coordinates + live-transit times + ECHTZEIT mode. Heavy custom-canvas math rendering end-to-end.
 
 cont.7153 — v4lpt.vpt.f005.rsd GAME #30 full chain: intro → ROLL tap fired → Player-1 prompt → tap anywhere → two dice actually rolled (6+5 pips correct) with correct sum 11 displayed in all four orientations. Dice arithmetic end-to-end.
@@ -45294,3 +45296,25 @@ suspension resumption; if nonzero, resumptions happen but terminate
 early, narrowing further downstream.
 
 cont.7156 — unicodepad fmt class-name leak specimen #4: font field shows raw 'jp/ddo/hotmist/unicodepad/l$b@460c' class+hash. lifecounter: correct 20/20 MTG start but counter taps didn't register (hit-negative). termux.tasker/purple.smokestack contentful.
+
+## cont.7122 — flowOn/channel hypothesis: the search path is the ONLY flow-channel consumer in the working set
+
+Selectivity analysis: boot sync (WorkManager coroutines, direct
+dispatch) reaches deep execution; tasks.org Room flows (executor-
+bridged, not kotlinx channels) complete; the search path is uniquely
+built on `.flowOn(Dispatchers.Default)` — which routes upstream flow
+execution through a kotlinx CHANNEL (the channelFlow/produce
+machinery — lock-free linked-queue CAS rendezvous, the trickiest
+concurrent state machine in kotlinx). If the channel CAS protocol has
+a subtle defect in emulation, the collector parks forever waiting for
+elements that never rendezvous — exactly the observed silent stall,
+and consistent with every other path working. Counter-evidence to
+weigh: compose internally uses channels successfully on the main
+thread, so basic channel mechanics run — but mostly uncontended
+single-producer/single-consumer same-thread rendezvous; the cross-
+dispatcher producer/consumer split under flowOn stresses the
+suspending-rendezvous paths far harder. Discriminator queued:
+construct a minimal channel stress in testdex (two coroutines,
+produce/consume across dispatchers) — or more practically, trace
+kotlinx channel atomic-node shapes. This is currently the prime
+suspect leaf.
