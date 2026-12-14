@@ -41869,3 +41869,5 @@ cont.6730 — VOYAGER FLAGSHIP (major Lemmy client): LIVE NETWORK FEED — real 
 cont.6731 — enchanted fortress FLAGSHIP: FULL GAME LOOP — NEW GAME → setup → START GAME → turn-based sim; END TURN advances Turn 1→2 with correct simulation arithmetic (Population 100→102 growth+2, Research 46→47). Playable strategy game end-to-end.
 
 cont.6732 — titancompanion: dialog renders but Close no-op.
+
+cont.6733 — lunadial: live clock — correct "Sunday, December 13" weekday+date arithmetic, seconds-precision time.
