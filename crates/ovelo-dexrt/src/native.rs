@@ -11016,6 +11016,33 @@ mod va_printf_tests {
         assert_eq!(rc, 2, "both conversions must succeed");
         assert_eq!((a, b), (12, 34), "output pointers in arg order");
     }
+
+    /// sprintf va-window pin (cont.7253): the first variadic register
+    /// is kind-dependent — sprintf (buf, fmt, ...) starts at x2, one
+    /// earlier than snprintf's x3. A two-arg sprintf discriminates
+    /// the window-start arithmetic: misreading the snprintf window
+    /// would shift every argument by one slot.
+    #[test]
+    fn sprintf_varargs_start_at_x2_not_x3() {
+        let mut buf = [0i8; 64];
+        let fmt = c"%d:%d";
+        let regs: [u64; 16] = {
+            let mut r = [0u64; 16];
+            r[0] = buf.as_mut_ptr() as u64;
+            r[1] = fmt.as_ptr() as u64;
+            r[2] = 10;
+            r[3] = 20;
+            r
+        };
+        let stack = [0u64; 8];
+        super::va_printf::dispatch(
+            regs.as_ptr(),
+            stack.as_ptr(),
+            super::va_printf::K_SPRINTF,
+        );
+        let out = unsafe { std::ffi::CStr::from_ptr(buf.as_ptr()) };
+        assert_eq!(out.to_str().unwrap(), "10:20");
+    }
 }
 
 #[cfg(test)]
