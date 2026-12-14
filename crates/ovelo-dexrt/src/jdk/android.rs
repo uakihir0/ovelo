@@ -3274,7 +3274,7 @@ pub(crate) fn call(
             // headers; null would NPE their sync setup.
             "getDefaultUserAgent" => Some(Some(jstr(
                 vm,
-                "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/137.0.7151.68 Safari/537.36",
+                "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36",
             ))),
             // Instance getter — kotlin callers annotate it non-null and
             // crash on the platform type when null answers (datranslator
@@ -3287,7 +3287,7 @@ pub(crate) fn call(
                 .unwrap_or_else(|| {
                         jstr(
                             vm,
-                            "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/137.0.7151.68 Safari/537.36",
+                            "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36",
                         )
                     }),
             )),

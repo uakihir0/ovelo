@@ -44707,6 +44707,8 @@ cont.2333 — ushr-long/2addr fill pin GREEN (+1 test) — WIDE 2ADDR FAMILY COM
 - ushr_long_2addr_zero_fills: -1L>>>4 = 0x0fffffffffffffff logical in place. Family complete: add/sub/mul/div/rem/and/or/xor/shl/shr/ushr all pinned across both widths.
 - Exact next: float 2addr family (add-float/2addr 0xc6 etc) or instantiate census cadence; deferred list unchanged.
 
+cont.7092 — kanaquiz PLAYABLE QUIZ: correct giant hiragana glyph rendering (correct strokes for あ then お) + correct romaji answer grid → answer tap LANDS: kana advances to next question + Score label appears. Quiz loop end-to-end. Honest caveat: score value renders blank/zero-width.
+
 cont.2334 — sub-float/2addr operand-order pin GREEN (+1 test):
 - sub_float_2addr_operand_order_is_dest_minus_src: 5.0-2.0=3.0 exact — float 2addr family opened.
 - Exact next: div-double/2addr order pin or rem-float/2addr; census cadence maintained; deferred list unchanged.
@@ -44724,3 +44726,5 @@ cont.2337 — zero-compare branch family pins GREEN (+4 tests) + instantiate cen
 - Fixture lessons ×2: (1) 10t goto offset lives in the HIGH byte signed — +2 is 0x0228 not 0x0128; the +1 misencode made fallthrough fall INTO the taken path and 3 of 4 pins passed vacuously — the cont.2260 vacuous-pass hazard again, caught only because if_gtz's exclusive boundary discriminated. (2) const/4 negative literal: lit nibble is bits12-15 SEPARATE from A bits8-11 — v0,-1 is 0xf012 not 0xf112.
 - instantiate census isolated: 0.01 allocs/call, 204ns — evidence instantiate-confirm-cont2337.log.gz.
 - Exact next: if-nez nonzero/eqz zero complement pins or object-reference if-eqz null pin; census cadence maintained; deferred list unchanged.
+
+cont.7093 — gptassist CHATGPT WEBVIEW FLAGSHIP: ChatGPT production web UI fully rendered — correct input pill + correct voice buttons + correct Surprise-me chip + correct terms links. Heavy production webview positive (woheller69 family 9). island MAJOR: correct island vector art + correct full privacy text but title/body overlap defect. termux.api contentful render.
