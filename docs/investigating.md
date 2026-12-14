@@ -46093,3 +46093,5 @@ cont.7243 — multi_handler_dispatches_to_first_matching_type pin GREEN (+1 test
 cont.7244 — jedentageinset correct pixel-art bitmap render (hands+heart) but very dark (brightness/contrast family). opentracks/impressremote/localsend correct shells. speedtest dense.
 
 cont.7245 — unitconverterultimate LIVE conversion arithmetic (1.0 Sq Kilometre = 1000000 Sq Metre exact) + correct help content but severe layering-collapse (dialog overlaps list, duplicated unit labels). billthefarmer editor/photoediting/gymwen dense positives. abrechnung/prose sparse shells.
+
+cont.7246 — nitroshare wizard CHAIN VERIFIED: high-fidelity onboarding (correct device bitmap+text) → SKIP fired → correct main with correct empty-state text + correct FAB. mensaguthaben/superproductivity dense positives.
