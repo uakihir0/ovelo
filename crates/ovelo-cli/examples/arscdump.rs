@@ -1,3 +1,4 @@
+//! Dump selected resource-table entries for debugging resource resolution.
 use ovelo_dexrt::res::ApkResources;
 fn main() {
     let args: Vec<String> = std::env::args().collect();
@@ -8,7 +9,7 @@ fn main() {
     }
     // scan for any style entries at all
     let mut found = 0;
-    for id in (0x7f100000u32..0x7f101000) {
+    for id in 0x7f100000u32..0x7f101000 {
         if res.resource_name(id).is_some() {
             if found < 6 { println!("  exists {id:#x} {:?}", res.resource_name(id)); }
             found += 1;

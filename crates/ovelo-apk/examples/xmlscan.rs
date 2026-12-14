@@ -1,3 +1,4 @@
+//! Dump a compiled XML resource from an APK as indented elements.
 use ovelo_apk::zip::{parse_central_directory, read_entry, ZipLimits};
 fn main() {
     let path = std::env::args().nth(1).expect("apk path");
@@ -9,7 +10,7 @@ fn main() {
         let data = read_entry(&bytes, e).expect("entry");
         let els = ovelo_apk::manifest::parse_axml(&data).expect("axml");
         for el in &els {
-            let mut s = format!("{}{}", "  ".repeat(el.depth as usize), el.name);
+            let mut s = format!("{}{}", "  ".repeat(el.depth), el.name);
             for a in &el.attrs {
                 s.push_str(&format!(" {}={:?}", a.name, a.value));
             }

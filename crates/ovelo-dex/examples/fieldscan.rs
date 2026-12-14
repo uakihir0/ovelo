@@ -9,7 +9,7 @@ fn main() {
     let bytes = std::fs::read(&path).unwrap();
     let d = DexFile::parse(bytes).unwrap();
     for def in d.class_defs() {
-        let Ok(desc) = d.type_descriptor(def.class_idx as u32) else { continue };
+        let Ok(desc) = d.type_descriptor(def.class_idx) else { continue };
         if !desc.contains(&filter) { continue }
         println!("== {desc}");
         let cd = match d.class_data(def) { Ok(cd) => cd, Err(_) => continue };

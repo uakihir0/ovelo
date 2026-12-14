@@ -1,3 +1,4 @@
+//! Benchmark APK inspection across the local ovelo APK store.
 fn main() {
     let store = std::path::Path::new(&std::env::var("HOME").unwrap()).join(".ovelo/store/apks");
     let mut total = 0usize; let mut n = 0; let mut bytes_total = 0u64;

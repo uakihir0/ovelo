@@ -1,3 +1,4 @@
+//! Inspect style entries and attribute ownership in an APK resources table.
 use ovelo_apk::{parse_arsc, parse_central_directory, read_entry};
 use std::fs;
 fn main() {

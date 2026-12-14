@@ -1,3 +1,4 @@
+//! Count style-table item counts and print large or empty styles.
 use ovelo_dexrt::res::ApkResources;
 fn main() {
     let args: Vec<String> = std::env::args().collect();

@@ -1,4 +1,4 @@
-// rawidprobe — decode method at arbitrary code_off/pc — args via env
+//! rawidprobe — decode method at arbitrary code_off/pc — args via env
 fn main() {
     let raw = std::fs::read("/tmp/aegisx/classes.dex").expect("dex");
     let df = ovelo_dex::DexFile::open(raw.clone()).expect("parse");
