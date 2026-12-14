@@ -25592,6 +25592,43 @@ fn object_array_element_roundtrip() {
     }
 }
 
+// Null array access pin (cont.2114): aget on a null array reference
+// must surface an error (NullPointerException semantics), never
+// silently succeed.
+#[test]
+fn null_array_aget_does_not_succeed() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Anul;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "V",
+            params: &[],
+            is_virtual: false,
+            regs: 3,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0012, // const/4 v0,0 — null reference
+                0x0112, // const/4 v1,0 — index 0
+                0x0244, 0x0100, // aget v2,v0,v1 — array reg v0 is null
+                0x000e,
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Anul;", "mk").into();
+    let r = vm.invoke(midx, vec![], InvokeKind::Static);
+    assert!(r.is_err(), "aget on null array must not succeed cleanly");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
