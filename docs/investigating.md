@@ -43091,3 +43091,5 @@ verified correctness improvements. This segment adds:
 
 compat.md correction: the "fab_main transparent text-color lane" is not a
 defect — removed from AnkiDroid.A remaining gaps.
+
+cont.6939 — fossify.gallery (MAJOR): FLAGSHIP media pipeline — folder view enumerates real stored media (Pictures 4), folder tap navigates in, 4 image thumbnails decode and grid-render correctly. End-to-end media enumeration + bitmap decode + navigation. darknetcrawler/BodhiTimer/times/shopwithmom/determapp/fall/chemistrylab/autooffbluetooth probed in wave.
