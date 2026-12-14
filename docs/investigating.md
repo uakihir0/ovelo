@@ -42413,3 +42413,17 @@ cont.6810 — cardswithcats blank even at 16s (reproduced x2 — genuine negativ
 
 cont.2090 — wide-slot ctor pin GREEN: shape_cache_resolves_wide_slot_ctor — <init>(J) (3 slots incl. this) vs <init>(I) (2 slots) interleaved 10x each through the cache never cross-resolve; the two-pass wide-slot counter (J/D=2) separation pinned. Suite 959.
 - Exact next: census re-confirmation after merges; one correctness pin per segment; deferred list unchanged.
+
+cont.6811 — streamplayer: rich render (correct stopped-state, version introspection). noorulhuda debug shell.
+
+cont.6812 — wave: amaze shell w/ FAB, lexica+gymroutines blank.
+
+cont.6813 — tapemeasure SKIP chain navigates (secuso #18) but camera-dependent body empty.
+
+cont.6814 — wave: dailydozen shell, cavevin dark shell.
+
+cont.6815 — usbdeviceenumerator: correct zero-device introspection. fireflyiii: login render but DEMO tap no-op.
+
+cont.6816 — simplehiit: FLAGSHIP deep settings chain (correct cycle arithmetic 8x30s=4mn, correct toggles, exercise cards).
+
+cont.6817 — vitoshadm: ROLL chain verified (wheel segment highlight end-to-end random selection).
