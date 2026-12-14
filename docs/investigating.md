@@ -42857,3 +42857,7 @@ cont.2116 — null receiver iget pin GREEN:
 cont.6908 — fresh-probe wave (probe rebuilt Dec 13 23:47): simplelogin flagship login render with correct v1.22.0 version introspection (major Proton app), secuso paindiary onboarding with body-map vector (secuso onboarding render).
 
 cont.6909 — wave: secuso sketching onboarding render, shelfly shell.
+
+cont.2117 — instance-of positive pin GREEN:
+- instance_of_exact_class_returns_one: instance-of against the exact runtime class returns I32(1). Type-test lane opened. Opcode note: instance-of is 0x20, check-cast is 0x1f — using 0x1f silently leaves the dest register zeroed (check-cast writes nothing), a subtle fixture trap.
+- Exact next: instance-of negative pin; census re-confirmation; deferred list unchanged.
