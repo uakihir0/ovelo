@@ -42476,3 +42476,5 @@ cont.6822 — audiometry: dialog-dismiss chain verified (woheller69 #7), hEARtes
 cont.6823 — binaryeye: correct camera-absent degradation + full scanner chrome render.
 
 cont.6824 — wave: passportreader form render, notificationcron shell, felicity blank.
+
+cont.6825 — equate: keypad input chain verified (77 lands) but button labels missing (grey blob measure family).
