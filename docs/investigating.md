@@ -46071,3 +46071,5 @@ cont.7254 — disroot high-fidelity dashboard (correct logotype+16-service custo
 cont.7254 — snprintf_star_width_consumes_extra_va_slot pin GREEN (+1 test, native.rs 1415 total): '*' width consumes an extra variadic slot in count_va_slots; %*d width=4 value=42 → right-aligned "  42". Caveat noted honestly: the marshal copies count+2 slack slots, so small-arg miscounts are masked — true discrimination needs a star-spilled boundary case; pin still locks the observable behavior. deep-throw census re-confirmed isolated: 7.02 allocs/throw (2211ns) — evidence deep-throw-confirm-cont7254.log.gz. Next: shallow census rotation; native lane continues — memmove overlap direction, strncpy zero-padding semantics.
 
 cont.7255 — jamuz dense music-remote render (correct control grid+seekbar) but fmt-null leak specimens ("null incl.", bare "null" field, "Ligne 1-4" placeholders) — fmt family variant evidence. jmule/tallybook dense positives.
+
+cont.7255b — labcoat correct welcome (correct GitLab fox vector + correct URL field + LOGIN). timeclock/soundtoggle dense positives.
