@@ -43115,3 +43115,5 @@ cont.2148 — null array-store pin GREEN + ref census confirm:
 - null_array_store_always_succeeds: null stores into typed reference arrays cleanly 10x — covariance lane fully triangular (mismatch rejected, subtype accepted, null accepted). Suite 1021+.
 - Ref dispatch census re-confirmed isolated (evidence: ref-dispatch-confirm-cont2148.log.gz).
 - Exact next: census re-confirmations; one correctness pin per segment; deferred list unchanged.
+
+cont.6942 — wave batch: retromusic (MAJOR) bottom-nav shell renders (For you/Songs/Albums icons) but content empty (media-enumeration SAF family, same as amaze). ethereumwidget settings render + deprecation dialog BUT z-order overlap defect (dialog text over list rows — measure/zorder family). motioneye/DroidOSFOSSLauncher dark; calllimiter/cbtandroid/bierverkostung/mrarm.irc/openvideoeditor probed.
