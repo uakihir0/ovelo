@@ -44979,6 +44979,34 @@ cont.7128 — cardswithcats HONEST blank negative (Flutter wall family — dozin
 
 cont.2378 — add-float NaN propagation pin GREEN (+1 test) + full-suite re-verification: 1275 passed / 0 failed / 19 ignored all green on post-merge tree. IEEE quiet-NaN propagates untrapped in plain form. Exact next: mul-double infinity propagation pin + ref census cadence; deferred list unchanged.
 
+cont.7129 — OpenKeychain (major PGP) correct onboarding: correct robot-lock vector illustration + correct CREATE-MY-KEY/USE-SECURITY-TOKEN choices. vpt.f003.gdp/fourthtools/usbgadget contentful renders.
+
 cont.2379 — mul-double infinity propagation pin GREEN (+1 test): +inf * 2.5 stays +inf untrapped in wide width. Housekeeping: disk recovered 1.2→1.7Gi after stale target cleanup. Exact next: ref census cadence re-confirm + div-double inf-sign or zero-sign pin; deferred list unchanged.
 
 cont.2380 — div-double signed-zero pin GREEN (+1 test) + ref census re-confirmed isolated: 8.00 allocs/call, 743ns — evidence ref-dispatch-confirm-cont2380.log.gz. 1.0/-0.0 = -inf sign discriminating. Exact next: rem-double NaN operand pin or int-to-float exactness boundary; census cadence maintained; deferred list unchanged.
+
+## cont.7112 — feeder fetch hang localized: zero socket activity, hang is above the network layer
+
+Decisive negative evidence (OVELO_NETDBG probe): driving the full
+input chain (Add feed → type URL → Search — all verified firing,
+spinner animating in capture) produces ZERO socket/connect activity
+— the network layer is never touched. The fetch coroutine launches
+(the compose state machine spins) but stalls before any connect.
+The stall is therefore in the coroutine dispatch/resumption or the
+serializer-initialization machinery above okhttp — consistent with
+the circular-lazy leaf (cont.7111) whose cycle passes through a
+coroutine continuation (rf3.invoke). OVELO_MAININLINE on/off makes
+no difference to the outcome (items stay 0, no failures logged).
+
+Boot-time sync trigger note: the boot sync is flaky-absent on repeat
+boots (no FEEDER_RSS_LOCAL_SYNC lines at all in most boots) — the
+manual-search probe is the reliable driver.
+
+Structural consequence: dex-side networking (okhttp/TLS sockets) is
+a COMPLETELY UNVALIDATED subsystem — every networked app so far
+(fossbrowser) went through the native WKWebView instead. When the
+coroutine leaf cracks, expect a fresh layer of socket/TLS leaves
+underneath.
+
+Gate r29: **17/17 all-pass on the clean tree** — validates the whole
+webview/cookie/UA/z-order/jobparameters/reflective-boxing series.
