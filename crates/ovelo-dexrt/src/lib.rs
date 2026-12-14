@@ -4950,7 +4950,18 @@ impl Vm {
         let url_v = V::Ref(self.intern_str(url));
         let name = if finished { "onPageFinished" } else { "onPageStarted" };
         if crate::dbg_flag("WEBVIEW") {
-            eprintln!("[webview] nav {name} url={url} -> client h{client_h}");
+            let desc = crate::jdk::class_of(self, V::Ref(client_h));
+            let resolved = self
+                .heap
+                .class_of(client_h)
+                .map(|ci| {
+                    self.find_method_on_chain(ci, name, 2, None)
+                        .ok()
+                        .flatten()
+                        .is_some()
+                })
+                .unwrap_or(false);
+            eprintln!("[webview] nav {name} url={url} -> client h{client_h} desc={desc} dex_resolved={resolved}");
         }
         let delivered = self.call_virtual(client_h, name, &[V::Ref(view), url_v]);
         if crate::dbg_flag("WEBVIEW") {
@@ -34720,6 +34731,84 @@ fn add_int_2addr_updates_in_place_preserving_source() {
         Err(_) => panic!("2addr invoke must succeed"),
     };
     assert_eq!(r, Some(V::I32(74)), "(10+32)+32 = 74 only if v1 preserved after 2addr");
+}
+
+// sub-int/2addr operand-order pin (cont.2294): v0 -= v1 computes
+// v0 - v1 in that order — 10-32 = -22, never the reversed +22.
+#[test]
+fn sub_int_2addr_operand_order_is_dest_minus_src() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/S2a;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 2,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0013, 0x000a, // u0-1 const/16 v0,10
+                0x0113, 0x0020u16, // u2-3 const/16 v1,32
+                0x10b1, // u4 sub-int/2addr v0,v1 — op 0xb1; high byte (1<<4)|0 = 0x10
+                0x000f, // u5 return v0
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/S2a;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("sub-2addr invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(-22)), "v0 -= v1 must be 10-32 = -22 in that order");
+}
+
+// div-int/2addr operand-order pin (cont.2294): 7/2 = 3 in dest/src
+// order — the reversed 2/7 = 0 is the discriminator.
+#[test]
+fn div_int_2addr_operand_order_is_dest_over_src() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/D2a;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 2,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x7012, // u0 const/4 v0,7 — lit bits 12-15 = 7, A=0 → 0x7012
+                0x2112, // u1 const/4 v1,2 — lit 2 A=1 → 0x2112
+                0x10b3, // u2 div-int/2addr v0,v1 — op 0xb3
+                0x000f, // u3 return v0
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/D2a;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("div-2addr invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(3)), "v0 /= v1 must be 7/2 = 3 in that order");
 }
 
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a

@@ -21143,13 +21143,13 @@ fn server_socket_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
         }
         "accept" => {
             let this = h_of(args.first().copied().unwrap_or(V::Ref(0)));
-            let (queue, timeout) = match vm.heap.get(this) {
+            let (queue, timeout, closed) = match vm.heap.get(this) {
                 Some(Obj::Host {
                     state: HostState::ServerSocket(state),
                     ..
                 }) => {
                     let st = state.borrow();
-                    (st.accepted.clone(), st.accept_timeout_ms)
+                    (st.accepted.clone(), st.accept_timeout_ms, st.closed.clone())
                 }
                 _ => {
                     return Err(vm.throw_builtin("Ljava/io/IOException;", "socket is closed"));
@@ -21175,6 +21175,12 @@ fn server_socket_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
                     }
                     return Ok(Some(Some(accepted)));
                 }
+                // close() must break a parked accept — NanoHTTPD's stop()
+                // depends on it, and a listener that can never leave
+                // accept pins its worker forever.
+                if closed.load(std::sync::atomic::Ordering::Relaxed) {
+                    return Err(vm.throw_builtin("Ljava/net/SocketException;", "Socket is closed"));
+                }
                 if let Some(d) = deadline {
                     if std::time::Instant::now() >= d {
                         return Err(vm.throw_builtin(
@@ -21183,7 +21189,19 @@ fn server_socket_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
                         ));
                     }
                 }
-                std::thread::sleep(std::time::Duration::from_millis(5));
+                // cont.7048: pace the retry through the worker-coroutine
+                // suspension machinery — the blunt host-thread sleep wedged
+                // whatever thread drained the listener. The Thread.start
+                // inline pump reaches the listener's accept inside the MAIN
+                // pump's drain, so the main event loop froze inside the
+                // sleep loop and no connection could ever arrive (the
+                // webview that produces one never loads) — a complete
+                // deadlock of the reviewer flow. Same pattern as the UDP
+                // receive and connect paths.
+                let due = (now_ms().saturating_add(5)).max(0) as u64;
+                if !crate::jdk::suspend_worker_until(vm, due) {
+                    std::thread::sleep(std::time::Duration::from_millis(5));
+                }
             }
         }
         "close" => {
