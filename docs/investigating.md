@@ -45683,6 +45683,8 @@ than just the subList cascade. Note the cascade means the original
 all logs, that absence is itself evidence the error object never
 reaches logging because the trim crash replaces it mid-construction.
 
+cont.2438 — instanceof down-cast negative pin GREEN first-try (+1 test; superclass NOT instanceof subclass) + deep census re-confirmed isolated: 7.02 allocs/throw — evidence deep-throw-confirm-cont2438.log.gz. instanceof matrix: exact/up/down/array-exact/array-mismatch/array-is-Object complete. Exact next: shallow census cadence + throw-null NPE or next fixture lane; deferred list unchanged.
+
 cont.7190 — e6bflightcomputer correct circular slide-rule canvas with correct scales + conversion markings (honest note: bottom clipped measure defect). meteocool/onpc dense contentful.
 
 cont.7191 — billthefarmer tuner (family #23) FLAGSHIP instrument: correct C₀ note display + correct cent deviation + correct 440Hz reference + correct stave + correct cent scale with center needle + correct 44100Hz sample rate.
