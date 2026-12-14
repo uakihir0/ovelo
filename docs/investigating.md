@@ -42572,3 +42572,5 @@ cont.6841 — derdiedas: practice navigation chain verified (correct 9960-word d
 cont.6842 — wave: omweather welcome render, salasana form render.
 
 cont.6843 — trollslate: input chain verified (HELLO lands uppercase + floating label animation).
+
+cont.6844 — privacyfriendlydame: SKIP+NEW GAME chain verified (correct turn state) but board single-row measure-collapse (secuso #20, grid family evidence).
