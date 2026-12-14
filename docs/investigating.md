@@ -46002,3 +46002,5 @@ cont.2461 — div-float/2addr operand-order pin GREEN first-try (+1 test; 7.0/2.
 cont.7216 — fdroidbuildstatus severe layering-collapse specimen: multiple screens render simultaneously overlapping (build-status fields + welcome dialog + bottom nav all stacked — ttleditor/robozzle family). mather/polycal correct shells. andraw dark dense canvas.
 
 cont.2462 — rem-float/2addr dividend-sign pin GREEN first-try (+1 test) + FULL-SUITE re-verification on merged tree: 1369 passed / 0 failed / 19 ignored + ref census re-confirmed isolated: 8.00 allocs/call — evidence ref-dispatch-confirm-cont2462.log.gz. Exact next: shallow census cadence + invoke-interface/range or invoke-direct/range pin; deferred list unchanged.
+
+cont.7217 — dnshero correct mascot bitmap + input structure but domain typing hit-negative (no echo). opennotescanner/moodledirect dense positives. spacetraderclassic dense dark.
