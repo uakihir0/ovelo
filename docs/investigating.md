@@ -42922,6 +42922,11 @@ cont.2125 — packed-switch pin GREEN + housekeeping:
 
 cont.6922 — andstatus: welcome render correct incl. logo bitmap + correct version introspection (v.62.03 (370)) BUT white-on-white button text defect evidence (GET STARTED/LEARN MORE/RESTORE barely visible — theme family). GET STARTED tap FIRES navigation (title change + progress spinner in action bar) but content area stays blank — async-load stall family. pausinghealthily/oversec/tessel/hsl/opensyncedlists probed in wave.
 
+cont.2126 — fill-array-data pin GREEN, suite passes 1000:
+- fill_array_data_seeds_elements_exactly: fill-array-data payload seeds elements exactly (element 1 reads back I32(20)) — last remaining payload type now pinned (packed-switch, sparse-switch, fill-array all covered). Suite crosses 1000 tests.
+- Encoding note: 22c new-array dest reg is bits 8-11 (v1 dest → 0x0123); 0x1023 would be dest v0 size v1.
+- Exact next: measured improvement probe or further correctness pins; census re-confirmations; deferred list unchanged.
+
 cont.6923 — pausinghealthily: secuso #23 SKIP chain — main exercise list renders with FAB. Honest fidelity caveat: exercise card illustrations render on black backgrounds (transparency/inversion defect family). tessel: beautiful flagship title render (geometric tile artwork) but icon-only bottom-nav tap negative (honest).
 
 cont.6924 — timetable: deep dialog chain — DO NOT SHOW AGAIN fires → setup prompt → OK fires → full first-run settings screen materializes (school start time, subject duration 60, week options). Honest caveat: time field shows "8:0" truncated (measure/clip). ghostsq.commander home renders correctly with all plugin icons. schulrechner/oc/sgaod/pwg/etb probed.
