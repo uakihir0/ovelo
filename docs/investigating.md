@@ -42859,3 +42859,5 @@ cont.6908 — fresh-probe wave (probe rebuilt Dec 13 23:47): simplelogin flagshi
 cont.6909 — wave: secuso sketching onboarding render, shelfly shell.
 
 cont.6910 — wave: towercollector correct empty state.
+
+cont.6911 — wave: dystopia.email (FairEmail) correct setup-checklist render with correct to-do/checkmark states (major email app).
