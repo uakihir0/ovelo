@@ -44966,3 +44966,5 @@ cont.2374 — div-int zero-divisor three-register fault pin GREEN (+1 test): zer
 cont.7125 — swee.diceapp roll chain: ROLL fires -> prompt replaced by rolled value. otpextractor/lunatracker/osmtracker/droidstress contentful renders; daily_you/neumorphic.calculator sparse shells (compose attach family suspects).
 
 cont.2375 — rem-int zero-divisor three-register fault pin GREEN (+1 test) + scalar census re-confirmed isolated: 4.00 allocs/call, 672ns — evidence scalar-confirm-cont2375.log.gz. Zero-divide rejection uniform div/rem across forms. Exact next: div-long/rem-long zero-divisor wide faults + ref census cadence; deferred list unchanged.
+
+cont.7126 — all_in_gold archery instrument FLAGSHIP: correct concentric-ring target canvas + correct instrument values (Elevation 2.90/Windage 0 mm/Distance 20 m) + correct FIELD 60 discipline + correct slider. partyup/polymarketviewer/archerystats contentful renders.
