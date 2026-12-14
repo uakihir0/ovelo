@@ -45100,3 +45100,5 @@ cont.2395 — move-wide copy independence pin GREEN (+1 test) + deep-throw censu
 cont.7140 — Fossify Calendar FLAGSHIP accurate render: correct December grid + correct current-day highlight on 14th (today) + correct greyed adjacent-month days + correct weekday alignment. svarka odds calculator contentful; fallasleep dark contentful.
 
 cont.2396 — array-length non-array rejection pin GREEN (+1 test): array-length on a plain object faults rather than fabricating a length. Fixture lesson: generic Result E lacks Debug — don't {:?} the invoke result in assert messages. Exact next: scalar census cadence + iget on wrong-width field or const-string escape pin; deferred list unchanged.
+
+cont.7141 — sithakuru sinhala keyboard: correct Sinhala complex-script shaping throughout settings (correct conjuncts) + correct toggle states — complex-script evidence #3 (after Tamil thirukkural + Bengali unmukt). opennotescanner contentful.
