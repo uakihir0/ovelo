@@ -7836,6 +7836,19 @@ fn reflect_call(
                     if crate::dbg_flag("OVELO_REFDBG") {
                         eprintln!("[refdbg] invoke {owner}.{member} ok");
                     }
+                    // Reflective invoke never answers a raw primitive —
+                    // the contract boxes it in the wrapper type. Raw
+                    // booleans leaking through faulted kotlin's
+                    // intrinsic null-check (`Object.getClass` on I32(1))
+                    // inside kotlinx-serialization's annotation scan,
+                    // killing feeder's sync machinery. Already-boxed
+                    // refs (host-implemented callees) pass through.
+                    let v = match (meth_idx(vm, h), v) {
+                        (Some(m), raw) if !matches!(raw, V::Ref(_)) => {
+                            box_reflected_field(vm, vm.method_return_desc(m), raw)
+                        }
+                        (_, v) => v,
+                    };
                     Some(Some(v))
                 }
                 Ok(None) => {

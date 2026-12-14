@@ -3666,6 +3666,9 @@ impl Vm {
             fields: HashMap::new(),
         });
         self.mark_view_alloc(h, ty);
+        if crate::dbg_flag("OVELO_REFDBG") {
+            eprintln!("[refdbg] instantiate_ctor class={} midx={}", class_desc, self.describe_method(midx));
+        }
         let mut a = Vec::with_capacity(args.len() + 1);
         a.push(V::Ref(h));
         a.extend_from_slice(args);
