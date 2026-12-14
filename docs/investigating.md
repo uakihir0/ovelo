@@ -43906,3 +43906,7 @@ tooling: bucketed duration histogram probe.
 cont.2241 — invoke-range pin GREEN:
 - invoke_static_range_passes_contiguous_args: args at nonzero base v5-v6 arrive in order, callee sums to exactly 7 — 3rc format base+count pinned. Invoke matrix now includes the range form. Suite 1099+.
 - Exact next: move-result-wide after range invoke or const-string identity pin; census cadence maintained; deferred list unchanged.
+
+cont.2242 — add-int/lit8 sign-extension pin GREEN:
+- add_int_lit8_sign_extends_literal: 5+(-3)=2 exactly — signed literal byte pinned. First pin on the literal-arithmetic family (0xd0-0xe2). Suite 1100+.
+- Exact next: rsub-int/lit8 operand-order pin (literal minus register — reversed operands are THE classic lit-family defect) — high value; census cadence maintained; deferred list unchanged.
