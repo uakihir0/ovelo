@@ -42711,3 +42711,43 @@ cont.6877 — wave: numericriddlegenerator correct readme dialog, monocles.chat 
 
 cont.2102 — rethrow first-throw-wins pin GREEN: guest_rethrow_preserves_original_throw_site — catch-all catches then rethrows the same object; the recorded site survives as the original throwing frame (or_insert semantics) and propagates as Err. Throw-semantics coverage now spans catch-all/typed/mismatch/subclass/precedence/nested/rethrow. Suite 974.
 - Exact next: census re-confirmations; one correctness pin per segment; deferred list unchanged.
+
+cont.6878 — parkendd: FLAGSHIP live parking data. Real Dresden garage occupancy fetched over the network renders as a correct list — Strehlener Straße 234 of 235, Ostra-Ufer 139 of 141, World Trade Center 198 of 220, Centrum-Galerie 907 of 1059 — with correct umlaut glyphs and per-lot free/total counts.
+
+cont.6879 — datum: flagship satellite map render + honest dialog hit-negative. The Leaflet-based world satellite map renders correctly behind the onboarding dialog (continents/imagery tiles decode, GPS panel, layer attribution). Honest negative: "Got it" does not dismiss — web-overlay hit-negative consistent with web-wrapped input family.
+
+## cont.6787 — EFAB textSize zero-width leaf fixed via android:textAppearance indirection; remaining leaf is the glyph-draw lane
+
+Evidence chain on top of cont.6786:
+
+- `dumpview` on fab_main: `frame=20,20,108,68 vis=0 text="Add"` — the
+  text IS set; the pill measured icon-only (88px) because P_TSIZE was
+  never seeded: M3 EFAB styles key text metrics under
+  `android:textAppearance` (0x1010034) → `?attr/textAppearanceLabelLarge`
+  → `TextAppearance.Material3.LabelLarge` (textSize=14sp-ish,
+  type-0x05 dimen) — apply_ctor_style only read direct
+  `android:textSize` items.
+- Fix: ctor textSize extraction falls back through the textAppearance
+  indirection. Verified: fab_main frame 88x48 → 120x56 (extended pill),
+  correct geometry.
+- Also resolved the black-seed question from cont.6786: 0xff000000 is
+  DEVICE-CORRECT — Theme_Light binds `colorOnSurface = @color/black`
+  and the selector's resting item is `?attr/colorOnSurface`. Two real
+  remaining divergences: (a) `selector_xml_color_pick` prefers the
+  no-state default item over state-matched items — device ordering is
+  first-matching-wins, so an enabled view should pick the
+  `state_enabled` colorOnContainer row, not the resting row — shared
+  pick has no view-state input (callers resolve "the" color); (b) the
+  "Add" glyphs still do not paint despite correct frame/text/color —
+  pure draw-lane leaf (icon + background paint fine; sibling buttons
+  render labels), needs capture-level debugging of the EFAB text draw.
+
+cont.6880 — easyfitness: onboarding pager swipe chain verified — page 2 slides in mid-transition with new illustration (bench press) and text; correct onboarding bitmaps.
+
+cont.6881 — vitosha.blackjack: game screen renders (DEAL/HIT/DOUBLE/STAND + correct Deck:104/104 + bet chips + player name) but honest defects: severe label overlap (measure family) and DEAL tap produces no visible change.
+
+cont.6882 — suntimescalendars: fmt-never-substituted evidence #5, double-confirmed in one screen. "Location / %s" and "Calendar Window / A period starting %1$s, ending %2$s." — PREFERENCE SUMMARY templates never substituted. This is the highest-value specimen yet: it shows the family is specifically the settings-summary substitution path (getSummary with format args) rather than generic string formatting, narrowing the root cause for the lane.
+
+cont.6883 — wave: activitydiary correct tabbed structure + empty state.
+
+cont.6884 — wave: opencomicvine blank.
