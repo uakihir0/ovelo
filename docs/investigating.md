@@ -43453,3 +43453,18 @@ cont.2183 — nested array pin GREEN:
 - Exact next: census cadence; monitor reentrancy pin or next lane; deferred list unchanged.
 
 cont.6974e — thud: onboarding renders with correct pager/screenshot; Skip tapview hit-negative (compose onboarding family). minesweeper(secuso): onboarding render. jedentageinset/permissionsmanager/ankieditor: dark/contentful pending. noto/scrunch/goblim/intervaltimer/timetracker/nearbyglasses: shells/blank.
+
+cont.6945 — resumption-quantization DECISIVE telemetry (OVELO_WAKEDBG,
+new instrumentation): 378 coroutine wakeups in an AnkiDroid boot —
+median lateness 4ms, p90 28ms, max 246ms; 12 wakeups >50ms late, 4
+>200ms, and the >200ms cluster sits at boot START (the first drain
+passes haven't spun up yet, so the earliest sleepers promote ~245ms
+late and every downstream chain step inherits the offset). Conclusion
+for the latency lane: the steady-state handoff tax is small (~4ms
+median — frame-cadence noise); boot latency is dominated by (a) the
+long app-side sleeps visible in the sleeper table (minwake 2-2.5s) and
+(b) boot-start drain spin-up, not steady-state quantization. The
+highest-leverage remaining latency lever is virtual-time dilation of
+long sleeps when no other work is pending (device-faithful timing is
+irrelevant when the app is just waiting out a delay) — a policy
+decision, not a bug fix.
