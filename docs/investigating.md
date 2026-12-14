@@ -43836,3 +43836,7 @@ cont.2232 — negative array index pin GREEN:
 cont.2233 — aput negative index pin GREEN:
 - aput_negative_index_does_not_succeed: store at -1 throws — both load and store bounds paths pinned two-sided. Suite 1092+.
 - Exact next: fill-array byte-width or const-string-jumbo pin; census cadence maintained; deferred list unchanged.
+
+cont.2234 — fill-array byte-width pin GREEN:
+- fill_array_data_byte_width_seeds_signed_bytes: width=1 payload seeds correctly; elem 0x80 reads back -128 — width dispatch + byte canonicalization composed in one pin. Suite 1093+.
+- Exact next: const-string-jumbo or goto/16 backward jump pin; census cadence maintained; deferred list unchanged.
