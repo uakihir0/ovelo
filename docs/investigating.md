@@ -41867,3 +41867,5 @@ cont.6729 — ufirewall (AFWall+): correct root-check flow render. babyname no w
 cont.6730 — VOYAGER FLAGSHIP (major Lemmy client): LIVE NETWORK FEED — real posts with decoded thumbnails, vote/comment counts, timestamps, correct bottom-nav badges. Production-grade social client end-to-end.
 
 cont.6731 — enchanted fortress FLAGSHIP: FULL GAME LOOP — NEW GAME → setup → START GAME → turn-based sim; END TURN advances Turn 1→2 with correct simulation arithmetic (Population 100→102 growth+2, Research 46→47). Playable strategy game end-to-end.
+
+cont.6732 — titancompanion: dialog renders but Close no-op.
