@@ -37240,6 +37240,165 @@ fn rem_double_2addr_operand_order_is_dest_mod_src() {
     assert_eq!(r, Some(V::F64(1.0)), "7.0%2.0 must be 1.0 in dest-mod-src order");
 }
 
+// zero-compare branch family pins (cont.2337): if-ltz/if-gez/if-gtz/
+// if-lez must each take the branch exactly at their signed condition
+// — one discriminating input per form.
+#[test]
+fn if_ltz_takes_branch_for_negative() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Ltz;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 2,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0xf012, // u0: const/4 v0,-1 — lit bits12-15=0xf (-1), A bits8-11=0 → 0xf012
+                0x003a, 0x0005, // u1-2: if-ltz v0,+3 — op 0x3a 21t: AA=0 high byte → 0x003a; target u6
+                0x0013, 0x0000, // u3-4: const/16 v1,0 — not-taken result 0
+                0x0228, // u5: goto u7 — 10t signed offset in HIGH byte: +2 → 0x02 not 0x01 — offset +2
+                0x1112, // u6: const/4 v1,1 — taken result 1; lit 1 A=1 → 0x1112
+                0x010f, // u7: return v1
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Ltz;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("if-ltz invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(1)), "-1 < 0 must take the branch");
+}
+
+#[test]
+fn if_gez_takes_branch_for_zero() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Gez;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 2,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0012, // u0: const/4 v0,0
+                0x003b, 0x0005, // u1-2: if-gez v0,+3 — op 0x3b; target u6
+                0x0013, 0x0000, // u3-4: const/16 v1,0
+                0x0228, // u5: goto u7 — 10t signed offset in HIGH byte: +2 → 0x02 not 0x01
+                0x1112, // u6: const/4 v1,1
+                0x010f, // u7: return v1
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Gez;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("if-gez invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(1)), "0 >= 0 must take the branch (boundary inclusive)");
+}
+
+#[test]
+fn if_gtz_falls_through_for_zero() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Gtz;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 2,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0012, // u0: const/4 v0,0
+                0x003c, 0x0005, // u1-2: if-gtz v0,+3 — op 0x3c; target u6
+                0x0013, 0x0000, // u3-4: const/16 v1,0 — fallthrough result 0
+                0x0228, // u5: goto u7 — 10t signed offset in HIGH byte: +2 → 0x02 not 0x01
+                0x1112, // u6: const/4 v1,1
+                0x010f, // u7: return v1
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Gtz;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("if-gtz invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(0)), "0 > 0 false must fall through (boundary exclusive)");
+}
+
+#[test]
+fn if_lez_takes_branch_for_zero() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Lez;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 2,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0012, // u0: const/4 v0,0
+                0x003d, 0x0005, // u1-2: if-lez v0,+3 — op 0x3d; target u6
+                0x0013, 0x0000, // u3-4: const/16 v1,0
+                0x0228, // u5: goto u7 — 10t signed offset in HIGH byte: +2 → 0x02 not 0x01
+                0x1112, // u6: const/4 v1,1
+                0x010f, // u7: return v1
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Lez;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("if-lez invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(1)), "0 <= 0 must take the branch (boundary inclusive)");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
