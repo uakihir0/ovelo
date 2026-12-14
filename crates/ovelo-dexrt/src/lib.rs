@@ -27555,6 +27555,50 @@ fn const_string_same_index_is_identical_reference() {
     assert_eq!(r, Some(V::I32(7)), "same string index must be the same reference");
 }
 
+// Bitwise logic pin (cont.2151): and/or/xor exactness on overlapping
+// bit patterns — the three ops share a decode path but not semantics.
+#[test]
+fn bitwise_logic_ops_are_exact() {
+    fn m(name: &'static str, op: u16) -> M {
+        M {
+            name,
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 3,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0013, 0x000c, // const/16 v0,12 — 21s: AA in high byte
+                0x0113, 0x000a, // const/16 v1,10
+                op, 0x0100, // and/or/xor-int v2,v0,v1
+                0x020f, // return v2
+            ],
+            tries: vec![],
+        }
+    }
+    let cls = C {
+        ext: false,
+        class: "Lpin/Bt;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![m("and", 0x0295), m("or", 0x0296), m("xor", 0x0297)],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    for (name, want) in [("and", 8), ("or", 14), ("xor", 6)] {
+        let midx: GIdx = ix.m("Lpin/Bt;", name).into();
+        let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+            Ok(v) => v,
+            Err(_) => panic!("{name} invoke must succeed"),
+        };
+        assert_eq!(r, Some(V::I32(want)), "12 op 10 must be {want}");
+    }
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern

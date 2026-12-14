@@ -43129,3 +43129,7 @@ cont.2150 — string interning pin GREEN:
 - Exact next: census re-confirmation; one correctness pin per segment; deferred list unchanged.
 
 cont.6944 — wave batch: opennotescanner camera shell + STACKED dialogs evidence (Usage Stats over Install OpenCV Manager — z-order family). claymodeler toolbar/sliders render, 3D canvas dark (GL surface family). fossify.paint shell; filmchecker/chairlock/omgsoundboard/deltacam/birthdaycountdown/circo probed.
+
+cont.2151 — bitwise logic pin GREEN:
+- bitwise_logic_ops_are_exact: 12&10=8, 12|10=14, 12^10=6 all exact — bitwise lane pinned. Suite 1024+.
+- Exact next: census re-confirmation; one correctness pin per segment; deferred list unchanged.
