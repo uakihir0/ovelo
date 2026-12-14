@@ -43153,3 +43153,10 @@ cont.2154 — instance isolation pin GREEN:
 cont.2155 — byte array sign-extension pin GREEN:
 - byte_array_reads_sign_extend: 200 stored reads back as exactly -56 — sign-extension semantics pinned (zero-extension would read 200). Primitive array lane extended beyond int. Suite 1028+.
 - Exact next: census re-confirmation; one correctness pin per segment; deferred list unchanged.
+
+cont.2156 — REAL ENGINE DEFECT fixed: char/short array extension:
+- Failing-first pin char_array_reads_zero_extend exposed: aget canonicalized byte arrays (i8 sign-extension, Tink keyset fix) but char and short arrays round-tripped raw slots. dex const/16 sign-extends 0xff00 to -256 in the register; aput-char stored it raw; aget-char read back -256 instead of spec-required zero-extended 65280. Every char-array round-trip of high-half chars (CJK-adjacent data, UTF-16 units ≥ 0x8000) silently corrupted.
+- Fix: mirror byte canonicalization — elem "C" reads zero-extend ((x as u16) as i32), elem "S" reads sign-extend ((x as i16) as i32). Full suite green (1009 passed, 20 ignored) — no existing test depended on the buggy behavior.
+cont.2157 — short array pin GREEN:
+- short_array_reads_sign_extend: same defect class, fixed alongside; pins the inverse direction (0xff00 → exactly -256). Primitive array extension coverage now spans byte (sign) / char (zero) / short (sign) — the complete sign/zero-extension matrix. Suite 1030+.
+- Exact next: boolean array normalization probe (Z — stores may not mask to 0/1); census re-confirmation; deferred list unchanged.
