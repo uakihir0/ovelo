@@ -44045,3 +44045,12 @@ cont.2257 — div-int lit16 truncation pin GREEN (+1 test):
 cont.2258 — rem-int lit16 dividend-sign pin GREEN (+1 test):
 - rem_int_lit16_follows_dividend_sign: -7%2=-1 — completes rem sign matrix across int forms (reg-wide, lit8, lit16).
 - Exact next: move-object-wide pair pin or aget-wide type pin or lit16 and/or/xor bitwise forms; census cadence maintained; deferred list unchanged.
+
+cont.2259 — scalar census re-confirmed isolated: 4.00 allocs/call, 629ns — evidence scalar-confirm-cont2259.log.gz.
+cont.2260 — instanceof positive matrix pin GREEN (+1 test, 3 directions):
+- instanceof_positive_matrix_exact_up_unrelated: exact=1, subclass-up=1, unrelated-sibling=0.
+- KEY LESSON: 22c high byte is (B<<4)|A — the null-instanceof pin (cont.2216) used wrong encoding 0x1020
+  (A=0,B=1) but PASSED VACUOUSLY since null/zero flows coincide both directions. Corrected to 0x0120 in both pins.
+  Vacuous-pass hazard: pins whose inputs and outputs are all zero/null can't detect operand-order fixture bugs —
+  always include a nonzero/non-null positive control in the pin family.
+- Exact next: lit16 and/or/xor bitwise forms or check-cast array-type pin; census cadence maintained; deferred list unchanged.
