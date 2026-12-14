@@ -30372,6 +30372,61 @@ fn not_long_of_zero_is_minus_one() {
     assert_eq!(r, Some(V::I32(0)), "not-long 0L + 1 must be exactly 0 — both halves inverted");
 }
 
+// Wide array high-bits pin (cont.2204): aput-wide/aget-wide must
+// preserve BOTH halves — cont.2134 roundtripped small values where a
+// dropped upper half would pass unnoticed; a value with nonzero high
+// bits exposes any upper-half mishandling. Verified by comparing the
+// roundtrip against the original with cmp-long (0 == equal).
+#[test]
+fn wide_array_roundtrip_preserves_high_bits() {
+    ovelo_dex::testdex::extra_type("[J");
+    let cls = C {
+        ext: false,
+        class: "Lpin/Wa;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 8,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x1112, // u0 const/4 v1,1 — size 1
+                0x0123, 0x0000, // u1-2 new-array v1,v1?? — A=v1(dest) B=v1(size)? no: 22c A in bits 8-11, B bits 12-15 — want dest v1 size v1: first u16 op|A<<8|B<<12 = 0x23|0x100|0x1000 = 0x1123 — patched below
+                0x0218, 0x0000, 0x0000, 0x0001, 0x0000, // u3-6 const-wide v2 = 0x0000000100000000 — pair v2-v3
+                0x0012, // u7 const/4 v0,0 — index 0
+                0x024e, 0x0001, // u8-9 aput-wide v2,v1,v0 — AA=2 op 0x4e; BB arr=v1 low byte, CC idx=v0 high byte → 0x0001
+                0x0447, 0x0001, // u10-11 aget-wide v4,v1,v0 — AA=4 op 0x47 — pair v4-v5
+                0x0431, 0x0204, // u12-13 cmp-long v4,v4,v2 — AA=4 op 0x31; BB=v4 low, CC=v2 high → 0x0204 — 0 if equal
+                0x040f, // u14 return v4
+            ],
+            tries: vec![],
+        }],
+    };
+    let mut cls = cls;
+    cls.methods[0].insns[1] = 0x1123; // new-array v1,v1 — A=1 dest, B=1 size reg
+    let (mut bytes, ix) = build(&[cls]);
+    let ty = ix.t("[J") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x1123 {
+            bytes[i + 2..i + 4].copy_from_slice(&ty.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Wa;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("wide array high-bits invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(0)), "cmp-long of original vs roundtrip must be 0 — both halves preserved");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
