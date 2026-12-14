@@ -45294,3 +45294,5 @@ the single funnel every resumption crosses) and count pre/post-tap —
 if zero post-tap, the coroutine never even reaches its first
 suspension resumption; if nonzero, resumptions happen but terminate
 early, narrowing further downstream.
+
+cont.2405 — iput/iget-object roundtrip pin GREEN (+1 test) + ref census re-confirmed isolated: 8.00 allocs/call, ~990ns — evidence ref-dispatch-confirm-cont2405.log.gz. Reference identity preserved through instance-field write/read. Exact next: shallow census cadence + sput-object null legality or if-eq reference identity pin; deferred list unchanged.
