@@ -42784,3 +42784,5 @@ cont.6892 — wave: mhgendatabase correct title + changelog dialog render.
 cont.6893 — cofi: FLAGSHIP deep chain verified (compose hit-positive #9). Recipe list renders all Hoffmann recipes with correct real-world parameters; tapping Ultimate V60 navigates to the recipe detail — circular progress-ring canvas, correct source URL, full brew-step table (Add coffee 30g 0:05 / water 60g 0:05 / Swirl / Wait 0:35). Compose card-hit → navigation → detail render end-to-end.
 
 cont.6894 — wave: microtimer correct render, lightning shell.
+
+cont.6895 — wave: micromath worksheet shell.
