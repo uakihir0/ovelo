@@ -45464,3 +45464,5 @@ the scheduler specifically exercises — candidate classes: the
 Executor implementors Len6/Lf8/Lge1/Lib/Lil1/Lmk1/Lnk1/Lq81/Ltj/
 Lwf7 need method-body disassembly to identify which is the kotlinx
 dispatcher wrapper family and trace the submission chain inward.
+
+cont.2414 — shl-long high-bit pin GREEN (+1 test) + shallow census re-confirmed isolated: 5.02 allocs/throw — evidence shallow-throw-confirm-cont2414.log.gz. Long shift family completed at the top-bit boundary: shl reaches sign bit, shr sign-fills, ushr zero-fills. Exact next: instantiate census cadence + float-to-int NaN saturation pin or div-lit16; deferred list unchanged.
