@@ -44025,3 +44025,9 @@ cont.7025 — trellowidget: widget-settings render correct with color swatches/h
 cont.2254 — and-int/lit8 pin GREEN (+1 test):
 - and_int_lit8_is_bitwise: 0x35 & 0x0F = 0x05 — caught fixture opcode slip before running (0xda is mul-lit8; and is 0xdd). lit8 bitwise family: xor pinned cont.2248, and pinned here; or-lit8 remaining.
 - Exact next: or-int/lit8 pin then lit16 sub/div forms; census cadence maintained; deferred list unchanged.
+
+cont.2255 — or-lit8 + shr-lit8 pins GREEN (+2 tests):
+- or_lit8_bitwise_pin: 0x30|0x05=0x35 — lit8 bitwise family complete (xor cont.2248, and cont.2254, or here).
+- shr_lit8_sign_fill_pin: -256>>s4=-16 sign-filling — lit8 shift family complete (ushr cont.2250, shl-mask earlier).
+- Dedup-guard lesson: substring guards false-positive on overlapping names (xor_ contains or_) — use '\nfn <name>' boundary form.
+- Exact next: lit16 family remaining (sub/div/rsub/and/or/xor lit16 forms) or move-object-wide pair pin; census cadence maintained; deferred list unchanged.

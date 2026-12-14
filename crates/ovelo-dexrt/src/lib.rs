@@ -32451,6 +32451,82 @@ fn and_int_lit8_is_bitwise() {
     assert_eq!(r, Some(V::I32(0x05)), "0x35 & 0x0F = 0x05 bitwise");
 }
 
+// or-int/lit8 bitwise pin (cont.2255): 0x30 | 0x05 = 0x35 exactly.
+#[test]
+fn or_lit8_bitwise_pin() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/O8;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 2,
+            ins: 0,
+            outs: 0,
+            // u0-1 const/16 v0,0x30; u2-3 or-int/lit8 v1,v0,0x05; u4 return v1
+            insns: vec![
+                0x0013, 0x0030,
+                0x01deu16, 0x0500u16,
+                0x010f,
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/O8;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("pin invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(0x35)), "0x30 | 0x05 = 0x35 bitwise");
+}
+
+// shr-int/lit8 sign-fill pin (cont.2255): -256 >>s 4 = -16 exactly.
+#[test]
+fn shr_lit8_sign_fill_pin() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/S8;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 2,
+            ins: 0,
+            outs: 0,
+            // u0-1 const/16 v0,-256 (0xFF00); u2-3 shr-int/lit8 v1,v0,4; u4 return v1
+            insns: vec![
+                0x0013, 0xff00u16,
+                0x01e1u16, 0x0400u16,
+                0x010f,
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/S8;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("pin invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(-16)), "-256 >>s 4 = -16 sign-filling");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
