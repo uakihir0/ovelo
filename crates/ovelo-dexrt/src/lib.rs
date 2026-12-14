@@ -30232,6 +30232,48 @@ fn double_to_int_of_nan_is_zero() {
     assert_eq!(r, Some(V::I32(0)), "double-to-int of NaN must be exactly 0");
 }
 
+// goto/16 pin (cont.2201): the 16-bit branch form must jump exactly
+// its signed unit offset — forward here, skipping dead wrong-value
+// code that would corrupt the result if the offset miscomputed.
+#[test]
+fn goto16_jumps_exact_offset() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/G16;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 2,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0029, 0x0003, // u0-1: goto/16 +3 → u5? verify: op 0x29 20t format: op+offset16 — target relative to insn start: u0+3 = u3 hmm — patched design below
+                0x3012, // dead wrong value
+                0x7112, // const/4 v1,7 — target
+                0x010f, // return v1
+            ],
+            tries: vec![],
+        }],
+    };
+    // layout: u0-1 goto/16; u2 dead const v1,3; u3 const v1,7; u4 return.
+    // offset +3 from u0 → u3 ✓ as written.
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/G16;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("goto/16 invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(7)), "goto/16 must skip dead code landing exactly on target");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern

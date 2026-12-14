@@ -43580,3 +43580,7 @@ cont.2199 — float -inf conversion pin GREEN:
 cont.2200 — double NaN conversion pin GREEN:
 - double_to_int_of_nan_is_zero: exactly 0 — wide conversion saturation matches float rules. Saturation coverage now spans float+double. Suite 1066+.
 - Exact next: census cadence; next lane — neg/not unary ops or goto/16 wide branch; deferred list unchanged.
+
+cont.2201 — goto/16 pin GREEN:
+- goto16_jumps_exact_offset: forward jump skips dead wrong-value code landing exactly on target — 20t format branch pinned. Branch coverage: if-eqz/if-nez both directions, backward loops, switch payloads, goto, goto/16. Suite 1067+.
+- Exact next: neg/not unary ops pin or next lane; census cadence maintained; deferred list unchanged.
