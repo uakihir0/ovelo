@@ -45680,3 +45680,5 @@ than just the subList cascade. Note the cascade means the original
 'Recursion detected' message may itself be swallowed — if absent from
 all logs, that absence is itself evidence the error object never
 reaches logging because the trim crash replaces it mid-construction.
+
+cont.7190 — e6bflightcomputer correct circular slide-rule canvas with correct scales + conversion markings (honest note: bottom clipped measure defect). meteocool/onpc dense contentful.
