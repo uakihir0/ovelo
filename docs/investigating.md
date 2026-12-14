@@ -43981,3 +43981,15 @@ recorded. Thread.sleep census instrumentation added to the lang.rs
 worker path (ms>=10 only) for future probes.
 
 cont.7023 — eidetic: number-memory game renders with correct heart-lives HUD + numbered cards (measure clipping defects). voltagedrop: correct form labels with measure defects. webtube/brainf/circuittraining/basiccashflow: shells/dark.
+
+cont.2247 — add-int/lit16 sign-extension pin GREEN:
+- add_int_lit16_sign_extends_literal: 7+(-300)=-293 — lit16 signedness pinned. Lit family coverage: lit8 add/rsub/div-zero/shl-mask, lit16 mul/add-sign. Suite 1105+.
+- Exact next: xor-int/lit8 bitwise pin or iget-object field identity; census cadence maintained; deferred list unchanged.
+
+cont.2248 — xor-int/lit8 bitwise pin GREEN:
+- xor_int_lit8_is_bitwise: 0x5a^0x0f=0x55 — bitwise lit ops pinned. Suite 1106+.
+- Exact next: census cadence (ref lane due); next correctness lane — ushr-int/lit8 logical fill or double rem sign pin; deferred list unchanged.
+
+cont.2249 — ref census re-confirmed isolated:
+- virtual_ref_dispatch: 1021 ns/call, 8.00 allocs/call over 2000 iterations — floor holds. Evidence docs/evidence/ref-dispatch-confirm-cont2249.log.gz.
+- Exact next: ushr-int/lit8 logical fill pin or double rem sign; deferred list unchanged.
