@@ -42085,3 +42085,5 @@ cont.6760 — buran: gemini-browser input chain verified (URL typed into address
 cont.6761 — nitroshare: SKIP onboarding chain verified → correct empty-transfers main UI.
 
 cont.6762 — apiflow: FLAGSHIP M3 API-workspace render but Send request hit-negative despite tapview Button resolution (same signature as twistcubee PLAY).
+
+cont.6763 — onpc: rich AV-receiver-control render (tabs/seekbars/search dialog). k9mail: same upgrading-databases stall as Thunderbird (migration family evidence #2).
