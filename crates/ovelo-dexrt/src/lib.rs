@@ -28720,6 +28720,210 @@ fn invoke_interface_dispatches_to_implementation() {
     assert_eq!(r, Some(V::I32(9)), "interface dispatch must reach the implementation returning 9");
 }
 
+// Hierarchy interface dispatch pin (cont.2173): when the interface
+// is implemented by a SUPERCLASS, invoke-interface on the subclass
+// instance must still resolve — the hierarchy walk real code hits
+// for every inherited implementation.
+#[test]
+fn invoke_interface_walks_superclass_hierarchy() {
+    let iface = C {
+        ext: false,
+        class: "Lpin/Hi;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "val",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: true,
+            regs: 1,
+            ins: 1,
+            outs: 0,
+            insns: vec![0x000e],
+            tries: vec![],
+        }],
+    };
+    let mid = C {
+        ext: false,
+        class: "Lpin/Mid;",
+        sup: None,
+        ifaces: &["Lpin/Hi;"],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "val",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: true,
+            regs: 2,
+            ins: 1,
+            outs: 0,
+            insns: vec![
+                0x0013, 0x0006, // const/16 v0,6
+                0x000f, // return v0
+            ],
+            tries: vec![],
+        }],
+    };
+    let sub = C {
+        ext: false,
+        class: "Lpin/Sub;",
+        sup: Some("Lpin/Mid;"),
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 3,
+            ins: 0,
+            outs: 1,
+            insns: vec![
+                0x0022, 0x0000, // new-instance v0,Sub — patched
+                0x1072, 0x0000, 0x0000, // invoke-interface {v0} val — idx patched
+                0x010a, // move-result v1
+                0x010f, // return v1
+            ],
+            tries: vec![],
+        }],
+    };
+    let (mut bytes, ix) = build(&[iface, mid, sub]);
+    let ty = ix.t("Lpin/Sub;") as u16;
+    let mi = ix.m("Lpin/Hi;", "val") as u16;
+    for i in (0..bytes.len().saturating_sub(6)).step_by(2) {
+        let w = u16::from_le_bytes([bytes[i], bytes[i + 1]]);
+        if w == 0x0022 {
+            bytes[i + 2..i + 4].copy_from_slice(&ty.to_le_bytes());
+        } else if w == 0x1072 {
+            bytes[i + 2..i + 4].copy_from_slice(&mi.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Sub;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("hierarchy interface invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(6)), "interface dispatch must walk up to the superclass implementation");
+}
+
+// Interface override precedence pin (cont.2174): when the subclass
+// OVERRIDES the interface method, invoke-interface must hit the
+// override — never the superclass implementation it shadows.
+#[test]
+fn invoke_interface_prefers_subclass_override() {
+    let iface = C {
+        ext: false,
+        class: "Lpin/Oi;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "val",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: true,
+            regs: 1,
+            ins: 1,
+            outs: 0,
+            insns: vec![0x000e],
+            tries: vec![],
+        }],
+    };
+    let mid = C {
+        ext: false,
+        class: "Lpin/Om;",
+        sup: None,
+        ifaces: &["Lpin/Oi;"],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "val",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: true,
+            regs: 2,
+            ins: 1,
+            outs: 0,
+            insns: vec![
+                0x0013, 0x0006, // const/16 v0,6 — superclass impl value
+                0x000f,
+            ],
+            tries: vec![],
+        }],
+    };
+    let sub = C {
+        ext: false,
+        class: "Lpin/Os;",
+        sup: Some("Lpin/Om;"),
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![
+            M {
+                name: "val",
+                lits: &[],
+                ret: "I",
+                params: &[],
+                is_virtual: true,
+                regs: 2,
+                ins: 1,
+                outs: 0,
+                insns: vec![
+                    0x0013, 0x0004, // const/16 v0,4 — override value
+                    0x000f,
+                ],
+                tries: vec![],
+            },
+            M {
+                name: "mk",
+                lits: &[],
+                ret: "I",
+                params: &[],
+                is_virtual: false,
+                regs: 3,
+                ins: 0,
+                outs: 1,
+                insns: vec![
+                    0x0022, 0x0000, // new-instance v0,Sub — patched
+                    0x1072, 0x0000, 0x0000, // invoke-interface {v0} val — idx patched
+                    0x010a, // move-result v1
+                    0x010f, // return v1
+                ],
+                tries: vec![],
+            },
+        ],
+    };
+    let (mut bytes, ix) = build(&[iface, mid, sub]);
+    let ty = ix.t("Lpin/Os;") as u16;
+    let mi = ix.m("Lpin/Oi;", "val") as u16;
+    for i in (0..bytes.len().saturating_sub(6)).step_by(2) {
+        let w = u16::from_le_bytes([bytes[i], bytes[i + 1]]);
+        if w == 0x0022 {
+            bytes[i + 2..i + 4].copy_from_slice(&ty.to_le_bytes());
+        } else if w == 0x1072 {
+            bytes[i + 2..i + 4].copy_from_slice(&mi.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Os;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("override precedence invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(4)), "override must shadow the superclass implementation (4 not 6)");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern

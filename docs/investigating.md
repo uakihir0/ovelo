@@ -43342,6 +43342,14 @@ cont.2172 — invoke-interface dispatch pin GREEN:
 
 cont.6967 — moneytracker ADD EXPENSE CHAIN: tap fires → full form materializes with correct current date/time (2026-12-14 02:17 — accurate clock) + Price/Title/Notes. DECISIVE fmt-family evidence: category autocomplete renders "androidx/appcompat/widget/AppCompatAutoCompleteTextView@1e..." — object default-toString leaking into UI instead of content (fmt/toString family specimen, distinct from %1$s substitution family). Also currency renders as literal "NON" (None-currency artifact). alarmclock: clean empty-state render; FAB coordinate tap hit-negative.
 
+cont.2173 — hierarchy interface dispatch pin GREEN:
+- invoke_interface_walks_superclass_hierarchy: interface implemented by superclass resolves correctly when invoked on the subclass instance — inherited-implementation dispatch pinned. Suite 1044+.
+- Exact next: virtual override-vs-interface precedence pin or next lane; census re-confirmation due soon; deferred list unchanged.
+
 cont.6968 — habsgleich: android_asset family specimen #3 — "connection to server unsuccessful (file:///android_asset/www/...)" cordova asset-path failure consistent. survivalmanual (ligi): full FM 3-05.70 field-manual CONTENT renders but nav-drawer items overlap content text — drawer z-order/measure defect (content correct, layering broken). mintime/koler/shopwithmom/midnightbeam: shells. c_beam/foehnix/weatherforecast: dark shells.
 
 cont.6969 — OpenCamera (MAJOR): chrome renders with correct live timestamp HUD (2026-12-14 02:22:08) + storage reading 0.9GB + help dialog; black viewfinder = correct no-camera degradation. dsub2000: shell with correct bottom player bar placeholders. tui/spin/gotosleep/opus1/libreipsum/mooltifill/af/deltacam: shells or dark.
+
+cont.2174 — interface override precedence pin GREEN:
+- invoke_interface_prefers_subclass_override: subclass override shadows the superclass implementation exactly (4 not 6) — dispatch precedence pinned. Interface dispatch coverage now spans direct implementation, superclass-inherited, and override precedence. Suite 1045+.
+- Exact next: full-suite re-verification + census cadence; deferred list unchanged.
