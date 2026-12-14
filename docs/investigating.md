@@ -43794,3 +43794,7 @@ cont.2224 — instantiate census re-confirmed isolated:
 cont.2225 — narrowing conversion boundary pin GREEN:
 - int_to_byte_and_short_sign_extend_at_boundary: 128→byte -128, 32768→short -32768 — truncate-then-sign-extend pinned at exact type boundaries. Narrowing matrix complete (byte/short signed, char zero-extended cont.2170s). Suite 1086+.
 - Exact next: aput-object Object[] accepts any reference pin or add-float bit-exactness; census cadence maintained; deferred list unchanged.
+
+cont.2226 — add-int overflow pin DUPLICATE deduped:
+- int_add_overflow_wraps_silently already existed from cont.2149 — my cont.2226 insertion reverted uncommitted, no duplicate coverage landed. Lesson reinforcing: grep the coverage concept not just the exact test name before writing (name variance defeats the duplicate guard).
+- Exact next: sub-int borrow wrap or float division rounding pin; deferred list unchanged.
