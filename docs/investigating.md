@@ -42853,3 +42853,7 @@ cont.2116 — null receiver iget pin GREEN:
 - null_receiver_iget_does_not_succeed: iget on a null object reference returns Err — engine raises NPE semantics on instance-field access. NPE lane opened (joins null-array aget).
 - Fixture notes: ix.f takes (class, name) not (class, type, name); iget 22c encoding op|A<<8|B<<12 with reg in bits 12-15 (v1 object → 0x1052).
 - Exact next: census re-confirmation; one correctness pin per segment; deferred list unchanged.
+
+cont.6908 — fresh-probe wave (probe rebuilt Dec 13 23:47): simplelogin flagship login render with correct v1.22.0 version introspection (major Proton app), secuso paindiary onboarding with body-map vector (secuso onboarding render).
+
+cont.6909 — wave: secuso sketching onboarding render, shelfly shell.
