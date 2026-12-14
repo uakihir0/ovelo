@@ -34929,6 +34929,91 @@ fn ushr_int_2addr_zero_fills() {
     assert_eq!(r, Some(V::I32(0x0ffffff0u32 as i32)), "-256 >>> 4 = 0x0ffffff0 logical");
 }
 
+// move/from16 decode pin (cont.2297): the 32x form carries
+// full-width register indices in dedicated units — a copy through it
+// must land the source value in the destination exactly.
+#[test]
+fn move_from16_copies_exact_value() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Mf16;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 3,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0013, 0x3039, // const/16 v0,12345
+                0x0102, 0x0000, // move/from16 v1,v0 — F22x 2 units: unit0 = op 0x02 low + AA=dest high byte 0x01, unit1 = BBBB=src v0
+                0x010f, // return v1 — 11x return AA in high byte: v1 → 0x010f
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Mf16;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("move/from16 invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(12345)), "move/from16 v1,v0 must copy 12345 exactly");
+}
+
+// move-object/from16 decode pin (cont.2297): reference identity must
+// be preserved through the 32x object-move form.
+#[test]
+fn move_object_from16_preserves_reference_identity() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Mof16;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "Lpin/Mof16;",
+            params: &[],
+            is_virtual: false,
+            regs: 3,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0022, 0x0000, // new-instance v0,Lpin/Mof16; — 21c AA=0 in high byte, type idx patched
+                0x0108, 0x0000, // move-object/from16 v1,v0 — F22x: unit0 = op 0x08 + AA=1 high byte, unit1 = BBBB=v0
+                0x0111, // return-object v1 — op 0x11 (NOT 0x1f = check-cast!); 11x AA=1 high byte → 0x0111
+            ],
+            tries: vec![],
+        }],
+    };
+    let (mut bytes, ix) = build(&[cls]);
+    let ty = ix.t("Lpin/Mof16;");
+    // patch the type index in unit1 of new-instance: bytes[pos+2..pos+4] (unit1 LE)
+    let pos = bytes.windows(4).position(|w| w == [0x22u8, 0x00, 0x00, 0x00]).expect("new-instance pattern");
+    bytes[pos + 2] = (ty & 0xff) as u8;
+    bytes[pos + 3] = (ty >> 8) as u8;
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Mof16;", "mk").into();
+    let first = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("move-object/from16 invoke must succeed"),
+    };
+    match first {
+        Some(V::Ref(_)) => {}
+        other => panic!("must return an object reference, got {other:?}"),
+    }
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern

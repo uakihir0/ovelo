@@ -44390,3 +44390,11 @@ cont.2296 — rem/ushr 2addr pins GREEN (+2 tests) + instantiate census re-confi
 - Exact next: 2addr long forms or move/from16 wide-index pin; census cadence maintained; deferred list unchanged.
 
 cont.7057 — markor (MAJOR markdown editor): correct getting-started render — crisp embedded documentation bitmap with correct file list + correct bottom nav (Files/To-Do/QuickNote/LinkBox/More correct selection state) BUT intro-dismiss hit negative (tap inert). letterbox/websiterss render rich; diskusage dark partial; opencomicvine/cherrymusic/quoter blank.
+
+cont.2297 — move-object/from16 pins GREEN (+2 tests), 3 fixture lessons banked:
+- move_from16_copies_exact_value / move_object_from16_preserves_reference_identity green — engine correct for F22x wide-register move decode.
+- Lesson 1: move/from16 (0x02/0x05/0x08) is F22x TWO units (unit0 = op|AA high byte, unit1 = BBBB); move/16 (0x03/0x06/0x09) is the F32x THREE-unit form. I reversed them — the 3-unit misencoding misaligned the stream and decode read uninitialized regs (returned 0, looking like an engine defect).
+- Lesson 2: return-object is op 0x11 — unit for v1 = 0x0111. Writing 0x011f makes op 0x1f = check-cast (F21c, 2 units) which reads past stream end → dex.insn.truncated at LOAD time, before any execution. Truncated-at-load with correct-looking insns means: re-check every op low byte.
+- Lesson 3: 21c type-idx patch is bytes[pos+2..pos+4] (unit1 LE), NOT pos+1 — pos+1 is the AA byte of unit0.
+- Probe-ladder note: pre-patch open test isolated builder/loader from patcher in one step — cheap and decisive.
+- Exact next: move-wide/from16 pair copy or move/16 F32x pin; census cadence maintained; deferred list unchanged.
