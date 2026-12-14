@@ -45055,6 +45055,8 @@ cont.7134 — spacetraderclassic FLAGSHIP title render (correct starfield + corr
 
 cont.2386 — if-lt/if-ge operand-order pins GREEN (+2 tests): 2<5 takes lt / falls through ge — two-register comparison direction discriminated. Exact next: if-gt/if-le boundary pair + scalar census cadence; deferred list unchanged.
 
+cont.7135 — Kore (official Kodi remote, major) wizard chain: NEXT fires -> network discovery scan executes -> correct accurate negative finding "No media center found" with correct remediation + correct SEARCH-AGAIN state. Major-app wizard + network-scan end-to-end. rilcontrol/ryp/carrot contentful renders.
+
 cont.2387 — if-gt/if-le equality-boundary pins GREEN (+2 tests): gt exclusive / le inclusive at equality — two-register if family complete (eq/ne/lt/ge/gt/le both directions with boundary discrimination). Exact next: scalar census cadence + object-array covariant store subtype pin or move-result-object identity; deferred list unchanged.
 
 cont.2388 — sput/sget-object roundtrip pin GREEN (+1 test) + scalar census re-confirmed isolated: 4.00 allocs/call, 652ns — evidence scalar-confirm-cont2388.log.gz. Static object storage preserves liveness through store/load cycle. Exact next: aput-object/aget-object array reference roundtrip pin + full-suite re-verification soon; census cadence maintained; deferred list unchanged.
