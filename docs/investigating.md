@@ -45585,3 +45585,69 @@ cont.7187 — lunatracker correct dialog structure but glyph-corruption: questio
 cont.2434 — instanceof array-type pin GREEN first-try (+1 test) + shallow census re-confirmed isolated: 5.02 allocs/throw — evidence shallow-throw-confirm-cont2434.log.gz. Array instanceof own type exact. Exact next: instantiate census cadence + instanceof array-vs-Object pin (arrays are objects) or sparse-switch missing-key default pin; deferred list unchanged.
 
 cont.7188 — quickdic FLAGSHIP catalog: correct flag bitmaps + correct dictionary sizes + correct Arabic RTL shaping (العربية) + correct download buttons (honest note: top overlap). nyan correct starfield render but cat sprite missing (honest note).
+
+cont.2435 — instanceof array-is-Object pin GREEN first-try (+1 test) + instantiate census re-confirmed isolated: 0.01 allocs/call — evidence instantiate-confirm-cont2435.log.gz. Arrays instanceof universal supertype. Exact next: scalar census cadence + instanceof array-type MISMATCH negative pin (int array is not long array); deferred list unchanged.
+
+## cont.7128 — the subList crash chain FULLY DECODED: Kodein lazy recursion-guard error reporting, not a lexer or Room defect
+
+sublistdbg capture (ovelo-side instrumentation of the negative-index
+subList): the list is `Ljava/lang/StackTraceElement;` frames and the
+java stack at crash is the lazy-init chain np3.invoke ← op3.invoke ←
+hu1.t ← tf3.f()Set ← hf3.o ← rf3.invoke ← np3.invoke — the SAME
+circular chain as cont.7111. Full bytecode decode of the machinery:
+- `Lnp3` — Kodein's lazy cell (sentinels pp3, owner qp3 holding a
+  ReentrantLock wrapper ps3).
+- `Lqp3;.d` — the recursion guard: creates AssertionError('Recursion
+  detected ... under ...') — Kodein's own reentrance detection.
+- `Lqp3;.e(AssertionError)` — the stack trimmer: scans the trace for
+  frames whose class name starts with `qp3.d` — and `qp3.d` is
+  derived in clinit as `qp3.class.getCanonicalName().substring(0,
+  lastIndexOf('.'))`. In the obfuscated dex qp3 sits in the ROOT
+  package — canonical name has no dot — the derivation hits the -1
+  branch and the prefix becomes '', so the boundary scan degenerates
+  and the subList(index, len) fires with index -1 — the masking
+  cascade converting the recursion error into IndexOutOfBounds.
+  THE FRAME-WORK SEARCH ITSELF IS APP-FAITHFUL — the same cascade
+  would fire on a device if this error ever occurred; the defect to
+  hunt is WHY the recursion guard fires at all. ovelo's startsWith
+  with empty needle verified correct (Rust starts_with('') == true),
+  and frame class names verified correctly dotted/binary-form — the
+  trim crash is NOT an ovelo fidelity defect.
+- THEREFORE the true leaf reduces to cont.7111 after all: why does
+  the Kodein lazy cell detect recursion in the serializer/DI init
+  chain — candidate mechanisms: (a) ReentrantLock ownership broken
+  under green threads (lock/unlock pairing across park/unwind or
+  quantum migrations — thread identity confusion makes the cell's
+  in-progress state appear held), (b) genuinely recursive init that
+  devices survive because initialization order differs, (c) monitor
+  or ThreadLocal semantics. The lock-pairing question is now the
+  single highest-value target in the feeder tree: ReentrantLock
+  lock/unlock owner accounting under suspension.
+
+Also in this session: gate r30 EFFECTIVELY 17/17 green — the six
+empty FAILs were disk-full artifacts (signature documented in
+AGENTS.md), all six pass on rerun with the in-place park change
+included. In-place untimed park implementation validated regression-
+free.
+
+## cont.7129 — recursion-guard internals: the detection fires inside Kodein's lazy-cell initializer path itself
+
+Further disassembly: `Lnp3;.e(Z)Lf11;` invokes `qp3.d(null, "in a
+lazy value")` — the error constructor — directly from the lazy cell's
+initialization path; `qp3.d`'s body ends in `throw` — the recursion
+error is raised deliberately by the cell when its reentrance state
+machine trips. The tripping condition lives in the cell-state check
+inside np3.invoke (the pp3 sentinel comparison around the lock). Two
+surviving root-cause candidates: (a) FALSE POSITIVE — lock ownership
+or in-progress state confused across coroutine suspension/migration
+(util.rs ReentrantLock ownership keys on vm.cur_thread, which changes
+when a continuation resumes on a different worker — a critical
+section spanning a suspension misattributes unlock/relock); (b)
+TRUE recursion that devices avoid only because initialization order
+differs — the circular chain (np3→op3→hu1.t→tf3.f→hf3.o→rf3→np3)
+exists statically, so whether it trips depends on entry order, which
+ovelo's scheduling perturbs. Discriminator queued: instrument
+ReentrantLock lock/unlock owner attribution across a suspension
+(cur_thread before/after resume) — if they mismatch, (a) is proven
+and the fix is pinning lock ownership to the runnable/continuing
+thread identity rather than the instantaneous cur_thread.

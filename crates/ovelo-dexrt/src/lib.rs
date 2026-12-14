@@ -42616,6 +42616,57 @@ fn instanceof_array_type_matches() {
     assert_eq!(r, Some(V::I32(1)), "array must be instanceof its own type");
 }
 
+// instanceof array-is-Object pin (cont.2435): arrays ARE instances of
+// Ljava/lang/Object; — the universal supertype covers array types.
+#[test]
+fn instanceof_object_matches_array() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Ioo;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 3,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x1112, // u0: const/4 v1,1 — len
+                0x1023, 0x0000, // u1-2: new-array v0,v1,[I — patched with [I
+                0x0220, 0x0000, // u3-4: instance-of v2,v0,Ljava/lang/Object; — patched with Object
+                0x020f, // u5: return v2
+            ],
+            tries: vec![],
+        }],
+    };
+    ovelo_dex::testdex::extra_type("[I");
+    ovelo_dex::testdex::extra_type("Ljava/lang/Object;");
+    let (mut bytes, ix) = build(&[cls]);
+    let tarr = ix.t("[I") as u16;
+    let tobj = ix.t("Ljava/lang/Object;") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        let u = u16::from_le_bytes([bytes[i], bytes[i + 1]]);
+        if u == 0x1023 {
+            bytes[i + 2..i + 4].copy_from_slice(&tarr.to_le_bytes());
+        } else if u == 0x0220 {
+            bytes[i + 2..i + 4].copy_from_slice(&tobj.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Ioo;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("instanceof Object invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(1)), "arrays must be instanceof Object");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
