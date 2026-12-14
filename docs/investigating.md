@@ -46021,6 +46021,8 @@ cont.2465b — evidence repair: shallow-throw-confirm-cont2465.log.gz re-capture
 
 cont.7219 — breakout beautiful live-gameplay render but press-and-hold hit-negative. cont.7221 — keystoneradio correct 'Connecting… 0%' no-hardware degenerate. mediadatefixlegacy/smartedge/screeps dense positive shells.
 
+cont.2466 — and-int/2addr write-back pin GREEN first-try (+1 test) + instantiate census re-confirmed isolated: 0.01 allocs/call — evidence instantiate-confirm-cont2466.log.gz. Opcode coverage sweep: only 12 unmentioned remain — 5 pinnable /2addr lanes (or/xor-int, mul-float, add/mul-double) + fa-ff method-handle family (verify whether deliberately unsupported — if so pin the LOAD-TIME rejection). macOS zcat lesson: system zcat expects .Z — use gzip -dc for verification. Exact next: scalar census cadence + or-int/2addr pin; deferred list unchanged.
+
 cont.7222 — tinyweatherforecastgermany correct splash (GPL3 logo bitmap + app icon). retherm/afr dense positives. weatherforecast dark dense.
 
 cont.7223 — nanji correct settings structure BUT glyph-substitution specimen: 'System' renders 'Svstem', 'Toggle' renders 'Toagle' — specific lowercase glyphs (y/g) substituted with wrong glyphs (lunatracker corruption family variant — subtle partial substitution).
