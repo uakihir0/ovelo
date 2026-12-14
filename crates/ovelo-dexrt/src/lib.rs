@@ -44798,6 +44798,163 @@ fn const_method_handle_faults_as_unsupported() {
     );
 }
 
+// Cross-frame typed-catch skip pin (cont.7240): an exception thrown
+// in a callee must skip a MID-frame typed handler whose type is not
+// assignable (mid returns 9 if it wrongly catches) and land in the
+// outer frame's catch-all — frame unwinding re-evaluates handler
+// types per frame, not per throw.
+#[test]
+fn cross_frame_mismatched_typed_handler_is_skipped() {
+    let exc = C {
+        ext: false,
+        class: "Ljava/lang/RuntimeException;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "<init>",
+            lits: &[],
+            ret: "V",
+            params: &[],
+            is_virtual: false,
+            regs: 1,
+            ins: 1,
+            outs: 0,
+            insns: vec![0x000e],
+            tries: vec![],
+        }],
+    };
+    let io = C {
+        ext: false,
+        class: "Ljava/io/IOException;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![],
+    };
+    let thr = C {
+        ext: false,
+        class: "Lpin/Xt;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "boom",
+            lits: &[],
+            ret: "V",
+            params: &[],
+            is_virtual: false,
+            regs: 1,
+            ins: 0,
+            outs: 1,
+            insns: vec![
+                0x0022, 0x0000, // u0-1: new-instance v0 — patched
+                0x1070, 0x0000, 0x0000, // u2-4: invoke-direct {v0},<init> — patched
+                0x0027, // u5: athrow v0
+                0x000e, // u6: return-void — unreached
+            ],
+            tries: vec![],
+        }],
+    };
+    let mid = C {
+        ext: false,
+        class: "Lpin/Xm;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "go",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 1,
+            ins: 0,
+            outs: 1,
+            insns: vec![
+                0x7012, // u0: const/4 v0,7 — normal-path marker
+                0x0071, 0x0000, 0x0000, // u1-3: invoke-static {},boom — patched
+                0x000f, // u4: return v0 — unreached (boom always throws)
+                0x9012, // u5: const/4 v0,9 — IOException handler (must NOT fire)
+                0x000f, // u6: return v0
+            ],
+            // try covers the invoke only; typed for non-assignable IOException
+            tries: vec![(1, 3, vec![("Ljava/io/IOException;", 5)], None)],
+        }],
+    };
+    let outer = C {
+        ext: false,
+        class: "Lpin/Xo;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "run",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 1,
+            ins: 0,
+            outs: 1,
+            insns: vec![
+                0x0012, // u0: const/4 v0,0
+                0x0071, 0x0000, 0x0000, // u1-3: invoke-static {},go — patched
+                0x0228, // u4: goto +2 → u6 (normal completion skips handler)
+                0x1012, // u5: const/4 v0,1 — catch-all handler — (lit<<4)|A = 0x10
+                0x000f, // u6: return v0
+            ],
+            tries: vec![(1, 3, vec![], Some(5))],
+        }],
+    };
+    let (mut bytes, ix) = build(&[exc, io, thr, mid, outer]);
+    let ty = ix.t("Ljava/lang/RuntimeException;") as u16;
+    let init = ix.m("Ljava/lang/RuntimeException;", "<init>") as u16;
+    let boom = ix.m("Lpin/Xt;", "boom") as u16;
+    let go = ix.m("Lpin/Xm;", "go") as u16;
+    let mut invoke_count = 0u8;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        match u16::from_le_bytes([bytes[i], bytes[i + 1]]) {
+            0x0022 => bytes[i + 2..i + 4].copy_from_slice(&ty.to_le_bytes()),
+            0x1070 => bytes[i + 2..i + 4].copy_from_slice(&init.to_le_bytes()),
+            0x0071 => {
+                // two invoke-static sites: first in byte order is boom
+                // (mid class sorts before outer in the fixture? order
+                // of appearance in bytes follows class/method layout —
+                // discriminate by occurrence count).
+                let target = if invoke_count == 0 { boom } else { go };
+                bytes[i + 2..i + 4].copy_from_slice(&target.to_le_bytes());
+                invoke_count += 1;
+            }
+            _ => {}
+        }
+    }
+    assert_eq!(invoke_count, 2, "both invoke-static sites patched");
+    let dex = match ovelo_dex::DexFile::open(bytes) {
+        Ok(d) => d,
+        Err(e) => panic!("dex open failed: {e:?}"),
+    };
+    let mut vm = match Vm::new(dex) {
+        Ok(v) => v,
+        Err(e) => panic!("vm init failed"),
+    };
+    let midx: GIdx = ix.m("Lpin/Xo;", "run").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("outer catch-all must catch — invoke must succeed"),
+    };
+    assert_eq!(
+        r,
+        Some(V::I32(1)),
+        "mid-frame non-assignable typed handler must be skipped; outer catch-all catches"
+    );
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
