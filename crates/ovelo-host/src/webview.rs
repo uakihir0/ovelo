@@ -39,6 +39,19 @@ pub enum WebViewRequest {
         /// Whether the completion must be reported to the guest.
         capture_result: bool,
     },
+    /// Install a document-start user script (androidx.webkit
+    /// `addDocumentStartJavaScript` — applied to future loads only).
+    AddUserScript {
+        /// Guest-assigned script identity for later removal.
+        id: u32,
+        /// JavaScript source text.
+        source: String,
+    },
+    /// Remove a previously installed user script.
+    RemoveUserScript {
+        /// Guest-assigned script identity.
+        id: u32,
+    },
 }
 
 /// A main-frame navigation milestone reported by the native browser overlay.
@@ -197,6 +210,8 @@ mod macos {
         loaded_key: Option<String>,
         visible: bool,
         script_results: Rc<RefCell<VecDeque<Option<String>>>>,
+        user_scripts: Vec<(u32, Retained<WKUserScript>)>,
+        touch_shim_script: Option<Retained<WKUserScript>>,
     }
 
     impl Imp {
@@ -206,6 +221,8 @@ mod macos {
                 nav_delegate: None,
                 loaded_key: None,
                 visible: false,
+                user_scripts: Vec::new(),
+                touch_shim_script: None,
                 script_results: Rc::new(RefCell::new(VecDeque::new())),
             }
         }
@@ -318,6 +335,7 @@ mod macos {
                 user_controller.addUserScript(&script);
                 config.setUserContentController(&user_controller);
             }
+            self.touch_shim_script = Some(script);
             let frame = parent.bounds();
             let wv = unsafe { WKWebView::initWithFrame_configuration(mtm.alloc(), frame, &config) };
             // Navigation delegate: Android WebViewClient.onPageStarted/
@@ -449,6 +467,46 @@ mod macos {
                         } else {
                             unsafe {
                                 wv.evaluateJavaScript_completionHandler(&js, None);
+                            }
+                        }
+                    }
+                    WebViewRequest::AddUserScript { id, source } => {
+                        if let Some(mtm) = MainThreadMarker::new() {
+                            let source_ns = NSString::from_str(&source);
+                            let script = unsafe {
+                                WKUserScript::initWithSource_injectionTime_forMainFrameOnly(
+                                    mtm.alloc(),
+                                    &source_ns,
+                                    WKUserScriptInjectionTime::AtDocumentStart,
+                                    true,
+                                )
+                            };
+                            let ctrl = unsafe { wv.configuration().userContentController() };
+                            unsafe {
+                                ctrl.addUserScript(&script);
+                            }
+                            self.user_scripts.push((id, script));
+                        }
+                    }
+                    WebViewRequest::RemoveUserScript { id } => {
+                        if self.user_scripts.iter().any(|(i, _)| *i == id) {
+                            self.user_scripts.retain(|(i, _)| *i != id);
+                            // WKUserContentController offers no selective
+                            // removal — rebuild the whole set, restoring the
+                            // touch shim plus every surviving guest script.
+                            let ctrl = unsafe { wv.configuration().userContentController() };
+                            unsafe {
+                                ctrl.removeAllUserScripts();
+                            }
+                            if let Some(shim) = &self.touch_shim_script {
+                                unsafe {
+                                    ctrl.addUserScript(shim);
+                                }
+                            }
+                            for (_, script) in &self.user_scripts {
+                                unsafe {
+                                    ctrl.addUserScript(script);
+                                }
                             }
                         }
                     }
