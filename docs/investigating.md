@@ -42803,6 +42803,10 @@ cont.6897 — wave: doda correct character render with overlap defect, flowitgam
 
 cont.6898 — sambalite: ADD CONNECTION chain verified — navigates to the full Add SMB Connection screen with correct network-scan explanation and SCAN affordance.
 
+cont.2110 — array bounds pin GREEN:
+- array_oob_read_does_not_succeed_cleanly: aget at index 5 on length-3 [I returns Err — engine correctly rejects out-of-bounds array access instead of reading garbage memory. Array lane pins now cover allocation, element access, and bounds checking. Suite 985.
+- Exact next: census re-confirmations; one correctness pin per segment; deferred list unchanged.
+
 cont.6899 — worldscribe: correct privacy render; honest negative: AGREE tap exits the activity without persisting acceptance (dialog-hit family or lifecycle chain defect).
 
 cont.6900 — powerapp: flagship render — complete power-options menu with correct colored icon bitmaps per action (shutdown/reboot/recovery/bootloader/EDL/soft-reboot/systemui/screen-off) and REQUEST ROOT/SETTINGS.
