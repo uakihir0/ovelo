@@ -1,13 +1,12 @@
 name: CI
 
 on:
-  push:
-    branches: [main]
-    paths-ignore:
-      - docs/**
   pull_request:
     paths-ignore:
       - docs/**
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.ref }}
