@@ -2670,6 +2670,16 @@ pub fn pseudo_get(vm: &Vm, h: u32, key: impl Into<u64>) -> Option<V> {
 /// Write a pseudo field (`P_*` key) on a host/instance object.
 pub fn pseudo_set(vm: &mut Vm, h: u32, key: impl Into<u64>, v: V) {
     let key = key.into();
+    if key == view::P_TCOLOR as u64 && crate::dbg_flag("OVELO_TCDBG") {
+        let frames: Vec<String> = vm.describe_stack().into_iter().rev().take(10).collect();
+        let loc = std::panic::Location::caller();
+        eprintln!(
+            "[tcin] P_TCOLOR-write h{h} <- {v:?} at {}:{} {}",
+            loc.file().rsplit('/').next().unwrap_or(""),
+            loc.line(),
+            frames.join(" <- ")
+        );
+    }
     if key == view::P_VIEW_ID as u64 && crate::dbg_flag("OVELO_VIEWDBG") {
         eprintln!("[viewdbg] P_VIEW_ID h{h} <- {v:?}");
     }
