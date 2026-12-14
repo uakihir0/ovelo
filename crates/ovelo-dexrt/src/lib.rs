@@ -40574,6 +40574,92 @@ fn aput_object_null_value_is_legal() {
     assert_eq!(r, Some(V::I32(1)), "method must complete past the null store");
 }
 
+// int-to-float rounding boundary pin (cont.2391): conversion rounds
+// to nearest representable float — 2^24+1 rounds DOWN to 2^24 since
+// the middle value ties to even.
+#[test]
+fn int_to_float_rounds_boundary_to_nearest_even() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/I2f;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "F",
+            params: &[],
+            is_virtual: false,
+            regs: 2,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0014, 0x0001, 0x0100, // u0-2: const v0,0x01000001 — 16777217; LE units low first
+                0x0182, // u3: int-to-float v1,v0 — 12x (B<<4)|A = (0<<4)|1 = 0x01, op 0x82
+                0x010f, // u4: return v1
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/I2f;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("int-to-float invoke must succeed"),
+    };
+    assert_eq!(
+        r,
+        Some(V::F32(16777216.0)),
+        "2^24+1 must round to nearest-even 2^24"
+    );
+}
+
+// long-to-double rounding boundary pin (cont.2392): wide conversion
+// rounds to nearest representable double — 2^53+1 rounds DOWN to 2^53
+// on the tie-to-even boundary.
+#[test]
+fn long_to_double_rounds_boundary_to_nearest_even() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/L2d;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "D",
+            params: &[],
+            is_virtual: false,
+            regs: 4,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0018, 0x0001, 0x0000, 0x0000, 0x0020, // u0-4: const-wide v0,2^53+1 — LE units low first
+                0x0286, // u5: long-to-double v2,v0 — 12x (B<<4)|A = (0<<4)|2 = 0x02, op 0x86
+                0x0210, // u6: return-wide v2
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/L2d;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("long-to-double invoke must succeed"),
+    };
+    assert_eq!(
+        r,
+        Some(V::F64(9007199254740992.0)),
+        "2^53+1 must round to nearest-even 2^53"
+    );
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
