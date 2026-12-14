@@ -35743,6 +35743,49 @@ fn div_double_zero_over_zero_is_nan() {
     assert_eq!(r, Some(V::I32(-1)), "0.0/0.0 must be NaN");
 }
 
+// shl-long 6-bit count mask pin (cont.2310): long shifts mask the
+// count to 6 bits — 1<<65 must be 2 (count 65 & 63 = 1), never 0 or
+// a 32-bit-masked result.
+#[test]
+fn shl_long_count_masks_to_6_bits() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Shl6;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "J",
+            params: &[],
+            is_virtual: false,
+            regs: 5,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                // u0-4: const-wide v0,1
+                0x0018, 0x0001, 0x0000, 0x0000, 0x0000,
+                // u5-6: const/16 v2,65 — hmm shl-long count register holds int; v2 single reg
+                0x0213, 0x0041,
+                // u7-8: shl-long v3? — wide dest needs pair v3,v4 — regs 5 ok. op 0xa3 23x: AA=v3; BB=v0 low, CC=v2 high → 0x0200
+                0x03a3, 0x0200,
+                0x0310, // u9: return-wide v3 — op 0x10, 11x AA=3
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Shl6;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("shl-long invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I64(2)), "1L << 65 must mask count to 1 → 2");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern

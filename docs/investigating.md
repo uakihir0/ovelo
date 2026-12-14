@@ -44540,3 +44540,7 @@ cont.2308 — rem-double IEEE edge pins GREEN (+2 tests):
 cont.2309 — div-double IEEE edge pins GREEN (+2 tests):
 - div_double_by_zero_yields_infinity_not_throw (cmpl-double vs +inf exact-equal 0) / div_double_zero_over_zero_is_nan — first-try green both. IEEE division matrix complete both widths.
 - Exact next: shl-long 6-bit count mask pin or mul-double rounding pin; census cadence maintained; deferred list unchanged.
+
+cont.2310 — shl-long 6-bit count mask pin GREEN (+1 test):
+- shl_long_count_masks_to_6_bits: 1L<<65 = 2 — first-try green. Shift-count masking now pinned for int 5-bit, long 6-bit, both standard and 2addr forms.
+- Exact next: ushr-long 6-bit or cmp-long equality pin; census cadence maintained; deferred list unchanged.
