@@ -43125,3 +43125,7 @@ cont.2149 — integer overflow wrap pin GREEN:
 cont.2150 — string interning pin GREEN:
 - const_string_same_index_is_identical_reference: two const-string loads of the same table entry compare reference-EQUAL through if-eq — spec-required string interning pinned. String lane extended. const/4 reg-in-bits-8-11 trap caught yet again (0x3212 not 0x3012) — most repetitive fixture bug class.
 - Exact next: census re-confirmation; one correctness pin per segment; deferred list unchanged.
+
+cont.2151 — bitwise logic pin GREEN:
+- bitwise_logic_ops_are_exact: 12&10=8, 12|10=14, 12^10=6 all exact — bitwise lane pinned. Suite 1024+.
+- Exact next: census re-confirmation; one correctness pin per segment; deferred list unchanged.
