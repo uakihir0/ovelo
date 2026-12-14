@@ -42420,3 +42420,5 @@ cont.6813 — tapemeasure SKIP chain navigates (secuso #18) but camera-dependent
 cont.6814 — wave: dailydozen shell, cavevin dark shell.
 
 cont.6815 — usbdeviceenumerator: correct zero-device introspection. fireflyiii: login render but DEMO tap no-op.
+
+cont.6816 — simplehiit: FLAGSHIP deep settings chain (correct cycle arithmetic 8x30s=4mn, correct toggles, exercise cards).
