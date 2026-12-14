@@ -43641,6 +43641,49 @@ fn xor_int_lit16_sign_extends_mask() {
     assert_eq!(r, Some(V::I32(0)), "(-1) ^ sign-extended(-1) = 0 — zero-extension would give 0xffff0000");
 }
 
+// add-float/2addr in-place pin (cont.2456): the 2addr form writes the
+// result back into the FIRST register — v0 = v0 + v1 bit-exactly.
+#[test]
+fn add_float_2addr_writes_back_to_first() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Af2;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 2,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0014, 0x0000, 0x3fc0, // u0-2: const v0,0x3fc00000 — 1.5f
+                0x0114, 0x0000, 0x4020, // u3-5: const v1,0x40200000 — 2.5f — AA=1 → 0x0114
+                0x10c6, // u6: add-float/2addr v0,v1 — 12x A=0,B=1 → (1<<4)|0 = 0x10
+                0x000f, // u7: return v0
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Af2;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("add-float/2addr invoke must succeed"),
+    };
+    assert_eq!(
+        r,
+        Some(V::F32(4.0)),
+        "1.5f + 2.5f = 4.0f written back to first register — engine keeps floats typed"
+    );
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
