@@ -45098,3 +45098,5 @@ Interim instrumentation step (next segment): trace the unwind path firing with t
 cont.2395 — move-wide copy independence pin GREEN (+1 test) + deep-throw census re-confirmed isolated: 7.02 allocs/throw, 1762ns — evidence deep-throw-confirm-cont2395.log.gz. move-wide copies pair by value; source mutation does not disturb destination. Exact next: scalar census cadence + array-length on non-array object rejection probe; deferred list unchanged.
 
 cont.7140 — Fossify Calendar FLAGSHIP accurate render: correct December grid + correct current-day highlight on 14th (today) + correct greyed adjacent-month days + correct weekday alignment. svarka odds calculator contentful; fallasleep dark contentful.
+
+cont.2396 — array-length non-array rejection pin GREEN (+1 test): array-length on a plain object faults rather than fabricating a length. Fixture lesson: generic Result E lacks Debug — don't {:?} the invoke result in assert messages. Exact next: scalar census cadence + iget on wrong-width field or const-string escape pin; deferred list unchanged.
