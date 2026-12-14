@@ -42877,3 +42877,5 @@ cont.2118 — instance-of negative/superclass pins GREEN:
 cont.6914 — hungarianrings: correct bead-puzzle render — colored bead groups forming the rings puzzle on the pink sphere.
 
 cont.6915 — wave: midnight dream-journal correct empty state, shoppinglist shell.
+
+cont.6916 — worldcup2026: FLAGSHIP live fixtures. Real 2026 World Cup data with correct update timestamp (2026-12-13 23:58:50 — current), correct results (Mexico 2-0 South Africa, USA 4-1 Paraguay), correct real venues (Mexico City/Guadalajara/Toronto/Inglewood/Santa Clara), correct matchday grouping, working tab strip (All/Today/Results with correct selected state).
