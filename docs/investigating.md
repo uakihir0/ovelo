@@ -41466,3 +41466,5 @@ cont.6676 — woheller69 eggtimer dialog-dismiss+config render verified (#5 wohe
 cont.6677 — getback_gps: full instrument render (compass rose bitmap, correct Unknown/Not-set degradation, STORE LOCATION action). privacycell: card skeletons render, text invisible (dark-box family).
 
 cont.6678 — **photoediting filter chain verified** — flagship photo render (full-bleed Eiffel bitmap) + Filter tap → filter panel w/ butterfly thumbnails slides up. deep editing interaction.
+
+cont.6679 — jedentageinset: tulip bitmap render (dark). a2dp.Vol: legacy holo render w/ correct empty devices.
