@@ -37708,6 +37708,53 @@ fn aput_wide_negative_index_faults() {
     }
 }
 
+// monitor enter/exit pairing pin (cont.2343): monitor-enter followed
+// by monitor-exit on a live object completes cleanly and the method
+// returns normally — the balanced monitor fast path.
+#[test]
+fn monitor_enter_exit_pairing_completes() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Monp;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 2,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0022, 0x0000, // u0-1: new-instance v0,Lpin/Monp; — type idx patched
+                0x001d, // u2: monitor-enter v0 — 11x: AA=0 high byte, op 0x1d
+                0x001e, // u3: monitor-exit v0 — op 0x1e
+                0x5112, // u4: const/4 v1,5 — lit bits12-15=5, A bits8-11=1 → 0x5112
+                0x010f, // u5: return v1
+            ],
+            tries: vec![],
+        }],
+    };
+    let (mut bytes, ix) = build(&[cls]);
+    let ty = ix.t("Lpin/Monp;") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x0022 {
+            bytes[i + 2..i + 4].copy_from_slice(&ty.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Monp;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("balanced monitor pair invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(5)), "balanced monitor pair must return normally");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
