@@ -30597,6 +30597,109 @@ fn or_and_xor_int_are_bit_exact() {
     }
 }
 
+// if-ge/if-lt signedness pin (cont.2209): two-register comparisons
+// must be signed — if-ge of -1 vs 1 is NOT taken (signed), and if-lt
+// of -1 vs 1 IS taken. An unsigned implementation inverts both.
+#[test]
+fn if_ge_and_if_lt_compare_signed() {
+    // layout: u0-1 const/16 v0,-1; u2 const/4 v1,1; u3-4 if-op v0,v1,+4 → u7;
+    // u5 const/4 v1,6 (not-taken); u6 return v1; u7 const/4 v1,7 (taken); u8 return v1.
+    fn fin(name: &'static str, op: u16) -> M {
+        let mut m = M {
+            name,
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 3,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0013, 0xffffu16, // u0-1
+                0x1112, // u2
+                0x0000, 0x0004, // u3-4 if-op patched below — 22t: op|A<<8|B<<12, A=0 B=1
+                0x6112, // u5 not-taken
+                0x010f, // u6 return
+                0x7112, // u7 taken
+                0x010f, // u8 return
+            ],
+            tries: vec![],
+        };
+        m.insns[3] = op | 0x1000; // A=0 bits 8-11, B=1 bits 12-15
+        m
+    }
+    let cls = C {
+        ext: false,
+        class: "Lpin/Cmp;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![fin("ge", 0x35), fin("lt", 0x34)],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    // v0=-1, v1=1: if-ge -1>=1 signed FALSE → not-taken 6; if-lt -1<1 signed TRUE → taken 7
+    for (name, want) in [("ge", 6), ("lt", 7)] {
+        let midx: GIdx = ix.m("Lpin/Cmp;", name).into();
+        let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+            Ok(v) => v,
+            Err(_) => panic!("{name} invoke must succeed"),
+        };
+        assert_eq!(r, Some(V::I32(want)), "if-{name} signedness wrong");
+    }
+}
+
+// rem-long sign pin (cont.2210): long remainder follows the dividend
+// sign (truncated division) — -7 % 3 = -1, 7 % -3 = +1. A floored or
+// euclidean implementation diverges exactly on mixed signs.
+#[test]
+fn rem_long_follows_dividend_sign() {
+    fn fin(name: &'static str, dividend: i16, divisor: i16) -> M {
+        let mut m = M {
+            name,
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 6,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0016, 0x0000, // u0-1 const-wide/16 v0,dividend — patched
+                0x0216, 0x0000, // u2-3 const-wide/16 v2,divisor — patched
+                0x049f, 0x0200, // u4-5 rem-long v4,v0,v2 — AA=4 op 0x9f; BB=v0 low CC=v2 high → 0x0200
+                0x0484, // u6 long-to-int v4,v4 — high byte (4<<4)|4 = 0x44 → 0x4484 patched
+                0x040f, // u7 return v4
+            ],
+            tries: vec![],
+        };
+        m.insns[1] = dividend as u16;
+        m.insns[3] = divisor as u16;
+        m.insns[6] = 0x4484; // long-to-int v4,v4
+        m
+    }
+    let cls = C {
+        ext: false,
+        class: "Lpin/Rl;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![fin("neg", -7, 3), fin("pos", 7, -3)],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    for (name, want) in [("neg", -1), ("pos", 1)] {
+        let midx: GIdx = ix.m("Lpin/Rl;", name).into();
+        let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+            Ok(v) => v,
+            Err(_) => panic!("rem-long {name} invoke must succeed"),
+        };
+        assert_eq!(r, Some(V::I32(want)), "rem-long dividend-sign wrong for {name}");
+    }
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern

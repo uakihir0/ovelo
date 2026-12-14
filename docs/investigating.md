@@ -43667,6 +43667,10 @@ cont.2208 — bitwise or/xor pin GREEN:
 
 cont.6995 — egyptianwriter: hieroglyph figure vectors render + correct empty state (honest measure overlap in body text). gpscockpit/simbadroid/thunderbird/notes/password.monitor: shells.
 
+cont.2209 — if-ge/if-lt signedness pin GREEN:
+- if_ge_and_if_lt_compare_signed: -1 vs 1 — ge not-taken, lt taken — signed two-register comparison pinned both directions. Suite 1074+.
+- Exact next: rem-long sign or double arithmetic roundtrip; census cadence maintained; deferred list unchanged.
+
 cont.6996 — nounours: photo-perfect teddy bitmap + gradient background render (rmen family fidelity). fulguris full: browser dark shell. vibe/pyload/pulse/neumorphic/midandpad: shells/dark.
 
 ## cont.6981 — Material Files drill-in verified; toolbar icon tint leaf noted
@@ -43686,3 +43690,7 @@ text is lightly clipped ("emulate"). Both cosmetic; file functionality
 is correct.
 
 cont.6997 — gita SCRIPTURE CHAIN: chapter list enumerates → tap fires → Chapter 1 full verses render with correct numbering + accurate translation content (Bhagavad Gita reading workflow end-to-end). Honest measure defect: chapter-number/title glue. hebrewcal/noice/forgetmenot/vanilla: shells/dark.
+
+cont.2210 — rem-long dividend-sign pin GREEN:
+- rem_long_follows_dividend_sign: -7%3=-1, 7%-3=+1 — truncated division sign semantics pinned. Fixture catch: rem-long is 0x9f not 0xa1 (or-long) — verified at decode site before running. Suite 1075+.
+- Exact next: rem-int dividend-sign complement or double arithmetic pin; deferred list unchanged.
