@@ -45583,3 +45583,5 @@ cont.2433 — full-suite re-verification on merged tree: 1338 passed / 0 failed 
 cont.7187 — lunatracker correct dialog structure but glyph-corruption: question-mark fallback tiles in place of images/text (bitmap-glyph corruption specimen).
 
 cont.2434 — instanceof array-type pin GREEN first-try (+1 test) + shallow census re-confirmed isolated: 5.02 allocs/throw — evidence shallow-throw-confirm-cont2434.log.gz. Array instanceof own type exact. Exact next: instantiate census cadence + instanceof array-vs-Object pin (arrays are objects) or sparse-switch missing-key default pin; deferred list unchanged.
+
+cont.7188 — quickdic FLAGSHIP catalog: correct flag bitmaps + correct dictionary sizes + correct Arabic RTL shaping (العربية) + correct download buttons (honest note: top overlap). nyan correct starfield render but cat sprite missing (honest note).
