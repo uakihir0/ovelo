@@ -597,6 +597,17 @@ pub struct Vm {
     /// regardless of depth; formatting is deferred until a report
     /// actually reads it.
     throw_sites: HashMap<u32, ThrowSite>,
+    /// Constructor/method shape-resolution cache (cont.2084): keyed
+    /// (dex-index, class-def-index, fnv64(name), slots) → verified
+    /// pre-fit candidates with Rc'd param types. Proto types are
+    /// immutable per method, so the scan runs once per shape; the
+    /// pure arg-fit filter is re-applied per call — comparisons only.
+    shape_cache: std::cell::RefCell<
+        HashMap<
+            (usize, usize, u64, usize),
+            (std::rc::Rc<str>, std::rc::Rc<Vec<(GIdx, Vec<std::rc::Rc<str>>)>>),
+        >,
+    >,
     /// handle → ParseException error offset — throwable objects carry
     /// no pseudo-field map, so parse failures record the offset here
     /// for `getErrorOffset` to read back.
@@ -1975,6 +1986,7 @@ impl Vm {
             depth: 0,
             stack: Vec::new(),
             throw_sites: HashMap::new(),
+            shape_cache: std::cell::RefCell::new(HashMap::new()),
             parse_error_offsets: HashMap::new(),
             stub_trace: Vec::new(),
             main_thread_h: 0,
@@ -7476,7 +7488,7 @@ impl Vm {
         // first, and it must not shadow an inherited overload whose reference
         // parameters actually accept the runtime arguments.
         let mut first_shape_fit: Option<GIdx> = None;
-        let mut candidates: Vec<(GIdx, Vec<String>)> = Vec::new();
+        let mut candidates: Vec<(GIdx, Vec<std::rc::Rc<str>>)> = Vec::new();
         let mut ci = class_idx;
         for _ in 0..64 {
             let Some((cg, def)) = self.def_loc_of(ci) else {
@@ -7511,7 +7523,7 @@ impl Vm {
         let mut out = first_shape_fit;
         if let Some(av) = args {
             let ref_ty = |ty: &str| ty.starts_with('L') || ty.starts_with('[');
-            let exact = |(_, ptypes): &(GIdx, Vec<String>)| {
+            let exact = |(_, ptypes): &(GIdx, Vec<std::rc::Rc<str>>)| {
                 let mut exact_ref_seen = false;
                 let matches = ptypes.iter().zip(av.iter()).all(|(ty, a)| {
                     if ref_ty(ty) {
@@ -7524,7 +7536,7 @@ impl Vm {
                             V::Ref(h) => self
                                 .runtime_desc_of(*h)
                                 .map(|rd| {
-                                    let hit = rd == *ty;
+                                    let hit = rd.as_str() == &**ty;
                                     exact_ref_seen |= hit;
                                     hit
                                 })
@@ -7628,7 +7640,7 @@ impl Vm {
     /// reference-parameter positions. Primitive positions carry no useful
     /// extra information at this resolution layer (scalar values are often
     /// boxed/unboxed host-side), so only reference types participate.
-    fn params_more_specific(&self, cand: &[String], best: &[String]) -> bool {
+    fn params_more_specific(&self, cand: &[std::rc::Rc<str>], best: &[std::rc::Rc<str>]) -> bool {
         let mut narrower = false;
         for (c, b) in cand.iter().zip(best.iter()) {
             if c == b
@@ -7652,69 +7664,104 @@ impl Vm {
     /// `doFrame(int,int)` for an `I64` call — same 2 slots, wrong
     /// method otherwise). Returned candidates carry their declared param
     /// descriptors for reference-aware overload selection.
+    /// FNV-1a for cache keys — same construction as the chain-cache
+    /// numeric lane; duplicated as an associated fn so both lanes hash
+    /// identically without cross-scope nesting.
+    fn fnv64(s: &str) -> u64 {
+        let mut h = 0xcbf2_9ce4_8422_2325u64;
+        for b in s.as_bytes() {
+            h ^= *b as u64;
+            h = h.wrapping_mul(0x0000_0100_0000_01b3);
+        }
+        h
+    }
+
+    /// Pure arg-fit predicate for shape resolution (cont.2084):
+    /// extracted so cached pre-fit candidates can be re-filtered per
+    /// call with zero allocation. Semantics identical to the inline
+    /// filter the scan used before caching.
+    fn shape_fits(ptypes: &[std::rc::Rc<str>], av: &[V]) -> bool {
+        ptypes.len() == av.len()
+            && ptypes.iter().zip(av.iter()).all(|(ty, a)| match a {
+                V::I64(_) => &**ty == "J",
+                V::F64(_) => &**ty == "D",
+                V::I32(_) => matches!(&**ty, "Z" | "B" | "S" | "C" | "I"),
+                V::F32(_) => &**ty == "F",
+                V::Ref(_) => ty.starts_with('L') || ty.starts_with('['),
+            })
+    }
+
     fn methods_by_name_shape(
         &self,
         class_desc: &str,
         name: &str,
         nslots: usize,
         args: Option<&[V]>,
-    ) -> Result<Vec<(GIdx, Vec<String>)>> {
+    ) -> Result<Vec<(GIdx, Vec<std::rc::Rc<str>>)>> {
         let Some(&(di, def_i)) = self.defs.get(class_desc) else {
             return Ok(Vec::new());
         };
-        let d = &self.dexes[di];
-        let def = &d.class_defs()[def_i];
-        let cd = d.class_data_rc(def)?;
-        let mut out = Vec::new();
-        for m in cd.direct_methods.iter().chain(cd.virtual_methods.iter()) {
-            let mid = d.method(m.method_idx)?;
-            if &*d.string_rc(mid.name_idx)? != name {
-                continue;
-            }
-            let p = d.proto(mid.proto_idx as u32)?;
-            // cont.1976: two-pass — count slots WITHOUT materializing
-            // the descriptor vec first, so scanning N non-matching
-            // methods allocates nothing at all; only candidates with a
-            // matching slot count pay the collection.
-            let mut slots = 0usize;
-            for t in d.proto_params(p)? {
-                let ty = d.type_descriptor_rc(t as u32)?;
-                slots += if ty.starts_with('J') || ty.starts_with('D') {
-                    2
-                } else {
-                    1
-                };
-            }
-            if slots != nslots {
-                continue;
-            }
-            let mut ptypes_rc = Vec::new();
-            for t in d.proto_params(p)? {
-                ptypes_rc.push(d.type_descriptor_rc(t as u32)?);
-            }
-            if let Some(av) = args {
-                let fits = ptypes_rc.len() == av.len()
-                    && ptypes_rc.iter().zip(av.iter()).all(|(ty, a)| match a {
-                        V::I64(_) => &**ty == "J",
-                        V::F64(_) => &**ty == "D",
-                        // Host callback args are typed values, not raw dex
-                        // registers: a scalar must not satisfy a reference
-                        // overload in the unboxed pass (the boxed retry in
-                        // resolve_call_args owns that path), and a reference
-                        // must not satisfy a primitive overload. Narrow
-                        // integer types share I32. Widening conversions are
-                        // deliberately not guessed here: the invocation image
-                        // carries no converted value, so treating an I32 as a
-                        // float would hand the callee raw integer bits.
-                        V::I32(_) => matches!(&**ty, "Z" | "B" | "S" | "C" | "I"),
-                        V::F32(_) => &**ty == "F",
-                        V::Ref(_) => ty.starts_with('L') || ty.starts_with('['),
-                    });
-                if !fits {
-                    continue;
+        let nh = Self::fnv64(name);
+        let cands: std::rc::Rc<Vec<(GIdx, Vec<std::rc::Rc<str>>)>> = {
+            let hit = self
+                .shape_cache
+                .borrow()
+                .get(&(di, def_i, nh, nslots))
+                .and_then(|(nm, c)| (&**nm == name).then(|| c.clone()));
+            if let Some(c) = hit {
+                c
+            } else {
+                let d = &self.dexes[di];
+                let def = &d.class_defs()[def_i];
+                let cd = d.class_data_rc(def)?;
+                let mut pre: Vec<(GIdx, Vec<std::rc::Rc<str>>)> = Vec::new();
+                for m in cd.direct_methods.iter().chain(cd.virtual_methods.iter()) {
+                    let mid = d.method(m.method_idx)?;
+                    if &*d.string_rc(mid.name_idx)? != name {
+                        continue;
+                    }
+                    let p = d.proto(mid.proto_idx as u32)?;
+                    // cont.1976: two-pass — count slots WITHOUT
+                    // materializing the descriptor vec first, so
+                    // scanning N non-matching methods allocates nothing;
+                    // only slot-matching candidates collect.
+                    let mut slots = 0usize;
+                    for t in d.proto_params(p)? {
+                        let ty = d.type_descriptor_rc(t as u32)?;
+                        slots += if ty.starts_with('J') || ty.starts_with('D') {
+                            2
+                        } else {
+                            1
+                        };
+                    }
+                    if slots != nslots {
+                        continue;
+                    }
+                    let mut ptypes_rc = Vec::new();
+                    for t in d.proto_params(p)? {
+                        ptypes_rc.push(d.type_descriptor_rc(t as u32)?);
+                    }
+                    pre.push((gx(di, m.method_idx), ptypes_rc));
                 }
+                let rc = std::rc::Rc::new(pre);
+                // Reentrancy-safe insert: resolution can recurse through
+                // class-data reads; a poisoned borrow must lose the cache
+                // insert, never panic.
+                if let Ok(mut guard) = self.shape_cache.try_borrow_mut() {
+                    guard.insert((di, def_i, nh, nslots), (name.into(), rc.clone()));
+                }
+                rc
             }
-            out.push((gx(di, m.method_idx), ptypes_rc.iter().map(|t| t.to_string()).collect()));
+        };
+        let mut out = Vec::new();
+        for (midx, ptypes) in cands.iter() {
+            let fits = match args {
+                Some(av) => Self::shape_fits(ptypes, av),
+                None => true,
+            };
+            if fits {
+                out.push((*midx, ptypes.clone()));
+            }
         }
         Ok(out)
     }
