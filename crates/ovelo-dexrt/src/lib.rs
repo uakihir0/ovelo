@@ -31755,6 +31755,49 @@ fn aput_last_valid_index_succeeds() {
     assert_eq!(r, Some(V::I32(5)), "last valid slot must roundtrip exactly");
 }
 
+// sub-float cancellation pin (cont.2238): x - x for finite x must
+// be exactly +0.0 (IEEE round-to-nearest) — compared equal to a zero
+// literal. A defect producing -0.0 or denormal residue fails cmp.
+#[test]
+fn sub_float_cancels_exactly() {
+    let mut cls = C {
+        ext: false,
+        class: "Lpin/Sc;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 6,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0014, 0x0000, 0x3fc0, // u0-2 const v0,0x3FC00000 — 1.5f bits (as I32, reinterpreted)
+                0x0114, 0x0000, 0x3fc0, // u3-5 const v1,0x3FC00000 — same
+                0x02a7, 0x0100, // u6-7 sub-float v2,v0,v1 — op 0xa7 AA=2; BB=v0 low CC=v1 high → 0x0100
+                0x0312, // u8 const/4 v3,0 — hmm lit=0 A=3 → (0<<12)|(3<<8)|0x12 = 0x0312 ✓ v3=0 (zero float bits)
+                0x042e, 0x0302, // u9-10 cmpg-float v4,v2,v3 — op 0x2e AA=4; BB=v2 low=2 CC=v3 high=3 → 0x0302
+                0x040f, // u11 return v4
+            ],
+            tries: vec![],
+        }],
+    };
+    let _ = &mut cls;
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Sc;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("sub-float invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(0)), "1.5f - 1.5f must equal +0.0f exactly");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
