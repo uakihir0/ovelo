@@ -25629,6 +25629,43 @@ fn null_array_aget_does_not_succeed() {
     assert!(r.is_err(), "aget on null array must not succeed cleanly");
 }
 
+// Division-by-zero pin (cont.2115): integer division by zero must
+// surface an error (ArithmeticException semantics), never silently
+// produce a value.
+#[test]
+fn int_division_by_zero_does_not_succeed() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Dz;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "V",
+            params: &[],
+            is_virtual: false,
+            regs: 3,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0012, // const/4 v0,0 — divisor
+                0x5112, // const/4 v1,5 — dividend
+                0x0293, 0x0001, // div-int v2,v1,v0 — 23x: BB low byte, CC high byte
+                0x000e,
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Dz;", "mk").into();
+    let r = vm.invoke(midx, vec![], InvokeKind::Static);
+    assert!(r.is_err(), "division by zero must not succeed cleanly");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
