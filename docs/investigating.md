@@ -44670,3 +44670,5 @@ cont.7080 — gate-suite validity constraint discovered the hard way (r28 confou
   do it in a separate clone.
 - Same lesson applies to the verify scripts' rebuild-on-entry design: it exists so binary
   updates land mid-suite, but that design assumes a quiescent tree.
+
+cont.7088 — just24hours SKIP chain: correct giant-clock onboarding → SKIP fires → main screen countdown clock materializes. robozzle severe specimen: measure/layering collapse with multiple screens (sync+puzzle-list+terms) overlapping simultaneously — ttleditor family. minesweeper secuso contentful render.
