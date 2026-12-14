@@ -19472,6 +19472,73 @@ mod tests {
         assert_eq!(out, Some(V::I32(2)), "a(JI) must win for (i64,i32) args");
     }
 
+    // Edge case for the cont.2065 scalar interning: arity-3 scalar
+    // shapes are NOT interned (only arity <= 2) — they must still
+    // resolve correctly through the dynamic pattern path, and mixed
+    // scalar/ref arity-2 shapes must not hit the scalar interned key
+    // of a different overload set.
+    #[test]
+    fn scalar_interning_boundary_arity3_and_mixed_resolve_correctly() {
+        let (bytes, _ix) = build(&[C {
+            class: "LB;",
+            sup: Some("Ljava/lang/Object;"),
+            methods: vec![
+                M {
+                    name: "m",
+                    lits: &[],
+                    ret: "I",
+                    params: &["I", "I", "I"],
+                    is_virtual: true,
+                    regs: 4,
+                    ins: 4,
+                    outs: 0,
+                    insns: vec![0x3012, 0x000f], // return 3
+                    tries: vec![],
+                },
+                M {
+                    name: "m",
+                    lits: &[],
+                    ret: "I",
+                    params: &["I", "Ljava/lang/Object;"],
+                    is_virtual: true,
+                    regs: 3,
+                    ins: 3,
+                    outs: 0,
+                    insns: vec![0x5012, 0x000f], // return 5
+                    tries: vec![],
+                },
+                M {
+                    name: "m",
+                    lits: &[],
+                    ret: "I",
+                    params: &["I", "I"],
+                    is_virtual: true,
+                    regs: 3,
+                    ins: 3,
+                    outs: 0,
+                    insns: vec![0x2012, 0x000f], // return 2
+                    tries: vec![],
+                },
+            ],
+            ..cls("LB;", vec![])
+        }]);
+        let mut vm = vm(bytes);
+        let target = vm.instantiate("LB;").unwrap();
+        let obj = vm.instantiate("LB;").unwrap();
+        let out = vm
+            .call_virtual(target, "m", &[V::I32(1), V::I32(2), V::I32(3)])
+            .unwrap();
+        assert_eq!(out, Some(V::I32(3)), "arity-3 scalar overload must resolve");
+        let out = vm
+            .call_virtual(target, "m", &[V::I32(1), V::Ref(obj)])
+            .unwrap();
+        assert_eq!(out, Some(V::I32(5)), "mixed scalar+ref overload must resolve");
+        let out = vm
+            .call_virtual(target, "m", &[V::I32(1), V::I32(2)])
+            .unwrap();
+        assert_eq!(out, Some(V::I32(2)), "interned arity-2 overload must still resolve");
+    }
+
     // R8-renamed ten-hop chain: ProGuard/R8 collapse override names to
     // the same short identifier across a deep hierarchy (`a` here).
     // Dispatch must walk the whole chain and resolve the deepest
