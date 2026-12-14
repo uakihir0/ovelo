@@ -45239,3 +45239,5 @@ cont.2402 — unused-opcode rejection pin GREEN after redesign (+1 test) + insta
 cont.7150 — aurora.adroid (F-Droid alternative client): correct bottom nav + correct shimmer skeleton placeholders mid-load (network fetch pending — async data family, honest note). solitaire_cg: correct chrome+hint+live timer but card surface blank — game-surface family specimen.
 
 cont.7151 — mobilizon live webview: real mobilizon.fr event page fully rendered (correct logo/French content/search form). it.diab/easyfitness/attendance/synconwifi contentful; clauncher blank-dark shell.
+
+cont.7152 — astroclock FLAGSHIP astronomical canvas: correct star chart + constellations + 24h dial + compass + planet labels + accurate current date/time fields + correct coordinates + live-transit times + ECHTZEIT mode. Heavy custom-canvas math rendering end-to-end.
