@@ -43454,6 +43454,10 @@ cont.2183 — nested array pin GREEN:
 
 cont.6974e — thud: onboarding renders with correct pager/screenshot; Skip tapview hit-negative (compose onboarding family). minesweeper(secuso): onboarding render. jedentageinset/permissionsmanager/ankieditor: dark/contentful pending. noto/scrunch/goblim/intervaltimer/timetracker/nearbyglasses: shells/blank.
 
+cont.2184 — sparse-switch signed ordering pin GREEN:
+- sparse_switch_orders_keys_signed: key -5 hits caseA, key 3 hits caseB, key 0 between them hits default — signed key ordering pinned both hit directions plus the in-between default. Suite 1052+.
+- Exact next: monitor reentrancy pin or next lane; census cadence maintained; deferred list unchanged.
+
 cont.6976 — counting (quelltext #2): menu renders with correct flag bitmaps but Play hit-negative — quelltext-family hit-negative consistent across 2 specimens (memory was #1). gpstest.osmdroid/aquadroid/ns_usbloader/debloater: shells.
 
 cont.6945 — resumption-quantization DECISIVE telemetry (OVELO_WAKEDBG,
@@ -43472,3 +43476,7 @@ irrelevant when the app is just waiting out a delay) — a policy
 decision, not a bug fix.
 
 cont.6977 — bikalo FULL CHAIN: "Drück mich" tap fires → random bible chapter "Lese im Buch Micha das Kapitel 3" appears — input→random-selection→text-update end-to-end. eduroamcat/exa.lnx.a/simpill/bhagavadgita/ad_silence/batterytool/omgsoundboard: shells/dark.
+
+cont.2185 — monitor reentrancy pin GREEN:
+- monitor_reenter_same_object_succeeds: nested enter on the same object with balanced exits completes cleanly — synchronized-calls-synchronized shape pinned. Suite 1053+.
+- Exact next: monitor-exit-without-enter error direction probe or next lane; census cadence maintained; deferred list unchanged.
