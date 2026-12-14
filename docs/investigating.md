@@ -42708,3 +42708,6 @@ cont.6875 — kanjirecog: correct handwriting-canvas layout render; honest negat
 cont.6876 — wave: klingonassistant correct shell, sudoq blank.
 
 cont.6877 — wave: numericriddlegenerator correct readme dialog, monocles.chat shell.
+
+cont.2102 — rethrow first-throw-wins pin GREEN: guest_rethrow_preserves_original_throw_site — catch-all catches then rethrows the same object; the recorded site survives as the original throwing frame (or_insert semantics) and propagates as Err. Throw-semantics coverage now spans catch-all/typed/mismatch/subclass/precedence/nested/rethrow. Suite 974.
+- Exact next: census re-confirmations; one correctness pin per segment; deferred list unchanged.
