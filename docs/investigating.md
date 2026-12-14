@@ -45477,6 +45477,10 @@ cont.2416 — rem-int dividend-sign pin GREEN (+1 test; note: overlaps earlier d
 
 cont.7167 — thud high-fidelity onboarding render (correct preview bitmaps) but Skip hit-negative (compose hit family). fsclock dark full-clock dense.
 
+cont.2417 — const-wide/16 sign-extension pin GREEN (+1 test) + ref census re-confirmed isolated: 8.00 allocs/call — evidence ref-dispatch-confirm-cont2417.log.gz. lit16 -1 sign-extends to wide -1 (distinct from wide/32 pin). Exact next: deep census cadence + float-to-long saturation pin; deferred list unchanged.
+
 cont.7168 — patolli: correct title but HOW TO PLAY body blank (instructions-content family negative). authnkey/batterymonitor/isphoneencrypted contentful.
 
 cont.7169 — klingonassistant search-tap hit-negative (toolbar ripple visible but no expansion). powerje.nyan dense dark.
+
+cont.2418 — sget-object unwritten null pin GREEN (+1 test) + deep census re-confirmed isolated: 7.02 allocs/throw — evidence deep-throw-confirm-cont2418.log.gz. Zero-init now pinned across narrow/wide × instance/static × scalar/reference. float-to-long saturation found already pinned (cont.2213) — grep before writing is mandatory. Exact next: shallow census cadence + iget-object unwritten null instance-side pin; deferred list unchanged.
