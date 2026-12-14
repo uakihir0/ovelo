@@ -44518,6 +44518,8 @@ navigation/scroll events rather than per-frame). That is the next major
 webview-integration project; AnkiDroid-family apps with non-overlapping
 chrome are unaffected.
 
+cont.7071 — gruzzolo high-fidelity compose onboarding FLAGSHIP: correct money-sack emoji bitmap + correct feature cards with correct vector icons + gradient background. tenbitclock correct settings: correct color swatches (grey-muted — possibly correct unconfigured defaults), correct help texts. debtcalc partial form render (rupee glyph renders) with layout diverging.
+
 cont.2306 — instance boolean/char field pins GREEN (+2 tests):
 - instance_boolean_field_reads_masked: 0x100 stored reads back masked 0; instance_char_field_reads_zero_extend: 0x8000 reads +32768 zero-extended. Narrow-field canonicalization now pinned on ALL widths both static and instance.
 - Opcode lesson: iget/iput field op family ordering — iget 0x52-0x58 (wide,object,boolean,byte,char,short at 0x53..0x58 hmm actual: iget-wide 0x52? verify table: iget-boolean=0x55, iget-char=0x57, iget-short=0x58; iput-boolean=0x5c, iput-char=0x5e) — I initially wrote iput-boolean as 0x5e which is iput-CHAR: off-by-two in the family. Check the table not intuition.
