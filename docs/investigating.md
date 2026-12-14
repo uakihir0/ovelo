@@ -44027,3 +44027,5 @@ cont.7026 — hayago CHESS-CLOCK render correct: mirrored two-player layout (whi
 cont.2254 — and-int/lit8 pin GREEN (+1 test):
 - and_int_lit8_is_bitwise: 0x35 & 0x0F = 0x05 — caught fixture opcode slip before running (0xda is mul-lit8; and is 0xdd). lit8 bitwise family: xor pinned cont.2248, and pinned here; or-lit8 remaining.
 - Exact next: or-int/lit8 pin then lit16 sub/div forms; census cadence maintained; deferred list unchanged.
+
+cont.7027 — balancetheball: accelerometer game canvas correct (ball + target + instructions) with correct no-sensor static degradation. pixelartist/hitomi.open/futharkboard/MifareClassicTool/arubanetworkslogin: shells.
