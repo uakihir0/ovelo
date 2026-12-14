@@ -43260,6 +43260,14 @@ cont.6959 — hotdeath deeper: after AI turns resolve, DRAW/PASS/HELP action bar
 
 cont.6960 — sleeptimer INPUT CHAIN: tap minutes field fires → typed "5" lands formatted as "05" (zero-pad formatting correct); honest caveat: START tap does not visibly start countdown — hit negative or disabled-state unclear. regex (phikal): full about/source text renders (formatted typography correct). whohasmystuff/hamfisted/vi8: blank shells. lifecounter: onboarding renders (already chained in prior session).
 
+cont.2164 — int-to-char conversion pin GREEN:
+- int_to_char_truncates_zero_extended: -256 converts to exactly 65280 — low-16 zero-extended per spec. Width matrix now closed across all surfaces: array reads, instance field reads, static field reads, and conversion ops. Suite 1036+.
+- Exact next: long-to-int truncation pin (needs shift-built high bits); census cadence maintained; deferred list unchanged.
+
 cont.6961 — calculatorYou KEYPAD INPUT POSITIVE (compose): coordinate taps on digits land — display shows two digits ("87" from taps 7,8 — honest caveat: digit ORDER unclear/possibly reversed or third tap artifact; input lands either way — contrast OpenCalculator hit-negative: compose keypad hit reliability is app-structure-dependent). Catima (MAJOR loyalty-card app): perfect empty-state render (cat vector logo + FAB) but FAB coordinate tap does NOT transition — compose hit negative. progressbars/dailylog/nightlight/ameixamonochrome/investmenttracker: shells. tblauncher/smart_radio_telescope: no window/dark.
 
 cont.6962 — wasgeht: rich city-picker renders (correct slider range labels 3-43, city links, search field) + GDPR cookie-consent webview overlay; honest negative: "Alle akzeptieren" tap does NOT dismiss — IN-WEBVIEW hit-routing family consistent (4th specimen). sudoku (secuso #24): onboarding renders with correct logo grid but SKIP hit-negative BOTH tapview and coordinate — contrast other secuso apps where SKIP works (hit reliability is app-structure-dependent even within same vendor family). pinpoi: filter form renders with correct lat/lon defaults + range seekbar, honest measure defects (clipped overlapping labels).
+
+cont.2165 — long-to-int truncation pin GREEN:
+- long_to_int_drops_high_bits: shift-built 0x100000005L truncates to exactly int 5 — conversion correct in engine; incidentally pins shl-long/add-long wide register pairing end to end. Suite 1037+.
+- Exact next: census re-confirmation (due); conversion matrix residual (float-to-long exactness) or next lane; deferred list unchanged.
