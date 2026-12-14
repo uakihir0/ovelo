@@ -42945,6 +42945,45 @@ fn if_eq_distinct_references_do_not_branch() {
     assert_eq!(r, Some(V::I32(1)), "distinct references must NOT be if-eq equal");
 }
 
+// fill-array-data null-array fault pin (cont.2441): filling a NULL array
+// reference must fault — the payload is never read.
+#[test]
+fn fill_array_data_on_null_array_faults() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Fan;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "V",
+            params: &[],
+            is_virtual: false,
+            regs: 1,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0026, 0x0004, 0x0000, // u0-2: fill-array-data v0,+4 — v0 never written = null — payload at u4
+                0x000e, // u3: return-void — unreached if fault correct
+                0x0300, 0x0001, // u4-5: payload ident 0x0300 width1... width is unit at u5 = 1
+                0x0001, 0x0000, // u6-7: size u32 = 1
+                0x0007, // u8: one byte element padded to unit
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Fan;", "mk").into();
+    match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(_) => panic!("fill-array-data on null array MUST fault"),
+        Err(_) => {}
+    }
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern

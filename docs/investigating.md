@@ -45697,6 +45697,8 @@ cont.7192 — gravityplay GAME #35: live gameplay directly visible — correct s
 
 cont.7193 — datum FLAGSHIP live map: satellite-style world tiles fully rendered (Europe/North Africa visible) + correct crosshair + correct Esri/OSM attribution + correct dialog. Honest note: 'Got it' hit-negative.
 
+cont.2441 — fill-array-data null-array fault pin GREEN first-try (+1 test; null array fill faults before payload read) + scalar census re-confirmed isolated: 4.00 allocs/call — evidence scalar-confirm-cont2441.log.gz. Null fault matrix extended to fill lane. Exact next: ref census cadence + array-length null fault pin or two-dimensional array type pin; deferred list unchanged.
+
 cont.7194 — redreader deep chain positive: ACCEPT fired → correct subreddit list (art/askreddit/askscience alphabetical correct) → 'All Posts' tap fired → navigated to r/all/hot with network fetch (honest note: 'Parse Error — Reddit sent some data I couldn't understand' — may be real Reddit API drift since RedReader unmaintained, recorded honestly).
 
 cont.7195 — diditakemymeds correct empty-state + FAB; tap produced toolbar '+' change (honest note: ambiguous — didn't open add screen). synsound dense dark.
