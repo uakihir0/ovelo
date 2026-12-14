@@ -43728,3 +43728,5 @@ only implemented framework surface during boot. The single residual
 hit catalog-wide was Activity.getLaunchedFromUid in AnkiDroid — now
 implemented returning -1 (no launching app in ovelo's single-app
 model) instead of the root-uid 0 the catchall produced.
+
+cont.7001 — boxbreathing TIMER CHAIN FLAGSHIP: disclaimer dismiss → Start fires → live breathing animation (box perimeter IN/HOLD/OUT phase labels + Get-ready countdown + Round 1 of 19 + Start→Pause state transition) — timer/animation pipeline live end-to-end + correct 5:04 total arithmetic. cinelog/MjPdfReader/permissionchecker: shells.
