@@ -34332,6 +34332,57 @@ fn aput_object_element_preserves_reference_identity() {
     assert_eq!(r, Some(V::I32(7)), "array element must keep reference identity");
 }
 
+// aput-wide double bit-exact pin (cont.2287): a double stored into a
+// wide array element must read back bit-exact — the non-trivial bit
+// pattern 0.1d whose f64 encoding exercises both halves.
+#[test]
+fn aput_wide_double_element_is_bit_exact() {
+    ovelo_dex::testdex::extra_type("[D");
+    let cls = C {
+        ext: false,
+        class: "Lpin/Aw;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 9,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x1012, // u0 const/4 v0,1 — size
+                0x0123, 0x0000, // u1-2 new-array v1,v0,[D — patched
+                0x0218, 0x999au16, 0x9999u16, 0x9999u16, 0x3fb9u16, // u3-7 const-wide v2,0.1d bits — struct.pack computed
+                0x0012, // u8 const/4 v0,0 — index 0
+                0x024c, 0x0001u16, // u9-10 aput-wide v2,v1,v0 — op 0x4c; AA=2; BB=v1 low=1 CC=v0 high=0
+                0x0545, 0x0001u16, // u11-12 aget-wide v5,v1,v0 — op 0x45; AA=5 — pair v5-v6
+                0x0730, 0x0205u16, // u13-14 cmpg-double v7,v5,v2 — op 0x30; BB=v5 low=5 CC=v2 high=2
+                0x070f, // return v7
+            ],
+            tries: vec![],
+        }],
+    };
+    let (mut bytes, ix) = build(&[cls]);
+    let ty = ix.t("[D") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x0123 {
+            bytes[i + 2..i + 4].copy_from_slice(&ty.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Aw;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("aput-wide invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(0)), "double element must read back bit-exact");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
