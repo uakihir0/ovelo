@@ -42869,3 +42869,7 @@ cont.6911 — wave: dystopia.email (FairEmail) correct setup-checklist render wi
 cont.6912 — timescale: correct geological-timescale data render — Hadean 4567, Eoarchean 4031±3, Paleoarchean 3600, Neoproterozoic 1000, Paleozoic 538.8±0.2 all correct real ICS values in the hierarchy tree (honest overlap measure defects in the column layout).
 
 cont.6913 — redreader: FLAGSHIP major-app chain verified. Reddit User Agreement ACCEPT dismisses revealing the full main menu — Front Page/All Posts plus the correct default subreddit list (art/askreddit/askscience/aww/books/creepy/dataisbeautiful/diy/documentaries/earthporn/explainlikeimfive). One of the most popular reddit clients end-to-end at menu level.
+
+cont.2118 — instance-of negative/superclass pins GREEN:
+- instance_of_unrelated_returns_zero_and_superclass_returns_one: unrelated class yields I32(0), superclass yields I32(1) — the type test walks the inheritance chain correctly in both directions. Type-test lane now covers exact/unrelated/superclass. Suite 993+.
+- Exact next: census re-confirmation; one correctness pin per segment; deferred list unchanged.

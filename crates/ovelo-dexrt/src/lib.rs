@@ -25756,6 +25756,118 @@ fn instance_of_exact_class_returns_one() {
     assert_eq!(r, Some(V::I32(1)), "instance-of exact class must be 1");
 }
 
+// instance-of negative + superclass pins (cont.2118): an object must
+// NOT instance-of an unrelated class, and MUST instance-of its own
+// superclass — the type test walks the inheritance chain both ways.
+#[test]
+fn instance_of_unrelated_returns_zero_and_superclass_returns_one() {
+    let base = C {
+        ext: false,
+        class: "Lpin/IoB;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![],
+    };
+    let sub = C {
+        ext: false,
+        class: "Lpin/IoS;",
+        sup: Some("Lpin/IoB;"),
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![],
+    };
+    let unrelated = C {
+        ext: false,
+        class: "Lpin/IoU;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![],
+    };
+    let tester = C {
+        ext: false,
+        class: "Lpin/IoT;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![
+            M {
+                name: "neg",
+                lits: &[],
+                ret: "I",
+                params: &[],
+                is_virtual: false,
+                regs: 3,
+                ins: 0,
+                outs: 0,
+                insns: vec![
+                    0x0022, 0x0000, // new-instance v0, Lpin/IoS;
+                    0x0220, 0x0000, // instance-of v2,v0,Lpin/IoU;
+                    0x020f,
+                ],
+                tries: vec![],
+            },
+            M {
+                name: "sup",
+                lits: &[],
+                ret: "I",
+                params: &[],
+                is_virtual: false,
+                regs: 3,
+                ins: 0,
+                outs: 0,
+                insns: vec![
+                    0x0022, 0x0000, // new-instance v0, Lpin/IoS;
+                    0x0220, 0x0000, // instance-of v2,v0,Lpin/IoB;
+                    0x020f,
+                ],
+                tries: vec![],
+            },
+        ],
+    };
+    let (mut bytes, ix) = build(&[base, sub, unrelated, tester]);
+    let sty = ix.t("Lpin/IoS;") as u16;
+    let uty = ix.t("Lpin/IoU;") as u16;
+    let bty = ix.t("Lpin/IoB;") as u16;
+    // patch new-instance sites (both methods) with the sub type; patch
+    // instance-of sites per-method by order: first occurrence in neg is
+    // the unrelated type, second in sup is the base type. Walk once and
+    // count.
+    let mut newinst_seen = 0u32;
+    let mut instof_seen = 0u32;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        let w = u16::from_le_bytes([bytes[i], bytes[i + 1]]);
+        if w == 0x0022 {
+            bytes[i + 2..i + 4].copy_from_slice(&sty.to_le_bytes());
+            newinst_seen += 1;
+        } else if w == 0x0220 {
+            let t = if instof_seen == 0 { uty } else { bty };
+            bytes[i + 2..i + 4].copy_from_slice(&t.to_le_bytes());
+            instof_seen += 1;
+        }
+    }
+    assert_eq!(newinst_seen, 2);
+    assert_eq!(instof_seen, 2);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let neg: GIdx = ix.m("Lpin/IoT;", "neg").into();
+    let r = match vm.invoke(neg, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("neg invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(0)), "unrelated class must not match");
+    let sup: GIdx = ix.m("Lpin/IoT;", "sup").into();
+    let r = match vm.invoke(sup, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("sup invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(1)), "superclass must match subclass instance");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
