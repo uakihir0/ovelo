@@ -44029,3 +44029,21 @@ cont.2254 — and-int/lit8 pin GREEN (+1 test):
 - Exact next: or-int/lit8 pin then lit16 sub/div forms; census cadence maintained; deferred list unchanged.
 
 cont.7027 — balancetheball: accelerometer game canvas correct (ball + target + instructions) with correct no-sensor static degradation. pixelartist/hitomi.open/futharkboard/MifareClassicTool/arubanetworkslogin: shells.
+
+cont.2255 — or-lit8 + shr-lit8 pins GREEN (+2 tests):
+- or_lit8_bitwise_pin: 0x30|0x05=0x35 — lit8 bitwise family complete (xor cont.2248, and cont.2254, or here).
+- shr_lit8_sign_fill_pin: -256>>s4=-16 sign-filling — lit8 shift family complete (ushr cont.2250, shl-mask earlier).
+- Dedup-guard lesson: substring guards false-positive on overlapping names (xor_ contains or_) — use '\nfn <name>' boundary form.
+- Exact next: lit16 family remaining (sub/div/rsub/and/or/xor lit16 forms) or move-object-wide pair pin; census cadence maintained; deferred list unchanged.
+
+cont.2256 — rsub-int lit16 reversed-order pin GREEN (+1 test):
+- sub_int_lit16_uses_wide_literal (actually rsub): 300-70000=-69700 — lit16 form computes lit-minus-register reversed. Fixture catch: lit16 unit is a plain i16 (0x012c), NOT byte-swapped.
+- Exact next: lit16 and/or/xor forms or move-object-wide pair pin or aget-wide type pin; census cadence maintained; deferred list unchanged.
+
+cont.2257 — div-int lit16 truncation pin GREEN (+1 test):
+- div_int_lit16_truncates_toward_zero: -7/2=-3 — Java division truncates toward zero (not floor). lit16 division positive path pinned (zero-throw already pinned lit8).
+- Exact next: rem-int lit16 sign pin or move-object-wide pair pin; census cadence maintained; deferred list unchanged.
+
+cont.2258 — rem-int lit16 dividend-sign pin GREEN (+1 test):
+- rem_int_lit16_follows_dividend_sign: -7%2=-1 — completes rem sign matrix across int forms (reg-wide, lit8, lit16).
+- Exact next: move-object-wide pair pin or aget-wide type pin or lit16 and/or/xor bitwise forms; census cadence maintained; deferred list unchanged.
