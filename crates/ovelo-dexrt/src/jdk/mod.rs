@@ -1944,10 +1944,10 @@ fn run_on_worker_inner(
 pub(crate) const P_MON_OWNER: u32 = u32::MAX - 6100;
 pub(crate) const P_MON_COUNT: u32 = u32::MAX - 6101;
 
-fn mon_owner(vm: &Vm, h: u32) -> u32 {
+fn mon_owner(vm: &Vm, h: u32) -> i64 {
     match pseudo_get(vm, h, P_MON_OWNER) {
-        Some(V::I64(x)) => x as u32,
-        Some(V::I32(x)) => x as u32,
+        Some(V::I64(x)) => x,
+        Some(V::I32(x)) => x as i64,
         _ => 0,
     }
 }
@@ -1972,6 +1972,29 @@ pub(crate) fn mon_attribute_thread(vm: &mut Vm) {
     }
 }
 
+/// Lock-ownership identity for the current logical execution
+/// (cont.7135). On device a blocked thread cannot run other work, so
+/// java thread identity suffices for monitor/ReentrantLock ownership.
+/// In ovelo a suspended worker task lets its worker run OTHER tasks —
+/// and those tasks share the worker's thread identity through the
+/// executor-thread cache, making foreign work appear as a reentrant
+/// self-acquisition: mutual exclusion silently collapses wherever
+/// tasks interleave (kotlin-reflect's LockBasedStorageManager family).
+/// Keying ownership by the RUNNABLE — the logical execution — restores
+/// exclusion: a nested task blocks exactly as another device's thread
+/// would. Main-thread work is exempt: its drain interleaving is the
+/// sequential-thread model, so it keeps thread keying — nested drained
+/// slices must see the outer execution's locks as their own. The high
+/// bit tags runnable keys so they never collide with thread handles.
+pub(crate) fn exec_lock_key(vm: &mut Vm) -> i64 {
+    mon_attribute_thread(vm);
+    if vm.cur_runnable != 0 && vm.cur_thread != vm.main_thread_h {
+        (1i64 << 40) | vm.cur_runnable as i64
+    } else {
+        vm.cur_thread as i64
+    }
+}
+
 /// JVMS monitor-enter: acquire, re-enter if already owned, and
 /// cooperatively block while another thread owns the monitor. Worker
 /// coroutines suspend mid-instruction (resuming into the retry loop);
@@ -1982,6 +2005,7 @@ pub(crate) fn mon_attribute_thread(vm: &mut Vm) {
 pub(crate) fn monitor_enter_blocking(vm: &mut Vm, h: u32) -> crate::Rt<()> {
     mon_attribute_thread(vm);
     let cur = vm.cur_thread;
+    let key = exec_lock_key(vm);
     if cur == 0 {
         // cont.1951: census of unattributed monitor entry — if input or
         // frame dispatch paths run unattributed, every synchronized
@@ -1993,8 +2017,8 @@ pub(crate) fn monitor_enter_blocking(vm: &mut Vm, h: u32) -> crate::Rt<()> {
     }
     loop {
         let owner = mon_owner(vm, h);
-        if owner == 0 || owner == cur {
-            pseudo_set(vm, h, P_MON_OWNER, V::I64(cur as i64));
+        if owner == 0 || owner == key {
+            pseudo_set(vm, h, P_MON_OWNER, V::I64(key));
             pseudo_set(vm, h, P_MON_COUNT, V::I64(mon_count(vm, h) + 1));
             return Ok(());
         }
@@ -2017,7 +2041,8 @@ pub(crate) fn monitor_enter_blocking(vm: &mut Vm, h: u32) -> crate::Rt<()> {
 pub(crate) fn monitor_exit(vm: &mut Vm, h: u32) {
     mon_attribute_thread(vm);
     let cur = vm.cur_thread;
-    if cur != 0 && mon_owner(vm, h) == cur {
+    let key = exec_lock_key(vm);
+    if cur != 0 && mon_owner(vm, h) == key {
         let count = mon_count(vm, h);
         if count <= 1 {
             pseudo_set(vm, h, P_MON_OWNER, V::I64(0));
@@ -2037,7 +2062,8 @@ pub(crate) fn monitor_exit(vm: &mut Vm, h: u32) {
 pub(crate) fn monitor_release_for_wait(vm: &mut Vm, h: u32) -> i64 {
     mon_attribute_thread(vm);
     let cur = vm.cur_thread;
-    if cur != 0 && mon_owner(vm, h) == cur {
+    let key = exec_lock_key(vm);
+    if cur != 0 && mon_owner(vm, h) == key {
         let count = mon_count(vm, h).max(1);
         pseudo_set(vm, h, P_MON_OWNER, V::I64(0));
         pseudo_set(vm, h, P_MON_COUNT, V::I64(0));

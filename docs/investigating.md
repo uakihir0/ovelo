@@ -45941,3 +45941,50 @@ cont.7212 — diadem correct error degenerate dialog ('Can't reach Diadem Map' +
 cont.2458 — add-long/2addr overflow-wrap pin GREEN first-try (+1 test; Long.MAX+1 wraps in write-back form) + deep census re-confirmed isolated: 7.02 allocs/throw — evidence deep-throw-confirm-cont2458.log.gz. Exact next: shallow census cadence + mul-int/2addr pin; housekeeping watch: disk 2.6Gi and shrinking — gzip sweeps continuing; deferred list unchanged.
 
 cont.7213 — forecastie live OpenWeatherMap flagship: correct hourly entries Mon 14.12.2026 16:00/19:00/22:00 (correct dates — today) with correct temps 12.2/12.6/13.3°C + correct wind/pressure/humidity + correct weather icons + correct tabs + correct last-update timestamp. Live weather network end-to-end with correct day arithmetic. Honest note: top current-conditions panel white-on-white (contrast family — values invisible).
+
+
+## cont.7135 — runnable-keyed lock ownership LANDED as principled fix; recursion UNCHANGED (collision theory dead); leaf reframed
+
+Experiment and result:
+
+1. Implemented exec_lock_key: ReentrantLock and monitor ownership now
+   key on the logical execution (cur_runnable, high-bit tagged) for
+   worker-attributed execution, keeping thread keying for main-thread
+   work. Rationale independent of the recursion leaf: interleaved
+   tasks sharing a worker's executor-thread identity were acquiring
+   each other's held locks as false reentries — mutual exclusion was
+   illusory across coroutine interleaving everywhere (the same class
+   of bug clinit_owner already keys by runnable for). kotlin-reflect's
+   exact protocol confirmed from the real jar: LockBasedLazyValue
+   relies ENTIRELY on SimpleLock mutual exclusion — the COMPUTING
+   sentinel is only ever visible to a wrongful entrant — so the
+   collision theory was highly plausible a priori.
+2. RESULT: recursion still fires identically (2 count in the standard
+   probe window). The lock-collision false-positive channel is dead.
+   The re-entry is genuine same-logical-execution circularity — the
+   lazy initialization graph truly cycles (tf3.f ↔ hu1.t lazily
+   dereferencing each other), exactly as the continuous stack frames
+   always showed.
+3. The ownership fix is KEPT pending gate validation: it is a real
+   correctness repair irrespective of the recursion question, but it
+   is broad — if any gate regresses, revert.
+
+Reframe of the leaf — the circular initialization is input-intrinsic
+to the dex, so device avoidance must come from INPUTS, not threading:
+
+(a) INITIALIZATION ORDER / warming — on device, first-touch of the
+    kotlin-reflect module-data machinery plausibly happens in a
+    simpler non-circular context earlier in app startup; once warmed,
+    the lazy caches answer the circular path without recomputation.
+    In ovelo the first touch IS the circular context. What differs in
+    startup reflection behavior? Cheap discriminator: trace which
+    reflection-heavy subsystem runs first on device vs ovelo —
+    WorkManager initializer ordering is visible in logs.
+(b) RECURSION-TOLERANT variants — kotlin-reflect has
+    createRecursionTolerantLazyValue for exactly the circular cases.
+    If the tolerant cell's fall-through depends on runtime values
+    ovelo answers differently, a tolerated cycle becomes a thrown
+    one. Requires reading how RuntimeModuleData creates its lazies
+    in the bundled kotlin version.
+(c) The user-facing severity model is unchanged: everything in
+    feeder funnels through this one bug.
