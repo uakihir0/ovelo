@@ -40041,6 +40041,46 @@ fn rem_double_nan_operand_propagates() {
     }
 }
 
+// cmpl-float operand-order pin (cont.2382): the comparison reads
+// src1 against src2 in order — 2.5 vs 0.5 yields +1, and reversing
+// the operands would yield -1, discriminating the order.
+#[test]
+fn cmpl_float_operand_order_is_src1_vs_src2() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Cmplf;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 3,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0014, 0x0000, 0x4020, // u0-2: const v0,bits(2.5f)
+                0x0114, 0x0000, 0x3f00, // u3-5: const v1,bits(0.5f)
+                0x022d, 0x0100, // u6-7: cmpl-float v2,v0,v1 — op 0x2d 23x AA=2; unit1 CC<<8|BB
+                0x020f, // u8: return v2
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Cmplf;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("cmpl-float invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(1)), "2.5 cmpl 0.5 must be +1 — src1 vs src2 order");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
