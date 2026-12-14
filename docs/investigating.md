@@ -43604,3 +43604,7 @@ cont.2204 — wide array high-bits pin GREEN:
 - Exact next: census re-confirmation (scalar lane, isolated) then next correctness lane — packed-switch negative keys or iput-wide field roundtrip; deferred list unchanged.
 
 cont.6991 — yucata.envoy: correct no-login degradation ("[please configure a username]" + X placeholders + "incomplete login information"). bikesharinghub: correct "Last update: never" but welcome-dialog overlap measure defect. k9/videowallpaper/mqtt/gpgapp: shells/dark.
+
+cont.2205 — scalar census re-confirmed isolated:
+- virtual_scalar_dispatch: 819 ns/call, 4.00 allocs/call over 2000 iterations — floor holds post-merge. Evidence docs/evidence/scalar-confirm-cont2205.log.gz.
+- Exact next: packed-switch negative keys pin or iput-wide field roundtrip; deferred list unchanged.
