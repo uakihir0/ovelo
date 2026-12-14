@@ -42861,3 +42861,5 @@ cont.6909 — wave: secuso sketching onboarding render, shelfly shell.
 cont.6910 — wave: towercollector correct empty state.
 
 cont.6911 — wave: dystopia.email (FairEmail) correct setup-checklist render with correct to-do/checkmark states (major email app).
+
+cont.6912 — timescale: correct geological-timescale data render — Hadean 4567, Eoarchean 4031±3, Paleoarchean 3600, Neoproterozoic 1000, Paleozoic 538.8±0.2 all correct real ICS values in the hierarchy tree (honest overlap measure defects in the column layout).
