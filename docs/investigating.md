@@ -44205,3 +44205,8 @@ Reviewer repro (boot com.ichi2.anki.a, tapview Default — the reviewer
 should render the card instead of budget-crashing back to the picker).
 The fix generalizes to the pervasive start-thread-then-spin/join idiom
 (CountDownLatch.await spins, nanohttpd family apps beyond anki).
+
+cont.2272 — callee-throw cross-frame pin GREEN (+1 test):
+- callee_throw_is_caught_by_caller_try: exception from inside callee frame caught by caller's catch-all when invoke sits inside try range — returns 7 through handler path, proving both throw-propagation and handler-landing. Cross-frame matching correct.
+- Fixture catches: 35c count nibble is bits 12-15 (0x1071 = count 1 wrong for zero-arg static; 0x0071 correct); const/16 reg target in high byte must match the return register.
+- Exact next: exception inside callee NOT caught when invoke outside try (negative direction) or finally-style rethrow-after-handler pin; census cadence maintained; deferred list unchanged.
