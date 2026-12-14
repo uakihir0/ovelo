@@ -45545,3 +45545,5 @@ cont.7176 — paseo step counter: correct accurate date (Dec 14, 2026) + correct
 cont.2425 — return-void pin GREEN as documented-behavior pin (+1 test) + scalar census re-confirmed isolated: 4.00 allocs/call — evidence scalar-confirm-cont2425.log.gz. Discovery: void methods return Some(Ref(0)) not None — DELIBERATE void_resolved protocol (lib.rs:256): None means 'unresolved, try builtin path' to invoke callers, so void must read as null placeholder. Pin asserts documented behavior like the monitor-leniency precedent. Exact next: ref census cadence + const/16 negative literal or iget-wide pair alignment pin; deferred list unchanged.
 
 cont.7177 — es.pile correct onboarding (honest note: hero image blank — async bitmap family). syncmemories/polycal contentful.
+
+cont.2426 — const/16 sign-extension pin GREEN (+1 test) + ref census re-confirmed isolated: 8.00 allocs/call — evidence ref-dispatch-confirm-cont2426.log.gz. lit16 negative sign-extends narrow. Exact next: deep census cadence + xor-long register-shape or iget-wide pair-alignment pin; deferred list unchanged.
