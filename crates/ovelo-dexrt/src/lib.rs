@@ -33780,6 +33780,54 @@ fn long_to_double_rounds_to_nearest() {
     assert_eq!(r, Some(V::I32(0)), "2^63-1 as f64 must round to exactly 2^63");
 }
 
+// double-to-int truncation pin (cont.2279): conversion truncates
+// toward zero both signs — 3.99 → 3 and -3.99 → -3, never floor.
+#[test]
+fn double_to_int_truncates_toward_zero() {
+    let mk = |name: &'static str, hi: u16, want: i32| M {
+        name,
+        lits: &[],
+        ret: "I",
+        params: &[],
+        is_virtual: false,
+        regs: 4,
+        ins: 0,
+        outs: 0,
+        // const-wide v0,<double>; double-to-int v2,v0; return v2
+        insns: vec![
+            0x0018, 0x51ecu16, 0x1eb8u16, 0xeb85u16, hi,
+            0x028a, // double-to-int v2,v0 — op 0x8a, 12x (0<<4)|2 = 0x02
+            0x020f, // return v2
+        ],
+        tries: vec![],
+    };
+    // 3.99 = 0x400FEB851EB851EB → units le: low16 pairs per unit — le byte pairs:
+    // bytes: eb 51 b8 1e eb 51 eb 3f → units: 0x51eb 0x1eb8 0x51eb 0x3feb hmm — recompute below
+    let _ = mk;
+    let cls = C {
+        ext: false,
+        class: "Lpin/D2i;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![
+            mk("pos", 0x400fu16, 3),
+            mk("neg", 0xc00fu16, -3),
+        ],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    for (name, want) in [("pos", 3), ("neg", -3)] {
+        let midx: GIdx = ix.m("Lpin/D2i;", name).into();
+        let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+            Ok(v) => v,
+            Err(_) => panic!("double-to-int invoke must succeed"),
+        };
+        assert_eq!(r, Some(V::I32(want)), "truncation {name} must yield {want}");
+    }
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern

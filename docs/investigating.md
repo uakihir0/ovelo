@@ -44262,3 +44262,8 @@ cont.2277 — int-to-float rounding pin GREEN (+1 test):
 cont.2278 — long-to-double rounding pin GREEN (+1 test):
 - long_to_double_rounds_to_nearest: 2^63-1 rounds to exactly 2^63 — first-try green. Widening-rounding family now covers int→float and long→double at the inexactness boundary.
 - Exact next: int-to-double exactness pin (always exact — never loses bits) or double-to-int truncation-toward-zero pin; census cadence maintained; deferred list unchanged.
+
+cont.2279 — double-to-int truncation pin GREEN (+1 test, both signs):
+- double_to_int_truncates_toward_zero: 3.99→3 and -3.99→-3 — truncation toward zero both signs.
+- Fixture lesson: NEVER hand-write float/double constant units — compute with struct.pack('<d')/('<f') and list units; first draft invented hex digits twice over.
+- Exact next: float-to-int truncation pin mirror or double-to-long truncation; census cadence maintained; deferred list unchanged.
