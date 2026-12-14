@@ -42699,3 +42699,5 @@ cont.6873 — wave: memento correct empty state (honest defect: FAB misplaced to
 cont.6874 — wave: vault shell.
 
 cont.6875 — kanjirecog: correct handwriting-canvas layout render; honest negative — swipes do not register strokes (counter stays 0) — custom-canvas draw-family negative consistent with pixel artist.
+
+cont.6876 — wave: klingonassistant correct shell, sudoq blank.
