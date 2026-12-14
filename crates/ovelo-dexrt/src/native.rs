@@ -11043,6 +11043,34 @@ mod va_printf_tests {
         let out = unsafe { std::ffi::CStr::from_ptr(buf.as_ptr()) };
         assert_eq!(out.to_str().unwrap(), "10:20");
     }
+
+    /// Star-width marshalling pin (cont.7254): '*' in a width or
+    /// precision consumes an EXTRA variadic slot — count_va_slots
+    /// must account for it or the marshalled window truncates before
+    /// the conversion argument. "%*d" with width 4 and value 42 must
+    /// produce a right-aligned "  42".
+    #[test]
+    fn snprintf_star_width_consumes_extra_va_slot() {
+        let mut buf = [0i8; 64];
+        let fmt = c"%*d";
+        let regs: [u64; 16] = {
+            let mut r = [0u64; 16];
+            r[0] = buf.as_mut_ptr() as u64;
+            r[1] = 64;
+            r[2] = fmt.as_ptr() as u64;
+            r[3] = 4; // the '*' width argument
+            r[4] = 42; // the conversion argument
+            r
+        };
+        let stack = [0u64; 8];
+        super::va_printf::dispatch(
+            regs.as_ptr(),
+            stack.as_ptr(),
+            super::va_printf::K_SNPRINTF,
+        );
+        let out = unsafe { std::ffi::CStr::from_ptr(buf.as_ptr()) };
+        assert_eq!(out.to_str().unwrap(), "  42");
+    }
 }
 
 #[cfg(test)]
