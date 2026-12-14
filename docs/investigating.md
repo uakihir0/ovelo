@@ -43348,6 +43348,8 @@ cont.2173 — hierarchy interface dispatch pin GREEN:
 
 cont.6968 — habsgleich: android_asset family specimen #3 — "connection to server unsuccessful (file:///android_asset/www/...)" cordova asset-path failure consistent. survivalmanual (ligi): full FM 3-05.70 field-manual CONTENT renders but nav-drawer items overlap content text — drawer z-order/measure defect (content correct, layering broken). mintime/koler/shopwithmom/midnightbeam: shells. c_beam/foehnix/weatherforecast: dark shells.
 
+cont.6969 — OpenCamera (MAJOR): chrome renders with correct live timestamp HUD (2026-12-14 02:22:08) + storage reading 0.9GB + help dialog; black viewfinder = correct no-camera degradation. dsub2000: shell with correct bottom player bar placeholders. tui/spin/gotosleep/opus1/libreipsum/mooltifill/af/deltacam: shells or dark.
+
 cont.2174 — interface override precedence pin GREEN:
 - invoke_interface_prefers_subclass_override: subclass override shadows the superclass implementation exactly (4 not 6) — dispatch precedence pinned. Interface dispatch coverage now spans direct implementation, superclass-inherited, and override precedence. Suite 1045+.
 - Exact next: full-suite re-verification + census cadence; deferred list unchanged.
