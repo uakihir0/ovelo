@@ -44562,3 +44562,5 @@ cont.2312 — ushr-long mask+fill pin GREEN (+1 test):
 cont.2313 — double-to-int boundary pin GREEN (+1 test):
 - double_to_int_boundary_is_exact: 2147483647.0 exact + 2147483648.0 saturates to INT_MAX — first-try green, no off-by-one at the boundary.
 - Exact next: float-to-int boundary or long-to-float rounding pin; census cadence maintained; deferred list unchanged.
+
+cont.7077 — solovyev Calculator++ MAJOR: SKIP fires correct confirm dialog → YES fires → full keypad materializes with correct layout/operator column. Honest caveats: (1) keys stretched vertically + right column clipped (measure defect specimen), (2) keypad taps land NOTHING — hit-negative consistent with measure-mismatch family. knightstalker correct dark IPTV empty state. plees_tracker/contentful renders.
