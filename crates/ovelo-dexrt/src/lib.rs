@@ -43231,6 +43231,44 @@ fn invoke_range_wide_param_arrives_in_order() {
     );
 }
 
+// mul-int/lit8 negative-literal pin (cont.2446): the lit8 operand is
+// sign-extended — 6 * -3 must be -18, discriminating zero-extension (+1530).
+#[test]
+fn mul_int_lit8_sign_extends_negative_literal() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Ml8;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 2,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x6112, // u0: const/4 v1,6 — (6<<4)|1
+                0x00da, 0xfd01, // u1-2: mul-int/lit8 v0,v1,-3 — op 0xda (0xd0-0xd7 is the LIT16 family!) — 22b unit1 = lit<<8|BB → 0xfd01
+                0x000f, // u3: return v0
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Ml8;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("mul-lit8 invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(-18)), "6 * -3 = -18 — lit8 must sign-extend");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
