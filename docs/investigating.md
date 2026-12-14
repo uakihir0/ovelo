@@ -42897,6 +42897,14 @@ cont.2121 — monitor roundtrip pin GREEN:
 
 cont.6918 — pulse: FLAGSHIP workout tracker. Correct current date introspection (Monday 14 December), correct weekday calendar strip with today (MO 14) correctly selected, real workout data (Barbell bench press 4x52.5kg 6-8 reps 2min rest), progress counter 0/3, correct bottom-nav selection. Dark M3 fidelity high.
 
+cont.2122 — athrow null pin GREEN:
+- athrow_null_surfaces_error_not_panic: throwing a null reference returns Err (NPE semantics) rather than silently returning or panicking internally. Throw lane extended beyond the closed census work into null-edge correctness.
+- Exact next: census re-confirmation; one correctness pin per segment; deferred list unchanged.
+
 cont.6919 — zazentimer: sessions list correct (Zazen and Kinhin 55:30 etc); START MEDITATION hit-negative (honest). studytracker/kboard/minimalist/om/dib2calc probe batch.
 
 cont.6920 — hertz: DECISIVE math defect evidence. Input types land (Ball radius 10→1020), recalculation FIRES on input change, but all results compute to NaN. Hertzian contact formulas use fractional powers (a = cbrt-ish 3FR/4E* exponent 1/3) — NaN across all four results suggests pow/fractional-exponent path defect in math pipeline (lane note). Before input the fields showed "###" placeholder. memetro/billthefarmer-notes/easynoise/others probed in wave.
+
+cont.2123 — if-eqz branch pins GREEN:
+- if_eqz_branches_on_zero_and_falls_through_on_nonzero: zero takes the branch (returns 7), nonzero falls through (returns 5) — value-asserting in both directions. Branch lane opened. Branch offsets are in units relative to the if instruction itself.
+- Exact next: sparse/packed-switch lane probe; census re-confirmation; deferred list unchanged.

@@ -26069,6 +26069,111 @@ fn monitor_enter_exit_roundtrip() {
     }
 }
 
+// athrow null pin (cont.2122): throwing a null reference must surface
+// a NullPointerException (dalvik semantics), never a silent return or
+// an internal panic.
+#[test]
+fn athrow_null_surfaces_error_not_panic() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Tn;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "V",
+            params: &[],
+            is_virtual: false,
+            regs: 1,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0012, // const/4 v0,0 — null
+                0x0027, // athrow v0
+                0x000e,
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Tn;", "mk").into();
+    let r = vm.invoke(midx, vec![], InvokeKind::Static);
+    assert!(r.is_err(), "athrow null must surface NPE-semantics error");
+}
+
+// Branch pins (cont.2123): if-eqz must branch when the register is
+// zero and fall through when nonzero — a value-asserting pin through
+// both directions, since every conditional in guest code depends on it.
+#[test]
+fn if_eqz_branches_on_zero_and_falls_through_on_nonzero() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Br;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![
+            M {
+                name: "z",
+                lits: &[],
+                ret: "I",
+                params: &[],
+                is_virtual: false,
+                regs: 2,
+                ins: 0,
+                outs: 0,
+                insns: vec![
+                    0x0012, // const/4 v0,0
+                    0x0038, 0x0004, // if-eqz v0, +2 — 21t: op|AA<<8, signed offset next u16
+                    0x5012, // const/4 v0,5 — fall-through path
+                    0x000f, // return v0
+                    0x7012, // const/4 v0,7 — branch target
+                    0x000f, // return v0
+                ],
+                tries: vec![],
+            },
+            M {
+                name: "nz",
+                lits: &[],
+                ret: "I",
+                params: &[],
+                is_virtual: false,
+                regs: 2,
+                ins: 0,
+                outs: 0,
+                insns: vec![
+                    0x3012, // const/4 v0,3
+                    0x0038, 0x0004, // if-eqz v0, +2 — not taken
+                    0x5012, // const/4 v0,5
+                    0x000f,
+                    0x7012, // const/4 v0,7
+                    0x000f,
+                ],
+                tries: vec![],
+            },
+        ],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let z: GIdx = ix.m("Lpin/Br;", "z").into();
+    let r = match vm.invoke(z, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("z invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(7)), "zero must take the branch");
+    let nz: GIdx = ix.m("Lpin/Br;", "nz").into();
+    let r = match vm.invoke(nz, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("nz invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(5)), "nonzero must fall through");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
