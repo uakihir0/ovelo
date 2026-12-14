@@ -43365,3 +43365,7 @@ cont.2176 — invoke-super pin GREEN:
 cont.2177 — double NaN comparison bias pin GREEN:
 - double_compare_nan_biases_are_correct: NaN built via 0.0/0.0 — cmpl-double yields exactly -1, cmpg-double exactly +1. Float/double NaN bias coverage now complete both widths. Correction to cont.2163's note: 0x2f is cmpl-double (not cmpg-double) per the decode's less_bias table — real dalvik numbering confirmed: 0x2d cmpl-float, 0x2e cmpg-float, 0x2f cmpl-double, 0x30 cmpg-double, 0x31 cmp-long; the cont.2133 pin correction to 0x31 stands regardless. Suite 1047+.
 - Exact next: double arithmetic exactness pin or next lane; census cadence maintained; deferred list unchanged.
+
+cont.2178 — live-reference if-eqz pin GREEN:
+- if_eqz_falls_through_on_live_reference: live reference reads as nonzero (fall-through) — both directions of the null-check idiom now pinned (null-branches direction already covered by cont.2153). const/4 reg/lit nibble nail-down fired AGAIN during fixture iteration (0x7012 writes v0 not v1 — high byte is (lit<<4)|A). Suite 1048+.
+- Exact next: census re-confirmation (due); next lane — exception object identity (thrown instance is the caught instance) or goto/16 wide jump; deferred list unchanged.
