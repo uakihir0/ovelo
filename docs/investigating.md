@@ -42609,3 +42609,5 @@ cont.6854 — mediclog: ACCEPT chain verified at last (correct live timestamp + 
 cont.6855 — privacyfriendlysolitaire: SKIP chain verified (secuso #21).
 
 cont.6856 — wave: swiftp blank, qed shell.
+
+cont.6857 — wave: stately login form, itsdicey/prayerbook shells.
