@@ -46026,3 +46026,5 @@ cont.2466 — and-int/2addr write-back pin GREEN first-try (+1 test) + instantia
 cont.7222 — tinyweatherforecastgermany correct splash (GPL3 logo bitmap + app icon). retherm/afr dense positives. weatherforecast dark dense.
 
 cont.7223 — nanji correct settings structure BUT glyph-substitution specimen: 'System' renders 'Svstem', 'Toggle' renders 'Toagle' — specific lowercase glyphs (y/g) substituted with wrong glyphs (lunatracker corruption family variant — subtle partial substitution).
+
+cont.7224 — opencamera correct camera UI: correct live timestamp 2026-12-14 14:29:55 + correct free-storage 1.8GB introspection + correct shutter button + correct help dialog. Honest: dialog-overlap minor layering + black preview correct no-hardware degenerate.
