@@ -24034,6 +24034,70 @@ fn lazy_throw_site_deep_chain_orders_newest_first() {
     );
 }
 
+// Mixed ref+depth-3 chain census (cont.2081): virtual dispatch with a
+// reference argument through a 3-deep override chain — resolution walks
+// the chain per miss but the cache should make steady state depth-free.
+#[test]
+fn virtual_ref_deep_chain_dispatch_alloc_census() {
+    fn tag_m() -> M {
+        M {
+            name: "setTag",
+            lits: &[],
+            ret: "V",
+            params: &["Ljava/lang/Object;"],
+            is_virtual: true,
+            regs: 2,
+            ins: 2,
+            outs: 0,
+            insns: vec![0x000e],
+            tries: vec![],
+        }
+    }
+    let r0 = C {
+        ext: false,
+        class: "Lbench/R0;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![tag_m()],
+    };
+    let r1 = C {
+        ext: false,
+        class: "Lbench/R1;",
+        sup: Some("Lbench/R0;"),
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![],
+    };
+    let r2 = C {
+        ext: false,
+        class: "Lbench/R2;",
+        sup: Some("Lbench/R1;"),
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![tag_m()],
+    };
+    let (bytes, _ix) = build(&[r0, r1, r2]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let target = vm.instantiate("Lbench/R2;").unwrap();
+    let s = crate::jdk::jstr(&mut vm, "x");
+    for _ in 0..200 {
+        let _ = vm.call_virtual(target, "setTag", &[s]);
+    }
+    let n = 2000u32;
+    let a0 = alloctrace::ALLOCS.load(std::sync::atomic::Ordering::Relaxed);
+    let t0 = std::time::Instant::now();
+    for _ in 0..n {
+        let _ = vm.call_virtual(target, "setTag", &[s]);
+    }
+    let el = t0.elapsed().as_nanos() as f64 / n as f64;
+    let allocs = (alloctrace::ALLOCS.load(std::sync::atomic::Ordering::Relaxed) - a0) as f64 / n as f64;
+    eprintln!("[bench] virtual ref deep-chain dispatch: {el:.0} ns/call, {allocs:.2} allocs/call over {n} iterations");
+}
+
 // Wide-type scalar dispatch census (cont.2077): long arg uses a wide
 // register pair — resolution key shape differs from I/F scalars.
 #[test]

@@ -42224,6 +42224,9 @@ cont.6787 — yourlocalweather: deep chain verified — Get Started → full M3 
 
 cont.2080-verify — merged-tree verification GREEN: full suite 940 passed / 0 failed on the cont.2079 auto-merge of lib.rs (concurrent session edits compose cleanly with the lazy throw-site capture and ordering pins). Suite grew 937 → 940 across the concurrent merges.
 
+cont.2081 — mixed ref+depth-3 chain census, new surface: 706ns/8.00 allocs/call isolated (evidence: virtual-ref-deep-chain-census-cont2081.log.gz) — identical to the flat ref lane: inheritance-chain DEPTH adds zero steady-state cost, the numeric-key cache absorbs the full chain walk after first resolution. Combined with cont.2078 (overload multiplicity free), the resolver cost model is fully closed: cost depends only on argument-desc shape (scalar 4.00, ref 8.00), never on hierarchy depth or overload count. No new optimization surface; lane stays closed with cont.2071 reject rationale.
+- Exact next: one correctness pin per segment; census re-confirmations after merges; instantiate 9-10 attribution open-but-reject-documented; deferred list unchanged.
+
 cont.6788 — billthefarmer editor #17: correct charset introspection. boinc: splash w/ suspicious glyph-spacing defect ("B INC" — OI invisible/mispositioned).
 
 cont.6789 — wave: tinyweatherfg welcome render, neumorphic-calc blank.
