@@ -46088,6 +46088,8 @@ cont.7242 — testdex c4() encoding helper added (crates/ovelo-dex/src/testdex.r
 
 cont.7243 — mykanji quiz CHAIN VERIFIED: correct kanji 母(はは) render + correct streak/mascot/progress → Mother answer tap FIRED: quiz advanced to next kanji 家族(かぞく) with correct new choices. Kanji+kana educational quiz loop end-to-end (same class as Kana Quiz chain). dumpseeker/getflow/minos dense positives.
 
+cont.7243 — multi_handler_dispatches_to_first_matching_type pin GREEN (+1 test, suite ~1406): try with multiple typed handlers dispatches to the FIRST type-assignable handler — non-matching IOException handler skipped, matching RuntimeException handler at u11 catches (discriminating: wrong-order pick returns 1, correct returns 2). First use of c4() helper throughout — no hand-encoded const/4. deep-throw census re-confirmed isolated: 7.02 allocs/throw (1906ns) — evidence deep-throw-confirm-cont7243.log.gz. Next: shallow-throw census rotation, behavioral pin candidates: exception object identity across frames, athrow at method-first-unit boundary.
+
 cont.7244 — jedentageinset correct pixel-art bitmap render (hands+heart) but very dark (brightness/contrast family). opentracks/impressremote/localsend correct shells. speedtest dense.
 
 cont.7245 — unitconverterultimate LIVE conversion arithmetic (1.0 Sq Kilometre = 1000000 Sq Metre exact) + correct help content but severe layering-collapse (dialog overlaps list, duplicated unit labels). billthefarmer editor/photoediting/gymwen dense positives. abrechnung/prose sparse shells.
