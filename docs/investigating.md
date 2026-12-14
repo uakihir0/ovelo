@@ -42709,6 +42709,9 @@ cont.6876 — wave: klingonassistant correct shell, sudoq blank.
 
 cont.6877 — wave: numericriddlegenerator correct readme dialog, monocles.chat shell.
 
+cont.2102 — rethrow first-throw-wins pin GREEN: guest_rethrow_preserves_original_throw_site — catch-all catches then rethrows the same object; the recorded site survives as the original throwing frame (or_insert semantics) and propagates as Err. Throw-semantics coverage now spans catch-all/typed/mismatch/subclass/precedence/nested/rethrow. Suite 974.
+- Exact next: census re-confirmations; one correctness pin per segment; deferred list unchanged.
+
 cont.6878 — parkendd: FLAGSHIP live parking data. Real Dresden garage occupancy fetched over the network renders as a correct list — Strehlener Straße 234 of 235, Ostra-Ufer 139 of 141, World Trade Center 198 of 220, Centrum-Galerie 907 of 1059 — with correct umlaut glyphs and per-lot free/total counts.
 
 cont.6879 — datum: flagship satellite map render + honest dialog hit-negative. The Leaflet-based world satellite map renders correctly behind the onboarding dialog (continents/imagery tiles decode, GPS panel, layer attribution). Honest negative: "Got it" does not dismiss — web-overlay hit-negative consistent with web-wrapped input family.
