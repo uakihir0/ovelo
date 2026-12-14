@@ -45103,6 +45103,41 @@ cont.2396 — array-length non-array rejection pin GREEN (+1 test): array-length
 
 cont.7141 — sithakuru sinhala keyboard: correct Sinhala complex-script shaping throughout settings (correct conjuncts) + correct toggle states — complex-script evidence #3 (after Tamil thirukkural + Bengali unmukt). opennotescanner contentful.
 
+cont.2397 — sput/sget-wide roundtrip pin GREEN after fixture fix (+1 test) + scalar census re-confirmed isolated: 4.00 allocs/call, 638ns — evidence scalar-confirm-cont2397.log.gz. Fixture lesson: sput-wide is op 0x68 NOT 0x60 — 0x60..=0x66 is the whole sget family; my first encode made sput a no-op sget (vacuous write). Wide static bits roundtrip exactly. Exact next: ref census cadence + monitor re-entrancy pin; deferred list unchanged.
+
 cont.7142 — house.of.cards overlapping scrambled menu bitmaps (layering/measure family). ttrssreader/hsware.neo/vivatlas contentful renders.
 
 cont.7143 — librelynx browser live webview positive: Mojeek search homepage fully rendered (correct logo + correct search box + correct promo cards) + correct browser chrome. disrootapp dark contentful; transistor correct chrome but empty station list (no stations preset).
+
+## cont.7116 — feeder networking layer refined: okhttp is FULLY class-obfuscated — the http.rs bridge cannot fire
+
+Decisive refinement of the cont.7115 analysis: feeder's dex contains
+okhttp (fingerprint strings present: `PRI * HTTP/2.0` preface,
+`stream was reset: `, `h2_prior_knowledge`, `unexpected end of stream on `)
+but R8 fully class-and-method-renames it — exactly ONE `Lokhttp3/` class
+survives (`PlatformInitializer`, kept for ServiceLoader), zero classes
+structurally matching Call/RealCall, zero okhttp identifier strings.
+The http.rs host-fetch bridge registers by exact class name
+(`Lokhttp3/internal/connection/RealCall;`) so it can NEVER fire for
+feeder — feeder runs RAW dex okhttp end-to-end, meaning its fetch
+depends on the full unvalidated chain: raw dex socket+TLS emulation
+AND restart-correct blocking semantics at every suspension level.
+The bridge's existing obfuscation support (b7f56673a) covers only
+field-layout obfuscation, not class renaming.
+
+Strategic implication — three independent paths, all multi-session:
+(a) structural fingerprinting of obfuscated okhttp classes (fragile,
+    deep — methods/fields all renamed, would need body-level string
+    reference analysis);
+(b) raw-dex networking end-to-end: SSLSocket/TLS host emulation
+    (rustls-backed) plus restart-correct blocking connect/read —
+    the restart model re-executes straight-line sections from the last
+    continuation label with object identity lost per restart, so each
+    blocking primitive needs ticket-caching keyed to identity that
+    survives restart — currently only the RealCall bridge does this;
+(c) the reifiable-continuation architecture fix (cont.7115), which is
+    root-cause for the whole coroutine family regardless.
+
+Cheap validations available first: whether the existing bridge still
+works for unobfuscated apps (fdroid/coil family), and whether
+`drain_coil` image loading still fires in the catalog apps that use it.
