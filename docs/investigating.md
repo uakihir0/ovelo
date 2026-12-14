@@ -44886,6 +44886,8 @@ cont.7114 — secuso Yahtzee GAME #28 + secuso family #26: ROLL THE DICE fires -
 
 cont.2359 — or-int three-register pin GREEN (+1 test): plain (non-2addr) int binop lane opens — disjoint lanes combine exactly; 23x unit1 = CC<<8|BB confirmed live. Exact next: ushr/shr three-register sign-fill pair + scalar census cadence; deferred list unchanged.
 
+cont.2360 — ushr/shr three-register fill pins GREEN (+2 tests): plain-form shifts zero-fill vs sign-fill exactly — same input INT_MIN yields 0x08000000 vs 0xf8000000 discriminating. Exact next: and/xor three-register lanes or move-wide-object identity; census cadence maintained (scalar due); deferred list unchanged.
+
 ## cont.7111 — feeder remaining leaf: circular lazy recursion in coroutine machinery
 
 After the reflective-boxing fix (cont.7110) the sync NPE is gone, but
