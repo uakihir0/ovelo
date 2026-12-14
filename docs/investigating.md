@@ -45020,3 +45020,5 @@ cont.7131 — equate mixed chain: OK dismisses changelog (dismiss-chain positive
 cont.2382 — cmpl-float operand-order pin GREEN (+1 test): 2.5 cmpl 0.5 = +1 discriminates src1-vs-src2 order. Exact next: cmpg-double operand order or cmp-long order pins + deep-throw census cadence; deferred list unchanged.
 
 cont.2383 — cmp-long operand-order pin GREEN (+1 test) + deep-throw census re-confirmed isolated: 7.02 allocs/throw, 2357ns — evidence deep-throw-confirm-cont2383.log.gz. Exact next: cmpg-double operand-order pin + instantiate census cadence; deferred list unchanged.
+
+cont.2384 — cmpg-double operand-order pin GREEN (+1 test, suite 1300+): cmp family operand order discriminated across cmpl-float/cmpg-double/cmp-long. Exact next: instantiate census cadence re-confirm + if-eq/if-ne two-register operand order pins; deferred list unchanged.

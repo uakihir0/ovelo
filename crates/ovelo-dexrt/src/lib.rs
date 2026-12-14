@@ -40121,6 +40121,46 @@ fn cmp_long_operand_order_is_src1_vs_src2() {
     assert_eq!(r, Some(V::I32(1)), "1000 cmpl 58 must be +1 — src1 vs src2 order");
 }
 
+// cmpg-double operand-order pin (cont.2384): the comparison reads
+// src1 against src2 in order — 2.5 vs 0.5 yields +1, reversed would
+// yield -1; discriminating order independently of the NaN bias pins.
+#[test]
+fn cmpg_double_operand_order_is_src1_vs_src2() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Cmpgd;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 6,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0018, 0x0000, 0x0000, 0x0000, 0x4004, // u0-4: const-wide v0,bits(2.5d)
+                0x0218, 0x0000, 0x0000, 0x0000, 0x3fe0, // u5-9: const-wide v2,bits(0.5d)
+                0x0430, 0x0200, // u10-11: cmpg-double v4,v0,v2 — op 0x30 AA=4; unit1 CC<<8|BB
+                0x040f, // u12: return v4
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Cmpgd;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("cmpg-double invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(1)), "2.5 cmpg 0.5 must be +1 — src1 vs src2 order");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
