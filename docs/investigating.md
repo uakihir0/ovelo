@@ -44694,3 +44694,7 @@ cont.2330 — or/xor-long 2addr bitwise pins GREEN (+2 tests):
 cont.2331 — and-long/2addr bitwise pin GREEN (+1 test):
 - and_long_2addr_bit_exact_across_halves: asymmetric half patterns exact — first-try green. Wide 2addr family coverage: sub/div/rem/or/xor/and all pinned.
 - Exact next: shl-long/2addr or ushr-long/2addr pins complete the family; census cadence maintained; deferred list unchanged.
+
+cont.2332 — shl-long/2addr pin GREEN (+1 test):
+- shl_long_2addr_shifts_wide_in_place: 3L<<2=12 in place — first-try green. Wide 2addr coverage nearly complete.
+- Exact next: ushr-long/2addr fill pin then family complete; census cadence maintained; deferred list unchanged.
