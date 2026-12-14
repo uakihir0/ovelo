@@ -43100,3 +43100,5 @@ cont.2146 — guest invoke-virtual pin GREEN + post-merge re-verify:
 - guest_invoke_virtual_dispatches_exactly: virtual call through guest bytecode selects the SUBCLASS override (7 not 3) — runtime-class dispatch pinned from inside guest code, complementing the host-side call_virtual pins. Invoke lane now covers static zero/two-arg + virtual dispatch.
 - lib.rs auto-merge from the concurrent session re-verified green (invoke-static pins all pass on merged tree). Suite 1019+.
 - Exact next: census re-confirmation; one correctness pin per segment; deferred list unchanged.
+
+cont.6939 — fossify.gallery (MAJOR): FLAGSHIP media pipeline — folder view enumerates real stored media (Pictures 4), folder tap navigates in, 4 image thumbnails decode and grid-render correctly. End-to-end media enumeration + bitmap decode + navigation. darknetcrawler/BodhiTimer/times/shopwithmom/determapp/fall/chemistrylab/autooffbluetooth probed in wave.
