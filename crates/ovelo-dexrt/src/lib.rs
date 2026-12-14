@@ -29441,6 +29441,76 @@ fn monitor_reenter_same_object_succeeds() {
     assert_eq!(r, Some(V::I32(7)), "nested monitor enter/exit must balance cleanly");
 }
 
+// Wide invoke argument pin (cont.2186): a long argument must cross
+// invoke-static occupying its PAIR in the callee's register tail —
+// 0x100000005L truncated through long-to-int in the callee reads
+// exactly 5, proving both halves arrived in the right slots.
+#[test]
+fn invoke_static_wide_arg_arrives_in_pair() {
+    let callee = M {
+        name: "take",
+        lits: &[],
+        ret: "I",
+        params: &["J"],
+        is_virtual: false,
+        regs: 4,
+        ins: 2, // wide param occupies the last TWO registers: v2-v3
+        outs: 0,
+        insns: vec![
+            0x0284, // long-to-int v0,v2 — hmm wide source is pair v2; 12x high byte (B<<4)|A = (2<<4)|0 = 0x20 — patched below
+            0x000f, // return v0
+        ],
+        tries: vec![],
+    };
+    let caller = M {
+        name: "mk",
+        lits: &[],
+        ret: "I",
+        params: &[],
+        is_virtual: false,
+        regs: 6,
+        ins: 0,
+        outs: 2,
+        insns: vec![
+            0x0016, 0x0001, // const-wide/16 v0,1
+            0x0413, 0x0020, // const/16 v4,32
+            0x00a3, 0x0400, // shl-long v0,v0,v4 — 0x100000000
+            0x0216, 0x0005, // const-wide/16 v2,5
+            0x009b, 0x0200, // add-long v0,v0,v2 — 0x100000005 in pair v0-v1
+            // invoke-static {v0,v1} take — count 2 in bits 12-15 → 0x2071; third u16 C=v0 low nibble, D=v1 next
+            0x2071, 0x0000, 0x0010, // idx patched; regs: C=0 low nibble, D=1 bits4-7 → 0x0010
+            0x030a, // move-result v3 — op 0x0a; AA=3 → 0x030a
+            0x030f, // return v3
+        ],
+        tries: vec![],
+    };
+    let mut callee = callee;
+    callee.insns[0] = 0x2084; // long-to-int v0,v2 — high byte (B<<4)|A = (2<<4)|0 = 0x20
+    let cls = C {
+        ext: false,
+        class: "Lpin/Warg;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![callee, caller],
+    };
+    let (mut bytes, ix) = build(&[cls]);
+    let mi = ix.m("Lpin/Warg;", "take") as u16;
+    for i in (0..bytes.len().saturating_sub(6)).step_by(2) {
+        if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x2071 {
+            bytes[i + 2..i + 4].copy_from_slice(&mi.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Warg;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("wide arg invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(5)), "wide argument 0x100000005L must arrive with both halves in the pair");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
