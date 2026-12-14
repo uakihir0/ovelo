@@ -42975,3 +42975,7 @@ cont.2132 — instance field roundtrip pin GREEN + instantiate census confirm:
 cont.2133 — cmp-long pin GREEN:
 - cmp_long_signs_are_exact: less=-1, equal=0, greater=+1 all exact through wide register pairs (const-wide/16 sign-extended loading). Wide-comparison lane opened. Suite 1008+.
 - Exact next: wide-array lane probe; census re-confirmation; deferred list unchanged.
+
+cont.2134 — wide-array pin GREEN:
+- wide_array_element_roundtrip_is_exact: aput-wide/aget-wide threads the register pair through array storage exactly (7 reads back 7) — wide array lane opened. Array coverage now spans int/object/wide elements plus the negative pins.
+- Exact next: array-store type mismatch pin (ArrayStoreException); census re-confirmation; deferred list unchanged.

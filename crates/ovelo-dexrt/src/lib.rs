@@ -26657,6 +26657,57 @@ fn cmp_long_signs_are_exact() {
     }
 }
 
+// Wide-array pin (cont.2134): aput-wide/aget-wide must thread the
+// register pair through array storage exactly — wide elements are the
+// defect-prone corner of array storage (pair alignment + endianness).
+#[test]
+fn wide_array_element_roundtrip_is_exact() {
+    ovelo_dex::testdex::extra_type("[J");
+    let cls = C {
+        ext: false,
+        class: "Lpin/Wa;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 7,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x3012, // const/4 v0,3 — size
+                0x0123, 0x0000, // new-array v1,v0,[J — idx patched
+                0x0216, 0x0007, // const-wide/16 v2,7 — pair v2-v3
+                0x0012, // const/4 v0,0 — index
+                0x024c, 0x0001, // aput-wide v2,v1,v0 — BB low=v1, CC high=v0
+                0x0445, 0x0001, // aget-wide v4,v1,v0 — pair v4-v5
+                0x4684, // long-to-int v6,v4 — high byte (B<<4)|A = 0x46
+                0x060f, // return v6
+            ],
+            tries: vec![],
+        }],
+    };
+    let (mut bytes, ix) = build(&[cls]);
+    let ty = ix.t("[J") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x0123 {
+            bytes[i + 2..i + 4].copy_from_slice(&ty.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Wa;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("wide array invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(7)), "wide array element must read back exactly");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
