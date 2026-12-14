@@ -46089,3 +46089,5 @@ cont.7242 — testdex c4() encoding helper added (crates/ovelo-dex/src/testdex.r
 cont.7243 — mykanji quiz CHAIN VERIFIED: correct kanji 母(はは) render + correct streak/mascot/progress → Mother answer tap FIRED: quiz advanced to next kanji 家族(かぞく) with correct new choices. Kanji+kana educational quiz loop end-to-end (same class as Kana Quiz chain). dumpseeker/getflow/minos dense positives.
 
 cont.7244 — jedentageinset correct pixel-art bitmap render (hands+heart) but very dark (brightness/contrast family). opentracks/impressremote/localsend correct shells. speedtest dense.
+
+cont.7245 — unitconverterultimate LIVE conversion arithmetic (1.0 Sq Kilometre = 1000000 Sq Metre exact) + correct help content but severe layering-collapse (dialog overlaps list, duplicated unit labels). billthefarmer editor/photoediting/gymwen dense positives. abrechnung/prose sparse shells.
