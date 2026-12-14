@@ -42403,3 +42403,5 @@ cont.6807 — wave: altcoinprices correct empty-portfolio render, fastdraw launc
 cont.6808 — romandigitalclock: correct version introspection; NO dialog-dismiss chain fires but body black (wallpaper-based content family).
 
 cont.6809 — wave: librery tab-bar render w/ overlap defect, vernet blank.
+
+cont.6810 — cardswithcats blank even at 16s (reproduced x2 — genuine negative).
