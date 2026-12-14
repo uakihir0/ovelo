@@ -43656,3 +43656,5 @@ navigates to the December 14 day view, which renders the event row
 "Test event / 04:00 AM" correctly — title text and time text in the
 proper positions. Create → persist → read-back → display all verified
 end-to-end with zero defects in the chain.
+
+cont.6995 — egyptianwriter: hieroglyph figure vectors render + correct empty state (honest measure overlap in body text). gpscockpit/simbadroid/thunderbird/notes/password.monitor: shells.
