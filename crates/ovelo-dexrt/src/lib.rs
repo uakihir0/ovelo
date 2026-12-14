@@ -31283,6 +31283,57 @@ fn move_wide_copies_both_halves() {
     assert_eq!(r, Some(V::I32(0)), "move-wide must copy both halves — cmp 0");
 }
 
+// double-to-float rounding pin (cont.2228): narrowing 0.1 (double)
+// to float must round correctly to 0x3DCCCCCD — the exact float
+// nearest the double value. A truncation-instead-of-rounding defect
+// lands one ulp off at 0x3DCCCCCC.
+#[test]
+fn double_to_float_rounds_correctly() {
+    fn w(x: u64) -> [u16; 4] {
+        [
+            (x & 0xffff) as u16,
+            ((x >> 16) & 0xffff) as u16,
+            ((x >> 32) & 0xffff) as u16,
+            ((x >> 48) & 0xffff) as u16,
+        ]
+    }
+    let d = w(0x3FB999999999999A); // 0.1 double
+    let cls = C {
+        ext: false,
+        class: "Lpin/Df;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 8,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0018, d[0], d[1], d[2], d[3], // u0-4 const-wide v0 = 0.1 double
+                0x048c, // u5 double-to-float v4,v0 — op 0x8c; high byte (0<<4)|4 = 0x04 → 0x048c?? — (B<<4)|A: A=4 dest, B=0 src → (0<<4)|4 = 0x04 yes
+                0x0614, 0xcccd, 0x3dcc, // u6-8 const v6,0x3DCCCCCD — float bits of correctly-rounded 0.1f (as I32, reinterpreted by f32v)
+                0x072e, 0x0604, // u9-10 cmpl-float v7,v4,v6 — op 0x2e cmpl?? use cmpg 0x2e?? — cmpg-float is 0x2e per earlier nail-down; AA=7; BB=v4 low=4 CC=v6 high=6 → 0x0604
+                0x070f, // u11 return v7
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Df;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("double-to-float invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(0)), "0.1 double → float must round to exactly 0x3DCCCCCD");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
