@@ -44430,3 +44430,7 @@ cont.2300 — move/16 F32x pin GREEN (+1 test):
 - Exact next: goto/32 30t far-branch pin; census cadence maintained; deferred list unchanged.
 
 cont.7064 — farrelltonsolar INSTRUMENT FLAGSHIP: five correct analog gauges with correct color-coded arcs + correct zero-position needles + correct scale numerals + brushed-metal texture — custom canvas instrument rendering at high fidelity. PLUS fmt specimen: tab label leaks "android/widget/ListView@418" — class-name+hash toString leak (moneytracker family specimen #2). forecastie/speakthat render partial.
+
+cont.2301 — goto/32 30t pin GREEN (+1 test):
+- goto32_jumps_by_signed_unit_offset: skips the wrong const, lands exactly — first-try green. Branch-form coverage now spans 10t/20t/30t.
+- Exact next: iget-wide quick path or packed-switch negative-key pin; census cadence maintained; deferred list unchanged.

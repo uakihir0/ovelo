@@ -35179,6 +35179,46 @@ fn move_wide16_form_copies_exact_value() {
     assert_eq!(r, Some(V::I32(1234)), "move/16 v5,v0 must copy 1234 exactly");
 }
 
+// goto/32 30t pin (cont.2301): the three-unit far-branch form must
+// jump exactly by its signed 32-bit unit offset — skipping the wrong
+// const and landing on the right one.
+#[test]
+fn goto32_jumps_by_signed_unit_offset() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/G32;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 1,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0029, 0x0005, 0x0000, // u0-2: goto/32 +5 units — op 0x29, s32 offset LE units 0x0005,0x0000
+                0x0013, 0x006f, // u3-4: const/16 v0,111 — SKIPPED by the jump
+                0x0013, 0x002a, // u5-6: const/16 v0,42 — jump target (u0+5)
+                0x000f, // u7: return v0
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/G32;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("goto/32 invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(42)), "goto/32 must skip the 111 const and land on 42");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
