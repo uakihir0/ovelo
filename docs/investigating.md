@@ -41502,3 +41502,5 @@ cont.6683 — solovyev calculator multi-step wizard-exit chain verified — SKIP
 cont.6684 — nlweer: Netherlands province-map renders correctly (bitmap/canvas map pipeline positive).
 
 cont.6685 — **glucowatch flagship verified** — glucose chart canvas (trend line, target band, axes) renders correctly; Check prediction responds w/ correct degradation; elapsed-time labels tick live (now→1m ago, 3h3m→3h4m) — interaction + live time arithmetic end-to-end.
+
+cont.6686 — radioscout flagship-quality live-network render — 68.3K station database fetched, bitrate/listener counts, genre chips, correct empty/miniplayer degradation. play tap no-op (compose hit family).
