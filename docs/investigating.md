@@ -42751,3 +42751,5 @@ cont.6882 — suntimescalendars: fmt-never-substituted evidence #5, double-confi
 cont.6883 — wave: activitydiary correct tabbed structure + empty state.
 
 cont.6884 — wave: opencomicvine blank.
+
+cont.2103 — full merged-tree verification GREEN: 960 passed / 0 failed / 20 ignored (suite total 980). All throw-semantics pins compose cleanly with concurrent session edits.
