@@ -42116,3 +42116,5 @@ cont.6771 — pitch_pipe: chromatic instrument render w/ correct sharp/flat enha
 cont.6772 — nztides: FLAGSHIP live tide data (Auckland, accurate tide predictions week-ahead, ASCII tide-curve canvas, correct current date, live countdown). birday: welcome render.
 
 cont.6773 — bullseye: GAME #17 scoring chain verified — keypad input + turn submission, correct arithmetic 501−56=445. Dartboard bitmap + T/D keypad.
+
+cont.6774 — blackjack: casino render w/ correct bankroll+card-suit glyphs; Place Bet hit-negative.
