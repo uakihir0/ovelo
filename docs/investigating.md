@@ -43774,3 +43774,5 @@ both are self-contained harnesses. The suite is now 14 gates; the
 firstboot regression telemetry the kernel items asked for is part of
 the standard sweep. tasks-detail stays out for now — it depends on the
 seeded "Write report" fixture whose provenance is unclear.
+
+cont.7005 — sixshooter SPIN CHAIN: Spin! fires → revolver cylinder visibly rotates to new chamber position (canvas re-render verified across frames) — input→randomness→canvas end-to-end. hubzilla/cityzen/buran/rapidsplit/lifecounter: shells/dark.
