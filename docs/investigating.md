@@ -44576,3 +44576,7 @@ cont.2315 — int-to-double exactness pin GREEN (+1 test) + full-suite re-verify
 cont.2316 — long-to-int truncation pin GREEN (+1 test):
 - long_to_int_truncates_high_bits: 0x100000041L → 0x41 exact low-bits truncation — first-try green.
 - Exact next: int-to-byte/char/short narrowing conversion pins; census cadence maintained; deferred list unchanged.
+
+cont.2317 — narrowing conversion pins GREEN (+3 tests):
+- int_to_byte sign-extends low8 / int_to_char zero-extends low16 / int_to_short sign-extends low16 — first-try green all three. Conversion matrix now complete: widening exact, narrowing canonical, float rounding/truncation/saturation, both widths.
+- Exact next: float-to-byte/char/short double-narrowing or deep census cadence re-confirm; deferred list unchanged.

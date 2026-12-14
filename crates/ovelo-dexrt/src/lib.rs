@@ -36096,6 +36096,117 @@ fn long_to_int_truncates_high_bits() {
     assert_eq!(r, Some(V::I32(0x41)), "high 32 bits must drop exactly");
 }
 
+// narrowing conversion pins (cont.2317): int-to-byte sign-extends the
+// low 8 bits, int-to-char zero-extends the low 16, int-to-short
+// sign-extends the low 16 — each canonical, no clamping.
+#[test]
+fn int_to_byte_sign_extends_low_bits() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/I2b;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 2,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0013, 0x0180u16, // const/16 v0,0x180 — low byte 0x80
+                0x018d, // int-to-byte v1,v0 — op 0x8d? verify; 12x high byte (B<<4)|A: A=v1,B=v0 → 0x01
+                0x010f, // return v1
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/I2b;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("int-to-byte invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(-128)), "0x180 narrow to byte must sign-extend 0x80 → -128");
+}
+
+#[test]
+fn int_to_char_zero_extends_low_bits() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/I2c;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 2,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0014, 0x8000u16, 0xffffu16, // const v0,0xffff8000 — 31t units LE: 0x8000,0xffff
+                0x018e, // int-to-char v1,v0 — op 0x8e? verify
+                0x010f, // return v1
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/I2c;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("int-to-char invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(32768)), "low 16 bits 0x8000 must zero-extend positive");
+}
+
+#[test]
+fn int_to_short_sign_extends_low_bits() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/I2s;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 2,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0014, 0x8000u16, 0x0001, // const v0,0x18000 — units LE: 0x8000,0x0001
+                0x018f, // int-to-short v1,v0 — op 0x8f? verify
+                0x010f, // return v1
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/I2s;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("int-to-short invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(-32768)), "0x18000 narrow to short must sign-extend → -32768");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
