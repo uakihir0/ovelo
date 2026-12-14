@@ -45051,6 +45051,8 @@ cont.2385 — if-eq/if-ne equality pins GREEN (+2 tests) + instantiate census re
 
 cont.7133 — TimeLapseCam (woheller69 family #11) settings render correct but announcement dialog overlaps settings list (layering family). siteswapgenerator/keepalive/usagedirectplus contentful renders.
 
+cont.7134 — spacetraderclassic FLAGSHIP title render (correct starfield + correct planet bitmaps + correct spaceship sprite + correct retro pixel-font + accurate v0.9.5 introspection); HONEST hit-negative: START neither tapview nor coordinate-tappable (custom-canvas family, consistent with mobapp space-trader negative). purple.smoke/datum/cavevin contentful renders.
+
 cont.2386 — if-lt/if-ge operand-order pins GREEN (+2 tests): 2<5 takes lt / falls through ge — two-register comparison direction discriminated. Exact next: if-gt/if-le boundary pair + scalar census cadence; deferred list unchanged.
 
 cont.2387 — if-gt/if-le equality-boundary pins GREEN (+2 tests): gt exclusive / le inclusive at equality — two-register if family complete (eq/ne/lt/ge/gt/le both directions with boundary discrimination). Exact next: scalar census cadence + object-array covariant store subtype pin or move-result-object identity; deferred list unchanged.
