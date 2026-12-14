@@ -45630,6 +45630,8 @@ AGENTS.md), all six pass on rerun with the in-place park change
 included. In-place untimed park implementation validated regression-
 free.
 
+cont.2436 — instanceof array-mismatch pin GREEN first-try (+1 test; int array NOT instanceof [J, no primitive width covariance) + scalar census re-confirmed isolated: 4.00 allocs/call — evidence scalar-confirm-cont2436.log.gz. Exact next: ref census cadence + instanceof up-cast positive pin (subclass instanceof superclass); deferred list unchanged.
+
 ## cont.7129 — recursion-guard internals: the detection fires inside Kodein's lazy-cell initializer path itself
 
 Further disassembly: `Lnp3;.e(Z)Lf11;` invokes `qp3.d(null, "in a
@@ -45653,3 +45655,28 @@ and the fix is pinning lock ownership to the runnable/continuing
 thread identity rather than the instantaneous cur_thread.
 
 cont.7189 — randomlydie correct dice-roller UI (correct range chips + 2d6 FAB) but Tap-to-Roll hit-negative (compose hit family). markor/stagefever dense.
+
+## cont.7130 — refined false-positive candidates for the Kodein recursion guard
+
+Mechanism refinement from the cell protocol: the lazy marks its slot
+IN-PROGRESS before running the initializer, then stores the result.
+A second thread reaching invoke() while initialization is under way
+BLOCKS on the ReentrantLock and, on acquisition, sees the completed
+result — the in-progress sentinel is only observable from INSIDE the
+initializing thread's own dynamic extent. Two concrete false-positive
+channels in ovelo: (1) STALE SENTINEL — if the initializer's execution
+is ever abandoned mid-run (park-unwind or any nonlocal exit that skips
+the finally-style sentinel reset), the cell is permanently poisoned
+and every later invoke reports recursion — matches the repeated-crash
+persistence across the boot; (2) LOCK NON-EXCLUSION — if ReentrantLock
+fails to actually exclude a second initializer (ownership confusion),
+two initializers interleave and the nested one reads in-progress.
+Channel (1) is testable cheaply: the recursion error names the lazy
+in the 'under' suffix — capture whether repeated errors in one boot
+name the SAME lazy (poisoned cell, one original abandonment) or
+different ones. The throwable message survives in the FEEDER error
+logs — next probe should grep the AssertionError message text rather
+than just the subList cascade. Note the cascade means the original
+'Recursion detected' message may itself be swallowed — if absent from
+all logs, that absence is itself evidence the error object never
+reaches logging because the trim crash replaces it mid-construction.
