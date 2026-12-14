@@ -43820,3 +43820,7 @@ cont.2229 — float-to-double widening pin GREEN:
 cont.2230 — packed-switch boundary pin GREEN:
 - packed_switch_boundary_keys_are_exact: last in-range hits, first out-of-range defaults — range-check off-by-one corner pinned. Suite 1090+.
 - Exact next: census cadence (deep-throw floor re-confirm due); next correctness lane — fill-array-data byte-width or move-result after void-returning invoke; deferred list unchanged.
+
+cont.2231 — deep-throw census re-confirmed isolated:
+- exception deep-chain: 2006 ns/throw, 7.02 allocs/throw over 500 iterations — floor holds post-merge. Evidence docs/evidence/deep-throw-confirm-cont2231.log.gz.
+- Exact next: fill-array-data byte-width pin or move-result after void invoke; deferred list unchanged.
