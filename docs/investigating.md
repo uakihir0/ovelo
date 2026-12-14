@@ -44176,3 +44176,25 @@ cont.2269 — if-gt/if-le boundary pins GREEN (+1 test, 4 directions):
 - Exact next: aput-wide/aget-wide pair pin or invoke-direct private-method pin; census cadence maintained; deferred list unchanged.
 
 cont.7035 — yetcalc: M3 compose keypad renders with fidelity defects (mode label clipped "DE(", some icon glyphs tofu) BUT keypad hit-negative (taps land nothing) — compose hit variance specimen (OpenCalculator-family). train_manager/isitprime/codescanner/heimdall/speaker/micropinner: shells/dark.
+
+cont.7031 — cross-thread spin-wait fix DESIGN (implementation-ready):
+the exact primitive for the cont.7030 fix already exists —
+`Vm::drain_worker_runnables(max)` (lib.rs ~5452) is pub(crate) with
+reentrancy guards built in (draining-flag early-return, park_depth cap
+at 8) and is the same mechanism blocking-future waits already use to
+pump workers inline. Proposed minimal change: in jdk/lang.rs Thread
+"start" arm after `vm.enqueue_runnable(r, false)`, call a bounded
+`vm.drain_worker_runnables(small N)` — the just-started child gets its
+first quantum slices inline; for the NanoHTTPD pattern the listener
+binds and parks itself in accept() within a few quanta, the spin-wait
+flag is set before the parent even reaches it, and the parent's spin
+never engages. OPEN RISK to evaluate before landing: `max` counts
+COMPLETED runnables (re-parked/quantum-suspended workers don't count),
+so a compute-bound child that never parks could monopolize the inline
+pump — check whether the pass has a total-steps bound or add one
+(e.g. cap total slices or wall-time); the park_spins bound is the
+existing precedent. Validate with the full 15-gate suite plus the
+Reviewer repro (boot com.ichi2.anki.a, tapview Default — the reviewer
+should render the card instead of budget-crashing back to the picker).
+The fix generalizes to the pervasive start-thread-then-spin/join idiom
+(CountDownLatch.await spins, nanohttpd family apps beyond anki).
