@@ -44957,6 +44957,8 @@ cont.2371 — rem/mul double three-register pins GREEN (+2 tests): double arithm
 
 cont.2372 — add-int three-register wrap pin GREEN (+1 test) + shallow-throw census re-confirmed isolated: 5.02 allocs/throw, 1098ns — evidence shallow-throw-confirm-cont2372.log.gz. INT_MAX+1 wraps to INT_MIN untrapped in plain form. Exact next: mul-int wrap/overflow pin or full-suite re-verification; census cadence maintained; deferred list unchanged.
 
+cont.7124 — giggity FLAGSHIP live conference list: correct time-bucket classification (Later: FOSSGIS 2027/40C3 vs Over: past 2026 events) driven by correct current-date arithmetic + correct dates per event. Network/DB list end-to-end. getback_gps/networktester/tvremote/LoanPro contentful renders.
+
 cont.2373 — mul-int overflow-truncation pin GREEN (+1 test): 2^16*2^16 truncates to zero untrapped in plain form. Exact next: div-int zero-divisor three-register fault pin + scalar census cadence; deferred list unchanged.
 
 cont.2374 — div-int zero-divisor three-register fault pin GREEN (+1 test): zero-divide rejection is form-independent. Exact next: scalar census cadence re-confirm + rem-int zero-divisor three-register or object-return identity pin; deferred list unchanged.

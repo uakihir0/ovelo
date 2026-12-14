@@ -389,6 +389,10 @@ impl DexFile {
         self.string_rc(sidx)
     }
 
+    /// Type descriptor at `type_ids[idx]` as an owned string.
+    ///
+    /// Hot resolution paths should prefer [`Self::type_descriptor_rc`];
+    /// this convenience form is for callers that need a `String`.
     pub fn type_descriptor(&self, idx: u32) -> Result<String> {
         let sidx = *self
             .type_ids
