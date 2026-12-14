@@ -45405,3 +45405,5 @@ edge) that only the obfuscated kotlinx execution pattern exercises.
 The next leverage point is genuinely the method-body-level analysis
 of the obfuscated scheduler/channel bytecode, or a controlled testdex
 reproduction of flowOn-across-dispatchers.
+
+cont.7163 — BatteryIndicator live-introspection flagship: correct 100% + Charging(AC) + 30.0°C + 5.0V + Good Health — cross-app sensor consistency (matches barilyuk 30°C). slimbook/diatronome contentful.
