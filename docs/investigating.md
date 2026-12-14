@@ -45858,3 +45858,5 @@ deserves its own discriminating probe rather than more recursion
 analysis. Meanwhile kotlin-reflect's bundled version and the exact
 upstream bug tracker entry are worth a cheap lookup when the leaf
 resumes.
+
+cont.7204 — dice.overflow correct board render (5x5 grid + correct red/blue dice with accurate 5-pip faces) but cell taps hit-negative (custom-canvas hit family). Not a playable game yet.
