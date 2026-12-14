@@ -43710,3 +43710,5 @@ cont.2212 — double-to-long saturation pin GREEN:
 cont.2213 — float-to-long saturation pin GREEN:
 - float_to_long_saturates: +inf → i64::MAX, NaN → 0 — conversion saturation matrix complete: {float,double} × {int,long} all pinned. Suite 1077+.
 - Exact next: census cadence (ref lane isolated re-confirm due); next correctness lane — mul-double exactness or check-cast null-passes pin; deferred list unchanged.
+
+cont.7000 — voicemailplayer: full info dialog renders but underlying layout measure-collapse stripes. trovepass/ballbreak/opencontacts/wk/aoc_normal: shells/dark. cardswithcats/audionote: pale shells.
