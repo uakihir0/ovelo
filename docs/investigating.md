@@ -46018,3 +46018,5 @@ cont.2465 — invoke-super/range override-bypass pin GREEN after removing E0277 
 cont.7220 — timenotification/barilyuk battery-voltage flagship: correct live 5.0V + correct real-time chart canvas with correct axis scale (5.5→4.5V) + correct time axis (-59s→0s) + correct green trace. CROSS-APP SENSOR CONSISTENCY confirmed again (5.0V matches BatteryIndicator). Honest note: bottom KILL APP button overlaps controls (layering minor).
 
 cont.7219 — breakout beautiful live-gameplay render but press-and-hold hit-negative. cont.7221 — keystoneradio correct 'Connecting… 0%' no-hardware degenerate. mediadatefixlegacy/smartedge/screeps dense positive shells.
+
+cont.7222 — tinyweatherforecastgermany correct splash (GPL3 logo bitmap + app icon). retherm/afr dense positives. weatherforecast dark dense.
