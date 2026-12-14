@@ -42592,3 +42592,5 @@ cont.6848 — infraarcana: DECISIVE SDL-evidence "version mismatch expected 2.30
 cont.6849 — wave: jiten correct preselected-radio dialog, audioanchor shell.
 
 cont.6850 — tripeaks: NEW GAME chain navigates (green felt + dealt card) but pyramid layout partial.
+
+cont.6851 — quickdic: FLAGSHIP live dictionary catalog (correct flags+sizes+CJK glyphs, network-fed).
