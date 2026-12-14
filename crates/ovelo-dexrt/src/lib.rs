@@ -4386,7 +4386,15 @@ impl Vm {
         // cases), while genuinely main-dependent waits degrade to the same
         // deadlock real Android has. Flag-gated pending end-to-end
         // verification.
-        if crate::dbg_flag("OVELO_MAINPARK_WORKERONLY")
+        // Worker-only nested draining is the default (cont.6600/6601):
+        // on device a parking main thread cannot interleave other
+        // main-dispatched coroutines — the interleaving ovelo's
+        // drain-everything policy exhibits is un-Android and exposes
+        // dex serialization assumptions (menu inflation atomicity,
+        // cont.6507) to half-constructed state. Gate-validated 12/12
+        // (r20). OVELO_MAINPARK_ALL restores the permissive legacy
+        // interleaving as an escape hatch.
+        if !crate::dbg_flag("OVELO_MAINPARK_ALL")
             && (self.cur_thread == 0 || self.cur_thread == self.main_thread_h)
         {
             self.drain_runnables_impl(64, true);

@@ -41882,3 +41882,40 @@ cont.6730 — VOYAGER FLAGSHIP (major Lemmy client): LIVE NETWORK FEED — real 
   throw/catch alloc path — bench design banked: throw+catch in a
   loop fixture measuring describe_throw materialization cost.
 - Suite 933+1 green; UNPUSHED 0; disk 1.3Gi.
+
+cont.6731 — enchanted fortress FLAGSHIP: FULL GAME LOOP — NEW GAME → setup → START GAME → turn-based sim; END TURN advances Turn 1→2 with correct simulation arithmetic (Population 100→102 growth+2, Research 46→47). Playable strategy game end-to-end.
+
+cont.6732 — titancompanion: dialog renders but Close no-op.
+
+cont.6733 — lunadial: live clock — correct "Sunday, December 13" weekday+date arithmetic, seconds-precision time.
+
+cont.6734 — markusfisch screentime: 24h circular dial canvas render correct (zero-degenerate "0 Last 7 days").
+
+## cont.6601 — worker-only main-park draining is now the DEFAULT
+
+r20 gate suite under OVELO_MAINPARK_WORKERONLY=1: **12/12 PASS** — the
+input/canonical regression surface is clean under device-faithful nested
+draining. Per the cont.6600 decision framework the flag is flipped:
+worker-only is the default policy and OVELO_MAINPARK_ALL restores the
+legacy permissive interleaving. Post-flip verification on the default
+binary (no env): AnkiDroid complete boot with menu-NPE count 0,
+tasks.org firstboot harness PASS. This is the closest-to-device
+scheduling semantics and the structural fix for the menu-NPE race
+family — frequency telemetry continues on future boots.
+
+**EFAB label leaf — architecture-level answer (cont.6598/6599 fork
+resolved):** lane tracing shows materialThemeOverlay extractions fire
+only for widgets whose styles don't define it; the EFAB construction
+never performs the wrap-time lookup at all. Two candidate mechanisms
+remain: (a) material's constructor chain executes but the library
+version in AnkiDroid resolves the overlay through a lane ovelo's
+tracing doesn't cover (e.g. ThemeEnforcement with a direct styleable
+read), or (b) the EFAB dex constructor never runs because view
+inflation host-mints material widgets — the dex-methods-on-host-object
+evidence (setExtended/A firing) does NOT prove constructor execution
+since dex methods can run on host-minted instances. Distinguishing
+probe: count MaterialButton/EFAB constructor invocations directly
+(METHDBG on <init> for the class). The fix shape is already designed
+either way: constructor emulation minting a synthetic wrapper context
+with the overlay recorded — the per-context chain machinery consumes
+it end-to-end.
