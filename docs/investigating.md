@@ -42987,3 +42987,5 @@ cont.6933 — simple_random_stock: nav chain verified — DOW JONES 30 card tap 
 cont.2135 — ArrayStoreException pin GREEN:
 - array_store_type_mismatch_is_rejected: storing unrelated-type object into typed reference array errors — ArrayStoreException semantics enforced. Array lane negative coverage extended.
 - Exact next: covariant array store pin (subclass into superarray must succeed); census re-confirmation; deferred list unchanged.
+
+cont.6934 — diditakemymeds: correct empty-state render + FAB, but FAB coordinate tap hit-negative (coordinate-tap unreliability family; toolbar icons did respond to a different tap so view-tree input partially routes). wairtonow/trenirt/signalsense/captiveportallogin/work.around/scalelauncher/raumballer probed in wave.
