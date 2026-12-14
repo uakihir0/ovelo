@@ -43688,3 +43688,7 @@ or tint resolution divergence specific to this app's toolbar theme
 (fossify toolbars render correctly dark-on-color). Also the breadcrumb
 text is lightly clipped ("emulate"). Both cosmetic; file functionality
 is correct.
+
+cont.2210 — rem-long dividend-sign pin GREEN:
+- rem_long_follows_dividend_sign: -7%3=-1, 7%-3=+1 — truncated division sign semantics pinned. Fixture catch: rem-long is 0x9f not 0xa1 (or-long) — verified at decode site before running. Suite 1075+.
+- Exact next: rem-int dividend-sign complement or double arithmetic pin; deferred list unchanged.

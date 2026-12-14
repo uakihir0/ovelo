@@ -30650,6 +30650,56 @@ fn if_ge_and_if_lt_compare_signed() {
     }
 }
 
+// rem-long sign pin (cont.2210): long remainder follows the dividend
+// sign (truncated division) — -7 % 3 = -1, 7 % -3 = +1. A floored or
+// euclidean implementation diverges exactly on mixed signs.
+#[test]
+fn rem_long_follows_dividend_sign() {
+    fn fin(name: &'static str, dividend: i16, divisor: i16) -> M {
+        let mut m = M {
+            name,
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 6,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0016, 0x0000, // u0-1 const-wide/16 v0,dividend — patched
+                0x0216, 0x0000, // u2-3 const-wide/16 v2,divisor — patched
+                0x049f, 0x0200, // u4-5 rem-long v4,v0,v2 — AA=4 op 0x9f; BB=v0 low CC=v2 high → 0x0200
+                0x0484, // u6 long-to-int v4,v4 — high byte (4<<4)|4 = 0x44 → 0x4484 patched
+                0x040f, // u7 return v4
+            ],
+            tries: vec![],
+        };
+        m.insns[1] = dividend as u16;
+        m.insns[3] = divisor as u16;
+        m.insns[6] = 0x4484; // long-to-int v4,v4
+        m
+    }
+    let cls = C {
+        ext: false,
+        class: "Lpin/Rl;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![fin("neg", -7, 3), fin("pos", 7, -3)],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    for (name, want) in [("neg", -1), ("pos", 1)] {
+        let midx: GIdx = ix.m("Lpin/Rl;", name).into();
+        let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+            Ok(v) => v,
+            Err(_) => panic!("rem-long {name} invoke must succeed"),
+        };
+        assert_eq!(r, Some(V::I32(want)), "rem-long dividend-sign wrong for {name}");
+    }
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
