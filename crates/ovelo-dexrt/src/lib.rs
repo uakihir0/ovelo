@@ -29015,6 +29015,77 @@ fn invoke_super_bypasses_override() {
     assert_eq!(r, Some(V::I32(6)), "invoke-super must bypass the override (6 not 4)");
 }
 
+// Double NaN comparison bias pin (cont.2177): cmpl-double must yield
+// -1 and cmpg-double +1 when either operand is NaN — the inversion
+// real sort/comparison code depends on. NaN built as 0.0/0.0 through
+// double division.
+#[test]
+fn double_compare_nan_biases_are_correct() {
+    fn m(name: &'static str, op16: u16) -> M {
+        // regs: v0-v1 zero, v2-v3 nan, v4 result
+        M {
+            name,
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 5,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0016, 0x0000, // const-wide/16 v0,0 — pair v0-v1 = 0.0
+                0x00b3, 0x0000, // div-double v2,v0,v0 — wait op: div-double 23x — op is 0xb3? verify: add-double 0xab..div-double — patched below
+                0x0494, 0x0202, // cmpl/cmpg-double v4,v2,v2 — placeholder op — patched
+                0x040f, // return v4
+            ],
+            tries: vec![],
+        }
+    }
+    let _ = m;
+    // div-double in the 23x binary map: 0xab add-double, 0xac sub-double,
+    // 0xad mul-double, 0xae div-double (verify at decode — cont.2177 note).
+    fn mm(name: &'static str, cmpop: u16) -> M {
+        let mut x = M {
+            name,
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 5,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0016, 0x0000, // const-wide/16 v0,0
+                0x02ae, 0x0000, // div-double v2,v0,v0 — AA=2; BB=v0 low=0, CC=v0 high=0 → operand 0x0000 → NaN in pair v2-v3
+                0x0494, 0x0202, // compare v4,v2,v2 — op patched per-test; operand BB=v2 low=2, CC=v2 high=2 → 0x0202
+                0x040f, // return v4
+            ],
+            tries: vec![],
+        };
+        x.insns[4] = 0x0400 | cmpop; // compare first u16 at vec index 4: op|AA<<8, AA=v4
+        x
+    }
+    let cls = C {
+        ext: false,
+        class: "Lpin/Dnan;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![mm("cmpl", 0x2f), mm("cmpg", 0x30)],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    for (name, want) in [("cmpl", -1), ("cmpg", 1)] {
+        let midx: GIdx = ix.m("Lpin/Dnan;", name).into();
+        let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+            Ok(v) => v,
+            Err(_) => panic!("double cmp {name} invoke must succeed"),
+        };
+        assert_eq!(r, Some(V::I32(want)), "double {name} NaN bias wrong");
+    }
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
