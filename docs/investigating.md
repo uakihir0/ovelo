@@ -44437,6 +44437,12 @@ cont.2301 — goto/32 30t pin GREEN (+1 test):
 - goto32_jumps_by_signed_unit_offset: skips the wrong const, lands exactly — first-try green. Branch-form coverage now spans 10t/20t/30t.
 - Exact next: iget-wide quick path or packed-switch negative-key pin; census cadence maintained; deferred list unchanged.
 
+cont.2302 — packed-switch negative-first-key pin GREEN (+1 test):
+- packed_switch_negative_first_key_indexes_signed: input -2 selects middle target with first_key=-3 — signed key arithmetic exact.
+- Fixture lesson: packed-switch payload size field is ONE unit (not u32!) — layout: ident 1u, size 1u, first_key 2u, targets 2u each. Writing size as 2 units shifts first_key/targets by one unit → dex.code.branch_target at LOAD validation. Validation caught the corruption before execution — the loader's switch-case verifier is itself proven working.
+- Scalar census re-confirmed cont.2301: 4.00 allocs/call, 665ns — evidence scalar-confirm-cont2301.log.gz.
+- Exact next: sparse-switch negative-key pin or sget-wide pin; census cadence maintained; deferred list unchanged.
+
 cont.7066 — secuso battleship SETUP CHAIN (secuso family #24): SKIP fires → correct game-setup screen (correct 2-player mode icons, correct 5x5 board-size stepper, correct RANDOM/MANUAL buttons). Honest: RANDOM PLACEMENT hit-negative — hit variance within app continues. photoediting/anonvpn/trovepass render rich partial; watt blank.
 
 cont.7067 — diceware GENERATION FLAGSHIP: correct 6-word diceware passphrase generated + correct wordlist radio selection + correct entropy explanation text + correct randomness-source radios — secure-random generation pipeline end-to-end. Honest: NEW/USE buttons overlap (measure defect). plexus/conceal render partial; audio_analyzer dark shell.

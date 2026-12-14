@@ -35219,6 +35219,55 @@ fn goto32_jumps_by_signed_unit_offset() {
     assert_eq!(r, Some(V::I32(42)), "goto/32 must skip the 111 const and land on 42");
 }
 
+// packed-switch negative-first-key pin (cont.2302): keys are SIGNED
+// — a negative first_key must index targets by signed arithmetic, so
+// input -2 selects the middle target exactly.
+#[test]
+fn packed_switch_negative_first_key_indexes_signed() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/PswN;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 2,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0xe012, // u0: const/4 v0,-2 — lit nibble 0xe (sign-extended -2) bits12-15, A=0
+                0x002b, 0x000f, 0x0000, // u1-3: packed-switch v0,+15 — payload at u16, offset counted from u1
+                0x0113, 0x03e7, // u4-5: const/16 v1,999 — default fallthrough
+                0x010f, // u6: return v1 — 11x AA=1
+                0x0113, 0x001e, // u7-8: key -3 target: const/16 v1,30
+                0xfd28, // u9: goto u6 — offset -3, 10t signed byte in high byte
+                0x0113, 0x0014, // u10-11: key -2 target: const/16 v1,20
+                0xfa28, // u12: goto u6 — offset -6
+                0x0113, 0x000a, // u13-14: key -1 target: const/16 v1,10
+                0xf728, // u15: goto u6 — offset -9
+                // u16: packed-switch payload — ident (1 unit), size=3 (1 unit!), first_key=-3 (2 units), targets +6/+9/+12 from u1
+                0x0100, 0x0003, 0xfffdu16, 0xffffu16,
+                0x0006, 0x0000, 0x0009, 0x0000, 0x000c, 0x0000,
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/PswN;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("packed-switch invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(20)), "input -2 must select the middle target (signed first_key arithmetic)");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
