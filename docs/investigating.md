@@ -45994,3 +45994,5 @@ to the dex, so device avoidance must come from INPUTS, not threading:
     feeder funnels through this one bug.
 
 cont.2460 — mul-long/2addr write-back pin GREEN after fixture fix (+1 test; 65536² = 2³² wide multiply). Encoding nail-down reinforcement: const-wide 51l payload units are LE u16s at <<0/16/32/48 — 65536 needs unit1=0x0001 (NOT unit2), misplacement made operands 2³² and product wrapped to exactly 0 — perfectly discriminating again. + instantiate census re-confirmed isolated: 0.01 allocs/call — evidence instantiate-confirm-cont2460.log.gz. Exact next: scalar census cadence + div-float/2addr pin; deferred list unchanged.
+
+cont.7215 — GAME #37 secuso dicer (family #28): OKAY chain → correct main (5 dice correct pip faces) → ROLL THE DICE fired: re-rolled 5+1+4+4+6 with Sum: 20 EXACTLY matching pip arithmetic — dice+sum chain end-to-end. Honest note: 'Number of dice: 56'/'Number of faces:' label overlap (measure family).
