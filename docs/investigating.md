@@ -43103,6 +43103,15 @@ cont.2146 — guest invoke-virtual pin GREEN + post-merge re-verify:
 
 cont.6939 — fossify.gallery (MAJOR): FLAGSHIP media pipeline — folder view enumerates real stored media (Pictures 4), folder tap navigates in, 4 image thumbnails decode and grid-render correctly. End-to-end media enumeration + bitmap decode + navigation. darknetcrawler/BodhiTimer/times/shopwithmom/determapp/fall/chemistrylab/autooffbluetooth probed in wave.
 
+cont.2147 — null invoke-virtual pin GREEN:
+- invoke_virtual_on_null_receiver_fails: virtual call on null receiver errors — NPE semantics on the most common exception path in real guest code. Suite 1020.
+- Exact next: ref-lane census re-confirmation; one correctness pin per segment; deferred list unchanged.
+
 cont.6940 — wave batch: pindroid login correct; subster dark welcome beautiful (Subsonic game); jabralibre/networktoggle/exa/diceware/dolidroidpro/freeview/prose probed.
 
 cont.6941 — transdroid (MAJOR torrent client): deep chain — Add server fires → full New-server form materializes (Xirvik seedbox auto-setup card, Client type Transmission correct default, Web interface URL, Detected-settings section, credential fields). nightdream: FLAGSHIP deskclock — correct current time (1:05 AM) + correct date (Monday, December 14) + notification badge. fantastischmemo dark shell; jrbpsurvey/itsdicey/delist/bluelinesolarinfo/chordprogressionhelper/debtcalc/gymwen/udderance probed in wave.
+
+cont.2148 — null array-store pin GREEN + ref census confirm:
+- null_array_store_always_succeeds: null stores into typed reference arrays cleanly 10x — covariance lane fully triangular (mismatch rejected, subtype accepted, null accepted). Suite 1021+.
+- Ref dispatch census re-confirmed isolated (evidence: ref-dispatch-confirm-cont2148.log.gz).
+- Exact next: census re-confirmations; one correctness pin per segment; deferred list unchanged.

@@ -27344,6 +27344,126 @@ fn guest_invoke_virtual_dispatches_exactly() {
     assert_eq!(r, Some(V::I32(7)), "virtual dispatch must select the subclass override");
 }
 
+// Null invoke-virtual pin (cont.2147): a virtual call on a null
+// receiver must surface NPE semantics — the single most common
+// exception in real guest code.
+#[test]
+fn invoke_virtual_on_null_receiver_fails() {
+    let base = C {
+        ext: false,
+        class: "Lpin/Nv;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "val",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: true,
+            regs: 2,
+            ins: 1,
+            outs: 0,
+            insns: vec![0x3012, 0x000f],
+            tries: vec![],
+        }],
+    };
+    let caller = C {
+        ext: false,
+        class: "Lpin/Nvc;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 2,
+            ins: 0,
+            outs: 1,
+            insns: vec![
+                0x0012, // const/4 v0,0 — null receiver
+                0x106e, 0x0000, 0x0000, // invoke-virtual {v0}, val — idx patched
+                0x000c,
+                0x000f,
+            ],
+            tries: vec![],
+        }],
+    };
+    let (mut bytes, ix) = build(&[base, caller]);
+    let vi = ix.m("Lpin/Nv;", "val") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x106e {
+            bytes[i + 2..i + 4].copy_from_slice(&vi.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Nvc;", "mk").into();
+    let r = vm.invoke(midx, vec![], InvokeKind::Static);
+    assert!(r.is_err(), "invoke-virtual on null receiver must fail");
+}
+
+// Null array-store pin (cont.2148): storing null into any reference
+// array is always legal — an over-strict store check here breaks
+// every sparse object array in real code.
+#[test]
+fn null_array_store_always_succeeds() {
+    ovelo_dex::testdex::extra_type("[Lpin/NsB;");
+    let elem = C {
+        ext: false,
+        class: "Lpin/NsB;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![],
+    };
+    let tester = C {
+        ext: false,
+        class: "Lpin/NsT;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "V",
+            params: &[],
+            is_virtual: false,
+            regs: 4,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x3012, // const/4 v0,3 — size
+                0x0123, 0x0000, // new-array v1,v0,[Lpin/NsB; — patched
+                0x0012, // const/4 v0,0 — index (also v2 stays 0=null value)
+                0x0212, // const/4 v2,0 — null value explicit
+                0x024d, 0x0001, // aput-object v2,v1,v0 — null store must succeed
+                0x000e,
+            ],
+            tries: vec![],
+        }],
+    };
+    let (mut bytes, ix) = build(&[elem, tester]);
+    let aty = ix.t("[Lpin/NsB;") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x0123 {
+            bytes[i + 2..i + 4].copy_from_slice(&aty.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/NsT;", "mk").into();
+    for _ in 0..10 {
+        let r = vm.invoke(midx, vec![], InvokeKind::Static);
+        assert!(r.is_ok(), "null array store must succeed");
+    }
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
