@@ -43850,3 +43850,7 @@ cont.2235 — goto/16 backward pin GREEN (two fixture bugs caught by value-asser
 - Exact next: census cadence; next lane — sub-float exact cancellation or aput positive-boundary index (at size exactly) pin; deferred list unchanged.
 
 cont.7014 — unmukto BENGALI COMPLEX-SCRIPT evidence: correct conjunct rendering (উন্মুক্ত/প্রভাত/বর্ণানুক্রম) + correct setup UI — complex-script shaping beyond Tamil/CJK confirmed. passky/videomator/oceannex/bmi: shells/dark.
+
+cont.2236 — aput at-size boundary pin GREEN:
+- aput_at_size_index_does_not_succeed: index==size throws — exclusive boundary pinned on store path. Bounds matrix now: load/store × negative/positive-over/at-size. Suite 1095+.
+- Exact next: aput last-valid-index succeeds complement or sub-float cancellation; census cadence maintained; deferred list unchanged.
