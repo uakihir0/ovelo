@@ -14079,10 +14079,6 @@ fn json_stringer(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Op
         }
         "value" => {
             let v = args.get(1).copied().unwrap_or(V::Ref(0));
-            // Primitive boolean and int share the same V::I32 storage, so the
-            // invocation signature is the only faithful discriminator. Boxed
-            // Booleans must keep their object identity here too: unboxing them
-            // before dumping would erase the same type information.
             let piece = if sig.starts_with("(Z)") {
                 if i32v(v) == 0 { "false".into() } else { "true".into() }
             } else {
