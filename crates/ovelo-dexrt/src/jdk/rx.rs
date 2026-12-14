@@ -1342,14 +1342,20 @@ impl<'a> Bt<'a> {
         caps: &mut [Option<usize>],
         next: usize,
     ) -> Option<usize> {
-        let can_exit = count >= min;
-        let more = max.is_none_or(|m| count < m);
         let strict = Self::rep_body_strict(inner);
+        // JDK Loop/LazyLoop fall-through: when the zero-length position
+        // guard blocks a further iteration, control falls to the exit
+        // REGARDLESS of the mandatory count — oracle: `(?:a|()){2}` even
+        // matches the empty input, and `(?:a|()){2}\1b` matches `b`
+        // with group 1 empty. Only the guard-blocked path bypasses the
+        // minimum; a FAILED mandatory iteration still fails the rep.
+        let guard_blocked = strict && !progressed && count > 0;
+        let can_exit = count >= min || guard_blocked;
+        let more = max.is_none_or(|m| count < m);
         let can_iter = more && if strict {
             // Loop/Prolog path — the position guard wraps even the
             // mandatory count: any empty iteration blocks every further
-            // iteration, and if the minimum is left unsatisfied the
-            // repetition fails outright (can_exit stays false below).
+            // iteration.
             progressed
         } else {
             progressed || !can_exit
@@ -2925,6 +2931,27 @@ mod tests {
         assert_eq!(full("(?:\\1a|())*", "a"), None);
         assert_eq!(full("(?:\\1a|())+", "a"), None);
         assert_eq!(full("(?:\\1a|()){1,2}?", "a"), None);
+    }
+
+    #[test]
+    fn guard_blocked_exit_bypasses_min_oracle() {
+        use super::Rx;
+        fn full(pat: &str, input: &str) -> bool {
+            let rx = Rx::compile(pat).unwrap();
+            let chars = t(input);
+            rx.matches(&chars, 0, chars.len()).is_some()
+        }
+        // JDK Loop/LazyLoop fall-through — the guard-blocked exit
+        // ignores the mandatory minimum entirely.
+        assert!(full("(?:a|()){2}\\1b", "b"));
+        assert!(full("(?:a|()){2}b", "b"));
+        assert!(full("(?:a|()){2}a", "aa"));
+        assert!(full("(?:a|()){3}\\1b", "b"));
+        assert!(full("(?:a|()){2}", ""));
+        assert!(full("(a?){2}a", "a"));
+        // failed mandatory iterations still fail — `(?:a){2}` on `a`
+        // must not match.
+        assert!(!full("(?:a){2}", "a"));
     }
 
     #[test]
