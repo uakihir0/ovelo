@@ -28486,6 +28486,77 @@ fn move_result_wide_delivers_both_halves() {
     assert_eq!(r, Some(V::I32(5)), "wide result 0x100000005L must truncate to exactly 5 — both halves survived");
 }
 
+// move-result-object identity pin (cont.2170): an object returned
+// across invoke-static must be the SAME object — field state written
+// before the return reads back exactly after the handoff.
+#[test]
+fn move_result_object_preserves_identity_state() {
+    let callee = M {
+        name: "make",
+        lits: &[],
+        ret: "Lpin/Mro;",
+        params: &[],
+        is_virtual: false,
+        regs: 3,
+        ins: 0,
+        outs: 0,
+        insns: vec![
+            0x0022, 0x0000, // new-instance v0 — patched
+            0x7212, // const/4 v2,7
+            0x0259, 0x0000, // iput v2,v0,field — 22c A=v2 bits8-11, B=v0 bits12-15 → 0x0259; idx patched
+            0x0011, // return-object v0 — op 0x11; AA=0
+        ],
+        tries: vec![],
+    };
+    let caller = M {
+        name: "mk",
+        lits: &[],
+        ret: "I",
+        params: &[],
+        is_virtual: false,
+        regs: 3,
+        ins: 0,
+        outs: 0,
+        insns: vec![
+            0x0071, 0x0000, 0x0000, // invoke-static {} — idx patched
+            0x000c, // move-result-object v0 — op 0x0c; AA=0
+            0x0152, 0x0000, // iget v1,v0,field — idx patched
+            0x010f, // return v1
+        ],
+        tries: vec![],
+    };
+    let cls = C {
+        ext: false,
+        class: "Lpin/Mro;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[("I", "x")],
+        methods: vec![callee, caller],
+    };
+    let (mut bytes, ix) = build(&[cls]);
+    let ty = ix.t("Lpin/Mro;") as u16;
+    let fi = ix.f("Lpin/Mro;", "x") as u16;
+    let mi = ix.m("Lpin/Mro;", "make") as u16;
+    for i in (0..bytes.len().saturating_sub(6)).step_by(2) {
+        let w = u16::from_le_bytes([bytes[i], bytes[i + 1]]);
+        if w == 0x0022 {
+            bytes[i + 2..i + 4].copy_from_slice(&ty.to_le_bytes());
+        } else if w == 0x0259 || w == 0x0152 {
+            bytes[i + 2..i + 4].copy_from_slice(&fi.to_le_bytes());
+        } else if w == 0x0071 {
+            bytes[i + 2..i + 4].copy_from_slice(&mi.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Mro;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("move-result-object invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(7)), "field written pre-return must read back exactly post-handoff");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern

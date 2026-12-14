@@ -43305,3 +43305,7 @@ cont.2168 — const-wide/high16 pin GREEN:
 cont.2169 — move-result-wide pairing pin GREEN:
 - move_result_wide_delivers_both_halves: wide result 0x100000005L crosses invoke-static with both halves intact (truncates to exactly 5) — wide handoff pairing pinned end to end. Suite crosses 1040. Encoding notes: return-wide is 11x op 0x10, move-result-wide 0x0b.
 - Exact next: move-result-object identity pin (same object reference across the handoff); census cadence maintained; deferred list unchanged.
+
+cont.2170 — move-result-object identity pin GREEN:
+- move_result_object_preserves_identity_state: field written pre-return reads back exactly post-handoff — object identity across invoke-static pinned. Result-handoff coverage now spans int (cont.2143), wide (cont.2169), object (cont.2170). Suite 1041+.
+- Exact next: instance-of array type probe or next lane; census cadence maintained; deferred list unchanged.
