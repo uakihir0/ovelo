@@ -35871,6 +35871,46 @@ fn shl_long_count_masks_to_6_bits() {
     assert_eq!(r, Some(V::I64(2)), "1L << 65 must mask count to 1 → 2");
 }
 
+// ushr-long 6-bit mask pin (cont.2312): -1L >>> 65 masks count to 1
+// and zero-fills — 0x7fffffffffffffff exactly, combining both rules.
+#[test]
+fn ushr_long_masks_count_and_zero_fills() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Ushl6;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "J",
+            params: &[],
+            is_virtual: false,
+            regs: 5,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                // const-wide v0,-1 — all units 0xffff
+                0x0018, 0xffffu16, 0xffffu16, 0xffffu16, 0xffffu16,
+                0x0213, 0x0041, // const/16 v2,65
+                0x03a5, 0x0200, // ushr-long v3,v0,v2 — op 0xa5 23x: AA=3; BB=v0 low, CC=v2 high → 0x0200
+                0x0310, // return-wide v3
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Ushl6;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("ushr-long invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I64(0x7fffffffffffffffu64 as i64)), "-1L >>> 65 = -1L >>> 1 logical");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern

@@ -44550,3 +44550,7 @@ cont.2310 — shl-long 6-bit count mask pin GREEN (+1 test):
 cont.2311 — full-suite re-verify GREEN + ref census re-confirmed:
 - post-merge lib.rs auto-merge: 1157 passed / 19 ignored / 0 failed (1176 total). ref dispatch census isolated: 8.00 allocs/call, 804ns — evidence ref-dispatch-confirm-cont2311.log.gz.
 - Exact next: ushr-long 6-bit mask or cmp-long equality pin; census cadence maintained; deferred list unchanged.
+
+cont.2312 — ushr-long mask+fill pin GREEN (+1 test):
+- ushr_long_masks_count_and_zero_fills: -1L>>>65 = 0x7fffffffffffffff — first-try green. Long shift coverage complete (shl/shr/ushr × mask × fill).
+- Exact next: shr-long 6-bit or double-to-int saturation boundary pin; census cadence maintained; deferred list unchanged.
