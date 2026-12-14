@@ -42966,3 +42966,8 @@ cont.2131 — const-string pin GREEN:
 - Exact next: instantiate census re-confirmation; one correctness pin per segment; deferred list unchanged.
 
 cont.6931 — duckassist (Duck.ai webwrapped): webview content renders FULLY — complex page with logo bitmap, input pill, model selector dropdown, suggestion chips, styled links. Strong webview-positive evidence #2 (after trailence). Honest caveat: in-webview input/hit negative (type doesn't land, hit-routing family). mhworlddatabase: correct tabs shell but monster list empty (db-seed/async family).
+
+cont.2132 — instance field roundtrip pin GREEN + instantiate census confirm:
+- iput_iget_roundtrip_reads_back_exact_value: write 7 read back exactly 7 — field slot identity pinned value-first. Field lane extended.
+- Instantiate 3.00/4.00 allocs/call re-confirmed isolated on current tree (evidence: instantiate-confirm-cont2132.log.gz) — post-merge floor intact.
+- Exact next: census re-confirmations; one correctness pin per segment; deferred list unchanged.

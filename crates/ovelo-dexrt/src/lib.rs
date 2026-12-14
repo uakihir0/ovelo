@@ -26565,6 +26565,53 @@ fn const_string_yields_live_reference() {
     }
 }
 
+// Instance field roundtrip pin (cont.2132): iput then iget on the
+// same object must read back the exact value — field slot identity
+// across write/read is the backbone of all guest state.
+#[test]
+fn iput_iget_roundtrip_reads_back_exact_value() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Fd;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[("I", "x")],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 3,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0022, 0x0000, // new-instance v0, Lpin/Fd;
+                0x7112, // const/4 v1,7 — reg bits 8-11, lit bits 12-15
+                0x0159, 0x0000, // iput v1,v0,field — A=value bits8-11, B=obj bits12-15, idx patched
+                0x0252, 0x0000, // iget v2,v0,field — A=2 low nibble of high byte, B=0
+                0x020f, // return v2
+            ],
+            tries: vec![],
+        }],
+    };
+    let (mut bytes, ix) = build(&[cls]);
+    let ty = ix.t("Lpin/Fd;") as u16;
+    let fi = ix.f("Lpin/Fd;", "x") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        let w = u16::from_le_bytes([bytes[i], bytes[i + 1]]);
+        if w == 0x0022 {
+            bytes[i + 2..i + 4].copy_from_slice(&ty.to_le_bytes());
+        } else if w == 0x0159 || w == 0x0252 {
+            bytes[i + 2..i + 4].copy_from_slice(&fi.to_le_bytes());
+        }
+    }
+    let mut v = vm(bytes);
+    let r = v.run("Lpin/Fd;", "mk", &[]).unwrap();
+    assert_eq!(r, Some(V::I32(7)), "iget must read back exactly what iput wrote");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
