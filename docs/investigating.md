@@ -44646,3 +44646,5 @@ cont.7085 — breakthrough landscape menu: correct sky/clouds + logo + LIVE ANIM
 cont.2324 — xor-lit8 sign-extended-literal pin GREEN (+1 test):
 - xor_int_lit8_sign_extends_literal: 5 xor -1 = -6 bitwise-NOT exact — full-suite re-verify also green 1173+19=1192 post-merge.
 - Exact next: shl-lit8/shr-lit8 count-mask or mul-lit8 sign-extension pin; census cadence maintained; deferred list unchanged.
+
+cont.7086 — instarepost correct onboarding (correct logo bitmap + 7-dot pager + arrows). todotree correct root-node + correct bottom action items. logcat/localcrop contentful renders.
