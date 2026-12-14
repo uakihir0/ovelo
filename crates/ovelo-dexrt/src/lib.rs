@@ -30274,6 +30274,60 @@ fn goto16_jumps_exact_offset() {
     assert_eq!(r, Some(V::I32(7)), "goto/16 must skip dead code landing exactly on target");
 }
 
+// Unary neg/not pin (cont.2202): neg-int of 5 is exactly -5 and
+// not-int of 0 is exactly -1 — bit-exact unary semantics every
+// sign/bit manipulation depends on.
+#[test]
+fn neg_and_not_are_bit_exact() {
+    fn m(name: &'static str, op: u16, lit: u16) -> M {
+        M {
+            name,
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 3,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                ((lit << 12) | 0x12) as u16, // const/4 v0,lit
+                0x107b, // unary v1,v0 — op patched; 12x high byte (B<<4)|A = (0<<4)|1 = 0x01
+                0x010f, // return v1
+            ],
+            tries: vec![],
+        }
+        .tap_op(op)
+    }
+    trait TapOp {
+        fn tap_op(self, op: u16) -> Self;
+    }
+    impl TapOp for M {
+        fn tap_op(mut self, op: u16) -> Self {
+            self.insns[1] = 0x0100 | op; // high byte 0x01, op in low byte
+            self
+        }
+    }
+    let cls = C {
+        ext: false,
+        class: "Lpin/Neg;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![m("neg", 0x7b, 5), m("not", 0x7c, 0)],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    for (name, want) in [("neg", -5), ("not", -1)] {
+        let midx: GIdx = ix.m("Lpin/Neg;", name).into();
+        let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+            Ok(v) => v,
+            Err(_) => panic!("unary {name} invoke must succeed"),
+        };
+        assert_eq!(r, Some(V::I32(want)), "unary {name} wrong");
+    }
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern

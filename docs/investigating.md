@@ -43586,3 +43586,7 @@ cont.2200 — double NaN conversion pin GREEN:
 cont.2201 — goto/16 pin GREEN:
 - goto16_jumps_exact_offset: forward jump skips dead wrong-value code landing exactly on target — 20t format branch pinned. Branch coverage: if-eqz/if-nez both directions, backward loops, switch payloads, goto, goto/16. Suite 1067+.
 - Exact next: neg/not unary ops pin or next lane; census cadence maintained; deferred list unchanged.
+
+cont.2202 — unary neg/not pin GREEN:
+- neg_and_not_are_bit_exact: neg-int 5 → exactly -5, not-int 0 → exactly -1 — bit-exact unary semantics pinned. Suite 1068+.
+- Exact next: census cadence; next lane — wide unary or array-length-of-zero edge; deferred list unchanged.
