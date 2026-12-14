@@ -43846,6 +43846,46 @@ fn mul_long_2addr_writes_back_in_place() {
     );
 }
 
+// div-float/2addr asymmetric operand-order pin (cont.2461): division is
+// non-commutative — the write-back form must compute FIRST/SECOND in
+// place (7.0/2.0 = 3.5, never 2.0/7.0).
+#[test]
+fn div_float_2addr_operand_order() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Df2;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "F",
+            params: &[],
+            is_virtual: false,
+            regs: 2,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0014, 0x0000, 0x40e0, // u0-2: const v0,0x40e00000 — 7.0f
+                0x0114, 0x0000, 0x4000, // u3-5: const v1,0x40000000 — 2.0f
+                0x10c9, // u6: div-float/2addr v0,v1 — op 0xc9 — A=0,B=1 → 0x10
+                0x000f, // u7: return v0
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Df2;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("div-float/2addr invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::F32(3.5)), "7.0/2.0 = 3.5 first-over-second in place");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
