@@ -43329,3 +43329,5 @@ closers. (3) fossify gallery mass-strip leaf closed as a false premise
 in cont.6939. AnkiDroid visual verification post-P_CONTEXT: deck list,
 counts, footer, FAB icon all correct; residual divergence is the FAB
 width-collapse animation fidelity only.
+
+cont.6966 — salmontracker DISMISS CHAIN: "Not now" fires → full dashboard materializes: correct scheduler introspection ("Last check: Never" + "Next background window: After the app schedules its first background window" — accurate WorkManager state) + river/species/run metadata cards. Honest caveats: (1) title white-on-light contrast defect; (2) CHECK FOR NEW COUNTS tap produces no visible change — hit negative. farebot: correct NFC introspection degradation ("NFC off" accurate) with measure-overlap caveats.
