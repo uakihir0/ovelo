@@ -42759,3 +42759,5 @@ cont.6885 — x4x4: flagship audio-DSP control render. openDSP-4x4 renders the c
 cont.6886 — polymarketviewer: live category tabs fetched (2028 Election, Avengers: Doomsday — real current prediction-market events) but honest negative: the market feed still Loading at 18s — async network family.
 
 cont.6887 — wave: noisecapture correct privacy-policy render with proper hyperlink tinting (CONTINUE no-change — likely requires scroll-first), gobandroid degraded fallback activity.
+
+cont.6888 — timeclock: correct full render (task input, Start, bottom nav Clock/List/Metrics); honest negative: input-field tap+type did not land text.
