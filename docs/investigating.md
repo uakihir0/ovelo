@@ -44883,3 +44883,5 @@ cont.2357 — sget-wide unwritten static zero pin GREEN (+1 test) + ref census r
 cont.2358 — iget unwritten instance field zero pin GREEN (+1 test): fresh instance storage zero-initializes exactly. Exact next: object-array default null element pin or long-to-int/saturation edge; census cadence maintained; deferred list unchanged.
 
 cont.2359 — or-int three-register pin GREEN (+1 test): plain (non-2addr) int binop lane opens — disjoint lanes combine exactly; 23x unit1 = CC<<8|BB confirmed live. Exact next: ushr/shr three-register sign-fill pair + scalar census cadence; deferred list unchanged.
+
+cont.2360 — ushr/shr three-register fill pins GREEN (+2 tests): plain-form shifts zero-fill vs sign-fill exactly — same input INT_MIN yields 0x08000000 vs 0xf8000000 discriminating. Exact next: and/xor three-register lanes or move-wide-object identity; census cadence maintained (scalar due); deferred list unchanged.

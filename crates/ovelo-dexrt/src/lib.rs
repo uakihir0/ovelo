@@ -38635,6 +38635,87 @@ fn or_int_three_register_combines_disjoint_lanes() {
     assert_eq!(r, Some(V::I32(0x00ffff00)), "disjoint lanes must combine exactly");
 }
 
+// ushr-int/shr-int three-register fill-difference pins (cont.2360):
+// the plain forms zero-fill vs sign-fill exactly like the 2addr and
+// lit8 variants — one input, two ops, disjoint results.
+#[test]
+fn ushr_int_three_register_zero_fills() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Ush3;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 4,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0014, 0x0000, 0x8000, // u0-2: const v0,0x80000000 — INT_MIN; LE units low first
+                0x4112, // u3: const/4 v1,4 — shift count 4; lit 4 A=1 → 0x4112
+                0x029a, 0x0100, // u4-5: ushr-int v2,v0,v1 — op 0x9a AA=2; unit1 CC<<8|BB = 1<<8|0
+                0x020f, // u6: return v2
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Ush3;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("ushr invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(0x08000000)), "logical shift must zero-fill the high bits");
+}
+
+#[test]
+fn shr_int_three_register_sign_fills() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Shr3;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 4,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0014, 0x0000, 0x8000, // u0-2: const v0,0x80000000 — INT_MIN
+                0x4112, // u3: const/4 v1,4
+                0x0299, 0x0100, // u4-5: shr-int v2,v0,v1 — op 0x99 AA=2; same operand layout
+                0x020f, // u6: return v2
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Shr3;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("shr invoke must succeed"),
+    };
+    assert_eq!(
+        r,
+        Some(V::I32(0xf8000000u32 as i32)),
+        "arithmetic shift must sign-fill the high bits"
+    );
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
