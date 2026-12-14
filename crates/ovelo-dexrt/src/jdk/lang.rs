@@ -6936,6 +6936,16 @@ fn throwable_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<O
     };
     Ok(match name {
         "<init>" => {
+            let runtime_class = class_of(vm, args[0]);
+            if file_system_exception_family(&runtime_class)
+                || vm.assignable_desc(&runtime_class, "Ljava/nio/file/FileSystemException;")
+            {
+                let file = args.get(1).copied().filter(|v| !matches!(v, V::Ref(0)));
+                let other = args.get(2).copied().filter(|v| !matches!(v, V::Ref(0)));
+                let reason = args.get(3).copied().filter(|v| !matches!(v, V::Ref(0)));
+                seed_file_system_exception(vm, h, file, other, reason);
+                return Ok(Some(None));
+            }
             // Throwable(msg) / Throwable(cause) / Throwable(msg, cause):
             // host classes have no dex <init> — store the args on pseudo
             // fields so getMessage/getCause and crash reporting see them.

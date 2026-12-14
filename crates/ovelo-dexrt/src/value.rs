@@ -64,6 +64,8 @@ pub enum Obj {
         descriptor: String,
         /// Diagnostic detail (message).
         detail: String,
+        /// Pseudo/field values keyed like `Instance` fields.
+        fields: HashMap<u64, V>,
     },
     /// Host-provided class (framework/JDK): the class isn't defined in
     /// the DEX, so all behavior comes from builtins. `fields` keeps
@@ -1113,6 +1115,9 @@ impl Heap {
                 }
                 Some(Obj::Array { data, .. }) => {
                     wl.extend(data.iter().filter_map(handle));
+                }
+                Some(Obj::Throwable { fields, .. }) => {
+                    wl.extend(fields.values().filter_map(handle));
                 }
                 Some(Obj::Host { fields, state, .. }) => {
                     wl.extend(fields.values().filter_map(handle));

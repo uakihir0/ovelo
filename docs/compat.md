@@ -203,7 +203,6 @@ as pre-tap composition collapse in a 7/8-green gate run.
 |------|--------|--------------|
 | `fcntl(F_DUPFD)` on virtual fds | Benign | Fails only for ovelo virtual stand-in fds; guests treat it as non-fatal. A full virtual-fd duplication layer has no observed consumer. |
 | Shizuku/root-service absence | Graceful | Apps probing Shizuku receive clean absence; root-required features remain unavailable. |
-| `FileSystemException` detail fidelity | Deferred | Some constructor/detail-message combinations lose path/reason text; needs a focused repro before fixing. |
 | Compose cancellation baseline | Needs Android baseline | A physical-device or emulator baseline is still needed before treating startup cancellation counts as definitive runtime defects. |
 
 ## Famous apps — assessment

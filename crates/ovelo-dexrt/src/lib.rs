@@ -608,9 +608,8 @@ pub struct Vm {
             (std::rc::Rc<str>, std::rc::Rc<Vec<(GIdx, Vec<std::rc::Rc<str>>)>>),
         >,
     >,
-    /// handle → ParseException error offset — throwable objects carry
-    /// no pseudo-field map, so parse failures record the offset here
-    /// for `getErrorOffset` to read back.
+    /// handle → ParseException error offset — parse failures record the
+    /// offset here for `getErrorOffset` to read back.
     parse_error_offsets: HashMap<u32, i32>,
     /// Last framework stub calls (callee only), for uncaught reports —
     /// a crash usually follows a stub that returned a placeholder.
@@ -7383,7 +7382,7 @@ impl Vm {
             .map(|s| format!(" thrown in {}", s.render(self)))
             .unwrap_or_default();
         let mut base = match self.heap.get(h) {
-            Some(Obj::Throwable { descriptor, detail }) => {
+            Some(Obj::Throwable { descriptor, detail, .. }) => {
                 format!("{descriptor}: {detail}{site}")
             }
             Some(Obj::Instance { class_idx, fields }) => {
@@ -7399,7 +7398,7 @@ impl Vm {
                             Some(Obj::Str(t)) if !t.is_empty() => {
                                 extra.push_str(&format!(": {t}"));
                             }
-                            Some(Obj::Throwable { descriptor, detail }) => {
+                            Some(Obj::Throwable { descriptor, detail, .. }) => {
                                 extra.push_str(&format!(" caused by {descriptor}: {detail}"));
                             }
                             _ => {}
@@ -8681,9 +8680,14 @@ impl Vm {
                 "Ljava/lang/Throwable;",
                 "Ljava/lang/Object;",
             ],
-            "Ljava/nio/file/FileAlreadyExistsException;"
+            "Ljava/nio/file/AccessDeniedException;"
+            | "Ljava/nio/file/AtomicMoveNotSupportedException;"
+            | "Ljava/nio/file/FileAlreadyExistsException;"
+            | "Ljava/nio/file/FileSystemLoopException;"
             | "Ljava/nio/file/NoSuchFileException;"
-            | "Ljava/nio/file/DirectoryNotEmptyException;" => &[
+            | "Ljava/nio/file/DirectoryNotEmptyException;"
+            | "Ljava/nio/file/NotDirectoryException;"
+            | "Ljava/nio/file/NotLinkException;" => &[
                 "Ljava/nio/file/FileSystemException;",
                 "Ljava/io/IOException;",
                 "Ljava/lang/Exception;",
@@ -9426,6 +9430,27 @@ impl Vm {
     }
 
     pub(crate) fn throw_builtin(&mut self, descriptor: &str, detail: &str) -> E {
+        self.throw_builtin_impl(descriptor, detail, None)
+    }
+
+    pub(crate) fn throw_file_exception(
+        &mut self,
+        descriptor: &str,
+        file: &str,
+        other: Option<&str>,
+        reason: Option<&str>,
+    ) -> E {
+        let detail = jdk::file_system_exception_message(Some(file), other, reason)
+            .unwrap_or_default();
+        self.throw_builtin_impl(descriptor, &detail, Some((Some(file), other, reason)))
+    }
+
+    fn throw_builtin_impl(
+        &mut self,
+        descriptor: &str,
+        detail: &str,
+        fs_parts: Option<(Option<&str>, Option<&str>, Option<&str>)>,
+    ) -> E {
         if crate::dbg_flag("OVELO_THROWDBG") {
             let site = if self.stack.is_empty() {
                 "<no frame>".to_string()
@@ -9437,7 +9462,14 @@ impl Vm {
         let h = self.heap.alloc(Obj::Throwable {
             descriptor: descriptor.to_string(),
             detail: detail.to_string(),
+            fields: Default::default(),
         });
+        if let Some((file, other, reason)) = fs_parts {
+            let file = file.map(|text| jdk::jdynstr(self, text));
+            let other = other.map(|text| jdk::jdynstr(self, text));
+            let reason = reason.map(|text| jdk::jdynstr(self, text));
+            jdk::seed_file_system_exception(self, h, file, other, reason);
+        }
         // Runtime-generated throws carry no `throw` insn — credit the
         // frame that produced it so diagnostics name the method.
         if !self.stack.is_empty() {
@@ -16378,6 +16410,7 @@ impl Vm {
             let h = v.heap.alloc(crate::value::Obj::Throwable {
                 descriptor: "Ljava/lang/ArithmeticException;".into(),
                 detail: desc.into(),
+                fields: Default::default(),
             });
             v.throw_sites.insert(h, ThrowSite::Desc(site.clone().into()));
             Err(E::Throw(h))
