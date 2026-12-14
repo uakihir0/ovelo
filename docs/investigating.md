@@ -42472,3 +42472,5 @@ cont.6820 — wave: weechat+mhabit blank.
 cont.6821 — wave: suntimeswidget+guessiron blank.
 
 cont.6822 — audiometry: dialog-dismiss chain verified (woheller69 #7), hEARtest main renders.
+
+cont.6823 — binaryeye: correct camera-absent degradation + full scanner chrome render.
