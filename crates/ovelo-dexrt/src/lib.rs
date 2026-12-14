@@ -42566,6 +42566,56 @@ fn invoke_direct_calls_private_method() {
     assert_eq!(r, Some(V::I32(5)), "private method must return its constant");
 }
 
+// instanceof array-type pin (cont.2434): an array instance IS an
+// instance of its own array type — array runtime typing is exact.
+#[test]
+fn instanceof_array_type_matches() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Ioa;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 3,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x1112, // u0: const/4 v1,1 — len
+                0x1023, 0x0000, // u1-2: new-array v0,v1,[I — patched
+                0x0220, 0x0000, // u3-4: instance-of v2,v0,[I — 22c op 0x20; A=v2=2,B=v0=0 → high byte (0<<4)|2 = 0x02 → 0x0220; idx patched
+                0x020f, // u5: return v2
+            ],
+            tries: vec![],
+        }],
+    };
+    ovelo_dex::testdex::extra_type("[I");
+    let (mut bytes, ix) = build(&[cls]);
+    let ty = ix.t("[I") as u16;
+    let mut patched = 0;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        let u = u16::from_le_bytes([bytes[i], bytes[i + 1]]);
+        if u == 0x1023 || u == 0x0220 {
+            bytes[i + 2..i + 4].copy_from_slice(&ty.to_le_bytes());
+            patched += 1;
+        }
+    }
+    assert_eq!(patched, 2, "both array-type sites must be patched");
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Ioa;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("instanceof array invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(1)), "array must be instanceof its own type");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern

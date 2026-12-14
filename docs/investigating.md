@@ -45581,3 +45581,5 @@ cont.7186 — secuso recknoningskills correct onboarding but SKIP hit-negative. 
 cont.2433 — full-suite re-verification on merged tree: 1338 passed / 0 failed / 19 ignored + deep census re-confirmed isolated: 7.02 allocs/throw — evidence deep-throw-confirm-cont2433.log.gz. Exact next: shallow census cadence + sparse-switch negative-key ordering edge or invoke-interface default-method pin; deferred list unchanged.
 
 cont.7187 — lunatracker correct dialog structure but glyph-corruption: question-mark fallback tiles in place of images/text (bitmap-glyph corruption specimen).
+
+cont.2434 — instanceof array-type pin GREEN first-try (+1 test) + shallow census re-confirmed isolated: 5.02 allocs/throw — evidence shallow-throw-confirm-cont2434.log.gz. Array instanceof own type exact. Exact next: instantiate census cadence + instanceof array-vs-Object pin (arrays are objects) or sparse-switch missing-key default pin; deferred list unchanged.
