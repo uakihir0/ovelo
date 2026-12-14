@@ -45774,6 +45774,8 @@ cont.7200 — train_manager correct server-select structure (discovered/saved ta
 
 cont.2447 — rem-int/lit8 dividend-sign pin GREEN first-try (+1 test; -7%%3 = -1) + ref census re-confirmed isolated: 8.00 allocs/call — evidence ref-dispatch-confirm-cont2447.log.gz. lit8 arithmetic family nearly complete (add/rsub/mul/div/rem/and/or/xor). Exact next: deep census cadence + move-object/16 or div-int/lit8 zero-divisor fault pin; deferred list unchanged.
 
+cont.2448 — DUPLICATE-LANE discipline: drafted div-int/lit8-zero (dup of cont.2244) and aput-boolean-mask (dup of cont.2160 boolean_array_reads_mask_to_low_bit) pins, both REMOVED uncommitted after grep revealed existing coverage — lesson: grep the SEMANTIC lane not just the opcode name before writing (existing pins often name the behavior not the opcode). Suite unchanged at 1373. + deep census re-confirmed isolated: 7.02 allocs/throw — evidence deep-throw-confirm-cont2448.log.gz. Exact next: shallow census cadence + move-wide/16 lane (free per grep) pin; deferred list unchanged.
+
 cont.7201 — locationMapViewer live OpenStreetMap tile flagship: correct world coastlines + correct multilingual labels incl Arabic ليبيا AND TIFINAGH ⵍⵉⴱⵢⴰ (complex-script shaping evidence — new script family beyond Tamil/Bengali/Sinhala) + correct OSM attribution. Honest note: left portion of canvas blank — partial tile coverage artifact.
 
 cont.7202 — timescale scientifically-accurate geological eras (Hadeon 4567 / Eoarchean 4031±3 / Paleozoic 538.8±0.2 / Mesozoic 251.902±0.024) BUT heavy label overlap (measure-collapse family specimen). nztides/pollywog/nlweer/apod/pxerstudio dense caps queued.
