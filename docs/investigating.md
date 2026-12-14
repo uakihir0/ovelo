@@ -45704,3 +45704,52 @@ cont.7194 — redreader deep chain positive: ACCEPT fired → correct subreddit 
 cont.2442 — cmpg-float NaN positive-bias pin GREEN first-try (+1 test; +1 not 0/-1 — discriminates both equality and negative bias) + ref census re-confirmed isolated: 8.00 allocs/call — evidence ref-dispatch-confirm-cont2442.log.gz. NaN bias matrix now complete for float both directions + double both directions. Exact next: deep census cadence + wide-param virtual invoke pairing pin (long_param lane free); deferred list unchanged.
 
 cont.7195 — diditakemymeds correct empty-state + FAB; tap produced toolbar '+' change (honest note: ambiguous — didn't open add screen). synsound dense dark.
+
+
+## cont.7131 — DECISIVE: TRUE same-thread recursion in kotlin-reflect lazy initialization; runtime-corruption theories dead
+
+The recurdbg capture (AssertionError constructor interception, since the
+trim cascade swallows the original message — cont.7130) settles the
+discriminator completely. The firing stack in ONE thread:
+
+    invokeSuspend → b07.i (JSON decoder) → ui3.e/l → np3.invoke chains
+    (FOUR nested lazy invocations at depths 9/14/32/43) → serializer
+    construction (rr1.K / n.S / vs1.J) → REFLECTIVE method lookup
+    (os1.v returns java/lang/reflect/Method) → regex machinery
+    (e73.q → jn0, fg1.next over tm6.h0) — which calls back into the
+    app's OWN unobfuscated tokenizer:
+    SuggestedFeedRepositoryKt.tokenize / normalizeForTextMatch —
+    which itself uses kotlin lazy/regex internals (np3.invoke again)
+    → ui1.d collection building → hj1.i → hu1.t → tf3.f → hu1.t →
+    tf3.f — the hu1.t/tf3.f pair repeating in immediate succession at
+    the top — → the SAME lazy cell's invoke → guard fires.
+
+Facts now established:
+
+1. np3/op3 are NOT Kodein — they are kotlin stdlib lazy cell machinery
+   (SynchronizedLazyImpl family). The message's named lazy
+   `DeserializationComponentsForJava.ModuleData` is kotlin-reflect's
+   internal module-data lazy. qp3 is the lazy base/error machinery.
+2. The recursion is TRUE same-thread re-entry — np3.invoke frames nest
+   four deep within one thread's own dynamic extent. BOTH
+   runtime-corruption channels (stale sentinel / lock non-exclusion)
+   are dead: the sentinel is legitimately in-progress because the
+   outer initialization is still on the stack.
+3. The cycle path: serializer construction → kotlin-reflect method
+   resolution (os1.v) → regex/name-mangling tokenization → feeder app
+   tokenize code (unobfuscated names! — the app's own Regex use) →
+   kotlin internal lazy collections → serializer machinery again →
+   hu1.t/tf3.f ping-pong → re-entry into the same ModuleData lazy.
+4. Since shipping feeder does not crash on device, the circular path
+   must be ovelo-specific: kotlin-reflect on device resolves something
+   (a method lookup, a class query, a serializer cache hit) that breaks
+   the cycle, where ovelo's reflection emulation takes a fallback that
+   re-enters. The prime suspect is os1.v — reflective
+   java.lang.reflect.Method resolution feeding serializer construction.
+
+Next leaf: characterize os1.v / rr1.K / n.S — what method is being
+looked up reflectively, what does kotlin-reflect's serializer lookup
+need (KClass introspection, declared members, annotations), and which
+ovelo reflection answer diverges from device. This is now a bounded
+reflection-fidelity leaf — the coroutine/lock/park corruption space is
+fully closed.
