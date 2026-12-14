@@ -46079,3 +46079,5 @@ cont.7240 — cross_frame_mismatched_typed_handler_is_skipped pin GREEN (+1 test
 cont.7240 — gtfsrealtimemap correct welcome + correct emoji rendering (wave/heart) + correct language radio state. smartcookie/billthefarmer-notes dense positives.
 
 cont.7241 — farrelltonsolar.classic REPRODUCIBILITY confirmed: five correct analog gauges again + SAME 'android/widget/ListView@418' class-name fmt leak re-verified (leak family reproducible across boots). guitarfretboardtrainer correct shell. roamingborders dense.
+
+cont.7241 — fill_array_data_count_mismatch_faults pin GREEN (+1 test, suite ~1405): payload element count must equal array length exactly — short payload on longer array throws ArrayIndexOutOfBounds rather than partial-filling (engine already correct at fill_array exact-match guard; pin locks it). ref-dispatch census re-confirmed isolated: 8.00 allocs/call (862ns) — evidence ref-dispatch-confirm-cont7241.log.gz. Next: census rotation continues (next due: deep-throw), behavioral pin candidates narrowing — considering testdex c4() encoding helper to kill the recurring const/4 nibble trap at the source.
