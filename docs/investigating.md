@@ -44172,3 +44172,5 @@ is a pervasive Android idiom. Repro: boot com.ichi2.anki.a, tapview
 Default, watch logcat for the budget cascade.
 
 cont.7035 — yetcalc: M3 compose keypad renders with fidelity defects (mode label clipped "DE(", some icon glyphs tofu) BUT keypad hit-negative (taps land nothing) — compose hit variance specimen (OpenCalculator-family). train_manager/isitprime/codescanner/heimdall/speaker/micropinner: shells/dark.
+
+cont.7036 — dodatheexploda (quaap): intro renders (honest overlap defect: title/menu text collide) → taps fire transition to level-select (Toddler/Child/Adult — correct options but severe overlap defects) → Child tap fires → live hidden-object gameplay with correct HUD (25/25 counter, Hints 15, Find target). Honest fidelity defect: hidden objects render as overlapping unicode glyphs rather than proper object images — glyph/bitmap substitution family. tinyweatherforecastgermany/habits/timescale/taskbar/otpextractor: shells (several already evidenced).
