@@ -43141,3 +43141,7 @@ cont.2152 — default field value pin GREEN:
 cont.2153 — null-default reference field pin GREEN:
 - fresh_instance_ref_field_defaults_to_null: unread reference field reads as null (if-eqz branch taken) — spec default for reference types pinned. Field default coverage now spans int+ref. Suite 1026+.
 - Exact next: compat.md currency check; census re-confirmation; one correctness pin per segment; deferred list unchanged.
+
+cont.2154 — instance isolation pin GREEN:
+- instance_fields_are_isolated_per_object: obj1.x=3 and obj2.x=7 hold simultaneously (verified 7*4+3=31 in one return) — shared-slot defect class pinned out. Field lane extended to multi-instance isolation. Suite 1027+.
+- Exact next: census re-confirmation; one correctness pin per segment; deferred list unchanged.
