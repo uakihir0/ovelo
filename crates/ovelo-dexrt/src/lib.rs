@@ -26431,6 +26431,43 @@ fn float_arithmetic_roundtrip_is_exact() {
     assert_eq!(r, Some(V::I32(10)), "5.0f + 5.0f must convert back to 10");
 }
 
+// Double arithmetic pin (cont.2129): doubles occupy register PAIRS —
+// the conversion+arithmetic+conversion chain must thread the wide
+// slots correctly. 5.0+5.0 must convert back to exactly 10.
+#[test]
+fn double_arithmetic_roundtrip_is_exact() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Db;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 6,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x5012, // const/4 v0,5
+                0x0183, // int-to-double v1,v0 — wide pair v1-v2
+                0x03ab, 0x0101, // add-double v3,v1,v1 — wide pair v3-v4
+                0x358a, // double-to-int v5,v3 — 12x high byte = (B<<4)|A: B=3 high nibble, A=5 low
+                0x050f, // return v5
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, _ix) = build(&[cls]);
+    let mut v = vm(bytes);
+    let r = v.run("Lpin/Db;", "mk", &[]).unwrap();
+    assert_eq!(r, Some(V::I32(10)), "5.0 + 5.0 must convert back to 10");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern

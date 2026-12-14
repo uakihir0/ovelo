@@ -42944,3 +42944,8 @@ cont.6925 — bluesquarespeedometer: correct zero-degradation chain (speed/altit
 cont.6926 — fossify.notes (MAJOR): typing chain verified — tap focuses editor, typed text lands (HelloWorld), AND the undo action correctly appears in the toolbar (state-driven action visibility). pollywog/gpscockpit/mediclog/tower/randomname/scribe4/claytablet probed in wave.
 
 cont.6927 — randomname: generate chain verified — 生成 button fires, random Chinese name appears (劳:璎) — input → RNG → CJK glyph render end-to-end. Correct empty state beforehand (还没有呀).
+
+cont.2129 — double arithmetic pin GREEN:
+- double_arithmetic_roundtrip_is_exact: int-to-double + add-double + double-to-int threads wide register pairs correctly — 5.0+5.0 reads back exactly 10. Double lane opened.
+- 12x nibble layout nail-down: high byte = (B<<4)|A — A is the LOW nibble of the high byte, B the HIGH nibble (decoder: a = high8 & 0x0f, b4 = high8 >> 4). 0x538a decodes dest v3/src v5 not v5/v3 — fourth fixture-encoding catch class.
+- Exact next: census re-confirmation; one correctness pin per segment; deferred list unchanged.
