@@ -43714,3 +43714,7 @@ cont.2213 — float-to-long saturation pin GREEN:
 cont.2214 — ref census re-confirmed isolated:
 - virtual_ref_dispatch: 901 ns/call, 8.00 allocs/call over 2000 iterations — floor holds post-merge. Evidence docs/evidence/ref-dispatch-confirm-cont2214.log.gz.
 - Exact next: check-cast null-passes pin (null passes every check-cast in art) or mul-double exactness; deferred list unchanged.
+
+cont.2215 — check-cast null pin GREEN:
+- check_cast_of_null_always_passes: null passes check-cast to Object — null-assignability pinned. Type-test coverage now: instanceof exact/unrelated/super/array, check-cast exact/super/unrelated/null. Suite 1078+.
+- Exact next: instanceof-null-is-false complement pin or mul-double exactness; deferred list unchanged.

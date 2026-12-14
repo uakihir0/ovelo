@@ -30817,6 +30817,56 @@ fn float_to_long_saturates() {
     }
 }
 
+// check-cast null pin (cont.2215): null passes EVERY check-cast in
+// art — null is assignable to all reference types. A defect that
+// type-tests null against the target class breaks every guest
+// null-guarded cast pattern.
+#[test]
+fn check_cast_of_null_always_passes() {
+    ovelo_dex::testdex::extra_type("Ljava/lang/Object;");
+    let cls = C {
+        ext: false,
+        class: "Lpin/Cn;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 2,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0012, // u0 const/4 v0,0 — null
+                0x001f, 0x0000, // u1-2 check-cast v0,Object — 22c: op 0x1f A=0 B=0?? — B is type idx reg? no: 22c check-cast is vA,type@BBBB — A only, idx in second unit — patched below
+                0x7112, // u3 const/4 v1,7 — success sentinel
+                0x010f, // u4 return v1
+            ],
+            tries: vec![],
+        }],
+    };
+    let mut cls = cls;
+    cls.methods[0].insns[1] = 0x001f; // check-cast v0 — A=0 (type idx patched into bytes)
+    let (mut bytes, ix) = build(&[cls]);
+    let ty = ix.t("Ljava/lang/Object;") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x001f {
+            bytes[i + 2..i + 4].copy_from_slice(&ty.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Cn;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("check-cast of null must not throw"),
+    };
+    assert_eq!(r, Some(V::I32(7)), "check-cast null must fall through to success sentinel");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
