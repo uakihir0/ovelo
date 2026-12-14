@@ -32098,6 +32098,53 @@ fn shl_int_lit8_masks_literal_count() {
     assert_eq!(r, Some(V::I32(2)), "1 shl-lit 33 must be 2 — count masked");
 }
 
+// mul-int/lit16 pin (cont.2246): the lit16 family carries a signed
+// 16-bit literal in the second unit — 7 * 300 = 2100 exactly. The
+// width exercises the 22s encoding (values exceeding lit8's byte).
+#[test]
+fn mul_int_lit16_uses_wide_literal() {
+    let mut cls = C {
+        ext: false,
+        class: "Lpin/M16;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 2,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x7012, // u0 const/4 v0,7 — lit=7 A=0 → 0x7012 ✓
+                0x01d2, 0x0000, // u1-2 mul-int/lit16 v1,v0,+300 — 22s: op|AA<<8 first; second u16 = BB low byte?? — 22s layout: B in low byte of second unit?? — patched design below
+                0x010f, // u3 return v1
+            ],
+            tries: vec![],
+        }],
+    };
+    // 22s format: first u16 = op | AA<<8 | B<<12?? — actually 22s: op|B<<12|AA<<8?? no —
+    // dalvik 22s: AA in bits 8-15 of first unit like 22b?? — verify via decoder assumptions:
+    // safest: mirror binop_lit decode — first unit op|AA<<8, second unit BB low byte + lit16 in... hmm
+    // dalvik spec 22s: op AA, BBBB, CCCC signed — first unit op+AA, second unit B reg, third unit literal!
+    // WRONG — 22s is 2 units: op|AA<<8 then BBBB (B reg low byte? no...)
+    // Actual spec: format 22s = op vA, vB, #+CCCC — units: [op|A<<8|B<<12][lit16] — A bits 8-11, B bits 12-15!
+    cls.methods[0].insns[1] = 0x01d2 | 0x0000; // A=1 bits 8-11: 0xd2|0x100 = 0x01d2 ✓ B=0 bits 12-15 already 0
+    cls.methods[0].insns[2] = 300; // signed lit16 in second unit
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/M16;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("mul-lit16 invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(2100)), "7 * 300 must be 2100 — lit16 wide literal");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern

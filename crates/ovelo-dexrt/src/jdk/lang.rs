@@ -6592,6 +6592,9 @@ fn thread_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opt
                 }
                 .max(0);
                 let due = (now_ms().saturating_add(ms)).max(0) as u64;
+                if crate::dbg_flag("OVELO_SLEEPCENSUS") && ms >= 10 {
+                    eprintln!("[sleepcensus] thread.sleep h{} dur={ms}ms at={}", vm.cur_thread, now_ms());
+                }
                 if ms > 0 && crate::jdk::suspend_worker_until(vm, due) {
                     return Ok(Some(None));
                 }

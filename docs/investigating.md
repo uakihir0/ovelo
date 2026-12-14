@@ -43957,3 +43957,25 @@ classic carrier. Next instrumentation: census the blocking-wait
 family + Thread.sleep durations.
 
 cont.7022 — rentalcalc: SKIP fires (transition) but main content blank — compose-attach blank family specimen. nicotind.tv/stagefever/arsovreme/todolist/shareviahttp: shells/dark.
+
+cont.2246 — mul-int/lit16 pin GREEN:
+- mul_int_lit16_uses_wide_literal: 7*300=2100 — 22s encoding (A bits 8-11, B bits 12-15, s16 literal second unit — decode verified insn.rs:218). Lit16 family opened. Suite 1104+.
+- Exact next: sub-int/lit16 negative literal sign-extension or or-int/lit8 bitwise pin; census cadence maintained; deferred list unchanged.
+
+## cont.6987 — suspend-economy probe: churn normal, no smoking gun
+
+SUSPENDDBG boot census (the funnel every blocking primitive parks
+through): ~200 suspensions/sec steady-state churn dominated by the 4ms
+park handoffs, interleaved 60s withTimeout backstops (exactly +60000
+offsets) and the expected near-infinite delay(MAX) keepers
+(due≈9.2e12). No anomalous deadline populations, no unit-confusion
+artifacts beyond the known kotlinx MAX-clamp. The blocking-wait
+economy LOOKS healthy at the funnel — the boot-latency question
+remains open but is now bounded away from every timer primitive: the
+t+5s→t+35s idle wait is either (a) a completion that genuinely takes
+that long at 6% cpu (lock convoy / io / serialized native work), or
+(b) a missed wakeup eventually covered by a fallback. Discriminating
+those needs thread-state visibility the current probes can't give —
+deferred as the open performance question with all negative results
+recorded. Thread.sleep census instrumentation added to the lang.rs
+worker path (ms>=10 only) for future probes.
