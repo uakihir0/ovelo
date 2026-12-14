@@ -46063,3 +46063,5 @@ cont.7234 — mobapp.game correct menu render but Play hit-negative (custom hit 
 cont.7235 — no.thanks SINGLE PLAYER fired (toolbar state changed) but game canvas blank (game-surface-init family). libresudoku/bote correct shells.
 
 cont.7236 — flym correct welcome. materialteatimer/getback_gps/todont dense positive shells.
+
+cont.7237 — REGRESSION WATCH CONFIRMED REPRODUCIBLE: fossify.gallery thumbnails STILL green-stripe corrupted on latest arithmetic pin (folder structure + correct 'Pictures 4' count + correct search bar all fine — only bitmap decode corrupted). Green-stripe family stable not flaky — lane-noted. canze/dayexam dense positives.
