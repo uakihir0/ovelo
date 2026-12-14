@@ -42282,6 +42282,45 @@ fn const16_sign_extends_negative_literal() {
 }
 // python-check: -300 & 0xffff = 65236 = 0xfed4 ✓
 
+// float-to-int positive-infinity pin (cont.2427): +inf saturates to
+// INT_MAX — the positive complement of the pinned negative-infinity
+// case, completing the sign symmetry of conversion saturation.
+#[test]
+fn float_to_int_of_positive_infinity_is_int_max() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Fpi;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 2,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0014, 0x0000, 0x7f80, // u0-2: const v0,bits(+inf f32) = 0x7f800000 — LE low first
+                0x0187, // u3: float-to-int v1,v0 — float-to-int 0x87; 12x high byte (B<<4)|A: A=v1=1,B=v0=0 → 0x01 → 0x0187
+                0x010f, // u4: return v1
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Fpi;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("float-to-int +inf invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(i32::MAX)), "+inf must saturate to INT_MAX");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
