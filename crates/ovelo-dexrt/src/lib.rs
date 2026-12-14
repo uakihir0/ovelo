@@ -29205,6 +29205,60 @@ fn caught_exception_is_the_thrown_instance() {
     assert_eq!(r, Some(V::I32(7)), "caught exception must carry the exact pre-throw field state");
 }
 
+// move-object aliasing pin (cont.2182): a copied reference must
+// ALIAS — writes through one register read back through the other,
+// never a copy of the object.
+#[test]
+fn move_object_copies_reference_not_object() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Als;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[("I", "x")],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 4,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0022, 0x0000, // u0-1: new-instance v0 — patched
+                0x0101, // u2: move-object v1,v0 — op 0x01? move-object is 0x07? verify: move 0x01, move-wide 0x04, move-object 0x07 — 12x high byte (B<<4)|A — patched below
+                0x7212, // u3: const/4 v2,7 — high byte (7<<4)|2 = 0x72
+                0x1259, 0x0000, // u4-5: iput v2,v1,field — write THROUGH THE ALIAS v1; A=v2=2 bits8-11, B=v1=1 bits12-15 → 0x1259; idx patched
+                0x0352, 0x0000, // u6-7: iget v3,v0,field — read through original v0; A=v3=3, B=v0=0 → 0x0352
+                0x030f, // u8: return v3
+            ],
+            tries: vec![],
+        }],
+    };
+    let mut cls = cls;
+    cls.methods[0].insns[2] = 0x0107; // move-object v1,v0: op 0x07; high byte (B<<4)|A = (0<<4)|1 = 0x01
+    let (mut bytes, ix) = build(&[cls]);
+    let ty = ix.t("Lpin/Als;") as u16;
+    let fi = ix.f("Lpin/Als;", "x") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        let w = u16::from_le_bytes([bytes[i], bytes[i + 1]]);
+        if w == 0x0022 {
+            bytes[i + 2..i + 4].copy_from_slice(&ty.to_le_bytes());
+        } else if w == 0x1259 || w == 0x0352 {
+            bytes[i + 2..i + 4].copy_from_slice(&fi.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Als;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("aliasing invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(7)), "write through alias must read back through original — same object");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
