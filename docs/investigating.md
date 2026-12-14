@@ -42810,3 +42810,5 @@ cont.2110 — array bounds pin GREEN:
 cont.6899 — worldscribe: correct privacy render; honest negative: AGREE tap exits the activity without persisting acceptance (dialog-hit family or lifecycle chain defect).
 
 cont.6900 — powerapp: flagship render — complete power-options menu with correct colored icon bitmaps per action (shutdown/reboot/recovery/bootloader/EDL/soft-reboot/systemui/screen-off) and REQUEST ROOT/SETTINGS.
+
+cont.6901 — wave: openkeychain correct setup wizard (major crypto app), amaze filemanager shell+FAB but empty list.
