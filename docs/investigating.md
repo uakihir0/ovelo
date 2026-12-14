@@ -42073,3 +42073,5 @@ cont.6755 — twistcubee: FLAGSHIP live-animated 3D Rubik's cube rendering (rota
 cont.6756 — wave: spotit correct permission-introspection list, investmenttracker blank.
 
 cont.6757 — nanji: settings materialized BUT decisive GLYPH-CORRUPTION evidence — "System" renders "Svstem", "Toggle" renders "Toaqle" (specific lowercase glyphs wrong). butterfly blank (Flutter EGL wall confirmed).
+
+cont.6757b — wifianalyzer: major-app shell w/ tab bar + correct icons; body empty (wifi-scan degradation plausible).
