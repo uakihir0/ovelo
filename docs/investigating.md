@@ -44425,6 +44425,14 @@ cont.2299 — cmpl/cmpg-double NaN bias pins GREEN (+2 tests):
 
 cont.7063 — botox ONBOARDING CHAIN: correct illustration bitmaps + correct pager → NEXT fires repeatedly advancing correctly → subscription screen reached. Honest: input-field decorations render as x-marked boxes (glyph defect). hupl/usagedirectplus render partial; todoagenda correct shell.
 
+cont.2300 — move/16 F32x pin GREEN (+1 test):
+- move_wide16_form_copies_exact_value: three-unit form copies exactly — move-format matrix complete (12x/F22x/F32x × plain/wide/object coverage).
+- Exact next: goto/32 30t far-branch pin; census cadence maintained; deferred list unchanged.
+
 cont.7064 — farrelltonsolar INSTRUMENT FLAGSHIP: five correct analog gauges with correct color-coded arcs + correct zero-position needles + correct scale numerals + brushed-metal texture — custom canvas instrument rendering at high fidelity. PLUS fmt specimen: tab label leaks "android/widget/ListView@418" — class-name+hash toString leak (moneytracker family specimen #2). forecastie/speakthat render partial.
 
 cont.7065 — hexodus GAME FLAGSHIP: correct spherical hexagonal-grid puzzle with correct geodesic projection distortion + correct score/timer HUD + correct controls — mathematical canvas rendering end-to-end. dccppthrottle/mobapp.game render dark partial; wavelines dark.
+
+cont.2301 — goto/32 30t pin GREEN (+1 test):
+- goto32_jumps_by_signed_unit_offset: skips the wrong const, lands exactly — first-try green. Branch-form coverage now spans 10t/20t/30t.
+- Exact next: iget-wide quick path or packed-switch negative-key pin; census cadence maintained; deferred list unchanged.
