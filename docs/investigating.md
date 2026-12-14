@@ -44083,3 +44083,5 @@ throughput lever for the project is harness-side (already halved once in
 cont.6746). Residual honest caveat: heavily contended moments (multiple
 concurrent probe sessions on this machine) can still inflate individual
 boots — variance is environmental, not a runtime defect.
+
+cont.7029 — secuso 2048 GAME CHAIN (PLAYABLE GAME #25): SKIP → START NEW GAME fires → correct initial deal (exactly two 2-tiles) + correct Points/Record 0 + empty cells — 2048 game state machine correct. Honest measure defect: header clipped. atmosphere/amsprung/oneshot/jotdown: shells/dark.
