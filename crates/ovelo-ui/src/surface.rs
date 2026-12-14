@@ -479,8 +479,8 @@ impl Surface {
                 b += ch[2] as u64;
                 n += 1;
             }
-            if n > 0 {
-                eprintln!("[surfdbg] blit at={},{} {}x{} avg={},{},{}", dx, dy, src_w, src_h, r / n, g / n, b / n);
+            if let (Some(ar), Some(ag), Some(ab)) = (r.checked_div(n), g.checked_div(n), b.checked_div(n)) {
+                eprintln!("[surfdbg] blit at={},{} {}x{} avg={},{},{}", dx, dy, src_w, src_h, ar, ag, ab);
             }
         }
         if src.len() != src_w * src_h * 4 {

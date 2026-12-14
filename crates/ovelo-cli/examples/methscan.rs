@@ -27,13 +27,13 @@ fn main() {
             println!("{owner} extends {sup}");
             if let Ok(data) = dex.class_data(cd) {
                 for m in &data.direct_methods {
-                    if let Ok(mid) = dex.method(m.method_idx as u32) {
+                    if let Ok(mid) = dex.method(m.method_idx) {
                         let name = dex.string(mid.name_idx).unwrap_or_default();
                         println!("  direct {name}");
                     }
                 }
                 for m in &data.virtual_methods {
-                    if let Ok(mid) = dex.method(m.method_idx as u32) {
+                    if let Ok(mid) = dex.method(m.method_idx) {
                         let name = dex.string(mid.name_idx).unwrap_or_default();
                         println!("  virtual {name}");
                     }
