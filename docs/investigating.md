@@ -42919,3 +42919,5 @@ cont.2125 — packed-switch pin GREEN + housekeeping:
 - packed_switch_dispatches_on_contiguous_keys: in-range key hits case (I32(7)), out-of-range falls to default (I32(6)) — first_key+index table machinery verified. Switch lane complete (sparse+packed). Suite 999+.
 - Housekeeping: gzipped 25 remaining raw evidence artifacts; evidence dir compressed.
 - Exact next: measured improvement probe or data-backed reject; one correctness pin per segment; deferred list unchanged.
+
+cont.6922 — andstatus: welcome render correct incl. logo bitmap + correct version introspection (v.62.03 (370)) BUT white-on-white button text defect evidence (GET STARTED/LEARN MORE/RESTORE barely visible — theme family). GET STARTED tap FIRES navigation (title change + progress spinner in action bar) but content area stays blank — async-load stall family. pausinghealthily/oversec/tessel/hsl/opensyncedlists probed in wave.
