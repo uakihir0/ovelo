@@ -31798,6 +31798,69 @@ fn sub_float_cancels_exactly() {
     assert_eq!(r, Some(V::I32(0)), "1.5f - 1.5f must equal +0.0f exactly");
 }
 
+// rem-float sign pin (cont.2239): float remainder follows the
+// dividend sign (fmod semantics) — -7.5f % 3.0f = -1.5f exactly,
+// 7.5f % -3.0f = +1.5f. Sign flips here corrupt every guest angle/
+// phase wrap computation.
+#[test]
+fn rem_float_follows_dividend_sign() {
+    // -7.5f = 0xC0F00000; 3.0f = 0x40400000; -3.0f = 0xC0400000; ±1.5f = 0x3FC00000 / 0xBFC00000
+    fn fin(name: &'static str, dividend: u32, divisor: u32) -> M {
+        let mut m = M {
+            name,
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 6,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0014, 0x0000, 0x0000, // u0-2 const v0,dividend — patched
+                0x0114, 0x0000, 0x0000, // u3-5 const v1,divisor — patched
+                0x02aa, 0x0100, // u6-7 rem-float v2,v0,v1 — op 0xaa AA=2; BB=v0 low CC=v1 high
+                0x0414, 0x0000, 0x0000, // u8-10 const v4,expected — patched per-test below
+                0x052e, 0x0402, // u11-12 cmpg-float v5,v2,v4 — AA=5; BB=v2 low=2 CC=v4 high=4 → 0x0402
+                0x050f, // u13 return v5
+            ],
+            tries: vec![],
+        };
+        m.insns[1] = (dividend & 0xffff) as u16;
+        m.insns[2] = (dividend >> 16) as u16;
+        m.insns[4] = (divisor & 0xffff) as u16;
+        m.insns[5] = (divisor >> 16) as u16;
+        m
+    }
+    let mut neg = fin("neg", 0xC0F00000, 0x40400000);
+    // expected -1.5f = 0xBFC00000
+    neg.insns[9] = 0x0000;
+    neg.insns[10] = 0xbfc0;
+    let mut pos = fin("pos", 0x40400000 + 0x00E00000, 0xC0400000); // 7.5f = 0x40F00000
+    pos.insns[1] = 0x0000;
+    pos.insns[2] = 0x40f0;
+    pos.insns[9] = 0x0000;
+    pos.insns[10] = 0x3fc0; // expected +1.5f
+    let cls = C {
+        ext: false,
+        class: "Lpin/Rf;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![neg, pos],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    for name in ["neg", "pos"] {
+        let midx: GIdx = ix.m("Lpin/Rf;", name).into();
+        let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+            Ok(v) => v,
+            Err(_) => panic!("rem-float {name} invoke must succeed"),
+        };
+        assert_eq!(r, Some(V::I32(0)), "rem-float dividend-sign wrong for {name}");
+    }
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern

@@ -43868,3 +43868,7 @@ cont.2238 — sub-float cancellation pin GREEN:
 - Exact next: rem-float sign pin or invoke-range pin; census cadence maintained; deferred list unchanged.
 
 cont.7017 — don (optics): menu tap fires → paraxial ray-tracing calculator input screen — navigation chain positive (measure overlap defects). calyx: correct date-aware calendar strip (Mon 14 selected) + M3 nav. salasana/bhagavadgita/omweather/apkextractor: shells.
+
+cont.2239 — rem-float dividend-sign pin GREEN:
+- rem_float_follows_dividend_sign: -7.5%3=-1.5f, 7.5%-3=+1.5f — fmod sign semantics pinned; remainder matrix complete across int/long/float widths. Suite 1098+.
+- Exact next: census cadence (scalar re-confirm due); next lane — invoke-range argument passing or const-string interning identity; deferred list unchanged.
