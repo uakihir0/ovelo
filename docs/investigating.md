@@ -41478,3 +41478,19 @@ cont.6673 — equate: changelog OK dismiss positive; keypad renders but button l
   method names or key on (GIdx, &'static shape) — needs a borrow-
   checker-friendly cache redesign, banked as follow-up.
 - UNPUSHED 0; disk 1.5Gi.
+
+cont.6674 — pilldroid SKIP chain positive but all text renders as white-boxed (white-on-white theme family — decisive evidence instance).
+
+cont.6675 — anuto: tutorial-step chain positive (SKIP advances tutorial) but game board black (canvas/GL family).
+
+cont.6676 — woheller69 eggtimer dialog-dismiss+config render verified (#5 woheller69) — size/temp/doneness correct, START icon state mutates on tap (partial chain).
+
+cont.6677 — getback_gps: full instrument render (compass rose bitmap, correct Unknown/Not-set degradation, STORE LOCATION action). privacycell: card skeletons render, text invisible (dark-box family).
+
+cont.6678 — **photoediting filter chain verified** — flagship photo render (full-bleed Eiffel bitmap) + Filter tap → filter panel w/ butterfly thumbnails slides up. deep editing interaction.
+
+cont.6679 — jedentageinset: tulip bitmap render (dark). a2dp.Vol: legacy holo render w/ correct empty devices.
+
+cont.6680 — wallabag wizard chain verified — NEXT → server-type step w/ correct radio preselection. deep multi-step wizard navigation.
+
+cont.6681 — **yetcalc arithmetic chain verified** — 7×8=56 correct in display (programmer multi-base). honest caveat: heavy vector-icon corruption collisions over digits.
