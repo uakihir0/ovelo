@@ -40081,6 +40081,46 @@ fn cmpl_float_operand_order_is_src1_vs_src2() {
     assert_eq!(r, Some(V::I32(1)), "2.5 cmpl 0.5 must be +1 — src1 vs src2 order");
 }
 
+// cmp-long operand-order pin (cont.2383): the wide comparison reads
+// src1 against src2 in order — 1000 vs 58 yields +1, reversed would
+// yield -1.
+#[test]
+fn cmp_long_operand_order_is_src1_vs_src2() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Cmpl;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 6,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0016, 0x03e8, // u0-1: const-wide/16 v0,1000
+                0x0216, 0x003a, // u2-3: const-wide/16 v2,58
+                0x0431, 0x0200, // u4-5: cmp-long v4,v0,v2 — op 0x31 23x AA=4; unit1 CC<<8|BB
+                0x040f, // u6: return v4 — narrow return AA=4
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Cmpl;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("cmp-long invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(1)), "1000 cmpl 58 must be +1 — src1 vs src2 order");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
