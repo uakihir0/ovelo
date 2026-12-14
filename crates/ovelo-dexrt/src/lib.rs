@@ -44396,6 +44396,232 @@ fn mul_double_2addr_writes_back_in_place() {
     assert_eq!(r, Some(V::F64(10.0)), "5.0 * 2.0 = 10.0 in write-back form");
 }
 
+// covariant check-cast pin (cont.2469): a Sub[] array check-casts to
+// Sup[] successfully — reference arrays are covariant; the element
+// assignability walks the chain.
+#[test]
+fn check_cast_covariant_reference_array_passes() {
+    let sup = C {
+        ext: false,
+        class: "Lpin/CvSup;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![],
+    };
+    let sub = C {
+        ext: false,
+        class: "Lpin/CvSub;",
+        sup: Some("Lpin/CvSup;"),
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![],
+    };
+    let mk = C {
+        ext: false,
+        class: "Lpin/CvMk;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 2,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x1112, // u0: const/4 v1,1 — len
+                0x1023, 0x0000, // u1-2: new-array v0,v1,[Lpin/CvSub; — patched
+                0x001f, 0x0000, // u3-4: check-cast v0,[Lpin/CvSup; — 21c — patched — covariant must pass
+                0x1012, // u5: const/4 v0,1 — success marker — wait v0 holds array! use v1 instead
+                0x010f, // u6: return v1
+            ],
+            tries: vec![],
+        }],
+    };
+    ovelo_dex::testdex::extra_type("[Lpin/CvSub;");
+    ovelo_dex::testdex::extra_type("[Lpin/CvSup;");
+    let (mut bytes, ix) = build(&[sup, sub, mk]);
+    let tsub = ix.t("[Lpin/CvSub;") as u16;
+    let tsup = ix.t("[Lpin/CvSup;") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        let u = u16::from_le_bytes([bytes[i], bytes[i + 1]]);
+        if u == 0x1023 {
+            bytes[i + 2..i + 4].copy_from_slice(&tsub.to_le_bytes());
+        } else if u == 0x001f {
+            bytes[i + 2..i + 4].copy_from_slice(&tsup.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/CvMk;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("covariant check-cast MUST pass"),
+    };
+    assert_eq!(r, Some(V::I32(1)), "control reached past covariant cast");
+}
+
+// non-covariant check-cast negative pin (cont.2469): a Sub[] array cast
+// to an UNRELATED reference array type must throw — covariance only
+// extends along the element type chain.
+#[test]
+fn check_cast_unrelated_reference_array_throws() {
+    let sup = C {
+        ext: false,
+        class: "Lpin/CuSup;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![],
+    };
+    let sub = C {
+        ext: false,
+        class: "Lpin/CuSub;",
+        sup: Some("Lpin/CuSup;"),
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![],
+    };
+    let other = C {
+        ext: false,
+        class: "Lpin/CuOther;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![],
+    };
+    let mk = C {
+        ext: false,
+        class: "Lpin/CuMk;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "V",
+            params: &[],
+            is_virtual: false,
+            regs: 2,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x1112, // u0: const/4 v1,1
+                0x1023, 0x0000, // u1-2: new-array v0,v1,[Lpin/CuSub; — patched
+                0x001f, 0x0000, // u3-4: check-cast v0,[Lpin/CuOther; — unrelated — MUST throw
+                0x000e, // u5: return-void — unreached
+            ],
+            tries: vec![],
+        }],
+    };
+    ovelo_dex::testdex::extra_type("[Lpin/CuSub;");
+    ovelo_dex::testdex::extra_type("[Lpin/CuOther;");
+    let (mut bytes, ix) = build(&[sup, sub, other, mk]);
+    let tsub = ix.t("[Lpin/CuSub;") as u16;
+    let tother = ix.t("[Lpin/CuOther;") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        let u = u16::from_le_bytes([bytes[i], bytes[i + 1]]);
+        if u == 0x1023 {
+            bytes[i + 2..i + 4].copy_from_slice(&tsub.to_le_bytes());
+        } else if u == 0x001f {
+            bytes[i + 2..i + 4].copy_from_slice(&tother.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/CuMk;", "mk").into();
+    match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(_) => panic!("unrelated array check-cast MUST throw"),
+        Err(_) => {}
+    }
+}
+
+// adjacent try-range dispatch pin (cont.2470): two back-to-back ranges
+// must dispatch to the range CONTAINING the throw — a throw at unit 7
+// inside B [2,8) goes to B's handler, never A's [0,2) — half-open
+// boundaries both directions.
+#[test]
+fn adjacent_try_ranges_dispatch_to_containing_handler() {
+    let exc = C {
+        ext: false,
+        class: "Ljava/lang/RuntimeException;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "<init>",
+            lits: &[],
+            ret: "V",
+            params: &[],
+            is_virtual: false,
+            regs: 1,
+            ins: 1,
+            outs: 0,
+            insns: vec![0x000e],
+            tries: vec![],
+        }],
+    };
+    let cls = C {
+        ext: false,
+        class: "Lpin/At;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "run",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 2,
+            ins: 0,
+            outs: 1,
+            insns: vec![
+                0x0000, // u0: nop — range A [0,2)
+                0x0000, // u1: nop
+                0x0022, 0x0000, // u2-3: new-instance v0 — range B [2,8) — patched
+                0x1070, 0x0000, 0x0000, // u4-6: invoke-direct {v0},<init> — patched
+                0x0027, // u7: athrow v0 — inside B, NOT inside A
+                0x010d, // u8: move-exception v1 — handler A
+                0x1112, // u9: const/4 v1,1 — A marker (1<<4|1 = 0x11)
+                0x010f, // u10: return v1
+                0x010d, // u11: move-exception v1 — handler B
+                0x2112, // u12: const/4 v1,2 — B marker (2<<4|1 = 0x21)
+                0x010f, // u13: return v1
+            ],
+            tries: vec![(0, 2, vec![], Some(8)), (2, 8, vec![], Some(11))],
+        }],
+    };
+    let (mut bytes, ix) = build(&[exc, cls]);
+    let ty = ix.t("Ljava/lang/RuntimeException;") as u16;
+    let init = ix.m("Ljava/lang/RuntimeException;", "<init>") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        match u16::from_le_bytes([bytes[i], bytes[i + 1]]) {
+            0x0022 => bytes[i + 2..i + 4].copy_from_slice(&ty.to_le_bytes()),
+            0x1070 => bytes[i + 2..i + 4].copy_from_slice(&init.to_le_bytes()),
+            _ => {}
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/At;", "run").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("throw inside adjacent range B must be caught"),
+    };
+    assert_eq!(r, Some(V::I32(2)), "throw at u7 is inside B only — handler B wins");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern

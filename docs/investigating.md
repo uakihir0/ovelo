@@ -46038,8 +46038,12 @@ cont.7226 — anothermonitor measure-overlap specimen: correct process enumerati
 
 cont.2468 — FULL-SUITE re-verification on merged tree: 1378 passed / 0 failed / 19 ignored (concurrent session growing in parallel; my cont.2433 baseline was 1338). Housekeeping: no raw .log artifacts in docs/evidence, target dirs cleaned each round, disk 2.5Gi steady. Exact next: ref census cadence + new pin lane — semantic lanes now mostly exhausted at opcode level; next frontier is INTERACTION pins (exceptions across invoke boundaries, switch-in-loop, try-overlapping ranges) or load-time rejection pinning for fa-ff method-handle family; deferred list unchanged.
 
+cont.2469 — covariant check-cast pair GREEN first-try (+2 tests): [LSub; → [LSup; passes (reference-array covariance walks element chain) AND [LSub; → [LUnrelated; throws (covariance doesn't reach unrelated types). + ref census re-confirmed isolated: 8.00 allocs/call — evidence ref-dispatch-confirm-cont2469.log.gz. Exact next: deep census cadence + remaining interaction lanes (nested try ranges, switch-in-loop, exception-across-virtual-invoke variants); deferred list unchanged.
+
 cont.7227 — PeakOrama (woheller69 family #12) OK-dismiss chain: correct protest dialog (real Google-verification text) → correct main sky canvas + correct mountain-peak icon degenerate. ugaday/mobileledger correct shells.
 
 cont.7228 — transdroid sparse shell. leafpad/dailylog/livewallpaperit correct positive shells.
 
 cont.7229 — convertisseureurofranc positional fmt-leak specimen: 'Amount to convert (%1$s)'/'Result (%1$s)' tokens raw + overlap. smp dark dense. radiodroid2 structure positive.
+
+cont.2470 — adjacent try-range dispatch pin GREEN first-try (+1 test; throw inside B-only goes to B's handler not A's — half-open boundaries both directions) + deep census re-confirmed isolated: 7.02 allocs/throw — evidence deep-throw-confirm-cont2470.log.gz. Exact next: shallow census cadence + switch-inside-loop interaction pin or const-method-handle runtime-fault documentation pin; deferred list unchanged.
