@@ -25449,6 +25449,49 @@ fn array_oob_read_does_not_succeed_cleanly() {
     assert!(r.is_err(), "out-of-bounds array read must not succeed cleanly");
 }
 
+// Negative array size pin (cont.2111): new-array with a negative
+// length must not allocate — dalvik semantics demand
+// NegativeArraySizeException, so the invoke must surface an error.
+#[test]
+fn negative_array_size_does_not_allocate() {
+    ovelo_dex::testdex::extra_type("[I");
+    let cls = C {
+        ext: false,
+        class: "Lpin/An;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "V",
+            params: &[],
+            is_virtual: false,
+            regs: 2,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0xf012, // const/4 v0,-1 (literal nibble 0xf sign-extends)
+                0x0123, 0x0000, // new-array v1,v0,[I
+                0x000e,
+            ],
+            tries: vec![],
+        }],
+    };
+    let (mut bytes, ix) = build(&[cls]);
+    let ty = ix.t("[I") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x0123 {
+            bytes[i + 2..i + 4].copy_from_slice(&ty.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/An;", "mk").into();
+    let r = vm.invoke(midx, vec![], InvokeKind::Static);
+    assert!(r.is_err(), "negative array size must not allocate cleanly");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern

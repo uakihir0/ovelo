@@ -42809,6 +42809,10 @@ cont.2110 — array bounds pin GREEN:
 
 cont.6899 — worldscribe: correct privacy render; honest negative: AGREE tap exits the activity without persisting acceptance (dialog-hit family or lifecycle chain defect).
 
+cont.2111 — negative array size pin GREEN:
+- negative_array_size_does_not_allocate: new-array with length -1 (const/4 sign-extended nibble 0xf) returns Err — engine correctly rejects negative allocation per dalvik NegativeArraySizeException semantics. Array lane now covers allocation, element access, bounds, and negative-size rejection. Suite 986.
+- Exact next: census re-confirmations; one correctness pin per segment; deferred list unchanged.
+
 cont.6900 — powerapp: flagship render — complete power-options menu with correct colored icon bitmaps per action (shutdown/reboot/recovery/bootloader/EDL/soft-reboot/systemui/screen-off) and REQUEST ROOT/SETTINGS.
 
 cont.6901 — wave: openkeychain correct setup wizard (major crypto app), amaze filemanager shell+FAB but empty list.
