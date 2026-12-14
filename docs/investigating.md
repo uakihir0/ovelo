@@ -42773,6 +42773,8 @@ cont.2106 — static-field roundtrip pin GREEN: static_field_persists_across_inv
 
 cont.6889 — wave: timerdroid correct structure (honest white-on-white "No timers running" theme defect), regexcrossword intro render.
 
+cont.2107 — array-fixture authoring limitation recorded (no test change): testdex does not auto-intern array types ("[I" missing from the type table — ix.t panics in testdex.rs:228); array-op pins need explicit array-type interning support in the fixture harness first. Honest revert, suite unchanged at 982. Banked next: either extend testdex to intern array types, or pin a different lane.
+
 cont.6890 — wave: mastercom correct login form, stendhal blank.
 
 cont.6891 — computationaldemonology: correct full lore render; honest negative: PROTECT tap no visible change (button at screen edge / hit family).
