@@ -45757,3 +45757,5 @@ need (KClass introspection, declared members, annotations), and which
 ovelo reflection answer diverges from device. This is now a bounded
 reflection-fidelity leaf — the coroutine/lock/park corruption space is
 fully closed.
+
+cont.2444 — mixed wide+scalar param ordering pin GREEN first-try (+1 test; I before J pair, discriminates to -7 if swapped) + shallow census re-confirmed isolated: 5.02 allocs/throw — evidence shallow-throw-confirm-cont2444.log.gz. Encoding notes: const-wide/32 0x17 sign-extends lit32 across pair; sub-int 23x unit1 = CC<<8|BB. Exact next: instantiate census cadence + invoke-range wide variant pin; deferred list unchanged.
