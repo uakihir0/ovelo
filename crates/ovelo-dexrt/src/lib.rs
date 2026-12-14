@@ -36817,6 +36817,47 @@ fn invoke_static_range_passes_wide_argument_pair() {
     assert_eq!(r, Some(V::I64(0x123456789abcdef0u64 as i64)), "wide argument must pass through range form bit-exact");
 }
 
+// sub-long/2addr operand-order pin (cont.2327): wide 2addr forms
+// share the dest-minus-source order — 10L-32L = -22L exactly.
+#[test]
+fn sub_long_2addr_operand_order_is_dest_minus_src() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Sl2a;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "J",
+            params: &[],
+            is_virtual: false,
+            regs: 4,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                // const-wide v0,10 — units LE
+                0x0018, 0x000a, 0x0000, 0x0000, 0x0000,
+                // const-wide v2,32 — AA=2 → 0x0218
+                0x0218, 0x0020, 0x0000, 0x0000, 0x0000,
+                0x20bc, // sub-long/2addr v0,v2 — op 0xbc; 12x high byte (B<<4)|A: A=v0=0,B=v2=2 → 0x20
+                0x0010, // return-wide v0 — 11x AA=0
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Sl2a;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("sub-long/2addr invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I64(-22)), "10L-32L must be -22 in dest-minus-src order");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern

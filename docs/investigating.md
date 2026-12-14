@@ -44654,3 +44654,7 @@ cont.2325 — filled-new-array/range pin GREEN (+1 test):
 cont.2326 — invoke-static/range wide-argument pin GREEN (+1 test):
 - invoke_static_range_passes_wide_argument_pair: full 64-bit value through range pair bit-exact — first-try green.
 - Exact next: scalar census cadence re-confirm + aput-wide index-boundary or wide move-result pairing pin; deferred list unchanged.
+
+cont.2327 — sub-long/2addr operand-order pin GREEN (+1 test):
+- sub_long_2addr_operand_order_is_dest_minus_src: 10L-32L=-22 — first-try green. Wide 2addr family opened; op table confirmed 0xbb add/0xbc sub/0xbd mul-long/2addr.
+- Exact next: div-long/2addr order pin + scalar census cadence; deferred list unchanged.
