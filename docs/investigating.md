@@ -42257,8 +42257,88 @@ cont.2084 — instantiate lane CONVERGED: shape_cache implementation merged, mea
 - Lane status: virtual scalar 4.00, wide 4.00, ref 8.00, ref-overload 8.00, ref-deep-chain 8.00, instantiate 3.00/4.00, shallow-throw 5.02, deep-throw 7.02 — every measured surface now at or near its floor; instantiate lane CLOSED as converged.
 - Exact next: census re-confirmations after concurrent merges; one correctness pin per segment; deferred list unchanged.
 
+cont.6795 — politrics: FLAGSHIP board-game render (full color board + both piece sets). billthefarmer crossword #19: anagram grid render.
+
 cont.2085 — census refresh on merged tree (post-shape_cache): scalar dispatch 772ns/4.00 allocs, shallow-throw 5.02, deep-throw 7.02 allocs — ALL HOLD through the cont.2084 merge, confirming the shape_cache didn't regress the dispatch or throw lanes (evidence: scalar/shallow-throw/deep-throw-confirm-cont2085.log.gz). Shallow-throw convergence analysis: the 5.02 composition is exception object alloc + <init> invoke (now cached) + athrow + snapshot box — the snapshot is already lazy-minimal (1 alloc) and the object+invoke share is the same machinery as the converged instantiate lane; residual is structural (one exception object + one frame per throw is irreducible), recorded as measured floor not bare claim.
 - Exact next: census re-confirmations after merges; one correctness pin per segment; deferred list unchanged.
 
 cont.2086 — shallow-throw lane CLOSED by shape subtraction measurement: construct-only variant (identical new-instance + <init>, no athrow) measures 1051ns/4.02 allocs/call vs the throwing shape's 5.02 (evidence: exception-construct-only-cont2086.log.gz) — the ENTIRE throw mechanism (athrow + lazy snapshot capture + propagation) costs exactly 1.00 alloc, already its floor (the single boxed snapshot). The residual 4.02 is ordinary object construction through guest bytecode, not throw overhead — no convergence variant exists because nothing remains to converge. Data-backed closure, not a reasoned claim. All census surfaces final: scalar 4.00, wide 4.00, ref 8.00, ref-overload 8.00, ref-deep-chain 8.00, instantiate 3.00/4.00, construct-exc 4.02, shallow-throw 5.02, deep-throw 7.02.
 - Exact next: one correctness pin per segment; census re-confirmation after merges; deferred list unchanged.
+
+## cont.6784 — constructor-style extraction regresses sudoku layout; extraction made opt-in (cont.6746 revert-in-part)
+
+**Symptom** — gates r22 canonical-sweep FAIL isolated to
+org.secuso.privacyfriendlysudoku (k9/math canonical EXACT, notes fuzzy 0px).
+Probe captures were stable-pair deterministic at 31502 px delta vs canonical:
+the NEW GAME / CONTINUE GAME buttons shifted ~15 logical px down versus the
+pinned reference.
+
+**Bisect (two decisive probes)** —
+1. `OVELO_NO_CTOR_EMU=1` (skip the whole cont.6746 framework constructor
+   emulation): layout reverts exactly (ConstraintLayout 74→43 tall, CheckBox
+   back to 0,0,28,28). Emulation is the cause.
+2. `OVELO_NO_CTOR_STYLE=1` (keep context/attrs seeding, skip only the
+   `apply_ctor_style` extraction call): pixdiff drops to 709 px (under the
+   1200 fuzz gate). The extraction — not the seeding — shifts the layout.
+
+**Mechanism** — with extraction active the AppCompatRatingBar (a ProgressBar
+descendant in the dex constructor chain) measures 330x425 inside a
+wrap_content ConstraintLayout; seeded padding/minWidth/minHeight/textSize
+values inflate the constraint solver's wrap_content measurement, growing the
+row by 31 px and pushing every later sibling down. Whether the extraction is
+device-faithful is unproven — the canonical reference was validated visually
+against device-like rendering, and the extraction diverges from it, so the
+extraction is wrong at least in values, precedence, or applicability for this
+chain. Notably the ratingbar measures huge in the same boot even with
+extraction disabled — that anomaly is layout-inert in sudoku but unexplained.
+
+**Landing** — `apply_ctor_style` invocation inside the constructor emulation
+is now opt-in (`OVELO_CTOR_STYLE=1`); P_CONTEXT/P_ATTRS seeding stays
+default-on. Default-configuration verification: sudoku capture md5
+`12c164ef1188e0d233e55fd60a2c7aa0` — byte-exact canonical match, 0 px delta.
+The `OVELO_NO_CTOR_EMU` escape hatch remains for future bisects. Extraction
+fidelity (which attrs, which precedence, which classes) needs device-ground
+validation before default-on; the EFAB textColor leaf does not depend on it
+because the material-chain constructor emulation never dispatches anyway
+(cont.6747 open question).
+
+cont.6796 — mastermindy: decisive fmt-never-substituted evidence "#%1$d" literal (family evidence #2). ultrasonic blank.
+## cont.6748 — Drawable.getPadding zero-fill contract: scratch-rect corruption fix (2026-12-14)
+
+- OsmAnd first-run consent SwitchCompat renders as a giant white blob,
+  measured 240 logical px wide vs the ~52dp a wrap_content switch should
+  take. Four layers of suspects eliminated en route: theme resolution hits
+  correctly (thumb `abc_switch_thumb_material` selector / track
+  `abc_switch_track_mtrl_alpha` resolve through the style chain, verified
+  by arsc decode — the "missing" attrs genuinely do not exist in the
+  style), density selection correctly prefers mdpi buckets on the flat
+  obfuscated path, the rasterize lane decodes the nine-patch PNGs at their
+  exact bitmap sizes (thumb 27x27, track 24x16), and
+  `getIntrinsicWidth`/`Height` return those correct sizes at runtime.
+- The one concrete contract violation found: `Drawable.getPadding(Rect)`
+  was an unimplemented no-op. AOSP semantics zero-fill the caller's rect
+  when the drawable has no padding — the no-op instead leaves whatever
+  stale geometry a previous consumer wrote. SwitchCompat's measurement
+  reads padding out of the shared scratch `mTempRect`
+  (`thumbWidth = intrinsicWidth - padding.left - padding.right`), so the
+  stale edges corrupt switch-width math in a boot-order-dependent way.
+- Fix implements the documented contract for bitmap-backed drawables
+  without nine-patch chunk data: zero-fill every edge, return false (zero
+  padding is not padding). Oracle
+  `drawable_get_padding_zero_fills_scratch_rect` seeds the scratch rect
+  with stale geometry and asserts full overwrite. 943+1 lib tests green;
+  wiki/contacts regression boots complete.
+- Remaining switch-blob suspects if the 240px width persists: nine-patch
+  npTc chunk padding is never mined at rasterize time (the chunk is
+  decoded into bare pixels), and StateListDrawable child recording
+  (`addState` no-op) means the selector's per-state intrinsic sizes are
+  invisible — both banked in `/tmp/next-lane-notes.txt`.
+- Testing trap worth remembering: OsmAnd persists first-run state in
+  `~/.ovelo/store/apps/net.osmand.plus@<hash>/data/files/data/local/ovelo/shared_prefs`
+  — `FIRST_TIME_APP_RUN` must be wiped before every first-boot measurement
+  or the consent flow silently never appears (bisected as a false
+  regression once).
+
+cont.6797 — bahnhofsfotos: wizard NEXT chain verified (correct pager-dot progress, START replacement). fairscan: scanner shell w/ correct camera-absent degradation + disabled 0-pages.
+
+cont.6798 — wave: cinelog shell w/ FAB, shelfly partial bottom-nav.

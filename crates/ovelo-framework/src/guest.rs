@@ -1066,7 +1066,10 @@ impl GuestUi {
         // — zero CTORDBG seeds boot-wide). Registering emulation for the
         // framework classes androidx/material widgets directly extend
         // captures the wrapped context exactly like the device.
-        for class in [
+        let ctor_emu_classes: &[&str] = if std::env::var("OVELO_NO_CTOR_EMU").is_ok() {
+            &[]
+        } else {
+            &[
             "Landroid/view/View;",
             "Landroid/widget/TextView;",
             "Landroid/widget/Button;",
@@ -1079,7 +1082,9 @@ impl GuestUi {
             "Landroid/widget/ProgressBar;",
             "Landroid/widget/SeekBar;",
             "Landroid/view/ViewGroup;",
-        ] {
+            ]
+        };
+        for class in ctor_emu_classes {
             for proto in [
                 "(Landroid/content/Context;)V",
                 "(Landroid/content/Context;Landroid/util/AttributeSet;)V",
@@ -1109,9 +1114,20 @@ impl GuestUi {
                                 }
                             }
                         }
-                        if let Some(V::Ref(this)) = a.first().copied() {
-                            if this != 0 {
-                                ovelo_dexrt::apply_ctor_style(vm, this, a);
+                        // Constructor-style extraction is opt-in (cont.6748):
+                        // seeding padding/minHeight/textSize from defStyle
+                        // extraction measurably regresses sudoku's main menu
+                        // (RatingBar measure chain balloons the wrapping
+                        // ConstraintLayout by 31px; canonical-sweep pixel
+                        // regression), so it stays behind OVELO_CTOR_STYLE
+                        // until extraction fidelity is validated against
+                        // device behavior. Context/attrs seeding above is
+                        // load-bearing and stays default-on.
+                        if std::env::var("OVELO_CTOR_STYLE").is_ok() {
+                            if let Some(V::Ref(this)) = a.first().copied() {
+                                if this != 0 {
+                                    ovelo_dexrt::apply_ctor_style(vm, this, a);
+                                }
                             }
                         }
                         Ok(None)
