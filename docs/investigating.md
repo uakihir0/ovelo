@@ -46081,3 +46081,5 @@ cont.7240 — gtfsrealtimemap correct welcome + correct emoji rendering (wave/he
 cont.7241 — farrelltonsolar.classic REPRODUCIBILITY confirmed: five correct analog gauges again + SAME 'android/widget/ListView@418' class-name fmt leak re-verified (leak family reproducible across boots). guitarfretboardtrainer correct shell. roamingborders dense.
 
 cont.7242 — quaap primary: correct consent-dismiss chain + correct subject selection (M1/M2/M3 correct + correct 'Plus und Minus. Zahlenraum bis 25' description). HONEST NEGATIVE: LOS GEHT'S hit-negative. blitz dense dark. trackworktime correct.
+
+cont.7243 — mykanji quiz CHAIN VERIFIED: correct kanji 母(はは) render + correct streak/mascot/progress → Mother answer tap FIRED: quiz advanced to next kanji 家族(かぞく) with correct new choices. Kanji+kana educational quiz loop end-to-end (same class as Kana Quiz chain). dumpseeker/getflow/minos dense positives.
