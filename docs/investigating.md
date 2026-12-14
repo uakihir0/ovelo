@@ -43576,3 +43576,5 @@ cont.2198 — float NaN conversion pin GREEN:
 cont.2199 — float -inf conversion pin GREEN:
 - float_to_int_of_negative_infinity_is_int_min: exactly INT_MIN — saturation triangle complete (+inf/NaN/-inf). Suite 1065+.
 - Exact next: double conversion saturation sibling or next lane; census cadence maintained; deferred list unchanged.
+
+cont.6988 — billthefarmer accordion (family #17): pearl-texture + correct 31-button accordion layout (bass left/treble right staggered rows accurate). stethox/geoshare/opentracks.playstore/plucklockex/mylocation/openbooksdownloader/derdiedas: shells.
