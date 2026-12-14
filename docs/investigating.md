@@ -41395,3 +41395,33 @@ watch (a) menu-NPE frequency vs baseline (~1/3 of boots), (b) boot
 completion and deck-list rendering (a drain-starvation regression shows
 as stalls), (c) tasks.org firstboot FAB navigation still passing. If
 clean, consider defaulting after a full suite.
+
+## cont.6596 — FAB zero-lane structural discovery: framework-side setTextColor registrations shadow the dexrt interception
+
+The "tcin never fires yet P_TCOLOR is populated" contradiction is
+RESOLVED structurally: `crates/ovelo-framework/src/guest.rs` registers
+its OWN setTextColor host overrides (lines ~1912 `(I)V` raw passthrough,
+~1950 `(ColorStateList)V` resting-resolution) via the CLI/framework
+registration layer — these SHADOW the dexrt interception at
+view.rs:13622 entirely (the documented CLI-override hazard). The pseudo
+write therefore never passes through the dexrt arm. Instrumentation now
+lives at the shared chokepoint instead: pseudo_set itself traces every
+P_TCOLOR write with caller file:line + dex stack under OVELO_TCDBG —
+the post-gates probe identifies the exact writer lane and caller.
+
+Refined asymmetry theory for WHY fab_main zero but siblings ff1d1b20:
+NOT primary-vs-secondary (both styles bind the identical foreground
+selector) — candidate is STATE-dependent item selection: fab_main is
+enabled, matching the selector's `state_enabled=true` item →
+colorOnContainer → overlay-dependent → unresolvable through any lane
+that lacks the per-context overlay → zero-ish. The gone/hidden siblings
+plausibly resolve through the stateless resting item → colorOnSurface →
+base-theme resolvable → ff1d1b20. HOLE in the theory: the documented
+resting lane picks the stateless item regardless, so the asymmetry
+requires a state-matching lane somewhere in the chain — the writer
+stack from the probe localizes it exactly. KEY structural conclusion
+either way: ovelo's color resolution is GLOBAL-theme only, but M3
+overlay attrs are CONTEXT-scoped — no amount of global layering fixes
+widget construction colors; the fix is threading the view context's
+theme chain into the resolution lanes (theme-object modeling, same
+requirement as the reverted applyStyle, cont.6594).
