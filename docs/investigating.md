@@ -41947,6 +41947,26 @@ cont.6739 — musicsearch: render correct (bottom nav correct) but search input 
 
 cont.6740 — librespeed: gauge bitmap render, stuck at "Selecting server" (network-fetch family). aeonsend shell only.
 
+## cont.2074 — lazy throw-site REJECTED-WITH-MEASUREMENT in the degenerate shape; deep-stack variant banked as the honest retest (2026-12-13)
+
+- Implemented lazy throw-site capture (Rc<Vec<GIdx>> instead of
+  formatted strings). MEASURED REGRESSION on the census bench:
+  5.02 → 6.02 allocs/throw. Attribution: the bench throws with an
+  EMPTY host stack, so the lazy path allocates vec+Rc (2) where the
+  old path's describe_method().to_string() cost similar — no win in
+  the degenerate shape, slight loss. REVERTED per protocol.
+- HOWEVER the analysis is shape-dependent: real apps throw deep in
+  guest code with non-empty stacks, where the old eager path runs
+  describe_method per frame (N string allocs per throw) and lazy
+  capture is a strict win. Honest verdict: the optimization is
+  shape-conditional, and the current bench cannot adjudicate it.
+  Exact next step banked: extend the bench with a deep-chain variant
+  (guest A calls B calls C which throws — stack depth 3+) measuring
+  BOTH shapes before/after; implement lazy capture only if the deep
+  shape shows the expected win. Until then the eager lane stands.
+- DATA-BACKED REJECT recorded (shallow shape). Suite 934+1 green;
+  UNPUSHED 0; disk 1.3Gi.
+
 cont.6741 — secuso minesweeper (#16): deep chain — SKIP → difficulty carousel → NEW GAME → FULL GAME BOARD renders (grid tiles, mine counter 7 correct, MARK MINES). Custom game-grid family COUNTER-EXAMPLE — board renders here.
 
 cont.6742 — keystoneradio: correct "Connecting… 0%" degenerate render. cryptomator lite no window.
