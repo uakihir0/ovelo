@@ -41433,3 +41433,5 @@ cont.6670 — babyphone: full monitor UI render with live ticking timer 0:01 (au
 cont.6671 — geoperion: flagship-quality menu render w/ animated flag-card shuffle (M3 cards, correct bitmaps); Guess Country tap no navigation (hit family evidence).
 
 cont.6672 — secuso foodtracker SKIP chain positive (#14) — advances to Preparation screen (sqlcipher keygen steps render; completion unverified — crypto-heavy under interpretation).
+
+cont.6673 — equate: changelog OK dismiss positive; keypad renders but button labels invisible (theme/measure family evidence).
