@@ -33646,6 +33646,58 @@ fn fill_array_data_int_width_seeds_exact_elements() {
     assert_eq!(r, Some(V::I32(0x9abcdef0u32 as i32)), "elem1 must be the exact le-assembled int");
 }
 
+// fill-array-data short-width pin (cont.2275): width-2 payload seeds
+// short elements; aget-short must sign-extend 0x8000 back to -32768.
+#[test]
+fn fill_array_data_short_width_sign_extends() {
+    ovelo_dex::testdex::extra_type("[S");
+    let cls = C {
+        ext: false,
+        class: "Lpin/Fs;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 3,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x2012, // u0 const/4 v0,2
+                0x0123, 0x0000, // u1-2 new-array v1,v0,[S — patched
+                0x0126, 0x0007, 0x0000, // u3-5 fill-array-data v1,+7 — payload at unit10
+                0x0012, // u6 const/4 v0,0 — index 0
+                0x0249, 0x0001, // u7-8 aget-short v2,v1,v0 — op 0x49
+                0x020f, // u9 return v2
+                0x0300, 0x0002, // u10-11 payload ident, width=2
+                0x0002, 0x0000, // u12-13 size=2
+                0x8000u16, // u14 elem0 = short 0x8000 — unit le bytes 00 80
+                0xff7fu16, // u15 elem1 = 0x7fff + padding to even units
+            ],
+            tries: vec![],
+        }],
+    };
+    let (mut bytes, ix) = build(&[cls]);
+    let ty = ix.t("[S") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x0123 {
+            bytes[i + 2..i + 4].copy_from_slice(&ty.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Fs;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("short fill-array invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(-32768)), "elem0 0x8000 must read sign-extended as -32768");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern

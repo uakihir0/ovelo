@@ -44247,3 +44247,7 @@ cont.2274 — fill-array-data int-width pin GREEN (+1 test):
 - Exact next: fill-array-data short/width-2 sign handling or aput-wide direct pin; census cadence maintained; deferred list unchanged.
 
 cont.7041 — starpath: correct system introspection dashboard (Notification Access OFF correct ✗, Notifications ON correct ✓, Battery Optimization unrestricted correct ✓, Delivery BLOCKED correct ✗) BUT white-on-white button text defect — specimen #2 of white-on-white text family (joins AndStatus). sqliteviewer/tagdrop/outfield shells; noirgym/deufeitage render partial.
+
+cont.2275 — fill-array-data short-width pin GREEN (+1 test):
+- fill_array_data_short_width_sign_extends: width-2 payload 0x8000 reads back -32768 sign-extended through aget-short — multi-byte element sign handling exact.
+- Exact next: aput-wide direct pair pin or new-array negative-size-already-pinned check → maybe sget-object static ref pin; census cadence maintained; deferred list unchanged.
