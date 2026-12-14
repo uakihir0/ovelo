@@ -44238,3 +44238,5 @@ cont.7039 — edifier rc10d1 remote: button grid renders correct iconography (mu
 cont.2273 — callee-throw negative pin GREEN (+1 test):
 - callee_throw_outside_try_propagates: invoke outside try range → propagates Err. Cross-frame coverage now both directions. Same unreachable-code fixture trap caught pre-run again (return-void before the invoke) — the lesson from cont.2271 recurring instantly confirms its value.
 - Exact next: aput-wide/aget-wide direct pair pin on double array or fill-array-data int-width pin; census cadence maintained; deferred list unchanged.
+
+cont.7040 — cpudefense REGRESSION FIXED (menu): previously blank-negative now renders rich correct menu — chip bitmap, 7-segment display, circuit lines, DIP switch vector (lane fixes effective). Honest: measure divergence (SELECT LEVEL clipped, elements misplaced). START NEW GAME fires but game surface blank white — game-surface-init failure family confirmed reproducible.
