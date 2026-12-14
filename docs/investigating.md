@@ -43662,3 +43662,5 @@ proper positions. Create → persist → read-back → display all verified
 end-to-end with zero defects in the chain.
 
 cont.6995 — egyptianwriter: hieroglyph figure vectors render + correct empty state (honest measure overlap in body text). gpscockpit/simbadroid/thunderbird/notes/password.monitor: shells.
+
+cont.6996 — nounours: photo-perfect teddy bitmap + gradient background render (rmen family fidelity). fulguris full: browser dark shell. vibe/pyload/pulse/neumorphic/midandpad: shells/dark.
