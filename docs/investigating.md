@@ -44786,3 +44786,5 @@ cont.7100 — arxiv dismiss chain positive: correct shell + correct donate dialo
 cont.2344 — monitor-exit leniency pin GREEN (+1 test): unbalanced monitor-exit completes silently — DELIBERATE documented leniency in jdk::monitor_exit (degraded shim paths lose ownership; strictness breaks them), diverges from ART's IllegalMonitorStateException. Pinned as accepted deviation so future strictness is a conscious decision. Failing-first probe correctly red until implementation read revealed the deliberate design. Exact next: sput-wide static roundtrip or array-length-on-null fault; census cadence maintained; deferred list unchanged.
 
 cont.2345 — array-length on null fault pin GREEN (+1 test). Exact next: sput-wide static roundtrip pin or const-wide/32 form; census cadence maintained; deferred list unchanged.
+
+cont.7101 — wallabag SKIP chain reproduces: correct main UI with correct 3 tabs + correct search chrome. duress/ietfsched contentful renders.
