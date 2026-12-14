@@ -44258,3 +44258,5 @@ cont.2277 — int-to-float rounding pin GREEN (+1 test):
 - int_to_float_rounds_to_nearest: 0x7fffffff converts to exactly 2147483648.0f — round-to-nearest not truncation. First-try green.
 - deep-throw census re-confirmed isolated: 7.02 allocs/throw, 1972ns — evidence deep-throw-confirm-cont2276.log.gz.
 - Exact next: long-to-double rounding pin (2^63-1 rounds to 2^63) or long-to-float; census cadence maintained; deferred list unchanged.
+
+cont.7043 — DartChecker: dart-board canvas renders correct segments + checkboxes/spinners present BUT honest defects — checkbox label overlap, white-on-white START/spinner text, tofu digits in spinners; START hit-negative. mediclog/openlink/bazarnote shells.
