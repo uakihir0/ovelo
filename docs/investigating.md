@@ -43430,6 +43430,10 @@ cont.2181 — exception identity pin GREEN:
 - caught_exception_is_the_thrown_instance: field written pre-athrow reads back exactly post-move-exception — the caught object IS the thrown object, not a copy/rewrap. Try fixture format nail-down: Try = (start, len, typed-handlers, Option<catchall>). Suite 1049+.
 - Exact next: nested exception rethrow identity or next lane; census cadence maintained; deferred list unchanged.
 
+cont.2182 — move-object aliasing pin GREEN; suite crosses 1050:
+- move_object_copies_reference_not_object: write through the alias reads back exactly through the original — reference-copy semantics pinned (never object-copy). move-object op nail-down: 0x07, 12x format. Suite 1050+.
+- Exact next: census cadence; next lane — monitor reentrancy or multidimensional array; deferred list unchanged.
+
 cont.6944 — drain-structure telemetry for the boot-latency leaf: 243
 printed passes over 58 boot seconds (~4-6 passes/sec at idle tail);
 242/243 have q=0 (empty queue — drain machinery itself is not the
