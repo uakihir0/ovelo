@@ -44827,6 +44827,49 @@ cont.2354 — iget-wide null receiver pin GREEN (+1 test): null-fault family com
 
 cont.7110 — healthybatterycharging accurate introspection: correct battery status Charging + correct level 100% + correct editable thresholds (Low 40 / High 80 / check every 15 min). battery healthybatterycharging/om contentful; jsonlist/variometer sparse-shell negatives.
 
+cont.7111 — clicc Simon-game chain: ACCEPT fires -> CRAZY click fires -> correct Simon color-memory gameplay (correct 4 colored circles + correct color-word prompt + correct Score/Record HUD). Honest caveats: circle taps scoring causality unverified (prompt re-randomizes between frames, score stays 0); CRAZY button unresolvable to tapview (custom bitmap).
+
 cont.2355 — aget-wide null array fault pin GREEN (+1 test): array null-faults extend to wide reads. Exact next: aput-wide null array fault pin (completes wide array null matrix) + ref census cadence; deferred list unchanged.
 
 cont.2356 — aput-wide null array fault pin GREEN (+1 test): wide array null matrix complete both directions (aget-wide/aput-wide × null). Exact next: ref census cadence re-confirm + move-object identity or sget-wide static default-zero pin; deferred list unchanged.
+
+## cont.7095 — feeder depth: reflective Method.invoke primitive boxing (ROOT CAUSE FIX)
+## cont.7110 — feeder depth: reflective Method.invoke primitive boxing (ROOT CAUSE FIX)
+
+Feeder (com.nononsenseapps.feeder) boot chain investigation, five
+layers deep before the genuine root:
+
+1. JobParameters.getExtras null NPE in RssSyncJob — platform contract
+   is an empty PersistableBundle never null. Fixed (both JobInfo and
+   JobParameters arms).
+2. Symptom NPE "null receiver calling Object.getClass arg=I32(1)"
+   surfacing in Lkc2;.g()Z / Room inTransaction — field tracing
+   (OVELO_TRACE_FIELD) proved both kc2 wrapper instances healthy:
+   constructor wrote proper refs, g() read them back fine many times.
+   The frame attribution was downstream propagation, not the origin.
+3. OVELO_TRACE_THROW found the true origin: Lrr1;.G(na3, Annotation,
+   Class) +0013 — kotlinx-serialization's annotation member scan —
+   invoking annotation methods reflectively and kotlin-intrinsic
+   null-checking the results with Object.getClass. The I32(1) receiver
+   was a RAW BOOLEAN where the contract requires a boxed Boolean.
+4. Red herring eliminated: Ll86;.createOpenDelegate nu4 throws are
+   Room's intentional version-detection control flow (new-era
+   delegate probing with legacy createOpenHelper fallback) — caught
+   by design, not a defect. WorkDatabase_Impl legitimately has no
+   createOpenDelegate override (compiled against old Room).
+5. ROOT: jdk/lang.rs Method.invoke arm passed method results through
+   unboxed — primitive-returning methods answered raw I32/I64 instead
+   of wrapper objects. Fixed by reusing box_reflected_field keyed on
+   the mirror's declared return type (already-proven Field.get logic);
+   already-boxed refs from host callees pass through. 1195+1 tests
+   green; feeder boot sync now runs with ZERO NPEs.
+
+Remaining feeder leaf: sync executes clean but feed_items stays 0 —
+okhttp DiskLruCache journal machinery active (NoSuchFileException/
+EOF on first-run journal is normal), actual network fetch completion
+unverified. BouncyCastleJsseProvider absent (conscrypt class probe,
+likely fallback-handled). SQLiteDatabase.getThreadSession reflective
+probe (androidx hidden-API fast path) not implemented — null-tolerated
+by design but the slow path may matter. UI chain perfect: compose
+text input, button enablement, spinner animation, navigation all
+verified working.
