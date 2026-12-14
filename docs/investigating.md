@@ -44135,3 +44135,8 @@ cont.2266 — if-eq two-register pin GREEN (+1 test, both directions):
 - Exact next: if-ne inverse pin or if-eq reference-identity pin (same object branches, distinct objects fall through); census cadence maintained; deferred list unchanged.
 
 cont.7032 — AntennaPod (MAJOR podcast client) NAV+SEARCH CHAIN: correct empty-state home with correct 5-tab bottom nav → Subscriptions tap fires correct navigation (title change, FAB appears, correct empty state) → search screen correct. Honest: FAB hit-negative (specimen joins FAB family). learndigits/apiflow/dapnetmobile/hacs/TPC/randomix: shells.
+
+cont.2267 — if-eq reference identity pin GREEN (+1 test, both directions):
+- if_eq_compares_references_by_identity: same object branches equal (7), distinct instances fall through (5).
+- Fixture catch pre-run: move-object is 12x op 0x07 not 0x04 (move-wide) — opcode family confusion caught in comment review before executing.
+- Exact next: if-ne inverse reference pin or if-ne int pin; then two-register comparison family complete; census cadence maintained; deferred list unchanged.

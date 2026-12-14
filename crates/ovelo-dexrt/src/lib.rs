@@ -33121,6 +33121,75 @@ fn if_eq_takes_branch_only_when_equal() {
     }
 }
 
+// if-eq reference-identity pin (cont.2267): references compare by
+// identity — the same object branches equal, two distinct instances of
+// the same class do not.
+#[test]
+fn if_eq_compares_references_by_identity() {
+    let victim = C {
+        ext: false, class: "Lpin/RiV;", sup: None, ifaces: &[], sfields: &[], ifields: &[], methods: vec![],
+    };
+    let mk = |name: &'static str, same: bool| M {
+        name,
+        lits: &[],
+        ret: "I",
+        params: &[],
+        is_virtual: false,
+        regs: 3,
+        ins: 0,
+        outs: 0,
+        insns: if same {
+            vec![
+                0x0022, 0x0000, // u0-1 new-instance v0,V — patched
+                0x0107, // u2 move-object v1,v0 — 12x high byte (B<<4)|A = 0x01
+                0x1032, 0x0005u16, // u3-4 if-eq v0,v1,+5 — patched offset
+                0x0213, 0x0005, // u5-6 const/16 v2,5 — fallthrough
+                0x020f, // u7 return v2
+                0x0213, 0x0007, // u8-9 const/16 v2,7
+                0x020f, // u10 return v2
+            ]
+        } else {
+            vec![
+                0x0022, 0x0000, // u0-1 new-instance v0,V
+                0x0122, 0x0000, // u2-3 new-instance v1,V — distinct object
+                0x1032, 0x0005u16, // u4-5 if-eq v0,v1,+5
+                0x0213, 0x0005, // u6-7 const/16 v2,5
+                0x020f, // u8 return v2
+                0x0213, 0x0007, // u9-10 const/16 v2,7
+                0x020f, // u11 return v2
+            ]
+        },
+        tries: vec![],
+    };
+    let _ = mk;
+    let tester = C {
+        ext: false,
+        class: "Lpin/RiT;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![mk("same", true), mk("diff", false)],
+    };
+    let (mut bytes, ix) = build(&[victim, tester]);
+    let ty = ix.t("Lpin/RiV;") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        let w = u16::from_le_bytes([bytes[i], bytes[i + 1]]);
+        if w == 0x0022 || w == 0x0122 {
+            bytes[i + 2..i + 4].copy_from_slice(&ty.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    for (name, want) in [("same", 7), ("diff", 5)] {
+        let midx: GIdx = ix.m("Lpin/RiT;", name).into();
+        let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+            Ok(v) => v,
+            Err(_) => panic!("if-eq ref invoke must succeed"),
+        };
+        assert_eq!(r, Some(V::I32(want)), "if-eq ref {name} must yield {want}");
+    }
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
