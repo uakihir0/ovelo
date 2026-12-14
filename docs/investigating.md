@@ -42940,3 +42940,5 @@ cont.6925 — bluesquarespeedometer: correct zero-degradation chain (speed/altit
 cont.6926 — fossify.notes (MAJOR): typing chain verified — tap focuses editor, typed text lands (HelloWorld), AND the undo action correctly appears in the toolbar (state-driven action visibility). pollywog/gpscockpit/mediclog/tower/randomname/scribe4/claytablet probed in wave.
 
 cont.6927 — randomname: generate chain verified — 生成 button fires, random Chinese name appears (劳:璎) — input → RNG → CJK glyph render end-to-end. Correct empty state beforehand (还没有呀).
+
+cont.6928 — wave batch: mobapp.game menu renders (custom-drawn text menu) but Play hit-negative (custom canvas text-hit family, consistent with space-trader). dosse.speedtest stuck at Selecting server (async family). alwayson/kasette/heliodos/quotes/pto probed.
