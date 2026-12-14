@@ -43723,6 +43723,46 @@ fn sub_double_2addr_writes_back_to_first_pair() {
     assert_eq!(r, Some(V::F64(3.0)), "5.0 - 2.0 = 3.0 written back to first pair");
 }
 
+// add-long/2addr wide-overflow pin (cont.2458): the long 2addr form
+// wraps on overflow like plain long arithmetic — Long.MAX + 1 =
+// Long.MIN through the write-back form.
+#[test]
+fn add_long_2addr_overflow_wraps() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Al2;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "J",
+            params: &[],
+            is_virtual: false,
+            regs: 4,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0018, 0xffff, 0xffff, 0xffff, 0x7fff, // u0-4: const-wide v0,Long.MAX
+                0x0218, 0x0001, 0x0000, 0x0000, 0x0000, // u5-9: const-wide v2,1
+                0x20bb, // u10: add-long/2addr v0,v2 — op 0xbb — A=0,B=2 → 0x20
+                0x0010, // u11: return-wide v0
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Al2;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("add-long/2addr invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I64(i64::MIN)), "Long.MAX + 1 wraps to Long.MIN in write-back form");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
