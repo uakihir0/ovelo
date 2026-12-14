@@ -44177,6 +44177,11 @@ cont.2269 — if-gt/if-le boundary pins GREEN (+1 test, 4 directions):
 
 cont.7035 — yetcalc: M3 compose keypad renders with fidelity defects (mode label clipped "DE(", some icon glyphs tofu) BUT keypad hit-negative (taps land nothing) — compose hit variance specimen (OpenCalculator-family). train_manager/isitprime/codescanner/heimdall/speaker/micropinner: shells/dark.
 
+cont.2271 — try-range boundary pin GREEN (+1 test):
+- throw_outside_try_range_is_not_caught: athrow one unit past [start,start+len) propagates — half-open boundary exact.
+- FIXTURE BUG caught first: original layout put return-void before the athrow, making the throw unreachable — vacuous Ok looked like a defect. Lesson: negative-direction exception pins must verify control actually REACHES the throw (no intervening return).
+- Exact next: try-range START boundary pin (throw at first unit inside) or multi-catch typed ordering; census cadence maintained; deferred list unchanged.
+
 cont.7036 — dodatheexploda (quaap): intro renders (honest overlap defect: title/menu text collide) → taps fire transition to level-select (Toddler/Child/Adult — correct options but severe overlap defects) → Child tap fires → live hidden-object gameplay with correct HUD (25/25 counter, Hints 15, Find target). Honest fidelity defect: hidden objects render as overlapping unicode glyphs rather than proper object images — glyph/bitmap substitution family. tinyweatherforecastgermany/habits/timescale/taskbar/otpextractor: shells (several already evidenced).
 
 cont.7031 — cross-thread spin-wait fix DESIGN (implementation-ready):
