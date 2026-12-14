@@ -42624,3 +42624,5 @@ cont.6859 — networktester: fmt-never-substituted evidence #4. "Network type: %
 cont.6860 — c3nav: FLAGSHIP indoor-navigation map render. The congress-center venue map renders with Hall 3 / Hall H floor plans, coordinate grid overlay (letters/numbers), floor selector buttons (-1 through 4), zoom controls, a 100m scale bar, search bar, and footer links — complex tiled vector map data fetched and rendered correctly.
 
 cont.6861 — wave: haltestellenanzeige correct empty-state table, polycal correct widget-app degenerate.
+
+cont.6862 — ludo: SKIP chain + flagship board render + honest measure-collapse defect (secuso #22). SKIP dismisses onboarding; the main screen renders the complete Ludo board — cross-shaped track with correct home areas and colored pieces (red/green/purple/blue), "4 players" config, CONTINUE GAME correctly disabled. NEW GAME navigates to the player-setup screen, but honest defect: the setup content measure-collapses invisible — only a back-chevron and an off-screen "Start Game →" link render; tapping the link position does not advance. Board setup interaction blocked by the measure-collapse family.
