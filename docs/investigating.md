@@ -42691,3 +42691,8 @@ cont.6870 — wave: diditakemymeds correct empty state, rpn blank.
 cont.2100 — merged-tree full verification GREEN: 958 passed / 0 failed post-merge (suite total 972 incl. ignores). All catch-dispatch pins, shape_cache pins and census benches compose cleanly with the concurrent session's edits.
 
 cont.6871 — wave: billthefarmer wordlesolver correct letter-pattern grid render (family #17), aves blank (flutter wall).
+
+cont.2101 — nested-try pin GREEN + census confirm:
+- guest_nested_try_falls_through_to_outer_handler: inner typed handler mismatching falls through to outer catch-all — try-list innermost-first search skipping non-matching handlers pinned. Catch coverage now 5-directional. Suite 973.
+- Scalar dispatch 682ns/4.00 allocs/call confirmed (evidence: scalar-confirm-cont2101.log.gz).
+- Exact next: one correctness pin per segment; census re-confirmations; deferred list unchanged.
