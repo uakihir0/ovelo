@@ -4950,7 +4950,18 @@ impl Vm {
         let url_v = V::Ref(self.intern_str(url));
         let name = if finished { "onPageFinished" } else { "onPageStarted" };
         if crate::dbg_flag("WEBVIEW") {
-            eprintln!("[webview] nav {name} url={url} -> client h{client_h}");
+            let desc = crate::jdk::class_of(self, V::Ref(client_h));
+            let resolved = self
+                .heap
+                .class_of(client_h)
+                .map(|ci| {
+                    self.find_method_on_chain(ci, name, 2, None)
+                        .ok()
+                        .flatten()
+                        .is_some()
+                })
+                .unwrap_or(false);
+            eprintln!("[webview] nav {name} url={url} -> client h{client_h} desc={desc} dex_resolved={resolved}");
         }
         let delivered = self.call_virtual(client_h, name, &[V::Ref(view), url_v]);
         if crate::dbg_flag("WEBVIEW") {
