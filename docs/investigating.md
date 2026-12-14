@@ -45688,3 +45688,5 @@ cont.2438 — instanceof down-cast negative pin GREEN first-try (+1 test; superc
 cont.7190 — e6bflightcomputer correct circular slide-rule canvas with correct scales + conversion markings (honest note: bottom clipped measure defect). meteocool/onpc dense contentful.
 
 cont.2439 — per-instance field independence pin GREEN first-try (+1 test; write to one instance never leaks into another) + shallow census re-confirmed isolated: 5.02 allocs/throw — evidence shallow-throw-confirm-cont2439.log.gz. Encoding note: 21c new-instance AA in full high byte (0x0122 = v1). Exact next: instantiate census cadence + sput/iget cross-instance vs static contrast or filled-new-array element order pin; deferred list unchanged.
+
+cont.7191 — billthefarmer tuner (family #23) FLAGSHIP instrument: correct C₀ note display + correct cent deviation + correct 440Hz reference + correct stave + correct cent scale with center needle + correct 44100Hz sample rate.
