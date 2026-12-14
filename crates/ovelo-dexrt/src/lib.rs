@@ -43351,6 +43351,59 @@ fn move_wide16_copies_pair_bit_exact() {
     );
 }
 
+// move-object/16 reference copy pin (cont.2450): the object /16 move
+// format copies the reference bit-exactly — both registers alias the
+// same instance (verified by field write visibility).
+#[test]
+fn move_object16_aliases_same_instance() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Mo16;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[("I", "x")],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 3,
+            ins: 0,
+            outs: 1,
+            insns: vec![
+                0x0022, 0x0000, // u0-1: new-instance v0 — patched
+                0x0009, 0x0001, 0x0000, // u2-4: move-object/16 v1,v0 — op 0x09 — F32x
+                0x5212, // u5: const/4 v2,5 — (5<<4)|2 = 0x52
+                0x1259, 0x0000, // u6-7: iput v2,v1,x — write through the COPY — A=2,B=1 → (1<<4)|2 = 0x12 — fref patched
+                0x0052, 0x0000, // u8-9: iget v0,v0,x — read through ORIGINAL... wait A=v0=0,B=v0=0 → 0x0052 — overwrites v0 ref fine — fref patched
+                0x000f, // u10: return v0
+            ],
+            tries: vec![],
+        }],
+    };
+    ovelo_dex::testdex::extra_fref("Lpin/Mo16;", "I", "x");
+    let (mut bytes, ix) = build(&[cls]);
+    let ty = ix.t("Lpin/Mo16;") as u16;
+    let fx = ix.f("Lpin/Mo16;", "x") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        let u = u16::from_le_bytes([bytes[i], bytes[i + 1]]);
+        if u == 0x0022 {
+            bytes[i + 2..i + 4].copy_from_slice(&ty.to_le_bytes());
+        } else if u == 0x1259 || u == 0x0052 {
+            bytes[i + 2..i + 4].copy_from_slice(&fx.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Mo16;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("move-object/16 invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(5)), "write through copy must be visible through original — same instance");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
