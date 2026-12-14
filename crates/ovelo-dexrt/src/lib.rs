@@ -26282,6 +26282,60 @@ fn packed_switch_dispatches_on_contiguous_keys() {
     assert_eq!(r, Some(V::I32(6)), "out-of-range key must hit default");
 }
 
+// fill-array-data pin (cont.2126): the array-payload machinery must
+// seed elements exactly — width, size, and little-endian element
+// encoding all exercised through a value-asserting readback.
+#[test]
+fn fill_array_data_seeds_elements_exactly() {
+    ovelo_dex::testdex::extra_type("[I");
+    let cls = C {
+        ext: false,
+        class: "Lpin/Fa;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 3,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x3012, // const/4 v0,3 — size
+                0x0123, 0x0000, // new-array v1,v0,[I — idx patched (units 1-2)
+                0x0126, 0x0007, 0x0000, // fill-array-data v1,+7 — payload at unit10 (units 3-5)
+                0x1012, // const/4 v0,1 — index 1 (unit6)
+                0x0244, 0x0001, // aget v2,v1,v0 — BB=v1 low, CC=v0 high? wait — BB low byte: v1 → 0x0001 has BB=1? units 7-8
+                0x020f, // return v2 (unit9)
+                0x0300, 0x0004, // payload ident, width=4 (units 10-11)
+                0x0003, 0x0000, // size=3 u32 le (units 12-13)
+                10, 0x0000, // elem0 = 10
+                20, 0x0000, // elem1 = 20
+                30, 0x0000, // elem2 = 30
+            ],
+            tries: vec![],
+        }],
+    };
+    let (mut bytes, ix) = build(&[cls]);
+    let ty = ix.t("[I") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x0123 {
+            bytes[i + 2..i + 4].copy_from_slice(&ty.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Fa;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("fill-array-data invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(20)), "element 1 must be exactly the seeded 20");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
