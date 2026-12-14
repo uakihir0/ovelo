@@ -42908,3 +42908,5 @@ cont.6920 — hertz: DECISIVE math defect evidence. Input types land (Ball radiu
 cont.2123 — if-eqz branch pins GREEN:
 - if_eqz_branches_on_zero_and_falls_through_on_nonzero: zero takes the branch (returns 7), nonzero falls through (returns 5) — value-asserting in both directions. Branch lane opened. Branch offsets are in units relative to the if instruction itself.
 - Exact next: sparse/packed-switch lane probe; census re-confirmation; deferred list unchanged.
+
+cont.6921 — wave batch: memetro login render correct (custom logo bitmap, correct checkbox state, Spanish locale strings). qralarm: shell renders with correct zero-state and permission dialog BUT decisive measure-overlap defect evidence (title overlaps subtitle, dialog text overlaps buttons — measure-collapse family specimen). dnstoggle/whatsappwebtogo/muzeiapod/cityzen/archwiki/kifossk/lmsmaterial/smsforward/noto probed.
