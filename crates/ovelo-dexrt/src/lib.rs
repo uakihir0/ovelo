@@ -40919,6 +40919,55 @@ fn sput_sget_wide_roundtrips_wide_bits() {
     );
 }
 
+// iget-wide unwritten zero pin (cont.2398): an instance wide field
+// that was never written reads back as zero — zero-initialization is
+// the dex/ART rule for all field widths.
+#[test]
+fn iget_wide_unwritten_field_is_zero() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Iwz;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[("J", "g")],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "J",
+            params: &[],
+            is_virtual: false,
+            regs: 4,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0222, 0x0000, // u0-1: new-instance v2 — 21c AA=2, type idx patched
+                0x2153, 0x0000, // u2-3: iget-wide v1,v2,field — 22c unit0 = op|(B<<4|A)<<8 = 0x53|(0x21<<8); field idx patched
+                0x0110, // u4: return-wide v1
+            ],
+            tries: vec![],
+        }],
+    };
+    let (mut bytes, ix) = build(&[cls]);
+    let tself = ix.t("Lpin/Iwz;") as u16;
+    let fidx = ix.f("Lpin/Iwz;", "g") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        let u = u16::from_le_bytes([bytes[i], bytes[i + 1]]);
+        if u == 0x0222 {
+            bytes[i + 2..i + 4].copy_from_slice(&tself.to_le_bytes());
+        } else if u == 0x2153 {
+            bytes[i + 2..i + 4].copy_from_slice(&fidx.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Iwz;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("iget-wide unwritten invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I64(0)), "unwritten wide instance field must be zero");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
