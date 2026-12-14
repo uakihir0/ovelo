@@ -41630,6 +41630,8 @@ OVELO_MAINPARK_WORKERONLY boot experiment (menu-NPE frequency);
 
 cont.6700 — createpdf: deep chain verified — SKIP onboarding → main grid → Text to PDF creator (font family/size/color/page-size/password options all correct). 2-level navigation.
 
+cont.6701 — farmerbb notepad: full CRUD creation chain — CLOSE welcome → FAB → New Note editor → text typed with cursor. End-to-end input+navigation.
+
 ## cont.6598 — wrap-lane question answered; EFAB leaf is a TA extraction lane
 
 The cont.6597 distinguishing probe resolved the fork decisively:
@@ -41679,3 +41681,48 @@ invisible pending the extraction-lane fix.
   closed); further reductions require frame-pooling, banked as the
   exact next optimization with highest expected value (~4→2).
 - Suite 932+1 green confirmed on merged main; UNPUSHED 0; disk 1.4Gi.
+
+cont.6702 — tomtasche OpenDocument Reader (major): high-fidelity render — expandable sections, correct vector icons, rich help layout.
+
+cont.6703 — skytube: shell+tabs render, privacy dialog OK-dismiss verified; trending feed empty at 3s post-dismiss (async-network or youtube-block family). iyps: measure-collapse tabs.
+
+cont.6704 — planetario FLAGSHIP: map-canvas tap (custom canvas HIT-POSITIVE) → full planetarium — Sydney skyline bitmap, cardinal directions, sun+planets at positions, correct current date 2026-12-13, zoom controls. Custom canvas hit family contradiction evidence!
+
+cont.6705 — periodical: correct December 2026 calendar render (date arithmetic+introspection verified; measure quirks in day header). dialer: CONTINUE no-op.
+
+cont.6706 — tunerly: tuner UI render (instrument+tuning pickers correct; play triangles oversized measure). gauguin: help text renders but game grid corrupted (thin lines — custom grid measure family).
+
+## cont.6599 — OVELO_MAINPARK_WORKERONLY experiment: positive telemetry
+
+First experimental evidence for the worker-only main-park drain lane
+(cont.6595's flag-gated experiment):
+
+- AnkiDroid 3/3 complete clean boots with the flag: deck list fully
+  rendered, correct measure layout, menu-NPE dialog count **0/3**
+  (baseline ~1/3 historically, though recent unflagged boots were also
+  clean — the NPE is a frequency race, so this is weakly positive, not
+  decisive).
+- tasks.org firstboot verify harness (setup → FAB → editor → timber
+  witnesses): **PASS** with the flag — the firstboot navigation leaf
+  stays closed under worker-only main-park draining.
+- Boot rendering correct in all captures; no obvious drain starvation.
+
+Caveat: the first ad-hoc tasks.org probe used a wrong input script
+(single tap instead of the setup flow) — inconclusive; the harness run
+above is the valid evidence. Next validation: full gate suite under the
+flag before any consideration of making it default.
+
+**Parallel evidence on the EFAB label leaf (cont.6598 follow-up):**
+the static resolution chain is fully intact — probing the arsc shows
+extendedFloatingActionButtonStyle → hops →
+Widget.Material3.ExtendedFloatingActionButton.Icon.Primary whose
+materialThemeOverlay = 0x7f130402 exactly as required, and ta_lookup's
+lane 3 implements this chase in code. The failure is therefore dynamic
+in lane execution, not data or lane design. Next probe specified: trace
+lane-3 execution for attr 0x7f04042a during EFAB construction (the
+existing [lane3] debug fires only for textAppearance-ish names — extend
+to materialThemeOverlay).
+
+cont.6707 — vishnu quotes: SKIP chain navigates but main tab chips measure-collapsed (illegible overlap family).
+
+cont.6708 — qonvert: rich programmer-converter render — custom keypad, base toggles, checkboxes. oeffi/vanilla/etc probed.
