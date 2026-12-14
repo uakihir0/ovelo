@@ -42077,3 +42077,5 @@ cont.6757 — nanji: settings materialized BUT decisive GLYPH-CORRUPTION evidenc
 cont.6757b — wifianalyzer: major-app shell w/ tab bar + correct icons; body empty (wifi-scan degradation plausible).
 
 cont.6758 — wave: pyload license-dialog render w/ tab bar.
+
+cont.6759 — tally: beautiful onboarding render but compose hit-negative (Add first account no-op; tapview can't resolve compose text).
