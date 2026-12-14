@@ -44632,3 +44632,7 @@ cont.2321 — const-class pin GREEN (+1 test) + deep census re-confirmed:
 cont.2322 — iget/iput null-receiver pins GREEN (+2 tests):
 - both directions throw Err on null — first-try green, null-fault coverage extended to field access (array/access pins already existed).
 - Exact next: aput null-array reject complement or invoke-virtual null receiver pin; census cadence maintained; deferred list unchanged.
+
+cont.2323 — check-cast array-type pins GREEN (+2 tests):
+- check_cast_array_exact_type_passes / mismatched_width_throws: int[]→int[] passes, int[]→long[] throws — array type identity exact, no width coercion. invoke-virtual null pin already existed (cont-era) — checked before writing.
+- Exact next: aput-wide misaligned or div-int-min edge pin; census cadence maintained; deferred list unchanged.

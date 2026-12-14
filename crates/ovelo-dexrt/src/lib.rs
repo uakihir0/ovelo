@@ -36489,6 +36489,103 @@ fn iput_on_null_receiver_throws() {
     }
 }
 
+// check-cast array-type pins (cont.2323): int[] casts to int[] pass
+// and to long[] throw — array type identity is exact, no width
+// coercion.
+#[test]
+fn check_cast_array_exact_type_passes() {
+    ovelo_dex::testdex::extra_type("[I");
+    let cls = C {
+        ext: false,
+        class: "Lpin/Cct;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 3,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x1012, // const/4 v0,1
+                0x0123, 0x0000, // new-array v1,v0,[I — patched
+                0x011f, 0x0000, // check-cast v1,[I — op 0x1f; patched
+                0x1212, // const/4 v2,1 — success
+                0x020f, // return v2
+            ],
+            tries: vec![],
+        }],
+    };
+    let (mut bytes, ix) = build(&[cls]);
+    let arrty = ix.t("[I") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        let w = u16::from_le_bytes([bytes[i], bytes[i + 1]]);
+        if w == 0x0123 || w == 0x011f {
+            bytes[i + 2..i + 4].copy_from_slice(&arrty.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Cct;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("check-cast int[] to int[] must pass"),
+    };
+    assert_eq!(r, Some(V::I32(1)));
+}
+
+#[test]
+fn check_cast_array_mismatched_width_throws() {
+    ovelo_dex::testdex::extra_type("[I");
+    ovelo_dex::testdex::extra_type("[J");
+    let cls = C {
+        ext: false,
+        class: "Lpin/Ccm;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 3,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x1012, // const/4 v0,1
+                0x0123, 0x0000, // new-array v1,v0,[I — patched
+                0x011f, 0x0000, // check-cast v1,[J — patched separately
+                0x000e, // return-void — unreachable if throw correct
+            ],
+            tries: vec![],
+        }],
+    };
+    let (mut bytes, ix) = build(&[cls]);
+    let arrty = ix.t("[I") as u16;
+    let longty = ix.t("[J") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        let w = u16::from_le_bytes([bytes[i], bytes[i + 1]]);
+        if w == 0x0123 {
+            bytes[i + 2..i + 4].copy_from_slice(&arrty.to_le_bytes());
+        } else if w == 0x011f {
+            bytes[i + 2..i + 4].copy_from_slice(&longty.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Ccm;", "mk").into();
+    match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Err(_) => {}
+        Ok(v) => panic!("check-cast int[] as long[] must throw, got {v:?}"),
+    }
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
