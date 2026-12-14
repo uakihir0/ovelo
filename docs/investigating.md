@@ -42127,3 +42127,5 @@ cont.6775 — mifareclassictool: OK dialog-dismiss chain verified → clean NFC-
 cont.6776 — wave: freeotp welcome render, aggregator dark shell w/ bottom nav.
 
 cont.6777 — wave: plexus splash, squeezer black.
+
+cont.6778 — klondike: NEW GAME chain verified — green felt board + cards dealing (animation progressing between frames). Honest: vendor splash "ebingo" overlay stuck on canvas.
