@@ -45018,3 +45018,5 @@ cont.2381 — rem-double NaN propagation pin GREEN (+1 test): IEEE quiet-NaN pro
 cont.7131 — equate mixed chain: OK dismisses changelog (dismiss-chain positive) BUT keypad labels render near-invisible faint-on-light (contrast/color defect specimen — conversion labels IN/FT/YD barely visible). cointrend/OpenTeleScopeVR dark contentful; ethicnotes contentful.
 
 cont.2382 — cmpl-float operand-order pin GREEN (+1 test): 2.5 cmpl 0.5 = +1 discriminates src1-vs-src2 order. Exact next: cmpg-double operand order or cmp-long order pins + deep-throw census cadence; deferred list unchanged.
+
+cont.7132 — dodge GAME #29 playable: NEW GAME fires -> live gameplay (blue player ball on red line + colorful falling obstacle sprites + correct Level/Lives HUD). dozingcat non-Flutter game surface works end-to-end (contrast Flutter-wall cardswithcats). oshi/volumescroll/deufeitage contentful renders.
