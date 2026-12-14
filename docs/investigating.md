@@ -44273,3 +44273,5 @@ cont.2279 — double-to-int truncation pin GREEN (+1 test, both signs):
 cont.2280 — float-to-int + double-to-long truncation pins GREEN (+2 tests):
 - float_to_int_truncates_toward_zero (3.99f→3), double_to_long_truncates_toward_zero (-3.99→-3L via cmp-long) — conversion truncation matrix now covers {float,double}×{int,long} with NaN/zero and saturation pins from the earlier era.
 - Exact next: ushr-long lit-forms don't exist; next candidates: add-double bit-exactness or sub-double cancellation or mul-float bit-exactness; census cadence maintained; deferred list unchanged.
+
+cont.7044 — ttleditor: severe measure/layering collapse specimen — multiple dialog layers render simultaneously overlapping (Educate/Error/SetTTL text garbled together, duplicate OK buttons) BUT correct root-access introspection visible. smartcookie/oshi/mobilizon/snotz shells.
