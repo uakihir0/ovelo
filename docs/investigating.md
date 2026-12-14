@@ -41661,3 +41661,5 @@ Fab cosmetic state: stadium corners now correct; "Add" label still
 invisible pending the extraction-lane fix.
 
 cont.6702 — tomtasche OpenDocument Reader (major): high-fidelity render — expandable sections, correct vector icons, rich help layout.
+
+cont.6703 — skytube: shell+tabs render, privacy dialog OK-dismiss verified; trending feed empty at 3s post-dismiss (async-network or youtube-block family). iyps: measure-collapse tabs.
