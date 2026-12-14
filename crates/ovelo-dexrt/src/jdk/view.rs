@@ -688,6 +688,8 @@ const P_IMAGE_SCALE_TYPE: u32 = u32::MAX - 646;
 pub(crate) const P_WEB_URL: u32 = u32::MAX - 647;
 pub(crate) const P_WEBVIEW_CLIENT: u32 = u32::MAX - 6103;
 pub(crate) const P_WEBCHROME_CLIENT: u32 = u32::MAX - 6104;
+pub(crate) const P_WEB_SETTINGS: u32 = u32::MAX - 6108;
+pub(crate) const P_SETTINGS_OWNER: u32 = u32::MAX - 6109;
 const P_PROGRESS_INDETERMINATE: u32 = u32::MAX - 648;
 const P_FITS_SYSWIN: u32 = u32::MAX - 649;
 const P_PADDING_RELATIVE: u32 = u32::MAX - 650;
@@ -9866,11 +9868,24 @@ pub(crate) fn call(
         "getCurrentWebViewPackage" => Some(Some(
             super::android::mint_host_webview_package_info(vm),
         )),
-        "getSettings" if is_webview_desc(vm, class) => Some(Some(host(
-            vm,
-            "Landroid/webkit/WebSettings;",
-            HostState::Empty,
-        ))),
+        "getSettings" if is_webview_desc(vm, class) => {
+            // One settings object per webview (the Android contract) with
+            // the owner backlink recorded — settings writes that must
+            // reach the native overlay (custom user agent) route through
+            // it.
+            let cached = pseudo_get(vm, this, P_WEB_SETTINGS);
+            if let Some(v @ V::Ref(h)) = cached {
+                if h != 0 {
+                    return Ok(Some(Some(v)));
+                }
+            }
+            let s = host(vm, "Landroid/webkit/WebSettings;", HostState::Empty);
+            if let V::Ref(sh) = s {
+                pseudo_set(vm, this, P_WEB_SETTINGS, s);
+                pseudo_set(vm, sh, P_SETTINGS_OWNER, V::Ref(this));
+            }
+            Some(Some(s))
+        }
         "findAllAsync" if is_webview_desc(vm, class) => {
             let query_v = args.get(1).copied().unwrap_or(V::Ref(0));
             pseudo_set(vm, this, P_WEB_FIND, query_v);

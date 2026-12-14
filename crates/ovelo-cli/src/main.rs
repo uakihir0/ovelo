@@ -3763,7 +3763,9 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                 if active.is_some_and(|h| h != view) {
                     continue;
                 }
-                if let Some(rest) = url.strip_prefix("ovelo-userscript-add:") {
+                if let Some(ua) = url.strip_prefix("ovelo-webview-ua:") {
+                    requests.push(ovelo_host::WebViewRequest::SetUserAgent(ua.to_string()));
+                } else if let Some(rest) = url.strip_prefix("ovelo-userscript-add:") {
                     if let Some((id_s, source)) = rest.split_once('\u{1f}') {
                         if let Ok(id) = id_s.parse::<u32>() {
                             requests.push(ovelo_host::WebViewRequest::AddUserScript {
