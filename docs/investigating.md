@@ -45551,3 +45551,5 @@ cont.2426 — const/16 sign-extension pin GREEN (+1 test) + ref census re-confir
 cont.7178 — flip_a_coin correct coin bitmap (honest note: black rectangle defect region) but FLIP hit-negative.
 
 cont.7179 — hotdeath GAME #33 chain positive: NEW GAME fired → correct green felt table + correct DRAW/PASS/HELP bar + draw-pile card back visible (honest note: player hand region empty — cards not visible, measure/surface defect).
+
+cont.7180 — itchupdater MASSIVE FLAGSHIP live itch.io store: correct logo + correct 146,486 result count + correct filter chips + real game listings with decoded cover art + correct prices ($8.62) + correct authors + platform icons + correct bottom nav. Live store end-to-end.
