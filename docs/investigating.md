@@ -42238,3 +42238,5 @@ cont.6790 — fulguris browser welcome render. lincal: changelog render w/ z-ord
 cont.6791 — tasks.org: MAJOR-APP deep chain verified — Continue-without-sync → full task UI w/ correct empty state + bottom-bar FAB.
 
 cont.6792 — tasks.org FAB hit-negative (task-creation unverified).
+
+cont.6793 — wave: mancala command-prompt shell, routingapp setup prompt.
