@@ -43498,6 +43498,73 @@ fn and_int_lit16_sign_extends_mask() {
     assert_eq!(r, Some(V::I32(-1)), "(-1) & sign-extended(-1) = -1 — zero-extension would give 0xffff");
 }
 
+// invoke-virtual/range receiver pin (cont.2453): the range form of
+// virtual dispatch passes the receiver as the FIRST register of the
+// consecutive range — dynamic dispatch must still resolve and execute.
+#[test]
+fn invoke_virtual_range_dispatches_on_receiver() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Ivr;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![
+            M {
+                name: "val",
+                lits: &[],
+                ret: "I",
+                params: &[],
+                is_virtual: true,
+                regs: 1,
+                ins: 1,
+                outs: 0,
+                insns: vec![
+                    0x7012, // u0: const/4 v0,7 — instance method: receiver at v0? regs=1 ins=1: v0 is receiver. use v0 for const then return... receiver overwritten fine
+                    0x000f, // u1: return v0
+                ],
+                tries: vec![],
+            },
+            M {
+                name: "mk",
+                lits: &[],
+                ret: "I",
+                params: &[],
+                is_virtual: false,
+                regs: 2,
+                ins: 0,
+                outs: 1,
+                insns: vec![
+                    0x0022, 0x0000, // u0-1: new-instance v0 — patched
+                    0x0174, 0x0000, 0x0000, // u2-4: invoke-virtual/range {v0},val — 3rc op 0x74 count=1 → 0x0174, idx patched, first reg v0=0
+                    0x010c, // u5: move-result v1
+                    0x010f, // u6: return v1
+                ],
+                tries: vec![],
+            },
+        ],
+    };
+    let (mut bytes, ix) = build(&[cls]);
+    let ty = ix.t("Lpin/Ivr;") as u16;
+    let mid = ix.m("Lpin/Ivr;", "val") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        let u = u16::from_le_bytes([bytes[i], bytes[i + 1]]);
+        if u == 0x0022 {
+            bytes[i + 2..i + 4].copy_from_slice(&ty.to_le_bytes());
+        } else if u == 0x0174 {
+            bytes[i + 2..i + 4].copy_from_slice(&mid.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Ivr;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("invoke-virtual/range must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(7)), "range-form virtual dispatch must resolve receiver-first");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
