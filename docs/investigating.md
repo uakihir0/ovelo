@@ -44236,3 +44236,8 @@ gate suite validation pending — run before relying on this in gates.
 cont.2273 — callee-throw negative pin GREEN (+1 test):
 - callee_throw_outside_try_propagates: invoke outside try range → propagates Err. Cross-frame coverage now both directions. Same unreachable-code fixture trap caught pre-run again (return-void before the invoke) — the lesson from cont.2271 recurring instantly confirms its value.
 - Exact next: aput-wide/aget-wide direct pair pin on double array or fill-array-data int-width pin; census cadence maintained; deferred list unchanged.
+
+cont.2274 — fill-array-data int-width pin GREEN (+1 test):
+- fill_array_data_int_width_seeds_exact_elements: width-4 payload seeds exact le ints — 0x9abcdef0 bit-exact through aget.
+- Fixture lesson: payload units hold LE BYTE PAIRS not byte-swapped halves — int 0x9ABCDEF0 needs units 0xdef0,0x9abc (written value = le bytes interpreted as u16); first attempt double-swapped and the engine correctly returned the corrupted bytes 0xbc9af0de — actually a strong accidental proof the engine copies payload bytes faithfully.
+- Exact next: fill-array-data short/width-2 sign handling or aput-wide direct pin; census cadence maintained; deferred list unchanged.
