@@ -42395,3 +42395,5 @@ cont.6803 — neutrinote: correct date introspection BUT decisive fmt-family evi
 cont.6804 — classyshark3xodus: FLAGSHIP installed-apps enumeration (correct icons per app, tracker counts, dates). Rich PackageManager introspection end-to-end.
 
 cont.6805 — connectfourstudio: correct 7x6 board render BUT decisive deserialization evidence "Bad varint" book-load failure (protobuf-family decode gap). z-order dialog overlap also visible.
+
+cont.6806 — fossify voicerecorder: shell+nav render but center blob measure defect. Tab labels truncate.
