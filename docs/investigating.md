@@ -44444,3 +44444,7 @@ cont.2302 — packed-switch negative-first-key pin GREEN (+1 test):
 - Exact next: sparse-switch negative-key pin or sget-wide pin; census cadence maintained; deferred list unchanged.
 
 cont.7066 — secuso battleship SETUP CHAIN (secuso family #24): SKIP fires → correct game-setup screen (correct 2-player mode icons, correct 5x5 board-size stepper, correct RANDOM/MANUAL buttons). Honest: RANDOM PLACEMENT hit-negative — hit variance within app continues. photoediting/anonvpn/trovepass render rich partial; watt blank.
+
+cont.2303 — sparse-switch negative-key pin GREEN (+1 test):
+- sparse_switch_negative_key_matches_signed: input -5 matches lowest sorted key exactly — first-try green. Switch signed-key coverage complete for both payload forms.
+- Exact next: filled-new-array pin or iget-wide quick-path pin; census cadence maintained; deferred list unchanged.
