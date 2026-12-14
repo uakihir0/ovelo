@@ -44795,6 +44795,10 @@ cont.7102 — feinstaubwidget chain positive: correct cloud bitmap + correct Luf
 
 cont.2347 — move-exception live-reference pin GREEN (+1 test): handler-delivered object is a live instance of the thrown type (instance-of = 1 inside handler) — delivery is not null/placeholder. Exact next: scalar census cadence re-confirm + nested-try rethrow-to-outer pin or invoke-interface dispatch pin; deferred list unchanged.
 
+cont.7103 — bouncy REGRESSION-PASS under latest arithmetic pins: pinball table wireframe renders correct behind correct menu (Select Table/START GAME/HIGH SCORES). rapidsplit/hugassist/bwarearea contentful renders.
+
 cont.2348 — nested rethrow pin GREEN (+1 test) + scalar census re-confirmed isolated: 4.00 allocs/call, 844ns — evidence scalar-confirm-cont2348.log.gz. Rethrow inside inner handler escapes to outer catch-all: half-open handler scopes + innermost-priority both pinned. Exact next: shallow-throw census cadence + fill-array-object or iput-wide instance roundtrip pin; deferred list unchanged.
 
 cont.2349 — zero-length array pin GREEN (+1 test) + shallow-throw census re-confirmed isolated: 5.02 allocs/throw, 1125ns — evidence shallow-throw-confirm-cont2349.log.gz (census throw floor trifecta current: shallow 5.02/deep 7.02, mechanism exactly 1.00). Exact next: check-cast to interface or invoke-direct constructor chaining pin; census cadence maintained; deferred list unchanged.
+
+cont.7104 — billthefarmer Print family #20: markdown-rendered content correct — correct printer bitmap + correct headings + correct bold/links/bullets pipeline end-to-end. ticktock correct layout but severe giant-digit text overlap (measure defect specimen) + correct input fields.
