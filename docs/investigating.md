@@ -42873,3 +42873,5 @@ cont.6913 — redreader: FLAGSHIP major-app chain verified. Reddit User Agreemen
 cont.2118 — instance-of negative/superclass pins GREEN:
 - instance_of_unrelated_returns_zero_and_superclass_returns_one: unrelated class yields I32(0), superclass yields I32(1) — the type test walks the inheritance chain correctly in both directions. Type-test lane now covers exact/unrelated/superclass. Suite 993+.
 - Exact next: census re-confirmation; one correctness pin per segment; deferred list unchanged.
+
+cont.6914 — hungarianrings: correct bead-puzzle render — colored bead groups forming the rings puzzle on the pink sphere.
