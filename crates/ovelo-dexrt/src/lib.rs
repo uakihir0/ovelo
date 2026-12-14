@@ -37613,6 +37613,53 @@ fn aput_wide_at_last_valid_index_roundtrips() {
     assert_eq!(r, Some(V::I64(1000)), "wide element at last valid index must roundtrip exactly");
 }
 
+// aput-wide out-of-bounds fault pin (cont.2341): storing at index ==
+// len faults the invoke — wide stores enforce upper bounds.
+#[test]
+fn aput_wide_at_len_index_faults() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Aputf;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "V",
+            params: &[],
+            is_virtual: false,
+            regs: 8,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x3112, // u0: const/4 v1,3 — len
+                0x1023, 0x0000, // u1-2: new-array v0,v1,[J — type idx patched
+                0x0216, 0x03e8, // u3-4: const-wide/16 v2,1000
+                0x3412, // u5: const/4 v4,3 — index == len
+                0x024c, 0x0400, // u6-7: aput-wide v2,v0,v4 — must fault
+                0x000e, // u8: return-void
+            ],
+            tries: vec![],
+        }],
+    };
+    ovelo_dex::testdex::extra_type("[J");
+    let (mut bytes, ix) = build(&[cls]);
+    let ty = ix.t("[J") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x1023 {
+            bytes[i + 2..i + 4].copy_from_slice(&ty.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Aputf;", "mk").into();
+    match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(_) => panic!("aput-wide at index == len must fault"),
+        Err(_) => {}
+    }
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern

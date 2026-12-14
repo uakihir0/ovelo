@@ -44768,3 +44768,5 @@ cont.7094 — z-order clip VALIDATED + versioned feature names + harness-bug har
   WebSettings.getDefaultUserAgent — the hardcoded Chrome/137 answer built a UA that
   codeberg's bot wall rejects ('Access denied, old Chrome version'). Bumped to 143: full
   wiki homepage renders. Lesson: static fake version strings ROT — prefer high-round values.
+
+cont.2341 — aput-wide out-of-bounds fault pin GREEN (+1 test): index == len faults the invoke; wide-store bounds matrix now at-len/at-last-valid. Exact next: negative wide index fault pin or monitor-enter/exit pairing pin; deferred list unchanged.
