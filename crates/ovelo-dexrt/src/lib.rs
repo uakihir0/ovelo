@@ -32019,6 +32019,85 @@ fn rsub_int_lit8_is_literal_minus_register() {
     assert_eq!(r, Some(V::I32(7)), "rsub 10-3 must be 7 — literal minus register, not reversed");
 }
 
+// div-int/lit8 zero literal pin (cont.2244): division by a ZERO
+// literal must throw just like division by a zero register — the
+// literal path has its own zero check that can be forgotten.
+#[test]
+fn div_int_lit8_by_zero_literal_throws() {
+    let mut cls = C {
+        ext: false,
+        class: "Lpin/Dz;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 2,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x5012, // u0 const/4 v0,5
+                0x01db, 0x0000, // u1-2 div-int/lit8 v1,v0,+0 — op 0xdb AA=1; BB=v0 low, lit=0 high
+                0x010f, // u3 return v1
+            ],
+            tries: vec![],
+        }],
+    };
+    let _ = &mut cls;
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Dz;", "mk").into();
+    let r = vm.invoke(midx, vec![], InvokeKind::Static);
+    assert!(r.is_err(), "div-int/lit8 by zero literal must throw");
+}
+
+// shl-int/lit8 masking pin (cont.2245): the literal shift count is
+// masked to 5 bits exactly like register counts — 1 shl-lit 33 = 2.
+/// Rust's wrapping_shl masks modulo bit width which coincides with
+/// dex semantics — pinned so a future "optimization" to checked
+/// shifting can't regress it silently.
+#[test]
+fn shl_int_lit8_masks_literal_count() {
+    let mut cls = C {
+        ext: false,
+        class: "Lpin/S8;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 2,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x1012, // u0 const/4 v0,1
+                0x01e0, 0x0000, // u1-2 shl-int/lit8 v1,v0,+33 — op 0xe0 AA=1; BB=v0 low, lit=33 high — patched
+                0x010f, // u3 return v1
+            ],
+            tries: vec![],
+        }],
+    };
+    cls.methods[0].insns[2] = 0x2100; // BB=0 low byte, lit=33=0x21 high byte
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/S8;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("shl-lit8 invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(2)), "1 shl-lit 33 must be 2 — count masked");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
