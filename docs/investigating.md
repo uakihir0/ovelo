@@ -43918,3 +43918,5 @@ cont.2242 — add-int/lit8 sign-extension pin GREEN:
 cont.2243 — rsub operand-order pin GREEN:
 - rsub_int_lit8_is_literal_minus_register: 10-3=7 not -7 — reversed operand order pinned (decode verified lit.wrapping_sub(b) correct). Suite 1101+.
 - Exact next: div-int/lit8 division-by-literal-zero throws pin or mul-int/lit16 width pin; census cadence maintained; deferred list unchanged.
+
+cont.7021 — veldsoft klondike GAME CHAIN (PLAYABLE GAME): NEW GAME fires → correct Klondike deal renders — tableau columns with correct card bitmaps + face-down/face-up correct + correct card-back stock — GAME #24 playable evidence. acrylicons: hand-painted icon grid bitmaps. bagaturchess/weathergrid/blackjack/screeps: shells/dark.
