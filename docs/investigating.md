@@ -42842,3 +42842,9 @@ cont.2115 — division-by-zero pin GREEN:
 - int_division_by_zero_does_not_succeed: div-int with zero divisor returns Err — engine raises ArithmeticException semantics instead of silently producing a value. Arithmetic lane opened.
 - Fixture encoding notes (hard-won, 3 iterations): div-int opcode is 0x93 (23x) not 0xb6 (that's 2addr); operand u16 is BB low byte | CC high byte; operand values colliding with payload idents (0x0100) inside instruction data are fine ONLY when alignment is exact.
 - Exact next: census re-confirmation; one correctness pin per segment; deferred list unchanged.
+
+cont.6905 — malp: OK dismiss chain verified — MPD now-playing control bar with correct transport icons renders.
+
+cont.6906 — librespeed: correct splash+telemetry render; honest negative: server-list fetch still pending at 17s — async network family.
+
+cont.6907 — wave: magpie/ltt blanks.
