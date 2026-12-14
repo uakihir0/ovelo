@@ -44093,3 +44093,5 @@ cont.7029 — secuso 2048 GAME CHAIN (PLAYABLE GAME #25): SKIP → START NEW GAM
 cont.2262 — instanceof interface pin GREEN (+1 test):
 - instanceof_interface_type_matches_implementor: implementor instance satisfies interface instanceof=1 — iface-table assignability distinct from superclass chain. First-try green.
 - Exact next: check-cast interface positive pin or sget-char/byte typed static reads; census cadence maintained; deferred list unchanged.
+
+cont.7030 — hugassist (HuggingChat webview): live webview content renders + animates (logo transition visible across frames) BUT Start-chatting tap inert — in-webview hit-routing negative specimen #5 (consistent family). billthefarmer tuner/webrtc.check/solovyev.calculator: shells/dark.
