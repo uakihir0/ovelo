@@ -42235,3 +42235,9 @@ cont.6789b — secuso dicer #17: GAME #20 chain — dice rolled w/ correct pip p
 
 cont.2082 — instantiate attribution BREAKTHROUGH by shape subtraction: bare new-instance (class with no <init>) costs 285ns/0.01 allocs/call (evidence: instantiate-bare-census-cont2082.log.gz) — object allocation itself is essentially FREE (arena/heap infrastructure amortizes to zero). The entire 9-10 allocs of the ordinary instantiate shape is the constructor INVOKE path, not object allocation. Since virtual invoke of the same shape costs only 4.00, the constructor path carries ~5-6 allocs of invoke-direct-specific overhead — a concrete newly-opened optimization target: attribute then attack the invoke-direct/constructor-frame setup delta (expected 9-10 → 4-5 if it converges to the virtual-invoke profile). This REOPENS the instantiate lane with data — the cont.2068 reject was premised on invoke-frame costs being irreducible; they are not, per the virtual lane's 4.00.
 - Exact next: per-site attribution of the invoke-direct constructor path delta vs virtual invoke; implement the convergence optimization failing-first; one correctness pin per segment.
+
+cont.6790 — fulguris browser welcome render. lincal: changelog render w/ z-order overlap (same family as beecount).
+
+cont.6791 — tasks.org: MAJOR-APP deep chain verified — Continue-without-sync → full task UI w/ correct empty state + bottom-bar FAB.
+
+cont.6792 — tasks.org FAB hit-negative (task-creation unverified).
