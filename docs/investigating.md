@@ -46041,3 +46041,5 @@ cont.2468 — FULL-SUITE re-verification on merged tree: 1378 passed / 0 failed 
 cont.7227 — PeakOrama (woheller69 family #12) OK-dismiss chain: correct protest dialog (real Google-verification text) → correct main sky canvas + correct mountain-peak icon degenerate. ugaday/mobileledger correct shells.
 
 cont.7228 — transdroid sparse shell. leafpad/dailylog/livewallpaperit correct positive shells.
+
+cont.7229 — convertisseureurofranc positional fmt-leak specimen: 'Amount to convert (%1$s)'/'Result (%1$s)' tokens raw + overlap. smp dark dense. radiodroid2 structure positive.
