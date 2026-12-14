@@ -42233,6 +42233,9 @@ cont.6789 — wave: tinyweatherfg welcome render, neumorphic-calc blank.
 
 cont.6789b — secuso dicer #17: GAME #20 chain — dice rolled w/ correct pip patterns, Sum 19 correct arithmetic (1+3+6+3+6). Honest: dice-count label suspicious "56". billthefarmer scope #18: FLAGSHIP oscilloscope graticule render.
 
+cont.2082 — instantiate attribution BREAKTHROUGH by shape subtraction: bare new-instance (class with no <init>) costs 285ns/0.01 allocs/call (evidence: instantiate-bare-census-cont2082.log.gz) — object allocation itself is essentially FREE (arena/heap infrastructure amortizes to zero). The entire 9-10 allocs of the ordinary instantiate shape is the constructor INVOKE path, not object allocation. Since virtual invoke of the same shape costs only 4.00, the constructor path carries ~5-6 allocs of invoke-direct-specific overhead — a concrete newly-opened optimization target: attribute then attack the invoke-direct/constructor-frame setup delta (expected 9-10 → 4-5 if it converges to the virtual-invoke profile). This REOPENS the instantiate lane with data — the cont.2068 reject was premised on invoke-frame costs being irreducible; they are not, per the virtual lane's 4.00.
+- Exact next: per-site attribution of the invoke-direct constructor path delta vs virtual invoke; implement the convergence optimization failing-first; one correctness pin per segment.
+
 cont.6790 — fulguris browser welcome render. lincal: changelog render w/ z-order overlap (same family as beecount).
 
 cont.6791 — tasks.org: MAJOR-APP deep chain verified — Continue-without-sync → full task UI w/ correct empty state + bottom-bar FAB.
@@ -42240,3 +42243,8 @@ cont.6791 — tasks.org: MAJOR-APP deep chain verified — Continue-without-sync
 cont.6792 — tasks.org FAB hit-negative (task-creation unverified).
 
 cont.6793 — wave: mancala command-prompt shell, routingapp setup prompt.
+
+cont.2083 — instantiate constructor-path per-site attribution COMPLETE (code-level, evidence-linked):
+- methods_by_name_shape has NO cache: every constructor resolution re-scans direct+virtual methods, and for each slot-matching candidate materializes ptypes as Vec<String> via type_descriptor_rc().to_string() — allocations per instantiate: candidate Vec + per-param String clones + the out Vec, plus instantiate_with's args Vec (1) and invoke frame setup. This is the entire 5-6 alloc delta vs the virtual lane (which uses chain_cache_num); object alloc itself is 0.01 (cont.2082).
+- Banked implementation design: cache slot-matching candidates keyed ((di,def_i), name, nslots) as Rc<Vec<(GIdx, Vec<Rc<str>>)>> BEFORE the arg-fit filter; per-hit iterate cached candidates applying the identical fits logic (comparison-only, zero alloc) — semantics preserved exactly because proto param types are immutable per method and the fits filter is pure. Refactor: methods_by_name_shape internally keeps Rc types instead of to_string materialization. Expected: instantiate 9-10 → 4-5 (converging to the virtual profile). Failing-first pins required both directions: ctor args/field-init + super chaining correctness with reduced allocs; throwing ctor leaves no stale state.
+- Exact next command: implement the candidate cache in crates/ovelo-dexrt/src/lib.rs methods_by_name_shape + find_method_by_name, CARGO_TARGET_DIR=target/2084 cargo test -p ovelo-dexrt --lib instantiate_alloc_census -- --nocapture (isolated), then full suite.
