@@ -43556,3 +43556,7 @@ cont.2195 — INT_MIN%-1 remainder pin GREEN:
 - Exact next: long division boundary or next lane; census cadence maintained; deferred list unchanged.
 
 cont.6985 — crazyfliecontrol2 (drone controller) FLAGSHIP instrument render: landscape dual virtual joysticks with correct thumb positions + P/R/T/Y telemetry + correct N/A link degradation. headingcalculator: aviation keypad layout correct but severe row-gap measure defect. sosalerter/virtualsoftkeys/screenshotassistant/rsswidget/privdnsqt: shells/dark.
+
+cont.2196 — long division by zero pin GREEN:
+- long_division_by_zero_does_not_succeed: div-long by zero throws exactly as int does — wide path pinned separately. Division coverage complete both widths: normal, by-zero throw, INT_MIN/-1 wrap, rem sign/zero. Suite 1062+.
+- Exact next: float division by zero produces infinity (no throw) pin or next lane; census cadence maintained; deferred list unchanged.

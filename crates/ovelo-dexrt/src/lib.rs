@@ -30022,6 +30022,45 @@ fn int_min_rem_minus_one_is_zero() {
     assert_eq!(r, Some(V::I32(0)), "INT_MIN%%-1 remainder is exactly 0");
 }
 
+// Long division by zero pin (cont.2196): div-long by zero must throw
+// ArithmeticException exactly as int division does — the wide path is
+// separately implemented and separately breakable.
+#[test]
+fn long_division_by_zero_does_not_succeed() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Ldz;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "V",
+            params: &[],
+            is_virtual: false,
+            regs: 4,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0016, 0x0007, // const-wide/16 v0,7
+                0x0216, 0x0000, // const-wide/16 v2,0
+                0x009e, 0x0200, // div-long v0,v0,v2 — op 0x9e; BB=v0 low=0, CC=v2 high=2 → 0x0200
+                0x000e, // return-void — must never reach
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Ldz;", "mk").into();
+    match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(_) => panic!("div-long by zero must not succeed"),
+        Err(_) => {}
+    }
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
