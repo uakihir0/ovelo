@@ -45141,3 +45141,31 @@ Strategic implication — three independent paths, all multi-session:
 Cheap validations available first: whether the existing bridge still
 works for unobfuscated apps (fdroid/coil family), and whether
 `drain_coil` image loading still fires in the catalog apps that use it.
+
+## cont.7117 — CORRECTION to cont.7115: workers ARE stackful (corosensei) — the unwind-abandonment theory is wrong as stated
+
+Re-reading suspend_worker_until (jdk/mod.rs:1982): ovelo workers run
+on real stackful coroutines via the corosensei crate — suspension is a
+true native context switch with the whole Java/native stack preserved
+(`worker_yielders`, stack-range validation, the cont.6132 SIGBUS
+guard). The socket layer (connect/read/write) correctly parks workers
+in place through this machinery — no unwind, no frame destruction, no
+restart semantics needed at that level. The park/unwind/restart drain
+path analyzed in cont.7115 is a DIFFERENT older path — it applies to
+untimed `LockSupport.park` in non-worker or non-coroutine contexts,
+not to socket-blocking workers. Feeder's stall is therefore NOT the
+task-abandonment mechanism as theorized; the zero-netdbg evidence
+places the stall BEFORE any socket call — inside the coroutine
+dispatch/resumption chain itself (launch → flowOn dispatch →
+withContext(IO) resumption), even though that same machinery evidently
+works in other shapes (boot sync reached serializer init; tasks.org
+Room flows complete; fdroid networking works through the bridge).
+What stands from cont.7115: the empirical end-state (sleepers=5 q=0,
+guest truly idle, zero cancellations, zero sockets) — only the
+mechanism attribution was wrong. The next step is unchanged in spirit
+but narrower: trace ONE dispatch end-to-end — continuation enqueued to
+the kotlinx CoroutineScheduler, worker wakeup (unpark permit path),
+worker pickup, task execution — and find the exact hop that dies.
+Instrumentation needed at: kotlinx scheduler task submission vs worker
+scan, plus whether feeder search coroutines land on ovelo-runnable
+workers at all.
