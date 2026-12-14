@@ -43856,3 +43856,7 @@ cont.2236 — aput at-size boundary pin GREEN:
 - Exact next: aput last-valid-index succeeds complement or sub-float cancellation; census cadence maintained; deferred list unchanged.
 
 cont.7015 — meditationassistant SESSION CHAIN: MEDITATE tap fires → button transitions to SKIP + session countdown appears — timer state machine correct end-to-end. childresuscalc: measure-collapse partial. oxproxion/chogan/keychain/ietfsched: shells/dark.
+
+cont.2237 — aput last-valid-index pin GREEN:
+- aput_last_valid_index_succeeds: size-1 slot roundtrips exactly — boundary pinned both directions (size-1 ok, size throws). Suite 1096+.
+- Exact next: sub-float exact cancellation or invoke-direct constructor pinning; census cadence maintained; deferred list unchanged.
