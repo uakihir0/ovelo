@@ -44230,3 +44230,7 @@ Note: the drain pass caps at `max` ITERATIONS total (not completions)
 so the inline pump is strictly bounded; regression risk is limited to
 child-first ordering, which is a legal on-device interleaving. Full
 gate suite validation pending — run before relying on this in gates.
+
+cont.2273 — callee-throw negative pin GREEN (+1 test):
+- callee_throw_outside_try_propagates: invoke outside try range → propagates Err. Cross-frame coverage now both directions. Same unreachable-code fixture trap caught pre-run again (return-void before the invoke) — the lesson from cont.2271 recurring instantly confirms its value.
+- Exact next: aput-wide/aget-wide direct pair pin on double array or fill-array-data int-width pin; census cadence maintained; deferred list unchanged.
