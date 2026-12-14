@@ -92,6 +92,10 @@ thread_local! {
     /// the test before calling `build`; consumed (cleared) by it.
     static EXTRA_FREFS: std::cell::RefCell<Vec<(String, String, String)>> =
         const { std::cell::RefCell::new(Vec::new()) };
+    /// Extra type descriptors interned WITHOUT any class/method/field
+    /// referencing them — array types used by new-array etc. (cont.2108).
+    static EXTRA_TYPES: std::cell::RefCell<Vec<String>> =
+        const { std::cell::RefCell::new(Vec::new()) };
     /// Access-flag overrides keyed by class descriptor. The compact
     /// declarative structs deliberately default to public classes; flag-
     /// sensitive reflection tests register the real bits here.
@@ -107,6 +111,11 @@ thread_local! {
     /// Parameter annotations `(class, method, parameter, type, elements)`.
     static PARAM_ANNS: std::cell::RefCell<Vec<ParamAnnSpec>> =
         const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// Register an extra type descriptor for the next `build` call.
+pub fn extra_type(desc: &str) {
+    EXTRA_TYPES.with(|e| e.borrow_mut().push(desc.to_string()));
 }
 
 /// Register an undeclared field reference for the next `build` call.
@@ -449,6 +458,11 @@ pub fn build(classes: &[C]) -> (Vec<u8>, Ix) {
             if !fields.contains(&tup) {
                 fields.push(tup);
             }
+        }
+    });
+    EXTRA_TYPES.with(|e| {
+        for t in e.borrow_mut().drain(..) {
+            intern(&mut types, &t);
         }
     });
     for (_, _, ann, elements) in &method_ann_specs {

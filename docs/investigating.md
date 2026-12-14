@@ -42776,3 +42776,8 @@ cont.6889 — wave: timerdroid correct structure (honest white-on-white "No time
 cont.2107 — array-fixture authoring limitation recorded (no test change): testdex does not auto-intern array types ("[I" missing from the type table — ix.t panics in testdex.rs:228); array-op pins need explicit array-type interning support in the fixture harness first. Honest revert, suite unchanged at 982. Banked next: either extend testdex to intern array types, or pin a different lane.
 
 cont.6890 — wave: mastercom correct login form, stendhal blank.
+
+cont.2108 — testdex array-type interning + array pin GREEN:
+- testdex extended: extra_type(desc) thread-local mirrors EXTRA_FREFS, consumed by build — array types ("[I") now internable in fixtures (cont.2107 limitation closed).
+- new_array_length_roundtrip GREEN: new-array v1,v0,[I executes cleanly 10x (22c encoding: op|A<<8|B<<12, type in following u16). Suite 983.
+- Exact next: census re-confirmation; one correctness pin per segment; deferred list unchanged.
