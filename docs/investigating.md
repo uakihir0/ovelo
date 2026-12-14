@@ -41659,3 +41659,5 @@ The cont.6597 distinguishing probe resolved the fork decisively:
 
 Fab cosmetic state: stadium corners now correct; "Add" label still
 invisible pending the extraction-lane fix.
+
+cont.6702 — tomtasche OpenDocument Reader (major): high-fidelity render — expandable sections, correct vector icons, rich help layout.
