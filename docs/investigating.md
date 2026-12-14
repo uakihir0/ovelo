@@ -45775,3 +45775,45 @@ cont.7200 — train_manager correct server-select structure (discovered/saved ta
 cont.2447 — rem-int/lit8 dividend-sign pin GREEN first-try (+1 test; -7%%3 = -1) + ref census re-confirmed isolated: 8.00 allocs/call — evidence ref-dispatch-confirm-cont2447.log.gz. lit8 arithmetic family nearly complete (add/rsub/mul/div/rem/and/or/xor). Exact next: deep census cadence + move-object/16 or div-int/lit8 zero-divisor fault pin; deferred list unchanged.
 
 cont.7201 — locationMapViewer live OpenStreetMap tile flagship: correct world coastlines + correct multilingual labels incl Arabic ليبيا AND TIFINAGH ⵍⵉⴱⵢⴰ (complex-script shaping evidence — new script family beyond Tamil/Bengali/Sinhala) + correct OSM attribution. Honest note: left portion of canvas blank — partial tile coverage artifact.
+
+
+## cont.7132 — isSealed probe fidelity implemented; recursion UNCHANGED (fallback-path hypothesis dead); all NSME/CNFE lines device-normal
+
+Experiment: removed the deliberate NoSuchMethodException for
+kotlin-reflect's Java16SealedRecordLoader probe family (isSealed /
+isRecord / isHidden / getPermittedSubclasses / getRecordComponents) —
+mirrors now mint and Method.invoke answers false/null for Class
+receivers (correct: Kotlin `sealed` is metadata, not JVM sealed). The
+probe now succeeds as on a modern device. RESULT: the recursion guard
+still fires identically — the legacy-fallback-path hypothesis is dead.
+The fidelity improvement is kept regardless (it matches API-34 device
+behavior; 1348+1 tests green).
+
+Null-result auditing of the exception inventory (TRACE_THROW probe):
+
+- `NoSuchMethodException: ReadMarkContent.<init>(URL,String,I,Lod1)` —
+  device-normal control flow: androguard confirms the dex contains
+  ONLY `<init>(URL,String)` — the synthetic serialization constructor
+  was never generated/stripped, so the reflective probe fails on
+  device too and kotlinx-serialization catches it by design.
+- `ClassNotFoundException` x3 (BouncyCastleJsseProvider,
+  AndroidCompositionLocals_androidKt, GoExtensions) — all three
+  classes are verifiably ABSENT from the dex — device-normal probes.
+- `SQLiteDatabase.getThreadSession` NSME — deliberate ovelo behavior
+  (Room's documented fallback path).
+
+Remaining live hypotheses for the recursion leaf, ranked:
+
+1. PLUGIN-SERIALIZER SHORT-CIRCUIT — on device, kotlinx-serialization
+   finds the compiler-plugin-generated `$serializer`/companion lane
+   for the sync models and never enters deep kotlin-reflect
+   introspection at all. If ovelo's reflection lane for
+   companion/inner-class/member resolution misses the plugin lane,
+   the deep introspection path runs — where the circular chain lives.
+   Test: enumerate the dex for `*$$serializer`/`*$serializer`/Companion
+   classes of the sync models and check what the reflective lookup
+   sequence actually queries (REFDBG capture around the serializer
+   construction frames).
+2. WARMING ORDER — the ModuleData lazy is first touched inside the
+   circular context in ovelo, while device warms it earlier in a
+   non-circular context. Largely untestable without (1)'s resolution.
