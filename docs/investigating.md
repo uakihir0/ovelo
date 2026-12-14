@@ -44275,3 +44275,8 @@ cont.2280 — float-to-int + double-to-long truncation pins GREEN (+2 tests):
 - Exact next: ushr-long lit-forms don't exist; next candidates: add-double bit-exactness or sub-double cancellation or mul-float bit-exactness; census cadence maintained; deferred list unchanged.
 
 cont.7044 — ttleditor: severe measure/layering collapse specimen — multiple dialog layers render simultaneously overlapping (Educate/Error/SetTTL text garbled together, duplicate OK buttons) BUT correct root-access introspection visible. smartcookie/oshi/mobilizon/snotz shells.
+
+cont.2281 — float IEEE division pins GREEN (+2 tests):
+- div_float_by_zero_yields_infinity_not_throw: 1.0f/0.0f=+inf exactly, no exception — integer zero-check must NOT leak into float path.
+- div_float_zero_over_zero_is_nan: 0.0f/0.0f=NaN, cmpg self-compare biases +1. IEEE non-throwing division confirmed for float.
+- Exact next: double division mirror pins or rem-float zero-divisor NaN pin; census cadence maintained; deferred list unchanged.
