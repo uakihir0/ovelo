@@ -10988,6 +10988,34 @@ mod va_printf_tests {
         let out = unsafe { std::ffi::CStr::from_ptr(buf.as_ptr()) };
         assert_eq!(out.to_str().unwrap(), "12345678");
     }
+
+    /// sscanf marshalling pin (cont.7252): the scanf direction passes
+    /// output POINTERS as varargs — x2 onward for (str, fmt, ...).
+    /// Two int conversions with distinct values discriminate pointer
+    /// slot misordering.
+    #[test]
+    fn sscanf_marshals_output_pointers_in_order() {
+        let input = c"12 34";
+        let fmt = c"%d %d";
+        let mut a: i32 = 0;
+        let mut b: i32 = 0;
+        let regs: [u64; 16] = {
+            let mut r = [0u64; 16];
+            r[0] = input.as_ptr() as u64;
+            r[1] = fmt.as_ptr() as u64;
+            r[2] = &mut a as *mut i32 as u64;
+            r[3] = &mut b as *mut i32 as u64;
+            r
+        };
+        let stack = [0u64; 8];
+        let rc = super::va_printf::dispatch(
+            regs.as_ptr(),
+            stack.as_ptr(),
+            super::va_printf::K_SSCANF,
+        );
+        assert_eq!(rc, 2, "both conversions must succeed");
+        assert_eq!((a, b), (12, 34), "output pointers in arg order");
+    }
 }
 
 #[cfg(test)]
