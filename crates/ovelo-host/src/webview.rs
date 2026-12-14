@@ -52,6 +52,8 @@ pub enum WebViewRequest {
         /// Guest-assigned script identity.
         id: u32,
     },
+    /// Apply a WebSettings custom user agent to the native browser.
+    SetUserAgent(String),
 }
 
 /// A main-frame navigation milestone reported by the native browser overlay.
@@ -468,6 +470,12 @@ mod macos {
                             unsafe {
                                 wv.evaluateJavaScript_completionHandler(&js, None);
                             }
+                        }
+                    }
+                    WebViewRequest::SetUserAgent(ua) => {
+                        let ua_ns = NSString::from_str(&ua);
+                        unsafe {
+                            wv.setCustomUserAgent(Some(&ua_ns));
                         }
                     }
                     WebViewRequest::AddUserScript { id, source } => {

@@ -3297,6 +3297,22 @@ pub(crate) fn call(
                 {
                     if matches!(ua, V::Ref(h) if h != 0) {
                         pseudo_set(vm, this, P_UA_STRING, ua);
+                        // Forward to the native overlay: browser apps
+                        // customize the UA for site compatibility and the
+                        // page must actually see it. Routed through the
+                        // owner backlink the per-webview settings object
+                        // carries.
+                        if let Some(ua_s) = sv(vm, ua) {
+                            if let Some(V::Ref(owner)) =
+                                pseudo_get(vm, this, crate::jdk::view::P_SETTINGS_OWNER)
+                            {
+                                vm.webview_requests.push((
+                                    owner,
+                                    format!("ovelo-webview-ua:{ua_s}"),
+                                    None,
+                                ));
+                            }
+                        }
                     }
                 }
                 Some(None)
