@@ -43611,6 +43611,8 @@ cont.2205 — scalar census re-confirmed isolated:
 
 cont.6992 — possin (crypto payment terminal) FLAGSHIP render: correct v1.9 version introspection + payment/settings icon grid + branding all materialized. tvremote/dnshero/coverfetch/chordprogressionhelper: shells/dark.
 
+cont.6993 — thirukuraldaily TAMIL COMPLEX-SCRIPT FLAGSHIP: Thirukkural verse 510 renders with correct combining vowel signs/conjuncts + commentary — complex-script shaping pipeline evidence (non-latin beyond CJK). mobilosignal/passportreader/screentimetracker: shells. patolli/badpixels: dark.
+
 ## cont.6979 — fossify calendar write path verified end-to-end (event creation)
 
 Full interactive pipeline verified working with zero defects found:
