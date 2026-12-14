@@ -25666,6 +25666,47 @@ fn int_division_by_zero_does_not_succeed() {
     assert!(r.is_err(), "division by zero must not succeed cleanly");
 }
 
+// Null receiver iget pin (cont.2116): reading an instance field off
+// a null reference must surface an error (NPE semantics).
+#[test]
+fn null_receiver_iget_does_not_succeed() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Nig;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[("I", "x")],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "V",
+            params: &[],
+            is_virtual: false,
+            regs: 2,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0112, // const/4 v1,0 — null receiver (reg bits 8-11)
+                0x1052, 0x0000, // iget v0,v1,field — 22c: op|A<<8|B<<12, idx patched
+                0x000e,
+            ],
+            tries: vec![],
+        }],
+    };
+    let (mut bytes, ix) = build(&[cls]);
+    let fi = ix.f("Lpin/Nig;", "x") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x1052 {
+            bytes[i + 2..i + 4].copy_from_slice(&fi.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Nig;", "mk").into();
+    let r = vm.invoke(midx, vec![], InvokeKind::Static);
+    assert!(r.is_err(), "iget on null receiver must not succeed cleanly");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
