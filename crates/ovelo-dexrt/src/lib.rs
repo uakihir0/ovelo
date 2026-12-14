@@ -28631,6 +28631,95 @@ fn array_instanceof_object_and_array_type() {
     assert_eq!(r, Some(V::I32(2)), "int array must be instanceof Object (1) and not [J (0) → 2*1+0");
 }
 
+// invoke-interface dispatch pin (cont.2172): an interface-typed
+// invocation must resolve to the implementation's method — the
+// dispatch path real code uses for every List/Map/Comparable call.
+#[test]
+fn invoke_interface_dispatches_to_implementation() {
+    let iface = C {
+        ext: false,
+        class: "Lpin/Iface;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "val",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: true,
+            regs: 1,
+            ins: 1,
+            outs: 0,
+            insns: vec![0x000e], // abstract-ish body never runs
+            tries: vec![],
+        }],
+    };
+    let imp = C {
+        ext: false,
+        class: "Lpin/Impl;",
+        sup: None,
+        ifaces: &["Lpin/Iface;"],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![
+            M {
+                name: "val",
+                lits: &[],
+                ret: "I",
+                params: &[],
+                is_virtual: true,
+                regs: 2,
+                ins: 1,
+                outs: 0,
+                insns: vec![
+                    0x0013, 0x0009, // const/16 v0,9 — const/4 nibble sign-extends (9 → -7)! v0 free since this=v1
+                    0x000f, // return v0
+                ],
+                tries: vec![],
+            },
+            M {
+                name: "mk",
+                lits: &[],
+                ret: "I",
+                params: &[],
+                is_virtual: false,
+                regs: 3,
+                ins: 0,
+                outs: 1,
+                insns: vec![
+                    0x0022, 0x0000, // new-instance v0,Impl — patched
+                    0x1072, 0x0000, 0x0000, // invoke-interface {v0} val — count1 bits12-15; idx patched; third u16 C=v0 low nibble
+                    0x000a, // move-result v1 — op 0x0a; AA=1 → 0x010a — patched below
+                    0x010f, // return v1
+                ],
+                tries: vec![],
+            },
+        ],
+    };
+    let mut imp = imp;
+    imp.methods[1].insns[5] = 0x010a; // move-result v1: op|AA<<8 = 0x0a|1<<8 = 0x010a
+    let (mut bytes, ix) = build(&[iface, imp]);
+    let ty = ix.t("Lpin/Impl;") as u16;
+    let mi = ix.m("Lpin/Iface;", "val") as u16;
+    for i in (0..bytes.len().saturating_sub(6)).step_by(2) {
+        let w = u16::from_le_bytes([bytes[i], bytes[i + 1]]);
+        if w == 0x0022 {
+            bytes[i + 2..i + 4].copy_from_slice(&ty.to_le_bytes());
+        } else if w == 0x1072 {
+            bytes[i + 2..i + 4].copy_from_slice(&mi.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Impl;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("invoke-interface invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(9)), "interface dispatch must reach the implementation returning 9");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
