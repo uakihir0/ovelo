@@ -46085,3 +46085,5 @@ cont.7241 — fill_array_data_count_mismatch_faults pin GREEN (+1 test, suite ~1
 cont.7242 — quaap primary: correct consent-dismiss chain + correct subject selection (M1/M2/M3 correct + correct 'Plus und Minus. Zahlenraum bis 25' description). HONEST NEGATIVE: LOS GEHT'S hit-negative. blitz dense dark. trackworktime correct.
 
 cont.7243 — mykanji quiz CHAIN VERIFIED: correct kanji 母(はは) render + correct streak/mascot/progress → Mother answer tap FIRED: quiz advanced to next kanji 家族(かぞく) with correct new choices. Kanji+kana educational quiz loop end-to-end (same class as Kana Quiz chain). dumpseeker/getflow/minos dense positives.
+
+cont.7244 — jedentageinset correct pixel-art bitmap render (hands+heart) but very dark (brightness/contrast family). opentracks/impressremote/localsend correct shells. speedtest dense.
