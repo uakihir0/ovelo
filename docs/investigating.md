@@ -45527,3 +45527,5 @@ two-line grep artifact masked it further. REVISED UNDERSTANDING:
    built and probed after the gate suite finishes.
 
 cont.7173 — sensorssandbox: correct structure ('Ovelo motion sensor' + correct field labels) but sensor attribute values empty — sensor-introspection field population gap (honest negative). screentuner/it.trenirt dense dark.
+
+cont.2421 — float-to-long NaN-zero pin GREEN (+1 test) + scalar census re-confirmed isolated: 4.00 allocs/call — evidence scalar-confirm-cont2421.log.gz. NaN conversion matrix complete both widths to long. Exact next: deep census cadence + cmpg-float/cmpl-double NaN counterpart or goto/16 boundary pin; deferred list unchanged.
