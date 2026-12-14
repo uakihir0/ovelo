@@ -41462,3 +41462,5 @@ cont.6674 — pilldroid SKIP chain positive but all text renders as white-boxed 
 cont.6675 — anuto: tutorial-step chain positive (SKIP advances tutorial) but game board black (canvas/GL family).
 
 cont.6676 — woheller69 eggtimer dialog-dismiss+config render verified (#5 woheller69) — size/temp/doneness correct, START icon state mutates on tap (partial chain).
+
+cont.6677 — getback_gps: full instrument render (compass rose bitmap, correct Unknown/Not-set degradation, STORE LOCATION action). privacycell: card skeletons render, text invisible (dark-box family).
