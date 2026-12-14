@@ -43839,6 +43839,8 @@ cont.2233 — aput negative index pin GREEN:
 - aput_negative_index_does_not_succeed: store at -1 throws — both load and store bounds paths pinned two-sided. Suite 1092+.
 - Exact next: fill-array byte-width or const-string-jumbo pin; census cadence maintained; deferred list unchanged.
 
+cont.7013 — thermocouples ENGINEERING-REFERENCE FLAGSHIP: correct Type B metallurgy (Platinum-30%/6% Rhodium) + correct 0-1700°C range + canvas-drawn ANSI/NFE/DIN/JIS wire color-code diagrams + correct bottom nav — technical data + vector canvas end-to-end. paynoway/screenrotationcontrol/simpleaccounting/apod: shells.
+
 cont.2234 — fill-array byte-width pin GREEN:
 - fill_array_data_byte_width_seeds_signed_bytes: width=1 payload seeds correctly; elem 0x80 reads back -128 — width dispatch + byte canonicalization composed in one pin. Suite 1093+.
 - Exact next: const-string-jumbo or goto/16 backward jump pin; census cadence maintained; deferred list unchanged.
@@ -43846,3 +43848,5 @@ cont.2234 — fill-array byte-width pin GREEN:
 cont.2235 — goto/16 backward pin GREEN (two fixture bugs caught by value-assertion):
 - goto16_backward_jump_loops_exactly: 3-iteration backward loop exact. Failures were BOTH fixture bugs, no engine defect: (1) const/4 v2,1 misencoded as 0x2112 (nibble order — correct 0x1212: lit in bits 12-15, A in bits 8-11); (2) const/4 v1,0 written as 0x0012 which targets v0 — silently zeroed the loop counter, exactly the defect class the pin exists to catch in the engine. Value-asserting loop counts caught both instantly.
 - Exact next: census cadence; next lane — sub-float exact cancellation or aput positive-boundary index (at size exactly) pin; deferred list unchanged.
+
+cont.7014 — unmukto BENGALI COMPLEX-SCRIPT evidence: correct conjunct rendering (উন্মুক্ত/প্রভাত/বর্ণানুক্রম) + correct setup UI — complex-script shaping beyond Tamil/CJK confirmed. passky/videomator/oceannex/bmi: shells/dark.
