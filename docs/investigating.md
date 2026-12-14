@@ -44234,3 +44234,7 @@ child-first ordering, which is a legal on-device interleaving. Full
 gate suite validation pending — run before relying on this in gates.
 
 cont.7039 — edifier rc10d1 remote: button grid renders correct iconography (mute/power/vol/L1/L2/OPT/COX/BT) BUT honest measure divergence — cluster top-packed, bottom labels cut/overlapped. moneywallet/gallery.memories/vector.app blank (compose/native families); grocerymanager/balance/smsloc/worldmap/eatpoopyoucat shells.
+
+cont.2273 — callee-throw negative pin GREEN (+1 test):
+- callee_throw_outside_try_propagates: invoke outside try range → propagates Err. Cross-frame coverage now both directions. Same unreachable-code fixture trap caught pre-run again (return-void before the invoke) — the lesson from cont.2271 recurring instantly confirms its value.
+- Exact next: aput-wide/aget-wide direct pair pin on double array or fill-array-data int-width pin; census cadence maintained; deferred list unchanged.

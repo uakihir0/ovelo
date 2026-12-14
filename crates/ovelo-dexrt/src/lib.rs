@@ -33499,6 +33499,100 @@ fn callee_throw_is_caught_by_caller_try() {
     assert_eq!(r, Some(V::I32(7)), "catch path must yield 7");
 }
 
+// Callee-throw negative pin (cont.2273): when the invoke sits
+// OUTSIDE the try range, the callee's exception must propagate past
+// the caller — complementing cont.2272 in the negative direction.
+#[test]
+fn callee_throw_outside_try_propagates() {
+    let exc = C {
+        ext: false,
+        class: "Ljava/lang/RuntimeException;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "<init>",
+            lits: &[],
+            ret: "V",
+            params: &[],
+            is_virtual: false,
+            regs: 1,
+            ins: 1,
+            outs: 0,
+            insns: vec![0x000e],
+            tries: vec![],
+        }],
+    };
+    let thrower = C {
+        ext: false,
+        class: "Lpin/Uh;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "boom",
+            lits: &[],
+            ret: "V",
+            params: &[],
+            is_virtual: false,
+            regs: 1,
+            ins: 0,
+            outs: 1,
+            insns: vec![
+                0x0022, 0x0000,
+                0x1070, 0x0000, 0x0000,
+                0x0027,
+                0x000e,
+            ],
+            tries: vec![],
+        }],
+    };
+    let caller = C {
+        ext: false,
+        class: "Lpin/Ul;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "run",
+            lits: &[],
+            ret: "V",
+            params: &[],
+            is_virtual: false,
+            regs: 1,
+            ins: 0,
+            outs: 1,
+            insns: vec![
+                0x3012, // u0 const/4 v0,3 — filler inside try (len 1)
+                0x0071, 0x0000, 0x0000, // u1-3 invoke-static {} boom — OUTSIDE try, fall-through reachable
+                0x000e, // u4 return-void
+                0x000d, // u5 move-exception v0 — catch-all handler
+                0x000e, // u6 return-void
+            ],
+            tries: vec![(0, 1, vec![], Some(5))],
+        }],
+    };
+    let (mut bytes, ix) = build(&[exc, thrower, caller]);
+    let ty = ix.t("Ljava/lang/RuntimeException;") as u16;
+    let init = ix.m("Ljava/lang/RuntimeException;", "<init>") as u16;
+    let boom = ix.m("Lpin/Uh;", "boom") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        match u16::from_le_bytes([bytes[i], bytes[i + 1]]) {
+            0x0022 => bytes[i + 2..i + 4].copy_from_slice(&ty.to_le_bytes()),
+            0x1070 => bytes[i + 2..i + 4].copy_from_slice(&init.to_le_bytes()),
+            0x0071 => bytes[i + 2..i + 4].copy_from_slice(&boom.to_le_bytes()),
+            _ => {}
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Ul;", "run").into();
+    let r = vm.invoke(midx, vec![], InvokeKind::Static);
+    assert!(r.is_err(), "callee throw outside caller try must propagate");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
