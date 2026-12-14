@@ -43164,3 +43164,7 @@ cont.2157 — short array pin GREEN:
 - Exact next: boolean array normalization probe (Z — stores may not mask to 0/1); census re-confirmation; deferred list unchanged.
 
 cont.6948 — gobandandroid_hd: falls back to stub activity (native lib family likely). souvenirs/calculator/gruzzolo/resumebuilder/ns_usbloader/news_provider/vinylmusicplayer/unitconverterultimate/dsaassistent/synctool probed in wave.
+
+cont.2158 — array default-initialization pin GREEN:
+- fresh_array_elements_default_to_zero: unwritten int array element reads exactly 0 — spec default init pinned. Array lane extended to initialization semantics. Suite 1031+.
+- Exact next: census re-confirmation (isolated); one correctness pin per segment; deferred list unchanged.
