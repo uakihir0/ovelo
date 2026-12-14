@@ -43858,3 +43858,5 @@ cont.2236 — aput at-size boundary pin GREEN:
 cont.7015 — meditationassistant SESSION CHAIN: MEDITATE tap fires → button transitions to SKIP + session countdown appears — timer state machine correct end-to-end. childresuscalc: measure-collapse partial. oxproxion/chogan/keychain/ietfsched: shells/dark.
 
 cont.7016 — pianoli: landscape colorful-key xylophone instrument renders with correct key sizes/colors. edifier.rc10e: full IR-remote render (power/volume/input/bluetooth keys). feedexfork/easynoise/nightdream/lespas/dsub2000: shells/dark.
+
+cont.7017 — don (optics): menu tap fires → paraxial ray-tracing calculator input screen — navigation chain positive (measure overlap defects). calyx: correct date-aware calendar strip (Mon 14 selected) + M3 nav. salasana/bhagavadgita/omweather/apkextractor: shells.
