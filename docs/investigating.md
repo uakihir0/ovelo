@@ -43271,3 +43271,5 @@ cont.6962 — wasgeht: rich city-picker renders (correct slider range labels 3-4
 cont.2165 — long-to-int truncation pin GREEN:
 - long_to_int_drops_high_bits: shift-built 0x100000005L truncates to exactly int 5 — conversion correct in engine; incidentally pins shl-long/add-long wide register pairing end to end. Suite 1037+.
 - Exact next: census re-confirmation (due); conversion matrix residual (float-to-long exactness) or next lane; deferred list unchanged.
+
+cont.6963 — stoptheballs FLAGSHIP game render: landscape island-city map canvas (walls/buildings/water/bridges all correct) + HUD counters (x57) + pause/settings — landscape rotation correct; game appears live at boot. fossify.voicerecorder: full shell render (search + mic FAB + correct bottom-nav selection); honest negative: mic FAB tap produces no visible change — hit negative or permission-flow failure. occm/felicity/monocles.chat/tagdrop: shells/blank.
