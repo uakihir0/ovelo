@@ -46079,3 +46079,5 @@ cont.7256 — strcat_chk_within_capacity_concatenates pin GREEN (+1 test, native
 cont.7255b — labcoat correct welcome (correct GitLab fox vector + correct URL field + LOGIN). timeclock/soundtoggle dense positives.
 
 cont.7257 — eventfd_write_is_readable_on_same_descriptor pin GREEN (+1 test, native.rs 1418 total): UDP-loopback eventfd emulation roundtrips an 8-byte token on the SAME descriptor — android-activity wakeup contract locked. scalar census re-confirmed isolated: 4.00 allocs/call (749ns) — evidence scalar-confirm-cont7257.log.gz. Next: ref census rotation; native lane continues — errno translation shim, clock_gettime clock-id mapping.
+
+cont.7256 — tuxmath gorgeous high-fidelity menu (correct logo+Earth photo+correct category buttons) but Additions hit-negative (honest). shatteredpixeldungeon blank black (game-surface family, heavy GL engine). soundbored2 dense positive.
