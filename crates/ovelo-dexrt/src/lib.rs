@@ -41984,6 +41984,44 @@ fn iget_object_unwritten_instance_is_null() {
     assert_eq!(r, Some(V::I32(1)), "unwritten object instance field must be null");
 }
 
+// double-to-long NaN pin (cont.2420): converting NaN to long yields
+// zero — IEEE narrowing conversion spec, no fault, no saturation.
+#[test]
+fn double_to_long_of_nan_is_zero() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Dln;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "J",
+            params: &[],
+            is_virtual: false,
+            regs: 4,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0018, 0x0000, 0x0000, 0x0000, 0x7ff8, // u0-4: const-wide v0,bits(NaN) — canonical 0x7ff8…; LE low first
+                0x028b, // u5: double-to-long v2,v0 — double-to-long is 0x8b NOT 0x8a (0x8a=double-to-int); high byte 0x02
+                0x0210, // u6: return-wide v2
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Dln;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("double-to-long NaN invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I64(0)), "NaN to long must be zero");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern

@@ -45489,6 +45489,39 @@ cont.2419 — iget-object unwritten null pin GREEN (+1 test) + shallow census re
 
 cont.7170 — stargw applist FLAGSHIP PackageManager introspection #3: correct per-app decoded icons + names + versions + package ids for full probe corpus. contactsimport/secuso.intervaltimer contentful.
 
+cont.2420 — double-to-long NaN-zero pin GREEN after fixture fix (+1 test) + instantiate census re-confirmed isolated: 0.01 allocs/call — evidence instantiate-confirm-cont2420.log.gz. Fixture lesson: double-to-long is 0x8b NOT 0x8a (0x8a=double-to-int) — conversion family 0x81-0x8d ordering: width-major then target. NaN-to-long yields zero. Exact next: scalar census cadence + float-to-long NaN counterpart pin; deferred list unchanged.
+
 cont.7171 — infraarcana SDL-negative specimen: 'SDL C/Java version mismatch (expected 2.30.9, got )' — empty native version string; SDL native-lib family negative.
 
 cont.7172 — phikal.regex correct about-text render (honest note: title fragment overlap). opendrummer correct chrome + empty-state prompt. binaryeye dense dark.
+
+## cont.7127 — MAJOR CORRECTION: network IS working — the cont.7120 "pre-socket stall" verdict was contaminated by early measurement
+
+Re-analysis of the SAME probe logs with complete buffering: feeder-net
+AND feeder-fix2 both contain `[netdbg] connect enter
+news.nononsenseapps.com:443` + `connect outcome ok=true` + `read
+n=708` — the boot sync DOES reach the network and DOES read data. The
+activity happens LATE (after the input script completes, well past the
+~85s analysis windows used earlier) — the zero-count greps measured
+too-early snapshots of still-running probes, and the `|| echo 0`
+two-line grep artifact masked it further. REVISED UNDERSTANDING:
+1. The network stack (connect/read) functions; coroutines DO reach
+   deep execution including network operations — just very slowly.
+2. The real systematic defect now in evidence: every feed sync crashes
+   in the kotlinx-serialization JSON lexer with `subList(-1, N) on
+   size N` (sizes 129-159 — small inputs, likely sync-protocol JSON or
+   error bodies) — thrown inside the streaming lexer methods
+   (wu5.d/f, ib7.o). Frames differ across crashes but the subList
+   negative-start shape is constant.
+3. Open suspicion: `connect enter ...:443 tls=false` — plaintext flag
+   on a 443 connect. May be legitimate (okhttp layers TLS onto a plain
+   connected socket afterward) or a TLS-detection failure; the 708-
+   byte read on that connection is uncharacterized — TLSDBG analysis
+   queued.
+4. The search stall may be severe timing dilation rather than total
+   death — probes never ran long enough to see whether the search
+   connect eventually fires. Long-horizon probe (5+ min post-tap)
+5. sublistdbg instrumentation added (collect.rs subList arm): dumps
+   list content preview + java stack on negative-index subList —
+   decisive capture of the exact input and caller computation, to be
+   built and probed after the gate suite finishes.
