@@ -44606,3 +44606,5 @@ cont.7079 — webview depth session: cookies, settings contract, native UA forwa
   upstream; not pursued.
 - Multi-webview limitation documented: webview_primary is a single handle — fossbrowser multi-tab
   (album-per-tab) only renders the primary. No repro yet of staleness since tab switches may reload.
+
+cont.7080 — starcom.snd webradio PLAY CHAIN: correct mascot+speaker bitmaps → PLAY tap fires → button correctly flips to STOP — internet-radio streaming state machine end-to-end (audio pipeline live). lembra: correct empty state BUT bitmap-duplication family specimen #4 — close-X icon repeated 8x in a row (joins VLC cone/flip_a_coin/aegis).
