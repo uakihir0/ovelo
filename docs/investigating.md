@@ -44769,6 +44769,8 @@ cont.7094 — z-order clip VALIDATED + versioned feature names + harness-bug har
   codeberg's bot wall rejects ('Access denied, old Chrome version'). Bumped to 143: full
   wiki homepage renders. Lesson: static fake version strings ROT — prefer high-round values.
 
+cont.7097 — omninotes MAJOR correct welcome: correct material document/pencil bitmap + correct pager dots — arrow taps negative (ViewPager arrow hit family, same as aegis). truewatcher.tower/chogan contentful renders.
+
 cont.2341 — aput-wide out-of-bounds fault pin GREEN (+1 test): index == len faults the invoke; wide-store bounds matrix now at-len/at-last-valid. Exact next: negative wide index fault pin or monitor-enter/exit pairing pin; deferred list unchanged.
 
 cont.2342 — aput-wide negative index fault pin GREEN (+1 test): wide-store bounds signed both directions — wide array element matrix complete (at-len/at-last-valid/negative). Exact next: deep-throw census cadence re-confirm + monitor pair or sput-wide static pin; deferred list unchanged.
