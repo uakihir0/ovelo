@@ -43447,3 +43447,7 @@ coroutine handoff chains pay up to ~200ms per hop. Decisive probe:
 timestamp delay-expiry vs actual resumption inside one boot.
 
 cont.6975 — geauxweather: full dashboard structure renders (sunrise/sunset/rain-hourly sections + bottom nav correct) with correct zero-degradation dashes — no location so no live data evidence.
+
+cont.2183 — nested array pin GREEN:
+- nested_array_element_roundtrip_is_exact: int array stored in object array comes back with element access intact — two-level roundtrip exact. Array lane now spans allocation, primitive/object/wide elements, bounds/negative/null rejection, covariance triangle, sign/zero-extension canonicalization, nesting. Suite 1051+.
+- Exact next: census cadence; monitor reentrancy pin or next lane; deferred list unchanged.
