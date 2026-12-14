@@ -44392,3 +44392,8 @@ cont.2296 — rem/ushr 2addr pins GREEN (+2 tests) + instantiate census re-confi
 cont.7057 — markor (MAJOR markdown editor): correct getting-started render — crisp embedded documentation bitmap with correct file list + correct bottom nav (Files/To-Do/QuickNote/LinkBox/More correct selection state) BUT intro-dismiss hit negative (tap inert). letterbox/websiterss render rich; diskusage dark partial; opencomicvine/cherrymusic/quoter blank.
 
 cont.7058 — tuxmath FLAGSHIP render: correct Tux-of-Math-Command logo bitmap + cloud background + correct menu with correct operator icons — high fidelity BUT menu hit-negative (custom canvas menu family). speedtest/osmosis render partial; sepia blank.
+
+cont.7050 — full study loop closes: grading chain verified end-to-end
+- Coordinate tap on the "Good" column (the grading strip IS dex after all — four 90-wide LinearLayout columns at logical 0,732-360,780 with FixedTextView labels, not webview content): dex log shows `AbstractFlashcardViewer:: Ease_3 pressed` → `finishWithAnimation DEFAULT` → Reviewer teardown (onStop/onDestroy) → DeckPicker onStart/onResume. The card was the only one due, so the session ended — the complete loop (deck → question → answer flip → grade → backend scheduling write → session end → picker return) is verified live.
+- tapview "Good" does not match because the labels are two-line FixedTextViews ("< 10 m" / "Good" separately); coordinate taps or the interval label are the reliable inputs.
+- Gate rot note: grading the only seeded card with Good/Easy makes the deck empty until re-due (Good <10m, Easy 3d). The reviewer-verify gate does not grade, so it stays green while a due card exists; long-term robustness wants a multi-card seed fixture.
