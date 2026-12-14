@@ -30190,6 +30190,48 @@ fn float_to_int_of_negative_infinity_is_int_min() {
     assert_eq!(r, Some(V::I32(i32::MIN)), "-inf must saturate to exactly INT_MIN");
 }
 
+// Double-to-int NaN pin (cont.2200): the wide conversion path must
+// apply the same saturation rules — NaN → exactly 0. Built as
+// 0.0/0.0 through double division.
+#[test]
+fn double_to_int_of_nan_is_zero() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Dni;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 5,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0016, 0x0000, // const-wide/16 v0,0 — double 0.0 in pair v0-v1
+                0x02ae, 0x0000, // div-double v2,v0,v0 — AA=2; BB=v0 low=0, CC=v0 high=0 → NaN pair v2-v3
+                0x048a, // double-to-int v4,v2 — high byte (B<<4)|A = (2<<4)|4 = 0x24 — patched below
+                0x040f, // return v4
+            ],
+            tries: vec![],
+        }],
+    };
+    let mut cls = cls;
+    cls.methods[0].insns[4] = 0x248a; // double-to-int v4,v2 — (2<<4)|4 = 0x24
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Dni;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("double NaN conversion must not throw"),
+    };
+    assert_eq!(r, Some(V::I32(0)), "double-to-int of NaN must be exactly 0");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern

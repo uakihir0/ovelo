@@ -43574,3 +43574,7 @@ cont.2198 — float NaN conversion pin GREEN:
 cont.2199 — float -inf conversion pin GREEN:
 - float_to_int_of_negative_infinity_is_int_min: exactly INT_MIN — saturation triangle complete (+inf/NaN/-inf). Suite 1065+.
 - Exact next: double conversion saturation sibling or next lane; census cadence maintained; deferred list unchanged.
+
+cont.2200 — double NaN conversion pin GREEN:
+- double_to_int_of_nan_is_zero: exactly 0 — wide conversion saturation matches float rules. Saturation coverage now spans float+double. Suite 1066+.
+- Exact next: census cadence; next lane — neg/not unary ops or goto/16 wide branch; deferred list unchanged.
