@@ -43922,3 +43922,30 @@ cont.2243 — rsub operand-order pin GREEN:
 cont.2244 — div-int/lit8 zero literal pin GREEN:
 - div_int_lit8_by_zero_literal_throws: zero literal divisor throws — lit-path zero check pinned. Suite 1102+.
 - Exact next: shl-int/lit8 or and-int/lit16 pin; census cadence maintained; deferred list unchanged.
+
+## cont.6986 — boot-latency discriminated further: blocking-wait family is the residual suspect
+
+Sleep-census decisive data (AnkiDroid boot): 461/465 coroutine-sleeper
+registrations happen in the FIRST 5 SECONDS — coroutine sleeps are
+entirely front-loaded; after t+5s essentially zero (4 per 20s window).
+The app-level sleeps are 60s withTimeout backstops around backend
+coroutines (re-registered every few hundred ms as those coroutines
+wake and re-park — the 60s never elapses) plus two effectively-infinite
+delay(MAX) scope keepers — both normal. COROUTINE SLEEPS ARE NOT THE
+BOOT-LATENCY DRIVER.
+
+Cpu series through a fresh boot (5s samples): 3.0 cpu-sec in the first
+5s (60% cpu — the real boot work), then a flat drip of ~0.33 cpu-sec
+per 5s (6%) for the rest — the system is genuinely idle-waiting from
+t+5s until content completion at t+30-40s. Combined with the drain
+q=0 evidence, the boot latency is now bounded to: a BLOCKING WAIT
+outside the coroutine-sleeper economy — Object.wait/CountDownLatch/
+thread-join/mutex family, possibly inside a JNI-attached worker on the
+backend load path — whose completion arrives at t+30-40s. Either the
+completion is genuinely that slow (something churning at low cpu —
+e.g. disk-io-bound or lock-convoyed work) or the completion signal is
+delayed/missed once and only a fallback path eventually fires.
+Thread.sleep(java) in plain threads is also untracked by the census
+(coroutine park registrations only) — backend retry loops are the
+classic carrier. Next instrumentation: census the blocking-wait
+family + Thread.sleep durations.

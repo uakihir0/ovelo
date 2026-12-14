@@ -1830,7 +1830,8 @@ fn run_on_worker_inner(
         corosensei::CoroutineResult::Yield(()) => {
             let due = vm.sleep_until.get(&r).copied().unwrap_or(0);
             if crate::dbg_flag("OVELO_SLEEPCENSUS") {
-                eprintln!("[sleepcensus] h{r} dur={}ms", due.saturating_sub(crate::jdk::now_ms() as u64));
+                let _now = crate::jdk::now_ms() as u64;
+                eprintln!("[sleepcensus] h{r} dur={}ms at={}", due.saturating_sub(_now), _now);
             }
             vm.coroutine_sleepers.insert(r, due);
             vm.worker_coroutines.insert(r, co);
@@ -2140,7 +2141,8 @@ fn run_on_main_inner(
             corosensei::CoroutineResult::Yield(()) => {
                 let due = vm.sleep_until.get(&r).copied().unwrap_or(0);
                 if crate::dbg_flag("OVELO_SLEEPCENSUS") {
-                    eprintln!("[sleepcensus] h{r} dur={}ms", due.saturating_sub(crate::jdk::now_ms() as u64));
+                    let _now = crate::jdk::now_ms() as u64;
+                eprintln!("[sleepcensus] h{r} dur={}ms at={}", due.saturating_sub(_now), _now);
                 }
                 vm.coroutine_sleepers.insert(r, due);
                 vm.worker_coroutines.insert(r, co);
