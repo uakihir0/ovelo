@@ -44807,6 +44807,8 @@ cont.2350 — check-cast to implemented interface pin GREEN (+1 test): interface
 
 cont.7105 — fossify.clock LIVE CLOCK: correct seconds-precision time 17:16:02 + correct date Mon 14 Dec (matches system time) + correct bottom-nav selection — live ticking positive. fsclock fullscreen clock renders but shows 09:15 vs system 17:16 — timezone/time-arithmetic suspect specimen. meteroid contentful dark render.
 
+cont.2351 — check-cast interface negative pin GREEN (+1 test): unimplemented interface cast throws — interface check-cast not vacuously permissive; interface lattice pinned both directions. Exact next: instantiate census cadence + invoke-direct constructor chaining or double-width if-cmp pin; deferred list unchanged.
+
 cont.7106 — newpipe LIVE FEED FLAGSHIP reproduces with fresh binary: correct decoded livestream thumbnails (Pat McAfee Show with correct LIVE badge + correct 54418 watching count) + correct red theme chrome. Live YouTube end-to-end.
 
 cont.7107 — opencalculator compose keypad renders high-fidelity correct. Key taps: display state changed (0 appears) + small badge artifacts appear on keys but NO digits entered — compose keypad hit-negative PERSISTS under latest lane pins (canonical specimen unchanged). urlchecker/pendulums/marswallpaper contentful renders.

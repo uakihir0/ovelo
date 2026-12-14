@@ -38158,6 +38158,63 @@ fn check_cast_to_implemented_interface_passes() {
     assert_eq!(r, Some(V::I32(5)), "method must complete past the interface check-cast");
 }
 
+// check-cast interface negative pin (cont.2351): casting to an
+// interface the class does NOT implement faults the invoke —
+// interface check-cast is not vacuously permissive.
+#[test]
+fn check_cast_to_unimplemented_interface_throws() {
+    let iface = C {
+        ext: false,
+        class: "Lpin/IfaceX;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![],
+    };
+    let cls = C {
+        ext: false,
+        class: "Lpin/Noimpl;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 2,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0022, 0x0000, // u0-1: new-instance v0,Lpin/Noimpl; — patched
+                0x001f, 0x0000, // u2-3: check-cast v0,Lpin/IfaceX; — must throw
+                0x5112, // u4: const/4 v1,5 — unreached if correct
+                0x010f, // u5: return v1
+            ],
+            tries: vec![],
+        }],
+    };
+    let (mut bytes, ix) = build(&[iface, cls]);
+    let tself = ix.t("Lpin/Noimpl;") as u16;
+    let tiface = ix.t("Lpin/IfaceX;") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        match u16::from_le_bytes([bytes[i], bytes[i + 1]]) {
+            0x0022 => bytes[i + 2..i + 4].copy_from_slice(&tself.to_le_bytes()),
+            0x001f => bytes[i + 2..i + 4].copy_from_slice(&tiface.to_le_bytes()),
+            _ => {}
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Noimpl;", "mk").into();
+    match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(_) => panic!("check-cast to unimplemented interface must throw"),
+        Err(_) => {}
+    }
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
