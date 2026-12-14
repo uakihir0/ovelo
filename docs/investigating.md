@@ -43814,3 +43814,11 @@ cont.2228 — double-to-float rounding pin GREEN:
 - Exact next: float-to-double widening exactness complement or packed-switch boundary key (first_key == key edge); census cadence maintained; deferred list unchanged.
 
 cont.7010 — nlweer LIVE RAIN-RADAR FLAGSHIP: precipitation radar over Netherlands renders with correct coastline/provinces geography + intensity color gradient (blue→yellow heavy cells) — live radar tile decode/render end-to-end. tasks/episodes/spieleblock/anewjkuapp/phonesaver: shells.
+
+cont.2229 — float-to-double widening pin GREEN:
+- float_to_double_widening_is_exact: 0.1f widens to exact bits 0x3FB99999A0000000 — float/double conversion both directions now bit-pinned. Suite 1089+.
+- Exact next: packed-switch boundary key edge or sub-float exact cancellation; census cadence maintained; deferred list unchanged.
+
+cont.2230 — packed-switch boundary pin GREEN:
+- packed_switch_boundary_keys_are_exact: last in-range hits, first out-of-range defaults — range-check off-by-one corner pinned. Suite 1090+.
+- Exact next: census cadence (deep-throw floor re-confirm due); next correctness lane — fill-array-data byte-width or move-result after void-returning invoke; deferred list unchanged.
