@@ -42174,3 +42174,5 @@ cont.6779 — gridle: billthefarmer #15 FLAGSHIP word-game board (5×5 letter gr
 cont.6780 — octalsuntime: live octal clock (635) + correct Greenwich location introspection. flashcard: folders screen partial (FAB icon missing).
 
 cont.6781 — mastodon-official: beautiful welcome render (elephant illustrations + full button row). Honest: logo/illustration partially washed-out white-on-light.
+
+cont.6782 — tangram: GAME #18 chain verified — RANDOM PUZZLE → board w/ goal shape + correct 7-tan piece set w/ ×2 multiplicities.
