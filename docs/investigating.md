@@ -43578,3 +43578,7 @@ cont.2199 — float -inf conversion pin GREEN:
 - Exact next: double conversion saturation sibling or next lane; census cadence maintained; deferred list unchanged.
 
 cont.6988 — billthefarmer accordion (family #17): pearl-texture + correct 31-button accordion layout (bass left/treble right staggered rows accurate). stethox/geoshare/opentracks.playstore/plucklockex/mylocation/openbooksdownloader/derdiedas: shells.
+
+cont.2200 — double NaN conversion pin GREEN:
+- double_to_int_of_nan_is_zero: exactly 0 — wide conversion saturation matches float rules. Saturation coverage now spans float+double. Suite 1066+.
+- Exact next: census cadence; next lane — neg/not unary ops or goto/16 wide branch; deferred list unchanged.
