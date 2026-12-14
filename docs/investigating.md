@@ -42298,3 +42298,5 @@ fidelity (which attrs, which precedence, which classes) needs device-ground
 validation before default-on; the EFAB textColor leaf does not depend on it
 because the material-chain constructor emulation never dispatches anyway
 (cont.6747 open question).
+
+cont.6796 — mastermindy: decisive fmt-never-substituted evidence "#%1$d" literal (family evidence #2). ultrasonic blank.
