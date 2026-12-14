@@ -34196,6 +34196,70 @@ fn static_object_field_preserves_reference_identity() {
     assert_eq!(r, Some(V::I32(7)), "sget-object must return the identical reference");
 }
 
+// iget-object identity pin (cont.2285): instance object fields keep
+// reference identity — mirror of the static pin on the instance side.
+#[test]
+fn instance_object_field_preserves_reference_identity() {
+    let victim = C {
+        ext: false, class: "Lpin/IoV2;", sup: None, ifaces: &[], sfields: &[], ifields: &[], methods: vec![],
+    };
+    let holder = C {
+        ext: false,
+        class: "Lpin/IoH2;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[("Ljava/lang/Object;", "inst")],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 4,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0022, 0x0000, // u0-1 new-instance v0,holder — patched holder type
+                0x0122, 0x0000, // u2-3 new-instance v1,victim — patched victim type
+                0x015b, 0x0000, // u4-5 iput-object v1,v0,field — high byte (B<<4)|A = 0x01
+                0x0254, 0x0000, // u6-7 iget-object v2,v0,field — high byte (B<<4)|A = 0x02
+                0x2132, 0x0005u16, // u8-9 if-eq v1,v2,+5 — high byte (B<<4)|A = (2<<4)|1 = 0x21
+                0x0313, 0x0005, // fallthrough const/16 v3,5
+                0x030f, // return v3
+                0x0313, 0x0007, // target const/16 v3,7
+                0x030f, // return v3
+            ],
+            tries: vec![],
+        }],
+    };
+    let (mut bytes, ix) = build(&[victim, holder]);
+    let hty = ix.t("Lpin/IoH2;") as u16;
+    let vty = ix.t("Lpin/IoV2;") as u16;
+    let fi = ix.f("Lpin/IoH2;", "inst") as u16;
+    let mut news = 0u32;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        let w = u16::from_le_bytes([bytes[i], bytes[i + 1]]);
+        if w == 0x0022 {
+            bytes[i + 2..i + 4].copy_from_slice(&hty.to_le_bytes());
+            news += 1;
+        } else if w == 0x0122 {
+            bytes[i + 2..i + 4].copy_from_slice(&vty.to_le_bytes());
+            news += 1;
+        } else if w == 0x015b || w == 0x0254 {
+            bytes[i + 2..i + 4].copy_from_slice(&fi.to_le_bytes());
+        }
+    }
+    assert_eq!(news, 2, "both new-instance sites patched");
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/IoH2;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("instance object invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(7)), "iget-object must return the identical reference");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern

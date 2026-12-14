@@ -44294,3 +44294,7 @@ cont.2283 — neg-double sign-flip pin GREEN (+1 test):
 cont.2284 — static object identity pin GREEN (+1 test):
 - static_object_field_preserves_reference_identity: sput-object/sget-object roundtrip keeps reference identity (if-eq branches same-object). First-try green.
 - Exact next: instance object identity pin mirror or iget-object type pin; census cadence maintained; deferred list unchanged.
+
+cont.2285 — instance object identity pin GREEN (+1 test):
+- instance_object_field_preserves_reference_identity: iput-object/iget-object keeps identity — same if-eq discipline. The (B<<4)|A nibble-order lesson recurred THREE times in this one fixture draft — now always writing the formula explicitly in the comment before the literal.
+- Exact next: aput-object/aget-object array element identity pin or aput-wide direct double pin; census cadence maintained; deferred list unchanged.
