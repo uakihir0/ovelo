@@ -43666,3 +43666,7 @@ cont.2208 — bitwise or/xor pin GREEN:
 - Exact next: if-lt/ge family comparison pin or rem-long sign pin; census cadence maintained; deferred list unchanged.
 
 cont.6995 — egyptianwriter: hieroglyph figure vectors render + correct empty state (honest measure overlap in body text). gpscockpit/simbadroid/thunderbird/notes/password.monitor: shells.
+
+cont.2209 — if-ge/if-lt signedness pin GREEN:
+- if_ge_and_if_lt_compare_signed: -1 vs 1 — ge not-taken, lt taken — signed two-register comparison pinned both directions. Suite 1074+.
+- Exact next: rem-long sign or double arithmetic roundtrip; census cadence maintained; deferred list unchanged.

@@ -30597,6 +30597,59 @@ fn or_and_xor_int_are_bit_exact() {
     }
 }
 
+// if-ge/if-lt signedness pin (cont.2209): two-register comparisons
+// must be signed — if-ge of -1 vs 1 is NOT taken (signed), and if-lt
+// of -1 vs 1 IS taken. An unsigned implementation inverts both.
+#[test]
+fn if_ge_and_if_lt_compare_signed() {
+    // layout: u0-1 const/16 v0,-1; u2 const/4 v1,1; u3-4 if-op v0,v1,+4 → u7;
+    // u5 const/4 v1,6 (not-taken); u6 return v1; u7 const/4 v1,7 (taken); u8 return v1.
+    fn fin(name: &'static str, op: u16) -> M {
+        let mut m = M {
+            name,
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 3,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0013, 0xffffu16, // u0-1
+                0x1112, // u2
+                0x0000, 0x0004, // u3-4 if-op patched below — 22t: op|A<<8|B<<12, A=0 B=1
+                0x6112, // u5 not-taken
+                0x010f, // u6 return
+                0x7112, // u7 taken
+                0x010f, // u8 return
+            ],
+            tries: vec![],
+        };
+        m.insns[3] = op | 0x1000; // A=0 bits 8-11, B=1 bits 12-15
+        m
+    }
+    let cls = C {
+        ext: false,
+        class: "Lpin/Cmp;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![fin("ge", 0x35), fin("lt", 0x34)],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    // v0=-1, v1=1: if-ge -1>=1 signed FALSE → not-taken 6; if-lt -1<1 signed TRUE → taken 7
+    for (name, want) in [("ge", 6), ("lt", 7)] {
+        let midx: GIdx = ix.m("Lpin/Cmp;", name).into();
+        let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+            Ok(v) => v,
+            Err(_) => panic!("{name} invoke must succeed"),
+        };
+        assert_eq!(r, Some(V::I32(want)), "if-{name} signedness wrong");
+    }
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
