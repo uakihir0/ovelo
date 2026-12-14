@@ -45470,3 +45470,5 @@ cont.2414 — shl-long high-bit pin GREEN (+1 test) + shallow census re-confirme
 cont.7165 — periodical correct December-2026 month grid with correct day-of-week alignment (Dec 6 Sunday correct) + correct weekday header. bonjourbrowser/rumble contentful.
 
 cont.7166 — hungarian.rings: correct bead-letter menu sphere render but center tap hit-negative (veldsoft custom-canvas menu family).
+
+cont.7167 — thud high-fidelity onboarding render (correct preview bitmaps) but Skip hit-negative (compose hit family). fsclock dark full-clock dense.
