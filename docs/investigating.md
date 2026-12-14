@@ -41377,3 +41377,21 @@ cont.6666 — manuelmaly.hn: shell renders with persistent loading spinner; HN f
 cont.6667 — soothingloop dialog-dismiss chain verified — full sound mixer (noise/nature sections w/ vector icons + volume sliders). kiss launcher black negative.
 
 cont.6668 — fireflyiii: sign-in render positive, DEMO tap no navigation (network-handshake family). easy_xkcd: appbar w/ correct live comic count 3336 (network introspection positive) but body spinner.
+
+## cont.6595 — experimental flag: worker-only nested drain for main-thread parks (menu-NPE family attack)
+
+Implemented behind OVELO_MAINPARK_WORKERONLY (default off, zero-suite-risk):
+when the main thread parks inside nested dex execution, the nested drain
+runs worker-side work ONLY instead of the full queue. Rationale
+(cont.6508): the menu-inflation NPE fires because a freshly-posted
+main-queue coroutine resumption (the sync-state collector) is drained
+REENTRANTLY in the middle of the inflating dex stack — real Android only
+runs it after the outer frame unwinds. Worker-only draining still
+completes the runBlocking escape whenever the waited child finishes on a
+worker (the incidental resource-loading cases the drain exists for);
+genuinely main-dependent waits degrade to the deadlock real Android also
+has. Verification spec post-gates: boot AnkiDroid with the flag —
+watch (a) menu-NPE frequency vs baseline (~1/3 of boots), (b) boot
+completion and deck-list rendering (a drain-starvation regression shows
+as stalls), (c) tasks.org firstboot FAB navigation still passing. If
+clean, consider defaulting after a full suite.
