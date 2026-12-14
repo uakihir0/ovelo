@@ -45547,3 +45547,5 @@ cont.2425 — return-void pin GREEN as documented-behavior pin (+1 test) + scala
 cont.7177 — es.pile correct onboarding (honest note: hero image blank — async bitmap family). syncmemories/polycal contentful.
 
 cont.7178 — flip_a_coin correct coin bitmap (honest note: black rectangle defect region) but FLIP hit-negative.
+
+cont.7179 — hotdeath GAME #33 chain positive: NEW GAME fired → correct green felt table + correct DRAW/PASS/HELP bar + draw-pile card back visible (honest note: player hand region empty — cards not visible, measure/surface defect).
