@@ -43108,3 +43108,8 @@ cont.2147 — null invoke-virtual pin GREEN:
 - Exact next: ref-lane census re-confirmation; one correctness pin per segment; deferred list unchanged.
 
 cont.6940 — wave batch: pindroid login correct; subster dark welcome beautiful (Subsonic game); jabralibre/networktoggle/exa/diceware/dolidroidpro/freeview/prose probed.
+
+cont.2148 — null array-store pin GREEN + ref census confirm:
+- null_array_store_always_succeeds: null stores into typed reference arrays cleanly 10x — covariance lane fully triangular (mismatch rejected, subtype accepted, null accepted). Suite 1021+.
+- Ref dispatch census re-confirmed isolated (evidence: ref-dispatch-confirm-cont2148.log.gz).
+- Exact next: census re-confirmations; one correctness pin per segment; deferred list unchanged.
