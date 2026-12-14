@@ -44710,3 +44710,7 @@ cont.2333 — ushr-long/2addr fill pin GREEN (+1 test) — WIDE 2ADDR FAMILY COM
 cont.2334 — sub-float/2addr operand-order pin GREEN (+1 test):
 - sub_float_2addr_operand_order_is_dest_minus_src: 5.0-2.0=3.0 exact — float 2addr family opened.
 - Exact next: div-double/2addr order pin or rem-float/2addr; census cadence maintained; deferred list unchanged.
+
+cont.2335 — div-double/2addr operand-order pin GREEN (+1 test):
+- div_double_2addr_operand_order_is_dest_over_src: 7.0/2.0=3.5 exact — first-try green. Float/double 2addr order coverage opened both widths.
+- Exact next: rem-double/2addr or mul-float/2addr rounding pin; census cadence maintained; deferred list unchanged.
