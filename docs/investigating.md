@@ -45937,3 +45937,5 @@ cont.7211 — wordtracer correct bold-markdown dialog render (correct bold spans
 cont.2457 — sub-double/2addr wide write-back pin GREEN first-try (+1 test; F64 typed result) + ref census re-confirmed isolated: 8.00 allocs/call — evidence ref-dispatch-confirm-cont2457.log.gz. Exact next: deep census cadence + mul-int/2addr or add-long/2addr pin; deferred list unchanged.
 
 cont.7212 — diadem correct error degenerate dialog ('Can't reach Diadem Map' + remediation + Retry). datastopwatch/kifossk dense dark positives.
+
+cont.2458 — add-long/2addr overflow-wrap pin GREEN first-try (+1 test; Long.MAX+1 wraps in write-back form) + deep census re-confirmed isolated: 7.02 allocs/throw — evidence deep-throw-confirm-cont2458.log.gz. Exact next: shallow census cadence + mul-int/2addr pin; housekeeping watch: disk 2.6Gi and shrinking — gzip sweeps continuing; deferred list unchanged.
