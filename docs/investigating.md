@@ -41702,3 +41702,5 @@ existing [lane3] debug fires only for textAppearance-ish names — extend
 to materialThemeOverlay).
 
 cont.6707 — vishnu quotes: SKIP chain navigates but main tab chips measure-collapsed (illegible overlap family).
+
+cont.6708 — qonvert: rich programmer-converter render — custom keypad, base toggles, checkboxes. oeffi/vanilla/etc probed.
