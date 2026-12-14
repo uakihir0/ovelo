@@ -45525,3 +45525,5 @@ two-line grep artifact masked it further. REVISED UNDERSTANDING:
    list content preview + java stack on negative-index subList —
    decisive capture of the exact input and caller computation, to be
    built and probed after the gate suite finishes.
+
+cont.7173 — sensorssandbox: correct structure ('Ovelo motion sensor' + correct field labels) but sensor attribute values empty — sensor-introspection field population gap (honest negative). screentuner/it.trenirt dense dark.
