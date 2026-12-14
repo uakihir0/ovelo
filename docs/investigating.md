@@ -42170,3 +42170,8 @@ unset zero. Next: constructor-time textColor/textAppearance extraction
 in apply_ctor_style through the (now chain-complete) ctor lanes.
 
 cont.6779 — gridle: billthefarmer #15 FLAGSHIP word-game board (5×5 letter grid w/ color-coded states, score in appbar). owncloud: major-app shell w/ bottom nav.
+
+cont.2079 — census re-confirmation + ordering pin:
+- Virtual scalar dispatch (widget resolution/boxing surface) re-confirmed on current tree: 711ns/4.00 allocs/call isolated (evidence: virtual-scalar-census-confirm-cont2079.log) — holds through all concurrent merges.
+- New pin GREEN: lazy_throw_site_deep_chain_orders_newest_first — deep-chain throw materializes frames newest-first after full unwind (throwing method renders before its caller); pins snapshot correctness AND render order that guest stack traces depend on. Suite 950 green.
+- Exact next: one correctness pin per segment; census re-confirmation after merges; instantiate 9-10 attribution remains the only open measurement question (previously reject-documented); deferred list unchanged.

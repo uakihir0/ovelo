@@ -23934,6 +23934,105 @@ fn virtual_ref_overload_dispatch_alloc_census() {
     eprintln!("[bench] virtual ref-overload dispatch: {el:.0} ns/call, {allocs:.2} allocs/call over {n} iterations");
 }
 
+// Lazy throw-site ordering pin (cont.2079): deep-chain throw must
+// materialize frames newest-first — the throwing method before its
+// caller — after full unwind. Pins both snapshot correctness AND the
+// render order a guest stack trace depends on.
+#[test]
+fn lazy_throw_site_deep_chain_orders_newest_first() {
+    let exc = C {
+        ext: false,
+        class: "Ljava/lang/RuntimeException;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "<init>",
+            lits: &[],
+            ret: "V",
+            params: &[],
+            is_virtual: false,
+            regs: 1,
+            ins: 1,
+            outs: 0,
+            insns: vec![0x000e],
+            tries: vec![],
+        }],
+    };
+    let chain = C {
+        ext: false,
+        class: "Lpin2/D;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![
+            M {
+                name: "c",
+                lits: &[],
+                ret: "V",
+                params: &[],
+                is_virtual: false,
+                regs: 1,
+                ins: 0,
+                outs: 1,
+                insns: vec![
+                    0x0022, 0x0000,
+                    0x1070, 0x0000, 0x0000,
+                    0x0027,
+                    0x000e,
+                ],
+                tries: vec![],
+            },
+            M {
+                name: "b",
+                lits: &[],
+                ret: "V",
+                params: &[],
+                is_virtual: false,
+                regs: 1,
+                ins: 0,
+                outs: 0,
+                insns: vec![
+                    0x0071, 0x0000, 0x0000,
+                    0x000e,
+                ],
+                tries: vec![],
+            },
+        ],
+    };
+    let (mut bytes, ix) = build(&[exc, chain]);
+    let ty = ix.t("Ljava/lang/RuntimeException;") as u16;
+    let init = ix.m("Ljava/lang/RuntimeException;", "<init>") as u16;
+    let mc = ix.m("Lpin2/D;", "c") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        match u16::from_le_bytes([bytes[i], bytes[i + 1]]) {
+            0x0022 => bytes[i + 2..i + 4].copy_from_slice(&ty.to_le_bytes()),
+            0x1070 => bytes[i + 2..i + 4].copy_from_slice(&init.to_le_bytes()),
+            0x0071 => bytes[i + 2..i + 4].copy_from_slice(&mc.to_le_bytes()),
+            _ => {}
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin2/D;", "b").into();
+    let h = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Err(E::Throw(h)) => h,
+        _ => panic!("expected throw"),
+    };
+    let desc = vm.describe_throw(h);
+    let cp = desc.find(";.c(").or_else(|| desc.find("c("));
+    let bp = desc.find(";.b(").or_else(|| desc.find("b("));
+    assert!(
+        cp.is_some() && bp.is_some(),
+        "both frames must materialize after unwind: {desc}"
+    );
+    assert!(
+        cp.unwrap() < bp.unwrap(),
+        "throwing frame must render before its caller (newest-first): {desc}"
+    );
+}
+
 // Wide-type scalar dispatch census (cont.2077): long arg uses a wide
 // register pair — resolution key shape differs from I/F scalars.
 #[test]
