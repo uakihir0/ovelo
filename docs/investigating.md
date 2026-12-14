@@ -43449,3 +43449,5 @@ timestamp delay-expiry vs actual resumption inside one boot.
 cont.6975 — geauxweather: full dashboard structure renders (sunrise/sunset/rain-hourly sections + bottom nav correct) with correct zero-degradation dashes — no location so no live data evidence.
 
 cont.6974e — thud: onboarding renders with correct pager/screenshot; Skip tapview hit-negative (compose onboarding family). minesweeper(secuso): onboarding render. jedentageinset/permissionsmanager/ankieditor: dark/contentful pending. noto/scrunch/goblim/intervaltimer/timetracker/nearbyglasses: shells/blank.
+
+cont.6976 — counting (quelltext #2): menu renders with correct flag bitmaps but Play hit-negative — quelltext-family hit-negative consistent across 2 specimens (memory was #1). gpstest.osmdroid/aquadroid/ns_usbloader/debloater: shells.
