@@ -45704,3 +45704,5 @@ cont.7194 — redreader deep chain positive: ACCEPT fired → correct subreddit 
 cont.2442 — cmpg-float NaN positive-bias pin GREEN first-try (+1 test; +1 not 0/-1 — discriminates both equality and negative bias) + ref census re-confirmed isolated: 8.00 allocs/call — evidence ref-dispatch-confirm-cont2442.log.gz. NaN bias matrix now complete for float both directions + double both directions. Exact next: deep census cadence + wide-param virtual invoke pairing pin (long_param lane free); deferred list unchanged.
 
 cont.7195 — diditakemymeds correct empty-state + FAB; tap produced toolbar '+' change (honest note: ambiguous — didn't open add screen). synsound dense dark.
+
+cont.2443 — invoke-static wide-param pairing pin GREEN first-try (+1 test; long arg occupies register pair, both halves arrive in order, bit-exact round-trip 0x1122334455667788) + deep census re-confirmed isolated: 7.02 allocs/throw — evidence deep-throw-confirm-cont2443.log.gz. Exact next: shallow census cadence + mixed wide+scalar param ordering pin or invoke-range wide variant; deferred list unchanged.
