@@ -43242,3 +43242,5 @@ harmless copy-paste doubling of the context_apply_layers walk in
 context_theme_chain (push_theme_once dedupes; behavior-neutral).
 
 cont.6956 — nekome VALIDATION CHAIN flagship (compose hit-positive #8): email field tap fires (floating-label animation correct) → typing lands → password field tap fires → masked typing lands with cursor → LOGIN BUTTON ENABLES (grey→blue state transition correct) — input→validation state machine→render end-to-end. Compose hit-positive list +nekome.
+
+cont.6957 — unicodepad: tab row renders with severe overlap + fmt-artifact "Font|jp/ddo/hotmist/unicodepad/|$b@ab2" raw template visible — fmt/format family evidence. ripple (Guardian Project): vector art renders; tap produces no visible change (animation may complete pre-capture or hit negative — ambiguous); honest caveat: "THIS IS ONLY A" text clipped — measure family. strokeinput: setup wizard renders with correct sliders/checkbox lists but overlapping text measure defects. privacybrowser/midictrl/lifemeter/sstvencoder/pomfshare/audiosource: shells/dark.
