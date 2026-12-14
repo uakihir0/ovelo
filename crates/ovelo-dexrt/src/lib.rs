@@ -25868,6 +25868,161 @@ fn instance_of_unrelated_returns_zero_and_superclass_returns_one() {
     assert_eq!(r, Some(V::I32(1)), "superclass must match subclass instance");
 }
 
+// check-cast positive pin (cont.2119): check-cast to the exact
+// runtime class (or a superclass) must pass cleanly; the cast itself
+// writes nothing, so success is defined by invoke returning Ok.
+#[test]
+fn check_cast_exact_and_superclass_pass() {
+    let base = C {
+        ext: false,
+        class: "Lpin/CcB;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![],
+    };
+    let sub = C {
+        ext: false,
+        class: "Lpin/CcS;",
+        sup: Some("Lpin/CcB;"),
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![],
+    };
+    let tester = C {
+        ext: false,
+        class: "Lpin/CcT;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![
+            M {
+                name: "exact",
+                lits: &[],
+                ret: "V",
+                params: &[],
+                is_virtual: false,
+                regs: 2,
+                ins: 0,
+                outs: 0,
+                insns: vec![
+                    0x0022, 0x0000, // new-instance v0, Lpin/CcS;
+                    0x001f, 0x0000, // check-cast v0, Lpin/CcS; — 21c op|AA<<8, idx patched
+                    0x000e,
+                ],
+                tries: vec![],
+            },
+            M {
+                name: "up",
+                lits: &[],
+                ret: "V",
+                params: &[],
+                is_virtual: false,
+                regs: 2,
+                ins: 0,
+                outs: 0,
+                insns: vec![
+                    0x0022, 0x0000, // new-instance v0, Lpin/CcS;
+                    0x001f, 0x0000, // check-cast v0, Lpin/CcB;
+                    0x000e,
+                ],
+                tries: vec![],
+            },
+        ],
+    };
+    let (mut bytes, ix) = build(&[base, sub, tester]);
+    let sty = ix.t("Lpin/CcS;") as u16;
+    let bty = ix.t("Lpin/CcB;") as u16;
+    let mut newinst_seen = 0u32;
+    let mut cast_seen = 0u32;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        let w = u16::from_le_bytes([bytes[i], bytes[i + 1]]);
+        if w == 0x0022 {
+            bytes[i + 2..i + 4].copy_from_slice(&sty.to_le_bytes());
+            newinst_seen += 1;
+        } else if w == 0x001f {
+            let t = if cast_seen == 0 { sty } else { bty };
+            bytes[i + 2..i + 4].copy_from_slice(&t.to_le_bytes());
+            cast_seen += 1;
+        }
+    }
+    assert_eq!(newinst_seen, 2);
+    assert_eq!(cast_seen, 2);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    for name in ["exact", "up"] {
+        let midx: GIdx = ix.m("Lpin/CcT;", name).into();
+        let r = vm.invoke(midx, vec![], InvokeKind::Static);
+        assert!(r.is_ok(), "check-cast {name} must pass cleanly");
+    }
+}
+
+// check-cast negative pin (cont.2120): casting to an unrelated class
+// must surface a ClassCastException — an unchecked bad cast would
+// corrupt every downstream field access.
+#[test]
+fn check_cast_unrelated_class_fails() {
+    let sub = C {
+        ext: false,
+        class: "Lpin/CnS;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![],
+    };
+    let unrelated = C {
+        ext: false,
+        class: "Lpin/CnU;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![],
+    };
+    let tester = C {
+        ext: false,
+        class: "Lpin/CnT;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "bad",
+            lits: &[],
+            ret: "V",
+            params: &[],
+            is_virtual: false,
+            regs: 2,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0022, 0x0000, // new-instance v0, Lpin/CnS;
+                0x001f, 0x0000, // check-cast v0, Lpin/CnU;
+                0x000e,
+            ],
+            tries: vec![],
+        }],
+    };
+    let (mut bytes, ix) = build(&[sub, unrelated, tester]);
+    let sty = ix.t("Lpin/CnS;") as u16;
+    let uty = ix.t("Lpin/CnU;") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        let w = u16::from_le_bytes([bytes[i], bytes[i + 1]]);
+        if w == 0x0022 {
+            bytes[i + 2..i + 4].copy_from_slice(&sty.to_le_bytes());
+        } else if w == 0x001f {
+            bytes[i + 2..i + 4].copy_from_slice(&uty.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/CnT;", "bad").into();
+    let r = vm.invoke(midx, vec![], InvokeKind::Static);
+    assert!(r.is_err(), "check-cast to unrelated class must fail");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern

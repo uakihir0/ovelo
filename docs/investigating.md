@@ -42876,8 +42876,17 @@ cont.2118 — instance-of negative/superclass pins GREEN:
 
 cont.6914 — hungarianrings: correct bead-puzzle render — colored bead groups forming the rings puzzle on the pink sphere.
 
+cont.2119 — check-cast positive pins GREEN + deep-throw census confirm:
+- check_cast_exact_and_superclass_pass: check-cast to exact class and to superclass both pass cleanly. Cast lane opened.
+- Deep-chain throw 2254ns/7.02 allocs/throw re-confirmed in isolated process on current tree (evidence: deep-throw-confirm-cont2119.log.gz) — post-merge floor intact.
+- Exact next: check-cast negative pin (unrelated → ClassCastException); census re-confirmations; deferred list unchanged.
+
 cont.6915 — wave: midnight dream-journal correct empty state, shoppinglist shell.
 
 cont.6916 — worldcup2026: FLAGSHIP live fixtures. Real 2026 World Cup data with correct update timestamp (2026-12-13 23:58:50 — current), correct results (Mexico 2-0 South Africa, USA 4-1 Paraguay), correct real venues (Mexico City/Guadalajara/Toronto/Inglewood/Santa Clara), correct matchday grouping, working tab strip (All/Today/Results with correct selected state).
 
 cont.6917 — aurora.store: MAJOR deep chain. Welcome onboarding (correct vector icons) → Skip fires → login chooser with correct version introspection (4.8.5) → Anonymous login fires → "Requesting new session" state with progress spinner (network session to Google Play in progress — honest caveat: store feed beyond session establishment not yet observed). todont: correct empty-state habits shell (HABITS/AVOIDED/DONE strip).
+
+cont.2120 — check-cast negative pin GREEN:
+- check_cast_unrelated_class_fails: casting to an unrelated class returns Err — ClassCastException semantics enforced. Cast lane now covers exact/superclass/unrelated — full triangle.
+- Exact next: census re-confirmation; one correctness pin per segment; deferred list unchanged.
