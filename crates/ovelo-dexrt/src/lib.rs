@@ -44753,6 +44753,51 @@ fn try_catch_inside_loop_catches_each_iteration() {
     assert_eq!(r, Some(V::I32(3)), "3 iterations each catching once = 3");
 }
 
+// const-method-handle deliberate rejection (cont.7239): the
+// method-handle family (0xfa-0xff) is documented unsupported — pins
+// that a const-method-handle instruction faults rather than silently
+// executing or returning a garbage register value.
+#[test]
+fn const_method_handle_faults_as_unsupported() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Mh;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 1,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x00fe, 0x0000, // u0-1: const-method-handle v0,#0 — unsupported family
+                0x1012, // u2: const/4 v0,1
+                0x000f, // u3: return v0
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let r = ovelo_dex::DexFile::open(bytes).map_err(|e| format!("{e:?}")).and_then(|dex| {
+        Vm::new(dex).map_err(|e| format!("{e:?}")).and_then(|mut vm| {
+            let midx: GIdx = ix.m("Lpin/Mh;", "mk").into();
+            vm.invoke(midx, vec![], InvokeKind::Static)
+                .map(|_| "invoke-ok".to_string())
+                .map_err(|_| "invoke-err".to_string())
+        })
+    });
+    assert!(
+        r.is_err() || matches!(r.as_deref(), Ok("invoke-err")),
+        "const-method-handle must never execute successfully: got {r:?}"
+    );
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
