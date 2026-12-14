@@ -43782,3 +43782,11 @@ cont.2222 — div-long overflow pin GREEN:
 - Exact next: and-long/and-int bitwise complement or iget-wide pair alignment pin; census cadence maintained; deferred list unchanged.
 
 cont.7006 — kingpong: neon menu renders beautifully but CAMPAIGN tap inert — custom-canvas hit-negative family (consistent). retekey/hourglass/mines: shells.
+
+cont.2223 — and-long bit-exactness pin GREEN:
+- and_long_is_bit_exact_across_halves: cross-half mask pattern exact via cmp-long — wide bitwise ops pinned. Suite 1085+.
+- Exact next: census cadence (instantiate floor re-confirm due); next correctness lane — iget-wide pair alignment or const-string-java-class pin; deferred list unchanged.
+
+cont.2224 — instantiate census re-confirmed isolated:
+- instantiate bare: 230 ns/call, 0.01 allocs/call over 2000 iterations — allocation-free floor holds post-merge. Evidence docs/evidence/instantiate-confirm-cont2224.log.gz.
+- Exact next: iget-wide pair alignment pin or const-class pin; deferred list unchanged.
