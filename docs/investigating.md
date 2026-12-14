@@ -44426,3 +44426,5 @@ cont.2299 — cmpl/cmpg-double NaN bias pins GREEN (+2 tests):
 cont.7063 — botox ONBOARDING CHAIN: correct illustration bitmaps + correct pager → NEXT fires repeatedly advancing correctly → subscription screen reached. Honest: input-field decorations render as x-marked boxes (glyph defect). hupl/usagedirectplus render partial; todoagenda correct shell.
 
 cont.7064 — farrelltonsolar INSTRUMENT FLAGSHIP: five correct analog gauges with correct color-coded arcs + correct zero-position needles + correct scale numerals + brushed-metal texture — custom canvas instrument rendering at high fidelity. PLUS fmt specimen: tab label leaks "android/widget/ListView@418" — class-name+hash toString leak (moneytracker family specimen #2). forecastie/speakthat render partial.
+
+cont.7065 — hexodus GAME FLAGSHIP: correct spherical hexagonal-grid puzzle with correct geodesic projection distortion + correct score/timer HUD + correct controls — mathematical canvas rendering end-to-end. dccppthrottle/mobapp.game render dark partial; wavelines dark.
