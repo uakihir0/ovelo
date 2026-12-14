@@ -44056,3 +44056,28 @@ cont.2260 — instanceof positive matrix pin GREEN (+1 test, 3 directions):
   Vacuous-pass hazard: pins whose inputs and outputs are all zero/null can't detect operand-order fixture bugs —
   always include a nonzero/non-null positive control in the pin family.
 - Exact next: lit16 and/or/xor bitwise forms or check-cast array-type pin; census cadence maintained; deferred list unchanged.
+
+cont.7028 — boot-latency leaf RETRACTED as measurement artifact (decisive):
+the "30-40s idle-dominated boot" picture built across cont.6985-6987 was
+contaminated by a harness defect. `swift tools/input-harness/cap.swift` is
+an interpreter invocation that compiles on cache-miss and JAMS under
+rapid/concurrent use — series loops polling it every 1-3s pile up stuck
+swift processes, wid reads empty even though the window is onscreen, and
+every "no window at t+Ns" observation derived from such loops is invalid.
+Fix: compile once (`swiftc tools/input-harness/cap.swift -o /tmp/capbin`,
+0.2s/call). Clean measurement with the binary: AnkiDroid reaches the
+COMPLETE deck-list render (byte-identical capture signature) in 3s/4s/3s
+across three consecutive boots; guest boot logic (logcat) completes in
+7-9s consistently. The capture-size proxy was validated visually — the
+t+4s capture already shows the full Default row, counts, FAB and footer.
+Corollaries: (1) the cpu-idle/coroutine-census/suspend-funnel negative
+results of cont.6985-6987 were measuring a mostly-idle POST-boot steady
+state, not a slow boot — their conclusions are vacuous, not wrong;
+(2) the thread-sample nanosleep threads are the normal parked-worker
+steady state; (3) the 16ms beat and worker quantum were never implicated
+— the quantum-chopping thesis is dead with the leaf; (4) gate suite
+duration is harness settle margins, not boot time — the real
+throughput lever for the project is harness-side (already halved once in
+cont.6746). Residual honest caveat: heavily contended moments (multiple
+concurrent probe sessions on this machine) can still inflate individual
+boots — variance is environmental, not a runtime defect.
