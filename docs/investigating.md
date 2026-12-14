@@ -41845,3 +41845,5 @@ cont.6727 — bobball: custom game canvas renders (grid+sprites visible, small s
 cont.6728 — padland: SKIP chain verified — main screen with correct empty state, CREATE DOCUMENT button, dual FABs. advancedpassgen: shell only.
 
 cont.6729 — ufirewall (AFWall+): correct root-check flow render. babyname no window.
+
+cont.6730 — VOYAGER FLAGSHIP (major Lemmy client): LIVE NETWORK FEED — real posts with decoded thumbnails, vote/comment counts, timestamps, correct bottom-nav badges. Production-grade social client end-to-end.
