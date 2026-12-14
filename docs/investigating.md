@@ -44582,3 +44582,7 @@ cont.2316 — long-to-int truncation pin GREEN (+1 test):
 cont.2317 — narrowing conversion pins GREEN (+3 tests):
 - int_to_byte sign-extends low8 / int_to_char zero-extends low16 / int_to_short sign-extends low16 — first-try green all three. Conversion matrix now complete: widening exact, narrowing canonical, float rounding/truncation/saturation, both widths.
 - Exact next: float-to-byte/char/short double-narrowing or deep census cadence re-confirm; deferred list unchanged.
+
+cont.2318 — array-is-object instanceof pin GREEN (+1 test):
+- array_instance_satisfies_instanceof_object: int[] satisfies instanceof Object — arrays correct in the type lattice. extra_type needed for BOTH "[I" and "Ljava/lang/Object;".
+- Exact next: check-cast array-to-Object passes / array covariance matrix; census cadence maintained; deferred list unchanged.
