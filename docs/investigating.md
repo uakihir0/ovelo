@@ -44260,3 +44260,16 @@ cont.2277 — int-to-float rounding pin GREEN (+1 test):
 - Exact next: long-to-double rounding pin (2^63-1 rounds to 2^63) or long-to-float; census cadence maintained; deferred list unchanged.
 
 cont.7043 — DartChecker: dart-board canvas renders correct segments + checkboxes/spinners present BUT honest defects — checkbox label overlap, white-on-white START/spinner text, tofu digits in spinners; START hit-negative. mediclog/openlink/bazarnote shells.
+
+cont.2278 — long-to-double rounding pin GREEN (+1 test):
+- long_to_double_rounds_to_nearest: 2^63-1 rounds to exactly 2^63 — first-try green. Widening-rounding family now covers int→float and long→double at the inexactness boundary.
+- Exact next: int-to-double exactness pin (always exact — never loses bits) or double-to-int truncation-toward-zero pin; census cadence maintained; deferred list unchanged.
+
+cont.2279 — double-to-int truncation pin GREEN (+1 test, both signs):
+- double_to_int_truncates_toward_zero: 3.99→3 and -3.99→-3 — truncation toward zero both signs.
+- Fixture lesson: NEVER hand-write float/double constant units — compute with struct.pack('<d')/('<f') and list units; first draft invented hex digits twice over.
+- Exact next: float-to-int truncation pin mirror or double-to-long truncation; census cadence maintained; deferred list unchanged.
+
+cont.2280 — float-to-int + double-to-long truncation pins GREEN (+2 tests):
+- float_to_int_truncates_toward_zero (3.99f→3), double_to_long_truncates_toward_zero (-3.99→-3L via cmp-long) — conversion truncation matrix now covers {float,double}×{int,long} with NaN/zero and saturation pins from the earlier era.
+- Exact next: ushr-long lit-forms don't exist; next candidates: add-double bit-exactness or sub-double cancellation or mul-float bit-exactness; census cadence maintained; deferred list unchanged.
