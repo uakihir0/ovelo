@@ -46071,3 +46071,5 @@ cont.7238 — try_catch_inside_loop_catches_each_iteration pin GREEN (+1 test, s
 cont.7238 — bikesharinghub correct tabs + welcome dialog + 'Last update: never' (honest: overlap minor). island correct shell. snotz dense positive.
 
 cont.7239 — stoptheballs STUNNING landscape live-gameplay render: correct hand-drawn city map (buildings/moat/gates) + correct HUD (gem x1, balls x57) + correct pause/rotate/settings. HONEST: interaction unverified — two taps produced identical frame (hit-negative family candidate, not counted as playable). pixelartist/rapidsplit dense positives.
+
+cont.7240 — gtfsrealtimemap correct welcome + correct emoji rendering (wave/heart) + correct language radio state. smartcookie/billthefarmer-notes dense positives.
