@@ -41353,3 +41353,5 @@ r17's binary was swapped mid-run. Pixel-canonical gates only cover
 what the binary at their start contains.
 
 cont.6665 — gpstest system introspection verified — GPS fields correct zero-degradation, live clock 04:01:55.817 PM ms-precision ticking, correct GPS-disabled detection dialog. mancala: prompt render only.
+
+cont.6666 — manuelmaly.hn: shell renders with persistent loading spinner; HN fetch never completes after 12s (async network starvation family evidence).
