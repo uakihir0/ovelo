@@ -38952,6 +38952,83 @@ fn rem_int_three_register_operand_order() {
     assert_eq!(r, Some(V::I32(2)), "three-register rem must be src1 mod src2");
 }
 
+// sub-long/mul-long three-register pins (cont.2364): wide arithmetic
+// in the plain form reads wide operand PAIRS in src1-src2 order —
+// opening the long three-form matrix.
+#[test]
+fn sub_long_three_register_operand_order() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Subl3;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "J",
+            params: &[],
+            is_virtual: false,
+            regs: 6,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0016, 0x03e8, // u0-1: const-wide/16 v0,1000
+                0x0216, 0x003a, // u2-3: const-wide/16 v2,58
+                0x049c, 0x0200, // u4-5: sub-long v4,v0,v2 — op 0x9c AA=4; unit1 CC<<8|BB = pair2 v2<<8 | pair1 v0; 1000-58=942
+                0x0410, // u6: return-wide v4 — AA=4
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Subl3;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("sub-long invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I64(942)), "three-register sub-long must be src1 minus src2 across wide pairs");
+}
+
+#[test]
+fn mul_long_three_register_exact() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Mull3;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "J",
+            params: &[],
+            is_virtual: false,
+            regs: 6,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0016, 0x03e8, // u0-1: const-wide/16 v0,1000
+                0x0216, 0x003a, // u2-3: const-wide/16 v2,58
+                0x049d, 0x0200, // u4-5: mul-long v4,v0,v2 — op 0x9d
+                0x0410, // u6: return-wide v4
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Mull3;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("mul-long invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I64(58000)), "three-register mul-long must be exact across wide pairs");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
