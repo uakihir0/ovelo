@@ -18690,6 +18690,23 @@ impl Vm {
                         v = V::I32((x as i8) as i32);
                     }
                 }
+                // Char arrays zero-extend and short arrays sign-
+                // extend through the same producer-disagreement
+                // contract as bytes: dex `const/16` sign-extends its
+                // literal into the register, so `aput-char` of 0xff00
+                // lands 0xffffff00 in the slot, and a raw read-back
+                // returns -256 instead of the spec-required 65280
+                // (cont.2156 failing-first pin).
+                if elem == "C" {
+                    if let V::I32(x) = v {
+                        v = V::I32((x as u16) as i32);
+                    }
+                }
+                if elem == "S" {
+                    if let V::I32(x) = v {
+                        v = V::I32((x as i16) as i32);
+                    }
+                }
                 // Protobuf schema-resolution probe: when a read pulls a
                 // Class mirror for java.lang.Object out of an objects
                 // array, dump the whole slot layout — that read is the
@@ -27813,6 +27830,106 @@ fn byte_array_reads_sign_extend() {
         Err(_) => panic!("byte array invoke must succeed"),
     };
     assert_eq!(r, Some(V::I32(-56)), "byte 200 must read back sign-extended as -56");
+}
+
+// Char array zero-extension pin (cont.2156): aget-char must ZERO-
+// extend — the exact inverse of byte semantics, and the pair is the
+// definitive sign/zero-extension discriminator.
+#[test]
+fn char_array_reads_zero_extend() {
+    ovelo_dex::testdex::extra_type("[C");
+    let cls = C {
+        ext: false,
+        class: "Lpin/Ca;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 4,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x3012, // const/4 v0,3 — size
+                0x0123, 0x0000, // new-array v1,v0,[C — patched
+                0x0213, 0xff00u16, // const/16 v2,0xff00 (65280 as u16 pattern)
+                0x0012, // const/4 v0,0 — index
+                0x0250, 0x0001, // aput-char v2,v1,v0 — op 0x50
+                0x0349, 0x0001, // aget-char v3,v1,v0 — op 0x49
+                0x030f, // return v3
+            ],
+            tries: vec![],
+        }],
+    };
+    let (mut bytes, ix) = build(&[cls]);
+    let ty = ix.t("[C") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x0123 {
+            bytes[i + 2..i + 4].copy_from_slice(&ty.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Ca;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("char array invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(65280)), "char 0xff00 must read back zero-extended as 65280");
+}
+
+// Short array sign-extension pin (cont.2157): aget-short must sign-
+// extend — same producer-disagreement defect class as char (fixed
+// alongside in cont.2156); 0xff00 stored reads back as exactly -256.
+#[test]
+fn short_array_reads_sign_extend() {
+    ovelo_dex::testdex::extra_type("[S");
+    let cls = C {
+        ext: false,
+        class: "Lpin/Sa;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 4,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x3012, // const/4 v0,3 — size
+                0x0123, 0x0000, // new-array v1,v0,[S — patched
+                0x0213, 0xff00u16, // const/16 v2,0xff00 — sign-extends to -256 in reg
+                0x0012, // const/4 v0,0 — index
+                0x0251, 0x0001, // aput-short v2,v1,v0 — op 0x51
+                0x034a, 0x0001, // aget-short v3,v1,v0 — op 0x4a
+                0x030f, // return v3
+            ],
+            tries: vec![],
+        }],
+    };
+    let (mut bytes, ix) = build(&[cls]);
+    let ty = ix.t("[S") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x0123 {
+            bytes[i + 2..i + 4].copy_from_slice(&ty.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Sa;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("short array invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(-256)), "short 0xff00 must read back sign-extended as -256");
 }
 
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
