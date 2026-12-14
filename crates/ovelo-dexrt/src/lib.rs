@@ -40617,6 +40617,49 @@ fn int_to_float_rounds_boundary_to_nearest_even() {
     );
 }
 
+// long-to-double rounding boundary pin (cont.2392): wide conversion
+// rounds to nearest representable double — 2^53+1 rounds DOWN to 2^53
+// on the tie-to-even boundary.
+#[test]
+fn long_to_double_rounds_boundary_to_nearest_even() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/L2d;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "D",
+            params: &[],
+            is_virtual: false,
+            regs: 4,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0018, 0x0001, 0x0000, 0x0000, 0x0020, // u0-4: const-wide v0,2^53+1 — LE units low first
+                0x0286, // u5: long-to-double v2,v0 — 12x (B<<4)|A = (0<<4)|2 = 0x02, op 0x86
+                0x0210, // u6: return-wide v2
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/L2d;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("long-to-double invoke must succeed"),
+    };
+    assert_eq!(
+        r,
+        Some(V::F64(9007199254740992.0)),
+        "2^53+1 must round to nearest-even 2^53"
+    );
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
