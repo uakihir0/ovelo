@@ -43712,3 +43712,19 @@ cont.2213 — float-to-long saturation pin GREEN:
 - Exact next: census cadence (ref lane isolated re-confirm due); next correctness lane — mul-double exactness or check-cast null-passes pin; deferred list unchanged.
 
 cont.7000 — voicemailplayer: full info dialog renders but underlying layout measure-collapse stripes. trovepass/ballbreak/opencontacts/wk/aoc_normal: shells/dark. cardswithcats/audionote: pale shells.
+
+cont.2214 — ref census re-confirmed isolated:
+- virtual_ref_dispatch: 901 ns/call, 8.00 allocs/call over 2000 iterations — floor holds post-merge. Evidence docs/evidence/ref-dispatch-confirm-cont2214.log.gz.
+- Exact next: check-cast null-passes pin (null passes every check-cast in art) or mul-double exactness; deferred list unchanged.
+
+## cont.6982 — framework surface complete across the whole installed catalog
+
+Multi-app STUBDBG census: org.fossify.notes, org.fossify.math,
+org.moire.opensudoku, org.secuso.privacyfriendlysudoku, org.tasks all
+boot with ZERO [stub-arm]/[stub] framework-stub hits — joining
+AnkiDroid, K-9, fossify calendar, fossify gallery and Material Files
+from earlier censuses. The entire installed app catalog now exercises
+only implemented framework surface during boot. The single residual
+hit catalog-wide was Activity.getLaunchedFromUid in AnkiDroid — now
+implemented returning -1 (no launching app in ovelo's single-app
+model) instead of the root-uid 0 the catchall produced.
