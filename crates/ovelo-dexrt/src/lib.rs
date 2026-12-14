@@ -44168,6 +44168,45 @@ fn invoke_super_range_bypasses_override() {
     }
 }
 
+// and-int/2addr bitwise write-back pin (cont.2466): 5 & 3 = 1 written
+// back to the first register.
+#[test]
+fn and_int_2addr_writes_back_bitwise() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Ai2;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 2,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x5012, // u0: const/4 v0,5 — (5<<4)|0 = 0x50
+                0x3112, // u1: const/4 v1,3 — (3<<4)|1 = 0x31
+                0x10b5, // u2: and-int/2addr v0,v1 — op 0xb5 — A=0,B=1 → 0x10
+                0x000f, // u3: return v0
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Ai2;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("and-int/2addr invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(1)), "5 & 3 = 1 in write-back form");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
