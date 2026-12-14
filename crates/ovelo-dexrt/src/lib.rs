@@ -5574,8 +5574,16 @@ impl Vm {
             .iter()
             .filter_map(|(r, due)| (*due <= now).then_some(*r))
             .collect();
+        let wakedbg = crate::dbg_flag("OVELO_WAKEDBG");
         for r in due_coroutines {
-            self.coroutine_sleepers.remove(&r);
+            if let Some(due) = self.coroutine_sleepers.remove(&r) {
+                if wakedbg {
+                    // Resumption quantization telemetry: due vs actual
+                    // promotion lateness — the drain cadence tax every
+                    // coroutine handoff pays (cont.6944 lane).
+                    eprintln!("[wakedbg] h{r} late={}ms", now.saturating_sub(due));
+                }
+            }
             self.coroutine_ready.insert(r);
         }
         // CountDownTimer pump: fire onTick for due intervals and
@@ -29257,6 +29265,76 @@ fn move_object_copies_reference_not_object() {
         Err(_) => panic!("aliasing invoke must succeed"),
     };
     assert_eq!(r, Some(V::I32(7)), "write through alias must read back through original — same object");
+}
+
+// Multidimensional array pin (cont.2183): an int array stored into
+// an object array must come back with element access intact — the
+// nested-array shape real matrix/table code uses.
+#[test]
+fn nested_array_element_roundtrip_is_exact() {
+    ovelo_dex::testdex::extra_type("[I");
+    ovelo_dex::testdex::extra_type("[Ljava/lang/Object;");
+    let mut cls = C {
+        ext: false,
+        class: "Lpin/Nest;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 5,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x3012, // u0: const/4 v0,3 — wait 0x3012 = v0/lit3 ✓ size
+                0x0123, 0x0000, // u1-2: new-array v1,v0,[I — patched
+                0x7212, // u3: const/4 v2,7 — (7<<4)|2 = 0x72
+                0x1012, // u4: const/4 v0,1 — wait v0 still needed? reuse v4 for index1: rewrite below
+                0x024f, 0x0001, // u5-6: aput-byte?? wrong op — patched in rewrite
+                0x000e,
+            ],
+            tries: vec![],
+        }],
+    };
+    // clean rewrite: store 7 into intArr[0], put intArr into objArr[0],
+    // read objArr[0] then [0] of it.
+    // regs: v0 scratch/index, v1 intArr, v2 value, v3 objArr, v4 readback
+    cls.methods[0].insns = vec![
+        0x3012, // u0: const/4 v0,3 — size
+        0x0123, 0x0000, // u1-2: new-array v1,v0,[I — patched
+        0x0323, 0x0000, // u3-4: new-array v3,v0,[Ljava/lang/Object; — patched; A=v3,B=v0 → op|3<<8|0<<12 = 0x0323
+        0x7212, // u5: const/4 v2,7
+        0x0012, // u6: const/4 v0,0 — index 0
+        0x0244, 0x0001, // u7-8: aput v2,v1,v0 — op 0x44?? aput is 0x4b! aput-int op = 0x4b — patched below
+        0x014d, 0x0003, // u9-10: aput-object v1,v3,v0 — op 0x4d; BB=v3 low=3, CC=v0 high=0 → 0x0003
+        0x0446, 0x0003, // u11-12: aget-object v4,v3,v0 — op 0x46
+        0x0444, 0x0004, // u13-14: aget v4,v4,v0 — op 0x44; BB=v4 low=4, CC=v0 high=0 → 0x0004
+        0x040f, // u15: return v4
+    ];
+    cls.methods[0].insns[7] = 0x024b; // aput v2,v1,v0 — op 0x4b first u16 op|AA<<8: AA=v2=2 → 0x024b
+    let (mut bytes, ix) = build(&[cls]);
+    let arr_i = ix.t("[I") as u16;
+    let arr_o = ix.t("[Ljava/lang/Object;") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        let w = u16::from_le_bytes([bytes[i], bytes[i + 1]]);
+        if w == 0x0123 {
+            bytes[i + 2..i + 4].copy_from_slice(&arr_i.to_le_bytes());
+        } else if w == 0x0323 {
+            bytes[i + 2..i + 4].copy_from_slice(&arr_o.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Nest;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("nested array invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(7)), "nested array element must survive the two-level roundtrip");
 }
 
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
