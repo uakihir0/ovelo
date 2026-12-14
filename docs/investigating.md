@@ -43660,3 +43660,7 @@ navigates to the December 14 day view, which renders the event row
 "Test event / 04:00 AM" correctly — title text and time text in the
 proper positions. Create → persist → read-back → display all verified
 end-to-end with zero defects in the chain.
+
+cont.2208 — bitwise or/xor pin GREEN:
+- or_and_xor_int_are_bit_exact: 0x5a|0x3c=0x7e, 0x5a^0x3c=0x66 — exact bitwise semantics pinned. Suite 1073+.
+- Exact next: if-lt/ge family comparison pin or rem-long sign pin; census cadence maintained; deferred list unchanged.
