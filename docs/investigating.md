@@ -41925,3 +41925,5 @@ cont.6735 — amarok: OK chain verified — main UI with correct Visible/HIDE st
 cont.6736 — mobileledger: CREATE PROFILE chain — full profile form materializes (name/URL/auth/version settings all correct).
 
 cont.6737 — bagaturchess: play-button render but tap no-op (custom canvas hit family).
+
+cont.6738 — diatronome: flagship tuner instrument render — cents arc dial with correct red zones, needle, note display Sol#4/+15c. Custom canvas instrument complete.
