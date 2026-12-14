@@ -46075,3 +46075,5 @@ cont.7239 — const_method_handle_faults_as_unsupported pin GREEN (+1 test, suit
 cont.7239 — stoptheballs STUNNING landscape live-gameplay render: correct hand-drawn city map (buildings/moat/gates) + correct HUD (gem x1, balls x57) + correct pause/rotate/settings. HONEST: interaction unverified — two taps produced identical frame (hit-negative family candidate, not counted as playable). pixelartist/rapidsplit dense positives.
 
 cont.7240 — gtfsrealtimemap correct welcome + correct emoji rendering (wave/heart) + correct language radio state. smartcookie/billthefarmer-notes dense positives.
+
+cont.7241 — farrelltonsolar.classic REPRODUCIBILITY confirmed: five correct analog gauges again + SAME 'android/widget/ListView@418' class-name fmt leak re-verified (leak family reproducible across boots). guitarfretboardtrainer correct shell. roamingborders dense.
