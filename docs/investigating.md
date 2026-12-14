@@ -44738,3 +44738,29 @@ cont.7094 — veilleuse high-fidelity dark settings: correct French UI + correct
 cont.2339 — if-eqz reference pins GREEN (+2 tests): null reference takes the eqz branch; live reference falls through — zero-compare family now covers refs both directions. Exact next: ref census cadence re-confirm + monitor/fill-array or wide-branch pin; deferred list unchanged.
 
 cont.7095 — paindiary secuso #25 SKIP chain: correct body-diagram onboarding → SKIP fires → correct calendar diary main: correct month grid with correct weekday alignment + correct prev/next arrows. letterbox high-fidelity custom vector apple with correct gradient highlights.
+
+cont.7094 — z-order clip VALIDATED + versioned feature names + harness-bug harvest:
+- The edge-clip compositing works end-to-end: fossbrowser's bottom bar (title, url,
+  bookmark/security FABs) exposes correctly and the webview retreats above it. Root cause of
+  the initial failure was NOT the clip logic (overlap detection and subtraction computed
+  correctly per CLIPDBG evidence) but the frame application: the y-flip in event_loop's
+  sync_webview was written on the AppKit bottom-up assumption, but the winit content view in
+  this pipeline IS y-flipped (top-down). Diagnosis path: the clip exposes an 80px strip —
+  measured at the TOP of the window instead of the bottom, mirrored — a flip tells the
+  difference, full-window frames never exposed it because both origins coincide there.
+- DOCUMENT_START_SCRIPT must be advertised as DOCUMENT_START_SCRIPT:1 — androidx's feature
+  registry (d3) maps public feature names onto VERSIONED glue names and the c3.a contains-
+  check runs against the glue name. Scanning the z70 clinit: exactly two versioned names
+  exist in this androidx generation — PROXY_OVERRIDE:3 (unimplemented, correctly absent) and
+  DOCUMENT_START_SCRIPT:1. With the suffix the genuine chain fires: createWebView ->
+  addDocumentStartJavaScript -> WK user content controller. Gate-extended.
+- Harness bug harvest: `grep -c pat || echo 0` yields the TWO-LINE value 0\n0 on zero matches
+  (grep prints 0 AND exits 1, the fallback appends another) — count==0 assertions could never
+  pass; fossbrowser chain was green in r28 all along. Fixed in both affected scripts.
+- reviewer-verify red twice was NOT a regression: reviewing the seeded card advances it days
+  out, so later boots hit the congrats page and 'Show answer' never exists. Gate now
+  self-seeds (sqlite reset of the card to fresh-new due state pre-boot); PASS reconfirmed.
+- fossbrowser UA leaf: configureUserAgentAndViewport extracts the Chrome major version from
+  WebSettings.getDefaultUserAgent — the hardcoded Chrome/137 answer built a UA that
+  codeberg's bot wall rejects ('Access denied, old Chrome version'). Bumped to 143: full
+  wiki homepage renders. Lesson: static fake version strings ROT — prefer high-round values.
