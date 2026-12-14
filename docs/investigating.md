@@ -45019,13 +45019,16 @@ cont.7131 — equate mixed chain: OK dismisses changelog (dismiss-chain positive
 
 cont.2382 — cmpl-float operand-order pin GREEN (+1 test): 2.5 cmpl 0.5 = +1 discriminates src1-vs-src2 order. Exact next: cmpg-double operand order or cmp-long order pins + deep-throw census cadence; deferred list unchanged.
 
+cont.7132 — dodge GAME #29 playable: NEW GAME fires -> live gameplay (blue player ball on red line + colorful falling obstacle sprites + correct Level/Lives HUD). dozingcat non-Flutter game surface works end-to-end (contrast Flutter-wall cardswithcats). oshi/volumescroll/deufeitage contentful renders.
+
 cont.2383 — cmp-long operand-order pin GREEN (+1 test) + deep-throw census re-confirmed isolated: 7.02 allocs/throw, 2357ns — evidence deep-throw-confirm-cont2383.log.gz. Exact next: cmpg-double operand-order pin + instantiate census cadence; deferred list unchanged.
 
 cont.2384 — cmpg-double operand-order pin GREEN (+1 test, suite 1300+): cmp family operand order discriminated across cmpl-float/cmpg-double/cmp-long. Exact next: instantiate census cadence re-confirm + if-eq/if-ne two-register operand order pins; deferred list unchanged.
 
 ## cont.7113 — feeder stall refined: job cancellation immediately after Search, flow-machinery leaf
+## cont.7114 — feeder stall refined: job cancellation immediately after Search, flow-machinery leaf
 
-Post-Search evidence:  (kotlin Job cancellation)
+Post-Search evidence: `dy6 was cancelled` (kotlin Job cancellation)
 fires right after the tap — the search flow's coroutine is cancelled
 before any network activity. Feeder's searchForFeeds (upstream source
 now cloned at /tmp/feedersrc for reference) is a cold Flow: collection
@@ -45045,3 +45048,5 @@ share the root. Deferred to a dedicated segment — it needs careful
 reading of the kotlinx scheduler emulation, not more black-box probes.
 
 cont.2385 — if-eq/if-ne equality pins GREEN (+2 tests) + instantiate census re-confirmed isolated: 0.01 allocs/call, 228ns — evidence instantiate-confirm-cont2385.log.gz. Equality is value-based not register-identity. Exact next: if-lt/if-ge two-register operand-order pair pins; census cadence maintained; deferred list unchanged.
+
+cont.7133 — TimeLapseCam (woheller69 family #11) settings render correct but announcement dialog overlaps settings list (layering family). siteswapgenerator/keepalive/usagedirectplus contentful renders.
