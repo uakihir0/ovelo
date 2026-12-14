@@ -45064,3 +45064,5 @@ cont.2388 — sput/sget-object roundtrip pin GREEN (+1 test) + scalar census re-
 cont.2389 — aput/aget-object array roundtrip pin GREEN (+1 test): object element storage preserves liveness through store/load at same index. Exact next: array-store null value pin (storing null into object array is legal) + shallow-throw census cadence; deferred list unchanged.
 
 cont.2390 — aput-object null value pin GREEN (+1 test): null stores legally into object arrays — null assignable to every reference type. Exact next: shallow-throw census cadence re-confirm + int-to-float rounding boundary pin or move-wide register independence; deferred list unchanged.
+
+cont.2391 — int-to-float rounding boundary pin GREEN (+1 test) + shallow-throw census re-confirmed isolated: 5.02 allocs/throw, 1691ns — evidence shallow-throw-confirm-cont2391.log.gz. 2^24+1 rounds to nearest-even 2^24. Exact next: long-to-double rounding boundary pin + instantiate census cadence; deferred list unchanged.
