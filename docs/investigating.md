@@ -45142,6 +45142,8 @@ Cheap validations available first: whether the existing bridge still
 works for unobfuscated apps (fdroid/coil family), and whether
 `drain_coil` image loading still fires in the catalog apps that use it.
 
+cont.7144 — hpl.math high-fidelity scientific calculator (correct colored zones + correct bottom nav); HONEST partial chain: operator keys fire but digit taps didn't register this run (tapview single-digit resolution variance — fossify-math digits work). schildbach wallet chrome correct but balance blank (sync family, consistent with prior).
+
 cont.2398 — iget-wide unwritten zero pin GREEN (+1 test) + ref census re-confirmed isolated: 8.00 allocs/call, 999ns — evidence ref-dispatch-confirm-cont2398.log.gz. Zero-init covers wide instance fields. Exact next: monitor re-entrancy pin + shallow census cadence; deferred list unchanged.
 
 ## cont.7117 — CORRECTION to cont.7115: workers ARE stackful (corosensei) — the unwind-abandonment theory is wrong as stated
