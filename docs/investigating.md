@@ -45243,3 +45243,5 @@ cont.2403 — aget-object unwritten null pin GREEN (+1 test) + deep-throw census
 cont.7151 — mobilizon live webview: real mobilizon.fr event page fully rendered (correct logo/French content/search form). it.diab/easyfitness/attendance/synconwifi contentful; clauncher blank-dark shell.
 
 cont.7152 — astroclock FLAGSHIP astronomical canvas: correct star chart + constellations + 24h dial + compass + planet labels + accurate current date/time fields + correct coordinates + live-transit times + ECHTZEIT mode. Heavy custom-canvas math rendering end-to-end.
+
+cont.7153 — v4lpt.vpt.f005.rsd GAME #30 full chain: intro → ROLL tap fired → Player-1 prompt → tap anywhere → two dice actually rolled (6+5 pips correct) with correct sum 11 displayed in all four orientations. Dice arithmetic end-to-end.
