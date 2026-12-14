@@ -43441,3 +43441,5 @@ quantize it? At the tail, passes run ~5-6/sec not at the 65fps frame
 rate — if due-work resumption inherits that cadence, sequential
 coroutine handoff chains pay up to ~200ms per hop. Decisive probe:
 timestamp delay-expiry vs actual resumption inside one boot.
+
+cont.6975 — geauxweather: full dashboard structure renders (sunrise/sunset/rain-hourly sections + bottom nav correct) with correct zero-degradation dashes — no location so no live data evidence.
