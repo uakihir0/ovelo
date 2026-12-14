@@ -43886,6 +43886,45 @@ fn div_float_2addr_operand_order() {
     assert_eq!(r, Some(V::F32(3.5)), "7.0/2.0 = 3.5 first-over-second in place");
 }
 
+// rem-float/2addr dividend-sign pin (cont.2462): float remainder keeps
+// the dividend's sign through the write-back form — -7.0 % 2.0 = -1.0.
+#[test]
+fn rem_float_2addr_negative_dividend() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Rf2;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "F",
+            params: &[],
+            is_virtual: false,
+            regs: 2,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0014, 0x0000, 0xc0e0, // u0-2: const v0,0xc0e00000 — -7.0f
+                0x0114, 0x0000, 0x4000, // u3-5: const v1,0x40000000 — 2.0f
+                0x10ca, // u6: rem-float/2addr v0,v1 — op 0xca
+                0x000f, // u7: return v0
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Rf2;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("rem-float/2addr invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::F32(-1.0)), "-7.0 %% 2.0 = -1.0 dividend sign in write-back form");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
