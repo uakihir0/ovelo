@@ -41281,6 +41281,29 @@ cont.6655 — **conversations (major XMPP) onboarding chain verified** — rich 
 
 cont.6656 — **kanaquiz answer chain verified** — correct answer tap → new glyph question + Score label appears (quiz state machine end-to-end; score value rendering unclear — honest caveat). CJK glyph pipeline confirmed high quality.
 
+## cont.2062 — small-int boxing cache implemented (Java Integer contract) BUT alloc attribution corrected: reject-with-measurement on the 10→7 target (2026-12-13)
+
+- Implemented smallint_box_cache in Vm: I32 in -128..=127 boxes to
+  reference-identical cached host objects — semantically correct per
+  Java's Integer.valueOf cache contract (guests can observe `==` on
+  boxed small ints), kept regardless of the measurement outcome.
+  Suite stays green: 931 passed / 1 ignored (the ignored one is a
+  pre-existing bench), including after the change.
+- MEASUREMENT CORRECTION (honest accounting): re-running
+  instantiate_alloc_census shows NO reduction (still 9.01/10.01).
+  Cause: the bench's `<init>(II)` resolves directly, so box_scalars
+  never runs in these shapes — the +6 allocs over base come from
+  invoke-arg Vec construction and method-lookup internals, NOT
+  boxing. The cont.2061 attribution was wrong; the 10→7 target is
+  REJECTED-WITH-MEASUREMENT. The real remaining alloc surfaces in
+  instantiate: (a) `Vec::with_capacity` per invoke (+1/call),
+  (b) find_method_by_name resolution internals — exact attribution
+  needs per-site alloc tagging, banked as the next measurement step.
+- Evidence: docs/evidence/instantiate-alloc-census-cont2060.log
+  (before), /tmp/ibench2.log copied to docs/evidence/instantiate-
+  alloc-census-after-boxcache-cont2062.log.
+- Suite 931+1 green; UNPUSHED 0; disk 1.5Gi.
+
 cont.6657 — toadua: compose shell renders incl. skeleton shimmer placeholders, but network data never materializes (async starvation family evidence). divoc.schedule: brand-color shell, body empty.
 
 cont.6658 — poker.odds: form renders with correct defaults but CALCULATE yields no result without card selection (partial). xpenc blank negative.
