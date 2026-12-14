@@ -33906,6 +33906,89 @@ fn double_to_long_truncates_toward_zero() {
     assert_eq!(r, Some(V::I32(0)), "-3.99 must truncate to exactly -3L");
 }
 
+// Float division-by-zero pin (cont.2281): IEEE semantics — 1.0f/0.0f
+// must be +inf and must NOT throw, unlike integer division. A defect
+// borrowing integer zero-checks into the float path breaks every
+// IEEE-expecting guest computation.
+#[test]
+fn div_float_by_zero_yields_infinity_not_throw() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Dz;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 5,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0014, 0x0000, 0x3f80, // u0-2 const v0,1.0f
+                0x0112, // u3 const/4 v1,0 — +0.0f
+                0x02a9, 0x0100u16, // u4-5 div-float v2,v0,v1 — BB=v0 low=0 CC=v1 high=1
+                0x0314, 0x0000, 0x7f80u16, // u6-8 const v3,0x7F800000 (+inf)
+                0x042e, 0x0302u16, // u9-10 cmpg-float v4,v2,v3
+                0x040f, // u11 return v4
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Dz;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("float division by zero must NOT throw"),
+    };
+    assert_eq!(r, Some(V::I32(0)), "1.0f/0.0f must be exactly +inf");
+}
+
+// Float zero/zero NaN pin (cont.2281): 0.0f/0.0f must be NaN — and
+// cmpg-float against anything then reports the NaN bias +1.
+#[test]
+fn div_float_zero_over_zero_is_nan() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Dn;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 4,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0012, // u0 const/4 v0,0 — +0.0f
+                0x0112, // u1 const/4 v1,0
+                0x02a9, 0x0100u16, // u2-3 div-float v2,v0,v1 — NaN
+                0x032e, 0x0202u16, // u4-5 cmpg-float v3,v2,v2 — NaN self-compare biases +1
+                0x030f, // return v3
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Dn;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("0.0f/0.0f must not throw"),
+    };
+    assert_eq!(r, Some(V::I32(1)), "cmpg with NaN operand must bias +1");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
