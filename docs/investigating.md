@@ -44458,3 +44458,5 @@ cont.2304 — filled-new-array register-order pin GREEN (+1 test):
 cont.7068 — headingcalculator: correct aviation keypad + correct field abbreviations + correct zero-init BUT measure divergence (row spacing) AND keypad hit-negative. minesweeper/slideshow/droidupnp render rich partial; cardswithcats blank.
 
 cont.7069 — ghostrain SETTINGS FLAGSHIP: correct setup instructions + correct home/lock selector states + correct phone-preview canvas with miniature HUD preview + correct checkbox state — high-fidelity settings rendering. toposuite/gitlab render partial; monocles.chat shell.
+
+cont.7070 — blockpuzzle GAME #27 PLAYABLE: deep 3-level chain — menu correct starfield/version → STONE WARS fires correct story → Continue fires correct navigation screen (correct planet/gravitation state, correct disabled states) → Liberate planet fires → live gameplay: correct 10x10 grid + correct Score 0 + correct polyomino piece tray. End-to-end game chain. terminightor/dnshero dark partial; tapemeasure/librerandonaut shells.
