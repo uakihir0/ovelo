@@ -5019,6 +5019,15 @@ impl Vm {
             }
             return;
         };
+        // Keep WebView.getUrl truthful across USER-DRIVEN navigation:
+        // link clicks inside the native webview never pass through dex
+        // loadUrl, so without this the pseudo url goes stale the moment
+        // the user navigates (back-button history and the dex-side
+        // current-page logic read it).
+        if !url.is_empty() {
+            let uv = V::Ref(self.intern_str(url));
+            crate::jdk::pseudo_set(self, view, crate::jdk::view::P_WEB_URL, uv);
+        }
         let Some(client) = crate::jdk::pseudo_get(self, view, crate::jdk::view::P_WEBVIEW_CLIENT)
         else {
             if crate::dbg_flag("WEBVIEW") {

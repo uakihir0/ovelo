@@ -36,6 +36,7 @@ use crate::{Obj, Rt};
 pub(crate) const GLUE_DESC: &str = "Lorg/chromium/support_lib_glue/GlueInvocationHandler;";
 pub(crate) const P_GLUE_KIND: u32 = u32::MAX - 6105;
 pub(crate) const P_GLUE_BOUND: u32 = u32::MAX - 6106;
+pub(crate) const P_GLUE_AUX: u32 = u32::MAX - 6107;
 
 /// Features this runtime's emulation genuinely covers — cosmetic stores
 /// round-trip, client getters reflect real installed state, and the
@@ -61,6 +62,9 @@ const SUPPORTED_FEATURES: &[&str] = &[
     "USER_AGENT_METADATA",
     "DISABLED_ACTION_MODE_MENU_ITEMS",
     "OFF_SCREEN_PRERASTER",
+    // Genuinely implemented: forwarded to the host overlay's user
+    // content controller as document-start WKUserScripts.
+    "DOCUMENT_START_SCRIPT",
 ];
 
 fn mint_glue(vm: &mut Vm, kind: i32, bound: V) -> V {
@@ -148,6 +152,21 @@ pub(crate) fn glue_call(
         3 => converter_invoke(vm, &mname, &margs),
         4 => settings_invoke(vm, &mname, &margs, bound),
         5 => provider_invoke(vm, &mname, &margs, bound),
+        6 => {
+            // ScriptHandler.remove() — drop the document-start script.
+            if mname == "remove" {
+                if let (V::Ref(wh), Some(V::I32(id))) =
+                    (bound, pseudo_get(vm, this, P_GLUE_AUX))
+                {
+                    vm.webview_requests.push((
+                        wh,
+                        format!("ovelo-userscript-remove:{id}"),
+                        None,
+                    ));
+                }
+            }
+            V::Ref(0)
+        }
         _ => V::Ref(0),
     };
     Ok(Some(Some(r)))
@@ -255,8 +274,39 @@ fn settings_invoke(vm: &mut Vm, mname: &str, margs: &[V], bound: V) -> V {
     boxed_boolean(vm, truthy)
 }
 
-fn provider_invoke(vm: &mut Vm, mname: &str, _margs: &[V], bound: V) -> V {
+fn provider_invoke(vm: &mut Vm, mname: &str, margs: &[V], bound: V) -> V {
     match mname {
+        // androidx.webkit addDocumentStartJavaScript: forward the script
+        // to the host overlay's user-content controller through the
+        // webview request channel. Ordering is preserved against the
+        // app's own loadUrl, so scripts install before the navigation
+        // they are meant to affect — the Android contract.
+        "addDocumentStartJavaScript" => {
+            use std::sync::atomic::{AtomicU32, Ordering};
+            static NEXT_ID: AtomicU32 = AtomicU32::new(1);
+            let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
+            let source = margs
+                .first()
+                .copied()
+                .and_then(|v| crate::jdk::sv(vm, v))
+                .unwrap_or_default();
+            if !source.is_empty() {
+                if let V::Ref(wh) = bound {
+                    vm.webview_requests.push((
+                        wh,
+                        format!("ovelo-userscript-add:{id}\u{1f}{source}"),
+                        None,
+                    ));
+                }
+            }
+            // The script handler object answers remove() — bound to the
+            // issuing webview, tagged with the script id in P_GLUE_AUX.
+            let h = mint_glue(vm, 6, bound);
+            if let V::Ref(hh) = h {
+                pseudo_set(vm, hh, P_GLUE_AUX, V::I32(id as i32));
+            }
+            h
+        }
         // Genuinely implemented: reflect the clients the app installed on
         // the real webview object — WebViewCompat.getWebViewClient/
         // getWebChromeClient round-trip through these.
