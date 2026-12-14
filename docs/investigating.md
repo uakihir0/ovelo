@@ -46047,3 +46047,5 @@ cont.7228 — transdroid sparse shell. leafpad/dailylog/livewallpaperit correct 
 cont.7229 — convertisseureurofranc positional fmt-leak specimen: 'Amount to convert (%1$s)'/'Result (%1$s)' tokens raw + overlap. smp dark dense. radiodroid2 structure positive.
 
 cont.2470 — adjacent try-range dispatch pin GREEN first-try (+1 test; throw inside B-only goes to B's handler not A's — half-open boundaries both directions) + deep census re-confirmed isolated: 7.02 allocs/throw — evidence deep-throw-confirm-cont2470.log.gz. Exact next: shallow census cadence + switch-inside-loop interaction pin or const-method-handle runtime-fault documentation pin; deferred list unchanged.
+
+cont.7230 — panosp high-fidelity permission-introspection: correct per-permission state distinction (Accessibility/Notification/Modify-settings Required vs Camera/Nearby-device Enabled). shellms severe text-overlap collapse specimen.
