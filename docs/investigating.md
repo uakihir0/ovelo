@@ -42964,3 +42964,5 @@ cont.6930 — trailence: IMPORTANT counter-evidence — WebView content RENDERS 
 cont.2131 — const-string pin GREEN:
 - const_string_yields_live_reference: string literal loads as a live non-null reference through return-object — the highest-traffic literal path pinned. String lane opened. Suite 1005+.
 - Exact next: instantiate census re-confirmation; one correctness pin per segment; deferred list unchanged.
+
+cont.6931 — duckassist (Duck.ai webwrapped): webview content renders FULLY — complex page with logo bitmap, input pill, model selector dropdown, suggestion chips, styled links. Strong webview-positive evidence #2 (after trailence). Honest caveat: in-webview input/hit negative (type doesn't land, hit-routing family). mhworlddatabase: correct tabs shell but monster list empty (db-seed/async family).
