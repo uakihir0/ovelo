@@ -45407,3 +45407,27 @@ edge) that only the obfuscated kotlinx execution pattern exercises.
 The next leverage point is genuinely the method-body-level analysis
 of the obfuscated scheduler/channel bytecode, or a controlled testdex
 reproduction of flowOn-across-dispatchers.
+
+## cont.7125 — obfuscated kotlinx anchor map for the feeder channel/flow machinery (string-anchor xref)
+
+String-anchor cross-reference of the feeder dex (androguard scan of
+every method referencing the kotlinx machinery's surviving error
+strings):
+- `Lfu0;` — closed-channel exception type (ctor takes Throwable).
+- `Lrh0;` — the core channel implementation class: methods `r()`/`t()`
+  return the close-cause Throwable; references 'Channel was closed'.
+- `Lqf7;` — channel consumer/producer machinery, method `D(Lds6;)V`
+  (ds6 = coroutine-scope-ish interface family).
+- `Lxp0;` — the flowOn/channelFlow undispatched-collector machinery:
+  method `emit(Ljava/lang/Object; Lb71;)Ljava/lang/Object;` references
+  'Child of the scoped flow was cancelled' — b71 is the obfuscated
+  kotlin Continuation interface family. This class IS the heart of
+  the flowOn channel protocol: its emit/collect interleave is where
+  the search flow's elements must cross dispatchers.
+- Continuation interface family anchor: `Lb71;` — every coroutine
+  resumption in the app passes through implementors' resumeWith.
+Method-body analysis of Lxp0.emit and Lrh0 (the channel rendezvous)
+is the recorded next deep step; both are self-contained enough to
+desk-check against the kotlinx-coroutines source of the matching
+version (the error strings and protocol shape pin the version
+family).
