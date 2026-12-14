@@ -44107,3 +44107,23 @@ cont.2264 — typed static narrow read pins GREEN (+2 tests):
 - Exact next: array-length of object-array or iget-byte/iboolean typed instance reads or shl-long-lit forms; census cadence maintained; deferred list unchanged.
 
 cont.7031 — motioneyeclient: correct empty-state render (dark theme, correct title/icons) but FAB hit-negative (coordinate tap inert) — FAB hit-failure family specimen. openstud/flowitgame/infraarcana: dark/blank shells (native or measure families).
+
+cont.2265 — typed instance byte pin GREEN (+1 test):
+- instance_byte_field_reads_sign_extend: iput-byte/iget-byte 0x80 roundtrips as -128 sign-extended.
+- Fixture bug caught first: wrote iget as 0x1056 (B=1,A=0 — reads object from wrong reg, null-faults) instead of 0x0156 — same (B<<4)|A nibble-order lesson as cont.2260, now recurring twice; the correct habit: ALWAYS compute high byte as (obj<<4)|dest explicitly in the comment.
+- Exact next: instance boolean mask pin or array-length object-array or sparse-switch fallthrough pin; census cadence maintained; deferred list unchanged.
+
+cont.7029 — calendar-write-verify gate wired (15-gate suite): the fossify
+calendar write chain verified manually at cont.6979-6980 is now a
+self-cleaning regression gate (tools/calendar-write-verify.sh) — FAB
+(window-absolute 316,736 per the parent-chain lesson) → speed-dial →
+editor → type → Save → sqlite persistence check, PASS on first wired run.
+Two harness facts cemented in the script: (1) the upstream
+ReminderWarningDialog is a ONE-TIME gate — was_alarm_warning_shown
+persists in shared_prefs/Prefs.xml, so after the first acknowledgment
+saves complete with no dialog; the gate seeds the pref defensively for
+store-history independence; (2) tapview retry-loops forever on absent
+text, starving the script clock — a tapview step must only target text
+guaranteed to appear. Bonus finding from the same probes: AnkiDroid
+boots NPE-free 5/5 with byte-identical complete renders (worker-only
+drain mitigation holding); boot-to-content is 3-4s uncontended.

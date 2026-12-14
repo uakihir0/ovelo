@@ -33021,6 +33021,57 @@ fn static_boolean_field_reads_masked() {
     assert_eq!(r, Some(V::I32(1)), "static boolean 0xff must read back masked as 1");
 }
 
+// Typed instance byte pin (cont.2265): iput-byte/iget-byte on an
+// instance field must sign-extend 0x80 back to -128 — the instance-side
+// typed read complementing the static pin.
+#[test]
+fn instance_byte_field_reads_sign_extend() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Ib;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[("B", "ib")],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 4,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0022, 0x0000, // u0-1 new-instance v0,Lpin/Ib; — patched
+                0x0313, 0x0080u16, // u2-3 const/16 v3,0x80
+                0x035d, 0x0000, // u4-5 iput-byte v3,v0,field — 22c high byte (B<<4)|A = (0<<4)|3 = 0x03 — patched
+                0x0156, 0x0000, // u6-7 iget-byte v1,v0,field — op 0x56, high byte (B<<4)|A = 0x01
+                0x010f, // u8 return v1
+            ],
+            tries: vec![],
+        }],
+    };
+    let (mut bytes, ix) = build(&[cls]);
+    let fi = ix.f("Lpin/Ib;", "ib") as u16;
+    let ty = ix.t("Lpin/Ib;") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        let w = u16::from_le_bytes([bytes[i], bytes[i + 1]]);
+        if w == 0x0022 {
+            bytes[i + 2..i + 4].copy_from_slice(&ty.to_le_bytes());
+        } else if w == 0x035d || w == 0x0156 {
+            bytes[i + 2..i + 4].copy_from_slice(&fi.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Ib;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("instance byte invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(-128)), "instance byte 0x80 must read back sign-extended");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
