@@ -46057,3 +46057,5 @@ cont.7231 — secuso todolist (family #29): SKIP chain → correct main (All tas
 cont.7232 — billthefarmer crossword (family #24) correct anagram grid (1-7 numbered cells correct green/yellow + Letters:7 HUD). yahtzeedicer/easydice correct shells. geojoystick dense.
 
 cont.7233 — lectureFrancais high-fidelity educational flagship render: correct blackboard bitmap + correct bird/rabbit/cat illustrations + correct speech bubbles with correct pedagogical letter progression per level. HONEST NEGATIVE: Niveau 1 tap hit-negative. wavelines/midandpad dense dark.
+
+cont.7234 — mobapp.game correct menu render but Play hit-negative (custom hit family). torchie/shorty/arsovreme dense positives.
