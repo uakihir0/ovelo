@@ -42738,3 +42738,5 @@ Evidence chain on top of cont.6786:
   "Add" glyphs still do not paint despite correct frame/text/color —
   pure draw-lane leaf (icon + background paint fine; sibling buttons
   render labels), needs capture-level debugging of the EFAB text draw.
+
+cont.6880 — easyfitness: onboarding pager swipe chain verified — page 2 slides in mid-transition with new illustration (bench press) and text; correct onboarding bitmaps.
