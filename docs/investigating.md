@@ -45866,3 +45866,5 @@ cont.2449 — move-wide/16 pair-copy pin GREEN after fixture fix (+1 test). Enco
 cont.7204 — dice.overflow correct board render (5x5 grid + correct red/blue dice with accurate 5-pip faces) but cell taps hit-negative (custom-canvas hit family). Not a playable game yet.
 
 cont.7205 — musicsearch correct MusicBrainz shell (resource spinner + 4-tab nav) but compose search-field typing negative — no text echo, spinner persists (compose input family).
+
+cont.7206 — GAME #36 shipcaptainandcrew full chain: tap-to-enter → correct player-count die-face buttons (1/2/3/4 accurate pips) → live gameplay: 5 dice correct pip faces + correct ship/captain-hat/crew-hat bitmaps + correct cargo boxes + correct Rolls:3/Score HUD → ROLL fired: Rolls 3→2 correct decrement + dice lock logic advanced (RESET GAME appeared). Deep game-logic chain end-to-end. Honest note: minor label overlap High Score vs Rolls.
