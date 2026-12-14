@@ -37958,6 +37958,81 @@ fn move_exception_delivers_live_reference_of_thrown_type() {
     );
 }
 
+// nested rethrow pin (cont.2348): an athrow inside an INNER catch
+// handler escapes the inner try and is caught by the OUTER try's
+// catch-all — handler scopes are half-open and innermost-priority.
+#[test]
+fn rethrow_inside_inner_handler_caught_by_outer() {
+    let exc = C {
+        ext: false,
+        class: "Ljava/lang/RuntimeException;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "<init>",
+            lits: &[],
+            ret: "V",
+            params: &[],
+            is_virtual: false,
+            regs: 1,
+            ins: 1,
+            outs: 0,
+            insns: vec![0x000e],
+            tries: vec![],
+        }],
+    };
+    let cls = C {
+        ext: false,
+        class: "Lpin/Nrt;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "run",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 2,
+            ins: 0,
+            outs: 1,
+            insns: vec![
+                0x0022, 0x0000, // u0-1: new-instance v0 — patched
+                0x1070, 0x0000, 0x0000, // u2-4: invoke-direct <init> — patched
+                0x0027, // u5: athrow v0 — first throw, inner try u0-6
+                0x000d, // u6: move-exception v0 — inner handler
+                0x0027, // u7: athrow v0 — rethrow escapes inner, outer catches
+                0x0012, // u8: const/4 v0,0 — unreached filler
+                0x000e, // u9: return-void — unreached filler (keeps handler alignment)
+                0x000d, // u10: move-exception v0 — outer handler
+                0x7112, // u11: const/4 v1,7
+                0x010f, // u12: return v1
+            ],
+            tries: vec![(0, 6, vec![], Some(6)), (0, 10, vec![], Some(10))],
+        }],
+    };
+    let (mut bytes, ix) = build(&[exc, cls]);
+    let ty = ix.t("Ljava/lang/RuntimeException;") as u16;
+    let init = ix.m("Ljava/lang/RuntimeException;", "<init>") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        match u16::from_le_bytes([bytes[i], bytes[i + 1]]) {
+            0x0022 => bytes[i + 2..i + 4].copy_from_slice(&ty.to_le_bytes()),
+            0x1070 => bytes[i + 2..i + 4].copy_from_slice(&init.to_le_bytes()),
+            _ => {}
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Nrt;", "run").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("outer catch-all must swallow the rethrow"),
+    };
+    assert_eq!(r, Some(V::I32(7)), "outer handler must catch the rethrown exception");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
