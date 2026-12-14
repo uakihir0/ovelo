@@ -5066,6 +5066,83 @@ impl Vm {
         }
     }
 
+    /// Deliver a navigation failure (didFailProvisionalNavigation /
+    /// didFailNavigation) to the dex WebViewClient as onReceivedError.
+    /// Modern-signature clients get minted WebResourceRequest /
+    /// WebResourceError host objects; legacy-only clients get the
+    /// (int, String, String) form — matching Android's own dispatch,
+    /// which prefers the modern overload when both exist.
+    pub fn webview_error_event(&mut self, url: &str, code: i32, desc: &str) {
+        let Some((view, _)) = self.primary_webview_document() else {
+            return;
+        };
+        let Some(client) = crate::jdk::pseudo_get(self, view, crate::jdk::view::P_WEBVIEW_CLIENT)
+        else {
+            return;
+        };
+        let V::Ref(client_h) = client else {
+            return;
+        };
+        if client_h == 0 {
+            return;
+        }
+        let Some(ci) = self.heap.class_of(client_h) else {
+            return;
+        };
+        let modern = self
+            .find_method_on_chain_sig(
+                ci,
+                "onReceivedError",
+                &[
+                    "Landroid/webkit/WebView;",
+                    "Landroid/webkit/WebResourceRequest;",
+                    "Landroid/webkit/WebResourceError;",
+                ],
+            )
+            .ok()
+            .flatten()
+            .is_some();
+        if modern {
+            let req = crate::jdk::host(self, "Landroid/webkit/WebResourceRequest;", HostState::Empty);
+            if let V::Ref(rh) = req {
+                let uv = V::Ref(self.intern_str(url));
+                crate::jdk::pseudo_set(self, rh, crate::jdk::view::P_WRR_URL, uv);
+                crate::jdk::pseudo_set(self, rh, crate::jdk::view::P_WRR_MAINFRAME, V::I32(1));
+            }
+            let err = crate::jdk::host(self, "Landroid/webkit/WebResourceError;", HostState::Empty);
+            if let V::Ref(eh) = err {
+                crate::jdk::pseudo_set(self, eh, crate::jdk::view::P_WRE_CODE, V::I32(code));
+                let dv = V::Ref(self.intern_str(desc));
+                crate::jdk::pseudo_set(self, eh, crate::jdk::view::P_WRE_DESC, dv);
+            }
+            let _ = self.call_virtual(client_h, "onReceivedError", &[V::Ref(view), req, err]);
+            return;
+        }
+        let legacy = self
+            .find_method_on_chain_sig(
+                ci,
+                "onReceivedError",
+                &[
+                    "Landroid/webkit/WebView;",
+                    "I",
+                    "Ljava/lang/String;",
+                    "Ljava/lang/String;",
+                ],
+            )
+            .ok()
+            .flatten()
+            .is_some();
+        if legacy {
+            let dv = V::Ref(self.intern_str(desc));
+            let uv = V::Ref(self.intern_str(url));
+            let _ = self.call_virtual(
+                client_h,
+                "onReceivedError",
+                &[V::Ref(view), V::I32(code), dv, uv],
+            );
+        }
+    }
+
     /// The most recently used WebView and its current document URL.
     /// HTML5 games generally create exactly one browser view; javascript
     /// pseudo-loads do not replace the document tracked here.
@@ -36486,6 +36563,103 @@ fn iput_on_null_receiver_throws() {
     match vm.invoke(midx, vec![], InvokeKind::Static) {
         Err(_) => {}
         Ok(v) => panic!("iput on null must throw, got {v:?}"),
+    }
+}
+
+// check-cast array-type pins (cont.2323): int[] casts to int[] pass
+// and to long[] throw — array type identity is exact, no width
+// coercion.
+#[test]
+fn check_cast_array_exact_type_passes() {
+    ovelo_dex::testdex::extra_type("[I");
+    let cls = C {
+        ext: false,
+        class: "Lpin/Cct;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 3,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x1012, // const/4 v0,1
+                0x0123, 0x0000, // new-array v1,v0,[I — patched
+                0x011f, 0x0000, // check-cast v1,[I — op 0x1f; patched
+                0x1212, // const/4 v2,1 — success
+                0x020f, // return v2
+            ],
+            tries: vec![],
+        }],
+    };
+    let (mut bytes, ix) = build(&[cls]);
+    let arrty = ix.t("[I") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        let w = u16::from_le_bytes([bytes[i], bytes[i + 1]]);
+        if w == 0x0123 || w == 0x011f {
+            bytes[i + 2..i + 4].copy_from_slice(&arrty.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Cct;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("check-cast int[] to int[] must pass"),
+    };
+    assert_eq!(r, Some(V::I32(1)));
+}
+
+#[test]
+fn check_cast_array_mismatched_width_throws() {
+    ovelo_dex::testdex::extra_type("[I");
+    ovelo_dex::testdex::extra_type("[J");
+    let cls = C {
+        ext: false,
+        class: "Lpin/Ccm;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 3,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x1012, // const/4 v0,1
+                0x0123, 0x0000, // new-array v1,v0,[I — patched
+                0x011f, 0x0000, // check-cast v1,[J — patched separately
+                0x000e, // return-void — unreachable if throw correct
+            ],
+            tries: vec![],
+        }],
+    };
+    let (mut bytes, ix) = build(&[cls]);
+    let arrty = ix.t("[I") as u16;
+    let longty = ix.t("[J") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        let w = u16::from_le_bytes([bytes[i], bytes[i + 1]]);
+        if w == 0x0123 {
+            bytes[i + 2..i + 4].copy_from_slice(&arrty.to_le_bytes());
+        } else if w == 0x011f {
+            bytes[i + 2..i + 4].copy_from_slice(&longty.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Ccm;", "mk").into();
+    match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Err(_) => {}
+        Ok(v) => panic!("check-cast int[] as long[] must throw, got {v:?}"),
     }
 }
 

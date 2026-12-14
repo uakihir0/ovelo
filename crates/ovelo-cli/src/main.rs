@@ -3861,12 +3861,22 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                 Some(clip_webview_frame(f, &overlaps))
             });
             w.sync_webview(webview_visible, requests, frame);
-            for (url, finished) in w.drain_webview_nav_events() {
+            for event in w.drain_webview_nav_events() {
                 // The host suppresses its own teardown about:blank loads
                 // precisely; everything else is an app navigation — including
                 // loadHTMLString(nil-base) finishes that report about:blank,
                 // which ARE legitimate Android onPageFinished deliveries.
-                vm.webview_navigation_event(&url, finished);
+                match event {
+                    ovelo_host::WebViewNavEvent::Started(url) => {
+                        vm.webview_navigation_event(&url, false);
+                    }
+                    ovelo_host::WebViewNavEvent::Finished(url) => {
+                        vm.webview_navigation_event(&url, true);
+                    }
+                    ovelo_host::WebViewNavEvent::Failed { url, code, desc } => {
+                        vm.webview_error_event(&url, code as i32, &desc);
+                    }
+                }
             }
             for result in w.drain_webview_script_results() {
                 let Some(cb) = webview_pending_callbacks.pop_front() else {

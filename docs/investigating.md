@@ -44636,3 +44636,7 @@ cont.2322 — iget/iput null-receiver pins GREEN (+2 tests):
 - Exact next: aput null-array reject complement or invoke-virtual null receiver pin; census cadence maintained; deferred list unchanged.
 
 cont.7084 — argentum E-COMMERCE WEBVIEW FLAGSHIP: live American Girl store fully rendered — correct logo + LIVE JS flash-sale countdown (13 hrs 55 min 26 sec) + correct decoded doll product photography + correct sale banner + correct GDPR-style cookie-consent overlay. Heavy commercial web content end-to-end — most complex real-world webview specimen yet.
+
+cont.2323 — check-cast array-type pins GREEN (+2 tests):
+- check_cast_array_exact_type_passes / mismatched_width_throws: int[]→int[] passes, int[]→long[] throws — array type identity exact, no width coercion. invoke-virtual null pin already existed (cont-era) — checked before writing.
+- Exact next: aput-wide misaligned or div-int-min edge pin; census cadence maintained; deferred list unchanged.

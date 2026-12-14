@@ -71,10 +71,26 @@ pub enum WebViewRequest {
 }
 
 /// A main-frame navigation milestone reported by the native browser overlay.
-/// `(url, finished)` — Android WebView delivers onPageStarted/onPageFinished
-/// around every navigation, and dex apps gate content pipelines on the
+/// Android WebView delivers onPageStarted/onPageFinished/onReceivedError
+/// around navigations, and dex apps gate content pipelines on the
 /// callbacks (AnkiDroid's reviewer injects the card only after onPageFinished).
-pub type WebViewNavEvent = (String, bool);
+#[derive(Debug, Clone)]
+pub enum WebViewNavEvent {
+    /// didStartProvisionalNavigation.
+    Started(String),
+    /// didFinishNavigation.
+    Finished(String),
+    /// didFailProvisionalNavigation / didFailNavigation — url plus the
+    /// Cocoa error code/description (WebResourceError contract shape).
+    Failed {
+        /// Failing page url as reported by the webview.
+        url: String,
+        /// NSError code (NSURLError domain in practice).
+        code: i64,
+        /// Localized error description.
+        desc: String,
+    },
+}
 
 /// Native browser overlay state. API is present on every platform so the CLI
 /// can stay platform-neutral; non-macOS builds are no-ops.
@@ -133,7 +149,7 @@ impl Default for WebViewOverlay {
 mod macos {
     #![allow(unsafe_code)]
 
-    use super::WebViewRequest;
+    use super::{WebViewNavEvent, WebViewRequest};
     use objc2::rc::Retained;
     use objc2::runtime::NSObject;
     use objc2::{MainThreadMarker, MainThreadOnly};
@@ -152,7 +168,7 @@ mod macos {
     use std::rc::Rc;
     use winit::window::Window;
 
-    static NAV_EVENTS: std::sync::Mutex<VecDeque<(String, bool)>> =
+    static NAV_EVENTS: std::sync::Mutex<VecDeque<WebViewNavEvent>> =
         std::sync::Mutex::new(VecDeque::new());
 
     // The hide path tears down the composited page by loading about:blank —
@@ -184,7 +200,23 @@ mod macos {
             }
         }
         if let Ok(mut q) = NAV_EVENTS.lock() {
-            q.push_back((url, finished));
+            q.push_back(if finished {
+                WebViewNavEvent::Finished(url)
+            } else {
+                WebViewNavEvent::Started(url)
+            });
+        }
+    }
+
+    fn push_fail_event(wv: &WKWebView, error: &objc2_foundation::NSError) {
+        let url = unsafe { wv.URL() }
+            .and_then(|u| u.absoluteString())
+            .map(|s| s.to_string())
+            .unwrap_or_default();
+        let code = unsafe { error.code() };
+        let desc = unsafe { error.localizedDescription() }.to_string();
+        if let Ok(mut q) = NAV_EVENTS.lock() {
+            q.push_back(WebViewNavEvent::Failed { url, code: code as i64, desc });
         }
     }
 
@@ -217,6 +249,26 @@ mod macos {
             ) {
                 push_nav_event(web_view, true);
             }
+
+            #[unsafe(method(webView:didFailProvisionalNavigation:withError:))]
+            unsafe fn webView_didFailProvisionalNavigation_withError(
+                &self,
+                web_view: &WKWebView,
+                _navigation: Option<&WKNavigation>,
+                error: &objc2_foundation::NSError,
+            ) {
+                push_fail_event(web_view, error);
+            }
+
+            #[unsafe(method(webView:didFailNavigation:withError:))]
+            unsafe fn webView_didFailNavigation_withError(
+                &self,
+                web_view: &WKWebView,
+                _navigation: Option<&WKNavigation>,
+                error: &objc2_foundation::NSError,
+            ) {
+                push_fail_event(web_view, error);
+            }
         }
     );
 
@@ -247,7 +299,7 @@ mod macos {
             self.script_results.borrow_mut().drain(..).collect()
         }
 
-        pub fn drain_nav_events(&mut self) -> Vec<(String, bool)> {
+        pub fn drain_nav_events(&mut self) -> Vec<WebViewNavEvent> {
             match NAV_EVENTS.lock() {
                 Ok(mut q) => q.drain(..).collect(),
                 Err(_) => Vec::new(),
