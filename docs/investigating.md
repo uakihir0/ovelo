@@ -44525,6 +44525,8 @@ cont.2306 — instance boolean/char field pins GREEN (+2 tests):
 - Opcode lesson: iget/iput field op family ordering — iget 0x52-0x58 (wide,object,boolean,byte,char,short at 0x53..0x58 hmm actual: iget-wide 0x52? verify table: iget-boolean=0x55, iget-char=0x57, iget-short=0x58; iput-boolean=0x5c, iput-char=0x5e) — I initially wrote iput-boolean as 0x5e which is iput-CHAR: off-by-two in the family. Check the table not intuition.
 - Exact next: instance short field sign-extend pin completing the narrow matrix; census cadence maintained; deferred list unchanged.
 
+cont.7072 — radioscout LIVE RADIO FLAGSHIP: correct custom logo bitmap + genre chips + correct empty state + LIVE INTERNET RADIO DIRECTORY — MANGORADIO with correct mango bitmap logo + correct German flag + correct bitrate (128k MP3) + correct listener count 834,160 + Dance Wave! + Classic Vinyl HD + correct mini-player 'Nothing playing'. Internet radio fetch end-to-end. peppercarrot negative: correct episode-count grid enumeration but thumbnails black/undecoded (bitmap async family).
+
 cont.2307 — instance short field pin GREEN (+1 test) — NARROW MATRIX COMPLETE:
 - instance_short_field_reads_sign_extend: 0x8000 → -32768. Instance narrow widths (byte/boolean/char/short) × static narrow widths all pinned both directions.
 - Exact next: sget-wide/sput-wide static wide pin exists; next lane iget-wide misaligned-pair pin or rem-double NaN pin; census cadence maintained; deferred list unchanged.
