@@ -42343,6 +42343,9 @@ cont.6797 — bahnhofsfotos: wizard NEXT chain verified (correct pager-dot progr
 
 cont.6798 — wave: cinelog shell w/ FAB, shelfly partial bottom-nav.
 
+cont.2087 — mixed scalar+ref arity-2 census, new surface: 837ns/9.00 allocs/call isolated (evidence: virtual-mixed-arity2-census-cont2087.log.gz) — HIGHER than both pure lanes (scalar 4.00, ref 8.00): mixed shapes miss the interned scalar pattern table AND pay runtime-desc construction, the worst of both paths. Gap analysis: the +5 over scalar is the ref-desc construction (cont.2071 reject-documented — deferring it touches reentrant resolution semantics); the +1 over pure-ref is the scalar sibling's slot in the pattern string. Optimization would require arity-indexed partial interning — the pattern-string construction itself is the irreducible cost per cont.2071 measurement, so this surface is recorded as measured-and-explained, same reject rationale, no new data contradicting it. Census surfaces: scalar 4.00, wide 4.00, ref 8.00, ref-overload 8.00, ref-deep-chain 8.00, mixed-arity2 9.00, instantiate 3.00/4.00, construct-exc 4.02, shallow-throw 5.02, deep-throw 7.02.
+- Exact next: one correctness pin per segment; census re-confirmation after merges; deferred list unchanged.
+
 cont.6799 — wave: markor intro render, traficparis shell.
 
 cont.6800 — gravityplay: FLAGSHIP landscape space-game render (nebula+stars canvas, HUD counters correct). solitaire-collection shell-only.
@@ -42350,3 +42353,36 @@ cont.6800 — gravityplay: FLAGSHIP landscape space-game render (nebula+stars ca
 cont.6801 — diceoverflow: correct board render w/ accurate dice pips. wikianime blank.
 
 cont.6802 — andstatus: correct version introspection; GET STARTED navigates but body empty (transition partial).
+## cont.6785 — framework borderless-button seed: blank-button root cause fixed (2026-12-14)
+
+- OsmAnd first-run Welcome rendered its bottom-right action as a solid
+  orange rectangle with no visible label. viewdbg identified the view:
+  `AppCompatButton` text `"SKIP DOWNLOAD"` with `tc == bg == 0xFFD28521`
+  — orange text on an orange fill, invisible by construction.
+- arsc decode of the layout/style chain established the design intent:
+  the button's XML style is `Widget.AppCompat.Button.ButtonBar.AlertDialog`
+  chaining through `Widget.AppCompat.Button.Borderless.Colored` — a
+  borderless text button (transparent touch-ripple background, accent
+  text) — and its textColor `?attr/active_color_basic` orange was CORRECT.
+  The solid orange fill was the defect.
+- Mechanism: appcompat borderless chains terminate at framework widget
+  styles (`Base.Widget.AppCompat.Button.Borderless.Colored` →
+  `android:Widget.Material.Button.Borderless.Colored` = 0x0103_025a,
+  observed in the osmand arsc). Those framework styles were never seeded,
+  so the parent walk found no `android:background` item and extraction
+  fell through to the theme buttonStyle's `backgroundTint` — the orange
+  fill normal osmand buttons legitimately wear, but layered-resolution
+  wrong here: in real Android the XML style's borderless background
+  (transparent ripple) outranks the theme style for the background attr,
+  and the tint over a transparent ripple paints nothing at rest.
+- Fix: seed `Widget.Material.Button.Borderless` (0x0103_0259) and
+  `.Borderless.Colored` (0x0103_025a) with a fully transparent
+  `android:background`, parented on Widget.Material.Button — the flattened
+  fill model's honest answer for a ripple with no resting content,
+  matching the cont.1935 selectable-bg doctrine. Oracle
+  `framework_borderless_button_seed_is_transparent` pins the seed.
+- Visual verification: first-run Welcome now renders orange
+  "SKIP DOWNLOAD" text directly on the dark background — the correct
+  borderless presentation. App-wide impact: every alert-dialog button
+  row and borderless text button in material apps shares this chain.
+  945+10 lib tests green; wiki/contacts regression boots complete.

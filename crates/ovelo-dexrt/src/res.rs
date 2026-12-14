@@ -1605,6 +1605,38 @@ fn seed_framework_styles(res: &mut ApkResources) {
             });
     }
 
+    // Framework borderless button styles: AOSP styles_material.xml parents
+    // both on the material button chain but overrides `android:background`
+    // with btn_borderless_material_background — a touch-feedback ripple
+    // with NO resting content. Appcompat's borderless families chain into
+    // them (`Base.Widget.AppCompat.Button.Borderless.Colored` →
+    // `android:Widget.Material.Button.Borderless.Colored`, observed in the
+    // osmand arsc as parent 0x0103_025a). The flattened fill model's honest
+    // resting answer is fully transparent: if the item is missing, the
+    // parent walk finds nothing and extraction falls through to the theme
+    // buttonStyle's backgroundTint — painting a borderless text button as
+    // a solid accent-colored block whose own accent-colored label becomes
+    // invisible (osmand first-run SKIP DOWNLOAD rendering as a blank
+    // orange rectangle). Ids verified against AOSP public.xml ordering —
+    // Widget.Material.Button (0x0103_0258, seeded above) is immediately
+    // followed by .Borderless and .Borderless.Colored.
+    for id in [0x0103_0259u32, 0x0103_025a] {
+        res.styles
+            .entry(id)
+            .and_modify(|s| {
+                if !s.items.iter().any(|(k, _)| *k == 0x0101_00d4) {
+                    s.items.push((0x0101_00d4, btncol(0x0000_0000)));
+                }
+                if s.parent == 0 {
+                    s.parent = 0x0103_0258;
+                }
+            })
+            .or_insert(StyleDef {
+                parent: 0x0103_0258,
+                items: vec![(0x0101_00d4, btncol(0x0000_0000))],
+            });
+    }
+
     // Material framework-theme chain — ids, parents, and item values verified
     // against AOSP android-12.1.0_r1 themes_material.xml / colors_material.xml:
     // Theme.Material(.Light).windowBackground = ?attr/colorBackground, and
@@ -3024,6 +3056,31 @@ mod chain_probe {
                     }
                 }
             }
+        }
+    }
+
+    #[test]
+    fn framework_borderless_button_seed_is_transparent() {
+        // Regression pin for the osmand blank-button defect: the framework
+        // borderless button styles must seed a fully transparent
+        // android:background so appcompat borderless chains
+        // (ButtonBar.AlertDialog → Borderless.Colored → framework) resolve
+        // to paint-nothing instead of falling through to the theme
+        // buttonStyle's accent backgroundTint.
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/bd0c35b0b57f0659c876194f0a3c9ec8c83b29d3d1d492240a20b7f12f4d19aa");
+        let Ok(bytes) = std::fs::read(&path) else {
+            eprintln!("rpn apk not present — skipping");
+            return;
+        };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        for style in [0x0103_0259u32, 0x0103_025a] {
+            let hit = res.style_item(style, 0x0101_00d4);
+            assert_eq!(
+                hit.map(|v| (v.data_type, v.data)),
+                Some((0x1c, 0)),
+                "framework borderless button style {style:#x} must seed a transparent background"
+            );
         }
     }
 
