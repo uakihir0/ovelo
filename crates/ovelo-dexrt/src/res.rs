@@ -5798,6 +5798,89 @@ mod tint_style_probe {
 
     #[test]
     #[ignore]
+    fn probe_efab_a_bytecode() {
+        // Decode EFAB method A(ColorStateList) — the actual text color writer.
+        let path = "/Users/devin/.ovelo/store/apks/08bef0665ef3cad3e1b6352a7f22e51278dfb2a1a8d468cf20ad945735ed0785";
+        let Ok(bytes) = std::fs::read(path) else { eprintln!("fixture absent"); return; };
+        let (_cd, entries) = ovelo_apk::zip::parse_central_directory(&bytes, &ovelo_apk::zip::ZipLimits::default()).unwrap();
+        for e in entries.iter().filter(|e| e.name.ends_with(".dex")) {
+            let Ok(data) = ovelo_apk::zip::read_entry(&bytes, e) else { continue };
+            let Ok(dex) = ovelo_dex::DexFile::open(data) else { continue };
+            let t = "Lcom/google/android/material/floatingactionbutton/ExtendedFloatingActionButton;";
+            let Ok(Some(tidx)) = dex.type_index_of(t) else { continue };
+            let Some(def) = dex.class_defs().iter().find(|d| d.class_idx as u32 == tidx) else { continue };
+            let Ok(cd) = dex.class_data(def) else { continue };
+            for m in cd.direct_methods.iter().chain(cd.virtual_methods.iter()) {
+                let Ok(mid) = dex.method(m.method_idx) else { continue };
+                let Ok(mname) = dex.string(mid.name_idx) else { continue };
+                if !matches!(mname.as_str(), "A" | "B" | "setTextColor") { continue; }
+                if m.code_off == 0 { continue; }
+                let proto = dex.proto(mid.proto_idx as u32).unwrap();
+                let params = dex.proto_params(proto).unwrap_or_default();
+                let pn: Vec<String> = params.iter().map(|p| dex.type_descriptor(*p as u32).unwrap_or_default()).collect();
+                eprintln!("[pb]   EFAB.{mname}({}) code_off={:#x}", pn.join(","), m.code_off);
+                let Ok(Some(code)) = dex.code_item(m.code_off) else { continue };
+                let Ok(insns) = ovelo_dex::insn::decode_all(&code.insns) else { continue };
+                for ins in &insns {
+                    if ins.name.starts_with("invoke") {
+                        if let Some(midx) = ins.idx {
+                            if let Ok(rm) = dex.method(midx) {
+                                let owner = dex.type_descriptor(rm.class_idx as u32).unwrap_or_default();
+                                let nm = dex.string(rm.name_idx).unwrap_or_default();
+                                eprintln!("[pb]     {} {}->{}", ins.name, owner, nm);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    #[ignore]
+    fn probe_x85_bytecode() {
+        // Decode Lx85 (MaterialResources candidate) method a + Lut2 g.
+        let path = "/Users/devin/.ovelo/store/apks/08bef0665ef3cad3e1b6352a7f22e51278dfb2a1a8d468cf20ad945735ed0785";
+        let Ok(bytes) = std::fs::read(path) else { eprintln!("fixture absent"); return; };
+        let (_cd, entries) = ovelo_apk::zip::parse_central_directory(&bytes, &ovelo_apk::zip::ZipLimits::default()).unwrap();
+        for e in entries.iter().filter(|e| e.name.ends_with(".dex")) {
+            let Ok(data) = ovelo_apk::zip::read_entry(&bytes, e) else { continue };
+            let Ok(dex) = ovelo_dex::DexFile::open(data) else { continue };
+            for t in ["Lx85;", "Lut2;"] {
+                let Ok(Some(tidx)) = dex.type_index_of(t) else { continue };
+                let Some(def) = dex.class_defs().iter().find(|d| d.class_idx as u32 == tidx) else { continue };
+                let Ok(cd) = dex.class_data(def) else { continue };
+                eprintln!("[pb] {t} in {}", e.name);
+                for m in cd.direct_methods.iter().chain(cd.virtual_methods.iter()) {
+                    let Ok(mid) = dex.method(m.method_idx) else { continue };
+                    let Ok(mname) = dex.string(mid.name_idx) else { continue };
+                    if t == "Lx85;" && !matches!(mname.as_str(), "a" | "b" | "c") { continue; }
+                    if t == "Lut2;" && !matches!(mname.as_str(), "g" | "<init>") { continue; }
+                    if m.code_off == 0 { continue; }
+                    let proto = dex.proto(mid.proto_idx as u32).unwrap();
+                    let params = dex.proto_params(proto).unwrap_or_default();
+                    let pn: Vec<String> = params.iter().map(|p| dex.type_descriptor(*p as u32).unwrap_or_default()).collect();
+                    eprintln!("[pb]   {t}.{mname}({}) code_off={:#x}", pn.join(","), m.code_off);
+                    let Ok(Some(code)) = dex.code_item(m.code_off) else { continue };
+                    let Ok(insns) = ovelo_dex::insn::decode_all(&code.insns) else { continue };
+                    for ins in &insns {
+                        if ins.name.starts_with("invoke") {
+                            if let Some(midx) = ins.idx {
+                                if let Ok(rm) = dex.method(midx) {
+                                    let owner = dex.type_descriptor(rm.class_idx as u32).unwrap_or_default();
+                                    let nm = dex.string(rm.name_idx).unwrap_or_default();
+                                    eprintln!("[pb]     {} {}->{}", ins.name, owner, nm);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    #[ignore]
     fn probe_rz3_wrap_bytecode() {
         // Decode Lrz3 (the obfuscated MaterialThemeOverlay) methods T/S.
         let path = "/Users/devin/.ovelo/store/apks/08bef0665ef3cad3e1b6352a7f22e51278dfb2a1a8d468cf20ad945735ed0785";
