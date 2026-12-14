@@ -42360,6 +42360,45 @@ fn double_to_int_of_positive_infinity_is_int_max() {
     assert_eq!(r, Some(V::I32(i32::MAX)), "double +inf must saturate to INT_MAX");
 }
 
+// int-to-byte truncation pin (cont.2429): conversion truncates to the
+// low 8 bits with sign extension — 0x1ff becomes -1, never clamped
+// or zero-extended. Sign discrimination is exact at bit 7.
+#[test]
+fn int_to_byte_truncates_and_sign_extends() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/I2b;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 2,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0113, 0x01ff, // u0-1: const/16 v1,0x1ff — lit16 positive 511
+                0x118d, // u2: int-to-byte v1,v1 — int-to-byte is 0x8d; same-reg conversion legal; high byte (1<<4)|1 = 0x11
+                0x010f, // u3: return v1
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/I2b;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("int-to-byte invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(-1)), "0x1ff truncates to byte -1");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern

@@ -45558,6 +45558,8 @@ cont.2428 — double-to-int positive-infinity saturation pin GREEN (+1 test) + s
 
 cont.7180 — itchupdater MASSIVE FLAGSHIP live itch.io store: correct logo + correct 146,486 result count + correct filter chips + real game listings with decoded cover art + correct prices ($8.62) + correct authors + platform icons + correct bottom nav. Live store end-to-end.
 
+cont.2429 — int-to-byte truncation pin GREEN (+1 test) + instantiate census re-confirmed isolated: 0.01 allocs/call, 267ns — evidence instantiate-confirm-cont2429.log.gz. invoke-static arg-order pin removed as DUPLICATE (invoke_static_two_args_arrive_in_order exists at lib.rs:27609). 0x1ff truncates to byte -1 with sign extension. Exact next: shallow census cadence + int-to-short truncation counterpart pin; deferred list unchanged.
+
 cont.7181 — droidshows correct empty-state (honest note: duplicated title) but SEARCH hit-negative. tallybook/vibe contentful.
 
 cont.7182 — fishberserker GAME #34 chain positive: ARCADE STYLE fired → live gameplay with correct fish sprite + correct axe-ammo icons + correct score 0 + correct barrel obstacles + water render. landscape logical mapping 554x360 confirmed working.
