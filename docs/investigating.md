@@ -45470,3 +45470,5 @@ cont.2414 — shl-long high-bit pin GREEN (+1 test) + shallow census re-confirme
 cont.7165 — periodical correct December-2026 month grid with correct day-of-week alignment (Dec 6 Sunday correct) + correct weekday header. bonjourbrowser/rumble contentful.
 
 cont.2415 — div-int truncation pin GREEN after fixture fix (+1 test) + instantiate census re-confirmed isolated: 0.01 allocs/call — evidence instantiate-confirm-cont2415.log.gz. Fixture lesson recurrence: 23x dest register counts against regs size — v3 needs regs=4 not 3; reg_idx load validation catches it every time. -7/2 truncates to -3 (toward zero, not floor). Exact next: scalar census cadence + rem-int dividend-sign pin; deferred list unchanged.
+
+cont.7166 — hungarian.rings: correct bead-letter menu sphere render but center tap hit-negative (veldsoft custom-canvas menu family).
