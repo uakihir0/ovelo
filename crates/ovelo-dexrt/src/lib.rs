@@ -39187,6 +39187,92 @@ fn xor_long_three_register_cancels_shared() {
     );
 }
 
+// shl/shr/ushr long three-register pins (cont.2367): wide shifts in
+// the plain form take a NARROW int count register and fill high bits
+// exactly — sign-fill vs zero-fill discriminated on a negative wide
+// input, completing the long three-form matrix.
+#[test]
+fn shr_long_three_register_sign_fills() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Shrl3;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "J",
+            params: &[],
+            is_virtual: false,
+            regs: 6,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0017, 0xff00, 0xffff, // u0-2: const-wide/32 v0,-256 — s32 0xffffff00 LE units low first; sign-extends to 0xffffffffffffff00
+                0x4112, // u3: const/4 v1,4 — narrow count; lit 4 A=1 → 0x4112
+                0x03a4, 0x0100, // u4-5: shr-long v3,v0,v1 — op 0xa4 AA=3; unit1 CC<<8|BB = count v1<<8 | value v0
+                0x0310, // u6: return-wide v3 — AA=3
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Shrl3;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("shr-long invoke must succeed"),
+    };
+    assert_eq!(
+        r,
+        Some(V::I64(-16)),
+        "arithmetic wide shift must sign-fill: -256 >> 4 = -16"
+    );
+}
+
+#[test]
+fn ushr_long_three_register_zero_fills() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Ushrl3;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "J",
+            params: &[],
+            is_virtual: false,
+            regs: 6,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0017, 0xff00, 0xffff, // u0-2: const-wide/32 v0,-256
+                0x4112, // u3: const/4 v1,4
+                0x03a5, 0x0100, // u4-5: ushr-long v3,v0,v1 — op 0xa5
+                0x0310, // u6: return-wide v3
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Ushrl3;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("ushr-long invoke must succeed"),
+    };
+    assert_eq!(
+        r,
+        Some(V::I64(0x0ffffffffffffff0)),
+        "logical wide shift must zero-fill: python-verified (-256 & mask) >>> 4"
+    );
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
