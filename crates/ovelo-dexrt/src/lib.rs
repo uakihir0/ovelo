@@ -28557,6 +28557,80 @@ fn move_result_object_preserves_identity_state() {
     assert_eq!(r, Some(V::I32(7)), "field written pre-return must read back exactly post-handoff");
 }
 
+// Array instance-of Object pin (cont.2171): arrays ARE objects in
+// the type hierarchy — an int array must test positive against
+// Ljava/lang/Object; and negative against an unrelated array type.
+#[test]
+fn array_instanceof_object_and_array_type() {
+    ovelo_dex::testdex::extra_type("[I");
+    ovelo_dex::testdex::extra_type("[J");
+    ovelo_dex::testdex::extra_type("Ljava/lang/Object;");
+    let cls = C {
+        ext: false,
+        class: "Lpin/Aio;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 4,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x3012, // const/4 v0,3 — size
+                0x0123, 0x0000, // new-array v1,v0,[I — patched
+                // instance-of v2,v1,Ljava/lang/Object; — op 0x20; 22c: A=v2 bits8-11, B=v1 bits12-15
+                0x1220, 0x0000, // patched — type idx
+                // instance-of v3,v1,[J — unrelated array type
+                0x1320, 0x0000, // patched
+                // result = v2*4 + (1-v3) → obj-test 1 and unrelated-test 0 → 4+1 = 5
+                0x1412, // const/4 v4 — wrong reg count; use mul by shift? simpler: v2*4 via shl-int/lit? use mul-int v2,v2,v? — fall back: return v2*10+(1-v3): encode add/sub
+                0x000e, // placeholder — rewritten below
+            ],
+            tries: vec![],
+        }],
+    };
+    // rewrite cleanly: r3 = 1 - v3 is awkward; simpler assertions:
+    // return v2 + v3*2 → expect 1 + 0*2 = 1? loses info. Use:
+    // return v2*2 + v3 → obj-ok&arr-ok would be 2+1=3; want v2=1,v3=0 → 2.
+    let mut cls = cls;
+    cls.methods[0].insns = vec![
+        0x3012, // const/4 v0,3
+        0x0123, 0x0000, // new-array v1,v0 — patched
+        0x1220, 0x0000, // instance-of v2,v1,Object — patched
+        0x1320, 0x0000, // instance-of v3,v1,[J — patched
+        0x0290, 0x0202, // add-int v2,v2,v2 — v2 doubled (AA=2; BB=2 low, CC=2 high → 0x0202)
+        0x0290, 0x0302, // add-int v2,v2,v3 — v2+v3 (BB=2 low, CC=3 high → 0x0302)
+        0x020f, // return v2 — expect 2*1+0 = 2
+    ];
+    let (mut bytes, ix) = build(&[cls]);
+    let arr_i = ix.t("[I") as u16;
+    let arr_j = ix.t("[J") as u16;
+    let obj = ix.t("Ljava/lang/Object;") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        let w = u16::from_le_bytes([bytes[i], bytes[i + 1]]);
+        if w == 0x0123 {
+            bytes[i + 2..i + 4].copy_from_slice(&arr_i.to_le_bytes());
+        } else if w == 0x1220 {
+            bytes[i + 2..i + 4].copy_from_slice(&obj.to_le_bytes());
+        } else if w == 0x1320 {
+            bytes[i + 2..i + 4].copy_from_slice(&arr_j.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Aio;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("array instanceof invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(2)), "int array must be instanceof Object (1) and not [J (0) → 2*1+0");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern

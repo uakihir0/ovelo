@@ -43314,6 +43314,10 @@ cont.2170 — move-result-object identity pin GREEN:
 - move_result_object_preserves_identity_state: field written pre-return reads back exactly post-handoff — object identity across invoke-static pinned. Result-handoff coverage now spans int (cont.2143), wide (cont.2169), object (cont.2170). Suite 1041+.
 - Exact next: instance-of array type probe or next lane; census cadence maintained; deferred list unchanged.
 
+cont.2171 — array type-test pin GREEN:
+- array_instanceof_object_and_array_type: int array tests positive against Object and negative against [J — array type hierarchy semantics pinned. Fixture note: Ljava/lang/Object; needs explicit extra_type interning when no class member references it. Suite 1042+.
+- Exact next: check-cast array covariance pin (store into Object[] vs wrong array type) or next lane; census cadence maintained; deferred list unchanged.
+
 cont.6940 — kicker backlog re-verification sweep on current main
 (post-cont.6879 landing): (1) tasks.org FIRST-BOOT navigation harness
 PASS — setup -> FAB -> type -> save -> 'Navigating to Primary' fires on
