@@ -38,9 +38,10 @@ CONVERT=$(grep -c "glue. invoke kind=3 method=convertSettings" "$LOG" 2>/dev/nul
 DARKEN=$(grep -c "glue. invoke kind=4 method=setAlgorithmicDarkeningAllowed" "$LOG" 2>/dev/null | head -1); DARKEN=${DARKEN:-0}
 UOE=$(grep -c "UnsupportedOperationException" "$LOG" 2>/dev/null | head -1); UOE=${UOE:-0}
 NAV=$(grep -c "nav onPageFinished delivered" "$LOG" 2>/dev/null | head -1); NAV=${NAV:-0}
-if [ "$FEATURES" -ge 1 ] && [ "$CONVERT" -ge 1 ] && [ "$DARKEN" -ge 1 ] && [ "$UOE" -eq 0 ] && [ "$NAV" -ge 1 ]; then
-  echo "PASS: androidx.webkit glue chain complete (features=$FEATURES convert=$CONVERT nav=$NAV)"
+DSS=$(grep -c "method=addDocumentStartJavaScript" "$LOG" 2>/dev/null | head -1); DSS=${DSS:-0}
+if [ "$FEATURES" -ge 1 ] && [ "$CONVERT" -ge 1 ] && [ "$DARKEN" -ge 1 ] && [ "$UOE" -eq 0 ] && [ "$NAV" -ge 1 ] && [ "$DSS" -ge 1 ]; then
+  echo "PASS: androidx.webkit glue chain complete (features=$FEATURES convert=$CONVERT nav=$NAV dss=$DSS)"
   exit 0
 fi
-echo "FAIL: glue chain broken (features=$FEATURES convert=$CONVERT darken=$DARKEN uoe=$UOE nav=$NAV)"
+echo "FAIL: glue chain broken (features=$FEATURES convert=$CONVERT darken=$DARKEN uoe=$UOE nav=$NAV dss=$DSS)"
 exit 1
