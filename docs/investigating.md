@@ -45627,3 +45627,25 @@ empty FAILs were disk-full artifacts (signature documented in
 AGENTS.md), all six pass on rerun with the in-place park change
 included. In-place untimed park implementation validated regression-
 free.
+
+## cont.7129 — recursion-guard internals: the detection fires inside Kodein's lazy-cell initializer path itself
+
+Further disassembly: `Lnp3;.e(Z)Lf11;` invokes `qp3.d(null, "in a
+lazy value")` — the error constructor — directly from the lazy cell's
+initialization path; `qp3.d`'s body ends in `throw` — the recursion
+error is raised deliberately by the cell when its reentrance state
+machine trips. The tripping condition lives in the cell-state check
+inside np3.invoke (the pp3 sentinel comparison around the lock). Two
+surviving root-cause candidates: (a) FALSE POSITIVE — lock ownership
+or in-progress state confused across coroutine suspension/migration
+(util.rs ReentrantLock ownership keys on vm.cur_thread, which changes
+when a continuation resumes on a different worker — a critical
+section spanning a suspension misattributes unlock/relock); (b)
+TRUE recursion that devices avoid only because initialization order
+differs — the circular chain (np3→op3→hu1.t→tf3.f→hf3.o→rf3→np3)
+exists statically, so whether it trips depends on entry order, which
+ovelo's scheduling perturbs. Discriminator queued: instrument
+ReentrantLock lock/unlock owner attribution across a suspension
+(cur_thread before/after resume) — if they mismatch, (a) is proven
+and the fix is pinning lock ownership to the runnable/continuing
+thread identity rather than the instantaneous cur_thread.
