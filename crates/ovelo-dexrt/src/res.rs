@@ -5782,6 +5782,55 @@ mod tint_style_probe {
 
     #[test]
     #[ignore]
+    #[test]
+    #[ignore]
+    fn probe_efab_overlay() {
+        // What does the EFAB style's materialThemeOverlay point at, and
+        // does THAT overlay (or its parents) define colorOnContainer?
+        let path = "/Users/devin/.ovelo/store/apks/08bef0665ef3cad3e1b6352a7f22e51278dfb2a1a8d468cf20ad945735ed0785";
+        let Ok(bytes) = std::fs::read(path) else {
+            eprintln!("fixture absent");
+            return;
+        };
+        let res = crate::res::ApkResources::open(bytes).expect("arsc");
+        let mto = res.attr_id_named("materialThemeOverlay").unwrap_or(0);
+        eprintln!("[pb] materialThemeOverlay attr id = {mto:#x}");
+        for style in [0x7f130535u32, 0x7f130536] {
+            let v = res.style_item(style, mto).map(|ev| (ev.data_type, ev.data));
+            eprintln!("[pb] style {style:#x} ({}) materialThemeOverlay -> {:?}", res.entry_name(style).unwrap_or("?"), v);
+            if let Some((_, ov)) = v {
+                let nm = res.entry_name(ov).unwrap_or("?");
+                let hit = res.style_item(ov, 0x7f04013c).map(|ev| (ev.data_type, ev.data));
+                eprintln!("[pb]   overlay {ov:#x} {nm} resolves colorOnContainer -> {:?}", hit);
+            }
+        }
+    }
+
+    #[test]
+    #[ignore]
+    fn probe_oncontainer_resolution() {
+        // Which styles define colorOnContainer (0x7f04013c) and does the
+        // launch-theme parent chain reach it?
+        let path = "/Users/devin/.ovelo/store/apks/08bef0665ef3cad3e1b6352a7f22e51278dfb2a1a8d468cf20ad945735ed0785";
+        let Ok(bytes) = std::fs::read(path) else {
+            eprintln!("fixture absent");
+            return;
+        };
+        let res = crate::res::ApkResources::open(bytes).expect("arsc");
+        let attr = 0x7f04013cu32;
+        let definers = res.styles_with_attr(attr);
+        eprintln!("[pb] definers of colorOnContainer: {:?}", definers.iter().take(8).collect::<Vec<_>>());
+        // does the Xiaomi overlay define it?
+        for name in ["ThemeOverlay.Xiaomi", "Theme.Xiaomi", "Theme.AnkiDroid"] {
+            if let Some(id) = res.style_id_by_name(name) {
+                let hit = res.style_item(id, attr).map(|ev| (ev.data_type, ev.data));
+                eprintln!("[pb] {} ({:#x}) chain-resolves colorOnContainer -> {:?}", name, id, hit);
+            } else {
+                eprintln!("[pb] {} not found", name);
+            }
+        }
+    }
+
     fn probe_fab_textcolor_chain() {
         let path = "/Users/devin/.ovelo/store/apks/08bef0665ef3cad3e1b6352a7f22e51278dfb2a1a8d468cf20ad945735ed0785";
         let Ok(bytes) = std::fs::read(path) else {
