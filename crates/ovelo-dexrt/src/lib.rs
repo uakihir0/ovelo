@@ -24491,6 +24491,103 @@ fn throw_site_desc_variant_renders() {
     }
 }
 
+// Throwing-constructor pin (cont.2093): a constructor that athrows
+// must propagate the throw through instantiate_with as an error —
+// no half-initialized object may escape, and a subsequent valid
+// instantiation must still succeed (no stale cache or heap state).
+#[test]
+fn throwing_constructor_propagates_without_stale_state() {
+    let exc = C {
+        ext: false,
+        class: "Ljava/lang/RuntimeException;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "<init>",
+            lits: &[],
+            ret: "V",
+            params: &[],
+            is_virtual: false,
+            regs: 1,
+            ins: 1,
+            outs: 0,
+            insns: vec![0x000e],
+            tries: vec![],
+        }],
+    };
+    let cls = C {
+        ext: false,
+        class: "Lpin/X;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![
+            M {
+                name: "<init>",
+                lits: &[],
+                ret: "V",
+                params: &["I"],
+                is_virtual: false,
+                regs: 4,
+                ins: 2,
+                outs: 1,
+                insns: vec![
+                    0x0022, 0x0000, // new-instance v0,RuntimeException
+                    0x1070, 0x0000, 0x0000, // invoke-direct {v0},exc.<init>
+                    0x0027, // athrow v0
+                    0x000e,
+                ],
+                tries: vec![],
+            },
+        ],
+    };
+    let good = C {
+        ext: false,
+        class: "Lpin/G;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "<init>",
+            lits: &[],
+            ret: "V",
+            params: &["I"],
+            is_virtual: false,
+            regs: 3,
+            ins: 2,
+            outs: 0,
+            insns: vec![0x000e],
+            tries: vec![],
+        }],
+    };
+    let (mut bytes, ix) = build(&[exc, cls, good]);
+    let ty = ix.t("Ljava/lang/RuntimeException;") as u16;
+    let init = ix.m("Ljava/lang/RuntimeException;", "<init>") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        match u16::from_le_bytes([bytes[i], bytes[i + 1]]) {
+            0x0022 => bytes[i + 2..i + 4].copy_from_slice(&ty.to_le_bytes()),
+            0x1070 => bytes[i + 2..i + 4].copy_from_slice(&init.to_le_bytes()),
+            _ => {}
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    // Throwing ctor must error, never yield a handle.
+    assert!(
+        vm.instantiate_with("Lpin/X;", &[V::I32(1)]).is_err(),
+        "throwing constructor must propagate as error"
+    );
+    // Resolution cache and heap must be clean: a valid class still
+    // instantiates, repeatedly, immediately after the throw.
+    for _ in 0..5 {
+        let h = vm.instantiate_with("Lpin/G;", &[V::I32(1)]).unwrap();
+        assert_ne!(h, 0);
+    }
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
