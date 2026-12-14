@@ -1853,11 +1853,8 @@ fn jtime_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
                 HostState::Millis(ms + (day - 1) * 86_400_000),
             )))
         }
-        ("Ljava/time/Instant;", "ofEpochMilli" | "ofEpochSecond" | "parse") => {
-            let ms = if name == "parse" {
-                let t = sv(vm, args.first().copied().unwrap_or(V::Ref(0))).unwrap_or_default();
-                parse_date(t.trim_end_matches('Z'))
-            } else if name == "ofEpochMilli" {
+        ("Ljava/time/Instant;", "ofEpochMilli" | "ofEpochSecond") => {
+            let ms = if name == "ofEpochMilli" {
                 i64v(args[0])
             } else {
                 // ofEpochSecond(seconds[, nanoAdjustment]) — the nano
@@ -3761,7 +3758,7 @@ mod tests {
     #[test]
     fn javatime_midnight_carry_oracle() {
         // LocalTime: 24:00 wraps within the day
-        let (_, _, _, h, mi, _, _) = pattern_parse_temporal("HH:mm", "24:00").unwrap_or((0,0,0,0,0,0,0));
+        let (_, _, _, h, _mi, _, _) = pattern_parse_temporal("HH:mm", "24:00").unwrap_or((0,0,0,0,0,0,0));
         assert_eq!(h, 24, "parser keeps raw 24 for consumer semantics");
         let mut vm = tvm();
         let pat = crate::jdk::jstr(&mut vm, "HH:mm");
