@@ -45561,3 +45561,5 @@ cont.7180 — itchupdater MASSIVE FLAGSHIP live itch.io store: correct logo + co
 cont.2429 — int-to-byte truncation pin GREEN (+1 test) + instantiate census re-confirmed isolated: 0.01 allocs/call, 267ns — evidence instantiate-confirm-cont2429.log.gz. invoke-static arg-order pin removed as DUPLICATE (invoke_static_two_args_arrive_in_order exists at lib.rs:27609). 0x1ff truncates to byte -1 with sign extension. Exact next: shallow census cadence + int-to-short truncation counterpart pin; deferred list unchanged.
 
 cont.7181 — droidshows correct empty-state (honest note: duplicated title) but SEARCH hit-negative. tallybook/vibe contentful.
+
+cont.2430 — int-to-short truncation pin GREEN after fixture fix (+1 test) + shallow census re-confirmed isolated: 5.02 allocs/throw — evidence shallow-throw-confirm-cont2430.log.gz. Fixture lesson: 31i const unit0 is op|AA<<8 — 0x0014 writes v0 not v1; the zero-read was perfectly discriminating. 0x1ffff truncates to short -1. Exact next: instantiate census cadence + int-to-char zero-extension contrast pin (char does NOT sign-extend); deferred list unchanged.
