@@ -23813,7 +23813,11 @@ fn format_resource_string(vm: &mut Vm, base: String, args: &[V], start: usize) -
         },
         _ => rest.to_vec(),
     };
-    io::simple_format(vm, &base, &flat)
+    // Resource-string formatting is lenient by design — a malformed
+    // plural/string template in the app's own resources must not crash
+    // the whole string lookup; direct String.format/printf calls throw
+    // properly through their own paths.
+    io::simple_format(vm, &base, &flat).unwrap_or(base)
 }
 
 fn resources_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
