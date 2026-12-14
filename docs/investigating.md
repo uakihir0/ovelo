@@ -42071,3 +42071,5 @@ cont.6754 — wave: goblim shell, metrictime welcome render.
 cont.6755 — twistcubee: FLAGSHIP live-animated 3D Rubik's cube rendering (rotation visibly progresses between frames — real-time 3D canvas pipeline!). PLAY hit-negative despite tapview Button resolution.
 
 cont.6756 — wave: spotit correct permission-introspection list, investmenttracker blank.
+
+cont.6757 — nanji: settings materialized BUT decisive GLYPH-CORRUPTION evidence — "System" renders "Svstem", "Toggle" renders "Toaqle" (specific lowercase glyphs wrong). butterfly blank (Flutter EGL wall confirmed).
