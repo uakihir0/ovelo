@@ -44736,3 +44736,5 @@ cont.2338 — if-eqz/if-nez complement pins GREEN (+2 tests):
 cont.7094 — veilleuse high-fidelity dark settings: correct French UI + correct FLASH/ECRAN toggle states + correct seekbars (flash brightness 100%, extinction timer 15 min) + correct version v1.20.0 — seekbar rendering positive. anuto mixed: correct TD chrome (2X/NEXT WAVE HUD + tower context menus) but game canvas BLACK (game-surface family) + severe layering overlaps; tutorial dismiss partially fires.
 
 cont.7095 — paindiary secuso #25 SKIP chain: correct body-diagram onboarding → SKIP fires → correct calendar diary main: correct month grid with correct weekday alignment + correct prev/next arrows. letterbox high-fidelity custom vector apple with correct gradient highlights.
+
+cont.7096 — chess.clock correct dual-clock layout (correct 10:00 + Moves:0 + time controls) → tap fires correct ADJUST dialog: correct hour/minute/second pickers (00:10:00) + correct CANCEL/SAVE TIME. Interaction chain positive. diskusage mostly empty (storage-scan dependent).
