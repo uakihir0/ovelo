@@ -42774,3 +42774,5 @@ cont.2106 — static-field roundtrip pin GREEN: static_field_persists_across_inv
 cont.6889 — wave: timerdroid correct structure (honest white-on-white "No timers running" theme defect), regexcrossword intro render.
 
 cont.6890 — wave: mastercom correct login form, stendhal blank.
+
+cont.6891 — computationaldemonology: correct full lore render; honest negative: PROTECT tap no visible change (button at screen edge / hit family).
