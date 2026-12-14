@@ -42979,3 +42979,7 @@ cont.2133 — cmp-long pin GREEN:
 cont.2134 — wide-array pin GREEN:
 - wide_array_element_roundtrip_is_exact: aput-wide/aget-wide threads the register pair through array storage exactly (7 reads back 7) — wide array lane opened. Array coverage now spans int/object/wide elements plus the negative pins.
 - Exact next: array-store type mismatch pin (ArrayStoreException); census re-confirmation; deferred list unchanged.
+
+cont.2135 — ArrayStoreException pin GREEN:
+- array_store_type_mismatch_is_rejected: storing unrelated-type object into typed reference array errors — ArrayStoreException semantics enforced. Array lane negative coverage extended.
+- Exact next: covariant array store pin (subclass into superarray must succeed); census re-confirmation; deferred list unchanged.
