@@ -1329,6 +1329,10 @@ pub struct Vm {
     /// overlay must still fall through to that activity's base theme
     /// after another activity is launched and popped.
     pub activity_theme_layers: HashMap<u32, Vec<u32>>,
+    /// Per-context `Theme.applyStyle` overlays (cont.6604): keyed by the
+    /// context whose theme received the overlay — genuinely per-context,
+    /// unlike `activity_theme_layers` which snapshots the global stack.
+    pub context_apply_layers: HashMap<u32, Vec<u32>>,
     /// Menu-item iconTint resolved at menu inflation, keyed by icon
     /// res-id — bottom-nav item icons materialize host-side from the
     /// raw res-id, bypassing the tinted drawable instance (cont.1037).
@@ -2025,6 +2029,7 @@ impl Vm {
             activity_callers: HashMap::new(),
             activity_themes: HashMap::new(),
             activity_theme_layers: HashMap::new(),
+            context_apply_layers: HashMap::new(),
             menu_icon_tints: HashMap::new(),
             fw_singletons: HashMap::new(),
             key_hashes: HashMap::new(),
@@ -7047,6 +7052,7 @@ impl Vm {
         }
         self.activity_themes.remove(&activity);
         self.activity_theme_layers.remove(&activity);
+        self.context_apply_layers.remove(&activity);
         self.activity_menu_created.remove(&activity);
     }
 

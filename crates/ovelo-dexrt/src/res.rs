@@ -5798,6 +5798,100 @@ mod tint_style_probe {
 
     #[test]
     #[ignore]
+    fn probe_rz3_wrap_bytecode() {
+        // Decode Lrz3 (the obfuscated MaterialThemeOverlay) methods T/S.
+        let path = "/Users/devin/.ovelo/store/apks/08bef0665ef3cad3e1b6352a7f22e51278dfb2a1a8d468cf20ad945735ed0785";
+        let Ok(bytes) = std::fs::read(path) else { eprintln!("fixture absent"); return; };
+        let (_cd, entries) = ovelo_apk::zip::parse_central_directory(&bytes, &ovelo_apk::zip::ZipLimits::default()).unwrap();
+        for e in entries.iter().filter(|e| e.name.ends_with(".dex")) {
+            let Ok(data) = ovelo_apk::zip::read_entry(&bytes, e) else { continue };
+            let Ok(dex) = ovelo_dex::DexFile::open(data) else { continue };
+            let Ok(Some(tidx)) = dex.type_index_of("Lrz3;") else { continue };
+            let Some(def) = dex.class_defs().iter().find(|d| d.class_idx as u32 == tidx) else { continue };
+            let Ok(cd) = dex.class_data(def) else { continue };
+            eprintln!("[pb] Lrz3 found in {}", e.name);
+            for m in cd.direct_methods.iter().chain(cd.virtual_methods.iter()) {
+                let Ok(mid) = dex.method(m.method_idx) else { continue };
+                let Ok(mname) = dex.string(mid.name_idx) else { continue };
+                if !matches!(mname.as_str(), "T" | "S" | "U" | "a") { continue; }
+                eprintln!("[pb]   method {mname} code_off={:#x}", m.code_off);
+                let Ok(Some(code)) = dex.code_item(m.code_off) else { continue };
+                let Ok(insns) = ovelo_dex::insn::decode_all(&code.insns) else { continue };
+                for ins in &insns {
+                    if ins.name.starts_with("invoke") {
+                        if let Some(midx) = ins.idx {
+                            if let Ok(rm) = dex.method(midx) {
+                                let owner = dex.type_descriptor(rm.class_idx as u32).unwrap_or_default();
+                                let nm = dex.string(rm.name_idx).unwrap_or_default();
+                                eprintln!("[pb]     {} {}->{}", ins.name, owner, nm);
+                            }
+                        }
+                    } else if ins.name.starts_with("new-instance") {
+                        if let Some(tidx2) = ins.idx {
+                            let tn = dex.type_descriptor(tidx2).unwrap_or_default();
+                            eprintln!("[pb]     new-instance {tn}");
+                        }
+                    } else if ins.name.starts_with("const") && ins.lit.map(|l| l != 0).unwrap_or(false) {
+                        eprintln!("[pb]     {} lit={:#x}", ins.name, ins.lit.unwrap_or(0));
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    #[ignore]
+    fn probe_efab_ctor_bytecode() {
+        // Decode the EFAB + MaterialButton constructors from the bundled
+        // material library: which resolution lane does this material
+        // version actually use (wrap, ThemeEnforcement, direct)?
+        let path = "/Users/devin/.ovelo/store/apks/08bef0665ef3cad3e1b6352a7f22e51278dfb2a1a8d468cf20ad945735ed0785";
+        let Ok(bytes) = std::fs::read(path) else { eprintln!("fixture absent"); return; };
+        let (_cd, entries) = ovelo_apk::zip::parse_central_directory(&bytes, &ovelo_apk::zip::ZipLimits::default()).unwrap();
+        let targets = [
+            "Lcom/google/android/material/floatingactionbutton/ExtendedFloatingActionButton;",
+            "Lcom/google/android/material/button/MaterialButton;",
+        ];
+        for e in entries.iter().filter(|e| e.name.ends_with(".dex")) {
+            let name = e.name.clone();
+            let Ok(data) = ovelo_apk::zip::read_entry(&bytes, e) else { continue };
+            let Ok(dex) = ovelo_dex::DexFile::open(data) else { continue };
+            for t in targets {
+                let Ok(Some(tidx)) = dex.type_index_of(t) else { continue };
+                let Some(def) = dex.class_defs().iter().find(|d| d.class_idx as u32 == tidx) else { continue };
+                let Ok(cd) = dex.class_data(def) else { continue };
+                eprintln!("[pb] {t} in {name}");
+                for m in cd.direct_methods.iter().chain(cd.virtual_methods.iter()) {
+                    let Ok(mid) = dex.method(m.method_idx) else { continue };
+                    let Ok(mname) = dex.string(mid.name_idx) else { continue };
+                    if mname != "<init>" { continue; }
+                    let proto = dex.proto(mid.proto_idx as u32).unwrap();
+                    let params = dex.proto_params(proto).unwrap_or_default();
+                    let pcount = params.len();
+                    eprintln!("[pb]   <init> argc={pcount} code_off={:#x}", m.code_off);
+                    if pcount > 4 { continue; }
+                    let Ok(Some(code)) = dex.code_item(m.code_off) else { continue };
+                    let Ok(insns) = ovelo_dex::insn::decode_all(&code.insns) else { continue };
+                    for ins in &insns {
+                        if ins.name.starts_with("invoke") {
+                            if let Some(midx) = ins.idx {
+                                if let Ok(rm) = dex.method(midx) {
+                                    let owner = dex.type_descriptor(rm.class_idx as u32).unwrap_or_default();
+                                    let nm = dex.string(rm.name_idx).unwrap_or_default();
+                                    eprintln!("[pb]     {} {}->{}", ins.name, owner, nm);
+                                }
+                            }
+                        } else if ins.name == "sget-object" || ins.name == "sget" {
+                            eprintln!("[pb]     {} idx={:?}", ins.name, ins.idx);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    #[ignore]
     fn probe_efab_style_chase() {
         let path = "/Users/devin/.ovelo/store/apks/08bef0665ef3cad3e1b6352a7f22e51278dfb2a1a8d468cf20ad945735ed0785";
         let Ok(bytes) = std::fs::read(path) else { eprintln!("fixture absent"); return; };

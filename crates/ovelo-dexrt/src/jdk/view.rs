@@ -1192,6 +1192,16 @@ pub(crate) fn context_theme_chain(vm: &Vm, cx0: u32) -> Vec<u32> {
         if cx == 0 {
             break;
         }
+        if let Some(overlays) = vm.context_apply_layers.get(&cx) {
+            for theme in overlays.iter().rev() {
+                push_theme_once(&mut out, *theme);
+            }
+        }
+        if let Some(overlays) = vm.context_apply_layers.get(&cx) {
+            for theme in overlays.iter().rev() {
+                push_theme_once(&mut out, *theme);
+            }
+        }
         if let Some(layers) = vm.activity_theme_layers.get(&cx) {
             for theme in layers.iter().rev() {
                 push_theme_once(&mut out, *theme);

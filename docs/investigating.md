@@ -41999,3 +41999,33 @@ the repo root via `dirname "$0"` (a /tmp copy silently cd's to / and
 dies at the cargo line). Rapid-capture latency microprobes are foiled
 by window-focus requirements of CGEvent keystroke injection — the
 gate-settle bisect used here is the cheap reliable measurement.
+
+## cont.6734 — per-context Theme.applyStyle: the wrap lane's missing half
+
+**Bytecode answer (probe_efab_ctor_bytecode/probe_rz3_wrap_bytecode):**
+the bundled material library's wrap IS in the constructor path —
+AnkiDroid's obfuscated `rz3` is MaterialThemeOverlay; both the EFAB
+`<init>` (rz3.T) and MaterialButton `<init>` (rz3.S) invoke it first.
+Decoded rz3.S: reads the materialThemeOverlay attr, news up `nj1`
+(the R8-mangled ContextThemeWrapper subclass), then applies overlays
+through **`wrapper.getTheme().applyStyle(...)` — twice**. The overlay
+contract therefore rides the applyStyle lane, not only the constructor
+arg — and ovelo's applyStyle was a no-op stub since cont.6594 (the
+global-push implementation regressed secuso-sudoku dark and was
+reverted). This is why the CTW constructor emulation (cont.6598) fired
+with real overlay ids yet EFAB's overlay never composited.
+
+**Fix shape** (the per-context design the revert note already called
+for): new `vm.context_apply_layers: HashMap<context, Vec<res_id>>` —
+genuinely per-context applied overlays, distinct from
+`activity_theme_layers` (which snapshots the global stack per activity).
+`context_theme_chain`/`view_theme_chain` consult them first at each
+context level (most-recently-applied first). Theme objects minted by
+`Context.getTheme` are stamped with their owning context handle
+(`P_THEME_OWNER`); `Theme.applyStyle(resId)` pushes the overlay onto
+the owner context's stack and refreshes the cached chain snapshot on
+the theme object so theme-explicit resolution lanes (ResourcesCompat
+`getColorStateList(id, theme)` — the material3 path) composite it too.
+Ownerless themes (Resources.newTheme) apply the overlay theme-locally
+at the front of their own chain snapshot. 933+8 dexrt tests green.
+Runtime verification pending gates r21 completion.
