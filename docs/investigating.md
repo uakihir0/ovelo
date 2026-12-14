@@ -44972,3 +44972,5 @@ cont.7126 — all_in_gold archery instrument FLAGSHIP: correct concentric-ring t
 cont.2376 — div/rem long zero-divisor fault pins GREEN (+2 tests): zero-divide rejection extends across widths uniformly (int/long × div/rem × plain/lit/2addr forms). Exact next: ref census cadence + INT_MIN/-1 long overflow wrap pin or return-object identity; deferred list unchanged.
 
 cont.2377 — LONG_MIN%-1 zero pin GREEN (+1 test): overflowing wide remainder yields exactly zero untrapped — wide overflow edge complete (div wrap already pinned at 31351; duplicate guard caught before writing). Exact next: ref census cadence + float/double NaN propagation pin or full-suite re-verification; deferred list unchanged.
+
+cont.2378 — add-float NaN propagation pin GREEN (+1 test) + full-suite re-verification: 1275 passed / 0 failed / 19 ignored all green on post-merge tree. IEEE quiet-NaN propagates untrapped in plain form. Exact next: mul-double infinity propagation pin + ref census cadence; deferred list unchanged.
