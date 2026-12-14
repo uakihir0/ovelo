@@ -43806,3 +43806,5 @@ cont.7008 — geoperion: correct randomized flag bitmaps render per boot (Israel
 cont.2227 — move-wide pin GREEN:
 - move_wide_copies_both_halves: pair copy exact across nonzero high half via cmp-long. Fixture catch: move-wide is 0x04 not 0x08 (move-object/from16) — verified at decode site 17493. Suite 1087+.
 - Exact next: move-object same-object pin partially covered (cont.2183 move_object_copies_reference) — next fresh lane: double-to-float precision pin or packed-switch first-key-at-boundary; census cadence maintained; deferred list unchanged.
+
+cont.7009 — myhackerspace LIVE SPACEAPI FLAGSHIP: real FIXME hackerspace data (correct logo + live status + correct Nov-25-2026 last-change + correct Lausanne coordinates 46.53237 + correct address/IRC/contact) — SpaceAPI network→parse→render end-to-end. cprbeat/randomfilemaker/coordinatejoker: shells/dark.
