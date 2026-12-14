@@ -43875,6 +43875,8 @@ cont.2239 — rem-float dividend-sign pin GREEN:
 
 cont.7018 — cpudefense: electronics-styled menu renders (7-seg/DIP-switch fidelity) but START NEW GAME → blank white screen — game-surface init failure negative. lectureFrancais: education app renders levels/illustrations correctly. dapnetmobile/tichu.counter/livetempo: shells/dark.
 
+cont.7019 — iTrack/FitTrack: polished fitness welcome renders BUT Start Workout tap inert — hit-negative. MYC/noirgym/retherm/soundtree: shells/dark.
+
 cont.2240 — scalar census re-confirmed isolated:
 - virtual_scalar_dispatch: 634 ns/call, 4.00 allocs/call over 2000 iterations — floor holds. Evidence docs/evidence/scalar-confirm-cont2240.log.gz.
 - Exact next: invoke-range argument passing pin or const-string interning identity; deferred list unchanged.
