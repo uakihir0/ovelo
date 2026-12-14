@@ -46022,3 +46022,5 @@ cont.2465b — evidence repair: shallow-throw-confirm-cont2465.log.gz re-capture
 cont.7219 — breakout beautiful live-gameplay render but press-and-hold hit-negative. cont.7221 — keystoneradio correct 'Connecting… 0%' no-hardware degenerate. mediadatefixlegacy/smartedge/screeps dense positive shells.
 
 cont.7222 — tinyweatherforecastgermany correct splash (GPL3 logo bitmap + app icon). retherm/afr dense positives. weatherforecast dark dense.
+
+cont.7223 — nanji correct settings structure BUT glyph-substitution specimen: 'System' renders 'Svstem', 'Toggle' renders 'Toagle' — specific lowercase glyphs (y/g) substituted with wrong glyphs (lunatracker corruption family variant — subtle partial substitution).
