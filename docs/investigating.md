@@ -42344,3 +42344,5 @@ cont.6797 — bahnhofsfotos: wizard NEXT chain verified (correct pager-dot progr
 cont.6798 — wave: cinelog shell w/ FAB, shelfly partial bottom-nav.
 
 cont.6799 — wave: markor intro render, traficparis shell.
+
+cont.6800 — gravityplay: FLAGSHIP landscape space-game render (nebula+stars canvas, HUD counters correct). solitaire-collection shell-only.
