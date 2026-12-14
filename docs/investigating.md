@@ -42498,3 +42498,5 @@ cont.6830 — chromadoze: noise-synth partial instrument render (sample thumbs+s
 cont.6831 — wave: vitosha poker odds form render w/ correct defaults.
 
 cont.6832 — wave: gsmlocation correct empty state, revolution-irc shell.
+
+cont.6833 — satstat: FLAGSHIP GPS instrument render (radar canvas + correct zero-degraded fields).
