@@ -43866,3 +43866,5 @@ cont.7016 — pianoli: landscape colorful-key xylophone instrument renders with 
 cont.2238 — sub-float cancellation pin GREEN:
 - sub_float_cancels_exactly: 1.5f-1.5f == +0.0f exactly. Fixture catch: sub-float is 0xa7 not 0xa6 (add-float) — verified at decode site 19041ish. First failing run showed cmpg 1 (3.0 > 0 with the wrong op) — fixture bug not engine. Suite 1097+.
 - Exact next: rem-float sign pin or invoke-range pin; census cadence maintained; deferred list unchanged.
+
+cont.7017 — don (optics): menu tap fires → paraxial ray-tracing calculator input screen — navigation chain positive (measure overlap defects). calyx: correct date-aware calendar strip (Mon 14 selected) + M3 nav. salasana/bhagavadgita/omweather/apkextractor: shells.
