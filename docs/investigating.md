@@ -43151,3 +43151,7 @@ cont.2154 — instance isolation pin GREEN:
 - Exact next: census re-confirmation; one correctness pin per segment; deferred list unchanged.
 
 cont.6947 — quelltext.memory: level cards render with paper bitmaps + progress dots but card tap hit-negative (compose-family hit). xmrigminer/listmaker/jergasColombia/bugbane/altcoinprices/easydice/beamctrl/discreetlauncher/cuberite/tallybook probed in wave.
+
+cont.2155 — byte array sign-extension pin GREEN:
+- byte_array_reads_sign_extend: 200 stored reads back as exactly -56 — sign-extension semantics pinned (zero-extension would read 200). Primitive array lane extended beyond int. Suite 1028+.
+- Exact next: census re-confirmation; one correctness pin per segment; deferred list unchanged.
