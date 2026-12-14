@@ -42211,3 +42211,11 @@ because the construction-time seed never runs for it specifically.
 default this builds on.
 
 cont.2080 — housekeeping: raw evidence logs gzipped in docs/evidence (16 logs), stale shared target/debug removed (1.6G reclaimed — per-segment target/20XX dirs are the norm); headroom 1.2Gi → 2.7Gi. Merged-tree verification next: lib.rs auto-merged with concurrent session edits at cont.2079 push; full suite re-run pins green state.
+
+cont.6783 — kotlinquiz: GAME #19 deep chain verified — name input → START → Q1 delivery → answer select + SUBMIT → advanced to Q2 w/ correct button-state change (GET NEXT QUESTION). fossify messages: correct empty-state render.
+
+cont.6784 — openhab: SKIP chain verified → main (empty sitemap correct no-server degradation).
+
+cont.6785 — findmybus: high-fidelity welcome w/ correct emoji glyphs + radio preselection. regexcrossword: partial (snackbar yes, board empty).
+
+cont.6786 — secuso ruler #16: FLAGSHIP instrument render — cm ruler w/ correct mm subdivision ticks both edges.
