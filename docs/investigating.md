@@ -42069,3 +42069,10 @@ cont.6753 — melodeon: billthefarmer #13 instrument render. speakthat: onboardi
 cont.6754 — wave: goblim shell, metrictime welcome render.
 
 cont.6755 — twistcubee: FLAGSHIP live-animated 3D Rubik's cube rendering (rotation visibly progresses between frames — real-time 3D canvas pipeline!). PLAY hit-negative despite tapview Button resolution.
+
+cont.2075 — exception slow-path lazy capture ACCEPTED on deep-chain evidence (measurement-overturns-reject):
+- Deep-chain bench (guest a→b→c, c throws; real-app shape) built: eager baseline 2194ns/9.02 allocs per throw — costs scale with stack depth as predicted. Shallow shape for reference: 1025ns/5.02.
+- Lazy capture re-implemented as `ThrowSite::Snapshot(Box<[GIdx]>)` — one boxed-slice alloc at athrow regardless of depth; formatting deferred until an uncaught-report/stack-trace path reads it (render at jdk/android.rs println, getStackTrace string build, jdk/lang.rs printStackTrace guest channel, describe_throw). The cont.2074 regression was an artifact of the Rc<Vec<GIdx>> encoding (2 allocs); Box<[GIdx]> is 1.
+- Measured (isolated, one-bench-per-process): deep-chain 9.02→7.02 allocs (-22%), 2194→1872ns; shallow 5.02→5.02 neutral — strictly dominant, ACCEPTED. Evidence: docs/evidence/exception-deep-chain-lazy-cont2075.log + exception-shallow-lazy-cont2075.log.
+- Pin: lazy_throw_site_materializes_full_detail_after_unwind — exception inspected AFTER frames unwound still carries correct type + throwing method identity (no stale/missing state). Suite 937+green.
+- Exact next: re-run virtual-scalar + widget census isolated to confirm 4.00 on this tree; measure next unmeasured census surface; one correctness/edge-case pin per segment.

@@ -7056,7 +7056,7 @@ fn throwable_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<O
                     msg = detail.clone();
                 }
                 if let Some(site) = vm.throw_sites.get(&h) {
-                    eprintln!("[guest] {}: {msg} at {site}", dotted(&d));
+                    eprintln!("[guest] {}: {msg} at {}", dotted(&d), site.render(vm));
                 } else {
                     eprintln!("[guest] {}: {}", dotted(&d), msg);
                 }

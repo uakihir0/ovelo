@@ -15038,7 +15038,7 @@ fn log_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                         let site = vm
                             .throw_sites
                             .get(&th)
-                            .map(|t| format!(" at {t}"))
+                            .map(|t| format!(" at {}", t.render(vm)))
                             .unwrap_or_default();
                         eprintln!(
                             "[{}/{}]   {}: {s}{site}",
@@ -15111,7 +15111,7 @@ fn log_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                         }
                     }
                     if let Some(site) = vm.throw_sites.get(&th) {
-                        out.push_str(&format!("\n\tthrown at {site}"));
+                        out.push_str(&format!("\n\tthrown at {}", site.render(vm)));
                     }
                     out
                 }
