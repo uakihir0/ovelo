@@ -11494,6 +11494,37 @@ impl Vm {
         // RememberedCoroutineScope.cancelIfCreated entirely. Tests
         // whether the session-scope cancellation is what kills the
         // compose input write path (compat.md cont.268).
+        // OVELO_CANCELDBG: trace every coroutine cancellation entry
+        // point — RememberedCoroutineScope.cancelIfCreated, kotlinx
+        // JobSupport cancel paths, and scoped coroutine cancel calls.
+        // Cancellation is silent in normal operation; the feeder stall
+        // investigation (cont.7114) needed to know whether and when the
+        // search coroutine's job is cancelled relative to the tap.
+        if crate::dbg_flag("OVELO_CANCELDBG") {
+            if let Some(d) = self.dex_of(midx) {
+                if let Ok(m) = d.method(gl(midx)) {
+                    if let (Ok(td), Ok(n)) =
+                        (d.type_descriptor(m.class_idx as u32), d.string(m.name_idx))
+                    {
+                        if (td.contains("RememberedCoroutineScope") && n == "cancelIfCreated")
+                            || (td.starts_with("Lkotlinx/coroutines/")
+                                && matches!(
+                                    n.as_str(),
+                                    "cancel" | "cancelInternal" | "cancelImpl$kotlinx_coroutines_core"
+                                        | "makeCancelling" | "cancelCoroutine" | "invokeOnCompletion"
+                                ))
+                        {
+                            eprintln!(
+                                "[canceldbg] {}.{} recv={:?}",
+                                td,
+                                n,
+                                args.first().map(|v| std::mem::discriminant(v))
+                            );
+                        }
+                    }
+                }
+            }
+        }
         if crate::dbg_flag("OVELO_SCOPE_NOCANCEL") {
             if let Some(d) = self.dex_of(midx) {
                 if let Ok(m) = d.method(gl(midx)) {
@@ -40657,6 +40688,49 @@ fn long_to_double_rounds_boundary_to_nearest_even() {
         r,
         Some(V::F64(9007199254740992.0)),
         "2^53+1 must round to nearest-even 2^53"
+    );
+}
+
+// double-to-float narrowing rounding pin (cont.2393): narrowing
+// conversion rounds correctly — 0.1d yields the nearest float
+// 0.1f (0x3dcccccd), not a truncation of the double mantissa.
+#[test]
+fn double_to_float_narrows_with_correct_rounding() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/D2f;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "F",
+            params: &[],
+            is_virtual: false,
+            regs: 4,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0018, 0x999a, 0x9999, 0x9999, 0x3fb9, // u0-4: const-wide v0,bits(0.1d) — struct.pack-verified
+                0x028c, // u5: double-to-float v2,v0 — 12x (B<<4)|A = (0<<4)|2 = 0x02, op 0x8c
+                0x020f, // u6: return v2 — narrow return AA=2
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/D2f;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("double-to-float invoke must succeed"),
+    };
+    assert_eq!(
+        r,
+        Some(V::F32(0.1)),
+        "0.1d must narrow to the nearest float 0.1f"
     );
 }
 
