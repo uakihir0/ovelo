@@ -45062,3 +45062,5 @@ cont.2387 — if-gt/if-le equality-boundary pins GREEN (+2 tests): gt exclusive 
 cont.2388 — sput/sget-object roundtrip pin GREEN (+1 test) + scalar census re-confirmed isolated: 4.00 allocs/call, 652ns — evidence scalar-confirm-cont2388.log.gz. Static object storage preserves liveness through store/load cycle. Exact next: aput-object/aget-object array reference roundtrip pin + full-suite re-verification soon; census cadence maintained; deferred list unchanged.
 
 cont.2389 — aput/aget-object array roundtrip pin GREEN (+1 test): object element storage preserves liveness through store/load at same index. Exact next: array-store null value pin (storing null into object array is legal) + shallow-throw census cadence; deferred list unchanged.
+
+cont.2390 — aput-object null value pin GREEN (+1 test): null stores legally into object arrays — null assignable to every reference type. Exact next: shallow-throw census cadence re-confirm + int-to-float rounding boundary pin or move-wide register independence; deferred list unchanged.

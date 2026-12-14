@@ -40523,6 +40523,57 @@ fn aput_aget_object_roundtrips_reference() {
     assert_eq!(r, Some(V::I32(1)), "stored object element must read back non-null");
 }
 
+// aput-object null value pin (cont.2390): storing null into an object
+// array is legal dex — null is assignable to every reference type, no
+// array-store exception.
+#[test]
+fn aput_object_null_value_is_legal() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Apn;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 4,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x1112, // u0: const/4 v1,1 — array len
+                0x1023, 0x0000, // u1-2: new-array v0,v1,[Ljava/lang/Object; — type idx patched
+                0x0212, // u3: const/4 v2,0 — null value; lit 0 A=2 → 0x0212
+                0x0312, // u4: const/4 v3,0 — index zero
+                0x024d, 0x0300, // u5-6: aput-object v2,v0,v3 — storing null must NOT throw
+                0x1312, // u7: const/4 v3,1 — success value
+                0x030f, // u8: return v3
+            ],
+            tries: vec![],
+        }],
+    };
+    ovelo_dex::testdex::extra_type("[Ljava/lang/Object;");
+    ovelo_dex::testdex::extra_type("Ljava/lang/Object;");
+    let (mut bytes, ix) = build(&[cls]);
+    let tarr = ix.t("[Ljava/lang/Object;") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x1023 {
+            bytes[i + 2..i + 4].copy_from_slice(&tarr.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Apn;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("null store into object array must be legal"),
+    };
+    assert_eq!(r, Some(V::I32(1)), "method must complete past the null store");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
