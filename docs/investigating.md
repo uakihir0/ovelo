@@ -45549,3 +45549,5 @@ cont.7177 — es.pile correct onboarding (honest note: hero image blank — asyn
 cont.2426 — const/16 sign-extension pin GREEN (+1 test) + ref census re-confirmed isolated: 8.00 allocs/call — evidence ref-dispatch-confirm-cont2426.log.gz. lit16 negative sign-extends narrow. Exact next: deep census cadence + xor-long register-shape or iget-wide pair-alignment pin; deferred list unchanged.
 
 cont.7178 — flip_a_coin correct coin bitmap (honest note: black rectangle defect region) but FLIP hit-negative.
+
+cont.2427 — float-to-int positive-infinity saturation pin GREEN (+1 test) + deep census re-confirmed isolated: 7.02 allocs/throw — evidence deep-throw-confirm-cont2427.log.gz. +inf → INT_MAX completes sign symmetry of conversion saturation. Exact next: shallow census cadence + invoke-static arg-order pin or double-to-int positive-infinity counterpart; deferred list unchanged.
