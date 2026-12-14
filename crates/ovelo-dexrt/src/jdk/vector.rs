@@ -2146,11 +2146,9 @@ pub(crate) fn drawable_shape_kind(rv: RCtx<'_>, res_id: u32) -> Option<i32> {
     }
     let res = rv.res;
     let els = res.document(res_id)?;
-    let mut in_shape = false;
     for el in els.iter() {
         match el.name.as_str() {
             "shape" => {
-                in_shape = true;
                 for a in &el.attrs {
                     if a.name == "shape" {
                         if let Value::Int(k) = a.value {
@@ -2160,7 +2158,7 @@ pub(crate) fn drawable_shape_kind(rv: RCtx<'_>, res_id: u32) -> Option<i32> {
                 }
                 return Some(0); // shape element present, kind default rect
             }
-            "item" if !in_shape => {
+            "item" => {
                 // ripple/selector content item: skip mask items, recurse
                 // into referenced drawables; inline children are flat
                 // siblings scanned by the outer loop naturally.
@@ -3310,7 +3308,7 @@ mod intrinsic_tests {
                 let parsed = super::parse_path(&full);
                 let pts: Vec<usize> = parsed.iter().map(|sp| sp.pts.len()).collect();
                 let first = parsed.first().and_then(|sp| sp.pts.first().copied());
-                eprintln!("[wprobe] {id:#x} {name} path: fill={fill:?} stroke={stroke:?} nsub={} pts={pts:?} first={first:?} fulllen={}", parsed.len(), full.len());
+                eprintln!("[wprobe] {id:#x} {name} path: data={data:?} fill_raw={fill_raw:?} fill={fill:?} stroke={stroke:?} nsub={} pts={pts:?} first={first:?} fulllen={}", parsed.len(), full.len());
             }
             let root = els.iter().find(|e| e.depth == 0);
             if let Some(r) = root {
@@ -3386,6 +3384,7 @@ mod intrinsic_tests {
         }
     }
 
+    #[allow(dead_code)]
     fn keepass_named_res_probe() {
         let home = std::env::var("HOME").unwrap();
         let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");

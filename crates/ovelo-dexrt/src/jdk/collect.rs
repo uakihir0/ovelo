@@ -3320,7 +3320,7 @@ fn parse_properties_line(line: &str) -> Option<(String, String)> {
     // key text accumulates as UTF-16 units — supplementary \u escape
     // pairs must combine exactly like they do in values.
     let mut key_units: Vec<u16> = Vec::new();
-    let mut push_char = |units: &mut Vec<u16>, c: char| {
+    let push_char = |units: &mut Vec<u16>, c: char| {
         let mut buf = [0u16; 2];
         units.extend_from_slice(c.encode_utf16(&mut buf));
     };
@@ -8694,7 +8694,7 @@ mod vector_tests {
 #[cfg(test)]
 mod park_drain_tests {
     use super::P_TREE_COMPARATOR;
-    use crate::jdk::{backing_handle, pseudo_set, V};
+    use crate::jdk::{pseudo_set, V};
     use crate::Vm;
     use ovelo_dex::testdex::*;
 
@@ -9523,19 +9523,6 @@ mod park_drain_tests {
             }
             None
         }
-        fn unbox_i64(vm: &Vm, v: V) -> Option<i64> {
-            if let V::Ref(h) = v {
-                if let Some(crate::value::Obj::Host {
-                    state: crate::value::HostState::Slot(crate::value::V::I64(x)),
-                    ..
-                }) = vm.heap.get(h)
-                {
-                    return Some(*x);
-                }
-            }
-            None
-        }
-
         // summingInt: 1+2+3=6 boxed; overflow wraps; empty is zero.
         let idm = V::Ref(vm.instantiate("Ltest/ToIntId;").expect("id mapper"));
         let coll = match crate::jdk::call(&mut vm, cc, "summingInt", "", &[idm]) {
@@ -11710,7 +11697,7 @@ mod tests {
         let qc = "Ljava/util/concurrent/ArrayBlockingQueue;";
         // construct with capacity 2 — <init>(I)
         let q = crate::jdk::host(&mut vm, qc, crate::HostState::List(Vec::new()));
-        if let V::Ref(qh) = q {
+        if let V::Ref(_) = q {
             let _ = crate::jdk::call(&mut vm, qc, "<init>", "(I)V", &[q, V::I32(2)]);
             let x = crate::jdk::jstr(&mut vm, "x");
             let y = crate::jdk::jstr(&mut vm, "y");
@@ -11737,7 +11724,7 @@ mod tests {
         // oracle: PriorityBlockingQueue extracts min-first, not FIFO
         let pc = "Ljava/util/concurrent/PriorityBlockingQueue;";
         let pq = crate::jdk::host(&mut vm, pc, crate::HostState::List(Vec::new()));
-        if let V::Ref(ph) = pq {
+        if let V::Ref(_) = pq {
             let _ = crate::jdk::call(&mut vm, pc, "<init>", "()V", &[pq]);
             for n in [5i32, 1, 3] {
                 let iv = crate::jdk::host(&mut vm, "Ljava/lang/Integer;", crate::HostState::Slot(V::I32(n)));
@@ -11776,7 +11763,7 @@ mod tests {
         // LinkedBlockingQueue() unbounded — remainingCapacity MAX
         let lc = "Ljava/util/concurrent/LinkedBlockingQueue;";
         let lq = crate::jdk::host(&mut vm, lc, crate::HostState::List(Vec::new()));
-        if let V::Ref(lh) = lq {
+        if let V::Ref(_) = lq {
             let _ = crate::jdk::call(&mut vm, lc, "<init>", "()V", &[lq]);
             let rc = crate::jdk::call(&mut vm, lc, "remainingCapacity", "", &[lq]);
             assert!(matches!(rc, Ok(Some(Some(V::I32(i32::MAX))))), "unbounded LinkedBlockingQueue");
@@ -12228,12 +12215,18 @@ mod properties_store_tests {
         );
         let k = vm.heap.intern_str("modified");
         let v = vm.heap.intern_str("yes");
-        crate::jdk::call(
-            &mut vm,
-            "Ljava/util/Properties;",
-            "setProperty",
-            "",
-            &[V::Ref(props), V::Ref(k), V::Ref(v)],
+        assert!(
+            matches!(
+                crate::jdk::call(
+                    &mut vm,
+                    "Ljava/util/Properties;",
+                    "setProperty",
+                    "",
+                    &[V::Ref(props), V::Ref(k), V::Ref(v)],
+                ),
+                Ok(Some(_))
+            ),
+            "setProperty must resolve without throwing"
         );
         let tmp = std::env::temp_dir().join(format!("ovelo-props-{}.txt", std::process::id()));
         let _ = std::fs::remove_file(&tmp);
@@ -12241,12 +12234,18 @@ mod properties_store_tests {
         // in store()'s handling of HostState::File, not in path wiring.
         let file = std::fs::File::create(&tmp).unwrap();
         let fos = vm.alloc_host("Ljava/io/FileOutputStream;", HostState::File(file));
-        crate::jdk::call(
-            &mut vm,
-            "Ljava/util/Properties;",
-            "store",
-            "",
-            &[V::Ref(props), V::Ref(fos)],
+        assert!(
+            matches!(
+                crate::jdk::call(
+                    &mut vm,
+                    "Ljava/util/Properties;",
+                    "store",
+                    "",
+                    &[V::Ref(props), V::Ref(fos)],
+                ),
+                Ok(Some(_))
+            ),
+            "store must resolve without throwing"
         );
         drop(vm);
         let body = std::fs::read_to_string(&tmp).unwrap_or_default();
