@@ -41952,3 +41952,5 @@ cont.6741 — secuso minesweeper (#16): deep chain — SKIP → difficulty carou
 cont.6742 — keystoneradio: correct "Connecting… 0%" degenerate render. cryptomator lite no window.
 
 cont.6743 — fossify gallery: media-store enumeration correct (Pictures folder count 4) + thumbnail decodes (green-striped corruption family — partial). Layout measure issues.
+
+cont.6744 — pulsemusic: beautiful home render (colorful quick actions + correct bottom nav) but Track picker no navigation.
