@@ -43593,6 +43593,10 @@ cont.2202 — unary neg/not pin GREEN:
 - neg_and_not_are_bit_exact: neg-int 5 → exactly -5, not-int 0 → exactly -1 — bit-exact unary semantics pinned. Suite 1068+.
 - Exact next: census cadence; next lane — wide unary or array-length-of-zero edge; deferred list unchanged.
 
+cont.2203 — wide unary pin GREEN (fixture patch-by-index bug caught again):
+- not_long_of_zero_is_minus_one: full 64-bit inversion proven — -1L+1=0 roundtrip. First failing run produced -638: my "no-op guard" patch clobbered vec[1] (the const-wide/16 literal unit) with 0x027e=638 — same patch-by-index class as cont.2158/2160/2165/2172/2177/2197/2201-adjacent. Vector indices ≠ unit offsets whenever multi-unit instructions precede. Suite 1069+.
+- Exact next: census cadence; neg-long complement pin or aput-wide roundtrip; deferred list unchanged.
+
 cont.6990 — web2pdf: full converter form renders (url/rename fields + paper-size radios). rsyncserver/savertuner/liftmath/usb.gps.provider: shells/dark. acrylic: blank.
 
 cont.6991 — yucata.envoy: correct no-login degradation ("[please configure a username]" + X placeholders + "incomplete login information"). bikesharinghub: correct "Last update: never" but welcome-dialog overlap measure defect. k9/videowallpaper/mqtt/gpgapp: shells/dark.

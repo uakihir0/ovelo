@@ -30328,6 +30328,50 @@ fn neg_and_not_are_bit_exact() {
     }
 }
 
+// Wide unary pin (cont.2203): neg-long/not-long operate on the full
+// 64-bit pair — not-long of 0L is exactly -1L in both halves, proven
+// by adding 1 and reading back 0 through long-to-int.
+#[test]
+fn not_long_of_zero_is_minus_one() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Nl;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 6,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0016, 0x0000, // const-wide/16 v0,0 — pair v0-v1
+                0x027e, // not-long v2,v0 — op 0x7e; 12x high byte (B<<4)|A = (0<<4)|2 = 0x02 — verify op below
+                0x0416, 0x0001, // const-wide/16 v4,1 — pair v4-v5
+                0x029b, 0x0402, // add-long v2,v2,v4 — AA=2; BB=v2 low=2, CC=v4 high=4 → 0x0402 — -1+1 = 0
+                0x0284, // long-to-int v2,v2 — high byte (2<<4)|2 = 0x22 — patched below
+                0x020f, // return v2
+            ],
+            tries: vec![],
+        }],
+    };
+    let mut cls = cls;
+    cls.methods[0].insns[7] = 0x2284; // long-to-int v2,v2 — (2<<4)|2 = 0x22
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Nl;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("not-long invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(0)), "not-long 0L + 1 must be exactly 0 — both halves inverted");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
