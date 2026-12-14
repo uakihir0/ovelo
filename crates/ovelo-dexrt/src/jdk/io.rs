@@ -25812,6 +25812,7 @@ mod stream_forward_tests {
         assert_eq!(out, "hello");
     }
 
+    #[test]
     fn stream_write_bytes_gzip_roundtrip_into_baos() {
         let mut vm = bare_vm();
         let sink = vm.alloc_host(
@@ -27421,6 +27422,7 @@ mod regex_matcher_tests {
         }
     }
 
+    #[test]
     fn matcher_named_groups_resolve_and_expand() {
         let c = ovelo_dex::testdex::C {
             ext: false,

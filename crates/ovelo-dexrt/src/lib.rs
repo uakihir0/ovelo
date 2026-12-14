@@ -22745,6 +22745,7 @@ mod tests {
         );
     }
 
+    #[test]
     fn empty_string_char_at_throws_index_out_of_bounds() {
         // cont.1809 regression lock: KeePassDX's StringUtil.toFormattedColorInt
         // does an unguarded `this[0]` (upstream relies on the standard Java
@@ -22872,6 +22873,7 @@ mod tests {
         );
     }
 
+    #[test]
     fn assignable_walks_missing_intermediate() {
         // LCustomBtn subclasses Button, but the DEX never names the
         // intermediate TextView — the framework chain must still reach
@@ -37217,6 +37219,14 @@ fn shl_long_2addr_shifts_wide_in_place() {
             tries: vec![],
         }],
     };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Shl2a;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("shl-long/2addr invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I64(12)), "3L << 2 must be 12");
 }
 
 // ushr-long/2addr fill pin (cont.2333): negative wide value shifts
@@ -37248,6 +37258,18 @@ fn ushr_long_2addr_zero_fills() {
             tries: vec![],
         }],
     };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Ushl2a;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("ushr-long/2addr invoke must succeed"),
+    };
+    assert_eq!(
+        r,
+        Some(V::I64(0x0fff_ffff_ffff_ffff)),
+        "-1L >>> 4 must zero-fill the high bits"
+    );
 }
 
 // sub-float/2addr operand-order pin (cont.2334): float 2addr forms
