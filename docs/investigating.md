@@ -45998,3 +45998,5 @@ cont.2460 — mul-long/2addr write-back pin GREEN after fixture fix (+1 test; 65
 cont.7215 — GAME #37 secuso dicer (family #28): OKAY chain → correct main (5 dice correct pip faces) → ROLL THE DICE fired: re-rolled 5+1+4+4+6 with Sum: 20 EXACTLY matching pip arithmetic — dice+sum chain end-to-end. Honest note: 'Number of dice: 56'/'Number of faces:' label overlap (measure family).
 
 cont.7216 — fdroidbuildstatus severe layering-collapse specimen: multiple screens render simultaneously overlapping (build-status fields + welcome dialog + bottom nav all stacked — ttleditor/robozzle family). mather/polycal correct shells. andraw dark dense canvas.
+
+cont.7217 — dnshero correct mascot bitmap + input structure but domain typing hit-negative (no echo). opennotescanner/moodledirect dense positives. spacetraderclassic dense dark.
