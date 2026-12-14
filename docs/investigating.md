@@ -43979,3 +43979,5 @@ those needs thread-state visibility the current probes can't give —
 deferred as the open performance question with all negative results
 recorded. Thread.sleep census instrumentation added to the lang.rs
 worker path (ms>=10 only) for future probes.
+
+cont.7023 — eidetic: number-memory game renders with correct heart-lives HUD + numbered cards (measure clipping defects). voltagedrop: correct form labels with measure defects. webtube/brainf/circuittraining/basiccashflow: shells/dark.
