@@ -32145,6 +32145,46 @@ fn mul_int_lit16_uses_wide_literal() {
     assert_eq!(r, Some(V::I32(2100)), "7 * 300 must be 2100 — lit16 wide literal");
 }
 
+// add-int/lit16 negative literal pin (cont.2247): the 16-bit
+// literal sign-extends — 7 + (-300) = -293. Zero-extension computes
+// 7 + 65236 which differs observably.
+#[test]
+fn add_int_lit16_sign_extends_literal() {
+    let mut cls = C {
+        ext: false,
+        class: "Lpin/A16;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 2,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x7012, // u0 const/4 v0,7
+                0x01d0, 0x0000, // u1-2 add-int/lit16 v1,v0 — op 0xd0; A=1 bits 8-11, B=0 bits 12-15; lit patched
+                0x010f, // u3 return v1
+            ],
+            tries: vec![],
+        }],
+    };
+    cls.methods[0].insns[2] = (-300i16) as u16; // signed lit16
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/A16;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("add-lit16 invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(-293)), "7 + (-300) must be -293 — lit16 sign-extended");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
