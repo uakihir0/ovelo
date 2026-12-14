@@ -43992,6 +43992,93 @@ fn invoke_direct_range_calls_private_method() {
     assert_eq!(r, Some(V::I32(5)), "range-form direct invocation reaches private method");
 }
 
+// invoke-interface/range dispatch pin (cont.2464): the range form of
+// interface invocation resolves to the implementation with receiver
+// first in the consecutive range.
+#[test]
+fn invoke_interface_range_dispatches_to_implementation() {
+    let iface = C {
+        ext: false,
+        class: "Lpin/IfrI;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "val",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: true,
+            regs: 1,
+            ins: 1,
+            outs: 0,
+            insns: vec![0x000e],
+            tries: vec![],
+        }],
+    };
+    let imp = C {
+        ext: false,
+        class: "Lpin/IfrImp;",
+        sup: None,
+        ifaces: &["Lpin/IfrI;"],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![
+            M {
+                name: "val",
+                lits: &[],
+                ret: "I",
+                params: &[],
+                is_virtual: true,
+                regs: 2,
+                ins: 1,
+                outs: 0,
+                insns: vec![
+                    0x0013, 0x0008, // u0-1: const/16 v0,8
+                    0x000f, // u2: return v0
+                ],
+                tries: vec![],
+            },
+            M {
+                name: "mk",
+                lits: &[],
+                ret: "I",
+                params: &[],
+                is_virtual: false,
+                regs: 2,
+                ins: 0,
+                outs: 1,
+                insns: vec![
+                    0x0022, 0x0000, // u0-1: new-instance v0 — patched with Impl
+                    0x0178, 0x0000, 0x0000, // u2-4: invoke-interface/range {v0},val — op 0x78 count=1 → 0x0178 — idx patched with IFACE method
+                    0x010c, // u5: move-result v1
+                    0x010f, // u6: return v1
+                ],
+                tries: vec![],
+            },
+        ],
+    };
+    let (mut bytes, ix) = build(&[iface, imp]);
+    let ty = ix.t("Lpin/IfrImp;") as u16;
+    let mi = ix.m("Lpin/IfrI;", "val") as u16;
+    for i in (0..bytes.len().saturating_sub(6)).step_by(2) {
+        let w = u16::from_le_bytes([bytes[i], bytes[i + 1]]);
+        if w == 0x0022 {
+            bytes[i + 2..i + 4].copy_from_slice(&ty.to_le_bytes());
+        } else if w == 0x0178 {
+            bytes[i + 2..i + 4].copy_from_slice(&mi.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/IfrImp;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("invoke-interface/range must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(8)), "range-form interface dispatch must reach implementation");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern

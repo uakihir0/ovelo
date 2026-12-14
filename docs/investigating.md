@@ -46008,3 +46008,5 @@ cont.7217 — dnshero correct mascot bitmap + input structure but domain typing 
 cont.2463 — invoke-direct/range private-method pin GREEN first-try (+1 test) + shallow census re-confirmed isolated: 5.02 allocs/throw — evidence shallow-throw-confirm-cont2463.log.gz. Range-form coverage: virtual/static/direct done; interface + super remain. Exact next: deep census cadence + invoke-interface/range pin; deferred list unchanged.
 
 cont.7218 — spacevertex landscape CREATE GAME chain: correct multiplayer menu → correct 'Waiting for your friend to connect…' server-listen state + correct LAN remediation note. Landscape input mapping confirmed again. babydots/pilltime/texetescribe/fulguris dense positives.
+
+cont.2464 — invoke-interface/range dispatch pin GREEN first-try (+1 test; interface method idx + receiver-first range resolves to impl) + deep census re-confirmed isolated: 7.02 allocs/throw — evidence deep-throw-confirm-cont2464.log.gz. Range forms now: virtual/static/direct/interface — super remains. Exact next: shallow census cadence + invoke-super/range pin; deferred list unchanged.
