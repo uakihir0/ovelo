@@ -4915,6 +4915,91 @@ impl Vm {
         covered * 2 > total
     }
 
+    /// Rects where substantive dex chrome overlaps the webview from
+    /// above (later siblings in z-order). The host overlay is a native
+    /// view composited ABOVE the entire dex framebuffer, so any chrome
+    /// the app intentionally overlaps — bottom toolbars, floating
+    /// buttons — is invisible and untouchable unless the overlay's frame
+    /// is clipped to exclude these regions (FOSS Browser's bottom bar,
+    /// cont.7069). The framebuffer already renders the chrome in those
+    /// regions, so clipping the overlay is sufficient for both visual
+    /// and input correctness when the chrome is opaque; translucent
+    /// overlap is the documented approximation loss (page content does
+    /// not show through beneath it).
+    pub fn webview_overlap_rects(&self, webview: u32) -> Vec<(i32, i32, i32, i32)> {
+        fn intersects(a: (i32, i32, i32, i32), b: (i32, i32, i32, i32)) -> bool {
+            a.0 < b.2 && a.2 > b.0 && a.1 < b.3 && a.3 > b.1
+        }
+        fn intersect(a: (i32, i32, i32, i32), b: (i32, i32, i32, i32)) -> Option<(i32, i32, i32, i32)> {
+            if !intersects(a, b) {
+                return None;
+            }
+            Some((a.0.max(b.0), a.1.max(b.1), a.2.min(b.2), a.3.min(b.3)))
+        }
+        fn collect(
+            vm: &Vm,
+            h: u32,
+            rect: (i32, i32, i32, i32),
+            depth: usize,
+            out: &mut Vec<(i32, i32, i32, i32)>,
+        ) {
+            if depth > 96 || out.len() >= 16 {
+                return;
+            }
+            let Some(info) = vm.dex_view(h) else {
+                return;
+            };
+            if !info.visible {
+                return;
+            }
+            let here = vm.view_abs_frame(h);
+            let substantive = info.bg_color.is_some_and(|c| (c as u32) >> 24 != 0)
+                || info.text.is_some()
+                || info.image.is_some();
+            if substantive {
+                if let Some(f) = here.and_then(|f| intersect(f, rect)) {
+                    out.push(f);
+                }
+                return;
+            }
+            if !here.is_some_and(|f| intersects(f, rect)) {
+                return;
+            }
+            for child in info.children.iter() {
+                collect(vm, *child, rect, depth + 1, out);
+            }
+        }
+
+        let mut out = Vec::new();
+        let Some(info) = self.dex_view(webview) else {
+            return out;
+        };
+        if !info.visible {
+            return out;
+        }
+        let Some(rect) = self.view_abs_frame(webview) else {
+            return out;
+        };
+        let mut child = webview;
+        let mut parent = info.parent;
+        for _ in 0..64 {
+            if parent == 0 {
+                break;
+            }
+            let Some(pinfo) = self.dex_view(parent) else {
+                break;
+            };
+            if let Some(pos) = pinfo.children.iter().position(|h| *h == child) {
+                for sibling in pinfo.children.iter().skip(pos + 1) {
+                    collect(self, *sibling, rect, 0, &mut out);
+                }
+            }
+            child = parent;
+            parent = pinfo.parent;
+        }
+        out
+    }
+
     /// Drain WebView navigation/script requests in guest order.
     pub fn drain_webview_requests(&mut self) -> Vec<(u32, String, Option<u32>)> {
         std::mem::take(&mut self.webview_requests)
@@ -35655,6 +35740,135 @@ fn rem_double_infinity_dividend_is_nan() {
         Err(_) => panic!("rem-double inf dividend must not throw"),
     };
     assert_eq!(r, Some(V::I32(-1)), "inf % 1.5 must be NaN");
+}
+
+// div-double IEEE edge pins (cont.2309): finite/zero yields signed
+// infinity (never throws) — the double-width completion of the float
+// division matrix.
+#[test]
+fn div_double_by_zero_yields_infinity_not_throw() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Ddz;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 9,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                // u0-4: const-wide v0,1.5 — units 0,0,0,0x3ff8
+                0x0018, 0x0000, 0x0000, 0x0000, 0x3ff8u16,
+                // u5-9: const-wide v2,0.0
+                0x0218, 0x0000, 0x0000, 0x0000, 0x0000,
+                // u10-11: div-double v4,v0,v2 — op 0xae 23x
+                0x04ae, 0x0200,
+                // u12-16: const-wide v6,+inf — AA=6 → 0x0618; units 0,0,0,0x7ff0
+                0x0618, 0x0000, 0x0000, 0x0000, 0x7ff0u16,
+                // u17-18: cmpl-double v8,v4,v6 — equal infinities → 0; AA=8; BB=v4 low, CC=v6 high → 0x0604
+                0x082f, 0x0604,
+                0x080f, // u19: return v8 — 11x AA=8
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Ddz;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("div-double by zero must not throw"),
+    };
+    assert_eq!(r, Some(V::I32(0)), "1.5/0.0 must equal +inf exactly (cmpl 0)");
+}
+
+// div-double zero-over-zero pin (cont.2309): 0.0/0.0 is NaN.
+#[test]
+fn div_double_zero_over_zero_is_nan() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Dzz;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 8,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0018, 0x0000, 0x0000, 0x0000, 0x0000, // const-wide v0,0.0
+                0x0218, 0x0000, 0x0000, 0x0000, 0x0000, // const-wide v2,0.0
+                0x04ae, 0x0200, // div-double v4,v0,v2
+                0x062f, 0x0404, // cmpl-double v6,v4,v4 — NaN → -1
+                0x060f, // return v6
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Dzz;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("div-double 0/0 must not throw"),
+    };
+    assert_eq!(r, Some(V::I32(-1)), "0.0/0.0 must be NaN");
+}
+
+// shl-long 6-bit count mask pin (cont.2310): long shifts mask the
+// count to 6 bits — 1<<65 must be 2 (count 65 & 63 = 1), never 0 or
+// a 32-bit-masked result.
+#[test]
+fn shl_long_count_masks_to_6_bits() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Shl6;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "J",
+            params: &[],
+            is_virtual: false,
+            regs: 5,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                // u0-4: const-wide v0,1
+                0x0018, 0x0001, 0x0000, 0x0000, 0x0000,
+                // u5-6: const/16 v2,65 — hmm shl-long count register holds int; v2 single reg
+                0x0213, 0x0041,
+                // u7-8: shl-long v3? — wide dest needs pair v3,v4 — regs 5 ok. op 0xa3 23x: AA=v3; BB=v0 low, CC=v2 high → 0x0200
+                0x03a3, 0x0200,
+                0x0310, // u9: return-wide v3 — op 0x10, 11x AA=3
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Shl6;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("shl-long invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I64(2)), "1L << 65 must mask count to 1 → 2");
 }
 
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
