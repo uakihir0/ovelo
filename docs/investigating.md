@@ -44616,3 +44616,5 @@ cont.7080 — starcom.snd webradio PLAY CHAIN: correct mascot+speaker bitmaps �
 cont.2319 — check-cast array-to-Object pin GREEN (+1 test):
 - check_cast_array_to_object_passes: int[] casts to Object without throwing — first-try green. Array type-lattice coverage complete (instanceof + check-cast both directions).
 - Exact next: array-store primitive mismatch reject or deep census re-confirm cadence; deferred list unchanged.
+
+cont.7081 — notificationlog correct layered state: notification-access prompt + correct app-grid vector icon + correct empty copy. bobball negative: game canvas renders tiny/mis-scaled in window center (scale defect specimen). decsync/plungetracker shells render.
