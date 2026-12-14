@@ -42091,3 +42091,5 @@ cont.6763 — onpc: rich AV-receiver-control render (tabs/seekbars/search dialog
 cont.6764 — siggen: billthefarmer #14 instrument render, LANDSCAPE rotation, accurate 1000Hz/-20dB display.
 
 cont.6765 — wave: tabletoptools partial render, snake black.
+
+cont.6766 — websdr: FLAGSHIP SDR-radio instrument render (waterfall axis/bandwidth/mode radios correct preselection).
