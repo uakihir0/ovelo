@@ -45862,3 +45862,5 @@ upstream bug tracker entry are worth a cheap lookup when the leaf
 resumes.
 
 cont.7204 — dice.overflow correct board render (5x5 grid + correct red/blue dice with accurate 5-pip faces) but cell taps hit-negative (custom-canvas hit family). Not a playable game yet.
+
+cont.7205 — musicsearch correct MusicBrainz shell (resource spinner + 4-tab nav) but compose search-field typing negative — no text echo, spinner persists (compose input family).
