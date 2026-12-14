@@ -41604,3 +41604,5 @@ input gates insensitive, canonical-sweep ran pre-change).
 **next:** (1) the wrap-lane distinguishing probe above; (2)
 OVELO_MAINPARK_WORKERONLY boot experiment (menu-NPE frequency);
 (3) tasks.org firstboot re-verification on current main.
+
+cont.6700 — createpdf: deep chain verified — SKIP onboarding → main grid → Text to PDF creator (font family/size/color/page-size/password options all correct). 2-level navigation.
