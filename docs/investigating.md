@@ -42914,3 +42914,8 @@ cont.2124 — sparse-switch pin GREEN:
 - Exact next: packed-switch pin; census re-confirmation; deferred list unchanged.
 
 cont.6921 — wave batch: memetro login render correct (custom logo bitmap, correct checkbox state, Spanish locale strings). qralarm: shell renders with correct zero-state and permission dialog BUT decisive measure-overlap defect evidence (title overlaps subtitle, dialog text overlaps buttons — measure-collapse family specimen). dnstoggle/whatsappwebtogo/muzeiapod/cityzen/archwiki/kifossk/lmsmaterial/smsforward/noto probed.
+
+cont.2125 — packed-switch pin GREEN + housekeeping:
+- packed_switch_dispatches_on_contiguous_keys: in-range key hits case (I32(7)), out-of-range falls to default (I32(6)) — first_key+index table machinery verified. Switch lane complete (sparse+packed). Suite 999+.
+- Housekeeping: gzipped 25 remaining raw evidence artifacts; evidence dir compressed.
+- Exact next: measured improvement probe or data-backed reject; one correctness pin per segment; deferred list unchanged.
