@@ -303,6 +303,20 @@ enum Ast {
     Cat(Vec<Ast>),
     Alt(Vec<Ast>),
     Rep(Box<Ast>, u32, Option<u32>, bool),
+    /// Backreference `\1`-`\9` (greedy digits) — the bool pins the
+    /// case-insensitive scope at the reference position, since the
+    /// comparison folds like a literal would. Backreferences are
+    /// backtracking-only: patterns containing them never reach the
+    /// Pike-VM (see `needs_bt`).
+    Backref(usize, bool),
+    /// Atomic group `(?>…)` — matches its body once and never yields
+    /// it back.
+    Atomic(Box<Ast>),
+    /// Possessive repetition — NOT the atomic desugaring: oracle shows
+    /// `(?>X{2})` matches `aa` by shrinking inside, while `X{2}+` does
+    /// not. Possessive iterations commit one at a time as they complete
+    /// and the count commits at its greedy maximum.
+    Possessive(Box<Ast>),
     Bol,
     WordB(bool),
     /// Zero-width lookaround assertion. `ahead` selects lookahead vs
@@ -352,6 +366,10 @@ struct Parser<'a> {
     p: &'a [char],
     i: usize,
     groups: usize,
+    /// Total capturing groups prescanned over the whole pattern —
+    /// backreference digit greediness resolves against it (`\12`
+    /// extends only when twelve groups exist).
+    total_groups: usize,
     /// Named capture groups in declaration order — `(?<name>…)`.
     names: Vec<(String, usize)>,
     /// Case-insensitive mode from scoped/inline `(?i)` flags — applied
@@ -540,8 +558,13 @@ impl<'a> Parser<'a> {
                 _ => break,
             };
             let lazy = self.eat('?');
-            let _pos = self.eat('+'); // possessive — treat as greedy
+            // Possessive quantifiers are atomic-grouped greedy ones —
+            // `X++` behaves exactly like `(?>X)+` in java.util.regex.
+            let poss = !lazy && self.eat('+');
             a = Ast::Rep(Box::new(a), min, max, lazy);
+            if poss {
+                a = Ast::Possessive(Box::new(a));
+            }
         }
         Ok(a)
     }
@@ -675,7 +698,14 @@ impl<'a> Parser<'a> {
                         return Ok(inner);
                     }
                     let _ = save;
-                    if self.eat(':') {
+                    if self.eat('>') {
+                        // Atomic group `(?>…)`.
+                        let inner = self.parse_group_body()?;
+                        if !self.eat(')') {
+                            return Err("unclosed (?>".into());
+                        }
+                        Ok(Ast::Atomic(Box::new(inner)))
+                    } else if self.eat(':') {
                         let inner = self.parse_group_body()?;
                         if !self.eat(')') {
                             return Err("unclosed (?:)".into());
@@ -903,6 +933,26 @@ impl<'a> Parser<'a> {
                     None => Err("bad \\p category".into()),
                 }
             }
+            Some(c) if c.is_ascii_digit() => {
+                // `\1`-`\9` are ALWAYS backreferences in java — never
+                // octal escapes (those need a leading `\0`). The digit
+                // run extends greedily while the accumulated number
+                // still names an existing group: `\12` with twelve
+                // groups is one reference; with two groups it is
+                // backref-1 followed by a literal '2'. References to
+                // groups that never participate fail to match (they
+                // do NOT fall back to empty).
+                let mut n = (c as usize) - ('0' as usize);
+                while let Some(d) = self.peek().and_then(|c| c.to_digit(10)) {
+                    if n * 10 + d as usize <= self.total_groups {
+                        n = n * 10 + d as usize;
+                        self.i += 1;
+                    } else {
+                        break;
+                    }
+                }
+                Ok(Ast::Backref(n, self.ci))
+            }
             Some(c) => Ok(self.lit_char(c)), // \. \* \\ \/ \- etc, plus letters we don't know
             None => Err("trailing \\".into()),
         }
@@ -1091,6 +1141,682 @@ fn parse_uclass(p: &mut Parser) -> Option<(u8, bool)> {
     Some((key, neg))
 }
 
+/// True when the pattern needs backtracking execution — Pike-VMs
+/// cannot express backreferences (matching is no longer regular) or
+/// atomicity (priority threads can't be retracted). Everything else
+/// stays on the linear-time engine.
+fn needs_bt(a: &Ast) -> bool {
+    match a {
+        Ast::Backref(..) | Ast::Atomic(..) | Ast::Possessive(..) => true,
+        Ast::Group(_, inner) | Ast::Rep(inner, ..) => needs_bt(inner),
+        Ast::Cat(v) | Ast::Alt(v) => v.iter().any(needs_bt),
+        Ast::Look { inner, .. } => needs_bt(inner),
+        _ => false,
+    }
+}
+
+/// Continuation arena node for the backtracking interpreter. The
+/// classic formulation — "when this node finishes, what remains" —
+/// keeps nested quantifier/continuation interleaving correct, which
+/// iterative formulations systematically get wrong (e.g. `(a*)(a*)\\1`
+/// needs the first group's shrink steps interleaved with the rest of
+/// the pattern, not just its longest match).
+#[derive(Clone)]
+enum CNode<'a> {
+    /// End of the whole pattern — honors the full-match requirement.
+    Done,
+    /// Atomic-group inner end — any end position commits.
+    Commit,
+    /// Remaining concatenation siblings, then the `next` continuation.
+    Seq(&'a [Ast], usize),
+    /// Close capture group `g` — the start position travels in the
+    /// continuation rather than the slot array, so a partially-entered
+    /// group never exposes a torn start/end pair. Backreferences then
+    /// see the group's last COMPLETE capture — exactly the JDK rule
+    /// that makes `(?:(a|\1b),){2}` match `a,ab,`.
+    GEnd(usize, usize, usize),
+    /// One iteration of a repetition just completed.
+    RepStep {
+        inner: &'a Ast,
+        min: u32,
+        max: Option<u32>,
+        lazy: bool,
+        /// Iterations completed including the one that just finished.
+        count: u32,
+        /// Position where that iteration began — the empty-progress
+        /// guard compares against it so `(a*)*` terminates.
+        iter_start: usize,
+        next: usize,
+    },
+}
+
+/// Backtracking interpreter over the parsed AST — java.util.regex is
+/// itself a backtracking engine, so this is the exact-semantics path.
+/// Capture restoration uses snapshots at every ordered choice point
+/// (alternation arms, repetition iterate-vs-exit): cheap because the
+/// slot vector is tiny, correct because every trial starts clean.
+struct Bt<'a> {
+    text: &'a [char],
+    lo: usize,
+    hi: usize,
+    ahi: usize,
+    full: bool,
+    nslots: usize,
+    conts: Vec<CNode<'a>>,
+    /// Recursion depth guard — java.util.regex itself recurses per
+    /// repetition iteration and dies with a (catchable)
+    /// StackOverflowError on adversarial inputs; a native overflow
+    /// would abort the whole runtime process instead, so deep matches
+    /// bail out as no-match past a generous bound. Simple-atom
+    /// repetitions (the realistic long-input shape) never recurse —
+    /// they take the iterative fast path.
+    depth: u32,
+}
+
+impl<'a> Bt<'a> {
+    fn push_cont(&mut self, n: CNode<'a>) -> usize {
+        self.conts.push(n);
+        self.conts.len() - 1
+    }
+
+    /// Test whether a single consuming atom matches at `pos` — shared
+    /// by the direct arms and the iterative repetition fast path.
+    fn atom_hit(&self, ast: &Ast, pos: usize) -> bool {
+        if pos >= self.hi {
+            return false;
+        }
+        match ast {
+            Ast::Char(c) => self.text[pos] == *c,
+            Ast::Any => !is_line_term(self.text[pos]),
+            Ast::AnyAll => true,
+            Ast::AnyLf => self.text[pos] != '\n',
+            Ast::Class {
+                neg,
+                items,
+                intersect,
+                ci,
+            } => {
+                let c = self.text[pos];
+                let item_hit = |set: &[ClassItem]| {
+                    if *ci {
+                        set.iter().any(|i| i.test_ci(c))
+                    } else {
+                        set.iter().any(|i| i.test(c))
+                    }
+                };
+                (item_hit(items) && intersect.iter().all(|(n, set)| item_hit(set) != *n)) != *neg
+            }
+            _ => false,
+        }
+    }
+
+    /// True for atoms that consume exactly one char with no capture or
+    /// internal choice — the iterative repetition fast path is exact
+    /// for them and keeps `.*` over long inputs off the call stack
+    /// (java.util.regex makes the same distinction: iterative Curly
+    /// nodes for single-char atoms, recursive GroupCurly otherwise).
+    fn simple_atom(ast: &Ast) -> bool {
+        matches!(
+            ast,
+            Ast::Char(_) | Ast::Any | Ast::AnyAll | Ast::AnyLf | Ast::Class { .. }
+        )
+    }
+
+    fn seq(&mut self, nodes: &'a [Ast], next: usize, pos: usize, caps: &mut [Option<usize>]) -> Option<usize> {
+        match nodes.split_first() {
+            None => self.kont(next, pos, caps),
+            Some((h, t)) => {
+                let cx = self.push_cont(CNode::Seq(t, next));
+                self.one(h, pos, caps, cx)
+            }
+        }
+    }
+
+    fn kont(&mut self, cx: usize, pos: usize, caps: &mut [Option<usize>]) -> Option<usize> {
+        let node = self.conts[cx].clone();
+        match node {
+            CNode::Done => {
+                if !self.full || pos == self.hi {
+                    Some(pos)
+                } else {
+                    None
+                }
+            }
+            CNode::Commit => Some(pos),
+            CNode::Seq(nodes, next) => self.seq(nodes, next, pos, caps),
+            CNode::GEnd(g, start, next) => {
+                // Both slots land together — the pair is never visible
+                // half-written, so `len = end - start` cannot underflow.
+                caps[2 * g] = Some(start);
+                caps[2 * g + 1] = Some(pos);
+                self.kont(next, pos, caps)
+            }
+            CNode::RepStep {
+                inner,
+                min,
+                max,
+                lazy,
+                count,
+                iter_start,
+                next,
+            } => {
+                let progressed = pos != iter_start;
+                self.rep_choice(inner, min, max, lazy, count, progressed, pos, caps, next)
+            }
+        }
+    }
+
+    /// JDK-determinism approximation for the zero-length loop guard:
+    /// bodies containing an alternation take the strict Loop/Prolog
+    /// rule (an empty iteration blocks even mandatory further
+    /// iterations), while deterministic-looking bodies take the
+    /// lenient GroupCurly rule. Oracle-pinned contrast: `(?:\1a|()){2}`
+    /// does not match `a` but `(a?){3}` does.
+    fn rep_body_strict(ast: &Ast) -> bool {
+        match ast {
+            Ast::Alt(..) => true,
+            Ast::Cat(xs) => xs.iter().any(Self::rep_body_strict),
+            Ast::Group(_, x) | Ast::Rep(x, ..) | Ast::Atomic(x) | Ast::Possessive(x) => Self::rep_body_strict(x),
+            Ast::Look { inner, .. } => Self::rep_body_strict(inner),
+            _ => false,
+        }
+    }
+
+    /// The iterate-vs-exit ordered choice at a repetition boundary —
+    /// shared by the initial entry (count = 0, trivially "progressed")
+    /// and iteration completions. Greedy tries another iteration
+    /// first; lazy tries the exit first. The empty-progress guard
+    /// forbids a further iteration once the minimum is met and the
+    /// last iteration consumed nothing — java terminates `(a*)*`
+    /// the same way.
+    #[allow(clippy::too_many_arguments)]
+    fn rep_choice(
+        &mut self,
+        inner: &'a Ast,
+        min: u32,
+        max: Option<u32>,
+        lazy: bool,
+        count: u32,
+        progressed: bool,
+        pos: usize,
+        caps: &mut [Option<usize>],
+        next: usize,
+    ) -> Option<usize> {
+        let strict = Self::rep_body_strict(inner);
+        // JDK Loop/LazyLoop fall-through: when the zero-length position
+        // guard blocks a further iteration, control falls to the exit
+        // REGARDLESS of the mandatory count — oracle: `(?:a|()){2}` even
+        // matches the empty input, and `(?:a|()){2}\1b` matches `b`
+        // with group 1 empty. Only the guard-blocked path bypasses the
+        // minimum; a FAILED mandatory iteration still fails the rep.
+        let guard_blocked = strict && !progressed && count > 0;
+        let can_exit = count >= min || guard_blocked;
+        let more = max.is_none_or(|m| count < m);
+        let can_iter = more && if strict {
+            // Loop/Prolog path — the position guard wraps even the
+            // mandatory count: any empty iteration blocks every further
+            // iteration.
+            progressed
+        } else {
+            progressed || !can_exit
+        };
+        if lazy {
+            if can_exit {
+                let wm = self.conts.len();
+                let snap: Vec<Option<usize>> = caps.to_vec();
+                if let Some(e) = self.kont(next, pos, caps) {
+                    return Some(e);
+                }
+                caps.copy_from_slice(&snap);
+                self.conts.truncate(wm);
+            }
+            if can_iter {
+                let nx = self.push_cont(CNode::RepStep {
+                    inner,
+                    min,
+                    max,
+                    lazy,
+                    count: count + 1,
+                    iter_start: pos,
+                    next,
+                });
+                return self.one(inner, pos, caps, nx);
+            }
+            None
+        } else {
+            if can_iter {
+                let wm = self.conts.len();
+                let snap: Vec<Option<usize>> = caps.to_vec();
+                let nx = self.push_cont(CNode::RepStep {
+                    inner,
+                    min,
+                    max,
+                    lazy,
+                    count: count + 1,
+                    iter_start: pos,
+                    next,
+                });
+                if let Some(e) = self.one(inner, pos, caps, nx) {
+                    return Some(e);
+                }
+                caps.copy_from_slice(&snap);
+                self.conts.truncate(wm);
+            }
+            if can_exit {
+                return self.kont(next, pos, caps);
+            }
+            None
+        }
+    }
+
+    fn one(&mut self, ast: &'a Ast, pos: usize, caps: &mut [Option<usize>], cx: usize) -> Option<usize> {
+        if self.depth >= 2048 {
+            return None;
+        }
+        self.depth += 1;
+        let r = self.one_inner(ast, pos, caps, cx);
+        self.depth -= 1;
+        r
+    }
+
+    fn one_inner(&mut self, ast: &'a Ast, pos: usize, caps: &mut [Option<usize>], cx: usize) -> Option<usize> {
+        match ast {
+            Ast::Empty => self.kont(cx, pos, caps),
+            Ast::Char(_) | Ast::Any | Ast::AnyAll | Ast::AnyLf | Ast::Class { .. } => {
+                if self.atom_hit(ast, pos) {
+                    self.kont(cx, pos + 1, caps)
+                } else {
+                    None
+                }
+            }
+            Ast::Bol => {
+                if pos == self.lo {
+                    self.kont(cx, pos, caps)
+                } else {
+                    None
+                }
+            }
+            Ast::EolAbs => {
+                if pos == self.ahi {
+                    self.kont(cx, pos, caps)
+                } else {
+                    None
+                }
+            }
+            Ast::EolLenient(unix) => {
+                // Mirrors the Pike arm: end of input or before one
+                // final line terminator (`\r\n` counting as a unit).
+                let rem = self.ahi - pos;
+                let eol = if *unix {
+                    pos == self.ahi || (rem == 1 && self.text[pos] == '\n')
+                } else {
+                    pos == self.ahi
+                        || (rem == 1
+                            && is_line_term(self.text[pos])
+                            && !(self.text[pos] == '\n' && pos > 0 && self.text[pos - 1] == '\r'))
+                        || (rem == 2 && self.text[pos] == '\r' && self.text[pos + 1] == '\n')
+                };
+                if eol {
+                    self.kont(cx, pos, caps)
+                } else {
+                    None
+                }
+            }
+            Ast::BolMl(unix) => {
+                let after_break = if pos == 0 || pos >= self.ahi {
+                    false
+                } else if *unix {
+                    self.text[pos - 1] == '\n'
+                } else {
+                    is_line_term(self.text[pos - 1])
+                        && !(self.text[pos - 1] == '\r' && self.text[pos] == '\n')
+                };
+                if (pos == self.lo && pos < self.ahi) || after_break {
+                    self.kont(cx, pos, caps)
+                } else {
+                    None
+                }
+            }
+            Ast::EolMl(unix) => {
+                let before_break = if pos >= self.ahi {
+                    false
+                } else if *unix {
+                    self.text[pos] == '\n'
+                } else {
+                    is_line_term(self.text[pos])
+                        && !(self.text[pos] == '\n' && pos > 0 && self.text[pos - 1] == '\r')
+                };
+                if pos == self.ahi || before_break {
+                    self.kont(cx, pos, caps)
+                } else {
+                    None
+                }
+            }
+            Ast::WordB(want) => {
+                let w = |c: char| c.is_alphanumeric() || c == '_';
+                let a = pos > 0 && w(self.text[pos - 1]);
+                let b = pos < self.text.len() && w(self.text[pos]);
+                if (a != b) == *want {
+                    self.kont(cx, pos, caps)
+                } else {
+                    None
+                }
+            }
+            Ast::Cat(nodes) => self.seq(nodes, cx, pos, caps),
+            Ast::Alt(arms) => {
+                // Watermark-truncate the continuation arena on failure —
+                // nodes reference only older indices, so everything the
+                // dead branch pushed is reclaimable. Without this the
+                // arena grows monotonically across backtracking and
+                // adversarial patterns allocate without bound.
+                let wm = self.conts.len();
+                for arm in arms {
+                    let snap: Vec<Option<usize>> = caps.to_vec();
+                    if let Some(e) = self.one(arm, pos, caps, cx) {
+                        return Some(e);
+                    }
+                    caps.copy_from_slice(&snap);
+                    self.conts.truncate(wm);
+                }
+                None
+            }
+            Ast::Group(g, inner) => {
+                // No slot write at entry — java keeps the PREVIOUS
+                // complete capture visible while a re-entered group is
+                // still matching, and the backreference inside reads it.
+                let nx = self.push_cont(CNode::GEnd(*g, pos, cx));
+                self.one(inner, pos, caps, nx)
+            }
+            Ast::Backref(g, ci) => {
+                // Unset captures fail the match — oracle-verified: java
+                // does NOT treat them as empty. References to groups the
+                // pattern never declares (`\\2` in a one-group pattern)
+                // fail the same way rather than erroring at compile time.
+                if 2 * g + 1 >= caps.len() {
+                    return None;
+                }
+                let (Some(s), Some(e)) = (caps[2 * g], caps[2 * g + 1]) else {
+                    return None;
+                };
+                let len = e - s;
+                if pos + len > self.hi {
+                    return None;
+                }
+                let eq = (0..len).all(|k| {
+                    let a = self.text[s + k];
+                    let b = self.text[pos + k];
+                    if *ci {
+                        a == b || a.to_lowercase().eq(b.to_lowercase())
+                    } else {
+                        a == b
+                    }
+                });
+                if eq {
+                    self.kont(cx, pos + len, caps)
+                } else {
+                    None
+                }
+            }
+            Ast::Atomic(inner) => {
+                // The body matches exactly once in isolation; whatever
+                // endpoint its priority order yields is committed, and
+                // no later failure may re-enter it.
+                let done = self.push_cont(CNode::Commit);
+                if let Some(e) = self.one(inner, pos, caps, done) {
+                    self.kont(cx, e, caps)
+                } else {
+                    None
+                }
+            }
+            Ast::Possessive(inner) => {
+                // Oracle-verified semantics distinct from atomic groups:
+                // each iteration is matched in isolation and commits as
+                // it completes — failure downstream may not re-enter it
+                // or shrink an earlier one — and the iteration count
+                // commits at its greedy maximum. `(?:aa|a){2}+` fails
+                // on `aa` where the atomic `(?>(?:aa|a){2})` matches.
+                let Ast::Rep(body, min, max, _lazy) = &**inner else {
+                    // parser only wraps Rep — defensive transparent pass
+                    return self.one(inner, pos, caps, cx);
+                };
+                let wm = self.conts.len();
+                let snap0: Vec<Option<usize>> = caps.to_vec();
+                let mut cur = pos;
+                let mut count = 0u32;
+                loop {
+                    if max.is_some_and(|m| count >= m) {
+                        break;
+                    }
+                    // a FAILED iteration rolls back everything it
+                    // captured partway — oracle: `(?:(a)b)*+a\1` does
+                    // not match `aa` because the partial iteration's
+                    // group-1 capture must not leak.
+                    let iter_snap: Vec<Option<usize>> = caps.to_vec();
+                    let done = self.push_cont(CNode::Commit);
+                    match self.one(body, cur, caps, done) {
+                        Some(e) if e != cur => {
+                            cur = e;
+                            count += 1;
+                        }
+                        Some(_) => {
+                            // Empty iterations DO count (oracle:
+                            // `(?:a?){2}+b` matches `ab` via one real
+                            // plus one empty iteration, and their
+                            // captures persist — `(a?){3}` of `a` leaves
+                            // group 1 empty-but-set). The exact JDK
+                            // Curly.match2 stop rule: mandatory
+                            // iterations never stop for emptiness, but
+                            // an empty iteration once the minimum is
+                            // satisfied ends the loop EVEN WHEN ITS
+                            // CAPTURES CHANGED — oracle: `(?:\1a|()){0,2}+`
+                            // does NOT match `a` (iteration 1's empty
+                            // capture stops the optional loop before
+                            // `\1a` can engage), while `{1,2}+` DOES —
+                            // the empty capture there is still inside
+                            // the mandatory minimum.
+                            count += 1;
+                            if count > *min {
+                                break;
+                            }
+                        }
+                        None => {
+                            caps.copy_from_slice(&iter_snap);
+                            break;
+                        }
+                    }
+                }
+                // Dead continuations from the exploration — nothing
+                // downstream references them.
+                self.conts.truncate(wm);
+                if count >= *min {
+                    let r = self.kont(cx, cur, caps);
+                    if r.is_none() {
+                        caps.copy_from_slice(&snap0);
+                    }
+                    r
+                } else {
+                    caps.copy_from_slice(&snap0);
+                    None
+                }
+            }
+            Ast::Rep(inner, min, max, lazy) => {
+                if Self::simple_atom(inner) {
+                    if *lazy {
+                        // Lazy expansion retries the continuation at
+                        // each length starting from the minimum — walk
+                        // positions incrementally so the common
+                        // early-completion case never scans ahead.
+                        let mut k = 0u32;
+                        let mut cur = pos;
+                        // mandatory iterations first — the exit is not
+                        // offered before `min` chars are consumed.
+                        while k < *min {
+                            if max.is_some_and(|m| k >= m) || !self.atom_hit(inner, cur) {
+                                return None;
+                            }
+                            cur += 1;
+                            k += 1;
+                        }
+                        loop {
+                            let snap: Vec<Option<usize>> = caps.to_vec();
+                            if let Some(e) = self.kont(cx, cur, caps) {
+                                return Some(e);
+                            }
+                            caps.copy_from_slice(&snap);
+                            if max.is_some_and(|m| k >= m) || !self.atom_hit(inner, cur) {
+                                return None;
+                            }
+                            cur += 1;
+                            k += 1;
+                        }
+                    }
+                    // Greedy — deterministic atoms have one endpoint per
+                    // length, so collecting the munch positions and
+                    // trying the continuation from longest down IS the
+                    // backtracking order. The iterative path keeps `.*`
+                    // over long inputs off the call stack.
+                    let mut ends = vec![pos];
+                    let mut cur = pos;
+                    while (ends.len() as u32 - 1) < max.unwrap_or(u32::MAX) && self.atom_hit(inner, cur) {
+                        cur += 1;
+                        ends.push(cur);
+                    }
+                    for k in (*min as usize..ends.len()).rev() {
+                        let snap: Vec<Option<usize>> = caps.to_vec();
+                        if let Some(e) = self.kont(cx, ends[k], caps) {
+                            return Some(e);
+                        }
+                        caps.copy_from_slice(&snap);
+                    }
+                    None
+                } else {
+                    self.rep_choice(inner, *min, *max, *lazy, 0, true, pos, caps, cx)
+                }
+            }
+            Ast::Look {
+                ahead,
+                positive,
+                inner,
+            } => {
+                // Mirrors the Pike arm exactly — the assertion body
+                // runs as a nested Pike-VM (captures inside do not
+                // propagate). Backreferences inside assertions degrade
+                // through the defensive emit arms, an accepted edge.
+                let mut prog = Vec::new();
+                emit(inner, &mut prog);
+                prog.push(Inst::Match);
+                // Positive assertions propagate their captures outward
+                // in java — `(?=(a+))\\1` matches `aaa` entirely. The
+                // nested run's slots merge over the outer state.
+                let hit = if *ahead {
+                    Rx::run_in(
+                        &prog, false, self.nslots, self.text, self.lo, pos, self.hi, self.ahi,
+                        true, false,
+                    )
+                } else {
+                    (self.lo..=pos).rev().find_map(|s0| {
+                        Rx::run_in(
+                            &prog, false, self.nslots, self.text, self.lo, s0, pos, self.ahi,
+                            true, true,
+                        )
+                    })
+                };
+                match (hit, positive) {
+                    (Some(inner_caps), true) => {
+                        for (k, v) in inner_caps.iter().enumerate() {
+                            if v.is_some() {
+                                caps[k] = *v;
+                            }
+                        }
+                        self.kont(cx, pos, caps)
+                    }
+                    (Some(_), false) => None,
+                    (None, false) => self.kont(cx, pos, caps),
+                    (None, true) => None,
+                }
+            }
+        }
+    }
+}
+
+/// Drive the backtracking interpreter with the same contract as the
+/// Pike `run_in`: leftmost-first over start positions unless anchored,
+/// full-region coverage when `full`. Capture slots use the same
+/// even=start/odd=end layout.
+#[allow(clippy::too_many_arguments)]
+fn run_bt(
+    root: &Ast,
+    nslots: usize,
+    text: &[char],
+    lo: usize,
+    from: usize,
+    hi: usize,
+    anchored: bool,
+    full: bool,
+) -> Option<Vec<Option<usize>>> {
+    let hi = hi.min(text.len());
+    let mut start = from;
+    while start <= hi {
+        let mut bt = Bt {
+            text,
+            lo,
+            hi,
+            ahi: hi,
+            full,
+            nslots,
+            conts: vec![CNode::Done],
+            depth: 0,
+        };
+        let mut caps = vec![None; nslots];
+        caps[0] = Some(start);
+        if let Some(end) = bt.one(root, start, &mut caps, 0) {
+            caps[1] = Some(end);
+            return Some(caps);
+        }
+        if anchored {
+            return None;
+        }
+        start += 1;
+    }
+    None
+}
+
+/// Count capturing groups in the pattern text — the backreference
+/// digit-greediness rule needs the total before parsing. Mirrors the
+/// parser's group-open rules: `(` opens unless followed by `?`, except
+/// `(?<name>` (a `<` not followed by `=`/`!`) which does capture.
+/// Character classes and escapes are skipped; a class-left-open or
+/// stray paren miscounts only pathological patterns the parser proper
+/// rejects anyway.
+fn prescan_groups(chars: &[char]) -> usize {
+    let mut n = 0;
+    let mut i = 0;
+    let mut in_class = false;
+    while i < chars.len() {
+        match chars[i] {
+            '\\' => {
+                i += 2;
+                continue;
+            }
+            '[' if !in_class => in_class = true,
+            ']' if in_class => in_class = false,
+            '(' if !in_class => {
+                if chars.get(i + 1) != Some(&'?') {
+                    n += 1;
+                } else if chars.get(i + 2) == Some(&'<') {
+                    let c3 = chars.get(i + 3);
+                    if c3 != Some(&'=') && c3 != Some(&'!') {
+                        n += 1;
+                    }
+                }
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    n
+}
+
 fn emit(a: &Ast, out: &mut Vec<Inst>) {
     match a {
         Ast::Empty => {}
@@ -1129,6 +1855,13 @@ fn emit(a: &Ast, out: &mut Vec<Inst>) {
         }
         Ast::Bol => out.push(Inst::Bol),
         Ast::WordB(w) => out.push(Inst::WordB(*w)),
+        // Backtracking-only constructs never reach the Pike emitter for
+        // the top-level pattern (`needs_bt` routes them away); these
+        // arms exist so lookaround bodies containing them still compile
+        // for the nested assertion VM, degraded — the assertion itself
+        // remains zero-width either way.
+        Ast::Atomic(inner) | Ast::Possessive(inner) => emit(inner, out),
+        Ast::Backref(..) => {},
         Ast::Group(i, inner) => {
             out.push(Inst::Save(2 * i));
             emit(inner, out);
@@ -1252,6 +1985,11 @@ type Saves = std::rc::Rc<Vec<Option<usize>>>;
 /// group's `(start, end)` char offsets, index `2g`/`2g+1` per group.
 pub(crate) struct Rx {
     insts: Vec<Inst>,
+    /// Patterns containing backreferences or atomic groups execute on
+    /// the backtracking interpreter instead of the Pike-VM — those
+    /// constructs are outside what a thread-priority NFA can express,
+    /// and java.util.regex is itself a backtracking engine.
+    bt_root: Option<Ast>,
     nslots: usize,
     caseless: bool,
     /// Named capture groups (`(?<name>…`) in declaration order.
@@ -1300,6 +2038,7 @@ impl Rx {
             p: &chars,
             i: 0,
             groups: 0,
+            total_groups: prescan_groups(&chars),
             names: Vec::new(),
             ci: caseless,
             ml,
@@ -1319,8 +2058,10 @@ impl Rx {
         // or global) insensitive flag applies, so the runtime flag is
         // pinned off — otherwise global folding would re-fold literals
         // a `(?-i)` scope explicitly excluded.
+        let bt_root = if needs_bt(&ast) { Some(ast) } else { None };
         Ok(Rx {
             insts,
+            bt_root,
             nslots: 2 * (p.groups + 1),
             caseless: false,
             names: p.names,
@@ -1475,23 +2216,35 @@ impl Rx {
                 // Zero-width assertion: the inner program runs in a
                 // nested Pike-VM. Lookahead needs a prefix match at the
                 // current position; lookbehind needs some start position
-                // whose match ends exactly here. Capture slots of the
-                // inner run are discarded — groups inside lookarounds
-                // keep their numbering but do not propagate captures.
+                // whose match ends exactly here. Positive assertions
+                // propagate their captures outward (java semantics —
+                // `(?=(a+))` after matching leaves group 1 readable).
                 let hit = if *ahead {
                     Self::run_in(prog, caseless, nslots, text, lo, sp, hi, ahi, true, false)
-                        .is_some()
                 } else {
                     // Scan hi truncates at the assertion position so the
                     // lookbehind consumes nothing past it, but anchors
                     // inside read the real end of input through ahi.
-                    (lo..=sp).rev().any(|s0| {
+                    (lo..=sp).rev().find_map(|s0| {
                         Self::run_in(prog, caseless, nslots, text, lo, s0, sp, ahi, true, true)
-                            .is_some()
                     })
                 };
-                if hit == *positive {
-                    Self::add(insts, caseless, nslots, list, seen, pc + 1, sp, saves, lo, hi, ahi, text);
+                match (hit, positive) {
+                    (Some(inner_caps), true) => {
+                        let mut merged = (**saves).clone();
+                        for (k, v) in inner_caps.iter().enumerate() {
+                            if k < merged.len() && v.is_some() {
+                                merged[k] = *v;
+                            }
+                        }
+                        let saves = std::rc::Rc::new(merged);
+                        Self::add(insts, caseless, nslots, list, seen, pc + 1, sp, &saves, lo, hi, ahi, text);
+                    }
+                    (Some(_), false) => {}
+                    (None, true) => {}
+                    (None, false) => {
+                        Self::add(insts, caseless, nslots, list, seen, pc + 1, sp, saves, lo, hi, ahi, text);
+                    }
                 }
             }
             _ => list.push((pc, saves.clone())),
@@ -1629,6 +2382,9 @@ impl Rx {
         anchored: bool,
         full: bool,
     ) -> Option<Vec<Option<usize>>> {
+        if let Some(root) = &self.bt_root {
+            return run_bt(root, self.nslots, text, lo, from, hi, anchored, full);
+        }
         Self::run_in(
             &self.insts,
             self.caseless,
@@ -2094,4 +2850,1098 @@ mod tests {
         let m = rx.find(&t("$42"), 0, 0, 3);
         assert!(m.is_some(), "trailing digit still matches");
     }
+    // ---- Backtracking-feature oracle battery (JDK 21-probed) ----
+    // Backreferences, possessive quantifiers, and atomic groups are
+    // backtracking-only semantics a Pike-VM cannot express. Every
+    // expectation below was probed against oracle java.util.regex.
+
+    #[test]
+    fn backrefs_oracle() {
+        // `(a)\\1` matches a doubled capture, not a literal '1'.
+        assert_eq!(find_span("(a)\\1", "aa"), Some((0, 2)));
+        assert_eq!(find_span("(a)\\1", "ab"), None);
+        assert_eq!(find_span("(a)\\1", "xabab"), None);
+        assert_eq!(find_span("(a)\\1", "xaa"), Some((1, 3)));
+        // Alternation capture repeated.
+        assert_eq!(find_span("(ab|cd)\\1", "cdcd"), Some((0, 4)));
+        assert_eq!(find_span("(ab|cd)\\1", "cdab"), None);
+        // Nested greedy backtracking: oracle finds aaaa with g1=a g2=aa.
+        assert_eq!(find_span("(a*)(a*)\\1", "aaaa"), Some((0, 4)));
+        assert_eq!(find_span("(\\d+)-(\\1)", "12-12"), Some((0, 5)));
+        // Case-insensitive backreference compares case-insensitively.
+        assert_eq!(find_span("(?i)(a)\\1", "aA"), Some((0, 2)));
+        // Backref to a group that never participates FAILS the match
+        // (oracle: `(a)?\\1` matches nothing, even empty input).
+        assert_eq!(find_span("(a)?\\1", ""), None);
+        // Backref to a nonexistent group never matches — `\\2` with one
+        // group is NOT an octal escape (oracle: no match even on a\x02).
+        assert_eq!(find_span("(a)\\2", "aa"), None);
+        assert_eq!(find_span("(a)\\2", "a\u{2}"), None);
+        // Digit resolution greedily extends while the number names an
+        // existing group: `\\12` with two groups = backref-1 + literal '2'.
+        assert_eq!(find_span("(a)(b)\\12", "aba2"), Some((0, 4)));
+        assert_eq!(find_span("(a)(b)\\12", "ab2"), None);
+        // Ten groups make `\\10` a two-digit backreference.
+        assert_eq!(
+            find_span("(a)(b)(c)(d)(e)(f)(g)(h)(i)(j)\\10", "abcdefghijj"),
+            Some((0, 11))
+        );
+    }
+
+    #[test]
+    fn possessive_oracle() {
+        // `a++` never yields characters back — the trailing `a` starves.
+        assert_eq!(find_span("a++a", "aaa"), None);
+        assert_eq!(find_span("a+a", "aaa"), Some((0, 3)));
+        assert_eq!(find_span(".*+x", "xx"), None);
+        assert_eq!(find_span(".*x", "xx"), Some((0, 2)));
+        // Without a following constraint the possessive consumes all.
+        assert_eq!(find_span("\\d++", "123"), Some((0, 3)));
+        assert_eq!(find_span("(a++)a", "aaa"), None);
+        assert_eq!(find_span("(?:a|b)++c", "ababc"), Some((0, 5)));
+    }
+
+    #[test]
+    fn possessive_empty_iteration_oracle() {
+        use super::Rx;
+        fn full(pat: &str, input: &str) -> Option<Option<String>> {
+            let rx = Rx::compile(pat).unwrap();
+            let chars = t(input);
+            rx.matches(&chars, 0, chars.len()).map(|caps| {
+                caps.get(2).and_then(|s| *s).map(|s| {
+                    let e = caps[3].unwrap_or(s);
+                    chars[s..e].iter().collect::<String>()
+                })
+            })
+        }
+        // The exact JDK Curly.match2 stop rule — an empty iteration past
+        // the mandatory minimum ends the loop even when its captures
+        // changed, so the optional iteration-2 `\1a` never engages for
+        // `{0,2}+` but DOES for `{1,2}+` where iteration 1 was still
+        // inside the mandatory minimum.
+        assert_eq!(full("(?:\\1a|()){0,2}+", "a"), None);
+        assert_eq!(full("(?:\\1a|()){1,2}+", "a"), Some(Some(String::new())));
+        assert_eq!(full("(?:\\1a|()){2}+", "a"), Some(Some(String::new())));
+        // Greedy/lazy variants never engage iteration 2 at all — the
+        // Loop/Prolog zero-length guard blocks re-entry after any empty
+        // iteration regardless of the minimum.
+        assert_eq!(full("(?:\\1a|()){0,2}", "a"), None);
+        assert_eq!(full("(?:\\1a|()){1,2}", "a"), None);
+        assert_eq!(full("(?:\\1a|()){2}", "a"), None);
+        assert_eq!(full("(?:\\1a|())*", "a"), None);
+        assert_eq!(full("(?:\\1a|())+", "a"), None);
+        assert_eq!(full("(?:\\1a|()){1,2}?", "a"), None);
+    }
+
+    #[test]
+    fn guard_blocked_exit_bypasses_min_oracle() {
+        use super::Rx;
+        fn full(pat: &str, input: &str) -> bool {
+            let rx = Rx::compile(pat).unwrap();
+            let chars = t(input);
+            rx.matches(&chars, 0, chars.len()).is_some()
+        }
+        // JDK Loop/LazyLoop fall-through — the guard-blocked exit
+        // ignores the mandatory minimum entirely.
+        assert!(full("(?:a|()){2}\\1b", "b"));
+        assert!(full("(?:a|()){2}b", "b"));
+        assert!(full("(?:a|()){2}a", "aa"));
+        assert!(full("(?:a|()){3}\\1b", "b"));
+        assert!(full("(?:a|()){2}", ""));
+        assert!(full("(a?){2}a", "a"));
+        // failed mandatory iterations still fail — `(?:a){2}` on `a`
+        // must not match.
+        assert!(!full("(?:a){2}", "a"));
+    }
+
+    #[test]
+    fn atomic_groups_oracle() {
+        assert_eq!(find_span("(?>a+)a", "aaa"), None);
+        // `ab` never matched here ('b' vs 'c'), so `a` commits and c matches.
+        assert_eq!(find_span("(?>ab|a)c", "ac"), Some((0, 2)));
+        // Atomic picks `a` first; the outer c then fails with no re-entry.
+        assert_eq!(find_span("(?>a|ab)c", "abc"), None);
+        // Non-atomic control: backtracking re-tries `ab`.
+        assert_eq!(find_span("(ab|a)bc", "abc"), Some((0, 3)));
+        assert_eq!(find_span("x(?>y+)z", "xyyyz"), Some((0, 5)));
+    }
+
+    #[test]
+    fn empty_loop_guard_oracle() {
+        // Loops whose body can match empty must not spin forever.
+        assert_eq!(find_span("(a?)*b", "aab"), Some((0, 3)));
+        assert_eq!(find_span("(a*)*b", "aab"), Some((0, 3)));
+        assert_eq!(find_span("(a*)+", "aa"), Some((0, 2)));
+    }
+
+    #[test]
+    fn backtrack_deep_input_survives() {
+        // Grouped repetitions recurse per iteration — deep inputs must
+        // neither crash nor corrupt within the guard bound.
+        let input = "a".repeat(200) + "b";
+        assert_eq!(find_span("(a)*b", &input), Some((0, 201)));
+        // Simple-atom repetitions take the iterative fast path — no
+        // recursion however long the input.
+        let input = "a".repeat(10000) + "b";
+        assert_eq!(find_span("a*b", &input), Some((0, 10001)));
+        // Backreference semantics on long input: `(x+)\\1` needs the
+        // doubled capture — greedy shrink finds k=1500 exactly filling
+        // 3000 chars, so it DOES match the whole input.
+        let input2 = "x".repeat(3000);
+        assert_eq!(find_span("(x+)\\1", &input2), Some((0, 3000)));
+        // Odd lengths never halve — no match anywhere.
+        let input3 = "x".repeat(2999);
+        assert_eq!(find_span("^(x+)\\1$", &input3), None);
+    }
+
+    #[test]
+    fn possessive_distinct_from_atomic_oracle() {
+        use super::Rx;
+        fn full(pat: &str, input: &str) -> bool {
+            let rx = Rx::compile(pat).unwrap();
+            let chars = t(input);
+            rx.matches(&chars, 0, chars.len()).is_some()
+        }
+        // JDK 21: atomic groups backtrack inside until their FIRST
+        // completion — the inner shrink to a,a succeeds. Possessive
+        // iterations commit one at a time, so iteration1 stays `aa`,
+        // iteration2 starves, and the exact-count repetition fails.
+        assert!(full("(?>(?:aa|a){2})", "aa"), "atomic inner-shrink matches");
+        assert!(!full("(?:aa|a){2}+", "aa"), "possessive never shrinks");
+        assert!(full("(?:aa|a){2}+", "aaa"));
+        assert!(full("(?:aa|a){2}+", "aaaa"));
+        // the count commits at greedy maximum too — `b` can never be
+        // reached by giving iterations back
+        assert!(!full("(?:ab|a)++b", "aab"));
+        assert!(!full("(?>(?:ab|a)+)b", "aab"), "atomic commit also fails here");
+        assert!(full("(?:ab|a)+b", "aab"), "greedy control backtracks");
+    }
+
+    #[test]
+    fn capture_pair_atomicity_oracle() {
+        use super::Rx;
+        // The review scenario: re-entering a group inside a repetition
+        // must not tear the capture pair — `\\1` in iteration 2 reads
+        // the PREVIOUS complete capture `a`, so `\\1b` matches `ab`
+        // and the whole match succeeds with g1=ab (JDK 21 oracle).
+        let rx = Rx::compile("(?:(a|\\1b),){2}").unwrap();
+        let chars = t("a,ab,");
+        let m = rx.matches(&chars, 0, chars.len()).expect("oracle matches");
+        assert_eq!(m[2], Some(2), "g1 covers the second capture ab");
+        assert_eq!(m[3], Some(4));
+        // no panic on the torn-pair input that indexed backwards before
+        let rx = Rx::compile("(a)(?:\\1x|(b))+").unwrap();
+        let chars = t("aaxb");
+        assert!(rx.find(&chars, 0, 0, chars.len()).is_some());
+    }
+
+    #[test]
+    fn possessive_empty_and_capture_oracle() {
+        // oracle-pinned (JDK 21) — review round 2 findings:
+        for (pat, inp, expect) in [
+            // failed partial iterations roll their captures back —
+            // group 1 must be unset for the trailing \1 to fail.
+            ("(?:(a)b)*+a\\1", "aa", false),
+            ("(?:(a)b)*a\\1", "aa", false),
+            ("(?:(a)b)*+ab\\1", "abab", false),
+            // empty iterations count toward exact and minimum counts
+            ("(?:a?){2}+b", "ab", true),
+            ("(?:a?){2}b", "ab", true),
+            ("(?:a?){2}+b", "aab", true),
+            ("(?:a?)*+b", "ab", true),
+            ("(?:a?)*+b", "b", true),
+            ("(?:a?)+b", "ab", true),
+            ("(?:a?){5}+b", "ab", true),
+            ("(?:a?){5}b", "ab", true),
+            ("(?:a?){2,5}+b", "ab", true),
+            ("(?:a?){3,}+b", "ab", true),
+            ("(?:a?){0,2}+b", "b", true),
+            // review round 3 — a capture-changing empty iteration is
+            // not a no-op: the loop continues (oracle-pinned).
+            ("(?:\\1a|()){1,2}+", "a", true),
+        ] {
+            let rx = super::Rx::compile(pat).unwrap();
+            let chars = t(inp);
+            assert_eq!(
+                rx.matches(&chars, 0, chars.len()).is_some(),
+                expect,
+                "{pat} | {inp}"
+            );
+        }
+        // capture shape oracle: `(a?){3}` of `a` leaves group 1
+        // empty-but-SET (the final empty iteration's capture wins).
+        let rx = super::Rx::compile("(a?){3}+").unwrap();
+        let chars = t("a");
+        let slots = rx.matches(&chars, 0, chars.len()).expect("matches");
+        assert_eq!(slots[2], Some(1), "g1 start at the empty capture");
+        assert_eq!(slots[3], Some(1), "g1 end at the empty capture");
+    }
+
+    #[test]
+    fn differential_fuzz_matrix() {
+        // generated matrix — expectations mirrored from JDK 21
+        let pats: &[&str] = &[
+            "(a|b)*\\1",
+            "(a*)(a*)\\2",
+            "((a)b)\\1\\2",
+            "(a|ab)\\1",
+            "x(a|b)++y",
+            "(a?)*+",
+            "(?>a|ab)c",
+            "(?>ab|a)c",
+            "(a+)(a+)\\1\\2",
+            "\\1(a)",
+            "(a)\\1*+",
+            "(?>a*)a",
+            "(a|b){2}\\1",
+            "(x?)\\1\\1",
+            "(?>(a+))\\1",
+            "(a|aa)++",
+            "(a|aa)++a",
+            "((a)|(b))\\2\\3",
+            "(a+)\\1?",
+            "z(a*)z\\1",
+        ];
+        let inputs: &[&str] = &[
+            "",
+            "a",
+            "aa",
+            "aaa",
+            "aaaa",
+            "ab",
+            "aba",
+            "abab",
+            "aab",
+            "aabb",
+            "ababab",
+            "xay",
+            "xaay",
+            "abc",
+            "aabc",
+            "zc",
+            "zaz",
+            "zaaza",
+            "aaaaa",
+            "aaaaaa",
+        ];
+        let oracle: &[&str] = &[
+            "N M0",
+            "N M0",
+            "F0-2 M1",
+            "F0-3 M1",
+            "F0-4 M1",
+            "N M0",
+            "N M0",
+            "N M0",
+            "F0-2 M0",
+            "F0-4 M1",
+            "N M0",
+            "N M0",
+            "F1-3 M0",
+            "N M0",
+            "F0-2 M0",
+            "N M0",
+            "N M0",
+            "F1-3 M0",
+            "F0-5 M1",
+            "F0-6 M1",
+            "F0-0 M1",
+            "F0-1 M1",
+            "F0-2 M1",
+            "F0-3 M1",
+            "F0-4 M1",
+            "F0-1 M0",
+            "F0-1 M0",
+            "F0-1 M0",
+            "F0-2 M0",
+            "F0-2 M0",
+            "F0-1 M0",
+            "F0-0 M0",
+            "F0-0 M0",
+            "F0-1 M0",
+            "F0-2 M0",
+            "F0-0 M0",
+            "F0-0 M0",
+            "F0-0 M0",
+            "F0-5 M1",
+            "F0-6 M1",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "F0-5 M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "F0-2 M1",
+            "F0-2 M0",
+            "F0-2 M0",
+            "N M0",
+            "N M0",
+            "F0-4 M1",
+            "F0-2 M0",
+            "F0-2 M0",
+            "F0-4 M0",
+            "N M0",
+            "F1-3 M0",
+            "N M0",
+            "F0-2 M0",
+            "N M0",
+            "N M0",
+            "F1-3 M0",
+            "F0-2 M0",
+            "F0-2 M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "F0-3 M1",
+            "F0-4 M1",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "F0-0 M1",
+            "F0-1 M1",
+            "F0-2 M1",
+            "F0-3 M1",
+            "F0-4 M1",
+            "F0-1 M0",
+            "F0-1 M0",
+            "F0-1 M0",
+            "F0-2 M0",
+            "F0-2 M0",
+            "F0-1 M0",
+            "F0-0 M0",
+            "F0-0 M0",
+            "F0-1 M0",
+            "F0-2 M0",
+            "F0-0 M0",
+            "F0-0 M0",
+            "F0-0 M0",
+            "F0-5 M1",
+            "F0-6 M1",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "F0-3 M1",
+            "F1-4 M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "F0-4 M1",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "F0-4 M0",
+            "F0-6 M1",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "F0-1 M1",
+            "F0-2 M1",
+            "F0-3 M1",
+            "F0-4 M1",
+            "F0-1 M0",
+            "F0-1 M0",
+            "F0-1 M0",
+            "F0-2 M0",
+            "F0-2 M0",
+            "F0-1 M0",
+            "F1-2 M0",
+            "F1-3 M0",
+            "F0-1 M0",
+            "F0-2 M0",
+            "N M0",
+            "F1-2 M0",
+            "F1-3 M0",
+            "F0-5 M1",
+            "F0-6 M1",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "F0-3 M1",
+            "F0-3 M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "F1-4 M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "F0-3 M0",
+            "F0-3 M0",
+            "F0-0 M1",
+            "F0-0 M0",
+            "F0-0 M0",
+            "F0-0 M0",
+            "F0-0 M0",
+            "F0-0 M0",
+            "F0-0 M0",
+            "F0-0 M0",
+            "F0-0 M0",
+            "F0-0 M0",
+            "F0-0 M0",
+            "F0-0 M0",
+            "F0-0 M0",
+            "F0-0 M0",
+            "F0-0 M0",
+            "F0-0 M0",
+            "F0-0 M0",
+            "F0-0 M0",
+            "F0-0 M0",
+            "F0-0 M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "F0-1 M1",
+            "F0-2 M1",
+            "F0-3 M1",
+            "F0-4 M1",
+            "F0-1 M0",
+            "F0-1 M0",
+            "F0-1 M0",
+            "F0-2 M0",
+            "F0-2 M0",
+            "F0-1 M0",
+            "F1-2 M0",
+            "F1-3 M0",
+            "F0-1 M0",
+            "F0-2 M0",
+            "N M0",
+            "F1-2 M0",
+            "F1-3 M0",
+            "F0-5 M1",
+            "F0-6 M1",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "F0-1 M1",
+            "F0-2 M1",
+            "F0-3 M1",
+            "F0-4 M1",
+            "F0-1 M0",
+            "F0-1 M0",
+            "F0-1 M0",
+            "F0-2 M0",
+            "F0-2 M0",
+            "F0-1 M0",
+            "F1-2 M0",
+            "F1-3 M0",
+            "F0-1 M0",
+            "F0-2 M0",
+            "N M0",
+            "F1-2 M0",
+            "F1-3 M0",
+            "F0-5 M1",
+            "F0-6 M1",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+        ];
+        let mut k = 0;
+        for pat in pats {
+            for inp in inputs {
+                let expect = oracle[k];
+                k += 1;
+                let rx = match super::Rx::compile(pat) {
+                    Ok(r) => r,
+                    Err(_) => {
+                        assert_eq!(expect, "COMPILEFAIL", "compile divergence {pat} | {inp}");
+                        continue;
+                    }
+                };
+                let chars = t(inp);
+                let m = rx.find(&chars, 0, 0, chars.len());
+                let got = match m {
+                    Some(slots) => format!("F{}-{}", slots[0].unwrap(), slots[1].unwrap()),
+                    None => "N".to_string(),
+                };
+                let mm = rx.matches(&chars, 0, chars.len()).is_some();
+                let got = format!("{} M{}", got, if mm { 1 } else { 0 });
+                assert_eq!(got, expect, "divergence {pat} | {inp}");
+            }
+        }
+    }
+
+    #[test]
+    fn differential_fuzz_matrix_hard() {
+        let pats: &[&str] = &[
+            "(a)\\1{2}",
+            "(ab)\\1+",
+            "(a|b)\\1{1,2}",
+            "((a)\\2)\\1",
+            "(a*)(b*)\\1\\2",
+            "((\\w)\\2)+",
+            "(a)(b)(c)\\3\\2\\1",
+            "x(?>a+)?y",
+            "(?>a?)*",
+            "(a+)?\\1",
+            "(a+)?+\\1",
+            "\\b(\\w)\\1\\b",
+            "(.?)(.?)(.?)(.?)(.?)\\5\\4\\3\\2\\1",
+            "^(a+)\\1$",
+            "(a+)\\1$",
+            "(?=(a+))\\1",
+            "(?!(a))\\1?a",
+        ];
+        let inputs: &[&str] = &[
+            "aaa",
+            "aaaa",
+            "abab",
+            "ababab",
+            "aabb",
+            "abcabc",
+            "abcba",
+            "abcdedcba",
+            "xy",
+            "xay",
+            "xaay",
+            "aa bb",
+            "aa",
+            "aaaaaa",
+            "aaaaaaaa",
+            "aabbaa",
+            "",
+            "b",
+        ];
+        let oracle: &[&str] = &[
+            "F0-3 M1",
+            "F0-3 M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "F0-3 M0",
+            "F0-3 M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "F0-4 M1",
+            "F0-6 M1",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "F0-3 M1",
+            "F0-3 M0",
+            "N M0",
+            "N M0",
+            "F0-2 M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "F1-3 M0",
+            "F0-2 M0",
+            "F0-2 M1",
+            "F0-3 M0",
+            "F0-3 M0",
+            "F0-2 M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "F0-4 M1",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "F0-4 M0",
+            "F0-4 M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "F0-2 M0",
+            "F0-4 M1",
+            "F0-4 M1",
+            "F0-4 M0",
+            "F0-2 M0",
+            "F0-0 M0",
+            "F0-0 M0",
+            "F0-0 M0",
+            "F0-0 M0",
+            "F0-0 M0",
+            "F0-0 M0",
+            "F0-2 M0",
+            "F0-2 M1",
+            "F0-6 M1",
+            "F0-8 M1",
+            "F0-2 M0",
+            "F0-0 M1",
+            "F0-0 M0",
+            "F0-2 M0",
+            "F0-4 M1",
+            "N M0",
+            "N M0",
+            "F0-4 M1",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "F1-3 M0",
+            "F0-2 M0",
+            "F0-2 M1",
+            "F0-6 M1",
+            "F0-8 M1",
+            "F0-6 M1",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "F0-2 M1",
+            "F0-3 M1",
+            "F0-4 M1",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "F0-3 M1",
+            "F0-4 M1",
+            "F0-1 M0",
+            "F0-1 M0",
+            "F0-2 M0",
+            "F0-1 M0",
+            "F0-1 M0",
+            "F0-1 M0",
+            "F0-0 M0",
+            "F0-0 M0",
+            "F0-0 M0",
+            "F0-2 M0",
+            "F0-2 M1",
+            "F0-6 M1",
+            "F0-8 M1",
+            "F0-2 M0",
+            "F0-0 M1",
+            "F0-0 M0",
+            "F0-2 M0",
+            "F0-4 M1",
+            "N M0",
+            "N M0",
+            "F0-2 M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "F1-3 M0",
+            "F0-2 M0",
+            "F0-2 M1",
+            "F0-6 M1",
+            "F0-8 M1",
+            "F0-2 M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "F0-2 M0",
+            "F0-2 M1",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "F0-2 M0",
+            "F0-4 M1",
+            "F0-0 M0",
+            "F0-0 M0",
+            "F0-2 M0",
+            "F0-0 M0",
+            "F0-0 M0",
+            "F0-0 M0",
+            "F0-0 M0",
+            "F0-0 M0",
+            "F0-0 M0",
+            "F0-2 M0",
+            "F0-2 M1",
+            "F0-6 M1",
+            "F0-8 M1",
+            "F0-6 M1",
+            "F0-0 M1",
+            "F0-0 M0",
+            "N M0",
+            "F0-4 M1",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "F0-2 M1",
+            "F0-6 M1",
+            "F0-8 M1",
+            "N M0",
+            "N M0",
+            "N M0",
+            "F1-3 M0",
+            "F0-4 M1",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "F0-2 M1",
+            "F0-6 M1",
+            "F0-8 M1",
+            "F4-6 M0",
+            "N M0",
+            "N M0",
+            "F0-3 M1",
+            "F0-4 M1",
+            "F0-1 M0",
+            "F0-1 M0",
+            "F0-2 M0",
+            "F0-1 M0",
+            "F0-1 M0",
+            "F0-1 M0",
+            "N M0",
+            "F1-2 M0",
+            "F1-3 M0",
+            "F0-2 M0",
+            "F0-2 M1",
+            "F0-6 M1",
+            "F0-8 M1",
+            "F0-2 M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+            "N M0",
+        ];
+        let mut k = 0;
+        for pat in pats {
+            for inp in inputs {
+                let expect = oracle[k];
+                k += 1;
+                let rx = match super::Rx::compile(pat) {
+                    Ok(r) => r,
+                    Err(_) => {
+                        assert_eq!(expect, "COMPILEFAIL", "compile divergence {pat} | {inp}");
+                        continue;
+                    }
+                };
+                let chars = t(inp);
+                let m = rx.find(&chars, 0, 0, chars.len());
+                let got = match m {
+                    Some(slots) => format!("F{}-{}", slots[0].unwrap(), slots[1].unwrap()),
+                    None => "N".to_string(),
+                };
+                let mm = rx.matches(&chars, 0, chars.len()).is_some();
+                let got = format!("{} M{}", got, if mm { 1 } else { 0 });
+                assert_eq!(got, expect, "divergence {pat} | {inp}");
+            }
+        }
+    }
+
+    #[test]
+    fn backtrack_matches_full_semantics() {
+        use super::Rx;
+        // matches() still requires full-region coverage under backtracking.
+        let rx = Rx::compile("(a)\\1").unwrap();
+        let chars = t("aa");
+        assert!(rx.matches(&chars, 0, chars.len()).is_some());
+        let chars = t("aaa");
+        assert!(rx.matches(&chars, 0, chars.len()).is_none());
+        // Capture slots are populated for group access.
+        let rx = Rx::compile("(\\d+)-(\\1)").unwrap();
+        let chars = t("12-12");
+        let m = rx.matches(&chars, 0, chars.len()).expect("match");
+        assert_eq!(m[2], Some(0));
+        assert_eq!(m[3], Some(2));
+        assert_eq!(m[4], Some(3));
+        assert_eq!(m[5], Some(5));
+    }
+
 }
