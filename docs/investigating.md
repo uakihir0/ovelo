@@ -44142,3 +44142,5 @@ cont.2267 — if-eq reference identity pin GREEN (+1 test, both directions):
 - Exact next: if-ne inverse reference pin or if-ne int pin; then two-register comparison family complete; census cadence maintained; deferred list unchanged.
 
 cont.7033 — nitroshare SKIP CHAIN: onboarding (rich phone-mock bitmap) → SKIP fires → main UI materializes: correct no-transfers empty state + upload FAB + correct title. tunefriend/nitterizeme/salty dark shells (native/web families); meteroid dark.
+
+cont.7034 — meteocool CHAIN: onboarding renders beautiful vector art → CONTINUE fires → correct location-permission rationale screen → NOT NOW fires BUT radar map surface blank — map-GL surface family (joins mapcanvas specimens); onboarding navigation itself positive end-to-end. passky/lws/mywifipasswords dark shells (native); kolabnotes/fta shells.
