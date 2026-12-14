@@ -43508,3 +43508,25 @@ cont.2190 — virtual override pin GREEN:
 
 cont.2191 — full suite re-verification GREEN: 1037 passed / 20 ignored / 0 failed on the post-merge tree including the virtual dispatch pin trio. Width fixes and all dispatch pins hold across the whole suite.
 - Exact next: fill-array wide variant pin or next lane; census cadence maintained; deferred list unchanged.
+
+## cont.6978 — fossify calendar day-view "empty grid" leaf CLOSED as false premise
+
+The compat entry's "empty-hour-grid rendering gap" rested on a wrong
+model of the app: fossify calendar's day view is NOT an hour grid — it
+is a plain events list (`DayEventsAdapter.getItemCount() = events.size`,
+upstream source verified). With zero events in the store the content
+area is correctly empty on-device too.
+
+Decisive runtime evidence (com.ichi2 probe harness, input-scripted tap
+on a month day → day view): `RecyclerView.setAdapter` fires for the
+day-page recyclers, proving the entire async pipeline works end-to-end —
+eventsHelper.getEvents' `ensureBackgroundThread` db query completes,
+the callback fires, `activity.runOnUiThread` delivers, `updateEvents`
+runs and installs the adapter. The layout was always correct
+(MyRecyclerView frame 0,60,360,716 full-height, nc=0 because item
+count is legitimately zero).
+
+Closure evidence chain: upstream DayFragment.kt/DayEventsAdapter.kt
+(fossify calendar source, github clone) + runtime METHDBG setAdapter
+witnesses. compat.md row corrected. Residual leaf in the row is only
+the cosmetic text-advance overlap.
