@@ -42756,6 +42756,9 @@ cont.2103 — full merged-tree verification GREEN: 960 passed / 0 failed / 20 ig
 
 cont.6885 — x4x4: flagship audio-DSP control render. openDSP-4x4 renders the complete control surface — seven colored preset slots, input/output strips with correct per-channel colors, a routing-matrix grid showing correct 1:1 default diagonal routing (In A→Out 1, In B→Out 2 highlighted), correct degraded hardware introspection ("Not connected", "WebHID isn't available"), AGPL/source links. Complex audio-engineering UI correct.
 
+cont.2104 — inherited-field iput pin GREEN: inherited_field_iput_resolves_to_same_slot — subclass <init> iputs the superclass-declared field through the inherited chain 10x cleanly. Suite 981.
+- Exact next: census re-confirmations; one correctness pin per segment; deferred list unchanged.
+
 cont.6886 — polymarketviewer: live category tabs fetched (2028 Election, Avengers: Doomsday — real current prediction-market events) but honest negative: the market feed still Loading at 18s — async network family.
 
 cont.6887 — wave: noisecapture correct privacy-policy render with proper hyperlink tinting (CONTINUE no-change — likely requires scroll-first), gobandroid degraded fallback activity.

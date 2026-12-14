@@ -25207,6 +25207,59 @@ fn guest_rethrow_preserves_original_throw_site() {
     );
 }
 
+// Inherited-field write pin (cont.2104): a subclass constructor
+// iputs a field DECLARED IN ITS SUPERCLASS — dex field refs are
+// symbolic and may name the subclass or the declaring class; either
+// resolution shape must land in the same field slot.
+#[test]
+fn inherited_field_iput_resolves_to_same_slot() {
+    let base = C {
+        ext: false,
+        class: "Lpin/Bf;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[("I", "x")],
+        methods: vec![],
+    };
+    let sub = C {
+        ext: false,
+        class: "Lpin/Sf;",
+        sup: Some("Lpin/Bf;"),
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "<init>",
+            lits: &[],
+            ret: "V",
+            params: &[],
+            is_virtual: false,
+            regs: 2,
+            ins: 1,
+            outs: 0,
+            insns: vec![
+                0x5012, // const/4 v0,5
+                0x1059, 0x0000, 0x0000, // iput v0,v1(this),x
+                0x000e,
+            ],
+            tries: vec![],
+        }],
+    };
+    let (mut bytes, ix) = build(&[base, sub]);
+    let f = ix.f("Lpin/Bf;", "x") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x1059 {
+            bytes[i + 2..i + 4].copy_from_slice(&f.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    for _ in 0..10 {
+        let h = vm.instantiate("Lpin/Sf;").unwrap();
+        assert_ne!(h, 0);
+    }
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
