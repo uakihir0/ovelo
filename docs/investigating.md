@@ -42397,3 +42397,5 @@ cont.6804 — classyshark3xodus: FLAGSHIP installed-apps enumeration (correct ic
 cont.6805 — connectfourstudio: correct 7x6 board render BUT decisive deserialization evidence "Bad varint" book-load failure (protobuf-family decode gap). z-order dialog overlap also visible.
 
 cont.6806 — fossify voicerecorder: shell+nav render but center blob measure defect. Tab labels truncate.
+
+cont.6807 — wave: altcoinprices correct empty-portfolio render, fastdraw launcher-self view.
