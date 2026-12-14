@@ -28,8 +28,8 @@ if ! bash tools/input-harness/wait-input-done.sh "$LOG" 'script complete' 1 90 2
 fi
 sleep 4
 pkill -f "ovelo run" 2>/dev/null || true
-LOADS=$(grep -c "loadDataWithBaseURL html_len" "$LOG" 2>/dev/null || echo 0)
-SHOWN=$(grep -c "Question successfully shown" "$LOG" 2>/dev/null || echo 0)
+LOADS=$(grep -c "loadDataWithBaseURL html_len" "$LOG" 2>/dev/null | head -1); LOADS=${LOADS:-0}
+SHOWN=$(grep -c "Question successfully shown" "$LOG" 2>/dev/null | head -1); SHOWN=${SHOWN:-0}
 if [ "$LOADS" -ge 2 ] && [ "$SHOWN" -ge 1 ]; then
   echo "PASS: reviewer question+answer chain complete ($LOADS webview loads)"
   exit 0

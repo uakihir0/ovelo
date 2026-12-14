@@ -63,8 +63,11 @@ const SUPPORTED_FEATURES: &[&str] = &[
     "DISABLED_ACTION_MODE_MENU_ITEMS",
     "OFF_SCREEN_PRERASTER",
     // Genuinely implemented: forwarded to the host overlay's user
-    // content controller as document-start WKUserScripts.
-    "DOCUMENT_START_SCRIPT",
+    // content controller as document-start WKUserScripts. The glue-side
+    // feature name carries androidx's version suffix — the dex feature
+    // registry maps DOCUMENT_START_SCRIPT onto the versioned glue name
+    // and the contains-check fails without it (cont.7081).
+    "DOCUMENT_START_SCRIPT:1",
 ];
 
 fn mint_glue(vm: &mut Vm, kind: i32, bound: V) -> V {

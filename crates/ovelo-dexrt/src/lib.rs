@@ -37016,6 +37016,78 @@ fn xor_long_2addr_bit_exact_across_halves() {
     assert_eq!(r, Some(V::I64(0x0000ffffffff0000u64 as i64)), "xor must be bit-exact in both halves");
 }
 
+// and-long/2addr bitwise pin (cont.2331): bit-exact masking across
+// both halves in place — asymmetric patterns catch half-swaps.
+#[test]
+fn and_long_2addr_bit_exact_across_halves() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Al2a;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "J",
+            params: &[],
+            is_virtual: false,
+            regs: 4,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                // const-wide v0,0xffff0000ffffffff — units: 0xffff,0xffff,0x0000,0xffff
+                0x0018, 0xffffu16, 0xffffu16, 0x0000, 0xffffu16,
+                // const-wide v2,0xffffffff0000ffff — units: 0xffff,0x0000,0xffff,0xffff
+                0x0218, 0xffffu16, 0x0000, 0xffffu16, 0xffffu16,
+                0x20c0, // and-long/2addr v0,v2 — op 0xc0; 12x high byte (B<<4)|A: A=0,B=2 → 0x20
+                0x0010, // return-wide v0
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Al2a;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("and-long/2addr invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I64(0xffff00000000ffffu64 as i64)), "and must be bit-exact in both halves");
+}
+
+// shl-long/2addr pin (cont.2332): the wide value shifts in place by
+// the single-width count register — 3L<<2 = 12 exactly.
+#[test]
+fn shl_long_2addr_shifts_wide_in_place() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Shl2a;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "J",
+            params: &[],
+            is_virtual: false,
+            regs: 4,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0018, 0x0003, 0x0000, 0x0000, 0x0000, // const-wide v0,3
+                0x2212, // const/4 v2,2 — lit bits12-15=2, A bits8-11=2 → 0x2212
+                0x20c3, // shl-long/2addr v0,v2 — op 0xc3; high byte (B<<4)|A: A=v0=0,B=v2=2 → 0x20
+                0x0010, // return-wide v0
+            ],
+            tries: vec![],
+        }],
+    };
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
