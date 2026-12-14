@@ -43116,6 +43116,8 @@ cont.2148 — null array-store pin GREEN + ref census confirm:
 - Ref dispatch census re-confirmed isolated (evidence: ref-dispatch-confirm-cont2148.log.gz).
 - Exact next: census re-confirmations; one correctness pin per segment; deferred list unchanged.
 
+cont.6942 — wave batch: retromusic (MAJOR) bottom-nav shell renders (For you/Songs/Albums icons) but content empty (media-enumeration SAF family, same as amaze). ethereumwidget settings render + deprecation dialog BUT z-order overlap defect (dialog text over list rows — measure/zorder family). motioneye/DroidOSFOSSLauncher dark; calllimiter/cbtandroid/bierverkostung/mrarm.irc/openvideoeditor probed.
+
 cont.2149 — integer overflow wrap pin GREEN:
 - int_add_overflow_wraps_silently: INT_MAX+1 wraps to INT_MIN with no exception — silent-wrap semantics pinned. Arithmetic lane extended to overflow behavior. Suite 1022+.
 - Exact next: string interning identity pin; census re-confirmation; deferred list unchanged.
