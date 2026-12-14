@@ -45862,3 +45862,5 @@ upstream bug tracker entry are worth a cheap lookup when the leaf
 resumes.
 
 cont.2449 — move-wide/16 pair-copy pin GREEN after fixture fix (+1 test). Encoding nail-down: move family ordering per width is base/from16/16 — move-wide/16 = 0x06 NOT 0x05 (0x05=move-wide/from16 F22x; misencoding decoded as from16 produced perfectly discriminating I32(0)). + shallow census re-confirmed isolated: 5.02 allocs/throw — evidence shallow-throw-confirm-cont2449.log.gz. Exact next: instantiate census cadence + move-object/16 pin (op 0x09, same format family); deferred list unchanged.
+
+cont.7204 — dice.overflow correct board render (5x5 grid + correct red/blue dice with accurate 5-pip faces) but cell taps hit-negative (custom-canvas hit family). Not a playable game yet.
