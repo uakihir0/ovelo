@@ -43832,3 +43832,5 @@ cont.2231 — deep-throw census re-confirmed isolated:
 cont.2232 — negative array index pin GREEN:
 - aget_negative_index_does_not_succeed: index -1 throws — two-sided bounds checking pinned (positive side cont.2117 era). Suite 1091+.
 - Exact next: aput negative index complement or fill-array byte width; census cadence maintained; deferred list unchanged.
+
+cont.7012 — secuso solitaire: SKIP fires → correct menu (card vector art) BUT NEW GAME tap inert — consistent with secuso hit-variance across the family (sudoku negative, dicer positive). toposuite/timescale/maceditor/stoicreading: shells.
