@@ -44372,6 +44372,11 @@ cont.2294 — sub/div 2addr operand-order pins GREEN (+2 tests):
 - sub_int_2addr (10-32=-22 dest-minus-src) / div_int_2addr (7/2=3 dest-over-src) — order-sensitive 2addr forms exact. First-try green both.
 - Exact next: rem-int/2addr order or shl-int/2addr count-source order pin; census cadence maintained; deferred list unchanged.
 
+cont.2295 — shl-int/2addr operand-role pin GREEN (+1 test):
+- shl_int_2addr_shifts_dest_value_by_source_count: 1<<4=16 — dest=value src=count.
+- Opcode lesson: int 2addr family is 0xb0-0xba ONLY (add,sub,mul,div,rem,and,or,xor,shl,shr,ushr); 0xc0 is add-LONG/2addr — writing 0xc0 silently widened the result to I64(0) proving the long coercion path exists. Shift ops END the int family at 0xba.
+- Exact next: rem-int/2addr order pin or ushr-int/2addr; census cadence maintained; deferred list unchanged.
+
 cont.7048 — REVIEWER CARD RENDERS END-TO-END: accept() host-sleep deadlock fixed + full webview chain validated
 - The reviewer card now renders in the live WKWebView overlay — toolbar, card front text, "Show answer" button all correct (docs/evidence/anki-reviewer-card-cont7048.png). Dex log reaches `AbstractFlashcardViewer:: Question successfully shown for card id`.
 - The accept() arm's retry loop used a blunt host-thread sleep(5ms) — and the Thread.start inline pump (cont.7031) reaches the NanoHTTPD listener's accept INSIDE the main pump's drain, so the entire event loop froze in the sleep: no frame ticks (wvdbg stopped), no webview load, therefore no connection could ever arrive — a perfect deadlock (0.6% cpu, main thread sampled inside server_socket_call→thread::sleep). Fixed with the established worker-coroutine suspension pacing (UDP receive/connect pattern): suspend_worker_until in 5ms slices, falling back to a real sleep only when suspension is refused. close() now also breaks a parked accept with SocketException — NanoHTTPD's stop() depends on it.
