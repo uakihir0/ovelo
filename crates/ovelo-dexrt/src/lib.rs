@@ -41361,6 +41361,63 @@ fn iput_object_null_value_is_legal() {
     assert_eq!(r, Some(V::I32(1)), "null store into object field must complete");
 }
 
+// iget-object roundtrip pin (cont.2405): an object reference written
+// into an instance field reads back as a live reference — reference
+// field storage preserves identity through write/read.
+#[test]
+fn iput_iget_object_roundtrips_reference() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Ior;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[("Ljava/lang/Object;", "o")],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 5,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0222, 0x0000, // u0-1: new-instance v2 (container) — patched
+                0x0322, 0x0000, // u2-3: new-instance v3 (payload) — patched
+                0x235b, 0x0000, // u4-5: iput-object v3,v2 — A=v3=3,B=v2=2 → high byte (2<<4)|3 = 0x23; idx patched
+                0x2454, 0x0000, // u6-7: iget-object v4,v2 — A=v4=4,B=v2=2 → (2<<4)|4 = 0x24 → 0x2454; idx patched
+                0x0438, 0x0004, // u8-9: if-eqz v4,+4 — non-null expected NOT taken
+                0x1412, // u10: const/4 v4,1 — live path returns 1
+                0x040f, // u11: return v4
+                0x0412, // u12: const/4 v4,0 — null path returns 0
+                0x040f, // u13: return v4
+            ],
+            tries: vec![],
+        }],
+    };
+    ovelo_dex::testdex::extra_type("Ljava/lang/Object;");
+    ovelo_dex::testdex::extra_fref("Lpin/Ior;", "Ljava/lang/Object;", "o");
+    let (mut bytes, ix) = build(&[cls]);
+    let tself = ix.t("Lpin/Ior;") as u16;
+    let fidx = ix.f("Lpin/Ior;", "o") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        let u = u16::from_le_bytes([bytes[i], bytes[i + 1]]);
+        if u == 0x0222 || u == 0x0322 {
+            bytes[i + 2..i + 4].copy_from_slice(&tself.to_le_bytes());
+        } else if u == 0x235b || u == 0x2454 {
+            bytes[i + 2..i + 4].copy_from_slice(&fidx.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Ior;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("iget-object roundtrip invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(1)), "stored reference must read back live");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
