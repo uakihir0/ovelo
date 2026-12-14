@@ -38546,6 +38546,55 @@ fn sget_wide_unwritten_static_is_zero() {
     assert_eq!(r, Some(V::I64(0)), "unwritten static wide field must be exactly zero");
 }
 
+// iget unwritten instance field zero pin (cont.2358): a fresh
+// instance's int field reads as exactly zero before any write —
+// instance storage zero-initializes.
+#[test]
+fn iget_unwritten_instance_field_is_zero() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Igz;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[("I", "x")],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 2,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0022, 0x0000, // u0-1: new-instance v0,Lpin/Igz; — patched
+                0x0152, 0x0000, // u2-3: iget v1,v0,x — 22c (B<<4)|A = (0<<4)|1 = 0x01, op 0x52; field idx patched
+                0x010f, // u4: return v1
+            ],
+            tries: vec![],
+        }],
+    };
+    ovelo_dex::testdex::extra_fref("Lpin/Igz;", "I", "x");
+    let (mut bytes, ix) = build(&[cls]);
+    let ty = ix.t("Lpin/Igz;") as u16;
+    let fidx = ix.f("Lpin/Igz;", "x") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        match u16::from_le_bytes([bytes[i], bytes[i + 1]]) {
+            0x0022 => bytes[i + 2..i + 4].copy_from_slice(&ty.to_le_bytes()),
+            0x0152 => bytes[i + 2..i + 4].copy_from_slice(&fidx.to_le_bytes()),
+            _ => {}
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Igz;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("iget invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(0)), "fresh instance field must be exactly zero");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
