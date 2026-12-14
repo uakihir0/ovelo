@@ -38501,6 +38501,51 @@ fn aput_wide_on_null_array_throws() {
     }
 }
 
+// sget-wide default zero pin (cont.2357): an unwritten static wide
+// field reads as exactly zero — static storage zero-initializes
+// across widths.
+#[test]
+fn sget_wide_unwritten_static_is_zero() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Sgw;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[("J", "w")],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "J",
+            params: &[],
+            is_virtual: false,
+            regs: 2,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0061, 0x0000, // u0-1: sget-wide v0,w — 21c op 0x61 AA=0; field idx patched
+                0x0010, // u2: return-wide v0 — AA=0 → 0x0010
+            ],
+            tries: vec![],
+        }],
+    };
+    ovelo_dex::testdex::extra_fref("Lpin/Sgw;", "J", "w");
+    let (mut bytes, ix) = build(&[cls]);
+    let fidx = ix.f("Lpin/Sgw;", "w") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x0061 {
+            bytes[i + 2..i + 4].copy_from_slice(&fidx.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Sgw;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("sget-wide invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I64(0)), "unwritten static wide field must be exactly zero");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
