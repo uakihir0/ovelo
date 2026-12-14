@@ -44706,3 +44706,5 @@ cont.7091 — brainstonz board render positive: correct 4x4 glyph-symbol grid + 
 cont.2333 — ushr-long/2addr fill pin GREEN (+1 test) — WIDE 2ADDR FAMILY COMPLETE:
 - ushr_long_2addr_zero_fills: -1L>>>4 = 0x0fffffffffffffff logical in place. Family complete: add/sub/mul/div/rem/and/or/xor/shl/shr/ushr all pinned across both widths.
 - Exact next: float 2addr family (add-float/2addr 0xc6 etc) or instantiate census cadence; deferred list unchanged.
+
+cont.7092 — kanaquiz PLAYABLE QUIZ: correct giant hiragana glyph rendering (correct strokes for あ then お) + correct romaji answer grid → answer tap LANDS: kana advances to next question + Score label appears. Quiz loop end-to-end. Honest caveat: score value renders blank/zero-width.
