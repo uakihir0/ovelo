@@ -43495,3 +43495,5 @@ cont.2187 — mixed wide+scalar arg ordering pin GREEN:
 
 cont.2188 — scalar census re-confirmation isolated: 4.00 allocs/call, 674 ns/call over 2000 — floor holds on the current tree. Evidence gzipped: scalar-confirm-cont2188.log.gz.
 - Exact next: next correctness pin; deferred list unchanged.
+
+cont.6980 — isphoneencrypted: red status shape renders but answer text missing (measure-collapse). notepad/mhabit/forpdaplus/peppercarrot/barcodescanner: shells.
