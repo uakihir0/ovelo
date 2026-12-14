@@ -45204,3 +45204,5 @@ dex at all — how dispatch actually appears in fully-obfuscated kotlinx
 is the open question for the next segment; answering it needs
 method-body-level analysis of the obfuscated scheduler, not surface
 signatures. Cross-cutting lesson recorded in AGENTS.md.
+
+cont.7148 — billthefarmer melodeon (family #22): correct mother-of-pearl texture + correct melodeon button layout (consistent with accordion family). monocles.mail/eduroamcat contentful renders.
