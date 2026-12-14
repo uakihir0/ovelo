@@ -45321,6 +45321,8 @@ produce/consume across dispatchers) — or more practically, trace
 kotlinx channel atomic-node shapes. This is currently the prime
 suspect leaf.
 
+cont.2406 — sput-object null value pin GREEN (+1 test) + shallow census re-confirmed isolated: 5.02 allocs/throw — evidence shallow-throw-confirm-cont2406.log.gz. Null static-object stores legal. Null legality now pinned across array/field × instance/static object storage. Exact next: instantiate census cadence + if-eq reference identity pin; deferred list unchanged.
+
 cont.7157 — chmupocasi FLAGSHIP live Czech weather: real CHMI regional forecast fully rendered — correct Czech text, correct temperatures, correct structured sections (day/night/tomorrow). Network parse render end-to-end.
 
 ## cont.7123 — THE concrete fix direction: route untimed LockSupport.park through the corosensei in-place suspension instead of drain/unwind

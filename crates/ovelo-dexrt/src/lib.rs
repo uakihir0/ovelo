@@ -41418,6 +41418,56 @@ fn iput_iget_object_roundtrips_reference() {
     assert_eq!(r, Some(V::I32(1)), "stored reference must read back live");
 }
 
+// sput-object null value pin (cont.2406): writing null into an object
+// static field is legal — null assignment must not throw.
+#[test]
+fn sput_object_null_value_is_legal() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Son;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[("Ljava/lang/Object;", "o")],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 2,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0112, // u0: const/4 v1,0 — null value
+                0x0169, 0x0000, // u1-2: sput-object v1,field — sput-object op 0x69, 21c AA=1 → 0x0169; idx patched
+                0x1112, // u3: const/4 v1,1 — completed
+                0x010f, // u4: return v1
+            ],
+            tries: vec![],
+        }],
+    };
+    ovelo_dex::testdex::extra_type("Ljava/lang/Object;");
+    ovelo_dex::testdex::extra_fref("Lpin/Son;", "Ljava/lang/Object;", "o");
+    let (mut bytes, ix) = build(&[cls]);
+    let fidx = ix.f("Lpin/Son;", "o") as u16;
+    let mut patched = 0;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x0169 {
+            bytes[i + 2..i + 4].copy_from_slice(&fidx.to_le_bytes());
+            patched += 1;
+        }
+    }
+    assert_eq!(patched, 1, "sput-object site must be patched");
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Son;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("sput-object null must be legal"),
+    };
+    assert_eq!(r, Some(V::I32(1)), "null store into object static must complete");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
