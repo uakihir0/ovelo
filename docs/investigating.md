@@ -44403,3 +44403,5 @@ cont.7050 — full study loop closes: grading chain verified end-to-end
 cont.7060 — moekadu.metronome: correct bpm/note-glyph content BUT severe measure-collapse — giant mispositioned blobs, overlapping dialog text (measure family severe specimen). arxiv/bluepass4/librecontactsbackup render partial; wifianalyzer dark partial.
 
 cont.7061 — neutriNote FMT-FAMILY SMOKING GUN: correct current date "Monday, Dec 14, 2026 7:00 AM" BUT literal pattern tokens "JustNowPastPrefix JustNowPattern JustNowPastSuffix" leak into UI — date-format pattern identifiers not substituted (fmt non-substitution family specimen; distinct from %1$s type — these are custom pattern-token keys). Correct item count introspection. wallet/dddmodel2/vortaro render partial.
+
+cont.7062 — lavatories (woheller69 family #8) ONBOARDING CHAIN: correct onboarding renders → NEXT fires twice advancing pages correctly (pager dots correct, correct final OK state) — onboarding navigation positive end-to-end. ahorcado/aisleron/fixupxer/vibrato render shells.
