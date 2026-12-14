@@ -41732,3 +41732,5 @@ cont.6709 — swatchbeatclock: live beat time render @721.65 (decimal precision 
 cont.6710 — isitprime: input chain verified (97 lands in field) but no submit path visible (IME-enter family).
 
 cont.6711 — opus1musicplayer: media-store enumeration correct ("Albums (4)") but list body empty (adapter-rows family). escapepod blank.
+
+cont.6712 — hashdroid: input chain verified (abc lands); layout duplicates on keyboard appearance (window-resize measure family); CALCULATE result unverified.
