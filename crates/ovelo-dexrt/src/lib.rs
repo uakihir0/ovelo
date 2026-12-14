@@ -36663,6 +36663,44 @@ fn check_cast_array_mismatched_width_throws() {
     }
 }
 
+// xor-lit8 sign-extended-literal pin (cont.2324): the lit8 immediate
+// is sign-extended — xor with -1 must act as bitwise NOT exactly.
+#[test]
+fn xor_int_lit8_sign_extends_literal() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Xl8;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 2,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x5012, // u0: const/4 v0,5 — lit 5 A=0 → 0x5012
+                0x01df, 0xff00u16, // u1-2: xor-int/lit8 v1,v0,-1 — op 0xdf 22b: AA=v1 in unit0 high byte → 0x01df; unit1 BB=v0 low byte, lit -1 high byte → 0xff00
+                0x010f, // u3: return v1
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Xl8;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("xor-lit8 invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(-6)), "5 xor -1 must be bitwise NOT = -6 — sign-extended literal");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
