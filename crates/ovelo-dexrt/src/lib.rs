@@ -26229,6 +26229,59 @@ fn sparse_switch_dispatches_on_key_and_default() {
     assert_eq!(r, Some(V::I32(6)), "non-matching key must hit default");
 }
 
+// packed-switch pin (cont.2125): contiguous keys dispatch through the
+// first_key+index table; out-of-range keys fall to default.
+#[test]
+fn packed_switch_dispatches_on_contiguous_keys() {
+    fn m(name: &'static str, key_nib: u16) -> M {
+        M {
+            name,
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 2,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                (key_nib << 12) | 0x12, // const/4 v0,key
+                0x002b, 0x0007, 0x0000, // packed-switch v0,+7 — payload at unit8
+                0x6112, // const/4 v1,6 — default (unit4)
+                0x010f, // return v1 (unit5)
+                0x7112, // const/4 v1,7 — case target (unit6)
+                0x010f, // return v1 (unit7)
+                0x0100, 0x0001, // payload: packed ident, size=1 (units 8-9)
+                0x0003, 0x0000, // first_key 3 (s32 le, units 10-11)
+                0x0005, 0x0000, // target[0] +5 from unit1 → unit6
+            ],
+            tries: vec![],
+        }
+    }
+    let cls = C {
+        ext: false,
+        class: "Lpin/Ps;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![m("hit", 3), m("miss", 5)],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let hit: GIdx = ix.m("Lpin/Ps;", "hit").into();
+    let r = match vm.invoke(hit, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("hit invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(7)), "in-range key must hit the case");
+    let miss: GIdx = ix.m("Lpin/Ps;", "miss").into();
+    let r = match vm.invoke(miss, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("miss invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(6)), "out-of-range key must hit default");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
