@@ -43347,3 +43347,7 @@ cont.2173 — hierarchy interface dispatch pin GREEN:
 - Exact next: virtual override-vs-interface precedence pin or next lane; census re-confirmation due soon; deferred list unchanged.
 
 cont.6968 — habsgleich: android_asset family specimen #3 — "connection to server unsuccessful (file:///android_asset/www/...)" cordova asset-path failure consistent. survivalmanual (ligi): full FM 3-05.70 field-manual CONTENT renders but nav-drawer items overlap content text — drawer z-order/measure defect (content correct, layering broken). mintime/koler/shopwithmom/midnightbeam: shells. c_beam/foehnix/weatherforecast: dark shells.
+
+cont.2174 — interface override precedence pin GREEN:
+- invoke_interface_prefers_subclass_override: subclass override shadows the superclass implementation exactly (4 not 6) — dispatch precedence pinned. Interface dispatch coverage now spans direct implementation, superclass-inherited, and override precedence. Suite 1045+.
+- Exact next: full-suite re-verification + census cadence; deferred list unchanged.
