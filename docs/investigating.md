@@ -46055,3 +46055,5 @@ cont.2471 — packed-switch-inside-loop pin GREEN first-try (+1 test; 3 iteratio
 cont.7231 — secuso todolist (family #29): SKIP chain → correct main (All tasks + correct 'No tasks available' empty + ADD NEW TASK + FAB). HONEST NEGATIVE: FAB hit-negative — toolbar state changed but no add dialog (FAB hit family, antennaPod same).
 
 cont.7232 — billthefarmer crossword (family #24) correct anagram grid (1-7 numbered cells correct green/yellow + Letters:7 HUD). yahtzeedicer/easydice correct shells. geojoystick dense.
+
+cont.7233 — lectureFrancais high-fidelity educational flagship render: correct blackboard bitmap + correct bird/rabbit/cat illustrations + correct speech bubbles with correct pedagogical letter progression per level. HONEST NEGATIVE: Niveau 1 tap hit-negative. wavelines/midandpad dense dark.
