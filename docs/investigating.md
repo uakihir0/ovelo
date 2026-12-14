@@ -43698,3 +43698,7 @@ cont.2210 — rem-long dividend-sign pin GREEN:
 cont.2211 — rem-int pin already covered (data-backed dedupe):
 - rem_int_follows_dividend_sign already existed from cont.2140 — my cont.2211 insertion was blocked by the duplicate-name guard. Verified existing pin passes green on current tree. No duplicate coverage committed.
 - Exact next: long-width float conversion saturation (double-to-long NaN/±inf) — int-width done (cont.2198-2200), long-width unpinned.
+
+cont.2212 — double-to-long saturation pin GREEN:
+- double_to_long_saturates_like_int_width: +inf → i64::MAX, NaN → 0 at 64-bit width — conversion saturation matrix now spans both widths both directions. Fixture catch: int-to-double is 0x83 not 0x85 (long-to-float) — verified at decode site. Suite 1076+.
+- Exact next: census cadence; float-to-long complement or mul-double exactness pin; deferred list unchanged.
