@@ -43684,6 +43684,45 @@ fn add_float_2addr_writes_back_to_first() {
     );
 }
 
+// sub-double/2addr wide in-place pin (cont.2457): the wide 2addr form
+// writes back into the first register PAIR — v0-v1 = v0-v1 - v2-v3.
+#[test]
+fn sub_double_2addr_writes_back_to_first_pair() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Sd2;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "D",
+            params: &[],
+            is_virtual: false,
+            regs: 4,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0018, 0x0000, 0x0000, 0x0000, 0x4014, // u0-4: const-wide v0,5.0 bits 0x4014000000000000
+                0x0218, 0x0000, 0x0000, 0x0000, 0x4000, // u5-9: const-wide v2,2.0 bits — AA=2 → 0x0218
+                0x20cc, // u10: sub-double/2addr v0,v2 — 12x A=0,B=2 → (2<<4)|0 = 0x20
+                0x0010, // u11: return-wide v0
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Sd2;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("sub-double/2addr invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::F64(3.0)), "5.0 - 2.0 = 3.0 written back to first pair");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern

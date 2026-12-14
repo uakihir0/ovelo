@@ -45933,3 +45933,5 @@ cont.7210 — mastermindy FMT-LEAK specimen: literal '#%1$d' positional-format t
 cont.2456 — add-float/2addr write-back pin GREEN after assert-shape fix (+1 test). Pin-authoring lesson: float arithmetic results come back as TYPED V::F32 not raw I32 bits — assert V::F32(4.0) not bit patterns. + scalar census re-confirmed isolated: 4.00 allocs/call — evidence scalar-confirm-cont2456.log.gz. Exact next: ref census cadence + mul-float/2addr or sub-double/2addr pin; deferred list unchanged.
 
 cont.7211 — wordtracer correct bold-markdown dialog render (correct bold spans wheel/tokens/EAT/swap/HOT + Level:A1 badge) but X-dismiss hit-negative. svarka odds calculator dense positive. geauxweather dark dense.
+
+cont.2457 — sub-double/2addr wide write-back pin GREEN first-try (+1 test; F64 typed result) + ref census re-confirmed isolated: 8.00 allocs/call — evidence ref-dispatch-confirm-cont2457.log.gz. Exact next: deep census cadence + mul-int/2addr or add-long/2addr pin; deferred list unchanged.
