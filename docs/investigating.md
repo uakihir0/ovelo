@@ -42875,3 +42875,8 @@ cont.2118 — instance-of negative/superclass pins GREEN:
 - Exact next: census re-confirmation; one correctness pin per segment; deferred list unchanged.
 
 cont.6914 — hungarianrings: correct bead-puzzle render — colored bead groups forming the rings puzzle on the pink sphere.
+
+cont.2119 — check-cast positive pins GREEN + deep-throw census confirm:
+- check_cast_exact_and_superclass_pass: check-cast to exact class and to superclass both pass cleanly. Cast lane opened.
+- Deep-chain throw 2254ns/7.02 allocs/throw re-confirmed in isolated process on current tree (evidence: deep-throw-confirm-cont2119.log.gz) — post-merge floor intact.
+- Exact next: check-cast negative pin (unrelated → ClassCastException); census re-confirmations; deferred list unchanged.
