@@ -42219,3 +42219,5 @@ cont.6784 — openhab: SKIP chain verified → main (empty sitemap correct no-se
 cont.6785 — findmybus: high-fidelity welcome w/ correct emoji glyphs + radio preselection. regexcrossword: partial (snackbar yes, board empty).
 
 cont.6786 — secuso ruler #16: FLAGSHIP instrument render — cm ruler w/ correct mm subdivision ticks both edges.
+
+cont.2080-verify — merged-tree verification GREEN: full suite 940 passed / 0 failed on the cont.2079 auto-merge of lib.rs (concurrent session edits compose cleanly with the lazy throw-site capture and ordering pins). Suite grew 937 → 940 across the concurrent merges.
