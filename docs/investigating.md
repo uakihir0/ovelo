@@ -44640,3 +44640,5 @@ cont.7084 — argentum E-COMMERCE WEBVIEW FLAGSHIP: live American Girl store ful
 cont.2323 — check-cast array-type pins GREEN (+2 tests):
 - check_cast_array_exact_type_passes / mismatched_width_throws: int[]→int[] passes, int[]→long[] throws — array type identity exact, no width coercion. invoke-virtual null pin already existed (cont-era) — checked before writing.
 - Exact next: aput-wide misaligned or div-int-min edge pin; census cadence maintained; deferred list unchanged.
+
+cont.7085 — breakthrough landscape menu: correct sky/clouds + logo + LIVE ANIMATED jetpack sprite (pose/position changes between caps — animation positive) but START tap hit-negative (custom canvas menu family). dndtoggle correct DND-permission introspection 'Not Granted' + correct GO TO SYSTEM SETTINGS.
