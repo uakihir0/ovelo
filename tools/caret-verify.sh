@@ -18,7 +18,7 @@ OUT="${1:-/tmp/k9-caret-verify.png}"
 LOG="${2:-/tmp/k9-caret-verify.log}"
 printf "14000 tap 221 614\n7000 tap 180 250\n7000 tap 221 614\n7000 tap 180 250\n7000 tap 221 614\n7000 tap 180 250\n7000 tap 221 614\n7000 tap 180 250\n3000 tap 180 507\n2500 tap 180 507\n4000 type hello world\n2500 tap 100 417\n1500 type X\n" > /tmp/k9-caret-verify-script.txt
 (OVELO_INPUT_SCRIPT=/tmp/k9-caret-verify-script.txt ./target/debug/ovelo run com.fsck.k9 > "$LOG" 2>&1 &)
-if ! bash tools/input-harness/wait-input-done.sh "$LOG" 'script complete' 1 400 85; then echo "input script incomplete in 400s — boot-flake harness issue"; fi
+if ! bash tools/input-harness/wait-input-done.sh "$LOG" 'script complete' 1 400 25; then echo "input script incomplete in 400s — boot-flake harness issue"; fi
 WID=""
 for i in 1 2 3 4 5 6; do
   WID=$(swift tools/input-harness/cap.swift list 2>/dev/null | head -1)

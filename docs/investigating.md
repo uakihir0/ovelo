@@ -41966,3 +41966,106 @@ cont.6740 — librespeed: gauge bitmap render, stuck at "Selecting server" (netw
   shape shows the expected win. Until then the eager lane stands.
 - DATA-BACKED REJECT recorded (shallow shape). Suite 934+1 green;
   UNPUSHED 0; disk 1.3Gi.
+
+cont.6741 — secuso minesweeper (#16): deep chain — SKIP → difficulty carousel → NEW GAME → FULL GAME BOARD renders (grid tiles, mine counter 7 correct, MARK MINES). Custom game-grid family COUNTER-EXAMPLE — board renders here.
+
+cont.6742 — keystoneradio: correct "Connecting… 0%" degenerate render. cryptomator lite no window.
+
+cont.6743 — fossify gallery: media-store enumeration correct (Pictures folder count 4) + thumbnail decodes (green-striped corruption family — partial). Layout measure issues.
+
+cont.6744 — pulsemusic: beautiful home render (colorful quick actions + correct bottom nav) but Track picker no navigation.
+
+cont.6745 — infraarcana DECISIVE SDL evidence: "SDL C/Java version mismatch (expected 2.30.9, got )" — SDL native-version query returns EMPTY STRING. Root-cause for SDL game family: native library version introspection gap.
+
+cont.6746 — wave negatives: glucosio no window, worldmap shell, virtuosity blank.
+
+## cont.6602 — worker-only default smoke sweep + methodology correction
+
+Post-default smoke sweep (me.zhanghai.android.files, fossify.calendar,
+K-9): all boot clean, no crashes, correct rendering — calendar shows the
+full month grid with today highlight and FAB, K-9 onboarding pixel-typical.
+The default flip is behaviorally safe outside gate coverage too.
+
+**Methodology correction on the EFAB leaf:** the cont.6601 probe
+(METHDBG=MaterialThemeOverlay → zero hits) is WORTHLESS as evidence —
+AnkiDroid is R8-obfuscated and MaterialThemeOverlay is not XML-referenced,
+so the class survives only under a mangled name the filter can't match.
+The fork therefore reopens: wrap may execute under its obfuscated name.
+What remains solid: (a) the EFAB overlay id 0x7f130402 appears in no TA
+chain boot-wide (handle-independent resource-id evidence), (b) no lane3/4
+extraction trace fires with the EFAB's defattr — but BOTH are consistent
+with wrap executing yet reading a zero overlay id. Highest-value next
+probe: bytecode-read the actual EFAB constructor in the bundled material
+dex to determine which resolution lane the bundled version uses — the
+library evolved away from constructor wrapping in later versions and the
+fix shape differs completely.
+
+## cont.6603 — input→paint latency collapsed: sub-5s (was 30-80s), settle margins trimmed
+
+Direct measurement on the post-scheduler-fix runtime: the K-9 typing
+verification passes with settle margins of BOTH 15s and **5s** (two
+independent runs) — typed text fully painted 5 seconds after the final
+input event. In the cont.507 era batches landed 30-80s late and the
+harness carried an 85s settle margin as a consequence. The scheduling
+work — plausibly the worker-only drain default (cont.6601) atop the
+drain machinery evolution — has collapsed end-to-end input latency by
+an order of magnitude.
+
+Harness trim: every gate's settle margin 85s → 25s (8 verify scripts).
+At ~10 input gates per suite this saves roughly 10 minutes per full
+run. 25s retains a 5x safety factor over the measured need on an idle
+machine; the next full gate run validates the trim under suite load.
+
+Methodology notes: verify scripts must live in tools/ — they resolve
+the repo root via `dirname "$0"` (a /tmp copy silently cd's to / and
+dies at the cargo line). Rapid-capture latency microprobes are foiled
+by window-focus requirements of CGEvent keystroke injection — the
+gate-settle bisect used here is the cheap reliable measurement.
+
+## cont.6734 — per-context Theme.applyStyle: the wrap lane's missing half
+
+**Bytecode answer (probe_efab_ctor_bytecode/probe_rz3_wrap_bytecode):**
+the bundled material library's wrap IS in the constructor path —
+AnkiDroid's obfuscated `rz3` is MaterialThemeOverlay; both the EFAB
+`<init>` (rz3.T) and MaterialButton `<init>` (rz3.S) invoke it first.
+Decoded rz3.S: reads the materialThemeOverlay attr, news up `nj1`
+(the R8-mangled ContextThemeWrapper subclass), then applies overlays
+through **`wrapper.getTheme().applyStyle(...)` — twice**. The overlay
+contract therefore rides the applyStyle lane, not only the constructor
+arg — and ovelo's applyStyle was a no-op stub since cont.6594 (the
+global-push implementation regressed secuso-sudoku dark and was
+reverted). This is why the CTW constructor emulation (cont.6598) fired
+with real overlay ids yet EFAB's overlay never composited.
+
+**Fix shape** (the per-context design the revert note already called
+for): new `vm.context_apply_layers: HashMap<context, Vec<res_id>>` —
+genuinely per-context applied overlays, distinct from
+`activity_theme_layers` (which snapshots the global stack per activity).
+`context_theme_chain`/`view_theme_chain` consult them first at each
+context level (most-recently-applied first). Theme objects minted by
+`Context.getTheme` are stamped with their owning context handle
+(`P_THEME_OWNER`); `Theme.applyStyle(resId)` pushes the overlay onto
+the owner context's stack and refreshes the cached chain snapshot on
+the theme object so theme-explicit resolution lanes (ResourcesCompat
+`getColorStateList(id, theme)` — the material3 path) composite it too.
+Ownerless themes (Resources.newTheme) apply the overlay theme-locally
+at the front of their own chain snapshot. 933+8 dexrt tests green.
+Runtime verification pending gates r21 completion.
+
+cont.6747 — bakerspercentage: correct empty state but compose FAB no-op.
+
+cont.6748 — mosmetro: LIVE update-check network evidence (real changelog fetched, build master-#438) + Later dialog-dismiss chain verified.
+
+cont.6749 — wave: dailydozen shell, guessiron blank.
+
+cont.6750 — spacetraderclassic: FLAGSHIP title render (planet sprites/spaceship/starfield/pixel-font) but START hit-negative (custom-canvas family — bitmap text, tapview can't resolve).
+
+cont.6751 — fossify clock: FLAGSHIP live digital clock (seconds ticking) + correct bottom-nav selection. Honest: tab label truncated ("Stopwatc").
+
+cont.6752 — localsend: full discovery UI live (device-name introspection correct, port-53317 bind, nearby scanning). snapdrop splash renders.
+
+cont.6753 — melodeon: billthefarmer #13 instrument render. speakthat: onboarding render w/ correct locale introspection; pager-next unverified.
+
+cont.6754 — wave: goblim shell, metrictime welcome render.
+
+cont.6755 — twistcubee: FLAGSHIP live-animated 3D Rubik's cube rendering (rotation visibly progresses between frames — real-time 3D canvas pipeline!). PLAY hit-negative despite tapview Button resolution.

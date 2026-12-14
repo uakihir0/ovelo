@@ -19382,6 +19382,11 @@ fn context_call(
             );
             if let V::Ref(th) = t {
                 crate::jdk::pseudo_set(vm, cx, P_THEME_OBJ, V::Ref(th));
+                // Owning context handle — Theme.applyStyle writes its
+                // overlay onto this context's per-context layer stack
+                // (cont.6604), which is what material's
+                // MaterialThemeOverlay.wrap relies on.
+                crate::jdk::pseudo_set(vm, th, P_THEME_OWNER, V::Ref(cx));
                 // The theme object carries its owning context's
                 // overlay-first chain so theme-explicit resolution lanes
                 // (Resources.getColorStateList(id, theme) — the androidx
@@ -25487,15 +25492,64 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
             }
         }
         ("Landroid/content/res/Resources$Theme;", "applyStyle") => {
-            // REVERTED to no-op (cont.6594): pushing the overlay onto the
-            // GLOBAL theme_layers pollutes every context that never applied
-            // it — secuso-sudoku's window background and button colors
-            // flipped dark/low-contrast (canonical diff 232779 pixels). The
-            // overlay contract is per-context (ContextThemeWrapper); a
-            // correct implementation must record the overlay on the
-            // receiver theme's context chain, which ovelo's theme objects
-            // do not yet model. The AnkiDroid FAB overlay benefit never
-            // materialized either (the zero-lane is elsewhere, cont.6593).
+            // Per-context overlay application (cont.6604): material's
+            // MaterialThemeOverlay.wrap (obfuscated rz3.S in AnkiDroid)
+            // applies the overlay through `wrapper.getTheme().applyStyle`
+            // — the constructor-arg lane alone misses it. The overlay is
+            // recorded on the OWNING context's per-context layer stack
+            // (never the global theme_layers — that global push regressed
+            // secuso-sudoku dark, cont.6594) and the cached chain snapshot
+            // on the theme object is refreshed so theme-explicit
+            // resolution lanes (ResourcesCompat) see it too.
+            let th = match args.first() {
+                Some(V::Ref(h)) if *h != 0 => *h,
+                _ => 0,
+            };
+            let res_id = match args.get(1) {
+                Some(V::I32(r)) if *r != 0 => *r as u32,
+                _ => 0,
+            };
+            if th != 0 && res_id != 0 {
+                if crate::dbg_flag("OVELO_TCDBG") {
+                    eprintln!("[tcin] applyStyle th={th} res={res_id:#x}");
+                }
+                let owner = match crate::jdk::pseudo_get(vm, th, P_THEME_OWNER) {
+                    Some(V::Ref(cx)) if cx != 0 => cx,
+                    _ => 0,
+                };
+                if owner != 0 {
+                    let layers = vm.context_apply_layers.entry(owner).or_default();
+                    if layers.last().copied() != Some(res_id) {
+                        layers.push(res_id);
+                    }
+                    let chain = view::context_theme_chain(vm, owner);
+                    if !chain.is_empty() {
+                        let vals: Vec<V> =
+                            chain.iter().map(|t| V::I32(*t as i32)).collect();
+                        let arrv = arr(vm, "I", vals);
+                        crate::jdk::pseudo_set(vm, th, view::P_TA_THEME_CHAIN, arrv);
+                    }
+                } else {
+                    // Ownerless theme (Resources.newTheme): the overlay is
+                    // theme-local — insert at the front of its own chain
+                    // snapshot so direct theme resolution composes it.
+                    let mut chain: Vec<u32> = vec![res_id];
+                    if let Some(V::Ref(ah)) = crate::jdk::pseudo_get(vm, th, view::P_TA_THEME_CHAIN) {
+                        if let Some(crate::Obj::Array { data, .. }) = vm.heap.get(ah) {
+                            for v in data.iter() {
+                                let t = crate::jdk::i32v(*v) as u32;
+                                if t != 0 && t != res_id && !chain.contains(&t) {
+                                    chain.push(t);
+                                }
+                            }
+                        }
+                    }
+                    let vals: Vec<V> =
+                        chain.iter().map(|t| V::I32(*t as i32)).collect();
+                    let arrv = arr(vm, "I", vals);
+                    crate::jdk::pseudo_set(vm, th, view::P_TA_THEME_CHAIN, arrv);
+                }
+            }
             Some(None)
         }
         (
@@ -30163,6 +30217,7 @@ const P_NOTIF_IMPORTANCE: u32 = u32::MAX - 939;
 const P_IMMERSIVE: u32 = u32::MAX - 5053;
 pub(crate) const P_AB_DISPLAYOPTS: u32 = u32::MAX - 5054;
 const P_AB_NAVMODE: u32 = u32::MAX - 942;
+const P_THEME_OWNER: u32 = u32::MAX - 944;
 // 990/991: 943/944 collide with view.rs's P_TRANSX/P_TRANSY — pseudo
 // keys share one keyspace across modules (uniqueness test catches it).
 const P_UA_STRING: u32 = u32::MAX - 990;
