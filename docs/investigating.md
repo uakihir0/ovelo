@@ -42638,3 +42638,5 @@ cont.2098 — catch subclass-direction pin GREEN: guest_typed_catch_superclass_c
 cont.6864 — wave: wifianalyzer correct tabbed structure + correct no-hardware degenerate, doodle correct wallpaper-preview degenerate.
 
 cont.6865 — waist.line: webview android_asset evidence #2. Waistline (popular calorie tracker, cordova) fails with the same "The connection to the server was unsuccessful (file:///android_asset/www/...)" error as acode (cont.6835) — second major-app confirmation of the WebView local-asset load-path failure family. This family gates every cordova/web-wrapped app.
+
+cont.6866 — planisphere: FLAGSHIP computational star-map render. The full sky renders with thousands of stars, constellation lines and labels (Pegasus/Andromeda/Orion/Ursa Major/Cassiopeia...), all planets positioned and labeled (Sun/Mercury/Venus/Mars/Jupiter/Saturn/Uranus/Neptune), horizon+ecliptic circles, correct live timestamp (2026-12-13 22:40 GMT-08:00 = 06:40 UTC — timezone arithmetic correct), observer coordinates 51.31;9.49, magnitude cutoff 6. Deep astronomical position computation rendered correctly — among the most computationally complex correct renders.
