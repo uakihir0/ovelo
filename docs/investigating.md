@@ -42742,3 +42742,5 @@ Evidence chain on top of cont.6786:
 cont.6880 — easyfitness: onboarding pager swipe chain verified — page 2 slides in mid-transition with new illustration (bench press) and text; correct onboarding bitmaps.
 
 cont.6881 — vitosha.blackjack: game screen renders (DEAL/HIT/DOUBLE/STAND + correct Deck:104/104 + bet chips + player name) but honest defects: severe label overlap (measure family) and DEAL tap produces no visible change.
+
+cont.6882 — suntimescalendars: fmt-never-substituted evidence #5, double-confirmed in one screen. "Location / %s" and "Calendar Window / A period starting %1$s, ending %2$s." — PREFERENCE SUMMARY templates never substituted. This is the highest-value specimen yet: it shows the family is specifically the settings-summary substitution path (getSummary with format args) rather than generic string formatting, narrowing the root cause for the lane.
