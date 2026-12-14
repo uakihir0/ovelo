@@ -42390,6 +42390,48 @@ cont.6802 — andstatus: correct version introspection; GET STARTED navigates bu
   row and borderless text button in material apps shares this chain.
   945+10 lib tests green; wiki/contacts regression boots complete.
 
+## cont.6831 — osmand HUD icons: constant-state clone mechanism fully mapped (2026-12-14)
+
+- Symptom: osmand map screen renders its HUD buttons laid out but
+  invisible. viewdbg shows MapHudLayout with 16 visible children, inner
+  ImageViews correctly framed ((4,4,52,52) alpha 1.0) yet img=None for
+  every one.
+- Population split: `setImageDrawable` fires ~270 times per boot, ~252
+  with VectorDrawableCompat instances. Runtime-rasterized vectors carry
+  both P_BITMAP_SLOT and P_DRAWABLE_RESID; probe correlation was perfect
+  — every empty-slot vector had resid=None, and exactly seven distinct
+  empty handles exist per boot, five of them visibly mapped onto HUD
+  inner ImageViews.
+- Factory audit: osmand's dex ships ONLY the 3-arg
+  `VectorDrawableCompat.create(Resources,int,Theme)` — the hooked 2-arg
+  Context signature does not exist in the dex. Adding the 3-arg hook
+  fired zero times; the inflate hooks also fire zero times — osmand
+  creates no HUD icons through any hooked factory.
+- DECISIVE correlation: `ConstantState.newDrawable` receivers
+  (h257876/257950/258098/...) sit exactly +10..+14 heap slots before
+  each empty handle — perfect 1:1 for all seven. The same instance is
+  set on multiple ImageViews (h257886 onto three different views) —
+  osmand's icon cache clones one drawable per use via
+  `constantState.newDrawable()`.
+- Mechanism: the original load produces a dex-instantiated
+  VectorDrawableCompat shell; clones are constructed dex-side sharing
+  the constant state, but raster pseudos are handle-keyed — the clone
+  inherits nothing. Extraction treats them as owner-drawn with no slot
+  and blanks them.
+- Recovery experiment (negative, reverted): scanning the heap for a
+  sibling drawable sharing the clone's constant-state object AND
+  carrying a bitmap slot hits NOTHING (50406 objects scanned per clone)
+  — the originals are themselves contentless dex objects, never
+  rasterized. Sibling recovery is dead because there is no rasterized
+  sibling.
+- Remaining lead: methdbg shows `createCachedBitmapIfNeeded` firing —
+  the vectors DO execute their own draw machinery, so path content and
+  possibly a rendered cache bitmap exist inside the dex object graph.
+  The correct fix mines or rasterizes that content (vector path-data
+  rendering or cached-bitmap extraction), not provenance propagation.
+  Until then every osmand HUD control is invisible despite correct
+  layout.
+
 cont.6803 — neutrinote: correct date introspection BUT decisive fmt-family evidence #3 "JustNowPattern JustNowPastSuffix" relative-time placeholders unfilled.
 
 cont.6804 — classyshark3xodus: FLAGSHIP installed-apps enumeration (correct icons per app, tracker counts, dates). Rich PackageManager introspection end-to-end.
