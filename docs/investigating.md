@@ -44385,3 +44385,5 @@ cont.7048 — REVIEWER CARD RENDERS END-TO-END: accept() host-sleep deadlock fix
 - Remaining validation: the Show answer flip (evaluateJavascript path), answer-button grading chain, media/sound subresource serving through NanoHTTPD (real host sockets confirm reachable, fidelity untested).
 
 cont.7057 — markor (MAJOR markdown editor): correct getting-started render — crisp embedded documentation bitmap with correct file list + correct bottom nav (Files/To-Do/QuickNote/LinkBox/More correct selection state) BUT intro-dismiss hit negative (tap inert). letterbox/websiterss render rich; diskusage dark partial; opencomicvine/cherrymusic/quoter blank.
+
+cont.7058 — tuxmath FLAGSHIP render: correct Tux-of-Math-Command logo bitmap + cloud background + correct menu with correct operator icons — high fidelity BUT menu hit-negative (custom canvas menu family). speedtest/osmosis render partial; sepia blank.
