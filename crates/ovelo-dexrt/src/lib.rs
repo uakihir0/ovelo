@@ -43925,6 +43925,73 @@ fn rem_float_2addr_negative_dividend() {
     assert_eq!(r, Some(V::F32(-1.0)), "-7.0 %% 2.0 = -1.0 dividend sign in write-back form");
 }
 
+// invoke-direct/range private-method pin (cont.2463): the range form of
+// direct invocation reaches private methods with the receiver first in
+// the consecutive range.
+#[test]
+fn invoke_direct_range_calls_private_method() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Idr;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![
+            M {
+                name: "p",
+                lits: &[],
+                ret: "I",
+                params: &[],
+                is_virtual: false,
+                regs: 1,
+                ins: 1,
+                outs: 0,
+                insns: vec![
+                    0x5012, // u0: const/4 v0,5 — receiver at v0 overwritten, fine
+                    0x000f, // u1: return v0
+                ],
+                tries: vec![],
+            },
+            M {
+                name: "mk",
+                lits: &[],
+                ret: "I",
+                params: &[],
+                is_virtual: false,
+                regs: 2,
+                ins: 0,
+                outs: 1,
+                insns: vec![
+                    0x0022, 0x0000, // u0-1: new-instance v0 — patched
+                    0x0176, 0x0000, 0x0000, // u2-4: invoke-direct/range {v0},p — op 0x76 count=1 → 0x0176, idx patched, first reg v0
+                    0x010c, // u5: move-result v1
+                    0x010f, // u6: return v1
+                ],
+                tries: vec![],
+            },
+        ],
+    };
+    let (mut bytes, ix) = build(&[cls]);
+    let ty = ix.t("Lpin/Idr;") as u16;
+    let mid = ix.m("Lpin/Idr;", "p") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        let u = u16::from_le_bytes([bytes[i], bytes[i + 1]]);
+        if u == 0x0022 {
+            bytes[i + 2..i + 4].copy_from_slice(&ty.to_le_bytes());
+        } else if u == 0x0176 {
+            bytes[i + 2..i + 4].copy_from_slice(&mid.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Idr;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("invoke-direct/range must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(5)), "range-form direct invocation reaches private method");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
