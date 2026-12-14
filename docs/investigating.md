@@ -45373,3 +45373,5 @@ cont.7158 — imagepipe complex image-editor UI: correct dense vector toolbar + 
 cont.2408 — array-length wide element-count pin GREEN after fixture fix (+1 test) + deep census re-confirmed isolated: 7.02 allocs/throw — evidence deep-throw-confirm-cont2408.log.gz. Fixture lesson recurrence: const/4 nibble order — (lit<<4)|A — 0x1312 is v3,1 NOT v1,3; copy-pasting constants across fixtures with different register layouts is the repeat offender, reg_idx load validation catches it. Wide array length is element count. Exact next: full-suite re-verification pass + shallow census cadence; deferred list unchanged.
 
 cont.7159 — tessell.editor high-fidelity welcome dialog (correct cards/vector icons/typography) but tapview resolves nothing — compose raster-text exposure gap (honest negative).
+
+cont.2409 — full-suite re-verification on merged tree: 1314 passed / 0 failed / 19 ignored — concurrent-session lib.rs auto-merges compose cleanly again. Exact next: shallow census cadence + move-wide/16 or sparse-switch missing-key default pin; deferred list unchanged.
