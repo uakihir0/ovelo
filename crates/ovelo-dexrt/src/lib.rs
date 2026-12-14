@@ -42022,6 +42022,45 @@ fn double_to_long_of_nan_is_zero() {
     assert_eq!(r, Some(V::I64(0)), "NaN to long must be zero");
 }
 
+// float-to-long NaN pin (cont.2421): converting float NaN to long
+// yields zero — float-width counterpart of the double-to-long pin,
+// completing the NaN conversion matrix.
+#[test]
+fn float_to_long_of_nan_is_zero() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Fln;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "J",
+            params: &[],
+            is_virtual: false,
+            regs: 4,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0014, 0x0000, 0x7fc0, // u0-2: const v0,bits(NaNf) — canonical 0x7fc00000; LE low unit first
+                0x0288, // u3: float-to-long v2,v0 — float-to-long is 0x88; high byte 0x02
+                0x0210, // u4: return-wide v2
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Fln;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("float-to-long NaN invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I64(0)), "float NaN to long must be zero");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
