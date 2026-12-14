@@ -1125,6 +1125,8 @@ pub struct Vm {
     /// Process-default `java.net.CookieHandler` (JDK-global mutable
     /// static). Zero until an app installs one.
     pub(crate) cookie_handler: u32,
+    /// Singleton handle of the android.webkit CookieManager (0 = not yet minted).
+    pub(crate) webkit_cookie_manager: u32,
     /// `SurfaceHolder.addCallback` deliveries queued for the next
     /// drain tick: `(holder, callback, retries)`. Android only fires
     /// surfaceCreated/surfaceChanged once a real surface exists —
@@ -2117,6 +2119,7 @@ impl Vm {
             delayed_runnables: Vec::new(),
             countdown_timers: Vec::new(),
             cookie_handler: 0,
+            webkit_cookie_manager: 0,
             pending_surface: Vec::new(),
             surface_cbs: Vec::new(),
             pending_host_retry: Vec::new(),
@@ -5153,6 +5156,7 @@ impl Vm {
         // clock never revives.
         roots.extend(self.recent_frame_cbs.iter().copied());
         roots.push(self.choreographer_h);
+        roots.push(self.webkit_cookie_manager);
         roots.push(self.byteorder_h.get());
         roots.push(self.byteorder_big_h.get());
         roots.extend(self.parked_runnables.keys().copied());
