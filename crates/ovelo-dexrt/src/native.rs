@@ -11135,6 +11135,21 @@ mod chk_shim_tests {
             close(fd);
         }
     }
+
+    /// Clock-id translation pin (cont.7258): Linux MONOTONIC (1) must
+    /// map to the Darwin monotonic clock and still produce a plausible
+    /// reading — a mistranslated id either errors or reads the wrong
+    /// clock. Realtime passes through as zero.
+    #[test]
+    fn clock_gettime_translates_linux_monotonic() {
+        let mut ts = [0u64; 2];
+        let rc = super::sh_clock_gettime(1, ts.as_mut_ptr() as usize);
+        assert_eq!(rc, 0, "monotonic clock_gettime must succeed");
+        assert!(ts[0] > 0, "monotonic seconds must be nonzero");
+        assert!(ts[1] < 1_000_000_000, "nanoseconds within range");
+        // null output pointer must fail rather than crash
+        assert_eq!(super::sh_clock_gettime(1, 0), -1);
+    }
 }
 
 #[cfg(test)]
