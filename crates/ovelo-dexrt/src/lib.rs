@@ -32412,6 +32412,45 @@ fn div_float_signed_zero_denominator_is_negative_inf() {
     assert_eq!(r, Some(V::I32(0)), "1.0f / -0.0f must be -inf");
 }
 
+// and-int/lit8 bitwise pin (cont.2254): 0xFF0F & 0x0FF0-as-lit8-range
+// value — use a small literal: 0x0F & 0x35 = 0x05 exactly.
+#[test]
+fn and_int_lit8_is_bitwise() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/A8;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 2,
+            ins: 0,
+            outs: 0,
+            // u0 const/16 v0,0x35; u1-2 and-int/lit8 v1,v0,0x0F; u3 return v1
+            insns: vec![
+                0x0013, 0x0035,
+                0x01ddu16, 0x0f00u16,
+                0x010f,
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/A8;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("pin invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(0x05)), "0x35 & 0x0F = 0x05 bitwise");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
