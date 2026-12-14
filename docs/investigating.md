@@ -42582,3 +42582,8 @@ cont.6843 — trollslate: input chain verified (HELLO lands uppercase + floating
 cont.6844 — privacyfriendlydame: SKIP+NEW GAME chain verified (correct turn state) but board single-row measure-collapse (secuso #20, grid family evidence).
 
 cont.6845 — wave: houseofcards partial, mnemosyne shell.
+
+cont.2095 — guest catch-handler pin GREEN + census confirm:
+- guest_catch_all_swallows_athrow: try region over the athrow with catch-all handler at move-exception — invoke returns Ok 10x, never Err. Pins try-table dispatch correctness for the throw machinery rebuilt in the lazy-capture era. Suite 965.
+- Scalar dispatch 593ns/4.00 allocs/call confirmed again (evidence: scalar-confirm-cont2095.log.gz).
+- Exact next: census re-confirmations after merges; one correctness pin per segment; deferred list unchanged.
