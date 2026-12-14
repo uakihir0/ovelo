@@ -4,6 +4,7 @@ description = "APK/ZIP inspection, binary manifest, resources.arsc, APK Signatur
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
 
 [dependencies]
 ovelo-error = { path = "../ovelo-error" }

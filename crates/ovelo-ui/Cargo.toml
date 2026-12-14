@@ -4,6 +4,7 @@ description = "Text layout (Minikin subset) and CPU raster surface"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
 
 [dependencies]
 ovelo-error = { path = "../ovelo-error" }
