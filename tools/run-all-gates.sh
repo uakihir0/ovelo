@@ -1,7 +1,8 @@
 #!/bin/sh
 # run-all-gates.sh — every deterministic end-to-end regression gate in
 # sequence (cont.318). Run on an otherwise-idle machine: the canonical
-# sweep is wall-clock sensitive (cont.306 addendum). Expect 4-6 minutes.
+# sweep is wall-clock sensitive (cont.306 addendum). Expect 35-50 minutes
+# (14 gates as of cont.6983; machine contention stretches it further).
 #
 # usage: tools/run-all-gates.sh
 # exit nonzero if any gate fails; prints a summary at the end

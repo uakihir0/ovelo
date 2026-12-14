@@ -1829,6 +1829,9 @@ fn run_on_worker_inner(
     let v = match resumed {
         corosensei::CoroutineResult::Yield(()) => {
             let due = vm.sleep_until.get(&r).copied().unwrap_or(0);
+            if crate::dbg_flag("OVELO_SLEEPCENSUS") {
+                eprintln!("[sleepcensus] h{r} dur={}ms", due.saturating_sub(crate::jdk::now_ms() as u64));
+            }
             vm.coroutine_sleepers.insert(r, due);
             vm.worker_coroutines.insert(r, co);
             Err(crate::err("ovelo.park@mod"))
@@ -2136,6 +2139,9 @@ fn run_on_main_inner(
         match resumed {
             corosensei::CoroutineResult::Yield(()) => {
                 let due = vm.sleep_until.get(&r).copied().unwrap_or(0);
+                if crate::dbg_flag("OVELO_SLEEPCENSUS") {
+                    eprintln!("[sleepcensus] h{r} dur={}ms", due.saturating_sub(crate::jdk::now_ms() as u64));
+                }
                 vm.coroutine_sleepers.insert(r, due);
                 vm.worker_coroutines.insert(r, co);
                 Err(crate::err("ovelo.park@main"))

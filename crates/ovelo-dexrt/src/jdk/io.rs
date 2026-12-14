@@ -23276,7 +23276,6 @@ mod stream_forward_tests {
     // owner-keyed io dispatch: gzip buffers plaintext, close compresses
     // into the inner sink.
     #[test]
-    #[test]
     fn baos_init_write_tostring_full_dispatch() {
         // Replicates the guest sequence: allocation starts Empty (BAOS is
         // not in the host-state seeding map), <init> must install Bytes.

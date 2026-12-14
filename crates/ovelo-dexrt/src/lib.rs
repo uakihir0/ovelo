@@ -22113,7 +22113,6 @@ mod tests {
     }
 
     #[test]
-    #[test]
     fn host_array_list_positional_add_size_coherent() {
         // cont.1829 control for the MenuBuilder backing incoherence:
         // host-backed ArrayList must keep positional adds visible to
@@ -31796,6 +31795,145 @@ fn sub_float_cancels_exactly() {
         Err(_) => panic!("sub-float invoke must succeed"),
     };
     assert_eq!(r, Some(V::I32(0)), "1.5f - 1.5f must equal +0.0f exactly");
+}
+
+// rem-float sign pin (cont.2239): float remainder follows the
+// dividend sign (fmod semantics) — -7.5f % 3.0f = -1.5f exactly,
+// 7.5f % -3.0f = +1.5f. Sign flips here corrupt every guest angle/
+// phase wrap computation.
+#[test]
+fn rem_float_follows_dividend_sign() {
+    // -7.5f = 0xC0F00000; 3.0f = 0x40400000; -3.0f = 0xC0400000; ±1.5f = 0x3FC00000 / 0xBFC00000
+    fn fin(name: &'static str, dividend: u32, divisor: u32) -> M {
+        let mut m = M {
+            name,
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 6,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0014, 0x0000, 0x0000, // u0-2 const v0,dividend — patched
+                0x0114, 0x0000, 0x0000, // u3-5 const v1,divisor — patched
+                0x02aa, 0x0100, // u6-7 rem-float v2,v0,v1 — op 0xaa AA=2; BB=v0 low CC=v1 high
+                0x0414, 0x0000, 0x0000, // u8-10 const v4,expected — patched per-test below
+                0x052e, 0x0402, // u11-12 cmpg-float v5,v2,v4 — AA=5; BB=v2 low=2 CC=v4 high=4 → 0x0402
+                0x050f, // u13 return v5
+            ],
+            tries: vec![],
+        };
+        m.insns[1] = (dividend & 0xffff) as u16;
+        m.insns[2] = (dividend >> 16) as u16;
+        m.insns[4] = (divisor & 0xffff) as u16;
+        m.insns[5] = (divisor >> 16) as u16;
+        m
+    }
+    let mut neg = fin("neg", 0xC0F00000, 0x40400000);
+    // expected -1.5f = 0xBFC00000
+    neg.insns[9] = 0x0000;
+    neg.insns[10] = 0xbfc0;
+    let mut pos = fin("pos", 0x40400000 + 0x00E00000, 0xC0400000); // 7.5f = 0x40F00000
+    pos.insns[1] = 0x0000;
+    pos.insns[2] = 0x40f0;
+    pos.insns[9] = 0x0000;
+    pos.insns[10] = 0x3fc0; // expected +1.5f
+    let cls = C {
+        ext: false,
+        class: "Lpin/Rf;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![neg, pos],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    for name in ["neg", "pos"] {
+        let midx: GIdx = ix.m("Lpin/Rf;", name).into();
+        let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+            Ok(v) => v,
+            Err(_) => panic!("rem-float {name} invoke must succeed"),
+        };
+        assert_eq!(r, Some(V::I32(0)), "rem-float dividend-sign wrong for {name}");
+    }
+}
+
+// invoke-range pin (cont.2241): the range form must pass exactly the
+// contiguous register run starting at the encoded base — args at
+// nonzero base registers v5,v6 arrive in order. A base-offset or
+// count defect scrambles or truncates the argument list.
+#[test]
+fn invoke_static_range_passes_contiguous_args() {
+    let callee = M {
+        name: "add",
+        lits: &[],
+        ret: "I",
+        params: &["I", "I"],
+        is_virtual: false,
+        regs: 4,
+        ins: 2,
+        outs: 0,
+        insns: vec![
+            0x0290, 0x0100, // add-int v2,v0,v1 — params in v0,v1 hmm — depends on ins layout: static, ins=2 → params in tail regs v2,v3 if regs=4! patched design below
+            0x020f, // return v2
+        ],
+        tries: vec![],
+    };
+    // static method, regs=4, ins=2 → params in v2,v3 (tail). add them into v0, return v0.
+    let mut callee = callee;
+    callee.insns = vec![
+        0x0090, 0x0302, // add-int v0,v2,v3 — AA=0; BB=v2 low=2 CC=v3 high=3 → 0x0302
+        0x000f, // return v0
+    ];
+    let caller = M {
+        name: "mk",
+        lits: &[],
+        ret: "I",
+        params: &[],
+        is_virtual: false,
+        regs: 9,
+        ins: 0,
+        outs: 2,
+        insns: vec![
+            0x5312, // u0 const/4 v5,3 — first arg at range base v5 — wait: (lit<<12)|(A<<8)|op: lit=3 A=5 → 0x3512 — patched below
+            0x0412, // u1 const/4 v6,4 — second arg v6 — patched
+            0x0277, 0x0000, 0x0005, // u2-4 invoke-static/range {v5..v6} — op 0x77 AA=2 → 0x0277; method idx u3; base reg u4 = 5
+            0x080c, // u5 move-result v8?? — AA=8 — hmm op 0x0c is move-result-object! move-result int = 0x0a — patched
+            0x080f, // u6 return v8
+        ],
+        tries: vec![],
+    };
+    let mut caller = caller;
+    caller.insns[0] = 0x3512; // const/4 v5,3 — lit=3 bits12-15, A=5 bits8-11
+    caller.insns[1] = 0x4612; // const/4 v6,4 — lit=4, A=6
+    caller.insns[5] = 0x080a; // move-result v8 — op 0x0a AA=8
+    let cls = C {
+        ext: false,
+        class: "Lpin/Ir;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![callee, caller],
+    };
+    let (mut bytes, ix) = build(&[cls]);
+    // patch the callee method index into the invoke second unit
+    let midx_val = ix.m("Lpin/Ir;", "add") as u16;
+    // scan for the invoke-static/range pattern 0x0277 and patch the following unit
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x0277 {
+            bytes[i + 2..i + 4].copy_from_slice(&midx_val.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Ir;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("invoke-range invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(7)), "invoke-range args must arrive in order at nonzero base");
 }
 
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
