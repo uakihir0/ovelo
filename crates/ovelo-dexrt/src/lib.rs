@@ -34641,6 +34641,47 @@ fn mul_float_overflow_yields_infinity() {
     assert_eq!(r, Some(V::I32(0)), "1e30f*1e30f must be exactly +inf");
 }
 
+// add-long carry pin (cont.2292): 0xFFFFFFFF + 1 = 0x100000000 —
+// carry must propagate into the high half.
+#[test]
+fn add_long_carries_across_halves() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Al2;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 9,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0018, 0xffffu16, 0xffffu16, 0x0000, 0x0000, // u0-3 const-wide v0,0xFFFFFFFF
+                0x0218, 0x0001, 0x0000, 0x0000, 0x0000, // u4-7 const-wide v2,1
+                0x049b, 0x0200u16, // u8-9 add-long v4,v0,v2 — op 0x9b
+                0x0618, 0x0000, 0x0000, 0x0001u16, 0x0000, // u10-13 const-wide v6,0x100000000
+                0x0831, 0x0604u16, // u14-15 cmp-long v8,v4,v6
+                0x080f, // return v8
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Al2;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("add-long invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(0)), "0xFFFFFFFF+1 must be 0x100000000 exactly");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
