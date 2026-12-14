@@ -39626,6 +39626,88 @@ fn add_int_three_register_wraps_at_max() {
     );
 }
 
+// mul-int three-register overflow-truncation pin (cont.2373): integer
+// multiplication drops high bits silently — 2^16 * 2^16 truncates to
+// zero in the low 32 bits without trapping.
+#[test]
+fn mul_int_three_register_truncates_overflow() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Mulw3;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 3,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0014, 0x0000, 0x0001, // u0-2: const v0,0x00010000 — 65536; LE units low first
+                0x0292, 0x0000, // u3-4: mul-int v2,v0,v0 — op 0x92; unit1 CC<<8|BB = 0 (both srcs v0)
+                0x020f, // u5: return v2
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Mulw3;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("mul-int invoke must succeed"),
+    };
+    assert_eq!(
+        r,
+        Some(V::I32(0)),
+        "2^16 * 2^16 must truncate to zero in the low 32 bits"
+    );
+}
+
+// div-int zero-divisor three-register fault pin (cont.2374): plain-
+// form integer division by zero throws — the zero-divide rejection is
+// form-independent.
+#[test]
+fn div_int_three_register_zero_divisor_throws() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Divz3;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 3,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x5012, // u0: const/4 v0,5 — lit 5 A=0 → 0x5012
+                0x0112, // u1: const/4 v1,0 — zero divisor; lit 0 A=1 → 0x0112
+                0x0293, 0x0100, // u2-3: div-int v2,v0,v1 — must throw
+                0x020f, // u4: return v2 — unreached if correct
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Divz3;", "mk").into();
+    match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(_) => panic!("three-register div by zero must throw"),
+        Err(_) => {}
+    }
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
