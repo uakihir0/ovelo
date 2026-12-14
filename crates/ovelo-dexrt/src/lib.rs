@@ -39106,6 +39106,87 @@ fn rem_long_three_register_operand_order() {
     assert_eq!(r, Some(V::I64(14)), "three-register rem-long must be src1 mod src2");
 }
 
+// and/or/xor long three-register pins (cont.2366): wide bitwise ops
+// combine lanes exactly across the wide pair — the long bitwise lane
+// opens in the plain form.
+#[test]
+fn or_long_three_register_combines_lanes() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Orl3;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "J",
+            params: &[],
+            is_virtual: false,
+            regs: 6,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0017, 0x0000, 0x00ff, // u0-2: const-wide/32 v0,0x00ff0000 — F31l s32 LE low unit first
+                0x0217, 0xff00, 0x0000, // u3-5: const-wide/32 v2,0x0000ff00 — AA=2
+                0x04a1, 0x0200, // u6-7: or-long v4,v0,v2 — op 0xa1 AA=4; unit1 CC<<8|BB
+                0x0410, // u8: return-wide v4
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Orl3;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("or-long invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I64(0x00ffff00)), "or-long must combine disjoint lanes exactly");
+}
+
+#[test]
+fn xor_long_three_register_cancels_shared() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Xorl3;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "J",
+            params: &[],
+            is_virtual: false,
+            regs: 6,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0017, 0xffff, 0x00ff, // u0-2: const-wide/32 v0,0x00ffffff
+                0x0217, 0xff00, 0x0000, // u3-5: const-wide/32 v2,0x0000ff00
+                0x04a2, 0x0200, // u6-7: xor-long v4,v0,v2 — op 0xa2
+                0x0410, // u8: return-wide v4
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Xorl3;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("xor-long invoke must succeed"),
+    };
+    assert_eq!(
+        r,
+        Some(V::I64(0x00ff00ff)),
+        "xor-long must cancel the shared lane — python-verified 0x00ffffff^0x0000ff00"
+    );
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
