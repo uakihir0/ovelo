@@ -42997,3 +42997,5 @@ cont.2136 — covariant array store pin GREEN:
 cont.2137 — full-suite re-verification GREEN:
 - Whole dexrt lib suite re-verified on post-merge tree: 991 passed, 0 failed, 20 ignored (1011 total) — all pins from cont.2108-2136 compose cleanly with the concurrent session's edits.
 - Exact next: bit-shift/int-op correctness pins; census re-confirmation; deferred list unchanged.
+
+cont.6935 — prayermode: DEEP 4-step chain — welcome NEXT fires → terms ACCEPT fires → settings screen materializes (Calculation method Umm Al-Qura, takbir toggle, prayer silent durations Fajr/Dhuhr/Asr/Maghrib/Isha 30min) → DND-access dialog Cancel dismisses cleanly. amaze.filemanager: shell renders + FAB but file listing empty (storage enumeration yields nothing — SAF path family). bluecheese/ordunte/voltagedrop/roam/kfz/eidetic/bookstracker/hubzilla probed in wave.
