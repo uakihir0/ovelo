@@ -45914,6 +45914,8 @@ the circular chain on device — then find what ovelo answers
 differently. The kotlin-reflect jar is already extracted at
 /tmp/kreflect-x for bytecode-level comparison.
 
+cont.2452 — and-int/lit16 sign-extension pin GREEN first-try (+1 test; (-1)&(lit16 -1) = -1, zero-extension would give 0xffff — discriminating) + ref census re-confirmed isolated: 8.00 allocs/call — evidence ref-dispatch-confirm-cont2452.log.gz. 22s format note: A/B nibbles in unit0 high byte (B<<4|A), lit16 in unit1. Exact next: deep census cadence + invoke-virtual/range receiver pin (0x74 lane, free); deferred list unchanged.
+
 cont.7207 — tower correct custom-canvas vector art (perspective-correct receding squares + node markers + sky/ground gradient). monocles.mail/home/paperlaunch dense positive shells.
 
 cont.7208 — sheepyhorn correct large epic-face bitmap render. coffee/windvolt/cdlcplayer/passportreader dense positive shells.
