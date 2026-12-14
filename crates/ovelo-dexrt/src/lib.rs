@@ -45108,6 +45108,115 @@ fn multi_handler_dispatches_to_first_matching_type() {
     );
 }
 
+// Cross-frame exception identity pin (cont.7244): an exception
+// object constructed in a callee, returned to the caller and thrown
+// there must materialize in the catch handler as the SAME object —
+// throwing re-raises the exact heap object, not a copy or re-wrap.
+// Discriminating: 0 = never caught, 1 = identity match, 2 = caught
+// but NOT the same object.
+#[test]
+fn thrown_object_identity_survives_across_frames() {
+    let exc = C {
+        ext: false,
+        class: "Ljava/lang/RuntimeException;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "<init>",
+            lits: &[],
+            ret: "V",
+            params: &[],
+            is_virtual: false,
+            regs: 1,
+            ins: 1,
+            outs: 0,
+            insns: vec![0x000e],
+            tries: vec![],
+        }],
+    };
+    let maker = C {
+        ext: false,
+        class: "Lpin/Emk;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "make",
+            lits: &[],
+            ret: "Ljava/lang/RuntimeException;",
+            params: &[],
+            is_virtual: false,
+            regs: 1,
+            ins: 0,
+            outs: 1,
+            insns: vec![
+                0x0022, 0x0000, // u0-1: new-instance v0 — patched
+                0x1070, 0x0000, 0x0000, // u2-4: invoke-direct {v0},<init> — patched
+                0x0011, // u5: return-object v0
+            ],
+            tries: vec![],
+        }],
+    };
+    let cls = C {
+        ext: false,
+        class: "Lpin/Eid;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "run",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 3,
+            ins: 0,
+            outs: 1,
+            insns: vec![
+                0x0071, 0x0000, 0x0000, // u0-2: invoke-static {},make — patched
+                0x000c, // u3: move-result-object v0 — original reference
+                0x0027, // u4: athrow v0
+                0x0728, // u5: goto +7 → u12 (normal path — unreached)
+                0x010d, // u6: move-exception v1 — caught object
+                0x1032, 0x0004, // u7-8: if-eq v0,v1,+4 → u11 (identity match)
+                0x2212, // u9: const/4 v2,2 — caught but NOT identical
+                0x0228, // u10: goto +2 → u12
+                0x1212, // u11: const/4 v2,1 — identity match
+                0x020f, // u12: return v2
+            ],
+            // try covers only the athrow; catch-all handler at u6.
+            tries: vec![(4, 1, vec![], Some(6))],
+        }],
+    };
+    let (mut bytes, ix) = build(&[exc, maker, cls]);
+    let ty = ix.t("Ljava/lang/RuntimeException;") as u16;
+    let init = ix.m("Ljava/lang/RuntimeException;", "<init>") as u16;
+    let make = ix.m("Lpin/Emk;", "make") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        match u16::from_le_bytes([bytes[i], bytes[i + 1]]) {
+            0x0022 => bytes[i + 2..i + 4].copy_from_slice(&ty.to_le_bytes()),
+            0x1070 => bytes[i + 2..i + 4].copy_from_slice(&init.to_le_bytes()),
+            0x0071 => bytes[i + 2..i + 4].copy_from_slice(&make.to_le_bytes()),
+            _ => {}
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Eid;", "run").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("catch-all must catch — invoke must succeed"),
+    };
+    assert_eq!(
+        r,
+        Some(V::I32(1)),
+        "caught exception must be the identical object that was thrown"
+    );
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
