@@ -44412,6 +44412,11 @@ cont.7060 — moekadu.metronome: correct bpm/note-glyph content BUT severe measu
 
 cont.7061 — neutriNote FMT-FAMILY SMOKING GUN: correct current date "Monday, Dec 14, 2026 7:00 AM" BUT literal pattern tokens "JustNowPastPrefix JustNowPattern JustNowPastSuffix" leak into UI — date-format pattern identifiers not substituted (fmt non-substitution family specimen; distinct from %1$s type — these are custom pattern-token keys). Correct item count introspection. wallet/dddmodel2/vortaro render partial.
 
+cont.2298 — move-wide/from16 pin GREEN (+1 test) + deep-throw census re-confirmed:
+- move_wide_from16_copies_both_halves: 0x123456789abcdef0 survives wide F22x move — first-try green.
+- deep-throw census isolated: 7.02 allocs/throw, 1935ns — floor maintained, evidence deep-throw-confirm-cont2298.log.gz.
+- Exact next: move/16 F32x pin or cmpl-double NaN bias pin; census cadence maintained; deferred list unchanged.
+
 cont.7062 — lavatories (woheller69 family #8) ONBOARDING CHAIN: correct onboarding renders → NEXT fires twice advancing pages correctly (pager dots correct, correct final OK state) — onboarding navigation positive end-to-end. ahorcado/aisleron/fixupxer/vibrato render shells.
 
 cont.7063 — botox ONBOARDING CHAIN: correct illustration bitmaps + correct pager → NEXT fires repeatedly advancing correctly → subscription screen reached. Honest: input-field decorations render as x-marked boxes (glyph defect). hupl/usagedirectplus render partial; todoagenda correct shell.

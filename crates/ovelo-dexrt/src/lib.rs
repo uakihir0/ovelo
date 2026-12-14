@@ -35014,6 +35014,50 @@ fn move_object_from16_preserves_reference_identity() {
     }
 }
 
+// move-wide/from16 pair pin (cont.2298): the wide move copies BOTH
+// register halves through the F22x form — a non-trivial high half must
+// survive exactly.
+#[test]
+fn move_wide_from16_copies_both_halves() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Mwf16;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "J",
+            params: &[],
+            is_virtual: false,
+            regs: 4,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                // const-wide v0, 0x123456789abcdef0 — op 0x18, 4 lit units LE pairs
+                0x0018, 0xdef0u16, 0x9abcu16, 0x5678u16, 0x1234u16,
+                0x0205, 0x0000, // move-wide/from16 v2,v0 — op 0x05 F22x: AA=2 high byte, unit1 BBBB=v0
+                0x0210, // return-wide v2 — op 0x10, 11x AA=2 high byte
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Mwf16;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("move-wide/from16 invoke must succeed"),
+    };
+    assert_eq!(
+        r,
+        Some(V::I64(0x123456789abcdef0u64 as i64)),
+        "both halves must survive the wide /from16 move"
+    );
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
