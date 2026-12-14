@@ -43406,3 +43406,18 @@ on animator-ish receivers and catch the actual start path.
 cont.2179 — instantiate census re-confirmation: floor IMPROVED to 0.01 allocs/call:
 - instantiate_bare_alloc_census ALONE: 0.01 allocs/call (20 allocs over 2000 warm iterations), 218 ns/call — versus the 3.00 floor documented at cont.2132/2142. Warm steady-state instantiation is now effectively allocation-free on this class shape (shape_cache era compounding, incl. concurrent-session work). Evidence gzipped: instantiate-confirm-cont2179.log.gz. The 3.00 floor note in census-floors-cont2142.md is now stale — superseded by this measurement.
 - Exact next: census floor table refresh (cont2142 doc amendment) or next pin; deferred list unchanged.
+
+cont.6943 — EFAB animator-start evidence (negative, decisive for the
+mechanism fork): boot-wide methdbg for 'start' shows ZERO ValueAnimator/
+ObjectAnimator starts — only ViewPropertyAnimator ×1 and executor noise
+(d64 ×267). The material ofFloat-created animators never start, so the
+collapse never receives pixel-width writes even though ovelo's
+drain_animators completion infrastructure is ready. EFAB has no
+onMeasure in this material version (inherited), so collapsed sizing is
+not measure-enforced either — the device-side collapse mechanism must
+run through the animator path at interactive transitions, with the
+init-time rest state applying lp=wrap + transparent text directly.
+Residual uncertainty: whether real-device rest-state width is truly
+56px or a wider pill is UNVERIFIED against a physical device — the
+device-faithful target for this leaf is now uncertain, downgrading it
+from confirmed-defect to cosmetic-divergence-candidate.
