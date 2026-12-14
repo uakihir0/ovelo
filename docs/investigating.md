@@ -44582,3 +44582,25 @@ cont.2316 — long-to-int truncation pin GREEN (+1 test):
 cont.2317 — narrowing conversion pins GREEN (+3 tests):
 - int_to_byte sign-extends low8 / int_to_char zero-extends low16 / int_to_short sign-extends low16 — first-try green all three. Conversion matrix now complete: widening exact, narrowing canonical, float rounding/truncation/saturation, both widths.
 - Exact next: float-to-byte/char/short double-narrowing or deep census cadence re-confirm; deferred list unchanged.
+
+cont.7079 — webview depth session: cookies, settings contract, native UA forwarding:
+- Genuine in-memory android.webkit CookieManager jar (HostState::Map keyed domain\u{1f}name):
+  setCookie/getCookie RFC-6265-lite (Domain-attr cookies suffix-match subdomains, host-only exact),
+  removeAllCookie/removeSessionCookie clear + async ValueCallback answering boxed true, hasCookies,
+  acceptCookie. Singleton cached in vm.webkit_cookie_manager AND added to GC roots (the established
+  pattern — choreographer_h/byteorder_h — singleton handles must root or the object collects and the
+  handle dangles). Primitive boolean returns are raw V::I32 in direct dex dispatch — boxed objects
+  are only correct on the reflective/proxy return path (caught in review before shipping harm).
+  WK-store forwarding NOT implemented: jar is dex-side only, documented in the arm comment.
+- WebSettings per-webview singleton: getSettings now caches one object per webview (the Android
+  contract — fresh objects each call broke identity-sensitive callers) with P_SETTINGS_OWNER
+  backlink. New pseudo keys 6108 (P_WEB_SETTINGS on the webview) / 6109 (P_SETTINGS_OWNER on the
+  settings object).
+- setUserAgentString forwards through the webview request channel (ovelo-webview-ua: prefix) into
+  WKWebView.customUserAgent — browser UA customization actually reaches the page now.
+- fossbrowser asset finding: hosts.txt is genuinely ABSENT from the F-Droid apk (only dexopt
+  profiles in assets/) — the AdBlock FileNotFoundException is device-faithful behavior, not an
+  ovelo defect. The 'null receiver getUrl' bookmark NPE is app-logic timing, logged-and-caught
+  upstream; not pursued.
+- Multi-webview limitation documented: webview_primary is a single handle — fossbrowser multi-tab
+  (album-per-tab) only renders the primary. No repro yet of staleness since tab switches may reload.
