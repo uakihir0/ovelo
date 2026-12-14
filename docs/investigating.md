@@ -41375,3 +41375,24 @@ cont.6665 — gpstest system introspection verified — GPS fields correct zero-
 cont.6666 — manuelmaly.hn: shell renders with persistent loading spinner; HN fetch never completes after 12s (async network starvation family evidence).
 
 cont.6667 — soothingloop dialog-dismiss chain verified — full sound mixer (noise/nature sections w/ vector icons + volume sliders). kiss launcher black negative.
+
+## cont.2064 — resolution cache ALREADY EXISTS; the 9 allocs live in cache-key construction + Vec copies (2026-12-13)
+
+- Dissection of resolve_call_args/find_method_on_chain: the type-
+  image-keyed cache the optimization plan called for ALREADY EXISTS
+  (named_chain_cache keyed on (class_idx, name, pattern) where the
+  pattern embeds each ref arg's runtime descriptor — exactly the
+  correctness constraint banked in cont.2063). Implementing a second
+  cache would be redundant; lane closed as already-correct.
+- The measured 9 allocs/call instead come from: (a) the cache-key
+  construction itself — format!/join/to_string per argument EVERY
+  call including hits (~4-6 small string allocs for a 1-2 arg call),
+  (b) args.to_vec() copies in resolve_call_args (happy path AND
+  fallback), (c) Vec::with_capacity per invoke. TRUE optimization
+  target, banked: replace the stringly key with a numeric type-image
+  hash (u64 per arg precomputed on the value, or interned desc ids)
+  so hits cost 0 string allocs; expected 9.00→~3-4 allocs/call on
+  the virtual-scalar bench. This is a measured-pivot, not a reject.
+- Exact next: implement numeric-key cache in find_method_on_chain,
+  re-run virtual_scalar_dispatch_alloc_census, record before/after.
+  Suite 931+1 green; UNPUSHED 0; disk 1.5Gi.
