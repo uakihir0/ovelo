@@ -42896,3 +42896,7 @@ cont.2121 — monitor roundtrip pin GREEN:
 - Exact next: census re-confirmation; one correctness pin per segment; deferred list unchanged.
 
 cont.6918 — pulse: FLAGSHIP workout tracker. Correct current date introspection (Monday 14 December), correct weekday calendar strip with today (MO 14) correctly selected, real workout data (Barbell bench press 4x52.5kg 6-8 reps 2min rest), progress counter 0/3, correct bottom-nav selection. Dark M3 fidelity high.
+
+cont.2122 — athrow null pin GREEN:
+- athrow_null_surfaces_error_not_panic: throwing a null reference returns Err (NPE semantics) rather than silently returning or panicking internally. Throw lane extended beyond the closed census work into null-edge correctness.
+- Exact next: census re-confirmation; one correctness pin per segment; deferred list unchanged.

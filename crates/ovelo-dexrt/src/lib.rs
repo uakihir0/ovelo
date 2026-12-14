@@ -26069,6 +26069,42 @@ fn monitor_enter_exit_roundtrip() {
     }
 }
 
+// athrow null pin (cont.2122): throwing a null reference must surface
+// a NullPointerException (dalvik semantics), never a silent return or
+// an internal panic.
+#[test]
+fn athrow_null_surfaces_error_not_panic() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Tn;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "V",
+            params: &[],
+            is_virtual: false,
+            regs: 1,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0012, // const/4 v0,0 — null
+                0x0027, // athrow v0
+                0x000e,
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Tn;", "mk").into();
+    let r = vm.invoke(midx, vec![], InvokeKind::Static);
+    assert!(r.is_err(), "athrow null must surface NPE-semantics error");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
