@@ -44962,3 +44962,5 @@ cont.7124 — giggity FLAGSHIP live conference list: correct time-bucket classif
 cont.2373 — mul-int overflow-truncation pin GREEN (+1 test): 2^16*2^16 truncates to zero untrapped in plain form. Exact next: div-int zero-divisor three-register fault pin + scalar census cadence; deferred list unchanged.
 
 cont.2374 — div-int zero-divisor three-register fault pin GREEN (+1 test): zero-divide rejection is form-independent. Exact next: scalar census cadence re-confirm + rem-int zero-divisor three-register or object-return identity pin; deferred list unchanged.
+
+cont.7125 — swee.diceapp roll chain: ROLL fires -> prompt replaced by rolled value. otpextractor/lunatracker/osmtracker/droidstress contentful renders; daily_you/neumorphic.calculator sparse shells (compose attach family suspects).
