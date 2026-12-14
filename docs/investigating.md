@@ -41660,6 +41660,28 @@ The cont.6597 distinguishing probe resolved the fork decisively:
 Fab cosmetic state: stadium corners now correct; "Add" label still
 invisible pending the extraction-lane fix.
 
+## cont.2068 — census confirmation: virtual scalar holds at 4.00 allocs/call; instantiate surface unchanged at 9-10 (2026-12-13)
+
+- Re-ran the census suite (census filter, test-threads=1): virtual
+  scalar dispatch confirmed at 4.00 allocs/call — the 9.00→4.00
+  cumulative gain (-56%) holds on the merged tree (the concurrent
+  session's lib.rs edits did not regress the lane). instantiate
+  surfaces unchanged: bare 3.00, 2-arg 9.01, widget-shaped 10.01 —
+  the instantiate path does not route through the chain cache in
+  these shapes; its residual allocs are the invoke-frame internals
+  (per-frame registers Vec + frame push), which is shared infra —
+  optimizing it is a higher-blast-radius change banked for a
+  dedicated segment with heap-side tagging first.
+- Per-site attribution of the residual 4 (virtual): 2 key-clone
+  inserts amortize to ~0 in steady state; the steady-state 4 are
+  invoke-frame construction (registers vec, frame struct fields,
+  error-path capacity) — infra-shared, needs the dedicated segment.
+  Data-backed reject-with-measurement for further quick wins: the
+  remaining surface is NOT stringly-key cost anymore (that lane is
+  closed); further reductions require frame-pooling, banked as the
+  exact next optimization with highest expected value (~4→2).
+- Suite 932+1 green confirmed on merged main; UNPUSHED 0; disk 1.4Gi.
+
 cont.6702 — tomtasche OpenDocument Reader (major): high-fidelity render — expandable sections, correct vector icons, rich help layout.
 
 cont.6703 — skytube: shell+tabs render, privacy dialog OK-dismiss verified; trending feed empty at 3s post-dismiss (async-network or youtube-block family). iyps: measure-collapse tabs.
