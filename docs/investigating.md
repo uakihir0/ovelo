@@ -42049,3 +42049,5 @@ cont.6753 — melodeon: billthefarmer #13 instrument render. speakthat: onboardi
 cont.6754 — wave: goblim shell, metrictime welcome render.
 
 cont.6755 — twistcubee: FLAGSHIP live-animated 3D Rubik's cube rendering (rotation visibly progresses between frames — real-time 3D canvas pipeline!). PLAY hit-negative despite tapview Button resolution.
+
+cont.6756 — wave: spotit correct permission-introspection list, investmenttracker blank.
