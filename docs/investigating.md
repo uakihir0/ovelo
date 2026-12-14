@@ -44530,3 +44530,5 @@ cont.7072 — radioscout LIVE RADIO FLAGSHIP: correct custom logo bitmap + genre
 cont.2307 — instance short field pin GREEN (+1 test) — NARROW MATRIX COMPLETE:
 - instance_short_field_reads_sign_extend: 0x8000 → -32768. Instance narrow widths (byte/boolean/char/short) × static narrow widths all pinned both directions.
 - Exact next: sget-wide/sput-wide static wide pin exists; next lane iget-wide misaligned-pair pin or rem-double NaN pin; census cadence maintained; deferred list unchanged.
+
+cont.7073 — geoportail MAJOR FLAGSHIP: French government IGN mapping — live detailed vector map of France: correct road network + correct city labels spanning France/England/Belgium (Paris/Lille/Rouen/Southampton/Bruges) + correct French UI + correct winter-promo modal. Native vector-map tile rendering end-to-end. noisecancel: correct NC700/QC35 hardware copy + correct no-headphones degradation + fmt CLASS-NAME LEAK #3 'android/widget/ListView@54d' — same class+pattern as farrelltonsolar 'ListView@418' — strong family confirmation for lane.
