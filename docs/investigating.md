@@ -44802,3 +44802,5 @@ cont.2348 — nested rethrow pin GREEN (+1 test) + scalar census re-confirmed is
 cont.2349 — zero-length array pin GREEN (+1 test) + shallow-throw census re-confirmed isolated: 5.02 allocs/throw, 1125ns — evidence shallow-throw-confirm-cont2349.log.gz (census throw floor trifecta current: shallow 5.02/deep 7.02, mechanism exactly 1.00). Exact next: check-cast to interface or invoke-direct constructor chaining pin; census cadence maintained; deferred list unchanged.
 
 cont.7104 — billthefarmer Print family #20: markdown-rendered content correct — correct printer bitmap + correct headings + correct bold/links/bullets pipeline end-to-end. ticktock correct layout but severe giant-digit text overlap (measure defect specimen) + correct input fields.
+
+cont.2350 — check-cast to implemented interface pin GREEN (+1 test): interface assignability beyond superclass chain passes check-cast. Exact next: check-cast interface NEGATIVE (unimplemented interface throws) + instantiate census cadence; deferred list unchanged.
