@@ -43582,3 +43582,5 @@ cont.6988 — billthefarmer accordion (family #17): pearl-texture + correct 31-b
 cont.2200 — double NaN conversion pin GREEN:
 - double_to_int_of_nan_is_zero: exactly 0 — wide conversion saturation matches float rules. Saturation coverage now spans float+double. Suite 1066+.
 - Exact next: census cadence; next lane — neg/not unary ops or goto/16 wide branch; deferred list unchanged.
+
+cont.6989 — gleitzeitapp VALIDATION CHAIN: multi-field time input lands (08:00/17:00 correct) → Berechnen fires → correct validation error "Bitte fehlende Zeiten eingeben" (missing-fields validation logic correct end-to-end). Honest partial: pause field captured wrong digits (300 vs 30 — tap/focus sequencing artifact) + Soll fields missed entirely. gtfsrealtimemap/tallybook/babbypaint/multilocale/babyphone/onelist/remotenumpad: shells.
