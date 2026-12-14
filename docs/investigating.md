@@ -42909,6 +42909,10 @@ cont.2123 — if-eqz branch pins GREEN:
 - if_eqz_branches_on_zero_and_falls_through_on_nonzero: zero takes the branch (returns 7), nonzero falls through (returns 5) — value-asserting in both directions. Branch lane opened. Branch offsets are in units relative to the if instruction itself.
 - Exact next: sparse/packed-switch lane probe; census re-confirmation; deferred list unchanged.
 
+cont.2124 — sparse-switch pin GREEN:
+- sparse_switch_dispatches_on_key_and_default: matching key jumps to case target (I32(7)), non-matching key falls to default (I32(6)) — payload machinery (ident 0x0200, key tables, signed targets relative to switch insn) verified end-to-end. Switch lane opened. const/4 positive range is only 0-7 (nibble 8-15 sign-extends) — third literal-encoding catch.
+- Exact next: packed-switch pin; census re-confirmation; deferred list unchanged.
+
 cont.6921 — wave batch: memetro login render correct (custom logo bitmap, correct checkbox state, Spanish locale strings). qralarm: shell renders with correct zero-state and permission dialog BUT decisive measure-overlap defect evidence (title overlaps subtitle, dialog text overlaps buttons — measure-collapse family specimen). dnstoggle/whatsappwebtogo/muzeiapod/cityzen/archwiki/kifossk/lmsmaterial/smsforward/noto probed.
 
 cont.6922 — andstatus: welcome render correct incl. logo bitmap + correct version introspection (v.62.03 (370)) BUT white-on-white button text defect evidence (GET STARTED/LEARN MORE/RESTORE barely visible — theme family). GET STARTED tap FIRES navigation (title change + progress spinner in action bar) but content area stays blank — async-load stall family. pausinghealthily/oversec/tessel/hsl/opensyncedlists probed in wave.
