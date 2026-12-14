@@ -12968,5 +12968,79 @@ mod unicode_block_tests {
         assert!(of(&mut vm, "(I)Ljava/lang/Character$UnicodeBlock;", -1).is_err());
         assert!(of(&mut vm, "(I)Ljava/lang/Character$UnicodeBlock;", 0x110000).is_err());
     }
+    #[test]
+    fn reflective_invoke_boxes_primitive_boolean_return() {
+        // JVM reflection never answers raw primitives — Boolean.TRUE is
+        // the contract for a boolean-returning method. A raw I32 faulted
+        // kotlin's intrinsic null-check inside kotlinx-serialization's
+        // annotation scan (feeder sync root cause, cont.7110).
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ltest/YesBean;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "yes",
+                lits: &[],
+                ret: "Z",
+                params: &[],
+                is_virtual: true,
+                regs: 2,
+                ins: 1,
+                outs: 0,
+                // const/4 v0,1; return v0
+                insns: vec![0x1012, 0x000f],
+                tries: vec![],
+            }],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let bean = V::Ref(vm.instantiate("Ltest/YesBean;").expect("bean instantiate"));
+        let cls = match crate::jdk::call(
+            &mut vm,
+            "Ljava/lang/Object;",
+            "getClass",
+            "()Ljava/lang/Class;",
+            &[bean],
+        ) {
+            Ok(Some(Some(v))) => v,
+            other => panic!("getClass must resolve"),
+        };
+        let name = crate::jdk::jstr(&mut vm, "yes");
+        let empty_types = arr(&mut vm, "Ljava/lang/Class;", vec![]);
+        let mirror = match crate::jdk::call(
+            &mut vm,
+            "Ljava/lang/Class;",
+            "getDeclaredMethod",
+            "(Ljava/lang/String;[Ljava/lang/Class;)Ljava/lang/reflect/Method;",
+            &[cls, name, empty_types],
+        ) {
+            Ok(Some(Some(v))) => v,
+            other => panic!("getDeclaredMethod must resolve"),
+        };
+        let bean2 = V::Ref(vm.instantiate("Ltest/YesBean;").expect("bean instantiate"));
+        let out = match crate::jdk::call(
+            &mut vm,
+            "Ljava/lang/reflect/Method;",
+            "invoke",
+            "(Ljava/lang/Object;[Ljava/lang/Object;)Ljava/lang/Object;",
+            &[mirror, bean2, V::Ref(0)],
+        ) {
+            Ok(Some(Some(v))) => v,
+            other => panic!("reflective invoke must resolve"),
+        };
+        let V::Ref(h) = out else {
+            panic!("boxed Boolean expected, got raw value")
+        };
+        assert!(h != 0, "Boolean box must be non-null");
+        match vm.heap.get(h) {
+            Some(crate::Obj::Host { desc, state: crate::jdk::HostState::Slot(V::I32(1)), .. }) => {
+                assert!(desc.contains("Boolean"), "box must be Boolean, got {desc}");
+            }
+            other => panic!("expected Boolean slot true, got {}", other.map(|_| "obj").unwrap_or("none")),
+        }
+    }
+
 }
 
