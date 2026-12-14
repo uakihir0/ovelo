@@ -45182,6 +45182,8 @@ cont.7146 — screentime custom 24-hour circular dial canvas correct (correct ho
 
 cont.2400 — move-result-wide cross-frame pin GREEN after fixture fix (+1 test) + shallow census re-confirmed isolated: 5.02 allocs/throw, 1444ns — evidence shallow-throw-confirm-cont2400.log.gz. Fixture lesson: const-wide unit3 is <<48 — 0x4000 in unit3, not 0x0040 (off by 256). Wide results cross frame boundaries exactly. Exact next: fill-array-data wide elements pin + instantiate census cadence; deferred list unchanged.
 
+cont.2401 — fill-array-data wide-width pin GREEN after two fixture fixes (+1 test): width-8 payload seeds exact u64 elements. Fixture lessons: (1) array len must equal payload count or fill throws AIOOBE; (2) index must be in range of the len-1 array; (3) payload at even unit boundary. Exact next: instantiate census cadence + invoke-direct non-constructor or nop/const-class pin; deferred list unchanged.
+
 cont.7147 — reddinator FLAGSHIP live Reddit feed: real posts with decoded photos + correct vote counts (11.0k/7779) + correct comment counts. KEY SPECIMEN: title bar shows "{{a-refresh}" template-token leak — fmt family specimen #3 (neutriNote JustNow-pattern + class-name leaks). solitaire_cg/noice/yacguide contentful renders.
 
 ## cont.7118 — obfuscated-coroutine dispatch investigation: the Runnable anchor does not exist in feeder
@@ -45208,3 +45210,26 @@ signatures. Cross-cutting lesson recorded in AGENTS.md.
 cont.7148 — billthefarmer melodeon (family #22): correct mother-of-pearl texture + correct melodeon button layout (consistent with accordion family). monocles.mail/eduroamcat contentful renders.
 
 cont.7149 — digitalvalut.logos high-fidelity onboarding: correct logo + colored action cards + vector icons + gradients. codedead advancedpassgen/shelter/barcodebuddy contentful renders. securescreen dark dense.
+
+## cont.7119 — lexer-position leaf: subList(-1, N) crash inside kotlinx-serialization JSON error path during feeder sync
+
+Fresh probe evidence (HOSTIO boot): the RSS sync machinery DOES run —
+coroutines and dispatch are NOT wholesale broken in feeder — but
+`FEEDER_RSS_LOCAL_SYNC` reports `IndexOutOfBoundsException:
+subList(-1, 156) on size 156` thrown inside `Lwu5;.f()Ljava/lang/String;`
+— disassembled: wu5 is the kotlinx-serialization streaming JSON lexer
+(quotation-mark scanning, EOF handling, escape processing). The crash
+is in the lexer's error-reporting path: it builds a context snippet
+with a substring/subList whose start index computes to -1. Two
+non-exclusive readings: (a) the input JSON is genuinely malformed
+(corrupt sync data) and only the error path is defective — position
+bookkeeping depends on exact char-index semantics, so any UTF-16/char
+mishandling in the runtime corrupts positions; (b) the lexer itself
+mislexes valid input. NOTE the lexer failure here is in the OPTIONAL
+cross-device sync client, not the core RSS fetch — but the same lexer
+sits under every kotlinx-serialization consumer (ktor JSON, settings,
+feed parsing), so a systematic position defect would be far-reaching.
+Cheap discriminator queued: feed the lexer a known-good small JSON in
+the testdex harness and compare position bookkeeping against expected
+indices. This is a bounded leaf, independent of the coroutine
+mega-project.
