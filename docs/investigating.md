@@ -44704,3 +44704,7 @@ cont.2332 — shl-long/2addr pin GREEN (+1 test):
 cont.2333 — ushr-long/2addr fill pin GREEN (+1 test) — WIDE 2ADDR FAMILY COMPLETE:
 - ushr_long_2addr_zero_fills: -1L>>>4 = 0x0fffffffffffffff logical in place. Family complete: add/sub/mul/div/rem/and/or/xor/shl/shr/ushr all pinned across both widths.
 - Exact next: float 2addr family (add-float/2addr 0xc6 etc) or instantiate census cadence; deferred list unchanged.
+
+cont.2334 — sub-float/2addr operand-order pin GREEN (+1 test):
+- sub_float_2addr_operand_order_is_dest_minus_src: 5.0-2.0=3.0 exact — float 2addr family opened.
+- Exact next: div-double/2addr order pin or rem-float/2addr; census cadence maintained; deferred list unchanged.

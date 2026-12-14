@@ -37119,6 +37119,47 @@ fn ushr_long_2addr_zero_fills() {
     };
 }
 
+// sub-float/2addr operand-order pin (cont.2334): float 2addr forms
+// share dest-minus-source order — 5.0-2.0 = 3.0 exactly.
+#[test]
+fn sub_float_2addr_operand_order_is_dest_minus_src() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Sf2a;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "F",
+            params: &[],
+            is_virtual: false,
+            regs: 2,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                // const v0,5.0f bits 0x40a00000 — 31t op 0x14: units LE 0x0000,0x40a0
+                0x0014, 0x0000, 0x40a0u16,
+                // const v1,2.0f bits 0x40000000 — AA=1 → 0x0114
+                0x0114, 0x0000, 0x4000u16,
+                0x10c7, // sub-float/2addr v0,v1 — op 0xc7; high byte (B<<4)|A: A=0,B=1 → 0x10
+                0x000f, // return v0 — 11x AA=0
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Sf2a;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("sub-float/2addr invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::F32(3.0)), "5.0-2.0 must be 3.0 in dest-minus-src order");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
