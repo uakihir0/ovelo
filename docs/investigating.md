@@ -43291,3 +43291,7 @@ migration — seeding test media into `$TMPDIR/ovelo-guest` does nothing
 (the migration marker `.legacy-migrated` is already set); (2) a stale
 app-private cache db can make enumeration look frozen — verify against
 the real store tree before concluding enumeration is broken.
+
+cont.2167 — census re-confirmation isolated:
+- exception_deep_chain_alloc_census ALONE: 7.02 allocs/throw, 2094 ns/throw over 500 iterations — deep-throw floor holds on the current tree (post width-canonicalization fixes). Evidence gzipped: deep-throw-confirm-cont2167.log.gz.
+- Exact next: const-wide/high16 pin or next lane; census cadence maintained; deferred list unchanged.
