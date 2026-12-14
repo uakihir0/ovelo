@@ -45866,3 +45866,5 @@ cont.2449 — move-wide/16 pair-copy pin GREEN after fixture fix (+1 test). Enco
 cont.7204 — dice.overflow correct board render (5x5 grid + correct red/blue dice with accurate 5-pip faces) but cell taps hit-negative (custom-canvas hit family). Not a playable game yet.
 
 cont.2450 — move-object/16 aliasing pin GREEN first-try (+1 test; write through copy visible through original — true reference copy) + instantiate census re-confirmed isolated: 0.01 allocs/call — evidence instantiate-confirm-cont2450.log.gz. Move format family complete across widths. Exact next: scalar census cadence + sput/sget narrow-boolean or char static canonicalization lane check; deferred list unchanged.
+
+cont.7205 — musicsearch correct MusicBrainz shell (resource spinner + 4-tab nav) but compose search-field typing negative — no text echo, spinner persists (compose input family).
