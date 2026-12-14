@@ -45705,6 +45705,8 @@ cont.2442 — cmpg-float NaN positive-bias pin GREEN first-try (+1 test; +1 not 
 
 cont.7195 — diditakemymeds correct empty-state + FAB; tap produced toolbar '+' change (honest note: ambiguous — didn't open add screen). synsound dense dark.
 
+cont.2443 — invoke-static wide-param pairing pin GREEN first-try (+1 test; long arg occupies register pair, both halves arrive in order, bit-exact round-trip 0x1122334455667788) + deep census re-confirmed isolated: 7.02 allocs/throw — evidence deep-throw-confirm-cont2443.log.gz. Exact next: shallow census cadence + mixed wide+scalar param ordering pin or invoke-range wide variant; deferred list unchanged.
+
 cont.7196 — frenchcalendar FLAGSHIP revolutionary-calendar arithmetic: correct 23 Frimaire year 235 + correct plant-of-day Roseau + correct decimal time + correct Gregorian reference 2026-12-14 (today). Complex calendar math end-to-end.
 
 
@@ -45757,3 +45759,5 @@ reflection-fidelity leaf — the coroutine/lock/park corruption space is
 fully closed.
 
 cont.7197 — x653.bullseye darts scoring chain: correct dartboard bitmap + correct 501/501 start; keypad entry scored 98 → correct subtraction 403 remaining (501−98). Custom-keypad darts arithmetic end-to-end. T/D (triple/double) keys correct.
+
+cont.2444 — mixed wide+scalar param ordering pin GREEN first-try (+1 test; I before J pair, discriminates to -7 if swapped) + shallow census re-confirmed isolated: 5.02 allocs/throw — evidence shallow-throw-confirm-cont2444.log.gz. Encoding notes: const-wide/32 0x17 sign-extends lit32 across pair; sub-int 23x unit1 = CC<<8|BB. Exact next: instantiate census cadence + invoke-range wide variant pin; deferred list unchanged.

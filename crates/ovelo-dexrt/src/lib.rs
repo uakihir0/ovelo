@@ -43023,6 +43023,144 @@ fn cmpg_float_nan_yields_positive_one() {
     assert_eq!(r, Some(V::I32(1)), "cmpg-float with NaN must yield +1 (positive bias)");
 }
 
+// wide-param invoke pairing pin (cont.2443): a long argument occupies a
+// register PAIR in the invoke — the callee must receive both halves in
+// order and return-wide them bit-exactly.
+#[test]
+fn invoke_static_wide_param_arrives_in_order() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Wpi;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![
+            M {
+                name: "pass",
+                lits: &[],
+                ret: "J",
+                params: &["J"],
+                is_virtual: false,
+                regs: 2,
+                ins: 2,
+                outs: 0,
+                insns: vec![
+                    0x0010, // u0: return-wide v0 — param pair at v0-v1
+                ],
+                tries: vec![],
+            },
+            M {
+                name: "mk",
+                lits: &[],
+                ret: "J",
+                params: &[],
+                is_virtual: false,
+                regs: 2,
+                ins: 0,
+                outs: 2,
+                insns: vec![
+                    0x0018, 0x7788, 0x5566, 0x3344, 0x1122, // u0-4: const-wide v0,0x1122334455667788
+                    0x2071, 0x0000, 0x0010, // u5-7: invoke-static {v0,v1},pass — idx patched
+                    0x000b, // u8: move-result-wide v0
+                    0x0010, // u9: return-wide v0
+                ],
+                tries: vec![],
+            },
+        ],
+    };
+    let (mut bytes, ix) = build(&[cls]);
+    let mid = ix.m("Lpin/Wpi;", "pass") as u16;
+    let mut patched = 0;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        let u = u16::from_le_bytes([bytes[i], bytes[i + 1]]);
+        if u == 0x2071 {
+            bytes[i + 2..i + 4].copy_from_slice(&mid.to_le_bytes());
+            patched += 1;
+        }
+    }
+    assert_eq!(patched, 1, "invoke site patched");
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Wpi;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("wide-param invoke must succeed"),
+    };
+    assert_eq!(
+        r,
+        Some(V::I64(0x1122334455667788u64 as i64)),
+        "wide param must round-trip bit-exactly through invoke pairing"
+    );
+}
+
+// mixed wide+scalar param ordering pin (cont.2444): (I,J) params place
+// the int in the first slot and the long in the following pair — the
+// callee computes pI - low(pJ) bit-exactly.
+#[test]
+fn invoke_static_mixed_wide_scalar_params_in_order() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Mws;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![
+            M {
+                name: "calc",
+                lits: &[],
+                ret: "I",
+                params: &["I", "J"],
+                is_virtual: false,
+                regs: 4,
+                ins: 3,
+                outs: 0,
+                insns: vec![
+                    0x0091, 0x0201, // u0-1: sub-int v0,v1,v2 — v1=I param, v2=low half of J param
+                    0x000f, // u2: return v0
+                ],
+                tries: vec![],
+            },
+            M {
+                name: "mk",
+                lits: &[],
+                ret: "I",
+                params: &[],
+                is_virtual: false,
+                regs: 4,
+                ins: 0,
+                outs: 3,
+                insns: vec![
+                    0x0013, 0x000a, // u0-1: const/16 v0,10
+                    0x0117, 0x0003, 0x0000, // u2-4: const-wide/32 v1,3 — sign-extends across pair v1-v2
+                    0x3071, 0x0000, 0x0210, // u5-7: invoke-static {v0,v1,v2},calc — C=0,D=1,E=2 → unit2 0x0210 — idx patched
+                    0x030c, // u8: move-result v3
+                    0x030f, // u9: return v3
+                ],
+                tries: vec![],
+            },
+        ],
+    };
+    let (mut bytes, ix) = build(&[cls]);
+    let mid = ix.m("Lpin/Mws;", "calc") as u16;
+    let mut patched = 0;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        let u = u16::from_le_bytes([bytes[i], bytes[i + 1]]);
+        if u == 0x3071 {
+            bytes[i + 2..i + 4].copy_from_slice(&mid.to_le_bytes());
+            patched += 1;
+        }
+    }
+    assert_eq!(patched, 1, "invoke site patched");
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Mws;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("mixed-param invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(7)), "10 - 3 must arrive ordered (I first, J pair after)");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
