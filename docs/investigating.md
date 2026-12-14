@@ -42588,3 +42588,5 @@ cont.6846 — analyticalbalance: input+arithmetic chain verified (5x2=10.00 corr
 cont.6847 — tridenta: compose hit-negative (Accept no-op) joins compose negative list.
 
 cont.6848 — infraarcana: DECISIVE SDL-evidence "version mismatch expected 2.30.9 got [EMPTY]" — native version query returns empty string (root cause photographic proof).
+
+cont.6849 — wave: jiten correct preselected-radio dialog, audioanchor shell.
