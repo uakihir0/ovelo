@@ -45569,3 +45569,5 @@ cont.7182 — fishberserker GAME #34 chain positive: ARCADE STYLE fired → live
 cont.2431 — int-to-char zero-extension pin GREEN (+1 test) + instantiate census re-confirmed isolated: 0.01 allocs/call — evidence instantiate-confirm-cont2431.log.gz. 0x1ffff → char 65535 zero-extended vs short -1 sign-extended — conversion pair discriminated at the same input. Primitive conversion matrix now complete across all narrowing forms. Exact next: scalar census cadence + wide-array cross-width store or or-long register-shape pin; deferred list unchanged.
 
 cont.7183 — mentalmath correct settings structure but operator chips unlabeled/empty (compose label-visibility defect). trylbry/basov contentful.
+
+cont.2432 — invoke-direct private-method pin GREEN first-try (+1 test) + scalar census re-confirmed isolated: 4.00 allocs/call — evidence scalar-confirm-cont2432.log.gz. invoke-direct reaches private instance methods — direct family coverage beyond constructors. Exact next: deep census cadence + full-suite re-verification soon; deferred list unchanged.
