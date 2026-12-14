@@ -42835,3 +42835,5 @@ cont.2114 — null array access pin GREEN:
 - null_array_aget_does_not_succeed: aget with a null array reference returns Err — engine correctly raises NPE-semantics instead of dereferencing null. Array lane now covers allocation, element access, bounds, negative-size, length value, object arrays, and null-reference rejection. Suite 989.
 - Fixture encoding note: const/4 reg is bits 8-11, literal nibble bits 12-15 (v1 = 0x0112 not 0x1012) — third fixture-encoding catch this lane.
 - Exact next: census re-confirmation; one correctness pin per segment; deferred list unchanged.
+
+cont.6904 — wave: element blank, tranquilstopwatch black.
