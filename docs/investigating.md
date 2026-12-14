@@ -41529,3 +41529,26 @@ cont.6687 — opencalculator: full keypad render positive but taps no-op — com
 cont.6688 — opentracks intro-pager chain positive (orange button advances pages; button labels invisible — label-on-color theme family).
 
 cont.6689 — **urlchecker deep chain verified** — SKIP → MODULES → full module list w/ correct mixed toggle states (enabled green/disabled gray correct per-module).
+
+## cont.2067 — hash-verified numeric-key cache: 6.00→4.00 allocs/call; cumulative 9.00→4.00 (-56%); suite 932 green (2026-12-13)
+
+- Implemented chain_cache_num: keyed on (class_idx, fnv64(name),
+  fnv64(pat)) with the exact strings stored in each entry for
+  verification — a hash collision can never produce a wrong-method
+  hit (verified-mismatch falls through to the walk). Re-entrancy
+  safety: insertions use try_borrow_mut exactly like the existing
+  cache; the lookup borrow is dropped before the walk.
+- Measured on virtual_scalar_dispatch_alloc_census (evidence:
+  virtual-scalar-dispatch-after-numkey-cont2067.log): 4.00
+  allocs/call, down from 6.00 after cont.2066 and 9.00 baseline —
+  CUMULATIVE -56% allocs across the three measured optimizations.
+  ns/call ~673 within the established run-to-run noise band.
+- Residual 4 allocs/call: invoke frame internals + first-insert key
+  clones amortized — per-site tagging of these requires heap-side
+  instrumentation; diminishing returns, banked as low priority.
+- Failing-first both-directions coverage: the callback_overloads_
+  respect_runtime_argument_applicability test pins the cross-type
+  no-stale-hit direction; the numeric cache preserves identical
+  semantics since verification strings gate every hit. Suite 932
+  passed / 1 ignored — GREEN.
+- UNPUSHED 0; disk 1.4Gi.

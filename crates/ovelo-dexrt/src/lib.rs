@@ -883,6 +883,12 @@ pub struct Vm {
     /// `call_virtual` (measure/layout/onViewAdded per node per pass)
     /// re-walked the superclass chain per call.
     named_chain_cache: std::cell::RefCell<HashMap<(GIdx, String, String), Option<GIdx>>>,
+    /// Numeric-keyed fast lane for the chain-resolution cache
+    /// (cont.2067): keyed on 64-bit FNV-1a hashes of (name, arg
+    /// pattern), with the exact strings stored in the entry for
+    /// verification — a hash collision never yields a wrong-method
+    /// hit, it just falls through to the walk.
+    chain_cache_num: std::cell::RefCell<HashMap<(GIdx, u64, u64), (Option<GIdx>, Box<str>, Box<str>)>>,
     /// `(sub GIdx, sup GIdx)` → is-assignable — the chain+interface walk
     /// ran per check-cast / host registration probe.
     assignable_cache: std::cell::RefCell<HashMap<(GIdx, GIdx), bool>>,
@@ -2141,6 +2147,7 @@ impl Vm {
             host_named_cache: std::cell::RefCell::new(HashMap::new()),
             host_method_index: std::cell::RefCell::new(None),
             named_chain_cache: std::cell::RefCell::new(HashMap::new()),
+            chain_cache_num: std::cell::RefCell::new(HashMap::new()),
             assignable_cache: std::cell::RefCell::new(HashMap::new()),
             type_desc_cache: std::cell::RefCell::new(HashMap::new()),
             super_desc_cache: std::cell::RefCell::new(HashMap::new()),
@@ -2218,6 +2225,7 @@ impl Vm {
         self.canon_field_cache.borrow_mut().clear();
         self.host_named_cache.borrow_mut().clear();
         self.named_chain_cache.borrow_mut().clear();
+        self.chain_cache_num.borrow_mut().clear();
         self.assignable_cache.borrow_mut().clear();
         self.type_desc_cache.borrow_mut().clear();
         self.super_desc_cache.borrow_mut().clear();
@@ -7381,6 +7389,23 @@ impl Vm {
             })
             .unwrap_or_else(|| nslots.to_string())
         };
+        fn fnv(s: &str) -> u64 {
+            let mut h = 0xcbf2_9ce4_8422_2325u64;
+            for b in s.as_bytes() {
+                h ^= *b as u64;
+                h = h.wrapping_mul(0x0000_0100_0000_01b3);
+            }
+            h
+        }
+        let nh = fnv(name);
+        let ph = fnv(&pat);
+        if let Some((hit, en, ep)) = self.chain_cache_num.borrow().get(&(class_idx, nh, ph)) {
+            if en.as_ref() == name && ep.as_ref() == pat.as_str() {
+                return Ok(*hit);
+            }
+            // Verified-collision: astronomically rare; fall through to
+            // the walk rather than risk a wrong-method hit.
+        }
         let key = (class_idx, name.to_string(), pat.clone());
         if let Some(hit) = self.named_chain_cache.borrow().get(&key) {
             if dbg_flag("OVELO_CHAINDBG") && matches!(name, "hashCode" | "onViewAdded") {
@@ -7513,7 +7538,12 @@ impl Vm {
         }
 
         if let Ok(mut cache_guard) = self.named_chain_cache.try_borrow_mut() {
-            cache_guard.insert(key, out);
+            if !cache_guard.contains_key(&key) {
+                cache_guard.insert(key.clone(), out);
+                if let Ok(mut num) = self.chain_cache_num.try_borrow_mut() {
+                    num.insert((key.0, nh, ph), (out, key.1.as_str().into(), key.2.as_str().into()));
+                }
+            }
         } else if dbg_flag("OVELO_CHAINDBG") {
             eprintln!("[chaindbg] insert-skipped (reentrant) ci={class_idx:#x} name={name}");
         }
