@@ -44388,3 +44388,5 @@ cont.2296 — rem/ushr 2addr pins GREEN (+2 tests) + instantiate census re-confi
 - rem_int_2addr_operand_order_is_dest_mod_src: 7%2=1 order exact; ushr_int_2addr_zero_fills: -256>>>4=0x0ffffff0 logical in-place.
 - instantiate census isolated: 0.01 allocs/call, 273ns — evidence instantiate-confirm-cont2296.log.gz. Full suite green post-merge 1155 total.
 - Exact next: 2addr long forms or move/from16 wide-index pin; census cadence maintained; deferred list unchanged.
+
+cont.7057 — markor (MAJOR markdown editor): correct getting-started render — crisp embedded documentation bitmap with correct file list + correct bottom nav (Files/To-Do/QuickNote/LinkBox/More correct selection state) BUT intro-dismiss hit negative (tap inert). letterbox/websiterss render rich; diskusage dark partial; opencomicvine/cherrymusic/quoter blank.
