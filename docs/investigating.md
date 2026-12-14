@@ -44286,3 +44286,5 @@ cont.7045 — chubbyclick (metronome): rich correct render — BPM 100, beat ste
 cont.2282 — rem-float IEEE edge pins GREEN (+2 tests):
 - rem_float_by_zero_is_nan_not_throw: 1.0f%0.0f=NaN no-throw; rem_float_infinity_dividend_is_nan: inf%1.0f=NaN — IEEE remainder edges both confirmed.
 - Exact next: double division/remainder mirror pins or neg-double sign-flip pin (neg-float done); census cadence maintained; deferred list unchanged.
+
+cont.7046 — regexcrossword DEEP COMPOSE CHAIN: menu renders correct → Easy tap fires → correct level-select grid (40 pills, correct Continue state) → level tap fires → live puzzle shell: correct 5x5 grid, correct A-Z keypad, correct live timer, correct undo/redo, correct state text. Honest: cell/letter input unverified (taps landed nothing in grid) — compose hit variance within app. scrumchatter blank; xwifi/flashalert/dnstoggle/hkTransport shells.
