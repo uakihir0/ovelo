@@ -5666,25 +5666,13 @@ pub(crate) fn class_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<
                 ));
             }
             // kotlin-reflect's Java16SealedRecordLoader reflectively probes
-            // java.lang.Class for the Java-16 sealed/record methods. Method
-            // mirrors over host-only classes cannot be invoked by this
-            // runtime (no dex body to dispatch), so answering the probe
-            // with a mirror NPEs inside the loader on EVERY class load —
-            // kotlin-reflect's intended fallback is the
-            // NoSuchMethodException branch, which nulls the probe once and
-            // treats every class as non-sealed/non-record. Dex classes
-            // carry sealedness in kotlin metadata, so nothing is lost.
-            if owner == "Ljava/lang/Class;"
-                && matches!(
-                    mname.as_str(),
-                    "isSealed" | "getPermittedSubclasses" | "isRecord" | "getRecordComponents"
-                )
-            {
-                return Err(vm.throw_builtin(
-                    "Ljava/lang/NoSuchMethodException;",
-                    &format!("{owner}.{mname}"),
-                ));
-            }
+            // java.lang.Class for the Java-16 sealed/record methods. The
+            // probe must SUCCEED on a modern-device-faithful runtime —
+            // Method.invoke special-cases these members for Class receivers
+            // (Kotlin `sealed` is not JVM sealed, so false/null is the
+            // correct answer for every dex class). Throwing NSME here sends
+            // kotlin-reflect down its legacy fallback introspection path,
+            // which modern devices never exercise (cont.7132 experiment).
             // Resolve the exact name+parameters before minting the
             // mirror. `getDeclaredMethod` is declaring-class-only;
             // `getMethod` additionally traverses the superclass and
@@ -7840,8 +7828,21 @@ fn reflect_call(
                 },
                 _ => vec![],
             };
-            if owner == "Ljava/lang/Class;" && member == "isRecord" {
-                return Ok(Some(Some(boxed_boolean(vm, false))));
+            if owner == "Ljava/lang/Class;" {
+                // Reflective invocation of the Java-16 probe methods on
+                // Class receivers: dex classes are never JVM sealed or
+                // records (Kotlin `sealed` lives in metadata), so false/
+                // null is the correct answer universally. The probe only
+                // reaches here after getMethod minted the mirror.
+                match member.as_str() {
+                    "isSealed" | "isRecord" | "isHidden" => {
+                        return Ok(Some(Some(boxed_boolean(vm, false))));
+                    }
+                    "getPermittedSubclasses" | "getRecordComponents" => {
+                        return Ok(Some(Some(V::Ref(0))));
+                    }
+                    _ => {}
+                }
             }
             if owner == "Lsun/misc/Unsafe;" && member == "allocateInstance" {
                 let d = match argv.first().copied() {
