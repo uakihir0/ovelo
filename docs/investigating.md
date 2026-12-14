@@ -42618,3 +42618,5 @@ cont.6856 — wave: swiftp blank, qed shell.
 cont.6857 — wave: stately login form, itsdicey/prayerbook shells.
 
 cont.6858 — arity: dialog-dismiss chain + flagship math engine (woheller69 #8). OK dismisses the Google-notice dialog revealing the full sample-calculations screen with correct advanced results: ln(e^100)=100, e^(i×pi)=-1, sqrt(pi)÷0.5! = 2 — the factorial of 0.5 is gamma(1.5)=0.886, so sqrt(pi)/0.886 = 2.00 exactly correct: transcendental functions, complex exponentials, and non-integer factorials all evaluate correctly.
+
+cont.6859 — networktester: fmt-never-substituted evidence #4. "Network type: %1$s" renders as the literal positional-format template (following mastermindy cont.6796, neutrinote cont.6803, convertisseureurofranc). Honest negative: START TESTS tap produces no results — either hit-negative or the tests need unavailable connectivity.
