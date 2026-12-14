@@ -42555,3 +42555,5 @@ cont.6835 — acode: DECISIVE webview-android_asset-load failure evidence (file:
 cont.6836 — dodge: GAME #21 playable (NEW GAME chain verified, live falling-asteroid canvas).
 
 cont.6837 — starkeverben: correct conjugation database render (werfen/warf/geworfen end-to-end).
+
+cont.6838 — blockbuster: correct landscape menu render but Start hit-negative.
