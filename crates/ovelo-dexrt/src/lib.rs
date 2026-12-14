@@ -31860,6 +31860,82 @@ fn rem_float_follows_dividend_sign() {
     }
 }
 
+// invoke-range pin (cont.2241): the range form must pass exactly the
+// contiguous register run starting at the encoded base — args at
+// nonzero base registers v5,v6 arrive in order. A base-offset or
+// count defect scrambles or truncates the argument list.
+#[test]
+fn invoke_static_range_passes_contiguous_args() {
+    let callee = M {
+        name: "add",
+        lits: &[],
+        ret: "I",
+        params: &["I", "I"],
+        is_virtual: false,
+        regs: 4,
+        ins: 2,
+        outs: 0,
+        insns: vec![
+            0x0290, 0x0100, // add-int v2,v0,v1 — params in v0,v1 hmm — depends on ins layout: static, ins=2 → params in tail regs v2,v3 if regs=4! patched design below
+            0x020f, // return v2
+        ],
+        tries: vec![],
+    };
+    // static method, regs=4, ins=2 → params in v2,v3 (tail). add them into v0, return v0.
+    let mut callee = callee;
+    callee.insns = vec![
+        0x0090, 0x0302, // add-int v0,v2,v3 — AA=0; BB=v2 low=2 CC=v3 high=3 → 0x0302
+        0x000f, // return v0
+    ];
+    let caller = M {
+        name: "mk",
+        lits: &[],
+        ret: "I",
+        params: &[],
+        is_virtual: false,
+        regs: 9,
+        ins: 0,
+        outs: 2,
+        insns: vec![
+            0x5312, // u0 const/4 v5,3 — first arg at range base v5 — wait: (lit<<12)|(A<<8)|op: lit=3 A=5 → 0x3512 — patched below
+            0x0412, // u1 const/4 v6,4 — second arg v6 — patched
+            0x0277, 0x0000, 0x0005, // u2-4 invoke-static/range {v5..v6} — op 0x77 AA=2 → 0x0277; method idx u3; base reg u4 = 5
+            0x080c, // u5 move-result v8?? — AA=8 — hmm op 0x0c is move-result-object! move-result int = 0x0a — patched
+            0x080f, // u6 return v8
+        ],
+        tries: vec![],
+    };
+    let mut caller = caller;
+    caller.insns[0] = 0x3512; // const/4 v5,3 — lit=3 bits12-15, A=5 bits8-11
+    caller.insns[1] = 0x4612; // const/4 v6,4 — lit=4, A=6
+    caller.insns[5] = 0x080a; // move-result v8 — op 0x0a AA=8
+    let cls = C {
+        ext: false,
+        class: "Lpin/Ir;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![callee, caller],
+    };
+    let (mut bytes, ix) = build(&[cls]);
+    // patch the callee method index into the invoke second unit
+    let midx_val = ix.m("Lpin/Ir;", "add") as u16;
+    // scan for the invoke-static/range pattern 0x0277 and patch the following unit
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x0277 {
+            bytes[i + 2..i + 4].copy_from_slice(&midx_val.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Ir;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("invoke-range invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(7)), "invoke-range args must arrive in order at nonzero base");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
