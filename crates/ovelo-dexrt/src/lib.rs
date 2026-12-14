@@ -27504,6 +27504,57 @@ fn int_add_overflow_wraps_silently() {
     assert_eq!(r, Some(V::I32(i32::MIN)), "INT_MAX+1 must wrap to INT_MIN");
 }
 
+// String interning pin (cont.2150): two const-string loads of the
+// SAME string-table entry must yield the same reference — dex string
+// interning is spec-required and reference-equality dependent code
+// (switch-on-string, enum patterns) breaks without it.
+#[test]
+fn const_string_same_index_is_identical_reference() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Si;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &["intern-me"],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 3,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x001a, 0x0000, // const-string v0, idx — patched (units 0-1)
+                0x011a, 0x0000, // const-string v1, same idx — patched (units 2-3)
+                0x1032, 0x0004, // if-eq v0,v1,+4 — target unit8 (equal path); 22t regs=[a,b4]: v0,v1 → high byte 0x10
+                0x3212, // const/4 v2,3 — reg bits 8-11, lit bits 12-15 (unit6)
+                0x020f, // return v2 — not-equal end (unit7)
+                0x7212, // const/4 v2,7 — equal path
+                0x020f, // return v2
+            ],
+            tries: vec![],
+        }],
+    };
+    let (mut bytes, ix) = build(&[cls]);
+    let si = ix.s_idx("intern-me") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        let w = u16::from_le_bytes([bytes[i], bytes[i + 1]]);
+        if w == 0x001a || w == 0x011a {
+            bytes[i + 2..i + 4].copy_from_slice(&si.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Si;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("interning invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(7)), "same string index must be the same reference");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern

@@ -43123,3 +43123,7 @@ cont.2149 — integer overflow wrap pin GREEN:
 - Exact next: string interning identity pin; census re-confirmation; deferred list unchanged.
 
 cont.6943 — dayexam: privacy dialog with correct CJK render but 同意 hit-negative (dialog-button family edge case). gdroid shell+tabs, feed async family. maceditor/simbadroid/portknocker/distributioncalculator/soundtree/meditationassistant/audioanchor/markusborg.test probed.
+
+cont.2150 — string interning pin GREEN:
+- const_string_same_index_is_identical_reference: two const-string loads of the same table entry compare reference-EQUAL through if-eq — spec-required string interning pinned. String lane extended. const/4 reg-in-bits-8-11 trap caught yet again (0x3212 not 0x3012) — most repetitive fixture bug class.
+- Exact next: census re-confirmation; one correctness pin per segment; deferred list unchanged.
