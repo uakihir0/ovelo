@@ -44436,3 +44436,5 @@ cont.7065 — hexodus GAME FLAGSHIP: correct spherical hexagonal-grid puzzle wit
 cont.2301 — goto/32 30t pin GREEN (+1 test):
 - goto32_jumps_by_signed_unit_offset: skips the wrong const, lands exactly — first-try green. Branch-form coverage now spans 10t/20t/30t.
 - Exact next: iget-wide quick path or packed-switch negative-key pin; census cadence maintained; deferred list unchanged.
+
+cont.7066 — secuso battleship SETUP CHAIN (secuso family #24): SKIP fires → correct game-setup screen (correct 2-player mode icons, correct 5x5 board-size stepper, correct RANDOM/MANUAL buttons). Honest: RANDOM PLACEMENT hit-negative — hit variance within app continues. photoediting/anonvpn/trovepass render rich partial; watt blank.
