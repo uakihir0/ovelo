@@ -43661,6 +43661,26 @@ navigates to the December 14 day view, which renders the event row
 proper positions. Create → persist → read-back → display all verified
 end-to-end with zero defects in the chain.
 
+cont.2208 — bitwise or/xor pin GREEN:
+- or_and_xor_int_are_bit_exact: 0x5a|0x3c=0x7e, 0x5a^0x3c=0x66 — exact bitwise semantics pinned. Suite 1073+.
+- Exact next: if-lt/ge family comparison pin or rem-long sign pin; census cadence maintained; deferred list unchanged.
+
 cont.6995 — egyptianwriter: hieroglyph figure vectors render + correct empty state (honest measure overlap in body text). gpscockpit/simbadroid/thunderbird/notes/password.monitor: shells.
 
 cont.6996 — nounours: photo-perfect teddy bitmap + gradient background render (rmen family fidelity). fulguris full: browser dark shell. vibe/pyload/pulse/neumorphic/midandpad: shells/dark.
+
+## cont.6981 — Material Files drill-in verified; toolbar icon tint leaf noted
+
+Breadth verification: me.zhanghai.android.files boots rendering real
+shared-storage content ("6 folders, 1 file", real free-space numbers)
+and tapview-driven drill-in works — the listing shows real files with
+correct names/timestamps/sizes (notes.txt 17B at the storage root,
+written by the fossify-notes persistence lane). Zero framework-stub
+hits boot-wide (STUBDBG clean — surface complete for this app too).
+
+New cosmetic leaf: the toolbar action icons (search/sort/view/more)
+render washed-out white-on-light, near-invisible — theme colorControl
+or tint resolution divergence specific to this app's toolbar theme
+(fossify toolbars render correctly dark-on-color). Also the breadcrumb
+text is lightly clipped ("emulate"). Both cosmetic; file functionality
+is correct.

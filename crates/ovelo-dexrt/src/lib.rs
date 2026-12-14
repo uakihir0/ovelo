@@ -30542,6 +30542,61 @@ fn ushr_zero_fills_shr_sign_fills() {
     }
 }
 
+// Bitwise or/xor pin (cont.2208): or-int and xor-int must be exact
+// bitwise operations — 0x5a | 0x3c = 0x7e, 0x5a ^ 0x3c = 0x66. Bit
+// manipulation underlies every flag/hash/codec path in guest code.
+#[test]
+fn or_and_xor_int_are_bit_exact() {
+    fn m(name: &'static str, op: u16) -> M {
+        M {
+            name,
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 3,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0013, 0x005a, // u0-1: const/16 v0,0x5a
+                0x0113, 0x003c, // u2-3: const/16 v1,0x3c — WAIT: const/16 is op 0x13 with AA in high byte: 0x13|AA<<8 → v1 = 0x0113 ✓
+                0x0290, 0x0100, // u4-5: op patched — AA=2; BB=v0 low=0, CC=v1 high=1 → 0x0100
+                0x020f, // u6: return v2
+            ],
+            tries: vec![],
+        }
+        .patch(op)
+    }
+    trait Patch {
+        fn patch(self, op: u16) -> Self;
+    }
+    impl Patch for M {
+        fn patch(mut self, op: u16) -> Self {
+            self.insns[4] = 0x0200 | op;
+            self
+        }
+    }
+    let cls = C {
+        ext: false,
+        class: "Lpin/Bw;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![m("or", 0x96), m("xor", 0x97)],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    for (name, want) in [("or", 0x7e), ("xor", 0x66)] {
+        let midx: GIdx = ix.m("Lpin/Bw;", name).into();
+        let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+            Ok(v) => v,
+            Err(_) => panic!("{name} invoke must succeed"),
+        };
+        assert_eq!(r, Some(V::I32(want)), "{name} bitwise wrong");
+    }
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
