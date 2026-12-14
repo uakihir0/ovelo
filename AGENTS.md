@@ -13,6 +13,16 @@
   the window focus and corrupt measurements.
 - Census scripts must set `OVELO_PICKER_CANCEL=1` or the picker blocks.
 - Cold-boot results can be flaky — repeat before trusting a negative.
+- DISK FULL is a recurring environment failure (hit twice: r23, r30):
+  debug probes (HOTCALL/DRAINDBG) write 30-70MB logs each into /tmp
+  and the suite's later gates then fail with EMPTY failure messages
+  `FAIL name ()` — the empty message IS the disk-full signature
+  (tail of an unwritable log). Before trusting any gate FAIL batch,
+  check `df -h /` first. Cleanup order that works: delete stale
+  /tmp/*.log probe logs, then `rm -rf target/debug/incremental`
+  (2.4G, rebuilds lazily) — never cargo clean (full rebuild).
+  Debug flags must be treated as log-size hazards on any probe that
+  runs longer than a minute.
 
 ## Debug env vars
 

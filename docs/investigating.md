@@ -45554,6 +45554,8 @@ cont.2427 — float-to-int positive-infinity saturation pin GREEN (+1 test) + de
 
 cont.7179 — hotdeath GAME #33 chain positive: NEW GAME fired → correct green felt table + correct DRAW/PASS/HELP bar + draw-pile card back visible (honest note: player hand region empty — cards not visible, measure/surface defect).
 
+cont.2428 — double-to-int positive-infinity saturation pin GREEN (+1 test) + shallow census re-confirmed isolated: 5.02 allocs/throw — evidence shallow-throw-confirm-cont2428.log.gz. Infinity saturation width × sign matrix complete. Exact next: instantiate census cadence + invoke-static arg-order discrimination pin; deferred list unchanged.
+
 cont.7180 — itchupdater MASSIVE FLAGSHIP live itch.io store: correct logo + correct 146,486 result count + correct filter chips + real game listings with decoded cover art + correct prices ($8.62) + correct authors + platform icons + correct bottom nav. Live store end-to-end.
 
 cont.7181 — droidshows correct empty-state (honest note: duplicated title) but SEARCH hit-negative. tallybook/vibe contentful.
