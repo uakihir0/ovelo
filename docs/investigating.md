@@ -44360,6 +44360,8 @@ cont.2292 — add-long carry pin GREEN (+1 test):
 - add_long_carries_across_halves: 0xFFFFFFFF+1=0x100000000 — LONG ARITHMETIC FAMILY COMPLETE: add/sub/mul carries, div/rem signs+overflow, bitwise across halves, shift fills, cmp signs.
 - Exact next: xor-long direct pin (only or covered) or 2addr-form pins (add-int/2addr destructive-read semantics); census cadence maintained; deferred list unchanged.
 
+cont.7055 — wagebit FLAGSHIP dashboard: high-fidelity dark-M3 metric cards with live correct arithmetic — correct current-date reference "since 2026-12-14" (today), correct derived metrics chain (work days/months saved, efficiency percentage, freedom-clock date arithmetic) — date/arithmetic pipeline end-to-end. geoportail/whohere render partial; pin correct shell.
+
 cont.2293 — add-int/2addr destructive pin GREEN (+1 test):
 - add_int_2addr_updates_in_place_preserving_source: v0+=v1 → v0=42, v1 unchanged 32, proven by recombination 42+32=74. In-place semantics exact.
 - Exact next: mul-int/2addr or sub-int/2addr operand-order pin (order matters for sub!); census cadence maintained; deferred list unchanged.
