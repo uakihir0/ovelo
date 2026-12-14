@@ -44778,3 +44778,5 @@ cont.7098 — libresudoku correct compose main (correct difficulty/size chevron 
 cont.2342 — aput-wide negative index fault pin GREEN (+1 test): wide-store bounds signed both directions — wide array element matrix complete (at-len/at-last-valid/negative). Exact next: deep-throw census cadence re-confirm + monitor pair or sput-wide static pin; deferred list unchanged.
 
 cont.7099 — kechi correct board-game initial position: correct pink/blue circular piece bitmaps in correct starting rows (veldsoft family board render positive).
+
+cont.2343 — monitor enter/exit pairing pin GREEN (+1 test) + deep-throw census re-confirmed isolated: 7.02 allocs/throw, 2336ns — evidence deep-throw-confirm-cont2343.log.gz. Exact next: monitor-exit-without-enter behavior pin or sput-wide static roundtrip; census cadence maintained; deferred list unchanged.
