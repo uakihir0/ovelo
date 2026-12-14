@@ -43908,3 +43908,5 @@ tooling: bucketed duration histogram probe.
 cont.2241 — invoke-range pin GREEN:
 - invoke_static_range_passes_contiguous_args: args at nonzero base v5-v6 arrive in order, callee sums to exactly 7 — 3rc format base+count pinned. Invoke matrix now includes the range form. Suite 1099+.
 - Exact next: move-result-wide after range invoke or const-string identity pin; census cadence maintained; deferred list unchanged.
+
+cont.7020 — nheengare (Nheengatu indigenous dict) FULL CHAIN: tap fires → correct definition (akanga→Portuguese "cabeça"=head, correct!) + correct grammatical class + flag icons + SHARE — dictionary chain end-to-end. LoanPro: whats-new dialog measure overlap. kasette/simplereminder/touchhelper/worldscribe: shells.
