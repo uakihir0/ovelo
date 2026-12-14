@@ -26023,6 +26023,52 @@ fn check_cast_unrelated_class_fails() {
     assert!(r.is_err(), "check-cast to unrelated class must fail");
 }
 
+// Monitor roundtrip pin (cont.2121): monitor-enter/monitor-exit on a
+// real object must execute cleanly — synchronized blocks compile down
+// to exactly this pair, so a failure here breaks every synchronized
+// method in guest code.
+#[test]
+fn monitor_enter_exit_roundtrip() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Mon;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "V",
+            params: &[],
+            is_virtual: false,
+            regs: 1,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0022, 0x0000, // new-instance v0, Lpin/Mon;
+                0x001d, // monitor-enter v0 — 11x: op|AA<<8
+                0x001e, // monitor-exit v0
+                0x000e,
+            ],
+            tries: vec![],
+        }],
+    };
+    let (mut bytes, ix) = build(&[cls]);
+    let ty = ix.t("Lpin/Mon;") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x0022 {
+            bytes[i + 2..i + 4].copy_from_slice(&ty.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Mon;", "mk").into();
+    for _ in 0..10 {
+        let r = vm.invoke(midx, vec![], InvokeKind::Static);
+        assert!(r.is_ok(), "monitor enter/exit must execute cleanly");
+    }
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
