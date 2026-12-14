@@ -43801,6 +43801,8 @@ cont.2226 — add-int overflow pin DUPLICATE deduped:
 - int_add_overflow_wraps_silently already existed from cont.2149 — my cont.2226 insertion reverted uncommitted, no duplicate coverage landed. Lesson reinforcing: grep the coverage concept not just the exact test name before writing (name variance defeats the duplicate guard).
 - Exact next: sub-int borrow wrap or float division rounding pin; deferred list unchanged.
 
+cont.7008 — geoperion: correct randomized flag bitmaps render per boot (Israel/Norway/Bhutan verified correct) BUT Guess-Country tap does not navigate — hit-negative. freeotp/robot36/todoagenda/jiten_webview/wordtracer: shells/dark.
+
 cont.2227 — move-wide pin GREEN:
 - move_wide_copies_both_halves: pair copy exact across nonzero high half via cmp-long. Fixture catch: move-wide is 0x04 not 0x08 (move-object/from16) — verified at decode site 17493. Suite 1087+.
 - Exact next: move-object same-object pin partially covered (cont.2183 move_object_copies_reference) — next fresh lane: double-to-float precision pin or packed-switch first-key-at-boundary; census cadence maintained; deferred list unchanged.
