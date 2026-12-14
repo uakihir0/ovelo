@@ -41092,6 +41092,57 @@ fn move_result_wide_after_static_invoke() {
     );
 }
 
+// fill-array-data wide-width pin (cont.2401): width-8 payload seeds
+// wide elements little-endian; aget-wide reassembles the full u64.
+#[test]
+fn fill_array_data_wide_width_seeds_exact_elements() {
+    ovelo_dex::testdex::extra_type("[J");
+    let cls = C {
+        ext: false,
+        class: "Lpin/Fw;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "J",
+            params: &[],
+            is_virtual: false,
+            regs: 4,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x1012, // u0 const/4 v0,1 — size must equal payload count (template lesson)
+                0x0123, 0x0000, // u1-2 new-array v1,v0,[J — patched
+                0x0126, 0x0007, 0x0000, // u3-5 fill-array-data v1,+7 — payload at unit10 (even-aligned)
+                0x0012, // u6 const/4 v0,0 — index 0 (len-1 array)
+                0x0245, 0x0001, // u7-8 aget-wide v2,v1,v0 — 23x unit0 = op|AA<<8 = 0x45|(2<<8) = 0x0245; unit1 = CC<<8|BB = 0|1
+                0x0210, // u9 return-wide v2
+                0x0300, 0x0008, // u10-11 payload ident 0x0300, width=8
+                0x0001, 0x0000, // u12-13 size=1 u32 le
+                0x0708, 0x0506, 0x0304, 0x0102, // u14-17 elem0 = 0x0102030405060708 — LE units low first
+            ],
+            tries: vec![],
+        }],
+    };
+    let (mut bytes, ix) = build(&[cls]);
+    let ty = ix.t("[J") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x0123 {
+            bytes[i + 2..i + 4].copy_from_slice(&ty.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Fw;", "mk").into();
+    let r = vm.invoke(midx, vec![], InvokeKind::Static);
+    assert!(
+        matches!(r, Ok(Some(V::I64(0x0102030405060708)))),
+        "wide elem must be the exact le-assembled u64"
+    );
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
