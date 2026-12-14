@@ -43149,3 +43149,5 @@ cont.6946 — argentum: webview-positive evidence #3 — American Girl store pag
 cont.2154 — instance isolation pin GREEN:
 - instance_fields_are_isolated_per_object: obj1.x=3 and obj2.x=7 hold simultaneously (verified 7*4+3=31 in one return) — shared-slot defect class pinned out. Field lane extended to multi-instance isolation. Suite 1027+.
 - Exact next: census re-confirmation; one correctness pin per segment; deferred list unchanged.
+
+cont.6947 — quelltext.memory: level cards render with paper bitmaps + progress dots but card tap hit-negative (compose-family hit). xmrigminer/listmaker/jergasColombia/bugbane/altcoinprices/easydice/beamctrl/discreetlauncher/cuberite/tallybook probed in wave.
