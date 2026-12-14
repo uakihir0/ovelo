@@ -9,6 +9,7 @@ pub(crate) mod android;
 pub(crate) mod collect;
 pub(crate) mod db;
 pub(crate) mod gfx;
+pub(crate) mod glue;
 pub(crate) mod gl;
 pub(crate) mod http;
 pub(crate) mod io;
@@ -4204,6 +4205,11 @@ pub(crate) fn call(
             return Ok(Some(r));
         }
     }
+    if class.starts_with("Lorg/chromium/") {
+        if let Some(r) = glue::glue_call(vm, class, name, args)? {
+            return Ok(Some(r));
+        }
+    }
     // junit Assert — some release apps accidentally bundle junit
     // (asserts in shared utility code). The contract is real: throw
     // AssertionError on failure, pass silently otherwise.
@@ -6441,6 +6447,12 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
             OBJ,
         ],
         "Ljava/lang/ClassLoader;" => &[OBJ],
+        "Ljava/lang/reflect/InvocationHandler;" => &[OBJ],
+        // The synthesized chromium support-lib glue (glue.rs) — dex code
+        // check-casts the factory answer to InvocationHandler.
+        "Lorg/chromium/support_lib_glue/GlueInvocationHandler;" => {
+            &["Ljava/lang/reflect/InvocationHandler;", OBJ]
+        }
         // java.lang.reflect member objects: AccessibleObject implements
         // AnnotatedElement (since Java 5); Executable adds Member +
         // GenericDeclaration; Constructor/Method/Field extend those.

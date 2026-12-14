@@ -9906,6 +9906,12 @@ pub(crate) fn call(
         // delivered back into dex — AnkiDroid's reviewer card pipeline
         // injects the card content from onPageFinished, so without the
         // callback chain the shell page loads and nothing ever renders.
+        // androidx.webkit glue bootstrap: the classloader answer is only
+        // ever fed back into host-side Class.forName (glue.rs), so the
+        // shared host classloader object is faithful.
+        "getWebViewClassLoader" if class == "Landroid/webkit/WebView;" => {
+            Some(Some(host(vm, "Ljava/lang/ClassLoader;", HostState::Empty)))
+        }
         "setWebViewClient" if is_webview_desc(vm, class) => {
             let client = args.get(1).copied().unwrap_or(V::Ref(0));
             pseudo_set(vm, this, P_WEBVIEW_CLIENT, client);
