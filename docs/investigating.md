@@ -44401,3 +44401,5 @@ cont.7050 — full study loop closes: grading chain verified end-to-end
 - Gate rot note: grading the only seeded card with Good/Easy makes the deck empty until re-due (Good <10m, Easy 3d). The reviewer-verify gate does not grade, so it stays green while a due card exists; long-term robustness wants a multi-card seed fixture.
 
 cont.7060 — moekadu.metronome: correct bpm/note-glyph content BUT severe measure-collapse — giant mispositioned blobs, overlapping dialog text (measure family severe specimen). arxiv/bluepass4/librecontactsbackup render partial; wifianalyzer dark partial.
+
+cont.7061 — neutriNote FMT-FAMILY SMOKING GUN: correct current date "Monday, Dec 14, 2026 7:00 AM" BUT literal pattern tokens "JustNowPastPrefix JustNowPattern JustNowPastSuffix" leak into UI — date-format pattern identifiers not substituted (fmt non-substitution family specimen; distinct from %1$s type — these are custom pattern-token keys). Correct item count introspection. wallet/dddmodel2/vortaro render partial.
