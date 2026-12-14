@@ -34682,6 +34682,46 @@ fn add_long_carries_across_halves() {
     assert_eq!(r, Some(V::I32(0)), "0xFFFFFFFF+1 must be 0x100000000 exactly");
 }
 
+// add-int/2addr pin (cont.2293): destructive two-address form —
+// v0 += v1 must leave v1 unchanged while updating v0 in place.
+#[test]
+fn add_int_2addr_updates_in_place_preserving_source() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/A2;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 3,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0013, 0x000a, // u0-1 const/16 v0,10
+                0x0113, 0x0020u16, // u2-3 const/16 v1,32
+                0x10b0, // u4 add-int/2addr v0,v1 — 12x high byte (B<<4)|A = (1<<4)|0 = 0x10
+                0x0290, 0x0100u16, // u5-6 add-int v2,v0,v1 — 42+32=74 iff v1 preserved
+                0x020f, // return v2
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/A2;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("2addr invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(74)), "(10+32)+32 = 74 only if v1 preserved after 2addr");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
