@@ -42910,3 +42910,5 @@ cont.2123 — if-eqz branch pins GREEN:
 - Exact next: sparse/packed-switch lane probe; census re-confirmation; deferred list unchanged.
 
 cont.6921 — wave batch: memetro login render correct (custom logo bitmap, correct checkbox state, Spanish locale strings). qralarm: shell renders with correct zero-state and permission dialog BUT decisive measure-overlap defect evidence (title overlaps subtitle, dialog text overlaps buttons — measure-collapse family specimen). dnstoggle/whatsappwebtogo/muzeiapod/cityzen/archwiki/kifossk/lmsmaterial/smsforward/noto probed.
+
+cont.6922 — andstatus: welcome render correct incl. logo bitmap + correct version introspection (v.62.03 (370)) BUT white-on-white button text defect evidence (GET STARTED/LEARN MORE/RESTORE barely visible — theme family). GET STARTED tap FIRES navigation (title change + progress spinner in action bar) but content area stays blank — async-load stall family. pausinghealthily/oversec/tessel/hsl/opensyncedlists probed in wave.
