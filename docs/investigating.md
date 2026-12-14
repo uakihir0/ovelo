@@ -44875,3 +44875,5 @@ probe (androidx hidden-API fast path) not implemented — null-tolerated
 by design but the slow path may matter. UI chain perfect: compose
 text input, button enablement, spinner animation, navigation all
 verified working.
+
+cont.7113 — reteget FLAGSHIP-complex utility: correct preset URL field + correct checkbox states (green checked) + correct preset-management rows + correct documentation text — dense download-manager form end-to-end. Honest caveat: bottom text crowding/overlap (measure family). qz correct empty-state shell with correct bluetooth degradation; androidvideoplayer correct empty state (SAF family); birthdaydroid/cinelog/swiftp sparse shells.
