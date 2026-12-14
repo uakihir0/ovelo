@@ -43565,6 +43565,44 @@ fn invoke_virtual_range_dispatches_on_receiver() {
     assert_eq!(r, Some(V::I32(7)), "range-form virtual dispatch must resolve receiver-first");
 }
 
+// or-int/lit16 sign-extension pin (cont.2454): 0 | (lit16 -1) must be -1
+// through sign extension — zero-extension would give 0x0000ffff.
+#[test]
+fn or_int_lit16_sign_extends_mask() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Ol16;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 2,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0012, // u0: const/4 v0,0 — lit=0,A=0 → 0x00
+                0x01d6, 0xffff, // u1-2: or-int/lit16 v1,v0,-1 — op 0xd6 — A=1,B=0 → 0x01 — lit16 -1
+                0x010f, // u3: return v1
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Ol16;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("or-lit16 invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(-1)), "0 | sign-extended(-1) = -1 — zero-extension would give 0xffff");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
