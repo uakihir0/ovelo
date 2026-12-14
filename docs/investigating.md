@@ -41806,3 +41806,5 @@ green: make it the default with an inverse escape hatch
 (OVELO_MAINPARK_ALL) rather than deleting the knob, then re-gate.
 
 cont.6719 — secuso battleship (#15): deep chain — SKIP onboarding → game setup (mode/board-size correct) → RANDOM PLACEMENT → game screen with FIRE/HELP. Board grid doesn't render (custom game-grid family, same as minesweeper).
+
+cont.6720 — chess clock FLAGSHIP: tap starts game — bottom clock turns green (active-player state correct) + live countdown 10:00→9:52 matching real elapsed time. Timer arithmetic end-to-end.
