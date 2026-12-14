@@ -42494,3 +42494,5 @@ cont.6828 — wave: openhub login render, patolli partial.
 cont.6829 — tickmate: correct empty state but tap-to-open-editor no-op.
 
 cont.6830 — chromadoze: noise-synth partial instrument render (sample thumbs+slider bank).
+
+cont.6831 — wave: vitosha poker odds form render w/ correct defaults.
