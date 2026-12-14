@@ -45173,3 +45173,5 @@ worker pickup, task execution — and find the exact hop that dies.
 Instrumentation needed at: kotlinx scheduler task submission vs worker
 scan, plus whether feeder search coroutines land on ovelo-runnable
 workers at all.
+
+cont.7145 — domi04151309.home correct main render (correct photo bitmap header + correct empty state + correct FAB). swatchbeatclock high-entropy live render (reproduces); dccppthrottle contentful.
