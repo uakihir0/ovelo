@@ -42746,3 +42746,5 @@ cont.6881 — vitosha.blackjack: game screen renders (DEAL/HIT/DOUBLE/STAND + co
 cont.6882 — suntimescalendars: fmt-never-substituted evidence #5, double-confirmed in one screen. "Location / %s" and "Calendar Window / A period starting %1$s, ending %2$s." — PREFERENCE SUMMARY templates never substituted. This is the highest-value specimen yet: it shows the family is specifically the settings-summary substitution path (getSummary with format args) rather than generic string formatting, narrowing the root cause for the lane.
 
 cont.6883 — wave: activitydiary correct tabbed structure + empty state.
+
+cont.6884 — wave: opencomicvine blank.
