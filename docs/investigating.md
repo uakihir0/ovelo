@@ -44941,6 +44941,8 @@ cont.7120 — titancompanion correct migration dialog with accurate version intr
 
 cont.2367 — shr/ushr long three-register fill pins GREEN (+2 tests): negative wide input -256 sign-fills to -16 vs zero-fills to 0x0ffffffffffffff0 — discriminating pair python-verified. Long shifts take NARROW count register confirmed live. Long three-form matrix nearly complete (arith+bitwise+shifts). Exact next: float/double three-register arithmetic lane opening + instantiate census cadence; deferred list unchanged.
 
+cont.7121 — markdown_widget HONEST negative specimen: markdown shown RAW unrendered (# Test / * list as literal text) — markdown pipeline defect contrasting billthefarmer-print correct rendering. opencontacts correct SAF setup flow. secuso battleship contentful (family 27).
+
 cont.2368 — sub/mul float three-register pins GREEN (+2 tests): 2.5-0.5=2.0 order-discriminated, struct.pack-verified bit patterns. Float three-form matrix opening. Exact next: div/rem float three-register + instantiate census cadence re-confirm; deferred list unchanged.
 
 cont.2369 — div/rem float three-register order pins GREEN (+2 tests) + instantiate census re-confirmed isolated: 0.01 allocs/call, 215ns — evidence instantiate-confirm-cont2369.log.gz. Float arithmetic three-form matrix complete. Exact next: double three-register arithmetic lane opening (sub/div order) + shallow-throw census cadence; deferred list unchanged.
