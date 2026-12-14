@@ -45048,3 +45048,5 @@ share the root. Deferred to a dedicated segment — it needs careful
 reading of the kotlinx scheduler emulation, not more black-box probes.
 
 cont.7133 — TimeLapseCam (woheller69 family #11) settings render correct but announcement dialog overlaps settings list (layering family). siteswapgenerator/keepalive/usagedirectplus contentful renders.
+
+cont.7134 — spacetraderclassic FLAGSHIP title render (correct starfield + correct planet bitmaps + correct spaceship sprite + correct retro pixel-font + accurate v0.9.5 introspection); HONEST hit-negative: START neither tapview nor coordinate-tappable (custom-canvas family, consistent with mobapp space-trader negative). purple.smoke/datum/cavevin contentful renders.
