@@ -46067,3 +46067,5 @@ cont.7236 — flym correct welcome. materialteatimer/getback_gps/todont dense po
 cont.7237 — REGRESSION WATCH CONFIRMED REPRODUCIBLE: fossify.gallery thumbnails STILL green-stripe corrupted on latest arithmetic pin (folder structure + correct 'Pictures 4' count + correct search bar all fine — only bitmap decode corrupted). Green-stripe family stable not flaky — lane-noted. canze/dayexam dense positives.
 
 cont.7238 — bikesharinghub correct tabs + welcome dialog + 'Last update: never' (honest: overlap minor). island correct shell. snotz dense positive.
+
+cont.7239 — stoptheballs STUNNING landscape live-gameplay render: correct hand-drawn city map (buildings/moat/gates) + correct HUD (gem x1, balls x57) + correct pause/rotate/settings. HONEST: interaction unverified — two taps produced identical frame (hit-negative family candidate, not counted as playable). pixelartist/rapidsplit dense positives.
