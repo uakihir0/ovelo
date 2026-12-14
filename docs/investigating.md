@@ -42601,3 +42601,8 @@ cont.6850 — tripeaks: NEW GAME chain navigates (green felt + dealt card) but p
 cont.6851 — quickdic: FLAGSHIP live dictionary catalog (correct flags+sizes+CJK glyphs, network-fed).
 
 cont.6852 — wave: sexytopo correct bt-introspection setup render, dmfs-tasks shell.
+
+cont.2096 — typed catch pin GREEN + census confirm:
+- guest_typed_catch_matches_only_declared_type: handler typed for the thrown class catches correctly through repeated invocations — the type-matching half of try-table dispatch pinned (the catch-all pin covers the typeless half). Suite 966.
+- Scalar dispatch 610ns/4.00 allocs/call confirmed (evidence: scalar-confirm-cont2096.log.gz).
+- Exact next: census re-confirmations; mismatch-direction typed-catch pin (unrelated handler must NOT catch); one correctness pin per segment; deferred list unchanged.
