@@ -44946,3 +44946,5 @@ cont.7121 — markdown_widget HONEST negative specimen: markdown shown RAW unren
 cont.2368 — sub/mul float three-register pins GREEN (+2 tests): 2.5-0.5=2.0 order-discriminated, struct.pack-verified bit patterns. Float three-form matrix opening. Exact next: div/rem float three-register + instantiate census cadence re-confirm; deferred list unchanged.
 
 cont.2369 — div/rem float three-register order pins GREEN (+2 tests) + instantiate census re-confirmed isolated: 0.01 allocs/call, 215ns — evidence instantiate-confirm-cont2369.log.gz. Float arithmetic three-form matrix complete. Exact next: double three-register arithmetic lane opening (sub/div order) + shallow-throw census cadence; deferred list unchanged.
+
+cont.2370 — sub/div double three-register order pins GREEN (+2 tests): 2.5-0.5=2.0 and 2.5/0.5=5.0 both discriminating, struct.pack-verified — double three-form matrix opening. Exact next: rem/mul double three-register (completes double arithmetic three-form) + shallow-throw census cadence; deferred list unchanged.
