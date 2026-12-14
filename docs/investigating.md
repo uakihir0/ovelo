@@ -42798,3 +42798,7 @@ cont.2109 — array element roundtrip pin GREEN + census confirm:
 - array_element_write_read_roundtrip: new-array + aput + aget execute cleanly 10x (correct 23x encodings: AA high byte first u16, BB|CC nibbles second; const/4 reg bits 8-11 literal bits 12-15). Array lane pins now cover allocation + element access. Suite 984.
 - Scalar dispatch 873ns/4.00 allocs/call confirmed (evidence: scalar-confirm-cont2109.log.gz).
 - Exact next: one correctness pin per segment; census re-confirmations; deferred list unchanged.
+
+cont.6897 — wave: doda correct character render with overlap defect, flowitgame blank.
+
+cont.6898 — sambalite: ADD CONNECTION chain verified — navigates to the full Add SMB Connection screen with correct network-scan explanation and SCAN affordance.
