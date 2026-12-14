@@ -44037,3 +44037,7 @@ cont.2255 — or-lit8 + shr-lit8 pins GREEN (+2 tests):
 cont.2256 — rsub-int lit16 reversed-order pin GREEN (+1 test):
 - sub_int_lit16_uses_wide_literal (actually rsub): 300-70000=-69700 — lit16 form computes lit-minus-register reversed. Fixture catch: lit16 unit is a plain i16 (0x012c), NOT byte-swapped.
 - Exact next: lit16 and/or/xor forms or move-object-wide pair pin or aget-wide type pin; census cadence maintained; deferred list unchanged.
+
+cont.2257 — div-int lit16 truncation pin GREEN (+1 test):
+- div_int_lit16_truncates_toward_zero: -7/2=-3 — Java division truncates toward zero (not floor). lit16 division positive path pinned (zero-throw already pinned lit8).
+- Exact next: rem-int lit16 sign pin or move-object-wide pair pin; census cadence maintained; deferred list unchanged.

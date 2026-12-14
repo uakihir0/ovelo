@@ -32566,6 +32566,48 @@ fn sub_int_lit16_uses_wide_literal() {
     assert_eq!(r, Some(V::I32(300 - 70000)), "rsub-int/lit16: lit - reg");
 }
 
+// div-int lit16 truncation pin (cont.2257): -7/2 = -3 — Java division
+// truncates toward zero, never floors.
+#[test]
+fn div_int_lit16_truncates_toward_zero() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/D16;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 2,
+            ins: 0,
+            outs: 0,
+            // u0-1 const/4 v0,-7 — 0x1277? no: const/4 lit -7 A=0: 0xd712 hmm —
+            // lit -7 as signed nibble = 9; use const/16 v0,-7 instead: 0x0013,0xfff9
+            // u2-3 div-int/lit16 v1,v0,2 — first unit op|A<<8|B<<12 = 0xd3|0x100|0x000=0x01d3; lit16=2
+            // u4 return v1
+            insns: vec![
+                0x0013, 0xfff9u16,
+                0x01d3u16, 0x0002u16,
+                0x010f,
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/D16;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("pin invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(-3)), "-7/2 = -3 truncating toward zero");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
