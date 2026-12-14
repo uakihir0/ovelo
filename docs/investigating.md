@@ -43336,6 +43336,10 @@ width-collapse animation fidelity only.
 
 cont.6966 — salmontracker DISMISS CHAIN: "Not now" fires → full dashboard materializes: correct scheduler introspection ("Last check: Never" + "Next background window: After the app schedules its first background window" — accurate WorkManager state) + river/species/run metadata cards. Honest caveats: (1) title white-on-light contrast defect; (2) CHECK FOR NEW COUNTS tap produces no visible change — hit negative. farebot: correct NFC introspection degradation ("NFC off" accurate) with measure-overlap caveats.
 
+cont.2172 — invoke-interface dispatch pin GREEN:
+- invoke_interface_dispatches_to_implementation: interface-typed invocation resolves to the implementation returning exactly 9 — the dispatch path of every List/Map/Comparable call pinned. Fixture iteration note: const/4 nibble sign-extends (9 encodes as -7 — documented nail-down fired again); interface method idx patched into the invoke-interface site, not the impl. Suite 1043+.
+- Exact next: invoke-interface through superclass-implemented interface (dispatch up the hierarchy) or next lane; census cadence maintained; deferred list unchanged.
+
 cont.6967 — moneytracker ADD EXPENSE CHAIN: tap fires → full form materializes with correct current date/time (2026-12-14 02:17 — accurate clock) + Price/Title/Notes. DECISIVE fmt-family evidence: category autocomplete renders "androidx/appcompat/widget/AppCompatAutoCompleteTextView@1e..." — object default-toString leaking into UI instead of content (fmt/toString family specimen, distinct from %1$s substitution family). Also currency renders as literal "NON" (None-currency artifact). alarmclock: clean empty-state render; FAB coordinate tap hit-negative.
 
 cont.6968 — habsgleich: android_asset family specimen #3 — "connection to server unsuccessful (file:///android_asset/www/...)" cordova asset-path failure consistent. survivalmanual (ligi): full FM 3-05.70 field-manual CONTENT renders but nav-drawer items overlap content text — drawer z-order/measure defect (content correct, layering broken). mintime/koler/shopwithmom/midnightbeam: shells. c_beam/foehnix/weatherforecast: dark shells.
