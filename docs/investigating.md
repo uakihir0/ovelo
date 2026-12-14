@@ -41812,3 +41812,5 @@ cont.6720 — chess clock FLAGSHIP: tap starts game — bottom clock turns green
 cont.6721 — nyan: animated starfield renders (canvas animation pipeline live — sprite frames advancing).
 
 cont.6722 — lrceditor: correct empty-state render but FAB no-op (FAB hit family app-dependent).
+
+cont.6723 — billthefarmer tuner (#12): flagship instrument render — C0/+0.00¢/440.00Hz reference correct, musical staff clefs, cents scale, "Sample rate: 44100" audio introspection correct.
