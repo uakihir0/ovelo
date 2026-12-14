@@ -6560,6 +6560,20 @@ fn thread_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opt
                     }
                     vm.thread_runnables.insert(r);
                     vm.enqueue_runnable(r, false);
+                    // cont.7031: run the child's first quantum slices
+                    // inline (bounded — the pass caps at 8 iterations)
+                    // so the pervasive start-thread-then-spin-wait idiom
+                    // (NanoHTTPD's bind-wait in AnkiDroid's Reviewer,
+                    // latch-countdown init spins) sees the child reach
+                    // its first blocking park before the parent's spin
+                    // engages — a spinning main activation never yields
+                    // to the outer drain, so without this the child
+                    // never runs and the spin starves to the instruction
+                    // budget. drain_worker_runnables carries the
+                    // reentrancy guards (draining flag, park depth cap)
+                    // and the child-first ordering is a legal concurrent
+                    // interleaving on device.
+                    vm.drain_worker_runnables(8);
                 }
             }
             Some(None)

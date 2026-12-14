@@ -44207,3 +44207,21 @@ The fix generalizes to the pervasive start-thread-then-spin/join idiom
 (CountDownLatch.await spins, nanohttpd family apps beyond anki).
 
 cont.7037 — birday: beautiful onboarding render (correct vector bird art) BUT swipe inert — ViewPager swipe hit-negative specimen. libra (markusfisch): correct empty-state render BUT FAB hit-negative — FAB family specimen; honest glyph defect: empty-state text partially tofu. screeps/instarepost/lift shells.
+
+cont.7032 — cross-thread spin-wait fix LANDED: the cont.7031 design
+implemented as-designed — Thread.start now pumps
+`drain_worker_runnables(8)` inline after enqueueing, giving the child
+its first quantum slices before the parent continues. AnkiDroid
+Reviewer repro result: the budget-exceeded crash cascade is GONE (0
+occurrences vs the previous 245M-step spin + lifecycle crash storm) —
+the NanoHTTPD listener binds and parks in accept() inline, the spin
+never engages, Reviewer.onCreate completes. 1106+1 tests green.
+REMAINING GAP: the reviewer activity starts and stays alive without
+crashing but its content does not display yet — the deck picker remains
+visible. Next lane: trace the reviewer card-load chain (the card is a
+webview render that fetches content through the now-alive NanoHTTPD
+server — the async load/render delivery is the next suspect family).
+Note: the drain pass caps at `max` ITERATIONS total (not completions)
+so the inline pump is strictly bounded; regression risk is limited to
+child-first ordering, which is a legal on-device interleaving. Full
+gate suite validation pending — run before relying on this in gates.
