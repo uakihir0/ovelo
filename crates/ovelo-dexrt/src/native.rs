@@ -11111,6 +11111,30 @@ mod chk_shim_tests {
         let s = unsafe { std::ffi::CStr::from_ptr(buf.as_ptr()) };
         assert_eq!(s.to_str().unwrap(), "abcd");
     }
+
+    /// eventfd roundtrip pin (cont.7257): the UDP-loopback emulation
+    /// must make 8-byte writes readable on the SAME descriptor —
+    /// android-activity's wakeup contract.
+    #[test]
+    fn eventfd_write_is_readable_on_same_descriptor() {
+        let fd = super::sh_eventfd(0, 0);
+        assert!(fd >= 0, "eventfd must create a descriptor");
+        unsafe {
+            extern "C" {
+                fn write(fd: i32, buf: *const c_void, n: usize) -> isize;
+                fn read(fd: i32, buf: *mut c_void, n: usize) -> isize;
+                fn close(fd: i32) -> i32;
+            }
+            let token: u64 = 0x0102_0304_0506_0708;
+            let w = write(fd, &token as *const u64 as *const c_void, 8);
+            assert_eq!(w, 8, "8-byte eventfd write");
+            let mut back: u64 = 0;
+            let r = read(fd, &mut back as *mut u64 as *mut c_void, 8);
+            assert_eq!(r, 8, "8-byte eventfd read");
+            assert_eq!(back, token, "eventfd roundtrips the token");
+            close(fd);
+        }
+    }
 }
 
 #[cfg(test)]
