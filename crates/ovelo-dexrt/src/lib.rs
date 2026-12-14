@@ -30061,6 +30061,51 @@ fn long_division_by_zero_does_not_succeed() {
     }
 }
 
+// Float division by zero pin (cont.2197): IEEE semantics — 1.0f/0.0f
+// must yield +infinity WITHOUT throwing, the exact inverse of int
+// division. float-to-int of infinity saturates to INT_MAX, giving a
+// precise observable.
+#[test]
+fn float_division_by_zero_yields_infinity() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Fdz;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 3,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0015, 0x3f80, // const/high16 v0,0x3f80 — float 1.0 bits
+                0x1012, // const/4 v1,0 — hmm need v1=0 as float 0.0 bits — int zero IS float 0.0 bit pattern ✓ (1<<4)|0 wrong — const/4 v1,0: high byte (0<<4)|1 = 0x01 → 0x0112
+                0x02a9, 0x0100, // div-float v2,v0,v1 — op 0xa9; BB=v0 low=0, CC=v1 high=1 → 0x0100
+                0x0287, // float-to-int v2,v2 — wait dest/src — high byte (B<<4)|A: A=v2=2,B=v2=2 → 0x22 — patched below; saturates to INT_MAX if +inf
+                0x020f, // return v2
+            ],
+            tries: vec![],
+        }],
+    };
+    let mut cls = cls;
+    cls.methods[0].insns[2] = 0x0112; // const/4 v1,0 — vec index 2 (literal slot is index 1)
+    cls.methods[0].insns[5] = 0x2287; // float-to-int v2,v2 — vec index 5
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Fdz;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("float division by zero must not throw — IEEE infinity"),
+    };
+    assert_eq!(r, Some(V::I32(i32::MAX)), "1.0f/0.0f = +inf saturates to INT_MAX in float-to-int");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
