@@ -44353,3 +44353,5 @@ cont.7053 — blokish GAME FLAGSHIP: correct Blokus board grid + correct red pol
 cont.2291 — mul-float overflow pin GREEN (+1 test):
 - mul_float_overflow_yields_infinity: 1e30f*1e30f=+inf — overflow produces IEEE infinity, never saturates/throws.
 - Exact next: double overflow mirror or add-long carry completion pin; census cadence maintained; deferred list unchanged.
+
+cont.7054 — tempusromanum CALENDAR FLAGSHIP: correct current date + correct BC/AD radio state + correct Roman-calendar conversion Latin output "ante diem undevincesimum kalendas ianuarias" (Dec 14 IS the 19th day before Kalends of January — correct kalends arithmetic). Honest: year renders MMXXV(2025) vs input 2026 — arithmetic defect specimen. secuso activitytracker/paperlaunch render partial; veldsoft colors.overflow dark shell.
