@@ -30149,6 +30149,47 @@ fn float_to_int_of_nan_is_zero() {
     assert_eq!(r, Some(V::I32(0)), "float-to-int of NaN must be exactly 0");
 }
 
+// Float-to-int -inf pin (cont.2199): negative infinity saturates to
+// exactly INT_MIN — completing the conversion saturation triangle
+// (+inf → INT_MAX cont.2197, NaN → 0 cont.2198).
+#[test]
+fn float_to_int_of_negative_infinity_is_int_min() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Fni;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 3,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0015, 0xbf80, // const/high16 v0,0xbf80 — float -1.0 bits
+                0x0112, // const/4 v1,0 — float 0.0 bits
+                0x02a9, 0x0100, // div-float v2,v0,v1 — -1.0/0.0 = -inf
+                0x2287, // float-to-int v2,v2 — -inf → INT_MIN
+                0x020f, // return v2
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Fni;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("-inf conversion must not throw"),
+    };
+    assert_eq!(r, Some(V::I32(i32::MIN)), "-inf must saturate to exactly INT_MIN");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
