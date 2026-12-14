@@ -43016,3 +43016,7 @@ cont.2141 — wide instance field pin GREEN + shallow-throw census confirm:
 - wide_instance_field_roundtrip_is_exact: iput-wide/iget-wide threads the register pair exactly (7 reads back 7) — wide-field lane opened.
 - Shallow-throw 1125ns/5.02 allocs/throw re-confirmed isolated on current tree (evidence: shallow-throw-confirm-cont2141.log.gz) — floor intact. Throw census surfaces now re-confirmed at both depths this era (deep 7.02 cont.2119, shallow 5.02 cont.2141).
 - Exact next: census re-confirmations; one correctness pin per segment; deferred list unchanged.
+
+cont.2142 — docs/evidence census-floor refresh LANDED:
+- docs/evidence/census-floors-cont2142.md: full census table with post-merge floors + per-lane re-confirmation pointers, measured-win before/after table (scalar -56%, deep-throw -22%, instantiate -67/-60%), and the data-backed closures written as final rejects with exact numbers — including cont.2086's shallow-throw closure (4.02 construct-only vs 5.02 throw = exactly 1.00 throw-mechanism alloc). The long-carried evidence-refresh item is now landed, not banked.
+- Exact next: one correctness pin per segment; census re-confirmations; deferred list unchanged.
