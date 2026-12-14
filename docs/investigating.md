@@ -44207,3 +44207,5 @@ The fix generalizes to the pervasive start-thread-then-spin/join idiom
 (CountDownLatch.await spins, nanohttpd family apps beyond anki).
 
 cont.7037 — birday: beautiful onboarding render (correct vector bird art) BUT swipe inert — ViewPager swipe hit-negative specimen. libra (markusfisch): correct empty-state render BUT FAB hit-negative — FAB family specimen; honest glyph defect: empty-state text partially tofu. screeps/instarepost/lift shells.
+
+cont.7038 — planningpoker (saschpe): correct info-dialog render → DISMISS fires correct dismissal. Honest: card-deck area renders only edge cards, deck center empty — deck-render measure/surface defect; swipe family negative so card-flip untestable. quotes/mindfulscale/kechi/noorulhuda shells (veldsoft kechi dark — game canvas family).
