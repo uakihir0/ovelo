@@ -36311,6 +36311,54 @@ fn check_cast_array_to_object_passes() {
     assert_eq!(r, Some(V::I32(1)), "cast must pass and reach success path");
 }
 
+// const-string/jumbo pin (cont.2320): the 31c form carries the string
+// index as a full u32 in two units — the live reference must arrive
+// exactly as with the 21c form.
+#[test]
+fn const_string_jumbo_yields_live_reference() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Csj;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &["jumbo-pin"],
+            ret: "Ljava/lang/Object;",
+            params: &[],
+            is_virtual: false,
+            regs: 1,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x001b, 0x0000, 0x0000, // const-string/jumbo v0,string@0 — op 0x1b F31c: idx u32 in units 1-2 LE — patched
+                0x0011, // return-object v0 — 11x AA=0
+            ],
+            tries: vec![],
+        }],
+    };
+    let (mut bytes, ix) = build(&[cls]);
+    let si = ix.s_idx("jumbo-pin");
+    for i in (0..bytes.len().saturating_sub(6)).step_by(2) {
+        if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x001b {
+            bytes[i + 2..i + 4].copy_from_slice(&((si & 0xffff) as u16).to_le_bytes());
+            bytes[i + 4..i + 6].copy_from_slice(&((si >> 16) as u16).to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Csj;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("const-string/jumbo invoke must succeed"),
+    };
+    match r {
+        Some(V::Ref(h)) => assert!(h != 0, "jumbo string reference must be live, not null"),
+        other => panic!("const-string/jumbo must yield a reference, got {other:?}"),
+    }
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern

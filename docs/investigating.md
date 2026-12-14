@@ -44614,3 +44614,7 @@ cont.7079 — webview depth session: cookies, settings contract, native UA forwa
 cont.2319 — check-cast array-to-Object pin GREEN (+1 test):
 - check_cast_array_to_object_passes: int[] casts to Object without throwing — first-try green. Array type-lattice coverage complete (instanceof + check-cast both directions).
 - Exact next: array-store primitive mismatch reject or deep census re-confirm cadence; deferred list unchanged.
+
+cont.2320 — const-string/jumbo pin GREEN (+1 test):
+- const_string_jumbo_yields_live_reference: 31c u32-idx form yields live ref — first-try green after fixture fix (u32 mask needs explicit `as u16` before to_le_bytes — copy_from_slice is length-strict).
+- Exact next: deep census re-confirm + const-class pin or move-result-wide pairing; census cadence maintained; deferred list unchanged.
