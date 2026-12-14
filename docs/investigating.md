@@ -41834,6 +41834,24 @@ cont.6722 — lrceditor: correct empty-state render but FAB no-op (FAB hit famil
 
 cont.6723 — billthefarmer tuner (#12): flagship instrument render — C0/+0.00¢/440.00Hz reference correct, musical staff clefs, cents scale, "Sample rate: 44100" audio introspection correct.
 
+## cont.2071 — desc-interning variant REJECTED-WITH-MEASUREMENT: ref dispatch regressed 8.00→9.00 (2026-12-13)
+
+- Implemented the numeric arg-image tags verification design for the
+  reference lane — measured REGRESSION: 8.00 → 9.00 allocs/call.
+  Attribution: the per-call tags Vec construction added +1 alloc
+  while the pattern string construction (the actual cost) still ran
+  eagerly above the lookup — deferring it requires restructuring
+  the walk to be pat-free, which touches resolution semantics on a
+  reentrancy-sensitive path. REVERTED per the data; the cont.2067
+  numeric-cache state (scalar 4.00, ref 8.00) stands as final.
+- DATA-BACKED REJECT recorded: reference-lane alloc reduction below
+  8.00 requires the pat-free walk redesign — diminishing returns vs
+  blast radius at current app profiles; the lane is closed. Isolated
+  re-verification: scalar holds 4.00, ref 8.00 (baseline).
+- ALLOC INVESTIGATION FULLY CLOSED: virtual dispatch 9.00→4.00
+  scalar (-56%), ref lane documented at 8.00 with reject rationale.
+- Suite 932+1 green; UNPUSHED 0; disk 1.3Gi.
+
 cont.6724 — antennapod (major podcast): deep bottom-nav chain — Home→Queue→Subscriptions with correct selection states + correct empty states + FAB. High fidelity.
 
 cont.6725 — onespend: correct locale date introspection "13 DE DICIEMBRE DE 2026" + budget UI; + button no-op. ghost commander: correct nav drawer with icons.
