@@ -58,7 +58,13 @@ const P_TIMER_PERIOD: u32 = u32::MAX - 828;
 const P_TIMER_CANCELLED: u32 = u32::MAX - 829;
 const P_TIMER_WRAPPER: u32 = u32::MAX - 830;
 
-fn stream_items(vm: &Vm, v: V) -> Vec<V> {
+fn stream_items(vm: &mut Vm, v: V) -> Vec<V> {
+    // A lazy Matcher.results() stream carries no materialized items —
+    // pulling it fully is the correct read for every direct terminal:
+    // the JDK drains the shared matcher end-to-end too when the whole
+    // stream is consumed. Short-circuit paths never reach this — they
+    // pull one match at a time through the chain-walk leaf instead.
+    drain_results_stream(vm, v);
     match v {
         V::Ref(h) => match vm.heap.get(h) {
             Some(Obj::Host {
@@ -68,6 +74,32 @@ fn stream_items(vm: &Vm, v: V) -> Vec<V> {
             _ => vec![],
         },
         _ => vec![],
+    }
+}
+
+/// Materialize every remaining match of a lazy results() stream into
+/// its base list, advancing the shared matcher per pull. No-op for
+/// ordinary streams.
+fn drain_results_stream(vm: &mut Vm, v: V) {
+    let V::Ref(h) = v else { return };
+    let Some(V::Ref(mh)) = pseudo_get(vm, h, crate::jdk::io::P_RX_RESULTS_SRC) else {
+        return;
+    };
+    if mh == 0 {
+        return;
+    }
+    pseudo_set(vm, h, crate::jdk::io::P_RX_RESULTS_SRC, V::Ref(0));
+    let t = crate::jdk::io::rx_results_decode(vm, mh);
+    let mut out: Vec<V> = Vec::new();
+    while let Some(mr) = crate::jdk::io::rx_results_pull(vm, mh, &t) {
+        out.push(mr);
+    }
+    if let Some(Obj::Host {
+        state: HostState::List(items),
+        ..
+    }) = vm.heap.get_mut(h)
+    {
+        items.extend(out);
     }
 }
 
@@ -433,8 +465,14 @@ fn stream_chain_parts(vm: &Vm, this: V) -> Option<(V, Vec<(i32, V, i32)>)> {
         _ => Vec::new(),
     };
     if entries.is_empty() {
-        // Legacy shape without a chain list: synthesize the first stage
-        // from the original flatMap metadata.
+        // An explicitly empty chain list is a pass-through seed (pull
+        // sources like Matcher.results()) — composition is live with
+        // zero stages. Only a chain list that is ABSENT entirely means
+        // the legacy flatMap shape, synthesizing the first stage from
+        // the original flatMap metadata.
+        if pseudo_get(vm, h, P_STREAM_CHAIN).is_some() {
+            return Some((src, Vec::new()));
+        }
         let f = pseudo_get(vm, h, P_STREAM_FMAP_FN)?;
         let multi = pseudo_get(vm, h, P_STREAM_FMAP_MULTI).is_some();
         let op = if multi { CHAIN_MAPMULTI } else { CHAIN_FLATMAP };
@@ -447,6 +485,21 @@ fn stream_chain_parts(vm: &Vm, this: V) -> Option<(V, Vec<(i32, V, i32)>)> {
 /// Append one downstream stage to a deferred stream's composition chain,
 /// minting the new output stream. Returns None when the receiver is not
 /// a deferred stream — the caller then runs its ordinary eager logic.
+/// Mint a deferred-chain stream whose source is `base` and whose chain
+/// is empty — a pass-through seed that makes downstream element-wise
+/// operations compose lazily instead of materializing. Used for pull
+/// sources like Matcher.results() where elements must materialize one
+/// at a time through the chain-walk leaf.
+pub(crate) fn chain_seed_stream(vm: &mut Vm, base: V) -> V {
+    let deferred = stream_obj_kind(vm, "ref", Vec::new());
+    if let V::Ref(oh) = deferred {
+        let chain = host(vm, "Ljava/util/stream/Stream;", HostState::List(Vec::new()));
+        pseudo_set(vm, oh, P_STREAM_FMAP_SRC, base);
+        pseudo_set(vm, oh, P_STREAM_CHAIN, chain);
+    }
+    deferred
+}
+
 fn chain_append_stage(vm: &mut Vm, this: V, op: i32, arg: V, out_kind: &str) -> Option<V> {
     let (src, mut entries) = stream_chain_parts(vm, this)?;
     entries.push((op, arg, chain_kind_code(out_kind)));
@@ -698,6 +751,27 @@ fn chain_eval_inner(vm: &mut Vm, src: V, entries: &[(i32, V, i32)], sink: &mut C
         return Ok(());
     }
     force_stream_sort(vm, src)?;
+    // Lazy Matcher.results() sources pull one match per step and advance
+    // the shared matcher — a limit/short-circuit downstream consumes
+    // exactly the pulled prefix, matching the JDK's lazy stream.
+    let lazy_matcher = match src {
+        V::Ref(sh) => pseudo_get(vm, sh, crate::jdk::io::P_RX_RESULTS_SRC)
+            .and_then(|v| match v {
+                V::Ref(mh) if mh != 0 => Some(mh),
+                _ => None,
+            }),
+        _ => None,
+    };
+    if let Some(mh) = lazy_matcher {
+        let t = crate::jdk::io::rx_results_decode(vm, mh);
+        let mut state = vec![0usize; entries.len()];
+        while let Some(item) = crate::jdk::io::rx_results_pull(vm, mh, &t) {
+            if chain_expand(vm, item, entries, 0, &mut state, sink)? {
+                break;
+            }
+        }
+        return Ok(());
+    }
     let source_items = stream_items(vm, src);
     let mut state = vec![0usize; entries.len()];
     for item in source_items {
@@ -1299,6 +1373,41 @@ pub(crate) fn call(
     // just the static dispatch class, decides this small surface.
     if let Some(r) = stream_builder_call(vm, name, args)? {
         return Ok(Some(r));
+    }
+    // Regex-backed predicates minted by Pattern.asPredicate /
+    // asMatchPredicate: the guest (or the stream machinery) invokes
+    // test on the host-minted predicate — receiver shape decides,
+    // exactly like the mapMulti consumer intercept. asPredicate is
+    // FIND semantics (oracle: `(abc)+` passes "xabc"); asMatchPredicate
+    // is full-match semantics.
+    if name == "test" {
+        if let Some(V::Ref(h)) = args.first().copied() {
+            if h != 0 {
+                if let Some(mode) = pseudo_get(vm, h, crate::jdk::io::P_RX_PRED_MODE) {
+                    let pat = match vm.heap.get(h) {
+                        Some(Obj::Host {
+                            state: HostState::Regex(rxtext),
+                            ..
+                        }) => rxtext.clone(),
+                        _ => String::new(),
+                    };
+                    let text = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+                    let t: Vec<char> = text.chars().collect();
+                    let found = match crate::jdk::rx::Rx::compile_cached(&pat) {
+                        Some(rx) => {
+                            let hi = t.len();
+                            if i32v(mode) == 1 {
+                                rx.matches(&t, 0, hi).is_some()
+                            } else {
+                                rx.find(&t, 0, 0, hi).is_some()
+                            }
+                        }
+                        None => crate::jdk::io::literal_match(&pat, &text),
+                    };
+                    return Ok(Some(Some(V::I32(found as i32))));
+                }
+            }
+        }
     }
     // mapMulti collector consumers: the guest mapper invokes accept on
     // the host-minted consumer — receiver shape decides because the
