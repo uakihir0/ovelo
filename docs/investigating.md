@@ -45045,3 +45045,5 @@ This leaf is the systemic coroutine-scheduler fidelity project:
 feeder, the menu-NPE remainder, and potentially other flow-heavy apps
 share the root. Deferred to a dedicated segment — it needs careful
 reading of the kotlinx scheduler emulation, not more black-box probes.
+
+cont.7133 — TimeLapseCam (woheller69 family #11) settings render correct but announcement dialog overlaps settings list (layering family). siteswapgenerator/keepalive/usagedirectplus contentful renders.
