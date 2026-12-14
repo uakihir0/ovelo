@@ -44798,3 +44798,5 @@ cont.2347 — move-exception live-reference pin GREEN (+1 test): handler-deliver
 cont.7103 — bouncy REGRESSION-PASS under latest arithmetic pins: pinball table wireframe renders correct behind correct menu (Select Table/START GAME/HIGH SCORES). rapidsplit/hugassist/bwarearea contentful renders.
 
 cont.2348 — nested rethrow pin GREEN (+1 test) + scalar census re-confirmed isolated: 4.00 allocs/call, 844ns — evidence scalar-confirm-cont2348.log.gz. Rethrow inside inner handler escapes to outer catch-all: half-open handler scopes + innermost-priority both pinned. Exact next: shallow-throw census cadence + fill-array-object or iput-wide instance roundtrip pin; deferred list unchanged.
+
+cont.7104 — billthefarmer Print family #20: markdown-rendered content correct — correct printer bitmap + correct headings + correct bold/links/bullets pipeline end-to-end. ticktock correct layout but severe giant-digit text overlap (measure defect specimen) + correct input fields.
