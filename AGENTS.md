@@ -94,6 +94,22 @@ relative to the running script clock, with command-specific padding — see
   fallback appends a second line breaking arithmetic. Use
   `VAR=$(grep -c pat x 2>/dev/null | head -1); VAR=${VAR:-0}`.
 
+
+## Obfuscation reality for library-keyed interceptions (hard-won)
+
+- Modern R8 full-mode obfuscation renames EVERYTHING including kotlin
+  stdlib, kotlinx-coroutines, okhttp and ktor — class AND method names.
+  Feeder ships zero `Lkotlinx/` classes, zero `dispatch`-named methods,
+  zero descriptors of the `;Ljava/lang/Runnable;)V` shape. Any runtime
+  interception keyed on library names (the okhttp RealCall bridge,
+  OVELO_HOSTIO dispatch bypass, CORDBG filters) is structurally blind
+  for such apps — verify obfuscation level with a dex byte-scan BEFORE
+  trusting negative evidence from name-keyed instrumentation.
+- What survives: framework (`Ljava/`, `Landroid/`) names, string
+  constants inside method bodies (library fingerprints like the HTTP/2
+  preface), and ServiceLoader-kept entry classes. Fingerprint strings
+  are the only reliable anchor for detecting library presence.
+
 ## Git/docs workflow notes
 
 - `docs/investigating.md` conflicts constantly under concurrent sessions.
