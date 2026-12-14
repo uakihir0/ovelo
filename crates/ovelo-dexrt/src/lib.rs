@@ -8604,8 +8604,6 @@ impl Vm {
             | "Ljava/util/EmptyStackException;"
             | "Ljava/util/MissingResourceException;"
             | "Ljava/util/InputMismatchException;"
-            | "Ljava/util/IllegalFormatException;"
-            | "Ljava/util/MissingFormatArgumentException;"
             | "Ljava/util/CompletionException;"
             | "Ljava/lang/IllegalStateException;"
             | "Ljava/lang/IllegalArgumentException;"
@@ -8632,6 +8630,29 @@ impl Vm {
             | "Ljava/util/concurrent/CompletionException;"
             | "Ljava/util/concurrent/CancellationException;"
             | "Ljava/lang/reflect/MalformedParametersException;" => &[
+                "Ljava/lang/RuntimeException;",
+                "Ljava/lang/Exception;",
+                "Ljava/lang/Throwable;",
+                "Ljava/lang/Object;",
+            ],
+            // java.util format exceptions chain through
+            // IllegalFormatException -> IllegalArgumentException —
+            // `catch (IllegalFormatException e)` must intercept every
+            // specific conversion failure the formatter throws.
+            "Ljava/util/IllegalFormatException;" => &[
+                "Ljava/lang/IllegalArgumentException;",
+                "Ljava/lang/RuntimeException;",
+                "Ljava/lang/Exception;",
+                "Ljava/lang/Throwable;",
+                "Ljava/lang/Object;",
+            ],
+            "Ljava/util/MissingFormatArgumentException;"
+            | "Ljava/util/UnknownFormatConversionException;"
+            | "Ljava/util/IllegalFormatConversionException;"
+            | "Ljava/util/IllegalFormatWidthException;"
+            | "Ljava/util/IllegalFormatFlagsException;" => &[
+                "Ljava/util/IllegalFormatException;",
+                "Ljava/lang/IllegalArgumentException;",
                 "Ljava/lang/RuntimeException;",
                 "Ljava/lang/Exception;",
                 "Ljava/lang/Throwable;",
