@@ -293,6 +293,26 @@ impl Drop for VmLock {
 pub(crate) static OFFLOAD_ACTIVE: std::sync::atomic::AtomicBool =
     std::sync::atomic::AtomicBool::new(false);
 
+#[cfg(target_os = "macos")]
+fn host_thread_id() -> u64 {
+    extern "C" {
+        fn pthread_threadid_np(t: usize, id: *mut u64) -> i32;
+    }
+    let mut id = 0u64;
+    unsafe { pthread_threadid_np(0, &mut id) };
+    id
+}
+
+#[cfg(target_os = "linux")]
+fn host_thread_id() -> u64 {
+    unsafe { libc::syscall(libc::SYS_gettid) as u64 }
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+fn host_thread_id() -> u64 {
+    unsafe { pthread_self() as u64 }
+}
+
 pub(crate) fn vm_lock() -> VmLock {
     if OFFLOAD_ACTIVE.load(std::sync::atomic::Ordering::Relaxed)
         && VM_DEPTH.load(std::sync::atomic::Ordering::Relaxed) == 0
@@ -320,11 +340,7 @@ pub(crate) fn vm_lock() -> VmLock {
             if v != 0 {
                 return v;
             }
-            extern "C" {
-                fn pthread_threadid_np(t: usize, id: *mut u64) -> i32;
-            }
-            let mut id = 0u64;
-            unsafe { pthread_threadid_np(0, &mut id) };
+            let id = host_thread_id();
             c.set(id);
             id
         });

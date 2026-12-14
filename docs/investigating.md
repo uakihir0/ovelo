@@ -45926,6 +45926,8 @@ cont.2454 — or-int/lit16 sign-extension pin GREEN first-try (+1 test) + shallo
 
 cont.7209 — phonefonefun (quaap family) measure-collapse specimen: HELLO/BYE/RING buttons correct colors but squished to top strip, body black (measure-collapse family). catima correct shell.
 
+cont.2455 — xor-int/lit16 sign-extension pin GREEN first-try (+1 test; lit16 logical family complete: and/or/xor all sign-extend) + instantiate census re-confirmed isolated: 0.01 allocs/call — evidence instantiate-confirm-cont2455.log.gz. Exact next: scalar census cadence + /2addr float family pin (add-float/2addr 0xc6 lane free); deferred list unchanged.
+
 cont.7210 — mastermindy FMT-LEAK specimen: literal '#%1$d' positional-format token rendered raw (canonical positional fmt-leak family — another specimen for the lane). moasdawiki dense positive.
 
 cont.7211 — wordtracer correct bold-markdown dialog render (correct bold spans wheel/tokens/EAT/swap/HOT + Level:A1 badge) but X-dismiss hit-negative. svarka odds calculator dense positive. geauxweather dark dense.
