@@ -36057,6 +36057,45 @@ fn int_to_double_is_exact_for_int_max() {
     assert_eq!(r, Some(V::I32(0)), "INT_MAX as double must equal 2147483647.0 exactly");
 }
 
+// long-to-int truncation pin (cont.2316): conversion drops the high
+// 32 bits exactly — 0x1_0000_0041L becomes 0x41, no clamping.
+#[test]
+fn long_to_int_truncates_high_bits() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/L2it;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 3,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                // const-wide v0,0x100000041 — units LE: 0x0041,0x0000,0x0001,0x0000
+                0x0018, 0x0041, 0x0000, 0x0001, 0x0000,
+                0x0284, // long-to-int v2,v0 — op 0x84? verify; 12x high byte (B<<4)|A: A=v2=2,B=v0=0 → 0x02
+                0x020f, // return v2
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/L2it;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("long-to-int invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(0x41)), "high 32 bits must drop exactly");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
