@@ -42701,3 +42701,5 @@ cont.6874 — wave: vault shell.
 cont.6875 — kanjirecog: correct handwriting-canvas layout render; honest negative — swipes do not register strokes (counter stays 0) — custom-canvas draw-family negative consistent with pixel artist.
 
 cont.6876 — wave: klingonassistant correct shell, sudoq blank.
+
+cont.6877 — wave: numericriddlegenerator correct readme dialog, monocles.chat shell.
