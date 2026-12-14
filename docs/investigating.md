@@ -42399,3 +42399,5 @@ cont.6805 — connectfourstudio: correct 7x6 board render BUT decisive deseriali
 cont.6806 — fossify voicerecorder: shell+nav render but center blob measure defect. Tab labels truncate.
 
 cont.6807 — wave: altcoinprices correct empty-portfolio render, fastdraw launcher-self view.
+
+cont.6808 — romandigitalclock: correct version introspection; NO dialog-dismiss chain fires but body black (wallpaper-based content family).
