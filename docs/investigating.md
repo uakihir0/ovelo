@@ -41748,3 +41748,21 @@ cont.6708 — qonvert: rich programmer-converter render — custom keypad, base 
   redesign measured not to be worth it at current app profiles
   (665-765ns/call is already 25-35% faster than baseline).
 - ALLOC LANE CLOSED. Suite 932+1 green; UNPUSHED 0; disk 1.4Gi.
+
+cont.6709 — swatchbeatclock: live beat time render @721.65 (decimal precision — ticking evidence). arxiv: donate dialog dismiss verified but dashboard empty (async-network family).
+
+cont.6710 — isitprime: input chain verified (97 lands in field) but no submit path visible (IME-enter family).
+
+cont.6711 — opus1musicplayer: media-store enumeration correct ("Albums (4)") but list body empty (adapter-rows family). escapepod blank.
+
+cont.6712 — hashdroid: input chain verified (abc lands); layout duplicates on keyboard appearance (window-resize measure family); CALCULATE result unverified.
+
+cont.6713 — tickmate: correct empty-state render but tap-here no navigation. cinelog: shell+compose FAB render.
+
+cont.6714 — pixelartist: canvas+palette render but swipe draws nothing (custom-canvas draw-negative — contrasts planetario hit-positive).
+
+cont.6715 — socialdeductiongame: flagship menu render (watercolor bitmap, correct disabled-state introspection) but New game no-op (compose hit-negative).
+
+cont.6716 — dozenalclock: live dozenal time render (15;6959 — time introspection live).
+
+cont.6717 — omninotes (major): onboarding render flagship + ViewPager swipe chain verified (page 2 Categories reached — swipe-pager path confirmed again).
