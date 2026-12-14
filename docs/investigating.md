@@ -43758,3 +43758,13 @@ cont.2219 — full suite re-verified post-merge:
 cont.2220 — shift-count masking pin GREEN:
 - shl_int_masks_count_to_five_bits: 1<<33 = 2 — 5-bit masking pinned (matches wrapping_shl already verified at decode site cont.2207 era). Suite 1082+.
 - Exact next: shl-long 6-bit masking complement or aput-object covariance edge; census cadence maintained; deferred list unchanged.
+
+## cont.6983 — tasks.org interactive gates wired into the suite
+
+run-all-gates.sh gains tasks-create (write path: create → type → sqlite
+persist) and tasks-firstboot (FAB → editor navigation) — both PASS
+standalone in their exact suite invocation form on current main, and
+both are self-contained harnesses. The suite is now 14 gates; the
+firstboot regression telemetry the kernel items asked for is part of
+the standard sweep. tasks-detail stays out for now — it depends on the
+seeded "Write report" fixture whose provenance is unclear.
