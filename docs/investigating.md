@@ -42225,3 +42225,5 @@ cont.6787 — yourlocalweather: deep chain verified — Get Started → full M3 
 cont.2080-verify — merged-tree verification GREEN: full suite 940 passed / 0 failed on the cont.2079 auto-merge of lib.rs (concurrent session edits compose cleanly with the lazy throw-site capture and ordering pins). Suite grew 937 → 940 across the concurrent merges.
 
 cont.6788 — billthefarmer editor #17: correct charset introspection. boinc: splash w/ suspicious glyph-spacing defect ("B INC" — OI invisible/mispositioned).
+
+cont.6789 — wave: tinyweatherfg welcome render, neumorphic-calc blank.
