@@ -44548,3 +44548,7 @@ cont.2310 — shl-long 6-bit count mask pin GREEN (+1 test):
 - Exact next: ushr-long 6-bit or cmp-long equality pin; census cadence maintained; deferred list unchanged.
 
 cont.7075 — vitoshadm ROLL CHAIN: correct forest bitmap + correct semi-transparent decision-wheel sectors → ROLL tap fires → wheel rolls and lands YES with correct cyan sector highlight. Random-selection end-to-end. simplecooking mixed: correct offline cookbook webview content (correct recipes/links/search) but icons render giant — webview image measure/scale defect specimen. speedtest stuck Selecting server (async family, previously recorded).
+
+cont.2311 — full-suite re-verify GREEN + ref census re-confirmed:
+- post-merge lib.rs auto-merge: 1157 passed / 19 ignored / 0 failed (1176 total). ref dispatch census isolated: 8.00 allocs/call, 804ns — evidence ref-dispatch-confirm-cont2311.log.gz.
+- Exact next: ushr-long 6-bit mask or cmp-long equality pin; census cadence maintained; deferred list unchanged.
