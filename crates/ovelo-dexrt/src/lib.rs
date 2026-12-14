@@ -7310,8 +7310,47 @@ impl Vm {
         // The arg profile selects among same-slot-count overloads
         // (`doFrame(J)` vs `doFrame(int,int)` — both 2 registers), so
         // the cache key carries it, not just `nslots`.
-        let pat = args
-            .map(|av| {
+        // cont.2065: the per-call format!/join key construction cost
+        // several string allocations even on cache hits (measured 9.00
+        // allocs/call on the virtual-scalar census). Scalar-only shapes
+        // of arity <= 2 are finite and interned as statics: the common
+        // widget lane (`setXxx(int)`) builds its key allocation-free.
+        fn scalar_tag(v: &V) -> Option<&'static str> {
+            Some(match v {
+                V::I64(_) => "J",
+                V::F64(_) => "D",
+                V::I32(_) => "I",
+                V::F32(_) => "F",
+                _ => return None,
+            })
+        }
+        let interned: Option<&'static str> = args.and_then(|av| match av {
+            [a] => scalar_tag(a),
+            [a, b] => match (scalar_tag(a), scalar_tag(b)) {
+                (Some("I"), Some("I")) => Some("I|I"),
+                (Some("I"), Some("J")) => Some("I|J"),
+                (Some("I"), Some("F")) => Some("I|F"),
+                (Some("I"), Some("D")) => Some("I|D"),
+                (Some("J"), Some("I")) => Some("J|I"),
+                (Some("J"), Some("J")) => Some("J|J"),
+                (Some("J"), Some("F")) => Some("J|F"),
+                (Some("J"), Some("D")) => Some("J|D"),
+                (Some("F"), Some("I")) => Some("F|I"),
+                (Some("F"), Some("J")) => Some("F|J"),
+                (Some("F"), Some("F")) => Some("F|F"),
+                (Some("F"), Some("D")) => Some("F|D"),
+                (Some("D"), Some("I")) => Some("D|I"),
+                (Some("D"), Some("J")) => Some("D|J"),
+                (Some("D"), Some("F")) => Some("D|F"),
+                (Some("D"), Some("D")) => Some("D|D"),
+                _ => None,
+            },
+            _ => None,
+        });
+        let pat = if let Some(p) = interned {
+            p.to_string()
+        } else {
+            args.map(|av| {
                 av.iter()
                     .map(|v| match v {
                         V::I64(_) => "J".to_string(),
@@ -7331,7 +7370,8 @@ impl Vm {
                     .collect::<Vec<_>>()
                     .join("|")
             })
-            .unwrap_or_else(|| nslots.to_string());
+            .unwrap_or_else(|| nslots.to_string())
+        };
         let key = (class_idx, name.to_string(), pat.clone());
         if let Some(hit) = self.named_chain_cache.borrow().get(&key) {
             if dbg_flag("OVELO_CHAINDBG") && matches!(name, "hashCode" | "onViewAdded") {

@@ -41456,3 +41456,25 @@ cont.6671 — geoperion: flagship-quality menu render w/ animated flag-card shuf
 cont.6672 — secuso foodtracker SKIP chain positive (#14) — advances to Preparation screen (sqlcipher keygen steps render; completion unverified — crypto-heavy under interpretation).
 
 cont.6673 — equate: changelog OK dismiss positive; keypad renders but button labels invisible (theme/measure family evidence).
+
+## cont.2065 — cache-key interning MEASURED WIN: 1013→665 ns/call, 9.00→7.00 allocs/call; suite 932 green (2026-12-13)
+
+- Implemented scalar-shape interning for the named_chain_cache key:
+  arity <= 2 scalar-only patterns (the widget lane) are finite and
+  use static strings — zero pattern-construction allocations on hits
+  AND misses. Before/after on virtual_scalar_dispatch_alloc_census
+  (evidence: virtual-scalar-dispatch-census-cont2063.log before,
+  virtual-scalar-dispatch-after-keyintern-cont2065.log after):
+  1013 ns → 665 ns per call (-34%), 9.00 → 7.00 allocs/call (-2).
+- Correctness: interned patterns are byte-identical to the strings
+  the old construction produced, so cache semantics are unchanged;
+  reference-type-aware keys (the callback_overloads shape) still go
+  through the runtime-desc path untouched. Full suite: 932 passed /
+  1 ignored — GREEN.
+- Remaining alloc attribution for the residual 7: name.to_string +
+  pat.to_string key clones per lookup (~2), args.to_vec copies in
+  resolve_call_args (1-2), invoke-arg Vec (1), misc — exact per-site
+  split is the next measurement, banked. Further win path: intern
+  method names or key on (GIdx, &'static shape) — needs a borrow-
+  checker-friendly cache redesign, banked as follow-up.
+- UNPUSHED 0; disk 1.5Gi.
