@@ -7352,6 +7352,22 @@ impl Vm {
             .or_else(|| jdk::android::color_state_list_resting_color(self, h))
     }
 
+    /// Context-aware resting resolution: positive reference ids carried
+    /// in flattened slots chase through the owning context's overlay-first
+    /// theme chain, so overlay-only attrs (the M3 colorOnContainer family)
+    /// resolve exactly like the device's composited applyStyle layers.
+    pub fn color_state_list_resting_for_context(&self, cx: u32, h: u32) -> Option<V> {
+        jdk::android::color_state_list_resting_color_for_context(self, cx, h)
+    }
+
+    /// The view's owning context handle, when bound.
+    pub fn view_context(&self, h: u32) -> Option<u32> {
+        match jdk::pseudo_get(self, h, jdk::view::P_CONTEXT) {
+            Some(V::Ref(cx)) if cx != 0 => Some(cx),
+            _ => None,
+        }
+    }
+
     /// Resolve `name` on `ci`'s chain for `args`, retrying with each
     /// scalar boxed into its `Number` mirror (`HostState::Slot`) when
     /// the plain image misses. A raw `V::I64` out of a JSON map fed
