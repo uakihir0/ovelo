@@ -8429,6 +8429,7 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
         | "Landroid/webkit/CookieManager;"
         | "Landroid/webkit/JavascriptInterface;"
         | "Landroid/webkit/WebResourceRequest;"
+        | "Landroid/webkit/WebResourceError;"
         | "Landroid/webkit/WebResourceResponse;"
         | "Landroid/webkit/MimeTypeMap;"
         | "Landroid/webkit/URLUtil;"

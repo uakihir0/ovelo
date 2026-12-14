@@ -3341,6 +3341,66 @@ pub(crate) fn call(
             }
             _ => Some(Some(V::Ref(0))),
         }
+    } else if class == "Landroid/webkit/WebResourceRequest;" {
+        // Minted only by the runtime when delivering onReceivedError /
+        // shouldOverrideUrlLoading-shaped events — state lives in pseudo
+        // keys written at mint time.
+        match name {
+            "getUrl" => {
+                let s = args
+                    .first()
+                    .copied()
+                    .and_then(|v| match v {
+                        V::Ref(h) => pseudo_get(vm, h, crate::jdk::view::P_WRR_URL),
+                        _ => None,
+                    })
+                    .and_then(|v| sv(vm, v))
+                    .unwrap_or_default();
+                Some(Some(host(vm, "Landroid/net/Uri;", HostState::StrBuf(s))))
+            }
+            "isForMainFrame" => {
+                let mf = args
+                    .first()
+                    .copied()
+                    .and_then(|v| match v {
+                        V::Ref(h) => pseudo_get(vm, h, crate::jdk::view::P_WRR_MAINFRAME),
+                        _ => None,
+                    })
+                    .map(|v| i32v(v) != 0)
+                    .unwrap_or(true);
+                Some(Some(V::I32(mf as i32)))
+            }
+            "getMethod" => Some(Some(jstr(vm, "GET"))),
+            "hasGesture" | "isRedirect" => Some(Some(V::I32(0))),
+            "getRequestHeaders" => Some(Some(V::Ref(0))),
+            _ => Some(Some(V::Ref(0))),
+        }
+    } else if class == "Landroid/webkit/WebResourceError;" {
+        match name {
+            "getErrorCode" => {
+                let code = args
+                    .first()
+                    .copied()
+                    .and_then(|v| match v {
+                        V::Ref(h) => pseudo_get(vm, h, crate::jdk::view::P_WRE_CODE),
+                        _ => None,
+                    })
+                    .map(i32v)
+                    .unwrap_or(-1);
+                Some(Some(V::I32(code)))
+            }
+            "getDescription" => {
+                let d = args
+                    .first()
+                    .copied()
+                    .and_then(|v| match v {
+                        V::Ref(h) => pseudo_get(vm, h, crate::jdk::view::P_WRE_DESC),
+                        _ => None,
+                    });
+                Some(Some(d.unwrap_or(V::Ref(0))))
+            }
+            _ => Some(Some(V::Ref(0))),
+        }
     } else if class == "Landroid/webkit/CookieManager;" {
         // Genuine in-memory jar on the singleton instance: the dex-side
         // half of cookie behavior. Page-driven cookies (document.cookie,
