@@ -42418,3 +42418,5 @@ cont.6812 — wave: amaze shell w/ FAB, lexica+gymroutines blank.
 cont.6813 — tapemeasure SKIP chain navigates (secuso #18) but camera-dependent body empty.
 
 cont.6814 — wave: dailydozen shell, cavevin dark shell.
+
+cont.6815 — usbdeviceenumerator: correct zero-device introspection. fireflyiii: login render but DEMO tap no-op.
