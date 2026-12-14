@@ -43987,3 +43987,7 @@ cont.2247 — add-int/lit16 sign-extension pin GREEN:
 cont.2248 — xor-int/lit8 bitwise pin GREEN:
 - xor_int_lit8_is_bitwise: 0x5a^0x0f=0x55 — bitwise lit ops pinned. Suite 1106+.
 - Exact next: census cadence (ref lane due); next correctness lane — ushr-int/lit8 logical fill or double rem sign pin; deferred list unchanged.
+
+cont.2249 — ref census re-confirmed isolated:
+- virtual_ref_dispatch: 1021 ns/call, 8.00 allocs/call over 2000 iterations — floor holds. Evidence docs/evidence/ref-dispatch-confirm-cont2249.log.gz.
+- Exact next: ushr-int/lit8 logical fill pin or double rem sign; deferred list unchanged.
