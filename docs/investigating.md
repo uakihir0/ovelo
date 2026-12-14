@@ -43502,6 +43502,8 @@ cont.2189 — virtual inheritance pin GREEN:
 - invoke_virtual_inherits_superclass_method: non-overridden method invoked on subclass instance walks to superclass impl exactly. Virtual dispatch coverage: exact dispatch, null receiver, inheritance walk, (override precedence covered in interface lane). Suite 1056+.
 - Exact next: virtual override-on-subclass pin (subclass impl wins over superclass) or next lane; census cadence maintained; deferred list unchanged.
 
+cont.6981 — blorpblorp (Lemmy client) LIVE FEED FLAGSHIP: real posts with communities (c/soulslike@lemmy.zip, c/technology@lemmy.world) + decoded thumbnails + vote/comment counts + timestamps + correct bottom nav — 2nd independent Lemmy client live-feed evidence (after Voyager): network→decode→render end-to-end reproduces across clients.
+
 cont.2190 — virtual override pin GREEN:
 - invoke_virtual_prefers_subclass_override: subclass impl wins through the superclass-declared method ref exactly (2 not 5) — vtable semantics pinned. Virtual dispatch coverage complete: exact/null/inheritance/override. Suite 1057+.
 - Exact next: full-suite re-verification + census cadence; next lane — fill-array wide variant or string comparison ops; deferred list unchanged.
@@ -43534,3 +43536,5 @@ the cosmetic text-advance overlap.
 cont.2192 — static cross-class isolation pin GREEN:
 - static_fields_are_isolated_across_classes: Fa.v=3 and Fb.v=7 coexist exactly (3+7*4=31) — canonical field keying includes the class. Suite 1058+.
 - Exact next: instance field cross-class isolation sibling or next lane; census cadence maintained; deferred list unchanged.
+
+cont.6982 — bluelinesolarinfo: correct no-GPS degradation BUT "Timezone: UTC (1969-12-31 16:00:00)" — EPOCH-ZERO time leaking into UI (unset timestamp rendered instead of hidden — time/fmt family specimen). gdroid/esperantajvortaroj/archerystats: shells. smp/ordunte: dark.
