@@ -17380,7 +17380,13 @@ fn job_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
             Some(Some(args[0]))
         }
         ("Landroid/app/job/JobInfo;", "getExtras") => {
-            Some(Some(pseudo_get(vm, this, P_DATA).unwrap_or(V::Ref(0))))
+            // The platform never answers null here — jobs built without
+            // extras carry an empty PersistableBundle, and bundle reads
+            // on it simply take the caller's default. Null NPEs every
+            // unguarded read (feeder's RssSyncJob boot sync, cont.7095).
+            Some(Some(pseudo_get(vm, this, P_DATA).unwrap_or_else(|| {
+                host(vm, "Landroid/os/PersistableBundle;", HostState::Empty)
+            })))
         }
         ("Landroid/app/job/JobInfo;", "getId") => {
             Some(Some(pseudo_get(vm, this, P_FLAGS).unwrap_or(V::I32(0))))
@@ -17416,7 +17422,10 @@ fn job_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
             Some(Some(pseudo_get(vm, this, P_META).unwrap_or(V::I64(0))))
         }
         ("Landroid/app/job/JobParameters;", "getExtras") => {
-            Some(Some(pseudo_get(vm, this, P_DATA).unwrap_or(V::Ref(0))))
+            // Same non-null contract as JobInfo.getExtras.
+            Some(Some(pseudo_get(vm, this, P_DATA).unwrap_or_else(|| {
+                host(vm, "Landroid/os/PersistableBundle;", HostState::Empty)
+            })))
         }
         ("Landroid/app/job/JobParameters;", "getJobId") => {
             Some(Some(pseudo_get(vm, this, P_FLAGS).unwrap_or(V::I32(0))))
