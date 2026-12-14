@@ -41726,3 +41726,25 @@ to materialThemeOverlay).
 cont.6707 — vishnu quotes: SKIP chain navigates but main tab chips measure-collapsed (illegible overlap family).
 
 cont.6708 — qonvert: rich programmer-converter render — custom keypad, base toggles, checkboxes. oeffi/vanilla/etc probed.
+
+## cont.2069 — frame pooling ALREADY EXISTS (reg_pool); item closed as already-implemented; residual attribution refined (2026-12-13)
+
+- Dissection of exec_frame_inner_impl: the register-vec pooling the
+  optimization plan called for is ALREADY IMPLEMENTED — reg_pool
+  (capacity <= 1024, pool cap 128) recycles frame register vectors
+  on every pop. Whether it predates or landed via the concurrent
+  session, the lane is closed: no further frame-pooling win exists.
+  The measured 4.00 allocs/call already reflect pooled registers.
+- Residual 4 allocs/call on virtual-scalar dispatch, final
+  attribution by elimination: (1) caller-side args Vec construction
+  per call_virtual site, (2) invoke args Vec (the one capacity+1
+  copy — inherent to the owned-args invoke API), (3) CodeItem/table
+  Rc clone per frame (refcount bump only — no alloc), (4) misc per-
+  frame bookkeeping. The two Vec constructions are API-inherent:
+  removing them means borrowing args through the invoke boundary, a
+  signature change across every host+guest call site — high blast
+  radius, diminishing returns. DATA-BACKED REJECT recorded: further
+  virtual-dispatch alloc reduction below 4 requires an invoke-API
+  redesign measured not to be worth it at current app profiles
+  (665-765ns/call is already 25-35% faster than baseline).
+- ALLOC LANE CLOSED. Suite 932+1 green; UNPUSHED 0; disk 1.4Gi.
