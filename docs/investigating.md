@@ -43870,3 +43870,5 @@ cont.2238 — sub-float cancellation pin GREEN:
 cont.7017 — don (optics): menu tap fires → paraxial ray-tracing calculator input screen — navigation chain positive (measure overlap defects). calyx: correct date-aware calendar strip (Mon 14 selected) + M3 nav. salasana/bhagavadgita/omweather/apkextractor: shells.
 
 cont.7018 — cpudefense: electronics-styled menu renders (7-seg/DIP-switch fidelity) but START NEW GAME → blank white screen — game-surface init failure negative. lectureFrancais: education app renders levels/illustrations correctly. dapnetmobile/tichu.counter/livetempo: shells/dark.
+
+cont.7019 — iTrack/FitTrack: polished fitness welcome renders BUT Start Workout tap inert — hit-negative. MYC/noirgym/retherm/soundtree: shells/dark.
