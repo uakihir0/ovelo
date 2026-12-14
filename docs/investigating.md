@@ -44680,3 +44680,5 @@ cont.7088 — just24hours SKIP chain: correct giant-clock onboarding → SKIP fi
 cont.2328 — div-long/2addr operand-order pin GREEN (+1 test):
 - div_long_2addr_operand_order_is_dest_over_src: 7L/2L=3 — first-try green.
 - Exact next: scalar census cadence re-confirm + rem-long/2addr order pin; deferred list unchanged.
+
+cont.7089 — NicotinD high-fidelity compose login: correct gradient background + correct play-logo + correct show-password form + correct gradient sign-in — compose fidelity flagship. fossify gallery REGRESSION WATCH: previously correct thumbnail grid now renders giant green-striped corrupted thumbnail (music-artwork green-stripe family specimen in gallery context) + overlapping toolbar icons — variance or regression under lane arithmetic pins, flagged.
