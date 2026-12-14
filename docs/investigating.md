@@ -42946,3 +42946,5 @@ cont.6926 — fossify.notes (MAJOR): typing chain verified — tap focuses edito
 cont.6927 — randomname: generate chain verified — 生成 button fires, random Chinese name appears (劳:璎) — input → RNG → CJK glyph render end-to-end. Correct empty state beforehand (还没有呀).
 
 cont.6928 — wave batch: mobapp.game menu renders (custom-drawn text menu) but Play hit-negative (custom canvas text-hit family, consistent with space-trader). dosse.speedtest stuck at Selecting server (async family). alwayson/kasette/heliodos/quotes/pto probed.
+
+cont.6929 — sensors2.osc: OK dismiss chain — notice overlay dismisses revealing sensor dispatch UI (MULTI-TOUCH/Bluetooth/DEVICES sections). noirgym/gardine/webmini/ameixa/codeword/flashlight probed in wave.
