@@ -44963,6 +44963,8 @@ cont.2373 — mul-int overflow-truncation pin GREEN (+1 test): 2^16*2^16 truncat
 
 cont.2374 — div-int zero-divisor three-register fault pin GREEN (+1 test): zero-divide rejection is form-independent. Exact next: scalar census cadence re-confirm + rem-int zero-divisor three-register or object-return identity pin; deferred list unchanged.
 
+cont.7125 — swee.diceapp roll chain: ROLL fires -> prompt replaced by rolled value. otpextractor/lunatracker/osmtracker/droidstress contentful renders; daily_you/neumorphic.calculator sparse shells (compose attach family suspects).
+
 cont.2375 — rem-int zero-divisor three-register fault pin GREEN (+1 test) + scalar census re-confirmed isolated: 4.00 allocs/call, 672ns — evidence scalar-confirm-cont2375.log.gz. Zero-divide rejection uniform div/rem across forms. Exact next: div-long/rem-long zero-divisor wide faults + ref census cadence; deferred list unchanged.
 
 cont.2376 — div/rem long zero-divisor fault pins GREEN (+2 tests): zero-divide rejection extends across widths uniformly (int/long × div/rem × plain/lit/2addr forms). Exact next: ref census cadence + INT_MIN/-1 long overflow wrap pin or return-object identity; deferred list unchanged.
