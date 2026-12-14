@@ -43568,3 +43568,11 @@ cont.2197 — float division by zero pin GREEN:
 - Exact next: float NaN/inf conversion saturation boundaries pin (NaN→0, -inf→INT_MIN) or next lane; census cadence maintained; deferred list unchanged.
 
 cont.6987 — privacyhelper: START QUIZ fires → quiz screen transition correct BUT severe measure-collapse (question clipped "...w a lot about Android?", buttons overlapping/missing) — measure family transition-vs-layout divergence specimen. oneshot/chompass/geokrety/busybox/kboard/manman: shells/dark.
+
+cont.2198 — float NaN conversion pin GREEN:
+- float_to_int_of_nan_is_zero: NaN → exactly 0 per spec. Conversion saturation coverage: +inf → INT_MAX (cont.2197), NaN → 0 (cont.2198). Suite 1064+.
+- Exact next: -inf → INT_MIN completing the saturation triangle or next lane; census cadence maintained; deferred list unchanged.
+
+cont.2199 — float -inf conversion pin GREEN:
+- float_to_int_of_negative_infinity_is_int_min: exactly INT_MIN — saturation triangle complete (+inf/NaN/-inf). Suite 1065+.
+- Exact next: double conversion saturation sibling or next lane; census cadence maintained; deferred list unchanged.
