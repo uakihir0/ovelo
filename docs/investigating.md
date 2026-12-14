@@ -44950,3 +44950,5 @@ cont.7122 — Fossify Music Player MAJOR FLAGSHIP full playback chain: folder en
 cont.2369 — div/rem float three-register order pins GREEN (+2 tests) + instantiate census re-confirmed isolated: 0.01 allocs/call, 215ns — evidence instantiate-confirm-cont2369.log.gz. Float arithmetic three-form matrix complete. Exact next: double three-register arithmetic lane opening (sub/div order) + shallow-throw census cadence; deferred list unchanged.
 
 cont.2370 — sub/div double three-register order pins GREEN (+2 tests): 2.5-0.5=2.0 and 2.5/0.5=5.0 both discriminating, struct.pack-verified — double three-form matrix opening. Exact next: rem/mul double three-register (completes double arithmetic three-form) + shallow-throw census cadence; deferred list unchanged.
+
+cont.7123 — ithaka board game chain: SINGLE PLAYER fires -> game board renders with correct colored pieces in starting formation. Honest caveats: pieces render identical bitmap (piece-type differentiation/bitmap substitution suspect) + board grid absent. plees_tracker/soundbored2/rutmath/lona contentful renders.
