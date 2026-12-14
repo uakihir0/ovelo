@@ -43812,3 +43812,5 @@ cont.7009 — myhackerspace LIVE SPACEAPI FLAGSHIP: real FIXME hackerspace data 
 cont.2228 — double-to-float rounding pin GREEN:
 - double_to_float_rounds_correctly: 0.1 double narrows to exact bits 0x3DCCCCCD — correct rounding not truncation. Suite 1088+.
 - Exact next: float-to-double widening exactness complement or packed-switch boundary key (first_key == key edge); census cadence maintained; deferred list unchanged.
+
+cont.7010 — nlweer LIVE RAIN-RADAR FLAGSHIP: precipitation radar over Netherlands renders with correct coastline/provinces geography + intensity color gradient (blue→yellow heavy cells) — live radar tile decode/render end-to-end. tasks/episodes/spieleblock/anewjkuapp/phonesaver: shells.
