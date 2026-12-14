@@ -42769,3 +42769,5 @@ cont.2105 — census confirm + full verification GREEN: scalar dispatch 751ns/4.
 cont.6888 — timeclock: correct full render (task input, Start, bottom nav Clock/List/Metrics); honest negative: input-field tap+type did not land text.
 
 cont.6889 — wave: timerdroid correct structure (honest white-on-white "No timers running" theme defect), regexcrossword intro render.
+
+cont.6890 — wave: mastercom correct login form, stendhal blank.
