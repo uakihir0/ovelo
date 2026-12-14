@@ -18486,6 +18486,24 @@ fn color_state_list_match(vm: &Vm, h: u32, state_set: Option<u32>) -> Option<V> 
 /// chase but consulting the context theme chain first (cont.6735):
 /// overlay-only attrs like colorOnContainer exist only on applied
 /// overlays, invisible to the global layered lookup.
+/// Overlay-first theme chain captured on a TypedArray at creation, as a
+/// plain vector for the chain-aware resolution lanes (typed_array_color
+/// reads the same snapshot inline).
+fn ta_theme_chain(vm: &Vm, h: u32) -> Option<Vec<u32>> {
+    if let Some(V::Ref(ah)) = pseudo_get(vm, h, view::P_TA_THEME_CHAIN) {
+        if let Some(Obj::Array { data, .. }) = vm.heap.get(ah) {
+            let chain: Vec<u32> = data.iter().map(|v| i32v(*v) as u32).collect();
+            if !chain.is_empty() {
+                return Some(chain);
+            }
+        }
+    }
+    match pseudo_get(vm, h, view::P_TA_THEME) {
+        Some(V::I32(t)) if t != 0 => Some(vec![t as u32]),
+        _ => None,
+    }
+}
+
 fn theme_color_apk_in_chain(vm: &Vm, chain: &[u32], attr_id: u32) -> Option<u32> {
     let mut cur = attr_id;
     for _ in 0..8 {
@@ -24683,15 +24701,39 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
                         // receive the raw attr id (it is not a color
                         // resource; androidx then throws NotFoundException
                         // mid-inflation, aborting the whole tree — kp844).
-                        let (rid, entry) = match view::resolve_ta_id(vm, id as u32) {
-                            Some((r, ev)) => (r, Some(ev)),
-                            None => (
-                                id as u32,
-                                ta_index(vm, args)
-                                    .map(|(h, _)| h)
-                                    .and_then(|h| resources_for_object(vm, h))
-                                    .and_then(|r| r.entry_value(id as u32).cloned()),
-                            ),
+                        // Chain-aware attr color resolution: overlay-only
+                        // attrs (the M3 colorOnContainer family) are
+                        // invisible to the global theme_attr_entry lane —
+                        // the TypedArray's captured overlay-first chain
+                        // resolves them exactly like the device's
+                        // composited applyStyle layers. Non-attr ids miss
+                        // every style table and fall through unchanged.
+                        let chain_hit = if name == "getColor" {
+                            ta_index(vm, args)
+                                .map(|(h, _)| h)
+                                .and_then(|h| ta_theme_chain(vm, h))
+                                .and_then(|chain| theme_color_apk_in_chain(vm, &chain, id as u32))
+                                .map(|c| ovelo_apk::arsc::EntryValue {
+                                    data_type: 0x1c,
+                                    data: c,
+                                    string: None,
+                                })
+                        } else {
+                            None
+                        };
+                        let (rid, entry) = if let Some(ce) = chain_hit {
+                            (id as u32, Some(ce))
+                        } else {
+                            match view::resolve_ta_id(vm, id as u32) {
+                                Some((r, ev)) => (r, Some(ev)),
+                                None => (
+                                    id as u32,
+                                    ta_index(vm, args)
+                                        .map(|(h, _)| h)
+                                        .and_then(|h| resources_for_object(vm, h))
+                                        .and_then(|r| r.entry_value(id as u32).cloned()),
+                                ),
+                            }
                         };
                         if name == "getResourceId" {
                             // The rid survives whenever the resolution
@@ -30318,7 +30360,7 @@ const P_NOTIF_IMPORTANCE: u32 = u32::MAX - 939;
 const P_IMMERSIVE: u32 = u32::MAX - 5053;
 pub(crate) const P_AB_DISPLAYOPTS: u32 = u32::MAX - 5054;
 const P_AB_NAVMODE: u32 = u32::MAX - 942;
-const P_THEME_OWNER: u32 = u32::MAX - 944;
+const P_THEME_OWNER: u32 = u32::MAX - 899;
 // 990/991: 943/944 collide with view.rs's P_TRANSX/P_TRANSY — pseudo
 // keys share one keyspace across modules (uniqueness test catches it).
 const P_UA_STRING: u32 = u32::MAX - 990;

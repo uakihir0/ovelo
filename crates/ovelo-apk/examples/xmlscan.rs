@@ -13,7 +13,7 @@ fn main() {
             for a in &el.attrs {
                 s.push_str(&format!(" {}={:?}", a.name, a.value));
             }
-            println!("{}", &s[..s.len().min(400)]);
+            println!("{}", s);
         }
     }
 }
