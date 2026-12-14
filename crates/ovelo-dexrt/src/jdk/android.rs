@@ -5261,8 +5261,12 @@ pub(crate) fn call(
                 let (sy, smo, sd, _, _, _, _) = time::ms_fields(wallof(start_ms));
                 let (ey, emo, ed, _, _, _, _) = time::ms_fields(wallof(end_ms));
                 let same_day = (sy, smo, sd) == (ey, emo, ed);
+                let mut show_date = flags & SHOW_DATE != 0;
+                if !same_day || (flags & (SHOW_TIME | SHOW_DATE | SHOW_WEEKDAY)) == 0 {
+                    show_date = true;
+                }
                 let mut text = if same_day {
-                    piece(start_ms, show_year, show_md)
+                    piece(start_ms, show_year && show_date, show_md && show_date)
                 } else if (sy, smo) == (ey, emo) && show_md {
                     // Same month: "December 12 – 14, 2026".
                     let mut out = format!("{} {} – {}", month_name(smo), sd, ed);
@@ -5303,7 +5307,16 @@ pub(crate) fn call(
                         format!("{}:{:02} {}", h12, mi, if hh < 12 { "AM" } else { "PM" })
                     };
                     text = if same_day {
-                        format!("{}, {} – {}", text, hm(start_ms), hm(end_ms))
+                        let times = if start_ms == end_ms {
+                            hm(start_ms)
+                        } else {
+                            format!("{} – {}", hm(start_ms), hm(end_ms))
+                        };
+                        if text.is_empty() {
+                            times
+                        } else {
+                            format!("{text}, {times}")
+                        }
                     } else {
                         format!("{}, {} – {}, {}", piece(start_ms, show_year, show_md), hm(start_ms), piece(end_ms, show_year, show_md), hm(end_ms))
                     };
@@ -37489,6 +37502,70 @@ fn cpob_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
         }
         "<init>" => Some(None),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod date_utils_range_tests {
+    use super::*;
+    use ovelo_dex::testdex::{build, C};
+
+    fn test_vm() -> Vm {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    fn format_range(vm: &mut Vm, start: i64, end: i64, flags: i32) -> String {
+        let ctx = host(vm, "Landroid/content/ContextWrapper;", HostState::Empty);
+        let fmt = host(vm, "Ljava/util/Formatter;", HostState::StrBuf(String::new()));
+        let r = crate::jdk::call(
+            vm,
+            "Landroid/text/format/DateUtils;",
+            "formatDateRange",
+            "(Landroid/content/Context;Ljava/util/Formatter;JJI)Ljava/util/Formatter;",
+            &[ctx, fmt, V::I64(start), V::I64(end), V::I32(flags)],
+        );
+        assert!(matches!(r, Ok(Some(Some(V::Ref(_))))), "formatDateRange resolves");
+        sv(vm, fmt).expect("formatter buffer")
+    }
+
+    #[test]
+    fn same_day_time_range_elides_date_unless_show_date() {
+        const SHOW_TIME: i32 = 0x1;
+        const NO_YEAR: i32 = 0x8;
+        const SHOW_DATE: i32 = 0x10;
+        const UTC: i32 = 0x2000;
+        let mut vm = test_vm();
+        let start = 1_704_447_000_000;
+        let end = 1_704_449_700_000;
+        let base = SHOW_TIME | NO_YEAR | UTC;
+        assert_eq!(
+            format_range(&mut vm, start, end, base),
+            "9:30 AM – 10:15 AM"
+        );
+        assert_eq!(
+            format_range(&mut vm, start, end, base | SHOW_DATE),
+            "January 5, 9:30 AM – 10:15 AM"
+        );
+        assert_eq!(format_range(&mut vm, start, start, base), "9:30 AM");
+    }
+
+    #[test]
+    fn no_time_date_or_weekday_defaults_to_showing_the_date() {
+        const UTC: i32 = 0x2000;
+        let mut vm = test_vm();
+        assert_eq!(
+            format_range(&mut vm, 1_705_017_600_000, 1_705_190_400_000, UTC),
+            "January 12 – 14"
+        );
     }
 }
 
