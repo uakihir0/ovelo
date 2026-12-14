@@ -21,7 +21,7 @@ use ovelo_error::Result;
 
 /// Ticket pseudo field — set on the RealCall while a fetch is in
 /// flight so a re-run finds the request instead of starting another.
-const P_HTTP: u64 = u32::MAX as u64 - 45;
+const P_HTTP: u64 = 0xFFFD_FF63;
 
 struct HttpSpec {
     method: String,

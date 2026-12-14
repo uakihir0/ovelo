@@ -42243,6 +42243,45 @@ fn return_void_yields_none() {
     assert_eq!(r, Some(V::Ref(0)), "void reads as null placeholder per void_resolved protocol");
 }
 
+// const/16 negative literal pin (cont.2426): a negative 16-bit
+// literal sign-extends into the narrow register — -300 reads as
+// -300, never zero-extended to 65236.
+#[test]
+fn const16_sign_extends_negative_literal() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/C16;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 1,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0013, 0xfed4, // u0-1: const/16 v0,-300 — lit16 0xfed4 = -300 signed
+                0x000f, // u2: return v0
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/C16;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("const/16 invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(-300)), "lit16 must sign-extend");
+}
+// python-check: -300 & 0xffff = 65236 = 0xfed4 ✓
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern

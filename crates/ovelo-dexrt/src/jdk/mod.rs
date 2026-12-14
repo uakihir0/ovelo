@@ -242,7 +242,7 @@ pub(crate) const P_EMITTED_DRAW: u64 = 0xFFFD_FF70;
 /// dice buttons); dropping it silently renders them untinted.
 pub(crate) const P_DRAW_CFILTER: u64 = 0xFFFD_FEEC;
 /// A Drawable's cached ConstantState mirror object.
-pub(crate) const P_CONST_STATE: u64 = 0xFFFD_FEE4;
+pub(crate) const P_CONST_STATE: u64 = 0xFFFD_FF41;
 /// `ByteBuffer` write/read cursor and endianness (1 = little) — the
 /// backing bytes live in `HostState::Slot`.
 pub(crate) const P_BBUF_POS: u64 = 0xFFFD_FEE2;
@@ -327,10 +327,10 @@ pub(crate) const P_INTRINSIC_H: u64 = 0xFFFD_FF35;
 pub(crate) const P_MSG_ARG1: u64 = 0xFFFD_FEEA;
 pub(crate) const P_MSG_ARG2: u64 = 0xFFFD_FEEB;
 /// `Message` asynchronous flag — setAsynchronous/isAsynchronous pair.
-pub(crate) const P_MSG_ASYNC: u64 = 0xFFFD_FEED;
+pub(crate) const P_MSG_ASYNC: u64 = 0xFFFD_FF44;
 /// Marks a `TreeMap` view created by `descendingMap()` — key navigation
 /// (`firstKey`, `ceilingKey`, `subMap` bounds, …) inverts.
-pub(crate) const P_NAV_DESC: u64 = 0xFFFD_FEEC;
+pub(crate) const P_NAV_DESC: u64 = 0xFFFD_FF43;
 /// ProviderInfo.metaData — a Bundle handle carrying the manifest's
 /// provider meta-data (androidx.startup's initializer list).
 pub const P_META: u64 = 0xFFFD_FEEE;
@@ -364,15 +364,15 @@ pub(crate) const P_PKG_SIGNATURES: u64 = 0xFFFD_FF59;
 /// ThreadLocal object would leak values across threads (Room's
 /// `suspendingTransactionId` must read unset on every thread that
 /// isn't the transaction executor).
-pub(crate) const P_TLS: u64 = 0xFFFD_FEF4;
+pub(crate) const P_TLS: u64 = 0xFFFD_FF4A;
 /// `List.subList` snapshot views remember their backing list and range.
 /// Java sublists are live views; Compose's gap-buffer writer moves groups by
 /// copying anchors into their destination and clearing the source sublist.
 /// Treating that view as a copy leaves the original anchors in place with
 /// updated locations, so binary-search ownership lookups miss valid scopes.
-pub(crate) const P_SUBLIST_PARENT: u64 = 0xFFFD_FEF5;
-pub(crate) const P_SUBLIST_START: u64 = 0xFFFD_FEF6;
-pub(crate) const P_SUBLIST_END: u64 = 0xFFFD_FEF7;
+pub(crate) const P_SUBLIST_PARENT: u64 = 0xFFFD_FF4B;
+pub(crate) const P_SUBLIST_START: u64 = 0xFFFD_FF4C;
+pub(crate) const P_SUBLIST_END: u64 = 0xFFFD_FF4D;
 /// ColorStateList constructor state-array argument.
 pub(crate) const P_CSL_STATES: u64 = 0xFFFD_FEF8;
 /// ColorStateList constructor color-array argument.
@@ -393,14 +393,14 @@ pub(crate) const P_ALARM_PI: u64 = 0xFFFD_FE22;
 pub(crate) const P_ALARM_INTERVAL: u64 = 0xFFFD_FE23;
 /// Pseudo-runnable payload for scheduled-executor tasks: the executor
 /// the task belongs to, the guest runnable, and the re-arm period.
-pub(crate) const P_SCHED_EXEC: u64 = 0xFFFD_FE30;
-pub(crate) const P_SCHED_TASK: u64 = 0xFFFD_FE31;
-pub(crate) const P_SCHED_PERIOD: u64 = 0xFFFD_FE32;
-pub(crate) const P_NETCB_NETWORK: u64 = 0xFFFD_FE22;
-pub(crate) const P_NETCB_CAPS: u64 = 0xFFFD_FE23;
-pub(crate) const P_FT_RESULT: u64 = 0xFFFD_FE21;
-pub(crate) const P_FT_DEFAULT: u64 = 0xFFFD_FE22;
-pub(crate) const P_FT_CALLABLE: u64 = 0xFFFD_FE23;
+pub(crate) const P_SCHED_EXEC: u64 = 0xFFFD_FF3E;
+pub(crate) const P_SCHED_TASK: u64 = 0xFFFD_FF3F;
+pub(crate) const P_SCHED_PERIOD: u64 = 0xFFFD_FF40;
+pub(crate) const P_NETCB_NETWORK: u64 = 0xFFFD_FF39;
+pub(crate) const P_NETCB_CAPS: u64 = 0xFFFD_FF3B;
+pub(crate) const P_FT_RESULT: u64 = 0xFFFD_FF38;
+pub(crate) const P_FT_DEFAULT: u64 = 0xFFFD_FF3A;
+pub(crate) const P_FT_CALLABLE: u64 = 0xFFFD_FF3C;
 pub(crate) const P_FT_CANCELLED: u64 = 0xFFFD_FE24;
 /// Deferred fragment special-effect operation completion. Completion must
 /// happen after FragmentManager's synchronous execute batch unwinds;
@@ -415,8 +415,7 @@ pub(crate) const P_LATCH_DEADLINE: u64 = 0xFFFD_FE29;
 pub(crate) const P_ASYNC_TASK: u64 = 0xFFFD_FE2A;
 pub(crate) const P_ASYNC_PARAMS: u64 = 0xFFFD_FE2B;
 pub(crate) const P_ASYNC_RESULT: u64 = 0xFFFD_FE2C;
-pub(crate) const P_ASYNC_PROGRESS: u64 = 0xFFFD_FE2D;
-pub(crate) const P_ASYNC_PROGRESS_TASK: u64 = 0xFFFD_FE2E;
+pub(crate) const P_ASYNC_PROGRESS_TASK: u64 = 0xFFFD_FF3D;
 pub(crate) const P_DATA2: u32 = u32::MAX - 5096;
 pub(crate) const P_APP_MIN_SDK: u64 = 0xFFFD_FE2D;
 pub(crate) const P_APP_TARGET_SDK: u64 = 0xFFFD_FE2E;

@@ -8694,11 +8694,11 @@ fn pattern_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
 
 // Matcher state pseudo-fields (`P_*` sentinels live in mod.rs): the
 // last match's group spans, the match region, and find()'s resume point.
-const P_RX_SPANS: u64 = 0xFFFD_FEF4;
-const P_RX_LO: u64 = 0xFFFD_FEF5;
-const P_RX_HI: u64 = 0xFFFD_FEF6;
-const P_RX_FROM: u64 = 0xFFFD_FEF7;
-const P_RX_APPEND_POS: u64 = 0xFFFD_FEF8;
+const P_RX_SPANS: u64 = 0xFFFD_FF45;
+const P_RX_LO: u64 = 0xFFFD_FF46;
+const P_RX_HI: u64 = 0xFFFD_FF47;
+const P_RX_FROM: u64 = 0xFFFD_FF48;
+const P_RX_APPEND_POS: u64 = 0xFFFD_FF49;
 const P_RX_PATTERN: u64 = 0xFFFD_FE60;
 const P_RX_ORIG: u64 = 0xFFFD_FE61;
 const P_RX_FLAGS: u64 = 0xFFFD_FE62;
@@ -19443,7 +19443,7 @@ fn iv_spec_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
 }
 
 pub(crate) const P_CIPHER_AAD: u64 = 0xFFFD_FF30;
-pub(crate) const P_KS_MODES: u64 = 0xFFFD_FF21;
+pub(crate) const P_KS_MODES: u64 = 0xFFFD_FF5D;
 pub(crate) const P_KS_PADS: u64 = 0xFFFD_FF22;
 pub(crate) const P_KS_KEYSIZE: u64 = 0xFFFD_FF23;
 
