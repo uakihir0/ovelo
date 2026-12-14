@@ -43760,3 +43760,17 @@ cont.2220 — shift-count masking pin GREEN:
 - Exact next: shl-long 6-bit masking complement or aput-object covariance edge; census cadence maintained; deferred list unchanged.
 
 cont.7004 — leradar (Quebec student news) FLAGSHIP LIVE RENDER: correct French-locale datetime (LUNDI 14 DÉCEMBRE 2026 06 h 53) + radio player (CHYZ 94,3) + weather widgets (Montréal 6°/Sherbrooke 4°) + LIVE NEWS FEED with real dated article + decoded photo + correct French bottom nav — network→weather→news→images end-to-end. burgers/periodical/nitterizemelite/lift: dark/shells.
+
+cont.2221 — shl-long masking pin GREEN:
+- shl_long_masks_count_to_six_bits: 1L<<65 = 2 — 6-bit masking pinned; both shift widths' masks now covered. Suite 1083+.
+- Exact next: aput-object covariance edge (store subtype into supertype array must succeed — partially covered) or div-long INT_MIN edge; census cadence maintained; deferred list unchanged.
+
+## cont.6983 — tasks.org interactive gates wired into the suite
+
+run-all-gates.sh gains tasks-create (write path: create → type → sqlite
+persist) and tasks-firstboot (FAB → editor navigation) — both PASS
+standalone in their exact suite invocation form on current main, and
+both are self-contained harnesses. The suite is now 14 gates; the
+firstboot regression telemetry the kernel items asked for is part of
+the standard sweep. tasks-detail stays out for now — it depends on the
+seeded "Write report" fixture whose provenance is unclear.

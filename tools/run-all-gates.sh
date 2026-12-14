@@ -50,6 +50,11 @@ run selhandle bash tools/selhandle-verify.sh
 run notes-typing bash tools/notes-typing-verify.sh
 run notes-persist bash tools/notes-persist-verify.sh
 run voicerecorder bash tools/voicerecorder-verify.sh
+# tasks.org interactive depth (cont.6983): the write path (create+type+persist)
+# and the firstboot FAB navigation — both self-contained harnesses. firstboot
+# runs last because it wipe/restores the org.tasks store fixture.
+run tasks-create bash tools/tasks-create-verify.sh
+run tasks-firstboot bash tools/tasks-firstboot-verify.sh
 echo "=== gate summary ==="
 printf "%b\n" "$results"
 printf "%b\n" "$results" | grep -q FAIL && exit 1
