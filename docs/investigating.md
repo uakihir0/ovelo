@@ -41956,3 +41956,5 @@ cont.6743 — fossify gallery: media-store enumeration correct (Pictures folder 
 cont.6744 — pulsemusic: beautiful home render (colorful quick actions + correct bottom nav) but Track picker no navigation.
 
 cont.6745 — infraarcana DECISIVE SDL evidence: "SDL C/Java version mismatch (expected 2.30.9, got )" — SDL native-version query returns EMPTY STRING. Root-cause for SDL game family: native library version introspection gap.
+
+cont.6746 — wave negatives: glucosio no window, worldmap shell, virtuosity blank.
