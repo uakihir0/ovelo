@@ -5784,6 +5784,20 @@ mod tint_style_probe {
     #[ignore]
     #[test]
     #[ignore]
+    fn probe_style_family() {
+        let path = "/Users/devin/.ovelo/store/apks/08bef0665ef3cad3e1b6352a7f22e51278dfb2a1a8d468cf20ad945735ed0785";
+        let Ok(bytes) = std::fs::read(path) else { eprintln!("fixture absent"); return; };
+        let res = crate::res::ApkResources::open(bytes).expect("arsc");
+        for id in [0x7f130552u32, 0x7f130652, 0x7f1304c5] {
+            let nm = res.entry_name(id).unwrap_or("?");
+            let parent = res.style_parent(id).map(|p| format!("{p:#x}")).unwrap_or("none".into());
+            let mto = res.style_item(id, 0x7f04042a).map(|e| (e.data_type, e.data));
+            eprintln!("[pb] {id:#x} {nm} parent={parent} mto={mto:?}");
+        }
+    }
+
+    #[test]
+    #[ignore]
     fn probe_efab_style_chase() {
         let path = "/Users/devin/.ovelo/store/apks/08bef0665ef3cad3e1b6352a7f22e51278dfb2a1a8d468cf20ad945735ed0785";
         let Ok(bytes) = std::fs::read(path) else { eprintln!("fixture absent"); return; };
