@@ -23377,6 +23377,49 @@ fn dispatch_cost_microbench() {
 /// allocate the removed per-call args copy. Not a strict count assert
 /// (heap object + frame internals legitimately allocate); the census
 /// prints allocs/instantiate for docs/evidence comparisons.
+// Reference-type overload resolver census (cont.2070): the
+// reference-aware key lane — measures resolution cost when the arg
+// is a ref and the key embeds the runtime descriptor.
+#[test]
+fn virtual_ref_dispatch_alloc_census() {
+    let cls = C {
+        ext: false,
+        class: "Lbench/R;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "setTag",
+            lits: &[],
+            ret: "V",
+            params: &["Ljava/lang/Object;"],
+            is_virtual: true,
+            regs: 2,
+            ins: 2,
+            outs: 0,
+            insns: vec![0x000e],
+            tries: vec![],
+        }],
+    };
+    let (bytes, _ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let target = vm.instantiate("Lbench/R;").unwrap();
+    let arg = vm.instantiate("Lbench/R;").unwrap();
+    for _ in 0..200 {
+        let _ = vm.call_virtual(target, "setTag", &[V::Ref(arg)]);
+    }
+    let n = 2000u32;
+    let a0 = alloctrace::ALLOCS.load(std::sync::atomic::Ordering::Relaxed);
+    let t0 = std::time::Instant::now();
+    for _ in 0..n {
+        let _ = vm.call_virtual(target, "setTag", &[V::Ref(arg)]);
+    }
+    let el = t0.elapsed().as_nanos() as f64 / n as f64;
+    let allocs = (alloctrace::ALLOCS.load(std::sync::atomic::Ordering::Relaxed) - a0) as f64 / n as f64;
+    eprintln!("[bench] virtual ref dispatch: {el:.0} ns/call, {allocs:.2} allocs/call over {n} iterations");
+}
+
 // Multi-method widget-resolution/boxing census (cont.2063): repeated
 // call_virtual with scalar arguments measures the resolution+invoke
 // alloc surface exactly as widget code hits it (setXxx(int) style).

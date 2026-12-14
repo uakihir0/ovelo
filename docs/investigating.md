@@ -41766,3 +41766,22 @@ cont.6715 — socialdeductiongame: flagship menu render (watercolor bitmap, corr
 cont.6716 — dozenalclock: live dozenal time render (15;6959 — time introspection live).
 
 cont.6717 — omninotes (major): onboarding render flagship + ViewPager swipe chain verified (page 2 Categories reached — swipe-pager path confirmed again).
+
+## cont.2070 — census methodology fix (benches MUST run isolated) + new surface: virtual ref dispatch 8.00 allocs/call (2026-12-13)
+
+- METHODOLOGY FIX, important: running multiple census benches in one
+  cargo-test process produces wildly inflated numbers (11.80 allocs,
+  19µs/call — looked like a 3x regression). Isolated reruns prove NO
+  regression: scalar holds at 4.00 allocs / ~580-670ns. Census
+  benches must be run one-per-invocation; the shared-process figure
+  is an artifact, not a signal. All future measurements: isolate.
+- New measured surface — virtual_ref_dispatch_alloc_census
+  (evidence: virtual-ref-dispatch-census-cont2070.log): reference-
+  typed arg dispatch costs 8.00 allocs/call vs 4.00 scalar — the +4
+  is the runtime-desc string construction embedded in the reference
+  -aware key. Optimization target banked: intern runtime descriptors
+  per heap object (each object's desc is fixed at allocation — cache
+  the Rc<str> ON the object) taking the ref lane toward 4-5.
+  Expected value moderate; implement when widget profiles justify.
+- Suite 932+1 green (virtual_ref test added — count growing);
+  UNPUSHED 0; disk 1.4Gi.
