@@ -44556,3 +44556,7 @@ cont.2311 — full-suite re-verify GREEN + ref census re-confirmed:
 cont.2312 — ushr-long mask+fill pin GREEN (+1 test):
 - ushr_long_masks_count_and_zero_fills: -1L>>>65 = 0x7fffffffffffffff — first-try green. Long shift coverage complete (shl/shr/ushr × mask × fill).
 - Exact next: shr-long 6-bit or double-to-int saturation boundary pin; census cadence maintained; deferred list unchanged.
+
+cont.2313 — double-to-int boundary pin GREEN (+1 test):
+- double_to_int_boundary_is_exact: 2147483647.0 exact + 2147483648.0 saturates to INT_MAX — first-try green, no off-by-one at the boundary.
+- Exact next: float-to-int boundary or long-to-float rounding pin; census cadence maintained; deferred list unchanged.

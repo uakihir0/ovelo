@@ -35911,6 +35911,52 @@ fn ushr_long_masks_count_and_zero_fills() {
     assert_eq!(r, Some(V::I64(0x7fffffffffffffffu64 as i64)), "-1L >>> 65 = -1L >>> 1 logical");
 }
 
+// double-to-int boundary pin (cont.2313): exactly INT_MAX converts
+// exact; INT_MAX+1.0 saturates to INT_MAX — the boundary must not be
+// off by one in either direction.
+#[test]
+fn double_to_int_boundary_is_exact() {
+    let mk = |name: &'static str, hi_units: [u16; 4]| M {
+        name,
+        lits: &[],
+        ret: "I",
+        params: &[],
+        is_virtual: false,
+        regs: 3,
+        ins: 0,
+        outs: 0,
+        insns: vec![
+            0x0018, hi_units[0], hi_units[1], hi_units[2], hi_units[3], // const-wide v0,value
+            0x018a, // double-to-int v1,v0 — op 0x8a? verify: double-to-int = 0x8a; 12x high byte (B<<4)|A: A=v1=1,B=v0=0 → 0x01
+            0x010f, // return v1
+        ],
+        tries: vec![],
+    };
+    // 2147483647.0 units: 0x0000,0xffc0,0xffff,0x41df — expect exact INT_MAX
+    let exact = mk("mk", [0x0000, 0xffc0, 0xffff, 0x41df]);
+    let cls1 = C { ext: false, class: "Lpin/D2ie;", sup: None, ifaces: &[], sfields: &[], ifields: &[], methods: vec![exact] };
+    let (bytes, ix) = build(&[cls1]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/D2ie;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("double-to-int exact invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(i32::MAX)), "2147483647.0 must convert exactly");
+
+    // 2147483648.0 units: 0,0,0,0x41e0 — expect saturation to INT_MAX
+    let over = mk("mk", [0x0000, 0x0000, 0x0000, 0x41e0]);
+    let cls2 = C { ext: false, class: "Lpin/D2io;", sup: None, ifaces: &[], sfields: &[], ifields: &[], methods: vec![over] };
+    let (bytes2, ix2) = build(&[cls2]);
+    let mut vm2 = Vm::new(ovelo_dex::DexFile::open(bytes2).unwrap()).unwrap();
+    let midx2: GIdx = ix2.m("Lpin/D2io;", "mk").into();
+    let r2 = match vm2.invoke(midx2, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("double-to-int overflow invoke must succeed"),
+    };
+    assert_eq!(r2, Some(V::I32(i32::MAX)), "2147483648.0 must saturate to INT_MAX");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
