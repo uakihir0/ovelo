@@ -44181,3 +44181,27 @@ cont.2271 — try-range boundary pin GREEN (+1 test):
 - throw_outside_try_range_is_not_caught: athrow one unit past [start,start+len) propagates — half-open boundary exact.
 - FIXTURE BUG caught first: original layout put return-void before the athrow, making the throw unreachable — vacuous Ok looked like a defect. Lesson: negative-direction exception pins must verify control actually REACHES the throw (no intervening return).
 - Exact next: try-range START boundary pin (throw at first unit inside) or multi-catch typed ordering; census cadence maintained; deferred list unchanged.
+
+cont.7036 — dodatheexploda (quaap): intro renders (honest overlap defect: title/menu text collide) → taps fire transition to level-select (Toddler/Child/Adult — correct options but severe overlap defects) → Child tap fires → live hidden-object gameplay with correct HUD (25/25 counter, Hints 15, Find target). Honest fidelity defect: hidden objects render as overlapping unicode glyphs rather than proper object images — glyph/bitmap substitution family. tinyweatherforecastgermany/habits/timescale/taskbar/otpextractor: shells (several already evidenced).
+
+cont.7031 — cross-thread spin-wait fix DESIGN (implementation-ready):
+the exact primitive for the cont.7030 fix already exists —
+`Vm::drain_worker_runnables(max)` (lib.rs ~5452) is pub(crate) with
+reentrancy guards built in (draining-flag early-return, park_depth cap
+at 8) and is the same mechanism blocking-future waits already use to
+pump workers inline. Proposed minimal change: in jdk/lang.rs Thread
+"start" arm after `vm.enqueue_runnable(r, false)`, call a bounded
+`vm.drain_worker_runnables(small N)` — the just-started child gets its
+first quantum slices inline; for the NanoHTTPD pattern the listener
+binds and parks itself in accept() within a few quanta, the spin-wait
+flag is set before the parent even reaches it, and the parent's spin
+never engages. OPEN RISK to evaluate before landing: `max` counts
+COMPLETED runnables (re-parked/quantum-suspended workers don't count),
+so a compute-bound child that never parks could monopolize the inline
+pump — check whether the pass has a total-steps bound or add one
+(e.g. cap total slices or wall-time); the park_spins bound is the
+existing precedent. Validate with the full 15-gate suite plus the
+Reviewer repro (boot com.ichi2.anki.a, tapview Default — the reviewer
+should render the card instead of budget-crashing back to the picker).
+The fix generalizes to the pervasive start-thread-then-spin/join idiom
+(CountDownLatch.await spins, nanohttpd family apps beyond anki).
