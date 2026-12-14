@@ -43308,6 +43308,8 @@ cont.2169 — move-result-wide pairing pin GREEN:
 - move_result_wide_delivers_both_halves: wide result 0x100000005L crosses invoke-static with both halves intact (truncates to exactly 5) — wide handoff pairing pinned end to end. Suite crosses 1040. Encoding notes: return-wide is 11x op 0x10, move-result-wide 0x0b.
 - Exact next: move-result-object identity pin (same object reference across the handoff); census cadence maintained; deferred list unchanged.
 
+cont.6965 — NewPipe (MAJOR YouTube client) LIVE FEED FLAGSHIP: real live streams fetched + thumbnails decoded (LA CASA DE ALOFOKE 3, Florida severe weather 524 watching, Ali Siddiq TV) + LIVE badges + viewer counts + channel names — network→decode→list end-to-end; first-run "Keep Android Open" info dialog renders with OK/Details (honest caveat: dialog overlaps list — layering correct but visual noise). salmontracker/farebot/drinkable: rich dark renders pending triage.
+
 cont.2170 — move-result-object identity pin GREEN:
 - move_result_object_preserves_identity_state: field written pre-return reads back exactly post-handoff — object identity across invoke-static pinned. Result-handoff coverage now spans int (cont.2143), wide (cont.2169), object (cont.2170). Suite 1041+.
 - Exact next: instance-of array type probe or next lane; census cadence maintained; deferred list unchanged.
@@ -43315,3 +43317,21 @@ cont.2170 — move-result-object identity pin GREEN:
 cont.2171 — array type-test pin GREEN:
 - array_instanceof_object_and_array_type: int array tests positive against Object and negative against [J — array type hierarchy semantics pinned. Fixture note: Ljava/lang/Object; needs explicit extra_type interning when no class member references it. Suite 1042+.
 - Exact next: check-cast array covariance pin (store into Object[] vs wrong array type) or next lane; census cadence maintained; deferred list unchanged.
+
+cont.6940 — kicker backlog re-verification sweep on current main
+(post-cont.6879 landing): (1) tasks.org FIRST-BOOT navigation harness
+PASS — setup -> FAB -> type -> save -> 'Navigating to Primary' fires on
+the first boot with no OVELO_WORKER_QUANTUM override; (2) K-9 SIGBUS
+forensic repro re-checked with the version-91 database_version_cache
+state in place — 2/2 boots survive 90s+ through FeatureLauncherActivity
+routing into correct onboarding render (the historical repro crashed
+4/4 at ~40s with pc==lr==fault_addr in the high mmap band). Combined
+with the r21-r25 typing-gate greens, the memory-corruption lane stays
+closed on current main; the heap-generation invariant fix (cont.6512)
+and the r24-validated constructor emulation lanes are the candidate
+closers. (3) fossify gallery mass-strip leaf closed as a false premise
+in cont.6939. AnkiDroid visual verification post-P_CONTEXT: deck list,
+counts, footer, FAB icon all correct; residual divergence is the FAB
+width-collapse animation fidelity only.
+
+cont.6966 — salmontracker DISMISS CHAIN: "Not now" fires → full dashboard materializes: correct scheduler introspection ("Last check: Never" + "Next background window: After the app schedules its first background window" — accurate WorkManager state) + river/species/run metadata cards. Honest caveats: (1) title white-on-light contrast defect; (2) CHECK FOR NEW COUNTS tap produces no visible change — hit negative. farebot: correct NFC introspection degradation ("NFC off" accurate) with measure-overlap caveats.
