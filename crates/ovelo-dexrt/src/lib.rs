@@ -32324,6 +32324,94 @@ fn rem_double_follows_dividend_sign() {
     assert_eq!(r, Some(V::I32(0)), "-7.5 % 3.0 must be exactly -1.5 — dividend sign");
 }
 
+// neg-float zero-sign pin (cont.2252): neg-float flips the sign BIT
+// even for zero — neg(+0.0f) = -0.0f. Computing it as 0.0f - x
+// produces +0.0f instead. Verified indirectly: 1.0f / neg(+0.0f)
+// must be -inf iff the sign bit really flipped.
+#[test]
+fn neg_float_flips_sign_bit_of_zero() {
+    // u0 const/4 v0,0 (+0.0f); u1 neg-float v1,v0;
+    // u2-4 const v2,0x3F800000 (1.0f); u5-6 div-float v3,v2,v1 (1.0/-0.0 = -inf);
+    // u7-9 const v4,0xFF800000 (-inf bits); u10-11 cmpg-float v5,v3,v4; u12 return v5.
+    let cls = C {
+        ext: false,
+        class: "Lpin/Nz;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 6,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0012,
+                0x017f,
+                0x0214, 0x0000, 0x3f80,
+                0x03a9, 0x0102,
+                0x0414, 0x0000, 0xff80u16,
+                0x052e, 0x0403,
+                0x050f,
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Nz;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("neg-float invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(0)), "1.0/neg(+0.0) must be -inf — sign bit flipped even for zero");
+}
+
+// Division signed-zero pin (cont.2253): 1.0f / -0.0f must be exactly
+// -inf — IEEE signed-zero division semantics.
+#[test]
+fn div_float_signed_zero_denominator_is_negative_inf() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Pdz;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 6,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0014, 0x0000, 0x3f80, // u0-2 const v0,0x3F800000 (1.0f)
+                0x0114, 0x0000, 0x8000u16, // u3-5 const v1,0x80000000 (-0.0f bits)
+                0x02a9, 0x0100, // u6-7 div-float v2,v0,v1 — BB=v0 low=0 CC=v1 high=1 → 0x0100
+                0x0314, 0x0000, 0xff80u16, // u8-10 const v3,0xFF800000 (-inf)
+                0x042e, 0x0302, // u11-12 cmpg-float v4,v2,v3 — BB=v2 low=2 CC=v3 high=3 → 0x0302
+                0x040f, // u13 return v4
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Pdz;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("probe invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(0)), "1.0f / -0.0f must be -inf");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern

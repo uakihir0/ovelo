@@ -44001,3 +44001,19 @@ cont.2250 — ushr-int/lit8 logical fill pin GREEN:
 cont.2251 — rem-double sign pin GREEN:
 - rem_double_follows_dividend_sign: -7.5%3.0=-1.5 exactly — remainder sign matrix complete across all four numeric widths (int/long/float/double). Suite 1108+.
 - Exact next: move-result-wide after long-returning range invoke or neg-float sign flip pin; census cadence maintained; deferred list unchanged.
+
+### cont.2252 — neg-float signed-zero pin (+1106) — fixture-bug lesson, no defect
+- Pin `neg_float_flips_sign_bit_of_zero` GREEN: 1.0f/neg-float(+0.0f) = -inf.
+- Failure was a FIXTURE bug twice over, not engine: const-31t literal for 1.0f/-inf
+  written with low unit 0x8000 instead of 0x0000 — 0xFF808000 is NaN not -inf, and
+  cmpg-float correctly biases NaN comparisons to +1, exactly masking as an engine defect.
+- Isolation ladder (all probes since dropped): neg-float nonzero PASS → division by
+  const -0.0 FAIL → normal division PASS → const-31t assembly exact PASS → arithmetic
+  on constants. Lesson banked: VERIFY low-unit zero bits in handwritten float constants.
+### cont.2253 — div-float signed-zero pin (+1106 kept at two new pins)
+- `div_float_signed_zero_denominator_is_negative_inf` GREEN: plain Rust IEEE division
+  in binop handles signed zero correctly (1.0f/-0.0f = -inf bit-exact).
+- Census floors unchanged (scalar 4.00/ref 8.00/deep-throw 7.02/instantiate 0.01).
+- Next: lit8/lit16 family remaining forms (shr/ushr lit8, and/or lit8, sub lit16 path)
+  or move-object-wide pin. Exact next command:
+  CARGO_TARGET_DIR=target/2254 cargo test -p ovelo-dexrt --lib
