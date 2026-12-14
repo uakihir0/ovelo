@@ -45758,6 +45758,8 @@ ovelo reflection answer diverges from device. This is now a bounded
 reflection-fidelity leaf — the coroutine/lock/park corruption space is
 fully closed.
 
+cont.7197 — x653.bullseye darts scoring chain: correct dartboard bitmap + correct 501/501 start; keypad entry scored 98 → correct subtraction 403 remaining (501−98). Custom-keypad darts arithmetic end-to-end. T/D (triple/double) keys correct.
+
 cont.2444 — mixed wide+scalar param ordering pin GREEN first-try (+1 test; I before J pair, discriminates to -7 if swapped) + shallow census re-confirmed isolated: 5.02 allocs/throw — evidence shallow-throw-confirm-cont2444.log.gz. Encoding notes: const-wide/32 0x17 sign-extends lit32 across pair; sub-int 23x unit1 = CC<<8|BB. Exact next: instantiate census cadence + invoke-range wide variant pin; deferred list unchanged.
 
 cont.2445 — invoke-range wide pairing pin GREEN after fixture fix (+1 test). Encoding nail-down: invoke range family is 0x74 virtual / 0x75 super / 0x76 direct / 0x77 STATIC / 0x78 interface — my first encoding used 0x74 (virtual) and the invoke errored, perfectly discriminating. 3rc: unit0 = op|count<<8, unit1 idx, unit2 first reg. + instantiate census re-confirmed isolated: 0.01 allocs/call — evidence instantiate-confirm-cont2445.log.gz. Exact next: scalar census cadence + move-result-object invoke-virtual ref roundtrip or const-class pin lane check; deferred list unchanged.
