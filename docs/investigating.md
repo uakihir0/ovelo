@@ -41513,3 +41513,17 @@ cont.6681 — **yetcalc arithmetic chain verified** — 7×8=56 correct in displ
   the concrete key-interning redesign (borrow-safe cache keyed on
   interned name ids).
 - Suite 932 passed / 1 ignored — GREEN. UNPUSHED 0; disk 1.4Gi.
+
+cont.6682 — secuso notes SKIP partial (#15) — onboarding exits but main body renders white/empty (shell-only family evidence).
+
+cont.6683 — solovyev calculator multi-step wizard-exit chain verified — SKIP → confirm-dialog YES → full keypad. tempo blank negative.
+
+cont.6684 — nlweer: Netherlands province-map renders correctly (bitmap/canvas map pipeline positive).
+
+cont.6685 — **glucowatch flagship verified** — glucose chart canvas (trend line, target band, axes) renders correctly; Check prediction responds w/ correct degradation; elapsed-time labels tick live (now→1m ago, 3h3m→3h4m) — interaction + live time arithmetic end-to-end.
+
+cont.6686 — radioscout flagship-quality live-network render — 68.3K station database fetched, bitrate/listener counts, genre chips, correct empty/miniplayer degradation. play tap no-op (compose hit family).
+
+cont.6687 — opencalculator: full keypad render positive but taps no-op — compose hit family negative instance (adds to structure-dependent evidence: some compose apps hit-positive, this one negative).
+
+cont.6688 — opentracks intro-pager chain positive (orange button advances pages; button labels invisible — label-on-color theme family).
