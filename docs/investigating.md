@@ -45066,3 +45066,5 @@ cont.7136 — OpenDocument Reader (major) high-fidelity main render: correct exp
 cont.2389 — aput/aget-object array roundtrip pin GREEN (+1 test): object element storage preserves liveness through store/load at same index. Exact next: array-store null value pin (storing null into object array is legal) + shallow-throw census cadence; deferred list unchanged.
 
 cont.2390 — aput-object null value pin GREEN (+1 test): null stores legally into object arrays — null assignable to every reference type. Exact next: shallow-throw census cadence re-confirm + int-to-float rounding boundary pin or move-wide register independence; deferred list unchanged.
+
+cont.7137 — FOSS Browser FLAGSHIP live webview: actual Codeberg site fully rendered — correct ToS banner + correct repo page (Gaukler_Faun/FOSS_Browser viewing its own repo!) with correct stats (20 watchers/84 stars/16 forks) + correct wiki content + correct HTTPS chrome. Heavy production webview positive. robot36/dapnetmobile/soundtree contentful renders.
