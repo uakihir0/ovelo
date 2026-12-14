@@ -43694,3 +43694,5 @@ cont.6997 — gita SCRIPTURE CHAIN: chapter list enumerates → tap fires → Ch
 cont.2210 — rem-long dividend-sign pin GREEN:
 - rem_long_follows_dividend_sign: -7%3=-1, 7%-3=+1 — truncated division sign semantics pinned. Fixture catch: rem-long is 0x9f not 0xa1 (or-long) — verified at decode site before running. Suite 1075+.
 - Exact next: rem-int dividend-sign complement or double arithmetic pin; deferred list unchanged.
+
+cont.6998 — fall (scream-on-drop): full sensor settings render with correct acceleration threshold units (8.0m/s^2) + volume slider. Honest measure overlap: restart vector icons overlap buttons. haltestellenanzeige/ocelot/studfinder/omweather: shells/dark renders.
