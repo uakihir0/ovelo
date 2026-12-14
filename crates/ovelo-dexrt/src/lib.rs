@@ -42719,6 +42719,66 @@ fn instanceof_wrong_array_type_mismatches() {
     assert_eq!(r, Some(V::I32(0)), "int array must NOT be instanceof long array");
 }
 
+// instanceof up-cast positive pin (cont.2437): a subclass instance IS
+// an instance of its superclass — runtime typing walks the chain.
+#[test]
+fn instanceof_superclass_of_subclass_matches() {
+    let sup = C {
+        ext: false,
+        class: "Lpin/Sup;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![],
+    };
+    let sub = C {
+        ext: false,
+        class: "Lpin/Sub;",
+        sup: Some("Lpin/Sup;"),
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 2,
+            ins: 0,
+            outs: 1,
+            insns: vec![
+                0x0022, 0x0000, // u0-1: new-instance v0,Lpin/Sub; — 21c AA=0 → high byte 0x00, idx patched
+                0x0120, 0x0000, // u2-3: instance-of v1,v0,Lpin/Sup; — A=v1=1,B=v0=0 → (0<<4)|1=0x01 in HIGH nibble-B... 22c: high byte (B<<4)|A = (0<<4)|1 = 0x01 → 0x0120 — wait correct below
+                0x010f, // u4: return v1
+            ],
+            tries: vec![],
+        }],
+    };
+    // fix encoding: 22c high byte = (B<<4)|A — A=v1 dest=1 low nibble, B=v0 obj=0 high nibble → 0x0120
+    // new-instance 21c: high byte is AA full — v0 → 0x0022 ✓
+    let (mut bytes, ix) = build(&[sup, sub]);
+    let tsub = ix.t("Lpin/Sub;") as u16;
+    let tsup = ix.t("Lpin/Sup;") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        let u = u16::from_le_bytes([bytes[i], bytes[i + 1]]);
+        if u == 0x0022 {
+            bytes[i + 2..i + 4].copy_from_slice(&tsub.to_le_bytes());
+        } else if u == 0x0120 {
+            bytes[i + 2..i + 4].copy_from_slice(&tsup.to_le_bytes());
+        }
+    }
+    // patch insns vec actually uses 0x1020 literal above — fix by rebuilding the bytes scan
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Sub;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("up-cast instanceof invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(1)), "subclass must be instanceof superclass");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern

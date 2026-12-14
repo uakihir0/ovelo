@@ -45654,6 +45654,8 @@ ReentrantLock lock/unlock owner attribution across a suspension
 and the fix is pinning lock ownership to the runnable/continuing
 thread identity rather than the instantaneous cur_thread.
 
+cont.2437 — instanceof up-cast positive pin GREEN first-try (+1 test; subclass instanceof superclass walks chain) + ref census re-confirmed isolated: 8.00 allocs/call — evidence ref-dispatch-confirm-cont2437.log.gz. Exact next: deep census cadence + instanceof down-cast negative pin (superclass NOT instanceof subclass); deferred list unchanged.
+
 cont.7189 — randomlydie correct dice-roller UI (correct range chips + 2d6 FAB) but Tap-to-Roll hit-negative (compose hit family). markor/stagefever dense.
 
 ## cont.7130 — refined false-positive candidates for the Kodein recursion guard
