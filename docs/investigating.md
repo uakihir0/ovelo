@@ -42900,3 +42900,5 @@ cont.6918 — pulse: FLAGSHIP workout tracker. Correct current date introspectio
 cont.2122 — athrow null pin GREEN:
 - athrow_null_surfaces_error_not_panic: throwing a null reference returns Err (NPE semantics) rather than silently returning or panicking internally. Throw lane extended beyond the closed census work into null-edge correctness.
 - Exact next: census re-confirmation; one correctness pin per segment; deferred list unchanged.
+
+cont.6919 — zazentimer: sessions list correct (Zazen and Kinhin 55:30 etc); START MEDITATION hit-negative (honest). studytracker/kboard/minimalist/om/dib2calc probe batch.
