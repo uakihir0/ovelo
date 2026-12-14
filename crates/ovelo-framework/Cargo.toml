@@ -4,6 +4,7 @@ description = "Android API surface: Activity, Context, Resources, Looper, View"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
 
 [dependencies]
 ovelo-dexrt = { path = "../ovelo-dexrt" }

@@ -952,7 +952,7 @@ fn view_corner_radius_inner(vm: &Vm, h: u32, desc: &str) -> i32 {
     // rides the shapeAppearance TYPE_ATTRIBUTE indirection, and the
     // naive fallback destroyed that valid chain (fossify FAB square,
     // cont.5659).
-    if shape_ev.as_ref().is_none_or(|e| (e.data_type == 0x01 && e.data == 0)) {
+    if shape_ev.as_ref().is_none_or(|e| e.data_type == 0x01 && e.data == 0) {
         if let Some(oa) = overlay_attr {
             if let Some(oe) = res.style_item(style, oa).cloned() {
                 if oe.data_type == 0x01 && oe.data != 0 {
