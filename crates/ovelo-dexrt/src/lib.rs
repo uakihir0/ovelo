@@ -31385,6 +31385,62 @@ fn float_to_double_widening_is_exact() {
     assert_eq!(r, Some(V::I32(0)), "0.1f widening must be exactly 0x3FB99999A0000000");
 }
 
+// Packed-switch boundary pin (cont.2230): the last in-range key
+// (first_key+size-1) must hit its case and the first out-of-range key
+// (first_key+size) must fall to default — the off-by-one corner of
+// range checking.
+#[test]
+fn packed_switch_boundary_keys_are_exact() {
+    fn m(name: &'static str, key_nib: u16) -> M {
+        M {
+            name,
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 2,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                (key_nib << 12) | 0x12, // u0: const/4 v0,key
+                0x002b, 0x0007, 0x0000, // u1-3: packed-switch v0,+7 — payload at unit8
+                0x6112, // u4: const/4 v1,6 — default
+                0x010f, // u5: return v1
+                0x7112, // u6: const/4 v1,7 — case target
+                0x010f, // u7: return v1
+                0x0100, 0x0002, // u8-9: packed ident, size=2 — keys 3 and 4 valid
+                0x0003, 0x0000, // u10-11: first_key 3
+                0x0005, 0x0000, // u12-13: target[0] +5 → u6 (key 3)
+                0x0005, 0x0000, // u14-15: target[1] +5 → u6 (key 4)
+            ],
+            tries: vec![],
+        }
+    }
+    let cls = C {
+        ext: false,
+        class: "Lpin/Pb;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![m("last", 4), m("past", 5)],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let last: GIdx = ix.m("Lpin/Pb;", "last").into();
+    let r = match vm.invoke(last, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("boundary hit invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(7)), "last in-range key must hit");
+    let past: GIdx = ix.m("Lpin/Pb;", "past").into();
+    let r = match vm.invoke(past, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("past-end invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(6)), "first out-of-range key must hit default");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
