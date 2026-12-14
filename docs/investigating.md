@@ -42217,3 +42217,5 @@ cont.6784 — openhab: SKIP chain verified → main (empty sitemap correct no-se
 cont.6785 — findmybus: high-fidelity welcome w/ correct emoji glyphs + radio preselection. regexcrossword: partial (snackbar yes, board empty).
 
 cont.6786 — secuso ruler #16: FLAGSHIP instrument render — cm ruler w/ correct mm subdivision ticks both edges.
+
+cont.6787 — yourlocalweather: deep chain verified — Get Started → full M3 weather dashboard (condition cards, correct no-GPS degradation, bottom-nav selection). billthefarmer currency #16: EU-flag render, rates list empty (async family).
