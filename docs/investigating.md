@@ -41547,3 +41547,5 @@ cont.6696 — tuxmath: FLAGSHIP render (Earth bitmap bg, logo, icon menu) but me
 cont.6697 — sensorkraken: logo bitmap + bottom nav render; tap row mutates selection visual (logo migrates rows) but no navigation.
 
 cont.6698 — heimdall: high-fidelity dark HUD render (search/filter/empty state). fossify filemanager: correct shell+bottom nav but file list empty (storage enumeration gap).
+
+cont.6699 — convertisseureurofranc: fmt-never-substituted family decisive evidence — "Amount to convert (%1\$s)"/"Result (%1\$s)" literal placeholders + overlapping measure-collapse. schildbach bitcoin wallet: bottom action bar renders, main area empty (sync-dependent).
