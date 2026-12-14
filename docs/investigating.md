@@ -42112,3 +42112,5 @@ cont.6769 — wave: noto/forgetmenot blank.
 cont.6770 — osmtracker: SKIP chain verified → correct empty track-list.
 
 cont.6771 — pitch_pipe: chromatic instrument render w/ correct sharp/flat enharmonic glyphs. toposuite: serif about render.
+
+cont.6772 — nztides: FLAGSHIP live tide data (Auckland, accurate tide predictions week-ahead, ASCII tide-curve canvas, correct current date, live countdown). birday: welcome render.
