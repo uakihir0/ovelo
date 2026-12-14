@@ -39505,6 +39505,127 @@ fn div_double_three_register_operand_order() {
     assert_eq!(r, Some(V::F64(5.0)), "three-register div-double must be src1 over src2");
 }
 
+// rem/mul double three-register pins (cont.2371): wide float
+// remainder and multiplication exact in the plain form — completing
+// the double arithmetic three-form matrix.
+#[test]
+fn rem_double_three_register_operand_order() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Remd3;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "D",
+            params: &[],
+            is_virtual: false,
+            regs: 6,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0018, 0x0000, 0x0000, 0x0000, 0x4004, // u0-4: const-wide v0,bits(2.5d)
+                0x0218, 0x0000, 0x0000, 0x0000, 0x3fe8, // u5-9: const-wide v2,bits(0.75d)
+                0x04af, 0x0200, // u10-11: rem-double v4,v0,v2 — op 0xaf; 2.5%0.75=0.25
+                0x0410, // u12: return-wide v4
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Remd3;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("rem-double invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::F64(0.25)), "three-register rem-double must be src1 mod src2");
+}
+
+#[test]
+fn mul_double_three_register_exact() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Muld3;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "D",
+            params: &[],
+            is_virtual: false,
+            regs: 6,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0018, 0x0000, 0x0000, 0x0000, 0x4004, // u0-4: const-wide v0,bits(2.5d)
+                0x0218, 0x0000, 0x0000, 0x0000, 0x3fe0, // u5-9: const-wide v2,bits(0.5d)
+                0x04ad, 0x0200, // u10-11: mul-double v4,v0,v2 — op 0xad
+                0x0410, // u12: return-wide v4
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Muld3;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("mul-double invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::F64(1.25)), "three-register mul-double must be exact");
+}
+
+// add-int three-register wrap pin (cont.2372): integer addition in
+// the plain form wraps two's-complement exactly — INT_MAX + 1 lands on
+// INT_MIN without trapping.
+#[test]
+fn add_int_three_register_wraps_at_max() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Addw3;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 3,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0014, 0xffff, 0x7fff, // u0-2: const v0,0x7fffffff — INT_MAX; LE units
+                0x1112, // u3: const/4 v1,1 — lit 1 A=1 → 0x1112
+                0x0290, 0x0100, // u4-5: add-int v2,v0,v1 — op 0x90
+                0x020f, // u6: return v2
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Addw3;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("add-int invoke must succeed"),
+    };
+    assert_eq!(
+        r,
+        Some(V::I32(i32::MIN)),
+        "INT_MAX + 1 must wrap to INT_MIN without trapping"
+    );
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
