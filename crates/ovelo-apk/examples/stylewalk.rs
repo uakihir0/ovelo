@@ -1,10 +1,13 @@
-use ovelo_apk::parse_arsc;
+//! Walk style inheritance chains and print selected attributes.
+use ovelo_apk::{arsc::EntryValue, parse_arsc};
+
+type StyleMap = std::collections::HashMap<u32, (String, u32, Vec<(u32, EntryValue)>)>;
 fn main() {
     let data = std::fs::read("/tmp/anki.arsc").expect("read");
     let pkgs = parse_arsc(&data).expect("parse");
     let start: u32 = 0x7f130479;
     // collect all style entries across configs (default preferred)
-    let mut styles: std::collections::HashMap<u32, (String, u32, Vec<(u32, ovelo_apk::arsc::EntryValue)>)> = Default::default();
+    let mut styles: StyleMap = Default::default();
     for pkg in &pkgs {
         for t in &pkg.types {
             if t.name != "style" { continue; }

@@ -1,9 +1,11 @@
-// quick style chain dump for fossify contacts FAB
+//! Quick style-chain dump for the Fossify Contacts FAB.
+
+type StyleMap = std::collections::HashMap<u32, (String, u32, Vec<(u32, ovelo_apk::arsc::EntryValue)>)>;
 fn main() {
     let data = std::fs::read("/tmp/contacts-arsc/resources.arsc").expect("read");
     let pkgs = ovelo_apk::parse_arsc(&data).expect("parse");
     let start: u32 = 0x7f1204e1;
-    let mut styles: std::collections::HashMap<u32, (String, u32, Vec<(u32, ovelo_apk::arsc::EntryValue)>)> = Default::default();
+    let mut styles: StyleMap = Default::default();
     let mut names: std::collections::HashMap<u32, String> = Default::default();
     for pkg in &pkgs {
         for t in &pkg.types {
@@ -14,7 +16,7 @@ fn main() {
             }
         }
     }
-    let shape = 0x7f04042fu32; let overlay = 0x7f040455u32; let corner = 0x7f040172u32;
+    let shape = 0x7f04042fu32; let corner = 0x7f040172u32;
     println!("attr-name-check: shape={:?} corner={:?}", names.get(&shape), names.get(&corner));
     let mut cur = start;
     for depth in 0..20 {

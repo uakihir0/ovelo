@@ -1,4 +1,4 @@
-// quick harness: run verify_v1 against a real foxydroid index jar
+//! Quick harness for running verify_v1 against a real foxydroid index jar.
 fn main() {
     let path = std::env::args().nth(1).expect("path");
     let bytes = std::fs::read(path).expect("read");
