@@ -45686,3 +45686,5 @@ reaches logging because the trim crash replaces it mid-construction.
 cont.2438 — instanceof down-cast negative pin GREEN first-try (+1 test; superclass NOT instanceof subclass) + deep census re-confirmed isolated: 7.02 allocs/throw — evidence deep-throw-confirm-cont2438.log.gz. instanceof matrix: exact/up/down/array-exact/array-mismatch/array-is-Object complete. Exact next: shallow census cadence + throw-null NPE or next fixture lane; deferred list unchanged.
 
 cont.7190 — e6bflightcomputer correct circular slide-rule canvas with correct scales + conversion markings (honest note: bottom clipped measure defect). meteocool/onpc dense contentful.
+
+cont.2439 — per-instance field independence pin GREEN first-try (+1 test; write to one instance never leaks into another) + shallow census re-confirmed isolated: 5.02 allocs/throw — evidence shallow-throw-confirm-cont2439.log.gz. Encoding note: 21c new-instance AA in full high byte (0x0122 = v1). Exact next: instantiate census cadence + sput/iget cross-instance vs static contrast or filled-new-array element order pin; deferred list unchanged.

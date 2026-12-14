@@ -42836,6 +42836,65 @@ fn instanceof_subclass_of_superclass_mismatches() {
     assert_eq!(r, Some(V::I32(0)), "superclass must NOT be instanceof subclass");
 }
 
+// per-instance field independence pin (cont.2439): two instances of the
+// same class have independent field storage — writing one's field does
+// not leak into the other.
+#[test]
+fn field_writes_are_per_instance() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Fpi;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[("I", "x")],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 3,
+            ins: 0,
+            outs: 1,
+            insns: vec![
+                0x0022, 0x0000, // u0-1: new-instance v0 — patched
+                0x0122, 0x0000, // u2-3: new-instance v1 — patched
+                0x3212, // u4: const/4 v2,3 — (3<<4)|2 = 0x32
+                0x0259, 0x0000, // u5-6: iput v2,v0,x — A=2 low nib, B=0 high nib → 0x02 — fref patched
+                0x1252, 0x0000, // u7-8: iget v2,v1,x — A=2, B=1 → (1<<4)|2=0x12 — reads OTHER instance — fref patched
+                0x020f, // u9: return v2
+            ],
+            tries: vec![],
+        }],
+    };
+    ovelo_dex::testdex::extra_fref("Lpin/Fpi;", "I", "x");
+    let (mut bytes, ix) = build(&[cls]);
+    let ty = ix.t("Lpin/Fpi;") as u16;
+    let fx = ix.f("Lpin/Fpi;", "x") as u16;
+    let mut patched_ty = 0;
+    let mut patched_f = 0;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        let u = u16::from_le_bytes([bytes[i], bytes[i + 1]]);
+        if u == 0x0022 || u == 0x0122 {
+            bytes[i + 2..i + 4].copy_from_slice(&ty.to_le_bytes());
+            patched_ty += 1;
+        } else if u == 0x0259 || u == 0x1252 {
+            bytes[i + 2..i + 4].copy_from_slice(&fx.to_le_bytes());
+            patched_f += 1;
+        }
+    }
+    assert_eq!(patched_ty, 2, "both new-instance sites patched");
+    assert_eq!(patched_f, 2, "both field sites patched");
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Fpi;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("per-instance field invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(0)), "other instance's unwritten field must be zero — no leakage");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
