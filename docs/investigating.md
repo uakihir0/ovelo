@@ -41785,3 +41785,51 @@ cont.6717 — omninotes (major): onboarding render flagship + ViewPager swipe ch
   Expected value moderate; implement when widget profiles justify.
 - Suite 932+1 green (virtual_ref test added — count growing);
   UNPUSHED 0; disk 1.4Gi.
+
+cont.6718 — pianoli: LANDSCAPE piano keyboard render — correct black-key overlap layout, full octave colors; window rotation handled. Sound/press unverifiable visually.
+
+## cont.6600 — design note: worker-only main-park draining vs device semantics
+
+Analysis ahead of the r20 gate verdict on making OVELO_MAINPARK_WORKERONLY
+the default. The flag changes one decision inside park_drain_within: when
+the MAIN thread is parked (nested drain, depth<8), drain only
+worker-attributed runnables instead of everything.
+
+**Why this matches device semantics more closely than the default:** on
+Android, when the main thread blocks inside runBlocking/park, other
+main-dispatched coroutines CANNOT run — the single main thread is busy
+parking. ovelo's default nested drain instead interleaves other
+main-attributed coroutines into the parking main thread's timeslice —
+an interleaving real Android never exhibits. Dex code written against
+Android's serialization assumptions (menu inflation completing before
+any other main coroutine observes the menu) is then exposed to
+half-constructed state — the menu-NPE race mechanism (cont.6507).
+
+**The deadlock surface:** if the parked main waits for completion of a
+coroutine that is itself main-attributed, worker-only draining can never
+complete it — the park unwinds with ovelo.park error or burns the spin
+budget. On device this same shape is a genuine hard deadlock, so
+correctly-written dex never depends on it. The regression risk is
+therefore limited to (a) dex that accidentally relies on ovelo's
+over-permissive interleaving — exactly the race-family we want to
+eliminate — or (b) ovelo's own host machinery mis-attributing main work
+that host primitives depend on (the attribution is enqueue-time
+`runnable_main`, and host-internal completions sometimes ride
+main-attributed posts even when device semantics would make them
+worker). Risk (b) is the one to watch in r20: compose's heavyweight
+main-dispatched apply/recompose machinery is the stress test.
+
+**Preliminary telemetry (cont.6599):** AnkiDroid 3/3 clean complete
+boots, menu-NPE 0/3, tasks.org firstboot harness PASS. If r20 gates
+green: make it the default with an inverse escape hatch
+(OVELO_MAINPARK_ALL) rather than deleting the knob, then re-gate.
+
+cont.6719 — secuso battleship (#15): deep chain — SKIP onboarding → game setup (mode/board-size correct) → RANDOM PLACEMENT → game screen with FIRE/HELP. Board grid doesn't render (custom game-grid family, same as minesweeper).
+
+cont.6720 — chess clock FLAGSHIP: tap starts game — bottom clock turns green (active-player state correct) + live countdown 10:00→9:52 matching real elapsed time. Timer arithmetic end-to-end.
+
+cont.6721 — nyan: animated starfield renders (canvas animation pipeline live — sprite frames advancing).
+
+cont.6722 — lrceditor: correct empty-state render but FAB no-op (FAB hit family app-dependent).
+
+cont.6723 — billthefarmer tuner (#12): flagship instrument render — C0/+0.00¢/440.00Hz reference correct, musical staff clefs, cents scale, "Sample rate: 44100" audio introspection correct.
