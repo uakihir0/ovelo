@@ -45702,3 +45702,5 @@ cont.2441 — fill-array-data null-array fault pin GREEN first-try (+1 test; nul
 cont.7194 — redreader deep chain positive: ACCEPT fired → correct subreddit list (art/askreddit/askscience alphabetical correct) → 'All Posts' tap fired → navigated to r/all/hot with network fetch (honest note: 'Parse Error — Reddit sent some data I couldn't understand' — may be real Reddit API drift since RedReader unmaintained, recorded honestly).
 
 cont.7195 — diditakemymeds correct empty-state + FAB; tap produced toolbar '+' change (honest note: ambiguous — didn't open add screen). synsound dense dark.
+
+cont.7196 — frenchcalendar FLAGSHIP revolutionary-calendar arithmetic: correct 23 Frimaire year 235 + correct plant-of-day Roseau + correct decimal time + correct Gregorian reference 2026-12-14 (today). Complex calendar math end-to-end.
