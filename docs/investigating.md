@@ -43019,6 +43019,8 @@ cont.2141 — wide instance field pin GREEN + shallow-throw census confirm:
 - Shallow-throw 1125ns/5.02 allocs/throw re-confirmed isolated on current tree (evidence: shallow-throw-confirm-cont2141.log.gz) — floor intact. Throw census surfaces now re-confirmed at both depths this era (deep 7.02 cont.2119, shallow 5.02 cont.2141).
 - Exact next: census re-confirmations; one correctness pin per segment; deferred list unchanged.
 
+cont.6937 — timenotification: FLAGSHIP instrument — correct battery introspection (5.0 V — standard charge voltage), live voltage graph canvas with axis labels, size controls, correct radio preselection (WHITE). buran: about page render correct. opendrummer/fourthtools/searchbar/contactevents/datastats probed in wave.
+
 cont.2142 — docs/evidence census-floor refresh LANDED:
 - docs/evidence/census-floors-cont2142.md: full census table with post-merge floors + per-lane re-confirmation pointers, measured-win before/after table (scalar -56%, deep-throw -22%, instantiate -67/-60%), and the data-backed closures written as final rejects with exact numbers — including cont.2086's shallow-throw closure (4.02 construct-only vs 5.02 throw = exactly 1.00 throw-mechanism alloc). The long-carried evidence-refresh item is now landed, not banked.
 - Exact next: one correctness pin per segment; census re-confirmations; deferred list unchanged.
