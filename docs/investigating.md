@@ -45990,3 +45990,5 @@ to the dex, so device avoidance must come from INPUTS, not threading:
     in the bundled kotlin version.
 (c) The user-facing severity model is unchanged: everything in
     feeder funnels through this one bug.
+
+cont.7215 — GAME #37 secuso dicer (family #28): OKAY chain → correct main (5 dice correct pip faces) → ROLL THE DICE fired: re-rolled 5+1+4+4+6 with Sum: 20 EXACTLY matching pip arithmetic — dice+sum chain end-to-end. Honest note: 'Number of dice: 56'/'Number of faces:' label overlap (measure family).
