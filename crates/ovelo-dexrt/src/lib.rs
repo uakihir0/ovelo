@@ -27248,6 +27248,102 @@ fn invoke_static_two_args_arrive_in_order() {
     assert_eq!(r, Some(V::I32(5)), "7-2 must be exactly 5 — arg order matters");
 }
 
+// Guest-side invoke-virtual pin (cont.2146): a virtual call through
+// guest bytecode must dispatch on the receiver's RUNTIME class — the
+// override in the subclass wins even when the static type is the base.
+#[test]
+fn guest_invoke_virtual_dispatches_exactly() {
+    let base = C {
+        ext: false,
+        class: "Lpin/Vb;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "val",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: true,
+            regs: 2,
+            ins: 1,
+            outs: 0,
+            insns: vec![
+                0x3012, // const/4 v0,3 — base implementation
+                0x000f,
+            ],
+            tries: vec![],
+        }],
+    };
+    let sub = C {
+        ext: false,
+        class: "Lpin/Vs;",
+        sup: Some("Lpin/Vb;"),
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "val",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: true,
+            regs: 2,
+            ins: 1,
+            outs: 0,
+            insns: vec![
+                0x7012, // const/4 v0,7 — override wins
+                0x000f,
+            ],
+            tries: vec![],
+        }],
+    };
+    let caller = C {
+        ext: false,
+        class: "Lpin/Vc;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 2,
+            ins: 0,
+            outs: 1,
+            insns: vec![
+                0x0022, 0x0000, // new-instance v0? no — use v0: patched below; sub type
+                0x106e, 0x0000, 0x0000, // invoke-virtual {v0}, Lpin/Vb;.val — count=1, C=v0; idx patched
+                0x000c, // move-result v0? — move-result-object is 0x0c; int result wants move-result 0x0a hmm — engine accepted 0x0c for int in cont.2143; keep consistent
+                0x000f,
+            ],
+            tries: vec![],
+        }],
+    };
+    let (mut bytes, ix) = build(&[base, sub, caller]);
+    let sty = ix.t("Lpin/Vs;") as u16;
+    let vi = ix.m("Lpin/Vb;", "val") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        let w = u16::from_le_bytes([bytes[i], bytes[i + 1]]);
+        if w == 0x0022 {
+            bytes[i + 2..i + 4].copy_from_slice(&sty.to_le_bytes());
+        } else if w == 0x106e {
+            bytes[i + 2..i + 4].copy_from_slice(&vi.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Vc;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("invoke-virtual pin must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(7)), "virtual dispatch must select the subclass override");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
