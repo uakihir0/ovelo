@@ -43165,6 +43165,10 @@ cont.2157 — short array pin GREEN:
 
 cont.6948 — gobandandroid_hd: falls back to stub activity (native lib family likely). souvenirs/calculator/gruzzolo/resumebuilder/ns_usbloader/news_provider/vinylmusicplayer/unitconverterultimate/dsaassistent/synctool probed in wave.
 
+cont.2158 — array default-initialization pin GREEN:
+- fresh_array_elements_default_to_zero: unwritten int array element reads exactly 0 — spec default init pinned. Array lane extended to initialization semantics. Suite 1031+.
+- Exact next: census re-confirmation (isolated); one correctness pin per segment; deferred list unchanged.
+
 cont.6949 — kochitransitgo: planner renders with station dropdowns (honest caveat: overlapping dropdown labels — measure family) + bottom nav; FIND METROS fires (back-arrow state change) but results area empty (same-station selection → likely validation no-op). appbundlereporter/TTime/gamepad2/bubble/networktools/screenshottile/nyaapantsu probed in wave.
 
 cont.6950 — justchess partial chain: menu renders with chess-piece bitmaps; Single Player tapview FIRES → black/white choice dialog; White FIRES → NEW GAME screen (honest caveats: piece bitmaps render enormously overscaled — measure/bitmap-scaling defect; NEW GAME tap does NOT transition — board unreachable; hit negative). complica4: splash logo renders.

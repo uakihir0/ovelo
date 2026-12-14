@@ -27932,6 +27932,58 @@ fn short_array_reads_sign_extend() {
     assert_eq!(r, Some(V::I32(-256)), "short 0xff00 must read back sign-extended as -256");
 }
 
+// Array default-initialization pin (cont.2158): fresh array elements
+// must read as zero without any write — spec-required default init,
+// and uninitialized-slot garbage would corrupt every consumer.
+#[test]
+fn fresh_array_elements_default_to_zero() {
+    ovelo_dex::testdex::extra_type("[I");
+    let cls = C {
+        ext: false,
+        class: "Lpin/Az;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 4,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x3012, // const/4 v0,3 — size
+                0x0123, 0x0000, // new-array v1,v0 — patched
+                0x2012, // const/4 v2,0 — wait reg/lit inverted? const/4 v2,0 → 0x0212 lit0 reg2: 0x12|(2<<8)|(0<<12)=0x0212
+                0x0344, 0x0102, // aget v3,v1,v2 — op 0x44; BB=v1 low=1, CC=v2 high=2 → 0x0102? low byte BB=v1=1, high CC=v2=2 → u16 0x0201
+                0x030f, // return v3
+            ],
+            tries: vec![],
+        }],
+    };
+    // fix the two miswritten units before building: const/4 v2,0 and aget operand
+    let mut cls = cls;
+    cls.methods[0].insns[3] = 0x0212; // const/4 v2,0
+    cls.methods[0].insns[5] = 0x0201; // aget operand: BB=v1 low byte 0x01, CC=v2 high byte 0x02 → 0x0201
+    let (mut bytes, ix) = build(&[cls]);
+    let ty = ix.t("[I") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x0123 {
+            bytes[i + 2..i + 4].copy_from_slice(&ty.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Az;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("array default invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(0)), "unwritten int array element must read exactly 0");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
