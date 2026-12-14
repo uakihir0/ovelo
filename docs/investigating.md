@@ -46113,3 +46113,5 @@ cont.7248 — catch_dispatch_preserves_existing_register_values pin GREEN (+1 te
 cont.7249 — yetcalc glyph-corruption specimen: keypad keys render wrong/duplicated glyphs (8→ξ-like, chevron artifacts on every key) — same class as nanji/currencies substitution family. billthefarmer notes/wifiremoteplay dense positives.
 
 cont.7250 — cathunt live scene progression verified: cardboard box spawned + plant repositioned between frames (object spawning loop live) + correct score HUD/instructions. Honest: center taps hit nothing (targets at random positions) so hit-causality unverified. wadoku/fairphone.checkup/vishnu.quotes dense positives.
+
+cont.7251 — hayago correct chess-clock render (dual mirrored 10:00 faces + correct control bar) but clock-face taps hit-negative x2 (recorded honestly). meditationassistant/kochitransitgo/hubzilla dense positives.
