@@ -43638,3 +43638,7 @@ itself is implemented (P_POPUP_ROOT/P_DIALOG_BUTTON_WHICH) and works.
 Minor cosmetic leaf noted: the dialog title/body overlap slightly
 ("Disclaimer" over the body text) — dialog measure spacing, low
 priority.
+
+cont.2206 — packed-switch negative keys pin GREEN:
+- packed_switch_dispatches_on_negative_keys: first_key -5 hit → case, out-of-range positive → default — signed first_key indexing pinned. Switch coverage now spans packed positive+negative, sparse positive+signed, fill-array payload. Suite 1071+.
+- Exact next: iput-wide/iget-wide field roundtrip or ushr-int logical shift pin; census cadence maintained; deferred list unchanged.

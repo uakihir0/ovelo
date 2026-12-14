@@ -30427,6 +30427,62 @@ fn wide_array_roundtrip_preserves_high_bits() {
     assert_eq!(r, Some(V::I32(0)), "cmp-long of original vs roundtrip must be 0 — both halves preserved");
 }
 
+// Packed-switch negative-key pin (cont.2206): first_key is a signed
+// s32 — keys below zero must index the table by (key - first_key),
+// not raw key. Negative keys are the sign-extension corner of the
+// packed payload format.
+#[test]
+fn packed_switch_dispatches_on_negative_keys() {
+    ovelo_dex::testdex::extra_type("[I");
+    fn m(name: &'static str, key_nib: u16) -> M {
+        M {
+            name,
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 2,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                (key_nib << 12) | 0x12, // u0: const/4 v0,key — signed nibble: 0xb = -5
+                0x002b, 0x0007, 0x0000, // u1-3: packed-switch v0,+7 — payload at unit8
+                0x6112, // u4: const/4 v1,6 — default
+                0x010f, // u5: return v1
+                0x7112, // u6: const/4 v1,7 — case target
+                0x010f, // u7: return v1
+                0x0100, 0x0001, // u8-9: packed ident, size=1
+                0xfffb, 0xffffu16, // u10-11: first_key -5 s32 le
+                0x0005, 0x0000, // u12-13: target[0] +5 from unit1 → unit6
+            ],
+            tries: vec![],
+        }
+    }
+    let cls = C {
+        ext: false,
+        class: "Lpin/Pn;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![m("hit", 0xb), m("miss", 2)],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let hit: GIdx = ix.m("Lpin/Pn;", "hit").into();
+    let r = match vm.invoke(hit, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("hit invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(7)), "negative in-range key must hit the case");
+    let miss: GIdx = ix.m("Lpin/Pn;", "miss").into();
+    let r = match vm.invoke(miss, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("miss invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(6)), "out-of-range positive key must hit default");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
