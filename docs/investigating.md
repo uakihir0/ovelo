@@ -42961,6 +42961,23 @@ cont.2130 — float comparison NaN pin GREEN:
 
 cont.6930 — trailence: IMPORTANT counter-evidence — WebView content RENDERS (full landing page with feature pills, bitmap screenshots, styled buttons) — webview pipeline is NOT universally dead; acode/waistline failures are specifically the android_asset/local-file path, remote/simple pages render. Honest caveat: in-page button tap hit-negative (webview hit-routing family, consistent with datum evidence).
 
+cont.2131 — const-string pin GREEN:
+- const_string_yields_live_reference: string literal loads as a live non-null reference through return-object — the highest-traffic literal path pinned. String lane opened. Suite 1005+.
+- Exact next: instantiate census re-confirmation; one correctness pin per segment; deferred list unchanged.
+
 cont.6931 — duckassist (Duck.ai webwrapped): webview content renders FULLY — complex page with logo bitmap, input pill, model selector dropdown, suggestion chips, styled links. Strong webview-positive evidence #2 (after trailence). Honest caveat: in-webview input/hit negative (type doesn't land, hit-routing family). mhworlddatabase: correct tabs shell but monster list empty (db-seed/async family).
 
 cont.6932 — wave batch (post-rotation, rebuilt probe w/ lane float pins cont.2130): bookwyrm login renders correctly (dark M3, field labels, LOG IN). uhabits blank on two boots (compose attach family — confirmed not cold-boot flake). disky/setter/sepia/apod/vanillify/wallpaperexport/cyclestreets probed.
+
+cont.2132 — instance field roundtrip pin GREEN + instantiate census confirm:
+- iput_iget_roundtrip_reads_back_exact_value: write 7 read back exactly 7 — field slot identity pinned value-first. Field lane extended.
+- Instantiate 3.00/4.00 allocs/call re-confirmed isolated on current tree (evidence: instantiate-confirm-cont2132.log.gz) — post-merge floor intact.
+- Exact next: census re-confirmations; one correctness pin per segment; deferred list unchanged.
+
+cont.2133 — cmp-long pin GREEN:
+- cmp_long_signs_are_exact: less=-1, equal=0, greater=+1 all exact through wide register pairs (const-wide/16 sign-extended loading). Wide-comparison lane opened. Suite 1008+.
+- Exact next: wide-array lane probe; census re-confirmation; deferred list unchanged.
+
+cont.2134 — wide-array pin GREEN:
+- wide_array_element_roundtrip_is_exact: aput-wide/aget-wide threads the register pair through array storage exactly (7 reads back 7) — wide array lane opened. Array coverage now spans int/object/wide elements plus the negative pins.
+- Exact next: array-store type mismatch pin (ArrayStoreException); census re-confirmation; deferred list unchanged.

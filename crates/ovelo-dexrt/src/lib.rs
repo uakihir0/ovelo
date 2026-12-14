@@ -26518,6 +26518,196 @@ fn float_compare_nan_bias_is_correct() {
     assert_eq!(r, Some(V::I32(1)), "cmpg-float NaN bias must be +1");
 }
 
+// const-string pin (cont.2131): loading a string literal must yield
+// a live reference — string constants are the highest-traffic literal
+// in real apps, and the interning path must produce a usable object.
+#[test]
+fn const_string_yields_live_reference() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Cs;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &["hello-pin"],
+            ret: "Ljava/lang/Object;",
+            params: &[],
+            is_virtual: false,
+            regs: 1,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x001a, 0x0000, // const-string v0, string@0 — 21c, idx patched
+                0x0011, // return-object v0
+            ],
+            tries: vec![],
+        }],
+    };
+    let (mut bytes, ix) = build(&[cls]);
+    let si = ix.s_idx("hello-pin") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x001a {
+            bytes[i + 2..i + 4].copy_from_slice(&si.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Cs;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("const-string invoke must succeed"),
+    };
+    match r {
+        Some(V::Ref(h)) => assert!(h != 0, "string reference must be live, not null"),
+        other => panic!("const-string must yield a reference, got {other:?}"),
+    }
+}
+
+// Instance field roundtrip pin (cont.2132): iput then iget on the
+// same object must read back the exact value — field slot identity
+// across write/read is the backbone of all guest state.
+#[test]
+fn iput_iget_roundtrip_reads_back_exact_value() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Fd;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[("I", "x")],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 3,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0022, 0x0000, // new-instance v0, Lpin/Fd;
+                0x7112, // const/4 v1,7 — reg bits 8-11, lit bits 12-15
+                0x0159, 0x0000, // iput v1,v0,field — A=value bits8-11, B=obj bits12-15, idx patched
+                0x0252, 0x0000, // iget v2,v0,field — A=2 low nibble of high byte, B=0
+                0x020f, // return v2
+            ],
+            tries: vec![],
+        }],
+    };
+    let (mut bytes, ix) = build(&[cls]);
+    let ty = ix.t("Lpin/Fd;") as u16;
+    let fi = ix.f("Lpin/Fd;", "x") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        let w = u16::from_le_bytes([bytes[i], bytes[i + 1]]);
+        if w == 0x0022 {
+            bytes[i + 2..i + 4].copy_from_slice(&ty.to_le_bytes());
+        } else if w == 0x0159 || w == 0x0252 {
+            bytes[i + 2..i + 4].copy_from_slice(&fi.to_le_bytes());
+        }
+    }
+    let mut v = vm(bytes);
+    let r = v.run("Lpin/Fd;", "mk", &[]).unwrap();
+    assert_eq!(r, Some(V::I32(7)), "iget must read back exactly what iput wrote");
+}
+
+// cmp-long pin (cont.2133): the wide comparison must thread register
+// pairs and sign exactly — less, equal, greater all asserted through
+// one fixture since the bias directions are the classic defect.
+#[test]
+fn cmp_long_signs_are_exact() {
+    fn m(name: &'static str, a: i16, b: i16) -> M {
+        M {
+            name,
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 5,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0016, a as u16, // const-wide/16 v0,a — sign-extended pair v0-v1
+                0x0216, b as u16, // const-wide/16 v2,b — pair v2-v3
+                0x042f, 0x0200, // cmp-long v4,v0,v2 — BB=v0 low, CC=v2 high
+                0x040f, // return v4
+            ],
+            tries: vec![],
+        }
+    }
+    let cls = C {
+        ext: false,
+        class: "Lpin/Cl;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![m("lt", 5, 7), m("eq", 7, 7), m("gt", 7, 5)],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    for (name, want) in [("lt", -1), ("eq", 0), ("gt", 1)] {
+        let midx: GIdx = ix.m("Lpin/Cl;", name).into();
+        let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+            Ok(v) => v,
+            Err(_) => panic!("cmp-long {name} invoke must succeed"),
+        };
+        assert_eq!(r, Some(V::I32(want)), "cmp-long {name} sign wrong");
+    }
+}
+
+// Wide-array pin (cont.2134): aput-wide/aget-wide must thread the
+// register pair through array storage exactly — wide elements are the
+// defect-prone corner of array storage (pair alignment + endianness).
+#[test]
+fn wide_array_element_roundtrip_is_exact() {
+    ovelo_dex::testdex::extra_type("[J");
+    let cls = C {
+        ext: false,
+        class: "Lpin/Wa;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 7,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x3012, // const/4 v0,3 — size
+                0x0123, 0x0000, // new-array v1,v0,[J — idx patched
+                0x0216, 0x0007, // const-wide/16 v2,7 — pair v2-v3
+                0x0012, // const/4 v0,0 — index
+                0x024c, 0x0001, // aput-wide v2,v1,v0 — BB low=v1, CC high=v0
+                0x0445, 0x0001, // aget-wide v4,v1,v0 — pair v4-v5
+                0x4684, // long-to-int v6,v4 — high byte (B<<4)|A = 0x46
+                0x060f, // return v6
+            ],
+            tries: vec![],
+        }],
+    };
+    let (mut bytes, ix) = build(&[cls]);
+    let ty = ix.t("[J") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x0123 {
+            bytes[i + 2..i + 4].copy_from_slice(&ty.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Wa;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("wide array invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(7)), "wide array element must read back exactly");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
