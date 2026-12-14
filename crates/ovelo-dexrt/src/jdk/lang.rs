@@ -623,6 +623,16 @@ fn type_param_names(desc: &str) -> &'static [&'static str] {
         | "Ljava/util/TreeMap;"
         | "Ljava/util/concurrent/ConcurrentMap;"
         | "Ljava/util/concurrent/ConcurrentHashMap;" => &["K", "V"],
+        // java.lang generics — kotlin-reflect's java-resolution consistency
+        // checks compare the LazyJavaClass type-parameter count against the
+        // deserialized kotlin counterpart (kotlin.Comparable<T> etc), so a
+        // missing entry is not a cosmetic gap: it hard-fails member
+        // introspection of every kotlin class whose type graph mentions
+        // String/Comparable/Enum (reflectrepro bisect chain).
+        "Ljava/lang/Comparable;" | "Ljava/lang/Class;"
+        | "Ljava/util/Comparator;" | "Ljava/util/Iterator;" | "Ljava/util/ListIterator;"
+        | "Ljava/util/Optional;" | "Ljava/util/Spliterator;" => &["T"],
+        "Ljava/lang/Enum;" => &["E"],
         _ => &[],
     }
 }
@@ -4976,8 +4986,6 @@ fn class_name_resolvable(vm: &Vm, d: &str) -> bool {
             "Lsun/",
             "Lcom/sun/",
             "Landroid/",
-            "Lkotlin/",
-            "Lkotlinx/",
             "Lorg/json/",
             "Lorg/xmlpull/",
             "Lorg/apache/http/",
@@ -5061,8 +5069,6 @@ pub(crate) fn class_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<
                     "Lsun/",
                     "Lcom/sun/",
                     "Landroid/",
-                    "Lkotlin/",
-                    "Lkotlinx/",
                     "Lorg/json/",
                     "Lorg/xmlpull/",
                     // Android's boot classpath bundles only a FIXED subset
@@ -5312,6 +5318,10 @@ pub(crate) fn class_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<
             Some(Some(V::I32(ok as i32)))
         }
         "getSuperclass" => {
+            if crate::dbg_flag("OVELO_CREFDBG") {
+                let dd = class_desc_of(vm, match args[0] { V::Ref(h) => h, _ => 0 }).unwrap_or_default();
+                eprintln!("[cref] getSuperclass({dd})");
+            }
             // `s()` returns None for `Obj::Class` mirrors — resolve the
             // descriptor via `class_desc_of` so `SomeType.class` works,
             // then walk the real dex superclass (`super_desc`) before
@@ -5354,25 +5364,46 @@ pub(crate) fn class_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<
                 V::Ref(h) => class_desc_of(vm, h).unwrap_or_default(),
                 _ => String::new(),
             };
+            // Interfaces and java.lang.Object have NO generic superclass —
+            // the reflective contract is null. Falling through to the
+            // fabrication below handed every interface a fake
+            // `Object<Object>`-shaped supertype; kotlin-reflect's
+            // ReflectJavaClass.getSupertypes consumes exactly this method
+            // and the cyclic/poisoned type graph circularly re-entered
+            // LockBasedStorageManager lazy cells (reflectrepro, cont.7215).
+            let is_iface =
+                !d.is_empty() && !d.starts_with('[') && class_is_interface(vm, &d);
+            if is_iface || d == OBJ {
+                return Ok(Some(Some(V::Ref(0))));
+            }
             if let Some(sig) = class_signature(vm, &d) {
                 if let Some(v) = generic_superclass_value(vm, &sig) {
                     return Ok(Some(Some(v)));
                 }
             }
-            let sup = host_supers(&d)
-                .first()
-                .map(|x| (*x).to_string())
-                .or_else(|| vm.super_desc(&d));
+            // Non-generic superclass: the reflective contract yields the
+            // superclass Class object itself — NOT a fabricated
+            // ParameterizedType. The earlier fallback minted
+            // `ParameterizedType(raw=sup, args=[Object])` for every class,
+            // corrupting every java type graph kotlin-reflect builds.
+            let sup = vm.super_desc(&d).or_else(|| {
+                let t = host_supers(&d);
+                if t.first().map(|x| x.starts_with("Ljava/") || x.starts_with("Lkotlin/")) == Some(true)
+                    && !class_is_interface(vm, t[0])
+                {
+                    Some((*t.first().unwrap()).to_string())
+                } else {
+                    None
+                }
+            });
             match sup {
-                Some(sup) => {
-                    let raw = V::Ref(vm.class_handle(&sup));
-                    let obj = V::Ref(vm.class_handle(OBJ));
-                    let args_arr = arr(vm, "Ljava/lang/reflect/Type;", vec![obj]);
-                    let h =
-                        vm.alloc_host("Ljava/lang/reflect/ParameterizedType;", HostState::Empty);
-                    pseudo_set(vm, h, P_TARGET, raw);
-                    pseudo_set(vm, h, P_DATA, args_arr);
-                    Some(Some(V::Ref(h)))
+                Some(sup) => Some(Some(class_obj(vm, sup))),
+                None if !d.is_empty() && d != OBJ => {
+                    if vm.type_index_of(&d).is_some() || !host_supers(&d).is_empty() {
+                        Some(Some(class_obj(vm, OBJ.into())))
+                    } else {
+                        Some(Some(V::Ref(0)))
+                    }
                 }
                 None => Some(Some(V::Ref(0))),
             }
@@ -5405,6 +5436,9 @@ pub(crate) fn class_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<
                 },
             )
             .unwrap_or_default();
+            if crate::dbg_flag("OVELO_CREFDBG") {
+                eprintln!("[cref] methods({owner})");
+            }
             let items = vm.declared_method_mirrors(&owner);
             Some(Some(arr(vm, "Ljava/lang/reflect/Method;", items)))
         }

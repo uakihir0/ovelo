@@ -6746,6 +6746,12 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
             OBJ,
         ],
         "Ljava/util/Collections$EmptyIterator;" => &[OBJ, "Ljava/util/Iterator;"],
+        // java.util.ServiceLoader implements Iterable<S> — kotlin-reflect's
+        // MetadataExtensions.INSTANCES init check-casts the loader to
+        // Iterable and iterated it; without the edge the cast threw and
+        // EVERY kotlin-metadata read in kotlin-reflect/moshi/serialization
+        // blew up (reflectrepro harness, cont.7215).
+        "Ljava/util/ServiceLoader;" => &[OBJ, "Ljava/lang/Iterable;"],
         "Ljava/util/Collections$EmptyListIterator;" => {
             &[OBJ, "Ljava/util/ListIterator;", "Ljava/util/Iterator;"]
         }
