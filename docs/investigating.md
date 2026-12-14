@@ -41843,3 +41843,5 @@ cont.6726 — muellerma stopwatch: scaffold "Tap me" screen; tap feedback unveri
 cont.6727 — bobball: custom game canvas renders (grid+sprites visible, small scale). openbike: login render.
 
 cont.6728 — padland: SKIP chain verified — main screen with correct empty state, CREATE DOCUMENT button, dual FABs. advancedpassgen: shell only.
+
+cont.6729 — ufirewall (AFWall+): correct root-check flow render. babyname no window.
