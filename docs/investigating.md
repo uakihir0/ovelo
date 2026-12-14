@@ -45015,6 +45015,8 @@ webview/cookie/UA/z-order/jobparameters/reflective-boxing series.
 
 cont.2381 — rem-double NaN propagation pin GREEN (+1 test): IEEE quiet-NaN propagates through wide remainder untrapped. Exact next: invoke-interface dispatch or float-to-int saturation re-pin check + deep-throw census cadence; deferred list unchanged.
 
+cont.7131 — equate mixed chain: OK dismisses changelog (dismiss-chain positive) BUT keypad labels render near-invisible faint-on-light (contrast/color defect specimen — conversion labels IN/FT/YD barely visible). cointrend/OpenTeleScopeVR dark contentful; ethicnotes contentful.
+
 cont.2382 — cmpl-float operand-order pin GREEN (+1 test): 2.5 cmpl 0.5 = +1 discriminates src1-vs-src2 order. Exact next: cmpg-double operand order or cmp-long order pins + deep-throw census cadence; deferred list unchanged.
 
 cont.2383 — cmp-long operand-order pin GREEN (+1 test) + deep-throw census re-confirmed isolated: 7.02 allocs/throw, 2357ns — evidence deep-throw-confirm-cont2383.log.gz. Exact next: cmpg-double operand-order pin + instantiate census cadence; deferred list unchanged.
