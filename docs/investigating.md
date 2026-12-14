@@ -43501,3 +43501,5 @@ cont.6980 — isphoneencrypted: red status shape renders but answer text missing
 cont.2189 — virtual inheritance pin GREEN:
 - invoke_virtual_inherits_superclass_method: non-overridden method invoked on subclass instance walks to superclass impl exactly. Virtual dispatch coverage: exact dispatch, null receiver, inheritance walk, (override precedence covered in interface lane). Suite 1056+.
 - Exact next: virtual override-on-subclass pin (subclass impl wins over superclass) or next lane; census cadence maintained; deferred list unchanged.
+
+cont.6981 — blorpblorp (Lemmy client) LIVE FEED FLAGSHIP: real posts with communities (c/soulslike@lemmy.zip, c/technology@lemmy.world) + decoded thumbnails + vote/comment counts + timestamps + correct bottom nav — 2nd independent Lemmy client live-feed evidence (after Voyager): network→decode→render end-to-end reproduces across clients.
