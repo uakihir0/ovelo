@@ -29511,6 +29511,79 @@ fn invoke_static_wide_arg_arrives_in_pair() {
     assert_eq!(r, Some(V::I32(5)), "wide argument 0x100000005L must arrive with both halves in the pair");
 }
 
+// Mixed wide+scalar argument ordering pin (cont.2187): for (int,
+// long) the int sits in the first tail slot and the long pair
+// follows — never swapped or misaligned. Callee computes int*2 +
+// (int)long = 3*2 + 5 = 11 exactly.
+#[test]
+fn invoke_static_mixed_args_arrive_in_order() {
+    let callee = M {
+        name: "take",
+        lits: &[],
+        ret: "I",
+        params: &["I", "J"],
+        is_virtual: false,
+        regs: 6,
+        ins: 3, // tail: v3=int, v4-v5=long pair
+        outs: 0,
+        insns: vec![
+            0x0390, 0x0303, // add-int v3,v3,v3 — int doubled in place (AA=3; BB=3,CC=3 → 0x0303)
+            0x0084, // long-to-int v0,v4 — high byte (B<<4)|A = (4<<4)|0 = 0x40 — patched below
+            0x0390, 0x0003, // add-int v3,v3,v0 — BB=v3 low=3, CC=v0 high=0 → 0x0003
+            0x030f, // return v3
+        ],
+        tries: vec![],
+    };
+    let caller = M {
+        name: "mk",
+        lits: &[],
+        ret: "I",
+        params: &[],
+        is_virtual: false,
+        regs: 6,
+        ins: 0,
+        outs: 3,
+        insns: vec![
+            0x3012, // const/4 v0,3 — int arg
+            0x0116, 0x0001, // const-wide/16 v1,1
+            0x0413, 0x0020, // const/16 v4,32
+            0x01a3, 0x0401, // shl-long v1,v1,v4 — AA=1; BB=v1 low=1, CC=v4 high=4 → 0x0401 — 0x100000000
+            0x0316, 0x0005, // const-wide/16 v3,5
+            0x019b, 0x0301, // add-long v1,v1,v3 — BB=v1 low=1, CC=v3 high=3 → 0x0301 — 0x100000005 in v1-v2
+            // invoke-static {v0,v1,v2} take — count3 bits12-15 → 0x3071; third u16 C=v0=0, D=v1=1 bits4-7, E=v2=2 bits8-11 → 0x0210
+            0x3071, 0x0000, 0x0210, // idx patched
+            0x050a, // move-result v5
+            0x050f, // return v5
+        ],
+        tries: vec![],
+    };
+    let mut callee = callee;
+    callee.insns[2] = 0x4084; // long-to-int v0,v4 — (4<<4)|0 = 0x40
+    let cls = C {
+        ext: false,
+        class: "Lpin/Mxarg;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![callee, caller],
+    };
+    let (mut bytes, ix) = build(&[cls]);
+    let mi = ix.m("Lpin/Mxarg;", "take") as u16;
+    for i in (0..bytes.len().saturating_sub(6)).step_by(2) {
+        if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x3071 {
+            bytes[i + 2..i + 4].copy_from_slice(&mi.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Mxarg;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("mixed args invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(11)), "int*2+(int)long must be exactly 3*2+5=11 — slots aligned");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern

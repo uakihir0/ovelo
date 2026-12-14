@@ -43484,3 +43484,7 @@ cont.2185 — monitor reentrancy pin GREEN:
 cont.2186 — wide invoke argument pin GREEN:
 - invoke_static_wide_arg_arrives_in_pair: 0x100000005L crosses invoke-static with both halves in the callee's register-tail pair (truncates to exactly 5) — wide param slot layout pinned. Invoke coverage now spans scalar/wide/object args both directions. Suite 1054+.
 - Exact next: mixed wide+scalar arg ordering pin or next lane; census cadence maintained; deferred list unchanged.
+
+cont.2187 — mixed wide+scalar arg ordering pin GREEN:
+- invoke_static_mixed_args_arrive_in_order: (int,long) tail layout exact — int in first slot, wide pair following; 3*2+5=11 exactly. 35c multi-register encoding nail-down refreshed: count bits12-15, C/D/E nibbles low-to-high in third u16. Suite 1055+.
+- Exact next: census re-confirmation (due); next lane; deferred list unchanged.
