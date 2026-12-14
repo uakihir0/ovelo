@@ -31053,6 +31053,49 @@ fn shl_int_masks_count_to_five_bits() {
     assert_eq!(r, Some(V::I32(2)), "1 << 33 must be 2 — count masked & 31");
 }
 
+// shl-long masking pin (cont.2221): long shifts mask the count to 6
+// bits — 1L << 65 = 2. Complements the int-width pin at the width
+// where the mask value differs (63 vs 31) — a copy-pasted 5-bit mask
+// is exactly the defect this catches.
+#[test]
+fn shl_long_masks_count_to_six_bits() {
+    let mut cls = C {
+        ext: false,
+        class: "Lpin/Sl;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 6,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0016, 0x0001, // u0-1 const-wide/16 v0,1 — pair v0-v1
+                0x0213, 0x0041, // u2-3 const/16 v2,65 — shift count (int reg)
+                0x04a3, 0x0200, // u4-5 shl-long v4,v0,v2 — op 0xa3 AA=4; BB=v0 low CC=v2 high → 0x0200 — pair v4-v5
+                0x0484, // u6 long-to-int v4,v4 — patched below
+                0x040f, // u7 return v4
+            ],
+            tries: vec![],
+        }],
+    };
+    cls.methods[0].insns[6] = 0x4484; // long-to-int v4,v4 — high byte (4<<4)|4 = 0x44
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Sl;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("shl-long masked invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(2)), "1L << 65 must be 2 — count masked & 63");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
