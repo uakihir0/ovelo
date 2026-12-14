@@ -45139,3 +45139,5 @@ Strategic implication — three independent paths, all multi-session:
 Cheap validations available first: whether the existing bridge still
 works for unobfuscated apps (fdroid/coil family), and whether
 `drain_coil` image loading still fires in the catalog apps that use it.
+
+cont.2398 — iget-wide unwritten zero pin GREEN (+1 test) + ref census re-confirmed isolated: 8.00 allocs/call, 999ns — evidence ref-dispatch-confirm-cont2398.log.gz. Zero-init covers wide instance fields. Exact next: monitor re-entrancy pin + shallow census cadence; deferred list unchanged.
