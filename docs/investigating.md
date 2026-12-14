@@ -42576,3 +42576,5 @@ cont.6843 — trollslate: input chain verified (HELLO lands uppercase + floating
 cont.6844 — privacyfriendlydame: SKIP+NEW GAME chain verified (correct turn state) but board single-row measure-collapse (secuso #20, grid family evidence).
 
 cont.6845 — wave: houseofcards partial, mnemosyne shell.
+
+cont.6846 — analyticalbalance: input+arithmetic chain verified (5x2=10.00 correct multiplication).
