@@ -31703,6 +31703,58 @@ fn aput_at_size_index_does_not_succeed() {
     assert!(r.is_err(), "aput at index==size must throw — boundary is exclusive");
 }
 
+// aput last-valid-index pin (cont.2237): storing at index size-1
+// must SUCCEED — the positive complement of the at-size rejection.
+// Both directions together pin the boundary exactly, not just in one
+// direction.
+#[test]
+fn aput_last_valid_index_succeeds() {
+    ovelo_dex::testdex::extra_type("[I");
+    let mut cls = C {
+        ext: false,
+        class: "Lpin/Lv;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 4,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x2012, // u0 const/4 v0,2 — size 2
+                0x0123, 0x0000, // u1-2 new-array v1,v0,[I — idx patched
+                0x1112, // u3 const/4 v2,1 — index 1 == size-1 — wait 0x1112: lit=1 A=1 → v1! wrong — patched below
+                0x5312, // u4 const/4 v3,5 — value
+                0x034b, 0x0201, // u5-6 aput v3,v1,v2
+                0x0344, 0x0201, // u7-8 aget v3,v1,v2 — read back same slot
+                0x030f, // u9 return v3
+            ],
+            tries: vec![],
+        }],
+    };
+    cls.methods[0].insns[3] = 0x1212; // const/4 v2,1 — lit=1 bits12-15, A=2 bits8-11 → 0x12|0x200|0x1000
+    let (mut bytes, ix) = build(&[cls]);
+    let ty = ix.t("[I") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x0123 {
+            bytes[i + 2..i + 4].copy_from_slice(&ty.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Lv;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("aput at size-1 must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(5)), "last valid slot must roundtrip exactly");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
