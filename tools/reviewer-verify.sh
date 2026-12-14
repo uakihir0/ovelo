@@ -19,6 +19,15 @@ cargo build -q -p ovelo-cli 2>/dev/null
 pkill -f "ovelo run" 2>/dev/null || true
 sleep 1
 LOG="${1:-/tmp/reviewer-verify.log}"
+# Self-seeding (cont.7094): the reviewer only opens when the Default deck
+# holds a due card, and every successful review advances the seeded card
+# days out — the gate went stale red twice on the congrats page before
+# this was understood. Reset the seed card to fresh-new due state before
+# every boot so the chain is deterministic.
+COLLDB="$HOME/.ovelo/store/shared-storage/emulated/0/AnkiDroid/collection.anki2"
+if [ -f "$COLLDB" ]; then
+  sqlite3 "$COLLDB" "update cards set type=0, queue=0, due=1, ivl=0, factor=0, reps=0, lapses=0, left=0, odue=0, odid=0;" 2>/dev/null || true
+fi
 printf "12000 tapview Default\n8000 tapview Show answer\n3000 dumpview\n" > /tmp/reviewer-input.txt
 (OVELO_WEBVIEW=1 OVELO_INPUTDBG=1 OVELO_PICKER_CANCEL=1 OVELO_INPUT_SCRIPT=/tmp/reviewer-input.txt ./target/debug/ovelo run com.ichi2.anki.a > "$LOG" 2>&1 &)
 if ! bash tools/input-harness/wait-input-done.sh "$LOG" 'script complete' 1 90 20; then
