@@ -43505,3 +43505,25 @@ cont.2189 — virtual inheritance pin GREEN:
 cont.2190 — virtual override pin GREEN:
 - invoke_virtual_prefers_subclass_override: subclass impl wins through the superclass-declared method ref exactly (2 not 5) — vtable semantics pinned. Virtual dispatch coverage complete: exact/null/inheritance/override. Suite 1057+.
 - Exact next: full-suite re-verification + census cadence; next lane — fill-array wide variant or string comparison ops; deferred list unchanged.
+
+## cont.6978 — fossify calendar day-view "empty grid" leaf CLOSED as false premise
+
+The compat entry's "empty-hour-grid rendering gap" rested on a wrong
+model of the app: fossify calendar's day view is NOT an hour grid — it
+is a plain events list (`DayEventsAdapter.getItemCount() = events.size`,
+upstream source verified). With zero events in the store the content
+area is correctly empty on-device too.
+
+Decisive runtime evidence (com.ichi2 probe harness, input-scripted tap
+on a month day → day view): `RecyclerView.setAdapter` fires for the
+day-page recyclers, proving the entire async pipeline works end-to-end —
+eventsHelper.getEvents' `ensureBackgroundThread` db query completes,
+the callback fires, `activity.runOnUiThread` delivers, `updateEvents`
+runs and installs the adapter. The layout was always correct
+(MyRecyclerView frame 0,60,360,716 full-height, nc=0 because item
+count is legitimately zero).
+
+Closure evidence chain: upstream DayFragment.kt/DayEventsAdapter.kt
+(fossify calendar source, github clone) + runtime METHDBG setAdapter
+witnesses. compat.md row corrected. Residual leaf in the row is only
+the cosmetic text-advance overlap.
