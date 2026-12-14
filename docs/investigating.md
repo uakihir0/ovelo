@@ -43717,6 +43717,10 @@ cont.2214 — ref census re-confirmed isolated:
 - virtual_ref_dispatch: 901 ns/call, 8.00 allocs/call over 2000 iterations — floor holds post-merge. Evidence docs/evidence/ref-dispatch-confirm-cont2214.log.gz.
 - Exact next: check-cast null-passes pin (null passes every check-cast in art) or mul-double exactness; deferred list unchanged.
 
+cont.2215 — check-cast null pin GREEN:
+- check_cast_of_null_always_passes: null passes check-cast to Object — null-assignability pinned. Type-test coverage now: instanceof exact/unrelated/super/array, check-cast exact/super/unrelated/null. Suite 1078+.
+- Exact next: instanceof-null-is-false complement pin or mul-double exactness; deferred list unchanged.
+
 ## cont.6982 — framework surface complete across the whole installed catalog
 
 Multi-app STUBDBG census: org.fossify.notes, org.fossify.math,
@@ -43730,3 +43734,7 @@ implemented returning -1 (no launching app in ovelo's single-app
 model) instead of the root-uid 0 the catchall produced.
 
 cont.7001 — boxbreathing TIMER CHAIN FLAGSHIP: disclaimer dismiss → Start fires → live breathing animation (box perimeter IN/HOLD/OUT phase labels + Get-ready countdown + Round 1 of 19 + Start→Pause state transition) — timer/animation pipeline live end-to-end + correct 5:04 total arithmetic. cinelog/MjPdfReader/permissionchecker: shells.
+
+cont.2216 — instanceof-null pin GREEN:
+- instanceof_of_null_is_always_false: null instanceof Object = 0 — the null asymmetry (passes check-cast, fails instanceof) fully pinned both sides. Suite 1079+.
+- Exact next: mul-double exactness or const-class pin; census cadence maintained; deferred list unchanged.
