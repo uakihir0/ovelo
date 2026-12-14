@@ -38595,6 +38595,46 @@ fn iget_unwritten_instance_field_is_zero() {
     assert_eq!(r, Some(V::I32(0)), "fresh instance field must be exactly zero");
 }
 
+// or-int plain three-register pin (cont.2359): the non-2addr or-int
+// reads both source registers without mutating them — disjoint bit
+// lanes combine exactly.
+#[test]
+fn or_int_three_register_combines_disjoint_lanes() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Ori;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 3,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0014, 0x0000, 0x00ff, // u0-2: const v0,0x00ff0000 — 31i AA=0 high byte; s32 LE low unit first
+                0x0114, 0xff00, 0x0000, // u3-5: const v1,0x0000ff00 — AA=1 → 0x0114; LE units
+                0x0296, 0x0100, // u6-7: or-int v2,v0,v1 — 23x op 0x96 AA=2; unit1 CC<<8|BB = src2 v1<<8 | src1 v0 = 0x0100
+                0x020f, // u8: return v2
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Ori;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("or-int invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(0x00ffff00)), "disjoint lanes must combine exactly");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
