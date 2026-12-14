@@ -42176,3 +42176,31 @@ cont.6780 — octalsuntime: live octal clock (635) + correct Greenwich location 
 cont.6781 — mastodon-official: beautiful welcome render (elephant illustrations + full button row). Honest: logo/illustration partially washed-out white-on-light.
 
 cont.6782 — tangram: GAME #18 chain verified — RANDOM PUZZLE → board w/ goal shape + correct 7-tan piece set w/ ×2 multiplicities.
+
+## cont.6747 — constructor emulation for dex widgets; EFAB leaf's last mile mapped
+
+**Landed:** framework widget constructor emulation in guest.rs
+(View/TextView/Button/Image*/EditText/CheckBox/RadioButton/
+CompoundButton/ProgressBar/SeekBar/ViewGroup × 4 ctor protos) —
+dex-instantiated widgets now get P_CONTEXT/P_ATTRS seeded and
+apply_ctor_style run through the register_host lane, the documented
+host-only-constructor fix pattern. Verified firing: 19 ctor seeds/boot
+(AppCompatImageButton, SearchAutoComplete, obfuscated dex widgets).
+Also: try_construct_view stamps P_CONTEXT/P_ATTRS post-construction as
+belt-and-suspenders, and apply_ctor_style seeds textColor chain-aware
+(ctor_textcolor_chain — defStyleAttr style lookup, ?attr chase, and
+final color resolution all consult the constructor context's
+overlay-first chain).
+
+**Open question — precisely localized:** the emulation fires for
+AppCompatImageButton's chain but NOT for the MaterialButton/EFAB chain,
+even though AppCompatButton's decoded 3-arg constructor invoke-directs
+`Landroid/widget/Button;-><init>` exactly like the image-button chain
+hits ImageButton. register_host binds host implementations to dex
+method-ids; CTW emulation fires, ImageButton emulation fires, Button
+emulation does not — a dispatch-order or method-id-binding question,
+not a resolution-chain question. fab_main's text color remains zero
+because the construction-time seed never runs for it specifically.
+
+935+10 dexrt tests green; gates r21 12/12 validated the worker-only
+default this builds on.
