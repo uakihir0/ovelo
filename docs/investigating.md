@@ -43499,3 +43499,7 @@ cont.2188 — scalar census re-confirmation isolated: 4.00 allocs/call, 674 ns/c
 cont.2189 — virtual inheritance pin GREEN:
 - invoke_virtual_inherits_superclass_method: non-overridden method invoked on subclass instance walks to superclass impl exactly. Virtual dispatch coverage: exact dispatch, null receiver, inheritance walk, (override precedence covered in interface lane). Suite 1056+.
 - Exact next: virtual override-on-subclass pin (subclass impl wins over superclass) or next lane; census cadence maintained; deferred list unchanged.
+
+cont.2190 — virtual override pin GREEN:
+- invoke_virtual_prefers_subclass_override: subclass impl wins through the superclass-declared method ref exactly (2 not 5) — vtable semantics pinned. Virtual dispatch coverage complete: exact/null/inheritance/override. Suite 1057+.
+- Exact next: full-suite re-verification + census cadence; next lane — fill-array wide variant or string comparison ops; deferred list unchanged.
