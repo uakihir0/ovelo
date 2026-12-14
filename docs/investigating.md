@@ -43746,3 +43746,7 @@ cont.2217 — signed-zero IEEE comparison pin GREEN:
 cont.2218 — mul-double bit-exactness pin GREEN:
 - mul_double_is_bit_exact: 1.1*3.0 = exact bits 0x400A666666666667 — no precision shortcut. Suite 1081+.
 - Exact next: sub-double negative-zero produce or aput-object covariance edge; census cadence maintained; deferred list unchanged.
+
+cont.2219 — full suite re-verified post-merge:
+- 1061 passed, 0 failed, 20 ignored in 5.70s — my pins cont.2200-2218 compose cleanly with concurrent session's merges. Suite total 1081.
+- Exact next: shift-count masking pin (shl-int by 33 = shift by 1, masked & 31) — defect corner where unmasked shifts UB/panic.
