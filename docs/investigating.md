@@ -43810,3 +43810,7 @@ cont.2227 — move-wide pin GREEN:
 cont.2228 — double-to-float rounding pin GREEN:
 - double_to_float_rounds_correctly: 0.1 double narrows to exact bits 0x3DCCCCCD — correct rounding not truncation. Suite 1088+.
 - Exact next: float-to-double widening exactness complement or packed-switch boundary key (first_key == key edge); census cadence maintained; deferred list unchanged.
+
+cont.2229 — float-to-double widening pin GREEN:
+- float_to_double_widening_is_exact: 0.1f widens to exact bits 0x3FB99999A0000000 — float/double conversion both directions now bit-pinned. Suite 1089+.
+- Exact next: packed-switch boundary key edge or sub-float exact cancellation; census cadence maintained; deferred list unchanged.

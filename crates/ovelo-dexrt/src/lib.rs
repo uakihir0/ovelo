@@ -31334,6 +31334,57 @@ fn double_to_float_rounds_correctly() {
     assert_eq!(r, Some(V::I32(0)), "0.1 double → float must round to exactly 0x3DCCCCCD");
 }
 
+// float-to-double widening pin (cont.2229): widening must be exact
+// — 0.1f becomes the double 0x3FB99999A0000000 (the float value
+// zero-extended in mantissa, NOT the decimal 0.1 double). A defect
+// that re-parses or re-rounds lands at a different bit pattern.
+#[test]
+fn float_to_double_widening_is_exact() {
+    fn w(x: u64) -> [u16; 4] {
+        [
+            (x & 0xffff) as u16,
+            ((x >> 16) & 0xffff) as u16,
+            ((x >> 32) & 0xffff) as u16,
+            ((x >> 48) & 0xffff) as u16,
+        ]
+    }
+    let e = w(0x3FB99999A0000000); // 0.1f widened exactly
+    let cls = C {
+        ext: false,
+        class: "Lpin/Fd;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 10,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0014, 0xcccd, 0x3dcc, // u0-2 const v0,0x3DCCCCCD — 0.1f bits (as I32, reinterpreted)
+                0x0489, // u3 float-to-double v4,v0 — op 0x89; high byte (0<<4)|4 = 0x04 — pair v4-v5
+                0x0618, e[0], e[1], e[2], e[3], // u4-8 const-wide v6 = expected bits — pair v6-v7
+                0x0830, 0x0604, // u9-10 cmpg-double v8,v4,v6 — AA=8; BB=v4 low=4 CC=v6 high=6 → 0x0604
+                0x080f, // u11 return v8
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Fd;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("float-to-double invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(0)), "0.1f widening must be exactly 0x3FB99999A0000000");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
