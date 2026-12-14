@@ -44956,3 +44956,5 @@ cont.7123 — ithaka board game chain: SINGLE PLAYER fires -> game board renders
 cont.2371 — rem/mul double three-register pins GREEN (+2 tests): double arithmetic three-form matrix COMPLETE (sub/div/rem/mul all order-discriminated or exact). Arithmetic three-form coverage now complete across int/long/float/double — the full width matrix for plain-form arithmetic. Exact next: shallow-throw census cadence + add-int/add-long/add-float/add-double commutative-exact pins or new lane; deferred list unchanged.
 
 cont.2372 — add-int three-register wrap pin GREEN (+1 test) + shallow-throw census re-confirmed isolated: 5.02 allocs/throw, 1098ns — evidence shallow-throw-confirm-cont2372.log.gz. INT_MAX+1 wraps to INT_MIN untrapped in plain form. Exact next: mul-int wrap/overflow pin or full-suite re-verification; census cadence maintained; deferred list unchanged.
+
+cont.7124 — giggity FLAGSHIP live conference list: correct time-bucket classification (Later: FOSSGIS 2027/40C3 vs Over: past 2026 events) driven by correct current-date arithmetic + correct dates per event. Network/DB list end-to-end. getback_gps/networktester/tvremote/LoanPro contentful renders.
