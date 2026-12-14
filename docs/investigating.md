@@ -45538,6 +45538,8 @@ cont.2423 — nop execution pin GREEN (+1 test) + shallow census re-confirmed is
 
 cont.7175 — wallabag wizard SKIP hit-negative. ethiccompass contentful.
 
+cont.2424 — move-object copy independence pin GREEN (+1 test) + instantiate census re-confirmed isolated: 0.01 allocs/call — evidence instantiate-confirm-cont2424.log.gz. Reference copies survive source-register overwrite — register-level value semantics both widths. Exact next: scalar census cadence + return-void completion or const/16 negative literal pin; deferred list unchanged.
+
 cont.7176 — paseo step counter: correct accurate date (Dec 14, 2026) + correct zero-state + v1.8.1 introspection but welcome overlay overlapping dashboard (layering defect honest note).
 
 cont.7177 — es.pile correct onboarding (honest note: hero image blank — async bitmap family). syncmemories/polycal contentful.
