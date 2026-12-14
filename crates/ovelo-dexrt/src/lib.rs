@@ -38461,6 +38461,46 @@ fn aget_wide_on_null_array_throws() {
     }
 }
 
+// aput-wide null array fault pin (cont.2356): writing a wide element
+// into a null array reference faults — wide array null matrix complete
+// both directions.
+#[test]
+fn aput_wide_on_null_array_throws() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Apuw;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "V",
+            params: &[],
+            is_virtual: false,
+            regs: 6,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0012, // u0: const/4 v0,0 — null array
+                0x0112, // u1: const/4 v1,0 — index zero
+                0x0216, 0x03e8, // u2-3: const-wide/16 v2,1000 — AA=2 → 0x0216
+                0x024c, 0x0100, // u4-5: aput-wide v2,v0,v1 — 23x op 0x4c AA=2; unit1 CC<<8|BB = idx1<<8|arr0 = 0x0100; must fault
+                0x000e, // u6: return-void — unreached if correct
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Apuw;", "mk").into();
+    match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(_) => panic!("aput-wide on null array must throw"),
+        Err(_) => {}
+    }
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern

@@ -44828,3 +44828,5 @@ cont.2354 — iget-wide null receiver pin GREEN (+1 test): null-fault family com
 cont.7110 — healthybatterycharging accurate introspection: correct battery status Charging + correct level 100% + correct editable thresholds (Low 40 / High 80 / check every 15 min). battery healthybatterycharging/om contentful; jsonlist/variometer sparse-shell negatives.
 
 cont.2355 — aget-wide null array fault pin GREEN (+1 test): array null-faults extend to wide reads. Exact next: aput-wide null array fault pin (completes wide array null matrix) + ref census cadence; deferred list unchanged.
+
+cont.2356 — aput-wide null array fault pin GREEN (+1 test): wide array null matrix complete both directions (aget-wide/aput-wide × null). Exact next: ref census cadence re-confirm + move-object identity or sget-wide static default-zero pin; deferred list unchanged.
