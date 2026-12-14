@@ -43864,3 +43864,5 @@ cont.2237 — aput last-valid-index pin GREEN:
 cont.7016 — pianoli: landscape colorful-key xylophone instrument renders with correct key sizes/colors. edifier.rc10e: full IR-remote render (power/volume/input/bluetooth keys). feedexfork/easynoise/nightdream/lespas/dsub2000: shells/dark.
 
 cont.7017 — don (optics): menu tap fires → paraxial ray-tracing calculator input screen — navigation chain positive (measure overlap defects). calyx: correct date-aware calendar strip (Mon 14 selected) + M3 nav. salasana/bhagavadgita/omweather/apkextractor: shells.
+
+cont.7018 — cpudefense: electronics-styled menu renders (7-seg/DIP-switch fidelity) but START NEW GAME → blank white screen — game-surface init failure negative. lectureFrancais: education app renders levels/illustrations correctly. dapnetmobile/tichu.counter/livetempo: shells/dark.
