@@ -9963,6 +9963,11 @@ impl Vm {
         }
         let args = args.as_slice();
         let host = self.hosts.get(&midx).cloned().or(self.host_named(midx)?);
+        if crate::dbg_flag("OVELO_CTORRES") {
+            if self.describe_method(midx).contains("<init>") && self.describe_method(midx).contains("widget") {
+                eprintln!("[ctorres] call_builtin {} host_found={}", self.describe_method(midx), host.is_some());
+            }
+        }
         if let Some(f) = host {
             match f.try_borrow_mut() {
                 Ok(mut g) => {
@@ -10006,6 +10011,11 @@ impl Vm {
                 // and queue the bridge for the next drain tick so its
                 // host-side effects (GuestUi wiring) still happen.
                 Err(_) => {
+                    if crate::dbg_flag("OVELO_CTORRES") {
+                        if self.describe_method(midx).contains("<init>") {
+                            eprintln!("[ctorres] BORROW-FAIL {}", self.describe_method(midx));
+                        }
+                    }
                     if crate::dbg_flag("OVELO_HOSTRETRYDBG") {
                         eprintln!(
                             "[hostretry] QUEUE {} recv={:?} depth={}",
@@ -11300,6 +11310,35 @@ impl Vm {
                                 let res = self.resolve_defined(midx);
                                 let hn = self.host_named(midx).ok().flatten().is_some();
                                 eprintln!("[ctorres] {cls}.<init> defined={} host_named={hn}", res.is_ok());
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        // cont.6785 dispatch probe: decisive three-way evidence for the
+        // framework-widget constructor reach question — for every direct
+        // `<init>` invoke on a framework widget class print (a) whether
+        // dex resolution finds an implementation (should never for a
+        // host-only class), (b) whether the exact-midx host registration
+        // is present, (c) whether the named fallback finds it. Zero lines
+        // for a class means the invoke never executes at all (the
+        // construction lane bypasses dex invocation entirely).
+        if matches!(kind, InvokeKind::Direct) && crate::dbg_flag("OVELO_CTORRES") {
+            if let Some(d) = self.dex_of(midx) {
+                if let Ok(mid) = d.method(gl(midx)) {
+                    if let Ok(nm) = d.string(mid.name_idx) {
+                        if nm == "<init>" {
+                            let cls = d.type_descriptor(mid.class_idx as u32).unwrap_or_else(|_| "?".to_string());
+                            if matches!(cls.as_str(), "Landroid/widget/Button;" | "Landroid/widget/TextView;" | "Landroid/view/View;" | "Landroid/widget/ImageButton;" | "Landroid/widget/ImageView;" | "Landroid/widget/CompoundButton;") {
+                                let res = self.resolve_defined(midx);
+                                let exact = self.hosts.get(&midx).is_some();
+                                let hn = self.host_named(midx).ok().flatten().is_some();
+                                let recv = match args.first() {
+                                    Some(V::Ref(h)) if *h != 0 => self.dbg_class_of(*h),
+                                    _ => "?".into(),
+                                };
+                                eprintln!("[ctorres] {cls}.<init> recv={recv} defined={} exact={exact} host_named={hn}", res.is_ok());
                             }
                         }
                     }

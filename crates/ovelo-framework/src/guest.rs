@@ -1065,23 +1065,25 @@ impl GuestUi {
         // no constructor-time style extraction (apply_ctor_style never ran
         // — zero CTORDBG seeds boot-wide). Registering emulation for the
         // framework classes androidx/material widgets directly extend
-        // captures the wrapped context exactly like the device.
+        // captures the wrapped context exactly like the device — but ONLY
+        // for classes the GuestUi `ctor` bridge below does not also
+        // register: the bridge registers the same protos later and its
+        // `hosts` overwrite wins, leaving the emulation dead for
+        // View/TextView/EditText/ImageView/Button/ViewGroup/LinearLayout
+        // (cont.6785: this is why zero seeds ever appeared for the
+        // MaterialButton/EFAB chain — its Button.<init> invoke reached
+        // the bridge, which did none of the construction-time work; the
+        // bridge now does it directly).
         let ctor_emu_classes: &[&str] = if std::env::var("OVELO_NO_CTOR_EMU").is_ok() {
             &[]
         } else {
             &[
-            "Landroid/view/View;",
-            "Landroid/widget/TextView;",
-            "Landroid/widget/Button;",
-            "Landroid/widget/ImageView;",
             "Landroid/widget/ImageButton;",
-            "Landroid/widget/EditText;",
             "Landroid/widget/CheckBox;",
             "Landroid/widget/RadioButton;",
             "Landroid/widget/CompoundButton;",
             "Landroid/widget/ProgressBar;",
             "Landroid/widget/SeekBar;",
-            "Landroid/view/ViewGroup;",
             ]
         };
         for class in ctor_emu_classes {
@@ -1111,6 +1113,13 @@ impl GuestUi {
                             if this != 0 && at != 0 {
                                 if ovelo_dexrt::pseudo_get(vm, this, ovelo_dexrt::P_ATTRS).is_none() {
                                     ovelo_dexrt::pseudo_set(vm, this, ovelo_dexrt::P_ATTRS, V::Ref(at));
+                                }
+                            }
+                        }
+                        if dbg_flag("OVELO_CTORRES") {
+                            if let Some(V::Ref(this)) = a.first().copied() {
+                                if this != 0 {
+                                    eprintln!("[ctorres] CLOSURE-FIRE h{this} len={}", a.len());
                                 }
                             }
                         }
@@ -3557,6 +3566,28 @@ impl GuestUi {
                             g.views.insert(this, Rc::new(RefCell::new(gv)));
                         }
                         _vm.ctor_image_src_emulation(this, a);
+                        // The dexrt "<init>" arm's construction-time work
+                        // must also run for bridge-registered constructors:
+                        // these hosts shadow the generic arm for exactly the
+                        // classes registered through `ctor` (cont.6785 — the
+                        // cont.6746 emulation registers earlier and loses the
+                        // `hosts` overwrite, so Button/TextView/View chains
+                        // reached this bridge with no attrs or style seed).
+                        if let Some(V::Ref(at)) = a.get(2).copied() {
+                            if at != 0
+                                && ovelo_dexrt::pseudo_get(_vm, this, ovelo_dexrt::P_ATTRS).is_none()
+                            {
+                                ovelo_dexrt::pseudo_set(
+                                    _vm,
+                                    this,
+                                    ovelo_dexrt::P_ATTRS,
+                                    V::Ref(at),
+                                );
+                            }
+                        }
+                        if std::env::var("OVELO_CTOR_STYLE").is_ok() {
+                            ovelo_dexrt::apply_ctor_style(_vm, this, a);
+                        }
                         Ok(None)
                     },
                 )) as HostCall,

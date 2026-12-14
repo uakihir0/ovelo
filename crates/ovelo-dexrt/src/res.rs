@@ -5981,6 +5981,79 @@ mod tint_style_probe {
 
     #[test]
     #[ignore]
+    fn probe_button_chain_invokes() {
+        // cont.6785 dispatch question: constructor emulation for
+        // `Landroid/widget/Button;` is registered (rc=Ok(true)) yet no
+        // seed ever prints for an EFAB-chain receiver. Decode the exact
+        // invoke instructions (owner + name + FULL PROTO) inside every
+        // constructor of the chain classes — the hypothesis space splits
+        // on whether the chain even references the registered proto.
+        let path = "/Users/devin/.ovelo/store/apks/08bef0665ef3cad3e1b6352a7f22e51278dfb2a1a8d468cf20ad945735ed0785";
+        let Ok(bytes) = std::fs::read(path) else { eprintln!("fixture absent"); return; };
+        let (_cd, entries) = ovelo_apk::zip::parse_central_directory(&bytes, &ovelo_apk::zip::ZipLimits::default()).unwrap();
+        let targets = [
+            "Landroidx/appcompat/widget/AppCompatButton;",
+            "Lcom/google/android/material/button/MaterialButton;",
+            "Lcom/google/android/material/floatingactionbutton/ExtendedFloatingActionButton;",
+        ];
+        let sig_of = |dex: &ovelo_dex::DexFile, midx: u32| -> String {
+            let Ok(rm) = dex.method(midx) else { return "?".into() };
+            let owner = dex.type_descriptor(rm.class_idx as u32).unwrap_or_default();
+            let nm = dex.string(rm.name_idx).unwrap_or_default();
+            let proto = dex.proto(rm.proto_idx as u32);
+            let params = proto.ok().and_then(|p| dex.proto_params(p).ok()).unwrap_or_default();
+            let ps: Vec<String> = params.iter().map(|t| dex.type_descriptor(*t as u32).unwrap_or_default()).collect();
+            format!("{owner}->{nm}({})", ps.join(""))
+        };
+        for e in entries.iter().filter(|e| e.name.ends_with(".dex")) {
+            let name = e.name.clone();
+            let Ok(data) = ovelo_apk::zip::read_entry(&bytes, e) else { continue };
+            let Ok(dex) = ovelo_dex::DexFile::open(data) else { continue };
+            // Also inventory EVERY method-id referencing framework widget
+            // constructors anywhere in this dex — the registration scan
+            // binds exactly these, so a mismatch in proto is decisive.
+            let mut refs = Vec::new();
+            for midx in 0..dex.method_ids_len() as u32 {
+                let Ok(mid) = dex.method(midx) else { continue };
+                let Ok(owner) = dex.type_descriptor(mid.class_idx as u32) else { continue };
+                if owner == "Landroid/widget/Button;" {
+                    let Ok(nm) = dex.string(mid.name_idx) else { continue };
+                    if nm == "<init>" {
+                        refs.push(format!("midx{midx} {}", sig_of(&dex, midx)));
+                    }
+                }
+            }
+            if !refs.is_empty() {
+                eprintln!("[pbc] {name} Button.<init> method-ids: {refs:?}");
+            }
+            for t in targets {
+                let Ok(Some(tidx)) = dex.type_index_of(t) else { continue };
+                let Some(def) = dex.class_defs().iter().find(|d| d.class_idx as u32 == tidx) else { continue };
+                let Ok(cd) = dex.class_data(def) else { continue };
+                for m in cd.direct_methods.iter().chain(cd.virtual_methods.iter()) {
+                    let Ok(mid) = dex.method(m.method_idx) else { continue };
+                    let Ok(mname) = dex.string(mid.name_idx) else { continue };
+                    if mname != "<init>" { continue; }
+                    let proto = dex.proto(mid.proto_idx as u32).unwrap();
+                    let params = dex.proto_params(proto).unwrap_or_default();
+                    let ps: Vec<String> = params.iter().map(|ty| dex.type_descriptor(*ty as u32).unwrap_or_default()).collect();
+                    eprintln!("[pbc] {t} <init>({}) in {name}", ps.join(""));
+                    let Ok(Some(code)) = dex.code_item(m.code_off) else { continue };
+                    let Ok(insns) = ovelo_dex::insn::decode_all(&code.insns) else { continue };
+                    for ins in insns.iter().take(14) {
+                        if ins.name.starts_with("invoke") {
+                            if let Some(midx) = ins.idx {
+                                eprintln!("[pbc]     {} {}", ins.name, sig_of(&dex, midx));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    #[ignore]
     fn probe_efab_ctor_bytecode() {
         // Decode the EFAB + MaterialButton constructors from the bundled
         // material library: which resolution lane does this material
