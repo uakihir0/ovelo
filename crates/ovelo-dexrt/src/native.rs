@@ -11074,6 +11074,29 @@ mod va_printf_tests {
 }
 
 #[cfg(test)]
+mod chk_shim_tests {
+    use super::*;
+
+    /// strchr_chk bound semantics pin (cont.7255): bionic scans at
+    /// most slen bytes — a match inside the bound succeeds, a match
+    /// OUTSIDE the bound must not be returned, and a NUL inside the
+    /// bound terminates the scan.
+    #[test]
+    fn strchr_chk_respects_scan_bound() {
+        // hay = "ax\0..." — 'x' at index 1, NUL at index 2
+        let hay: [i8; 5] = [b'a' as i8, b'x' as i8, 0, b'z' as i8, 0];
+        // 'x' inside a bound of 3 — found at index 1
+        let hit = super::sh_strchr_chk(hay.as_ptr(), b'x' as i32, 3);
+        assert_eq!(hit as usize - hay.as_ptr() as usize, 1);
+        // looking for 'z' (index 3, outside bound): NUL at index 2
+        // terminates the scan inside the bound — must return null,
+        // NOT the out-of-bound match and NOT the abort path.
+        let miss = super::sh_strchr_chk(hay.as_ptr(), b'z' as i32, 3);
+        assert!(miss.is_null(), "match past the in-bound NUL must not be returned");
+    }
+}
+
+#[cfg(test)]
 mod pipe_tests {
     use super::*;
 
