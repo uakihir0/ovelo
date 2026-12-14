@@ -43150,6 +43150,8 @@ cont.2154 — instance isolation pin GREEN:
 - instance_fields_are_isolated_per_object: obj1.x=3 and obj2.x=7 hold simultaneously (verified 7*4+3=31 in one return) — shared-slot defect class pinned out. Field lane extended to multi-instance isolation. Suite 1027+.
 - Exact next: census re-confirmation; one correctness pin per segment; deferred list unchanged.
 
+cont.6947 — quelltext.memory: level cards render with paper bitmaps + progress dots but card tap hit-negative (compose-family hit). xmrigminer/listmaker/jergasColombia/bugbane/altcoinprices/easydice/beamctrl/discreetlauncher/cuberite/tallybook probed in wave.
+
 cont.2155 — byte array sign-extension pin GREEN:
 - byte_array_reads_sign_extend: 200 stored reads back as exactly -56 — sign-extension semantics pinned (zero-extension would read 200). Primitive array lane extended beyond int. Suite 1028+.
 - Exact next: census re-confirmation; one correctness pin per segment; deferred list unchanged.
@@ -43160,3 +43162,5 @@ cont.2156 — REAL ENGINE DEFECT fixed: char/short array extension:
 cont.2157 — short array pin GREEN:
 - short_array_reads_sign_extend: same defect class, fixed alongside; pins the inverse direction (0xff00 → exactly -256). Primitive array extension coverage now spans byte (sign) / char (zero) / short (sign) — the complete sign/zero-extension matrix. Suite 1030+.
 - Exact next: boolean array normalization probe (Z — stores may not mask to 0/1); census re-confirmation; deferred list unchanged.
+
+cont.6948 — gobandandroid_hd: falls back to stub activity (native lib family likely). souvenirs/calculator/gruzzolo/resumebuilder/ns_usbloader/news_provider/vinylmusicplayer/unitconverterultimate/dsaassistent/synctool probed in wave.
