@@ -41798,6 +41798,46 @@ fn div_int_negative_dividend_truncates_toward_zero() {
     assert_eq!(r, Some(V::I32(-3)), "-7/2 must truncate to -3, not floor -4");
 }
 
+// rem-int dividend-sign pin (cont.2416): integer remainder takes the
+// DIVIDEND's sign — -7 % 2 is -1, never +1 (mathematical mod). The
+// sign discrimination is exact at odd divisors.
+#[test]
+fn rem_int_negative_dividend_is_negative() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Rnd;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 4,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0113, 0xfff9, // u0-1: const/16 v1,-7
+                0x2212, // u2: const/4 v2,2
+                0x0394, 0x0201, // u3-4: rem-int v3,v1,v2 — rem-int 0x94; unit1 = (2<<8)|1
+                0x030f, // u5: return v3
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Rnd;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("rem-int invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(-1)), "-7%2 must be -1 — dividend sign");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
