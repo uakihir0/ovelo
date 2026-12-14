@@ -44937,6 +44937,8 @@ cont.7119 — vpt.pwg password-generation chain: GENERATE fires -> pronounceable
 
 cont.2366 — or/xor long three-register pins GREEN (+2 tests) + deep-throw census re-confirmed isolated: 7.02 allocs/throw, 2232ns — evidence deep-throw-confirm-cont2366.log.gz. Long bitwise lane opens in plain form. Exact next: shl/shr/ushr long three-register fill pins (completes long three-form matrix) + instantiate census cadence; deferred list unchanged.
 
+cont.7120 — titancompanion correct migration dialog with accurate version introspection (0.38-beta); HONEST hit-negative: Close untappable. tuty.fruty.slot casino render mixed: correct bitmaps/reel chrome but stat values empty (fmt/measure). paintroid/hanumanchalisa/spencerpages contentful renders.
+
 cont.2367 — shr/ushr long three-register fill pins GREEN (+2 tests): negative wide input -256 sign-fills to -16 vs zero-fills to 0x0ffffffffffffff0 — discriminating pair python-verified. Long shifts take NARROW count register confirmed live. Long three-form matrix nearly complete (arith+bitwise+shifts). Exact next: float/double three-register arithmetic lane opening + instantiate census cadence; deferred list unchanged.
 
 cont.2368 — sub/mul float three-register pins GREEN (+2 tests): 2.5-0.5=2.0 order-discriminated, struct.pack-verified bit patterns. Float three-form matrix opening. Exact next: div/rem float three-register + instantiate census cadence re-confirm; deferred list unchanged.
