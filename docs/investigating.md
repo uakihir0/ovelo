@@ -45485,6 +45485,8 @@ cont.7169 — klingonassistant search-tap hit-negative (toolbar ripple visible b
 
 cont.2418 — sget-object unwritten null pin GREEN (+1 test) + deep census re-confirmed isolated: 7.02 allocs/throw — evidence deep-throw-confirm-cont2418.log.gz. Zero-init now pinned across narrow/wide × instance/static × scalar/reference. float-to-long saturation found already pinned (cont.2213) — grep before writing is mandatory. Exact next: shallow census cadence + iget-object unwritten null instance-side pin; deferred list unchanged.
 
+cont.2419 — iget-object unwritten null pin GREEN (+1 test) + shallow census re-confirmed isolated: 5.02 allocs/throw — evidence shallow-throw-confirm-cont2419.log.gz. Reference zero-init matrix complete: object fields null on both instance and static sides. Exact next: instantiate census cadence + cmp-float equality-zero or move-object register copy pin; deferred list unchanged.
+
 cont.7170 — stargw applist FLAGSHIP PackageManager introspection #3: correct per-app decoded icons + names + versions + package ids for full probe corpus. contactsimport/secuso.intervaltimer contentful.
 
 cont.7171 — infraarcana SDL-negative specimen: 'SDL C/Java version mismatch (expected 2.30.9, got )' — empty native version string; SDL native-lib family negative.
