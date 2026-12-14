@@ -44638,3 +44638,7 @@ cont.2322 — iget/iput null-receiver pins GREEN (+2 tests):
 cont.2323 — check-cast array-type pins GREEN (+2 tests):
 - check_cast_array_exact_type_passes / mismatched_width_throws: int[]→int[] passes, int[]→long[] throws — array type identity exact, no width coercion. invoke-virtual null pin already existed (cont-era) — checked before writing.
 - Exact next: aput-wide misaligned or div-int-min edge pin; census cadence maintained; deferred list unchanged.
+
+cont.2324 — xor-lit8 sign-extended-literal pin GREEN (+1 test):
+- xor_int_lit8_sign_extends_literal: 5 xor -1 = -6 bitwise-NOT exact — full-suite re-verify also green 1173+19=1192 post-merge.
+- Exact next: shl-lit8/shr-lit8 count-mask or mul-lit8 sign-extension pin; census cadence maintained; deferred list unchanged.
