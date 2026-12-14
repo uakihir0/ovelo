@@ -45931,3 +45931,5 @@ cont.2455 — xor-int/lit16 sign-extension pin GREEN first-try (+1 test; lit16 l
 cont.7210 — mastermindy FMT-LEAK specimen: literal '#%1$d' positional-format token rendered raw (canonical positional fmt-leak family — another specimen for the lane). moasdawiki dense positive.
 
 cont.7211 — wordtracer correct bold-markdown dialog render (correct bold spans wheel/tokens/EAT/swap/HOT + Level:A1 badge) but X-dismiss hit-negative. svarka odds calculator dense positive. geauxweather dark dense.
+
+cont.7212 — diadem correct error degenerate dialog ('Can't reach Diadem Map' + remediation + Retry). datastopwatch/kifossk dense dark positives.
