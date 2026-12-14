@@ -44644,3 +44644,7 @@ cont.2323 — check-cast array-type pins GREEN (+2 tests):
 cont.2324 — xor-lit8 sign-extended-literal pin GREEN (+1 test):
 - xor_int_lit8_sign_extends_literal: 5 xor -1 = -6 bitwise-NOT exact — full-suite re-verify also green 1173+19=1192 post-merge.
 - Exact next: shl-lit8/shr-lit8 count-mask or mul-lit8 sign-extension pin; census cadence maintained; deferred list unchanged.
+
+cont.2325 — filled-new-array/range pin GREEN (+1 test):
+- filled_new_array_range_seeds_from_consecutive_registers: 3rc consecutive-register ordering exact — first-try green. lit8 shift family found already fully pinned (shl/ushr/shr) — duplicate guards working.
+- Exact next: invoke-static/range wide-args or deep census cadence; deferred list unchanged.
