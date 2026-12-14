@@ -45770,6 +45770,91 @@ cont.7199 — secuso minesweeper (family #27): SKIP chain → correct difficulty
 
 cont.2446 — mul-int/lit8 sign-extension pin GREEN after fixture fix (+1 test). Encoding nail-down: lit16 family is 0xd0-0xd7, lit8 family is 0xd8-0xdf — mul-int/lit8 = 0xda NOT 0xd2 (misencoding produced perfectly discriminating 0). + scalar census re-confirmed isolated: 4.00 allocs/call — evidence scalar-confirm-cont2446.log.gz. Exact next: ref census cadence + rem-int/lit8 or rsub-int operand-order pin; deferred list unchanged.
 
+cont.7200 — train_manager correct server-select structure (discovered/saved tabs + refresh FAB + correct empty degenerate — no model-train server on LAN). biz stress dense positive. amaze filemanager structure.
+
 cont.2447 — rem-int/lit8 dividend-sign pin GREEN first-try (+1 test; -7%%3 = -1) + ref census re-confirmed isolated: 8.00 allocs/call — evidence ref-dispatch-confirm-cont2447.log.gz. lit8 arithmetic family nearly complete (add/rsub/mul/div/rem/and/or/xor). Exact next: deep census cadence + move-object/16 or div-int/lit8 zero-divisor fault pin; deferred list unchanged.
 
 cont.2448 — DUPLICATE-LANE discipline: drafted div-int/lit8-zero (dup of cont.2244) and aput-boolean-mask (dup of cont.2160 boolean_array_reads_mask_to_low_bit) pins, both REMOVED uncommitted after grep revealed existing coverage — lesson: grep the SEMANTIC lane not just the opcode name before writing (existing pins often name the behavior not the opcode). Suite unchanged at 1373. + deep census re-confirmed isolated: 7.02 allocs/throw — evidence deep-throw-confirm-cont2448.log.gz. Exact next: shallow census cadence + move-wide/16 lane (free per grep) pin; deferred list unchanged.
+
+cont.7201 — locationMapViewer live OpenStreetMap tile flagship: correct world coastlines + correct multilingual labels incl Arabic ليبيا AND TIFINAGH ⵍⵉⴱⵢⴰ (complex-script shaping evidence — new script family beyond Tamil/Bengali/Sinhala) + correct OSM attribution. Honest note: left portion of canvas blank — partial tile coverage artifact.
+
+cont.7202 — timescale scientifically-accurate geological eras (Hadeon 4567 / Eoarchean 4031±3 / Paleozoic 538.8±0.2 / Mesozoic 251.902±0.024) BUT heavy label overlap (measure-collapse family specimen). nztides/pollywog/nlweer/apod/pxerstudio dense caps queued.
+
+
+## cont.7132 — isSealed probe fidelity implemented; recursion UNCHANGED (fallback-path hypothesis dead); all NSME/CNFE lines device-normal
+
+Experiment: removed the deliberate NoSuchMethodException for
+kotlin-reflect's Java16SealedRecordLoader probe family (isSealed /
+isRecord / isHidden / getPermittedSubclasses / getRecordComponents) —
+mirrors now mint and Method.invoke answers false/null for Class
+receivers (correct: Kotlin `sealed` is metadata, not JVM sealed). The
+probe now succeeds as on a modern device. RESULT: the recursion guard
+still fires identically — the legacy-fallback-path hypothesis is dead.
+The fidelity improvement is kept regardless (it matches API-34 device
+behavior; 1348+1 tests green).
+
+Null-result auditing of the exception inventory (TRACE_THROW probe):
+
+- `NoSuchMethodException: ReadMarkContent.<init>(URL,String,I,Lod1)` —
+  device-normal control flow: androguard confirms the dex contains
+  ONLY `<init>(URL,String)` — the synthetic serialization constructor
+  was never generated/stripped, so the reflective probe fails on
+  device too and kotlinx-serialization catches it by design.
+- `ClassNotFoundException` x3 (BouncyCastleJsseProvider,
+  AndroidCompositionLocals_androidKt, GoExtensions) — all three
+  classes are verifiably ABSENT from the dex — device-normal probes.
+- `SQLiteDatabase.getThreadSession` NSME — deliberate ovelo behavior
+  (Room's documented fallback path).
+
+Remaining live hypotheses for the recursion leaf, ranked:
+
+1. PLUGIN-SERIALIZER SHORT-CIRCUIT — on device, kotlinx-serialization
+   finds the compiler-plugin-generated `$serializer`/companion lane
+   for the sync models and never enters deep kotlin-reflect
+   introspection at all. If ovelo's reflection lane for
+   companion/inner-class/member resolution misses the plugin lane,
+   the deep introspection path runs — where the circular chain lives.
+   Test: enumerate the dex for `*$$serializer`/`*$serializer`/Companion
+   classes of the sync models and check what the reflective lookup
+   sequence actually queries (REFDBG capture around the serializer
+   construction frames).
+2. WARMING ORDER — the ModuleData lazy is first touched inside the
+   circular context in ovelo, while device warms it earlier in a
+   non-circular context. Largely untestable without (1)'s resolution.
+
+
+## cont.7133 — moshi reflection path is device-normal; recursion is an input-independent kotlin-reflect circular init; severity model reframed
+
+Decisive upstream facts:
+
+1. feeder's sync uses **moshi-kotlin** (`moshi.adapter<T>()`, no
+   codegen — no `*JsonAdapter` classes exist in the dex beyond
+   MoshiKt). The deep kotlin-reflect introspection path is therefore
+   the PRIMARY device-normal path, not a fallback — cont.7132
+   hypothesis 1 (plugin short-circuit) is dead.
+2. Both recurdbg firings share the same inner cycle shape —
+   `hf3.o → tf3.f → hu1.t` ping-pong with nested lazy invokes — but
+   DIFFERENT outer contexts (CleanupOrphanedFilesJob.doWork;
+   RssLocalSync.syncFeed → FeedParser.<init> via a `by lazy` delegate
+   chain). The circularity is intrinsic to kotlin-reflect's runtime
+   module-data initialization: resolving types requires ModuleData;
+   initializing ModuleData resolves types. Same-thread re-entry
+   confirmed in both.
+3. This matches a known upstream kotlin-reflect bug family
+   (LockBasedStorageManager circular initialization — reported against
+   kotlin-reflect in multi-threaded first-use scenarios). Feeder's own
+   AGENTS.md calls the sync feature 'experimental and not 100%
+   reliable' — it is now plausible that devices hit this occasionally
+   too, and ovelo merely hits it more reliably. Divergence severity
+   uncertain.
+
+Reframe: the recursion may NOT be an ovelo fidelity bug at all — it
+could be device-faithful failure of an experimental feature. The
+user-facing question that actually matters is whether SEARCH (the
+spinner-forever leaf) is causally downstream of sync failing or an
+independent leaf. The boot-time sync crash and the search stall have
+different shapes (crash-and-log vs silent stall) — the search stall
+deserves its own discriminating probe rather than more recursion
+analysis. Meanwhile kotlin-reflect's bundled version and the exact
+upstream bug tracker entry are worth a cheap lookup when the leaf
+resumes.
