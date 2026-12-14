@@ -44784,3 +44784,5 @@ cont.2343 — monitor enter/exit pairing pin GREEN (+1 test) + deep-throw census
 cont.2344 — monitor-exit leniency pin GREEN (+1 test): unbalanced monitor-exit completes silently — DELIBERATE documented leniency in jdk::monitor_exit (degraded shim paths lose ownership; strictness breaks them), diverges from ART's IllegalMonitorStateException. Pinned as accepted deviation so future strictness is a conscious decision. Failing-first probe correctly red until implementation read revealed the deliberate design. Exact next: sput-wide static roundtrip or array-length-on-null fault; census cadence maintained; deferred list unchanged.
 
 cont.2345 — array-length on null fault pin GREEN (+1 test). Exact next: sput-wide static roundtrip pin or const-wide/32 form; census cadence maintained; deferred list unchanged.
+
+cont.2346 — const-wide/32 sign-extension pin GREEN (+1 test): negative s32 literal sign-extends across the wide pair (0xFFFFFFFF80000000). Exact next: const-wide positive/zero boundary or move-exception value pin; census cadence maintained; deferred list unchanged.

@@ -37839,6 +37839,48 @@ fn array_length_on_null_faults() {
     }
 }
 
+// const-wide/32 sign-extension pin (cont.2346): the 32-bit literal
+// sign-extends into the wide register pair — negative literals fill
+// the high word with ones.
+#[test]
+fn const_wide32_sign_extends_negative_literal() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Cw32;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "J",
+            params: &[],
+            is_virtual: false,
+            regs: 2,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0017, 0x0000, 0x8000, // u0-2: const-wide/32 v0,0x80000000 — F31l: AA high byte unit0, s32 LE in units1-2 (lo unit first)
+                0x0010, // u3: return-wide v0 — 11x AA=0
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Cw32;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("const-wide/32 invoke must succeed"),
+    };
+    assert_eq!(
+        r,
+        Some(V::I64(0x80000000u32 as i32 as i64)),
+        "negative s32 literal must sign-extend across the wide pair"
+    );
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
