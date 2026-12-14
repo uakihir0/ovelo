@@ -43640,3 +43640,5 @@ itself is implemented (P_POPUP_ROOT/P_DIALOG_BUTTON_WHICH) and works.
 Minor cosmetic leaf noted: the dialog title/body overlap slightly
 ("Disclaimer" over the body text) — dialog measure spacing, low
 priority.
+
+cont.6994 — pushie (chesire family): password-share form renders with correct defaults (7 days/5 views) + SeekBars at correct positions. analyticalbalancedroid/savapage.print: shells. wifireminders/rssreader/broccoli: dark.
