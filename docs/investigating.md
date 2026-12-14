@@ -42553,3 +42553,5 @@ cont.6834 — giggity: FLAGSHIP temporal classification (correct Later/Over buck
 cont.6835 — acode: DECISIVE webview-android_asset-load failure evidence (file:///android_asset/index.html unsuccessful). moneywallet blank.
 
 cont.6836 — dodge: GAME #21 playable (NEW GAME chain verified, live falling-asteroid canvas).
+
+cont.6837 — starkeverben: correct conjugation database render (werfen/warf/geworfen end-to-end).
