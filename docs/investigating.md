@@ -43214,3 +43214,8 @@ cont.2159 — census re-confirmation isolated (post char/short fix):
 cont.6950 — justchess partial chain: menu renders with chess-piece bitmaps; Single Player tapview FIRES → black/white choice dialog; White FIRES → NEW GAME screen (honest caveats: piece bitmaps render enormously overscaled — measure/bitmap-scaling defect; NEW GAME tap does NOT transition — board unreachable; hit negative). complica4: splash logo renders.
 
 cont.6951 — batterytemperature FLAGSHIP instrument with honest fidelity caveats: live battery reading 30.0°C + scrolling graph with time axis (-58s..0s) + logging controls + alarm settings all render, BUT severe text-overlap measure defects (y-axis labels overlapping, log file path overlapping menu items, stray menu popup). Content correct, layout fidelity poor — measure family. inofficialgolem: measure-collapse shell (fragmented text). vergissnix: blank.
+
+cont.2160 — REAL ENGINE DEFECT fixed: boolean array normalization:
+- Failing-first pin boolean_array_reads_mask_to_low_bit exposed: boolean arrays round-tripped raw payloads — store 3 read back 3, diverging from art which masks elements to the low bit. if-eqz-style tests on out-of-range boolean elements would diverge from device behavior. Same producer-disagreement defect class as cont.2156.
+- Fix: elem "Z" reads mask x & 1. Full suite green (1012 passed, 20 ignored) — no existing test depended on raw payloads. Primitive array read-canonicalization matrix now complete: byte sign-extends, char zero-extends, short sign-extends, boolean masks to low bit. Suite 1032+.
+- Exact next: long/float/double array element exactness pin (wide arrays partially covered); census cadence maintained; deferred list unchanged.
