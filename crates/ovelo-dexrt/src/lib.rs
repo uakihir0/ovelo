@@ -34465,6 +34465,99 @@ fn or_xor_long_are_bit_exact_across_halves() {
     assert_eq!(r, Some(V::I32(0)), "0xFF00000000 | 0xFF000000FF must equal 0xFF000000FF");
 }
 
+// sub-long borrow pin (cont.2289): subtraction must borrow across
+// halves — 0x100000000 - 1 = 0xFFFFFFFF exactly.
+#[test]
+fn sub_long_borrows_across_halves() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Sl;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 9,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0018, 0x0000, 0x0000, 0x0001u16, 0x0000, // u0-3 const-wide v0,0x100000000
+                0x0218, 0x0001, 0x0000, 0x0000, 0x0000, // u4-7 const-wide v2,1
+                0x049c, 0x0200u16, // u8-9 sub-long v4,v0,v2 — op 0x9c
+                0x0618, 0xffffu16, 0xffffu16, 0x0000, 0x0000, // u10-13 const-wide v6,0xFFFFFFFF
+                0x0831, 0x0604u16, // u14-15 cmp-long v8,v4,v6
+                0x080f, // return v8
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Sl;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("sub-long invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(0)), "0x100000000-1 must be 0xFFFFFFFF exactly");
+}
+
+// shr-long/ushr-long fill pins (cont.2289): MIN>>s32 sign-fills vs
+// MIN>>>32 zero-fills — discriminated at the half boundary.
+#[test]
+fn shr_long_sign_fills_ushr_long_zero_fills() {
+    let mk = |name: &'static str, op: u16, eu3: u16, eu2: u16| M {
+        // expected value units: low32=0x80000000 for both? no —
+        // shr: 0xFFFFFFFF80000000 units le: 0000,8000,ffff,ffff
+        // ushr: 0x0000000080000000 units le: 0000,8000,0000,0000
+        name,
+        lits: &[],
+        ret: "I",
+        params: &[],
+        is_virtual: false,
+        regs: 9,
+        ins: 0,
+        outs: 0,
+        insns: vec![
+            0x0018, 0x0000, 0x0000, 0x0000, 0x8000u16, // u0-3 const-wide v0,MIN
+            0x0213, 0x0020u16, // u4-5 const/16 v2,32 — shift count
+            op, 0x0200u16, // u6-7 shr/ushr-long v4,v0,v2 — BB=v0 low=0 CC=v2 high=2
+            0x0618, 0x0000, 0x8000u16, eu2, eu3, // u8-11 const-wide v6,expected
+            0x0831, 0x0604u16, // u12-13 cmp-long v8,v4,v6
+            0x080f, // u14 return v8
+        ],
+        tries: vec![],
+    };
+    // shr-long op 0xa4 AA=4 → 0x04a4; expected units (u8-11) positions: low16=0000, next=8000, then eu2=ffff, eu3=ffff
+    // ushr-long op 0xa5 AA=4 → 0x04a5; eu2=0000, eu3=0000
+    let cls = C {
+        ext: false,
+        class: "Lpin/Shl;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![
+            mk("shr", 0x04a4u16, 0xffffu16, 0xffffu16),
+            mk("ushr", 0x04a5u16, 0x0000u16, 0x0000u16),
+        ],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    for name in ["shr", "ushr"] {
+        let midx: GIdx = ix.m("Lpin/Shl;", name).into();
+        let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+            Ok(v) => v,
+            Err(_) => panic!("shift invoke must succeed"),
+        };
+        assert_eq!(r, Some(V::I32(0)), "{name} MIN by 32 must match expected fill");
+    }
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern

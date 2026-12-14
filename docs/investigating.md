@@ -44335,6 +44335,11 @@ cont.2288 — mul-long carry + or-long bit pins GREEN (+2 tests):
 
 cont.7050 — gridle (billthefarmer wordle) GAME FLAGSHIP: correct wordle grid with correct color semantics — green correct-position, yellow present-wrong-position, grey absent letters + correct score + correct language label (billthefarmer family #19). Game-state rendering end-to-end. blockstv/nexus/bits render rich dark shells; stendhal blank (game-surface family).
 
+cont.2289 — sub-long borrow + shr/ushr-long fill pins GREEN (+2 tests):
+- sub_long_borrows_across_halves: 0x100000000-1=0xFFFFFFFF borrow exact.
+- shr_long_sign_fills_ushr_long_zero_fills: MIN>>s32=0xFFFFFFFF80000000 vs MIN>>>32=0x0000000080000000 — fill discrimination at the half boundary. Long arithmetic family now covered: add/sub/mul/div/rem/and/or/xor/shifts.
+- Exact next: add-long carry pin for completeness or float arithmetic bit-exact pins (mul-float/add-float); census cadence maintained; deferred list unchanged.
+
 cont.7051 — assistral (Vibe/Mastodon webview): ToS dialog renders correct with hyperlinks BUT accept hit-negative — likely webview hit family specimen #6. microtimer/minimalcurconv/heliodos/notificationdictionary render partial; smither dark shell.
 
 cont.7052 — bluecheese: encryption UI renders correct structure (input field, self-destruct option, ciphertext area) BUT measure divergence — overlapping icon buttons, clipped labels. termuxvault/simplesmsremote dark shells; rs.ltt blank; weatherusa/taswast partial.
