@@ -41429,3 +41429,5 @@ theme chain into the resolution lanes (theme-object modeling, same
 requirement as the reverted applyStyle, cont.6594).
 
 cont.6670 — babyphone: full monitor UI render with live ticking timer 0:01 (audio-monitor state machine evidence).
+
+cont.6671 — geoperion: flagship-quality menu render w/ animated flag-card shuffle (M3 cards, correct bitmaps); Guess Country tap no navigation (hit family evidence).
