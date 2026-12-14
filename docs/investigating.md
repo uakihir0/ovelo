@@ -41351,3 +41351,5 @@ Methodology note: r17's green canonical-sweep did NOT cover the
 icon-extraction/corner-precedence changes — the sweep runs first and
 r17's binary was swapped mid-run. Pixel-canonical gates only cover
 what the binary at their start contains.
+
+cont.6665 — gpstest system introspection verified — GPS fields correct zero-degradation, live clock 04:01:55.817 PM ms-precision ticking, correct GPS-disabled detection dialog. mancala: prompt render only.
