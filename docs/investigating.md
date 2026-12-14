@@ -43505,3 +43505,6 @@ cont.2189 — virtual inheritance pin GREEN:
 cont.2190 — virtual override pin GREEN:
 - invoke_virtual_prefers_subclass_override: subclass impl wins through the superclass-declared method ref exactly (2 not 5) — vtable semantics pinned. Virtual dispatch coverage complete: exact/null/inheritance/override. Suite 1057+.
 - Exact next: full-suite re-verification + census cadence; next lane — fill-array wide variant or string comparison ops; deferred list unchanged.
+
+cont.2191 — full suite re-verification GREEN: 1037 passed / 20 ignored / 0 failed on the post-merge tree including the virtual dispatch pin trio. Width fixes and all dispatch pins hold across the whole suite.
+- Exact next: fill-array wide variant pin or next lane; census cadence maintained; deferred list unchanged.
