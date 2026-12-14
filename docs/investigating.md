@@ -42121,3 +42121,5 @@ cont.6772 — nztides: FLAGSHIP live tide data (Auckland, accurate tide predicti
 cont.6773 — bullseye: GAME #17 scoring chain verified — keypad input + turn submission, correct arithmetic 501−56=445. Dartboard bitmap + T/D keypad.
 
 cont.6774 — blackjack: casino render w/ correct bankroll+card-suit glyphs; Place Bet hit-negative.
+
+cont.6775 — mifareclassictool: OK dialog-dismiss chain verified → clean NFC-tool grid.
