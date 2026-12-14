@@ -44213,6 +44213,8 @@ cont.2272 — callee-throw cross-frame pin GREEN (+1 test):
 
 cont.7037 — birday: beautiful onboarding render (correct vector bird art) BUT swipe inert — ViewPager swipe hit-negative specimen. libra (markusfisch): correct empty-state render BUT FAB hit-negative — FAB family specimen; honest glyph defect: empty-state text partially tofu. screeps/instarepost/lift shells.
 
+cont.7038 — planningpoker (saschpe): correct info-dialog render → DISMISS fires correct dismissal. Honest: card-deck area renders only edge cards, deck center empty — deck-render measure/surface defect; swipe family negative so card-flip untestable. quotes/mindfulscale/kechi/noorulhuda shells (veldsoft kechi dark — game canvas family).
+
 cont.7032 — cross-thread spin-wait fix LANDED: the cont.7031 design
 implemented as-designed — Thread.start now pumps
 `drain_worker_runnables(8)` inline after enqueueing, giving the child
