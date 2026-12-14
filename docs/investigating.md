@@ -43143,3 +43143,5 @@ cont.2152 — default field value pin GREEN:
 cont.2153 — null-default reference field pin GREEN:
 - fresh_instance_ref_field_defaults_to_null: unread reference field reads as null (if-eqz branch taken) — spec default for reference types pinned. Field default coverage now spans int+ref. Suite 1026+.
 - Exact next: compat.md currency check; census re-confirmation; one correctness pin per segment; deferred list unchanged.
+
+cont.6946 — argentum: webview-positive evidence #3 — American Girl store page renders FULLY with live flash-sale countdown (20 hrs 39 min 07 sec ticking), product bitmaps, cookie consent dialog. Remote webview content pipeline confirmed working again. polycal/faketraveler/packlist/onespend/nclientv3/derandom/ttrss probed in wave.
