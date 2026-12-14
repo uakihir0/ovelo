@@ -44176,3 +44176,8 @@ cont.2269 — if-gt/if-le boundary pins GREEN (+1 test, 4 directions):
 - Exact next: aput-wide/aget-wide pair pin or invoke-direct private-method pin; census cadence maintained; deferred list unchanged.
 
 cont.7035 — yetcalc: M3 compose keypad renders with fidelity defects (mode label clipped "DE(", some icon glyphs tofu) BUT keypad hit-negative (taps land nothing) — compose hit variance specimen (OpenCalculator-family). train_manager/isitprime/codescanner/heimdall/speaker/micropinner: shells/dark.
+
+cont.2271 — try-range boundary pin GREEN (+1 test):
+- throw_outside_try_range_is_not_caught: athrow one unit past [start,start+len) propagates — half-open boundary exact.
+- FIXTURE BUG caught first: original layout put return-void before the athrow, making the throw unreachable — vacuous Ok looked like a defect. Lesson: negative-direction exception pins must verify control actually REACHES the throw (no intervening return).
+- Exact next: try-range START boundary pin (throw at first unit inside) or multi-catch typed ordering; census cadence maintained; deferred list unchanged.
