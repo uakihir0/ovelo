@@ -42632,6 +42632,9 @@ cont.6862 — ludo: SKIP chain + flagship board render + honest measure-collapse
 
 cont.6863 — shipcaptainandcrew: deep chain into the dice game + honest ROLL hit-negative. Tap-to-enter navigates to player-count selection with correct die-face icons (1/2/3/4 pips); tapping the 1-die enters the game screen — five dice with correct pip faces, ship/captain/crew/cargo bitmaps, Rolls: 3, Player 1, score 0. Honest negative: ROLL! does not fire from either coordinate or tapview taps (Rolls stays 3, dice unchanged) — the game-screen layout is also visibly misaligned (dice compressed to a left column), suggesting hit-area/layout mismatch in the same measure family.
 
+cont.2098 — catch subclass-direction pin GREEN: guest_typed_catch_superclass_catches_subclass — handler typed for RuntimeException catches a thrown Lpin/SubEx subclass instance 5x; exception matching is assignability not exact-class equality, pinned. Typed-catch coverage now 3-directional (exact/mismatch/subclass). Suite 968.
+- Exact next: census re-confirmations; one correctness pin per segment; deferred list unchanged.
+
 cont.6864 — wave: wifianalyzer correct tabbed structure + correct no-hardware degenerate, doodle correct wallpaper-preview degenerate.
 
 cont.6865 — waist.line: webview android_asset evidence #2. Waistline (popular calorie tracker, cordova) fails with the same "The connection to the server was unsuccessful (file:///android_asset/www/...)" error as acode (cont.6835) — second major-app confirmation of the WebView local-asset load-path failure family. This family gates every cordova/web-wrapped app.
