@@ -44127,3 +44127,5 @@ text, starving the script clock — a tapview step must only target text
 guaranteed to appear. Bonus finding from the same probes: AnkiDroid
 boots NPE-free 5/5 with byte-identical complete renders (worker-only
 drain mitigation holding); boot-to-content is 3-4s uncontended.
+
+cont.7032 — AntennaPod (MAJOR podcast client) NAV+SEARCH CHAIN: correct empty-state home with correct 5-tab bottom nav → Subscriptions tap fires correct navigation (title change, FAB appears, correct empty state) → search screen correct. Honest: FAB hit-negative (specimen joins FAB family). learndigits/apiflow/dapnetmobile/hacs/TPC/randomix: shells.
