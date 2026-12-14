@@ -46002,3 +46002,5 @@ cont.2461 — div-float/2addr operand-order pin GREEN first-try (+1 test; 7.0/2.
 cont.7216 — fdroidbuildstatus severe layering-collapse specimen: multiple screens render simultaneously overlapping (build-status fields + welcome dialog + bottom nav all stacked — ttleditor/robozzle family). mather/polycal correct shells. andraw dark dense canvas.
 
 cont.7217 — dnshero correct mascot bitmap + input structure but domain typing hit-negative (no echo). opennotescanner/moodledirect dense positives. spacetraderclassic dense dark.
+
+cont.7218 — spacevertex landscape CREATE GAME chain: correct multiplayer menu → correct 'Waiting for your friend to connect…' server-listen state + correct LAN remediation note. Landscape input mapping confirmed again. babydots/pilltime/texetescribe/fulguris dense positives.
