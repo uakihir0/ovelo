@@ -45935,3 +45935,5 @@ cont.2456 — add-float/2addr write-back pin GREEN after assert-shape fix (+1 te
 cont.7211 — wordtracer correct bold-markdown dialog render (correct bold spans wheel/tokens/EAT/swap/HOT + Level:A1 badge) but X-dismiss hit-negative. svarka odds calculator dense positive. geauxweather dark dense.
 
 cont.2457 — sub-double/2addr wide write-back pin GREEN first-try (+1 test; F64 typed result) + ref census re-confirmed isolated: 8.00 allocs/call — evidence ref-dispatch-confirm-cont2457.log.gz. Exact next: deep census cadence + mul-int/2addr or add-long/2addr pin; deferred list unchanged.
+
+cont.7212 — diadem correct error degenerate dialog ('Can't reach Diadem Map' + remediation + Retry). datastopwatch/kifossk dense dark positives.
