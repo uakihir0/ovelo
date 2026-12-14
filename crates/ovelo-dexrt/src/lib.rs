@@ -29584,6 +29584,81 @@ fn invoke_static_mixed_args_arrive_in_order() {
     assert_eq!(r, Some(V::I32(11)), "int*2+(int)long must be exactly 3*2+5=11 — slots aligned");
 }
 
+// Virtual inheritance pin (cont.2189): invoke-virtual on a subclass
+// instance whose class does NOT override the method must walk up to
+// the superclass implementation — the commonest dispatch shape in
+// real code.
+#[test]
+fn invoke_virtual_inherits_superclass_method() {
+    let sup_cls = C {
+        ext: false,
+        class: "Lpin/Vp;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "val",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: true,
+            regs: 2,
+            ins: 1,
+            outs: 0,
+            insns: vec![
+                0x0013, 0x0005, // const/16 v0,5
+                0x000f,
+            ],
+            tries: vec![],
+        }],
+    };
+    let sub = C {
+        ext: false,
+        class: "Lpin/Vc;",
+        sup: Some("Lpin/Vp;"),
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 3,
+            ins: 0,
+            outs: 1,
+            insns: vec![
+                0x0022, 0x0000, // new-instance v0,Sub — patched
+                // invoke-virtual {v0}, val — op 0x6e; count1 bits12-15 → 0x106e; third u16 C=v0
+                0x106e, 0x0000, 0x0000, // idx patched — method ref through SUPERCLASS decl
+                0x010a, // move-result v1
+                0x010f, // return v1
+            ],
+            tries: vec![],
+        }],
+    };
+    let (mut bytes, ix) = build(&[sup_cls, sub]);
+    let ty = ix.t("Lpin/Vc;") as u16;
+    let mi = ix.m("Lpin/Vp;", "val") as u16;
+    for i in (0..bytes.len().saturating_sub(6)).step_by(2) {
+        let w = u16::from_le_bytes([bytes[i], bytes[i + 1]]);
+        if w == 0x0022 {
+            bytes[i + 2..i + 4].copy_from_slice(&ty.to_le_bytes());
+        } else if w == 0x106e {
+            bytes[i + 2..i + 4].copy_from_slice(&mi.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Vc;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("virtual inheritance invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(5)), "invoke-virtual must walk up to the superclass implementation");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
