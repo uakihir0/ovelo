@@ -42832,3 +42832,5 @@ cont.6902 — wave: lichess mobileV2 blank (flutter wall — major chess app), e
 cont.6903 — wave: libra shell.
 
 cont.6904 — wave: element blank, tranquilstopwatch black.
+
+cont.6905 — malp: OK dismiss chain verified — MPD now-playing control bar with correct transport icons renders.
