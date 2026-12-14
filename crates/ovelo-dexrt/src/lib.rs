@@ -45217,6 +45217,106 @@ fn thrown_object_identity_survives_across_frames() {
     );
 }
 
+// athrow-at-first-unit boundary pin (cont.7245): an athrow at unit 0
+// of the method — the earliest possible throw site — must still
+// dispatch into a try range starting at unit 0. The exception object
+// arrives as a reference parameter, exercising ref-param passing at
+// the same time.
+#[test]
+fn athrow_at_first_unit_dispatches_to_handler() {
+    let exc = C {
+        ext: false,
+        class: "Ljava/lang/RuntimeException;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "<init>",
+            lits: &[],
+            ret: "V",
+            params: &[],
+            is_virtual: false,
+            regs: 1,
+            ins: 1,
+            outs: 0,
+            insns: vec![0x000e],
+            tries: vec![],
+        }],
+    };
+    let cls = C {
+        ext: false,
+        class: "Lpin/Af;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![
+            M {
+                name: "make",
+                lits: &[],
+                ret: "Ljava/lang/RuntimeException;",
+                params: &[],
+                is_virtual: false,
+                regs: 1,
+                ins: 0,
+                outs: 1,
+                insns: vec![
+                    0x0022, 0x0000, // u0-1: new-instance v0 — patched
+                    0x1070, 0x0000, 0x0000, // u2-4: invoke-direct {v0},<init> — patched
+                    0x0011, // u5: return-object v0
+                ],
+                tries: vec![],
+            },
+            M {
+                name: "run",
+                lits: &[],
+                ret: "I",
+                params: &["Ljava/lang/RuntimeException;"],
+                is_virtual: false,
+                regs: 3,
+                ins: 1,
+                outs: 0,
+                insns: vec![
+                    0x0227, // u0: athrow v2 — FIRST unit (param at v2: regs3-ins1 → v2)
+                    c4(0, 0), // u1: const/4 v0,0 — normal path marker (unreached)
+                    0x0228, // u2: goto +2 → u4
+                    c4(0, 3), // u3: const/4 v0,3 — catch-all handler
+                    0x000f, // u4: return v0
+                ],
+                // try covers only u0; catch-all handler at u3.
+                tries: vec![(0, 1, vec![], Some(3))],
+            },
+        ],
+    };
+    let (mut bytes, ix) = build(&[exc, cls]);
+    let ty = ix.t("Ljava/lang/RuntimeException;") as u16;
+    let init = ix.m("Ljava/lang/RuntimeException;", "<init>") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        match u16::from_le_bytes([bytes[i], bytes[i + 1]]) {
+            0x0022 => bytes[i + 2..i + 4].copy_from_slice(&ty.to_le_bytes()),
+            0x1070 => bytes[i + 2..i + 4].copy_from_slice(&init.to_le_bytes()),
+            _ => {}
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let make_midx: GIdx = ix.m("Lpin/Af;", "make").into();
+    let obj = match vm.invoke(make_midx, vec![], InvokeKind::Static) {
+        Ok(Some(v @ V::Ref(_))) => v,
+        _ => panic!("make must return the exception object"),
+    };
+    let run_midx: GIdx = ix.m("Lpin/Af;", "run").into();
+    let r = match vm.invoke(run_midx, vec![obj], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("catch-all at first-unit try must catch — invoke must succeed"),
+    };
+    assert_eq!(
+        r,
+        Some(V::I32(3)),
+        "athrow at unit 0 must dispatch into the try starting at unit 0"
+    );
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
