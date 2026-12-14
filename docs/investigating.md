@@ -43778,3 +43778,7 @@ seeded "Write report" fixture whose provenance is unclear.
 cont.2222 — div-long overflow pin GREEN:
 - long_min_div_minus_one_wraps_silently: LONG_MIN/-1 wraps without throwing — overflow division matrix complete both widths. Suite 1084+.
 - Exact next: and-long/and-int bitwise complement or iget-wide pair alignment pin; census cadence maintained; deferred list unchanged.
+
+cont.2223 — and-long bit-exactness pin GREEN:
+- and_long_is_bit_exact_across_halves: cross-half mask pattern exact via cmp-long — wide bitwise ops pinned. Suite 1085+.
+- Exact next: census cadence (instantiate floor re-confirm due); next correctness lane — iget-wide pair alignment or const-string-java-class pin; deferred list unchanged.

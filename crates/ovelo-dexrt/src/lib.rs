@@ -31140,6 +31140,59 @@ fn long_min_div_minus_one_wraps_silently() {
     assert_eq!(r, Some(V::I32(0)), "LONG_MIN/-1 wraps to LONG_MIN whose low bits are 0");
 }
 
+// and-long bitwise pin (cont.2223): long bitwise ops must be exact
+// across both halves — 0xff00ff00ff00ff00 & 0x0f0f0f0f0f0f0f0f =
+// 0x0f000f000f000f00. A per-half or endianness defect shows exactly.
+#[test]
+fn and_long_is_bit_exact_across_halves() {
+    fn w(x: u64) -> [u16; 4] {
+        [
+            (x & 0xffff) as u16,
+            ((x >> 16) & 0xffff) as u16,
+            ((x >> 32) & 0xffff) as u16,
+            ((x >> 48) & 0xffff) as u16,
+        ]
+    }
+    let a = w(0xff00ff00ff00ff00);
+    let b = w(0x0f0f0f0f0f0f0f0f);
+    let e = w(0x0f000f000f000f00);
+    let cls = C {
+        ext: false,
+        class: "Lpin/Al;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 12,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0018, a[0], a[1], a[2], a[3], // u0-4 const-wide v0
+                0x0418, b[0], b[1], b[2], b[3], // u5-9 const-wide v4
+                0x0818, e[0], e[1], e[2], e[3], // u10-14 const-wide v8 expected
+                0x02a0, 0x0400, // u15-16 and-long v2,v0,v4 — op 0xa0 AA=2; BB=v0 low CC=v4 high
+                0x0631, 0x0802, // u17-18 cmp-long v6,v2,v8 — op 0x31 AA=6; BB=v2 low=2 CC=v8 high=8 → 0x0802 — 0 if equal
+                0x060f, // u19 return v6
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Al;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("and-long invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(0)), "and-long must be bit-exact across both halves");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
