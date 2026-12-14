@@ -44129,3 +44129,5 @@ boots NPE-free 5/5 with byte-identical complete renders (worker-only
 drain mitigation holding); boot-to-content is 3-4s uncontended.
 
 cont.7032 — AntennaPod (MAJOR podcast client) NAV+SEARCH CHAIN: correct empty-state home with correct 5-tab bottom nav → Subscriptions tap fires correct navigation (title change, FAB appears, correct empty state) → search screen correct. Honest: FAB hit-negative (specimen joins FAB family). learndigits/apiflow/dapnetmobile/hacs/TPC/randomix: shells.
+
+cont.7033 — nitroshare SKIP CHAIN: onboarding (rich phone-mock bitmap) → SKIP fires → main UI materializes: correct no-transfers empty state + upload FAB + correct title. tunefriend/nitterizeme/salty dark shells (native/web families); meteroid dark.
