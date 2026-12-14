@@ -42438,6 +42438,46 @@ fn int_to_short_truncates_and_sign_extends() {
     assert_eq!(r, Some(V::I32(-1)), "0x1ffff truncates to short -1");
 }
 
+// int-to-char zero-extension pin (cont.2431): char conversion
+// truncates to 16 bits but ZERO-extends — 0x1ffff becomes 65535,
+// never -1. The exact contrast against int-to-short's sign extension
+// discriminates the two conversions at the same input.
+#[test]
+fn int_to_char_truncates_and_zero_extends() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/I2c;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 2,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0114, 0xffff, 0x0001, // u0-2: const v1,0x1ffff — AA=1 in high byte
+                0x118e, // u3: int-to-char v1,v1 — int-to-char is 0x8e; high byte 0x11
+                0x010f, // u4: return v1
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/I2c;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("int-to-char invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(65535)), "0x1ffff truncates to char 65535 — zero-extended");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
