@@ -44883,3 +44883,30 @@ cont.2357 — sget-wide unwritten static zero pin GREEN (+1 test) + ref census r
 cont.2358 — iget unwritten instance field zero pin GREEN (+1 test): fresh instance storage zero-initializes exactly. Exact next: object-array default null element pin or long-to-int/saturation edge; census cadence maintained; deferred list unchanged.
 
 cont.2359 — or-int three-register pin GREEN (+1 test): plain (non-2addr) int binop lane opens — disjoint lanes combine exactly; 23x unit1 = CC<<8|BB confirmed live. Exact next: ushr/shr three-register sign-fill pair + scalar census cadence; deferred list unchanged.
+
+## cont.7111 — feeder remaining leaf: circular lazy recursion in coroutine machinery
+
+After the reflective-boxing fix (cont.7110) the sync NPE is gone, but
+feed fetching still fails — flakily — with "Recursion detected in a
+lazy value" (kotlin stdlib assertion) masked by a secondary
+IndexOutOfBounds in the assertion's own stack-filter cosmetic path
+(subList(-1, 65): no frame matches the internal prefix — ovelo's
+synthesized StackTraceElement class names may diverge cosmetically,
+worth a look but NOT the primary issue).
+
+The failure chain shows a genuine cycle: np3.invoke <- op3.invoke <-
+hu1.t(lazy unwrap) <- tf3.f()Set <- hf3.o(yh1)Set <- rf3.invoke <-
+back to np3.invoke. rf3 extends tb3 and carries iget-byte/packed-switch
+— a coroutine state machine — suggesting the cycle involves coroutine
+reentrancy: the same lazy re-entered while its own initialization is
+suspended/resumed. Suspects: (a) coroutine resumption ordering
+(relevant: OVELO_MAININLINE exists because immediate-dispatch semantics
+matter for exactly this class of ordering), (b) thread-identity
+confusion in kotlin lazy's recursion detection, (c) a genuine circular
+dependency that device-side timing never exposes. Unresolved — needs a
+dedicated probe comparing behavior with OVELO_MAININLINE on/off.
+
+Feeder status overall: boots and renders perfectly (compose UI chain
+fully working — text input, button enablement, spinner animation,
+navigation), RSS database schema created, sync executes without NPEs,
+network fetch chain blocked on this lazy-recursion leaf.
