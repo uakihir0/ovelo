@@ -242,11 +242,18 @@ impl HostWindow {
             // only the y axis flips.
             let scale = window.scale_factor();
             let logical_h = window.inner_size().height as f64 / scale;
+            let _ = logical_h;
             let frame = frame_surface.map(|(l, t, r, b)| {
                 let x = l as f64;
                 let width = (r - l) as f64;
                 let height = (b - t) as f64;
-                let y = logical_h - b as f64;
+                // The winit content view is y-FLIPPED (top-left anchored)
+                // in this pipeline: a bottom-edge clip applied through the
+                // bottom-up conversion exposed the strip at the window TOP
+                // instead (measured on fossbrowser's bottom bar — strip
+                // height matched the clip exactly, mirrored position).
+                // Pass the dex top-down y through unchanged.
+                let y = t as f64;
                 (x, y, width, height)
             });
             self.webview.sync(window, visible, requests, frame);

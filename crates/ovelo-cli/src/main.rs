@@ -3858,7 +3858,21 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                 // overlay frame to exclude edge-touching overlap regions
                 // exposes it with correct visuals AND input in one move.
                 let overlaps = vm.webview_overlap_rects(h);
-                Some(clip_webview_frame(f, &overlaps))
+                if std::env::var_os("OVELO_CLIPDBG").is_some() {
+                    static TICK: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+                    let n = TICK.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    if n % 240 == 0 {
+                        eprintln!("[clipdbg] h{h} frame={f:?} overlaps={overlaps:?}");
+                    }
+                }
+                let clipped = clip_webview_frame(f, &overlaps);
+                if std::env::var_os("OVELO_CLIPDBG").is_some() && clipped != f {
+                    static TICK2: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+                    if TICK2.fetch_add(1, std::sync::atomic::Ordering::Relaxed) % 240 == 0 {
+                        eprintln!("[clipdbg] clipped {f:?} -> {clipped:?}");
+                    }
+                }
+                Some(clipped)
             });
             w.sync_webview(webview_visible, requests, frame);
             for event in w.drain_webview_nav_events() {
