@@ -42545,3 +42545,8 @@ cont.6830 — chromadoze: noise-synth partial instrument render (sample thumbs+s
 cont.6831 — wave: vitosha poker odds form render w/ correct defaults.
 
 cont.6832 — wave: gsmlocation correct empty state, revolution-irc shell.
+
+cont.2093 — throwing-constructor pin GREEN + census confirm:
+- throwing_constructor_propagates_without_stale_state: ctor athrow propagates as error (no half-initialized handle escapes), and immediate subsequent valid instantiations succeed 5x — no stale cache/heap state after ctor throws. Pins the failing-first direction the kicker queue demanded since cont.2074. Suite 963.
+- Scalar dispatch 582ns/4.00 allocs/call confirmed (evidence: scalar-confirm-cont2093.log.gz).
+- Exact next: census re-confirmations; one correctness pin per segment; deferred list unchanged.
