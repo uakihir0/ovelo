@@ -75,7 +75,7 @@ const P_EDITOR_LISTENER: u32 = u32::MAX - 5030;
 const P_IME_OPTIONS: u32 = u32::MAX - 1508;
 /// The `Context` a view was constructed with — read by `getContext`.
 /// pub(crate): `call_builtin` sets it for host-registered ctors too.
-pub(crate) const P_CONTEXT: u32 = u32::MAX - 18;
+pub const P_CONTEXT: u32 = u32::MAX - 18;
 /// View visibility pseudo-state (0 visible, 4 invisible, 8 gone).
 pub const P_VIS: u32 = u32::MAX - 19;
 /// Pseudo key: root element was `<merge>` — splice children on attach.
@@ -16750,6 +16750,9 @@ pub(crate) fn typed_array(vm: &mut Vm, args: &[V]) -> V {
     if let Some(V::Ref(cx)) = args.first().copied() {
         if cx != 0 {
         let mut chain = context_theme_chain(vm, cx);
+        if crate::dbg_flag("OVELO_TCDBG") {
+            eprintln!("[tcin] TA-create cx={cx} chain={chain:x?}");
+        }
         if chain.is_empty() {
             chain.push(vm.theme_id);
         }
