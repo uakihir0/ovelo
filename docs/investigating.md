@@ -43566,3 +43566,5 @@ cont.6986 — wallabag (InThePoche) SKIP CHAIN: welcome wizard SKIP fires → ma
 cont.2197 — float division by zero pin GREEN:
 - float_division_by_zero_yields_infinity: 1.0f/0.0f yields +inf without throwing, saturating to exactly INT_MAX through float-to-int — IEEE semantics pinned as the exact inverse of int division. Fixture iteration note: in-place insns patching by vec index keeps biting when multi-unit instructions shift positions — same documented bug class, not an engine issue. Suite 1063+.
 - Exact next: float NaN/inf conversion saturation boundaries pin (NaN→0, -inf→INT_MIN) or next lane; census cadence maintained; deferred list unchanged.
+
+cont.6987 — privacyhelper: START QUIZ fires → quiz screen transition correct BUT severe measure-collapse (question clipped "...w a lot about Android?", buttons overlapping/missing) — measure family transition-vs-layout divergence specimen. oneshot/chompass/geokrety/busybox/kboard/manman: shells/dark.
