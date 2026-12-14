@@ -44056,3 +44056,7 @@ cont.2260 — instanceof positive matrix pin GREEN (+1 test, 3 directions):
   Vacuous-pass hazard: pins whose inputs and outputs are all zero/null can't detect operand-order fixture bugs —
   always include a nonzero/non-null positive control in the pin family.
 - Exact next: lit16 and/or/xor bitwise forms or check-cast array-type pin; census cadence maintained; deferred list unchanged.
+
+cont.2261 — wide static field pin GREEN (+1 test):
+- static_wide_field_roundtrip_preserves_high_bits: sput-wide/sget-wide roundtrip of 0x123456789ABCDEF0 exact via cmp-long — static counterpart of cont.2141 wide instance pin. First-try green.
+- Exact next: typed static fields (sget-char/byte/boolean canonicalization — width-canonicalization mine CLOSED but static typed read pins exist only for char) or interface instanceof pin; census cadence maintained; deferred list unchanged.
