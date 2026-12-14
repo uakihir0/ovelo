@@ -45235,3 +45235,5 @@ indices. This is a bounded leaf, independent of the coroutine
 mega-project.
 
 cont.7150 — aurora.adroid (F-Droid alternative client): correct bottom nav + correct shimmer skeleton placeholders mid-load (network fetch pending — async data family, honest note). solitaire_cg: correct chrome+hint+live timer but card surface blank — game-surface family specimen.
+
+cont.7151 — mobilizon live webview: real mobilizon.fr event page fully rendered (correct logo/French content/search form). it.diab/easyfitness/attendance/synconwifi contentful; clauncher blank-dark shell.
