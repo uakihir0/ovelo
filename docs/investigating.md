@@ -42227,3 +42227,5 @@ cont.2080-verify — merged-tree verification GREEN: full suite 940 passed / 0 f
 cont.6788 — billthefarmer editor #17: correct charset introspection. boinc: splash w/ suspicious glyph-spacing defect ("B INC" — OI invisible/mispositioned).
 
 cont.6789 — wave: tinyweatherfg welcome render, neumorphic-calc blank.
+
+cont.6789b — secuso dicer #17: GAME #20 chain — dice rolled w/ correct pip patterns, Sum 19 correct arithmetic (1+3+6+3+6). Honest: dice-count label suspicious "56". billthefarmer scope #18: FLAGSHIP oscilloscope graticule render.
