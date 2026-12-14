@@ -45322,3 +45322,46 @@ kotlinx channel atomic-node shapes. This is currently the prime
 suspect leaf.
 
 cont.2406 — sput-object null value pin GREEN (+1 test) + shallow census re-confirmed isolated: 5.02 allocs/throw — evidence shallow-throw-confirm-cont2406.log.gz. Null static-object stores legal. Null legality now pinned across array/field × instance/static object storage. Exact next: instantiate census cadence + if-eq reference identity pin; deferred list unchanged.
+
+cont.7157 — chmupocasi FLAGSHIP live Czech weather: real CHMI regional forecast fully rendered — correct Czech text, correct temperatures, correct structured sections (day/night/tomorrow). Network parse render end-to-end.
+
+## cont.7123 — THE concrete fix direction: route untimed LockSupport.park through the corosensei in-place suspension instead of drain/unwind
+
+The mechanism-level synthesis of the whole feeder investigation:
+
+1. ovelo has TWO different parking mechanisms: (a) the socket layer's
+   `suspend_worker_until` — a TRUE in-place suspension through the
+   corosensei yielder (native stack switch, whole Java stack preserved,
+   resume exactly after the blocking call — correct semantics); and
+   (b) the `LockSupport.park` path — `park_drain` inline execution or,
+   past the nesting cap / on empty queues, the UNWIND that destroys
+   the parker's live Java stack and restarts the runnable from the top.
+2. kotlinx CoroutineScheduler workers park via (b). The restart-from-
+   top is not transparent here: the worker's scheduler-visible state
+   transitions (the bit-packed controlState CAS protocol — PARKED /
+   CPU_ACQUIRED / BLOCKING states, work-stealing bookkeeping) are
+   performed by the worker loop AROUND the park call. Re-running run()
+   from the top skips the exact post-park state transitions, so the
+   guest scheduler's atomic control plane drifts out of sync with
+   reality — submissions misroute or never happen, workers scan but
+   are invisible to distributors. This explains the total-selective
+   failure pattern: correct early (fresh workers, first activation),
+   progressively corrupting with every park cycle, terminal after
+   idle-out — matching the observed timeline (heavy early scheduler
+   activity, then sleepers=5 q=0 silence forever) far better than the
+   channel hypothesis (which tasks.org Room channels arguably
+   contradict).
+3. THE FIX: when untimed LockSupport.park executes on a worker that
+   has a registered corosensei yielder, suspend the worker IN PLACE
+   through the same machinery as the socket layer instead of the
+   drain/unwind path — no restart, no state corruption, exact Java
+   semantics. Unpark integration: the permit/wake path already maps
+   threads to runnables (validated 69/69 RESOLVED); needs an
+   indefinite-park variant of the suspension wake (sleep_until is
+   deadline-keyed today). Non-coroutine contexts (main thread,
+   foreign stacks) keep the legacy paths. Bounded compared to the
+   reifiable-continuation mega-project because the suspension
+   infrastructure already exists and is battle-tested by the socket
+   layer. THIS is the next implementation project; regression gate:
+   the feeder search fetch reaching connect-enter at minimum, plus
+   the existing 17-gate suite staying green.
