@@ -8690,6 +8690,8 @@ const P_RX_FLAGS: u64 = 0xFFFD_FE62;
 /// Regex-backed predicate mode: 0 = find semantics (asPredicate),
 /// 1 = full-match semantics (asMatchPredicate).
 pub(crate) const P_RX_PRED_MODE: u64 = 0xFFFD_FE63;
+const P_RX_FROZEN: u64 = 0xFFFD_FE65;
+const P_RX_FROZEN_SRC: u64 = 0xFFFD_FE66;
 /// Lazy results() stream marker — the value is the shared matcher.
 pub(crate) const P_RX_RESULTS_SRC: u64 = 0xFFFD_FE64;
 
@@ -8709,7 +8711,24 @@ fn mint_matchresult(vm: &mut Vm, matcher_h: u32, spans: &[Option<usize>], input:
     let frozen = match input {
         V::Ref(ih) if ih != 0 => match vm.heap.get(ih) {
             Some(Obj::Str(_)) => input,
-            _ => sv(vm, input).map(|t| jdynstr(vm, &t)).unwrap_or(V::Ref(0)),
+            _ => {
+                // One freeze per input object per matcher — copying the
+                // whole input on EVERY result made memory churn linear
+                // in the pull count even for `count()`. The cache keys
+                // on input identity; a guest swapping the input object
+                // (or mutating it, in unspecified territory) re-freezes.
+                let cached = pseudo_get(vm, matcher_h, P_RX_FROZEN);
+                let cached_src = pseudo_get(vm, matcher_h, P_RX_FROZEN_SRC);
+                match (cached, cached_src) {
+                    (Some(f), Some(V::Ref(s))) if s == ih && matches!(f, V::Ref(fr) if fr != 0) => f,
+                    _ => {
+                        let f = sv(vm, input).map(|t| jdynstr(vm, &t)).unwrap_or(V::Ref(0));
+                        pseudo_set(vm, matcher_h, P_RX_FROZEN, f);
+                        pseudo_set(vm, matcher_h, P_RX_FROZEN_SRC, input);
+                        f
+                    }
+                }
+            }
         },
         _ => V::Ref(0),
     };
