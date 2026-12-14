@@ -23550,6 +23550,82 @@ fn dispatch_cost_microbench() {
 /// allocate the removed per-call args copy. Not a strict count assert
 /// (heap object + frame internals legitimately allocate); the census
 /// prints allocs/instantiate for docs/evidence comparisons.
+// Throw-cost decomposition census (cont.2086): construct-but-never-
+// throw variant — same new-instance + <init> work as the throw bench
+// minus athrow/propagation. Subtracting isolates the throw-mechanism
+// share of the 5.02 allocs measured in exception_throw_alloc_census.
+#[test]
+fn exception_construct_only_alloc_census() {
+    let exc = C {
+        ext: false,
+        class: "Ljava/lang/RuntimeException;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "<init>",
+            lits: &[],
+            ret: "V",
+            params: &[],
+            is_virtual: false,
+            regs: 1,
+            ins: 1,
+            outs: 0,
+            insns: vec![0x000e],
+            tries: vec![],
+        }],
+    };
+    let worker = C {
+        ext: false,
+        class: "Lbench/X;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "make",
+            lits: &[],
+            ret: "V",
+            params: &[],
+            is_virtual: false,
+            regs: 1,
+            ins: 0,
+            outs: 1,
+            insns: vec![
+                0x0022, 0x0000, // new-instance v0,RuntimeException
+                0x1070, 0x0000, 0x0000, // invoke-direct {v0},<init>
+                0x000e, // return-void (object dies unthrown)
+            ],
+            tries: vec![],
+        }],
+    };
+    let (mut bytes, ix) = build(&[exc, worker]);
+    let ty = ix.t("Ljava/lang/RuntimeException;") as u16;
+    let init = ix.m("Ljava/lang/RuntimeException;", "<init>") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        match u16::from_le_bytes([bytes[i], bytes[i + 1]]) {
+            0x0022 => bytes[i + 2..i + 4].copy_from_slice(&ty.to_le_bytes()),
+            0x1070 => bytes[i + 2..i + 4].copy_from_slice(&init.to_le_bytes()),
+            _ => {}
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lbench/X;", "make").into();
+    for _ in 0..50 {
+        let _ = vm.invoke(midx, vec![], InvokeKind::Static);
+    }
+    let n = 500u32;
+    let a0 = alloctrace::ALLOCS.load(std::sync::atomic::Ordering::Relaxed);
+    let t0 = std::time::Instant::now();
+    for _ in 0..n {
+        let _ = vm.invoke(midx, vec![], InvokeKind::Static);
+    }
+    let el = t0.elapsed().as_nanos() as f64 / n as f64;
+    let allocs = (alloctrace::ALLOCS.load(std::sync::atomic::Ordering::Relaxed) - a0) as f64 / n as f64;
+    eprintln!("[bench] exception construct-only: {el:.0} ns/call, {allocs:.2} allocs/call over {n} iterations");
+}
+
 // Lazy throw-site pin (cont.2075), BOTH directions:
 // (1) a caught/uncaught exception keeps correct type + throw-site
 // identity materialized lazily with full detail (no stale/missing
