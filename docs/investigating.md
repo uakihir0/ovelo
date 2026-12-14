@@ -43240,3 +43240,7 @@ first try including canonical-sweep; the M3 context-correctness changes
 are regression-free across the full regression surface. Also deduped a
 harmless copy-paste doubling of the context_apply_layers walk in
 context_theme_chain (push_theme_once dedupes; behavior-neutral).
+
+cont.2162 — REAL ENGINE DEFECT fixed: static narrow field canonicalization:
+- Failing-first pin static_char_field_reads_zero_extend exposed: static char fields round-tripped raw sign-extended slots (-256 instead of 65280) — the static sibling of cont.2161. Fixed with the same opcode-keyed width canonicalization on the sget path (0x63 boolean mask, 0x64 byte sign, 0x65 char zero, 0x66 short sign). Opcode corrections noted in-pin: sput-char is 0x6c not 0x69 (sput-object), sget-char 0x65 not 0x63 (sget-boolean). Full suite green (1014 passed, 20 ignored). Fourth genuine defect in the width-canonicalization mine. The mine is now closed across all four storage surfaces: array elements (cont.2156/2160), instance fields (cont.2161), static fields (cont.2162) — reflection-side raw field reads (Field.getChar in jdk) noted as a possible residual surface, unpinned.
+- Exact next: reflection narrow-field probe or next correctness pin; census cadence maintained; deferred list unchanged.
