@@ -42841,3 +42841,5 @@ cont.6904 — wave: element blank, tranquilstopwatch black.
 cont.6905 — malp: OK dismiss chain verified — MPD now-playing control bar with correct transport icons renders.
 
 cont.6906 — librespeed: correct splash+telemetry render; honest negative: server-list fetch still pending at 17s — async network family.
+
+cont.6907 — wave: magpie/ltt blanks.
