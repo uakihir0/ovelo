@@ -42549,3 +42549,5 @@ cont.6832 — wave: gsmlocation correct empty state, revolution-irc shell.
 cont.6833 — satstat: FLAGSHIP GPS instrument render (radar canvas + correct zero-degraded fields).
 
 cont.6834 — giggity: FLAGSHIP temporal classification (correct Later/Over buckets vs current date).
+
+cont.6835 — acode: DECISIVE webview-android_asset-load failure evidence (file:///android_asset/index.html unsuccessful). moneywallet blank.
