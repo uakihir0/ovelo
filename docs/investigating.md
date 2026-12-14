@@ -46018,3 +46018,5 @@ cont.2465 — invoke-super/range override-bypass pin GREEN after removing E0277 
 cont.7220 — timenotification/barilyuk battery-voltage flagship: correct live 5.0V + correct real-time chart canvas with correct axis scale (5.5→4.5V) + correct time axis (-59s→0s) + correct green trace. CROSS-APP SENSOR CONSISTENCY confirmed again (5.0V matches BatteryIndicator). Honest note: bottom KILL APP button overlaps controls (layering minor).
 
 cont.2465b — evidence repair: shallow-throw-confirm-cont2465.log.gz re-captured with the actual bench line (5.02 allocs/throw, 1115ns) — the first capture raced the backgrounded run and missed the measurement. Census floor holds.
+
+cont.7219 — breakout beautiful live-gameplay render but press-and-hold hit-negative. cont.7221 — keystoneradio correct 'Connecting… 0%' no-hardware degenerate. mediadatefixlegacy/smartedge/screeps dense positive shells.
