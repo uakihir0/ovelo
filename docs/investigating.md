@@ -42929,6 +42929,10 @@ cont.2126 — fill-array-data pin GREEN, suite passes 1000:
 
 cont.6923 — pausinghealthily: secuso #23 SKIP chain — main exercise list renders with FAB. Honest fidelity caveat: exercise card illustrations render on black backgrounds (transparency/inversion defect family). tessel: beautiful flagship title render (geometric tile artwork) but icon-only bottom-nav tap negative (honest).
 
+cont.2127 — backward-branch loop pin GREEN:
+- countdown_loop_iterates_exactly: goto loop accumulates 3+2+1=6 exactly — backward branches, loop-carried registers, signed offsets verified in one value-asserting pin. add-int/lit16 (22s, op 0xd0) encoding confirmed; goto 10t carries s8 offset in the high byte. Suite 1002+.
+- Exact next: wide-arithmetic lane probe; census re-confirmation; deferred list unchanged.
+
 cont.6924 — timetable: deep dialog chain — DO NOT SHOW AGAIN fires → setup prompt → OK fires → full first-run settings screen materializes (school start time, subject duration 60, week options). Honest caveat: time field shows "8:0" truncated (measure/clip). ghostsq.commander home renders correctly with all plugin icons. schulrechner/oc/sgaod/pwg/etb probed.
 
 cont.6925 — bluesquarespeedometer: correct zero-degradation chain (speed/altitude —), correct Fine Location Granted introspection, correct location-system-disabled detection with RETRY, correct version introspection 1.2.1. Honest caveat: Select-location-provider dialog renders overlapping settings rows (z-order/measure family). storygame/dame/digitalocean/calls/better.alarm probed in wave.
