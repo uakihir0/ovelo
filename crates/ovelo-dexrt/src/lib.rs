@@ -41558,6 +41558,48 @@ fn array_length_of_wide_array_is_element_count() {
     assert_eq!(r, Some(V::I32(3)), "wide array length must be element count 3");
 }
 
+// neg-long LONG_MIN pin (cont.2410): negating LONG_MIN wraps back to
+// LONG_MIN — two's-complement negation, no saturation, no fault.
+#[test]
+fn neg_long_of_long_min_is_long_min() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Nlm;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "J",
+            params: &[],
+            is_virtual: false,
+            regs: 4,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0018, 0x0000, 0x0000, 0x0000, 0x8000, // u0-4: const-wide v0,0x8000000000000000 — LONG_MIN; unit3 = 0x8000 <<48
+                0x027d, // u5: neg-long v2,v0 — neg-long is 0x7d NOT 0x7b (0x7b=neg-int); A=v2=2,B=v0=0 → high byte 0x02
+                0x0210, // u6: return-wide v2
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Nlm;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("neg-long invoke must succeed"),
+    };
+    assert_eq!(
+        r,
+        Some(V::I64(i64::MIN)),
+        "neg LONG_MIN must wrap to LONG_MIN"
+    );
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern

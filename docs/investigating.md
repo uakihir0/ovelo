@@ -45377,3 +45377,5 @@ cont.7159 — tessell.editor high-fidelity welcome dialog (correct cards/vector 
 cont.2409 — full-suite re-verification on merged tree: 1314 passed / 0 failed / 19 ignored — concurrent-session lib.rs auto-merges compose cleanly again. Exact next: shallow census cadence + move-wide/16 or sparse-switch missing-key default pin; deferred list unchanged.
 
 cont.7160 — numberguesser GAME #31 full chain: typed 42 → GUESS fired → Tries 5→4 correct decrement + correct feedback '(42) Is greater than 42 < X'. Text input + game logic end-to-end.
+
+cont.2410 — neg-long LONG_MIN wrap pin GREEN after fixture fix (+1 test) + shallow census re-confirmed isolated: 5.02 allocs/throw — evidence shallow-throw-confirm-cont2410.log.gz. Fixture lesson: neg-long is 0x7d NOT 0x7b (0x7b=neg-int) — unary opcode table in insn.rs is ground truth, not memory. -LONG_MIN wraps to LONG_MIN. Exact next: scalar census cadence + not-int or xor-long register-shape pin; deferred list unchanged.
