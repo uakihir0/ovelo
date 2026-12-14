@@ -44464,6 +44464,8 @@ cont.2305 — new-object-array null-init pin GREEN (+1 test):
 
 cont.7069 — ghostrain SETTINGS FLAGSHIP: correct setup instructions + correct home/lock selector states + correct phone-preview canvas with miniature HUD preview + correct checkbox state — high-fidelity settings rendering. toposuite/gitlab render partial; monocles.chat shell.
 
+cont.7070 — blockpuzzle GAME #27 PLAYABLE: deep 3-level chain — menu correct starfield/version → STONE WARS fires correct story → Continue fires correct navigation screen (correct planet/gravitation state, correct disabled states) → Liberate planet fires → live gameplay: correct 10x10 grid + correct Score 0 + correct polyomino piece tray. End-to-end game chain. terminightor/dnshero dark partial; tapemeasure/librerandonaut shells.
+
 cont.7069 — chromium support-lib glue emulation (androidx.webkit) + fossbrowser breadth
 ---------------------------------------------------------------------------------------
 Breadth probe: fossbrowser (de.baumann.browser, F-Droid v162) — a real
