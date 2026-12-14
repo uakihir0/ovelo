@@ -44142,3 +44142,7 @@ cont.2267 — if-eq reference identity pin GREEN (+1 test, both directions):
 - Exact next: if-ne inverse reference pin or if-ne int pin; then two-register comparison family complete; census cadence maintained; deferred list unchanged.
 
 cont.7033 — nitroshare SKIP CHAIN: onboarding (rich phone-mock bitmap) → SKIP fires → main UI materializes: correct no-transfers empty state + upload FAB + correct title. tunefriend/nitterizeme/salty dark shells (native/web families); meteroid dark.
+
+cont.2268 — if-ne + if-eq-null pins GREEN (+2 tests):
+- if_ne_takes_branch_only_when_unequal both directions; if_eq_null_reference_equals_zero_constant validates zero/null comparison equivalence — caveat honestly noted: const/4 zero yields I32(0) on both sides so the cross-variant path is only weakly exercised; stronger variant would need a real null Ref from a failed check-cast or uninitialized object slot.
+- Exact next: if-gt/if-le two-register signed pins (ge/lt done cont.2215) completing the branch family; census cadence maintained; deferred list unchanged.

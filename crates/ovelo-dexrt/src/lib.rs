@@ -33190,6 +33190,97 @@ fn if_eq_compares_references_by_identity() {
     }
 }
 
+// if-ne two-register pin (cont.2268): integer inequality both
+// directions — taken when unequal, fall-through when equal.
+#[test]
+fn if_ne_takes_branch_only_when_unequal() {
+    let mk = |name: &'static str, x: i16, y: i16| M {
+        name,
+        lits: &[],
+        ret: "I",
+        params: &[],
+        is_virtual: false,
+        regs: 3,
+        ins: 0,
+        outs: 0,
+        insns: vec![
+            0x0013, x as u16,
+            0x0113, y as u16,
+            0x1033, 0x0005u16, // if-ne v0,v1,+5 — op 0x33 — target unit9 from unit4
+            0x0213, 0x0005, // fallthrough: const/16 v2,5
+            0x020f, // return v2 — 5
+            0x0213, 0x0007, // target: const/16 v2,7
+            0x020f, // return v2 — 7
+        ],
+        tries: vec![],
+    };
+    let cls = C {
+        ext: false,
+        class: "Lpin/Ne;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![mk("eq", 4, 4), mk("ne", 4, 5)],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    for (name, want) in [("eq", 5), ("ne", 7)] {
+        let midx: GIdx = ix.m("Lpin/Ne;", name).into();
+        let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+            Ok(v) => v,
+            Err(_) => panic!("if-ne invoke must succeed"),
+        };
+        assert_eq!(r, Some(V::I32(want)), "if-ne {name} must yield {want}");
+    }
+}
+
+// if-eq null-comparison pin (cont.2268): a null reference compares
+// equal to the zero constant — the cross-variant comparison documented
+// at the decode site.
+#[test]
+fn if_eq_null_reference_equals_zero_constant() {
+    let victim = C {
+        ext: false, class: "Lpin/NzV;", sup: None, ifaces: &[], sfields: &[], ifields: &[], methods: vec![],
+    };
+    let tester = C {
+        ext: false,
+        class: "Lpin/NzT;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 3,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0012, // u0 const/4 v0,0 — null
+                0x0112, // u1 const/4 v1,0 — zero int
+                0x1032, 0x0005u16, // u2-3 if-eq v0,v1,+5 — target unit8
+                0x0213, 0x0005, // u4-5 const/16 v2,5 — fallthrough
+                0x020f, // u6 return v2
+                0x0213, 0x0007, // u7-8 const/16 v2,7 — wait target check below
+                0x020f, // return v2
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[victim, tester]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/NzT;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("if-eq null invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(7)), "null reference must compare equal to zero constant");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
