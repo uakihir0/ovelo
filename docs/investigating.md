@@ -42822,6 +42822,11 @@ cont.2112 — array-length value pin GREEN:
 
 cont.6901 — wave: openkeychain correct setup wizard (major crypto app), amaze filemanager shell+FAB but empty list.
 
+cont.2113 — object-array pin GREEN + census confirm:
+- object_array_element_roundtrip: new-array [Ljava/lang/Object; + aput-object + aget-object execute cleanly 10x — reference arrays share machinery but take the ref store/load path. Array lane now covers int arrays (4 pins) + object arrays. Suite 988.
+- Scalar dispatch 786ns/4.00 allocs/call re-confirmed in isolated process (evidence: scalar-confirm-cont2113.log.gz).
+- Exact next: census re-confirmations; one correctness pin per segment; deferred list unchanged.
+
 cont.6902 — wave: lichess mobileV2 blank (flutter wall — major chess app), etar calendar shell with correct year but empty grid.
 
 cont.6903 — wave: libra shell.

@@ -25538,6 +25538,60 @@ fn array_length_returns_exact_allocation_size() {
     assert_eq!(r, Some(V::I32(3)), "array-length must be the allocation size");
 }
 
+// Object-array element pin (cont.2113): aput-object/aget-object on
+// a reference array must roundtrip cleanly — reference arrays share
+// the array machinery but take the ref store/load path.
+#[test]
+fn object_array_element_roundtrip() {
+    ovelo_dex::testdex::extra_type("[Ljava/lang/Object;");
+    ovelo_dex::testdex::extra_type("Ljava/lang/Object;");
+    let cls = C {
+        ext: false,
+        class: "Lpin/Aor;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "V",
+            params: &[],
+            is_virtual: false,
+            regs: 4,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x3012, // const/4 v0,3 (length)
+                0x0123, 0x0000, // new-array v1,v0,[Ljava/lang/Object;
+                0x0022, 0x0000, // new-instance v2, Ljava/lang/Object;
+                0x0012, // const/4 v0,0 (index)
+                0x024d, 0x0001, // aput-object v2,v1,v0
+                0x0346, 0x0001, // aget-object v3,v1,v0
+                0x000e,
+            ],
+            tries: vec![],
+        }],
+    };
+    let (mut bytes, ix) = build(&[cls]);
+    let ty = ix.t("[Ljava/lang/Object;") as u16;
+    let oty = ix.t("Ljava/lang/Object;") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        let w = u16::from_le_bytes([bytes[i], bytes[i + 1]]);
+        if w == 0x0123 {
+            bytes[i + 2..i + 4].copy_from_slice(&ty.to_le_bytes());
+        } else if w == 0x0022 {
+            bytes[i + 2..i + 4].copy_from_slice(&oty.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Aor;", "mk").into();
+    for _ in 0..10 {
+        let r = vm.invoke(midx, vec![], InvokeKind::Static);
+        assert!(r.is_ok(), "object array element roundtrip must execute cleanly");
+    }
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
