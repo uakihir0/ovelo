@@ -45061,8 +45061,12 @@ cont.2387 — if-gt/if-le equality-boundary pins GREEN (+2 tests): gt exclusive 
 
 cont.2388 — sput/sget-object roundtrip pin GREEN (+1 test) + scalar census re-confirmed isolated: 4.00 allocs/call, 652ns — evidence scalar-confirm-cont2388.log.gz. Static object storage preserves liveness through store/load cycle. Exact next: aput-object/aget-object array reference roundtrip pin + full-suite re-verification soon; census cadence maintained; deferred list unchanged.
 
+cont.7136 — OpenDocument Reader (major) high-fidelity main render: correct expandable sections + correct vector icons + correct chevron states. eidetic dark contentful; knightstalker dark contentful; cetoolbox contentful.
+
 cont.2389 — aput/aget-object array roundtrip pin GREEN (+1 test): object element storage preserves liveness through store/load at same index. Exact next: array-store null value pin (storing null into object array is legal) + shallow-throw census cadence; deferred list unchanged.
 
 cont.2390 — aput-object null value pin GREEN (+1 test): null stores legally into object arrays — null assignable to every reference type. Exact next: shallow-throw census cadence re-confirm + int-to-float rounding boundary pin or move-wide register independence; deferred list unchanged.
 
 cont.2391 — int-to-float rounding boundary pin GREEN (+1 test) + shallow-throw census re-confirmed isolated: 5.02 allocs/throw, 1691ns — evidence shallow-throw-confirm-cont2391.log.gz. 2^24+1 rounds to nearest-even 2^24. Exact next: long-to-double rounding boundary pin + instantiate census cadence; deferred list unchanged.
+
+cont.7137 — FOSS Browser FLAGSHIP live webview: actual Codeberg site fully rendered — correct ToS banner + correct repo page (Gaukler_Faun/FOSS_Browser viewing its own repo!) with correct stats (20 watchers/84 stars/16 forks) + correct wiki content + correct HTTPS chrome. Heavy production webview positive. robot36/dapnetmobile/soundtree contentful renders.
