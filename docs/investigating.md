@@ -45096,3 +45096,5 @@ This is the systemic root behind the whole coroutine-fidelity family (feeder sta
 Interim instrumentation step (next segment): trace the unwind path firing with the executing-task identity to prove step 5 directly, plus a counter for abandoned in-flight tasks.
 
 cont.2395 — move-wide copy independence pin GREEN (+1 test) + deep-throw census re-confirmed isolated: 7.02 allocs/throw, 1762ns — evidence deep-throw-confirm-cont2395.log.gz. move-wide copies pair by value; source mutation does not disturb destination. Exact next: scalar census cadence + array-length on non-array object rejection probe; deferred list unchanged.
+
+cont.7140 — Fossify Calendar FLAGSHIP accurate render: correct December grid + correct current-day highlight on 14th (today) + correct greyed adjacent-month days + correct weekday alignment. svarka odds calculator contentful; fallasleep dark contentful.
