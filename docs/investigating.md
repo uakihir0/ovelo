@@ -43740,3 +43740,11 @@ cont.2216 — instanceof-null pin GREEN:
 - Exact next: mul-double exactness or const-class pin; census cadence maintained; deferred list unchanged.
 
 cont.7002 — zakharenka.sudoku GAMEPLAY: paper-sketch sudoku fully renders + live timer (00:07→00:09 ticking) + correct remaining-count keypad + cell-tap fires with correct same-number highlighting logic (all 9s highlighted on selection) — game input chain positive; digit placement unverified. swatchbeatclock: live @beats Internet Time render (correct centibeat format). concertdiary/discuzhub/contactevents/ccgt: shells.
+
+cont.2217 — signed-zero IEEE comparison pin GREEN:
+- cmpl_double_treats_signed_zeros_equal: -0.0 vs +0.0 → 0 despite different bit patterns — IEEE equality not bitwise. Suite 1080+.
+- Exact next: mul-double exactness or aput-object covariance edge; census cadence maintained; deferred list unchanged.
+
+cont.2218 — mul-double bit-exactness pin GREEN:
+- mul_double_is_bit_exact: 1.1*3.0 = exact bits 0x400A666666666667 — no precision shortcut. Suite 1081+.
+- Exact next: sub-double negative-zero produce or aput-object covariance edge; census cadence maintained; deferred list unchanged.

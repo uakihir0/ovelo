@@ -30913,6 +30913,105 @@ fn instanceof_of_null_is_always_false() {
     assert_eq!(r, Some(V::I32(0)), "null instanceof anything must be 0");
 }
 
+// Signed-zero comparison pin (cont.2217): IEEE doubles -0.0 and
+// +0.0 compare EQUAL (cmp-long style 0) even though their bit
+// patterns differ — cmp* family must implement IEEE equality, not
+// bitwise equality. Defect: comparing raw bits classifies them
+// unequal and breaks every zero-sign-agnostic guest computation.
+#[test]
+fn cmpl_double_treats_signed_zeros_equal() {
+    let mut m = M {
+        name: "mk",
+        lits: &[],
+        ret: "I",
+        params: &[],
+        is_virtual: false,
+        regs: 8,
+        ins: 0,
+        outs: 0,
+        insns: vec![
+            0x0018, 0x0000, 0x0000, 0x0000, 0x0000, // u0-4 const-wide v0,+0.0 (all zero bits)
+            0x0418, 0x0000, 0x0000, 0x0000, 0x8000u16, // u5-9 const-wide v4,-0.0 (sign bit only: 0x8000000000000000 le units: 0,0,0,0x8000)
+            0x0630, 0x0400, // u10-11 cmpg-double v6,v0,v4 — op 0x30 AA=6; BB=v0 low CC=v4 high → 0x0400
+            0x060f, // u12 return v6
+        ],
+        tries: vec![],
+    };
+    let _ = &mut m;
+    let cls = C {
+        ext: false,
+        class: "Lpin/Sz;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![m],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Sz;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("signed-zero cmp invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(0)), "-0.0 vs +0.0 must compare equal (0) — not bitwise");
+}
+
+// mul-double bit-exactness pin (cont.2218): 1.1 * 3.0 must produce
+// the exact IEEE result 0x400A666666666667 (3.3000000000000003) —
+// non-exact decimal arithmetic exposes any precision-shortcut defect
+// (computing in f32, reordering, etc).
+#[test]
+fn mul_double_is_bit_exact() {
+    // helper to encode a u64 as four little-endian u16 units
+    fn w(x: u64) -> [u16; 4] {
+        [
+            (x & 0xffff) as u16,
+            ((x >> 16) & 0xffff) as u16,
+            ((x >> 32) & 0xffff) as u16,
+            ((x >> 48) & 0xffff) as u16,
+        ]
+    }
+    let a = w(0x3FF199999999999A); // 1.1
+    let b = w(0x4008000000000000); // 3.0
+    let e = w(0x400A666666666667); // exact product
+    let cls = C {
+        ext: false,
+        class: "Lpin/Md;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 12,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0018, a[0], a[1], a[2], a[3], // u0-4 const-wide v0 = 1.1
+                0x0418, b[0], b[1], b[2], b[3], // u5-9 const-wide v4 = 3.0
+                0x0818, e[0], e[1], e[2], e[3], // u10-14 const-wide v8 = expected
+                0x02ad, 0x0400, // u15-16 mul-double v2,v0,v4 — op 0xad AA=2; BB=v0 low CC=v4 high
+                0x0630, 0x0802, // u17-18 cmpg-double v6,v2,v8 — BB=v2 low=2 CC=v8 high=8 → 0x0802
+                0x060f, // u19 return v6
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Md;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("mul-double invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(0)), "1.1*3.0 must be bit-exact 0x400A666666666667");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
