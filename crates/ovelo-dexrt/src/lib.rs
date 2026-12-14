@@ -41512,6 +41512,52 @@ fn new_array_negative_size_faults() {
     assert!(r.is_err(), "negative array size must fault");
 }
 
+// array-length wide-element pin (cont.2408): array-length returns the
+// ELEMENT count of a wide array, never the byte or register count.
+#[test]
+fn array_length_of_wide_array_is_element_count() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Alw;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 3,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x3112, // u0: const/4 v1,3 — high byte (lit3<<4)|A1 = 0x31 NOT 0x13 (copy-paste hazard from v3 fixtures)
+                0x1223, 0x0000, // u1-2: new-array v2,v1,[J — 22c (B<<4)|A: A=v2=2,B=v1=1 → (1<<4)|2 = 0x12; patched
+                0x2021, // u3: array-length v0,v2 — 12x unit0 = 0x21|(0x20<<8): A=v0=0 low nibble, B=v2=2 high nibble of high byte
+                0x000f, // u4: return v0
+            ],
+            tries: vec![],
+        }],
+    };
+    ovelo_dex::testdex::extra_type("[J");
+    let (mut bytes, ix) = build(&[cls]);
+    let ty = ix.t("[J") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x1223 {
+            bytes[i + 2..i + 4].copy_from_slice(&ty.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Alw;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("array-length wide invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(3)), "wide array length must be element count 3");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
