@@ -11494,6 +11494,37 @@ impl Vm {
         // RememberedCoroutineScope.cancelIfCreated entirely. Tests
         // whether the session-scope cancellation is what kills the
         // compose input write path (compat.md cont.268).
+        // OVELO_CANCELDBG: trace every coroutine cancellation entry
+        // point — RememberedCoroutineScope.cancelIfCreated, kotlinx
+        // JobSupport cancel paths, and scoped coroutine cancel calls.
+        // Cancellation is silent in normal operation; the feeder stall
+        // investigation (cont.7114) needed to know whether and when the
+        // search coroutine's job is cancelled relative to the tap.
+        if crate::dbg_flag("OVELO_CANCELDBG") {
+            if let Some(d) = self.dex_of(midx) {
+                if let Ok(m) = d.method(gl(midx)) {
+                    if let (Ok(td), Ok(n)) =
+                        (d.type_descriptor(m.class_idx as u32), d.string(m.name_idx))
+                    {
+                        if (td.contains("RememberedCoroutineScope") && n == "cancelIfCreated")
+                            || (td.starts_with("Lkotlinx/coroutines/")
+                                && matches!(
+                                    n.as_str(),
+                                    "cancel" | "cancelInternal" | "cancelImpl$kotlinx_coroutines_core"
+                                        | "makeCancelling" | "cancelCoroutine" | "invokeOnCompletion"
+                                ))
+                        {
+                            eprintln!(
+                                "[canceldbg] {}.{} recv={:?}",
+                                td,
+                                n,
+                                args.first().map(|v| std::mem::discriminant(v))
+                            );
+                        }
+                    }
+                }
+            }
+        }
         if crate::dbg_flag("OVELO_SCOPE_NOCANCEL") {
             if let Some(d) = self.dex_of(midx) {
                 if let Ok(m) = d.method(gl(midx)) {

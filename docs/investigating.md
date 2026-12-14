@@ -45075,6 +45075,22 @@ cont.7138 — edifier rc10e IR remote high-fidelity custom render: correct remot
 
 cont.2392 — long-to-double rounding boundary pin GREEN (+1 test): 2^53+1 rounds to nearest-even 2^53 — conversion rounding boundary pinned both widths (int→float 2^24, long→double 2^53). Exact next: instantiate census cadence + double-to-float narrowing rounding pin; deferred list unchanged.
 
+cont.7139 — Fossify Math MAJOR calculator workflow: 8+8=16 correct arithmetic with correct formula echo + correct keypad input end-to-end. KEY DISCRIMINATOR: view-based calculator keypads work (fossify) while compose keypads don't (opencalculator) — confirms compose-specific measure mismatch, not general hit-frame defect. birthdaycountdown/dozeoff dark contentful renders.
+
 cont.2393 — double-to-float narrowing rounding pin GREEN (+1 test) + instantiate census re-confirmed isolated: 0.01 allocs/call, 339ns — evidence instantiate-confirm-cont2393.log.gz. 0.1d narrows to correctly-rounded 0.1f. Exact next: float-to-double widening exactness pin + deep-throw census cadence; deferred list unchanged.
 
 cont.2394 — long-to-int narrowing truncation pin GREEN (+1 test): (2^32+5) narrows to 5 — modulo truncation, no saturation. float-to-double widening pin was DUPLICATE (already pinned — conversion matrix coverage denser than tracked). Exact next: deep-throw census cadence + move-wide register independence or array-length-immutability probe; deferred list unchanged.
+
+## cont.7115 — feeder stall root-caused to the untimed-park/unwind design: systemic coroutine-task abandonment leaf opened
+
+Evidence chain (feeder source now cloned at /tmp/feedersrc for reference):
+
+1. The search path is `coroutineScope.launch { searchForFeeds(url).collect{} }` with `.flowOn(Dispatchers.Default)`; the fetch itself is `withContext(IO) { okHttpCall.execute() }` — a BLOCKING okhttp call executing on a kotlinx IO worker thread (FeedParser.kt getResponse line 354).
+2. Probe evidence: spinner animates (job started), ZERO socket activity (netdbg silent), ZERO cancellations (canceldbg silent — the earlier `dy6 was cancelled` throws were unrelated cleanup noise), HOTCALL shows the guest goes essentially idle (~50-100 calls per 10s window after the initial burst — NOT spinning, truly suspended).
+3. DRAINDBG end-state: `sleepers=5 q=0` forever — five threads parked, runnable queue empty, scheduler spinning empty passes every ~50ms. The resumption work never exists in the queue.
+4. The design-level mechanism (lib.rs park arm + unpark_thread): untimed `LockSupport.park` cannot truly block a green thread, so it either (a) runs queued work INLINE on the parker's stack (`park_drain`), or (b) past the nesting cap UNWINDS — destroying the parker's live Java stack and requeueing the thread's runnable for a from-top restart. The unwind is documented as load-bearing for worker requeue-and-restart (pinned by untimed_park_unwinds_without_blocking_waiter), with a special-case carve-out only for runBlocking/BlockingCoroutine waiters.
+5. THE STRUCTURAL DEFECT: a kotlinx worker executing a USER TASK that parks mid-execution (any blocking IO — exactly `call.execute()`) is not a runBlocking waiter, so the carve-out does not apply. When the unwind fires, the task's Java frames are destroyed with it — the okhttp execute() is abandoned mid-flight, no exception is delivered, the continuation never resumes, and nothing is ever re-enqueued (the restart re-runs the WORKER LOOP, not the interrupted task — kotlinx workers are not restart-safe for in-flight tasks). The coroutine hangs forever with zero visible activity — precisely the observed signature.
+
+This is the systemic root behind the whole coroutine-fidelity family (feeder stall, and plausibly the menu-NPE remainder): green threads cannot block, and the emulation's unwind-restart silently abandons parked in-flight tasks. The correct fix is architectural: either reifiable/stackful green-thread continuations (preserve the parked Java stack and resume it in place when the blocking primitive completes), or making every blocking primitive reachable from worker tasks non-blocking end-to-end so mid-task parking never happens. Both are multi-session projects — recorded here as the top structural item; NOT deferred-for-human, just large.
+
+Interim instrumentation step (next segment): trace the unwind path firing with the executing-task identity to prove step 5 directly, plus a counter for abandoned in-flight tasks.
