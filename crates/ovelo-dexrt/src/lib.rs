@@ -24382,6 +24382,44 @@ fn shape_cache_resolves_wide_slot_ctor() {
     // either throw or run the wrong constructor body.
 }
 
+// shape_cache null-arg pin (cont.2091): V::Ref(0) is null — fits
+// treats it as reference-typed for overload selection. Null args
+// through the cached resolution path must resolve identically to
+// non-null (the cache stores shape, not values).
+#[test]
+fn shape_cache_resolves_null_ref_arg() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/N;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "<init>",
+            lits: &[],
+            ret: "V",
+            params: &["Ljava/lang/Object;"],
+            is_virtual: false,
+            regs: 2,
+            ins: 2,
+            outs: 0,
+            insns: vec![0x000e],
+            tries: vec![],
+        }],
+    };
+    let (bytes, _ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    // null and non-null interleaved through the cache — both are
+    // reference-typed for the (Object) ctor and must construct fine.
+    let s = crate::jdk::jstr(&mut vm, "x");
+    for i in 0..10 {
+        let arg = if i % 2 == 0 { V::Ref(0) } else { s };
+        let h = vm.instantiate_with("Lpin/N;", &[arg]).unwrap();
+        assert_ne!(h, 0);
+    }
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern

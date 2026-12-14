@@ -42427,3 +42427,9 @@ cont.6815 — usbdeviceenumerator: correct zero-device introspection. fireflyiii
 cont.6816 — simplehiit: FLAGSHIP deep settings chain (correct cycle arithmetic 8x30s=4mn, correct toggles, exercise cards).
 
 cont.6817 — vitoshadm: ROLL chain verified (wheel segment highlight end-to-end random selection).
+
+cont.2091 — null-arg cache pin GREEN + census confirm:
+- shape_cache_resolves_null_ref_arg: null (V::Ref(0)) and non-null refs interleaved 10x through the cached resolution path both resolve the (Object) ctor correctly — cache stores shape not values, pinned. Suite 960.
+- Scalar dispatch 633ns/4.00 allocs/call confirmed again (evidence: scalar-confirm-cont2091.log.gz).
+- cont.2086 shallow-throw closure written up as data-backed reject with exact numbers (4.02 construct-only vs 5.02 throw = 1.00 throw-mechanism alloc) — throw lane closed, not re-litigated.
+- Exact next: one correctness pin per segment; census re-confirmations; deferred list unchanged.
