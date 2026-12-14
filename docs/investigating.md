@@ -42587,3 +42587,17 @@ cont.2095 — guest catch-handler pin GREEN + census confirm:
 - guest_catch_all_swallows_athrow: try region over the athrow with catch-all handler at move-exception — invoke returns Ok 10x, never Err. Pins try-table dispatch correctness for the throw machinery rebuilt in the lazy-capture era. Suite 965.
 - Scalar dispatch 593ns/4.00 allocs/call confirmed again (evidence: scalar-confirm-cont2095.log.gz).
 - Exact next: census re-confirmations after merges; one correctness pin per segment; deferred list unchanged.
+
+cont.6846 — analyticalbalance: input+arithmetic chain verified (5x2=10.00 correct multiplication).
+
+cont.6847 — tridenta: compose hit-negative (Accept no-op) joins compose negative list.
+
+cont.6848 — infraarcana: DECISIVE SDL-evidence "version mismatch expected 2.30.9 got [EMPTY]" — native version query returns empty string (root cause photographic proof).
+
+cont.6849 — wave: jiten correct preselected-radio dialog, audioanchor shell.
+
+cont.6850 — tripeaks: NEW GAME chain navigates (green felt + dealt card) but pyramid layout partial.
+
+cont.6851 — quickdic: FLAGSHIP live dictionary catalog (correct flags+sizes+CJK glyphs, network-fed).
+
+cont.6852 — wave: sexytopo correct bt-introspection setup render, dmfs-tasks shell.
