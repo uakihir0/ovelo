@@ -44738,3 +44738,5 @@ cont.7094 — veilleuse high-fidelity dark settings: correct French UI + correct
 cont.2339 — if-eqz reference pins GREEN (+2 tests): null reference takes the eqz branch; live reference falls through — zero-compare family now covers refs both directions. Exact next: ref census cadence re-confirm + monitor/fill-array or wide-branch pin; deferred list unchanged.
 
 cont.7095 — paindiary secuso #25 SKIP chain: correct body-diagram onboarding → SKIP fires → correct calendar diary main: correct month grid with correct weekday alignment + correct prev/next arrows. letterbox high-fidelity custom vector apple with correct gradient highlights.
+
+cont.2340 — aput-wide last-valid-index roundtrip pin GREEN (+1 test) + ref census re-confirmed isolated: 8.00 allocs/call, 953ns — evidence ref-dispatch-confirm-cont2340.log.gz. Exact next: aput-wide out-of-bounds fault pin or monitor pair pin; census cadence maintained; deferred list unchanged.

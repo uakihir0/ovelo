@@ -37568,6 +37568,51 @@ fn if_eqz_falls_through_for_live_reference() {
     assert_eq!(r, Some(V::I32(7)), "live reference must fall through to 7");
 }
 
+// aput-wide/aget-wide last-valid-index roundtrip pin (cont.2340):
+// storing a wide value at the last valid array index succeeds and
+// reads back exactly — wide element access obeys narrow bounds
+// discipline and bit-exactness.
+#[test]
+fn aput_wide_at_last_valid_index_roundtrips() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Aputw;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "J",
+            params: &[],
+            is_virtual: false,
+            regs: 8,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x3112, 0x1023, 0x0000, 0x0216, 0x03e8, 0x2412, 0x024c, 0x0400, 0x0545, 0x0400, 0x0510,
+            ],
+            tries: vec![],
+        }],
+    };
+    ovelo_dex::testdex::extra_type("[J");
+    let (mut bytes, ix) = build(&[cls]);
+    let ty = ix.t("[J") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x1023 {
+            bytes[i + 2..i + 4].copy_from_slice(&ty.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Aputw;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("aput-wide invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I64(1000)), "wide element at last valid index must roundtrip exactly");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
