@@ -44517,3 +44517,5 @@ composite during the view-hierarchy raster walk, refresh on
 navigation/scroll events rather than per-frame). That is the next major
 webview-integration project; AnkiDroid-family apps with non-overlapping
 chrome are unaffected.
+
+cont.7071 — gruzzolo high-fidelity compose onboarding FLAGSHIP: correct money-sack emoji bitmap + correct feature cards with correct vector icons + gradient background. tenbitclock correct settings: correct color swatches (grey-muted — possibly correct unconfigured defaults), correct help texts. debtcalc partial form render (rupee glyph renders) with layout diverging.
