@@ -42636,3 +42636,9 @@ cont.2098 — catch subclass-direction pin GREEN: guest_typed_catch_superclass_c
 - Exact next: census re-confirmations; one correctness pin per segment; deferred list unchanged.
 
 cont.6864 — wave: wifianalyzer correct tabbed structure + correct no-hardware degenerate, doodle correct wallpaper-preview degenerate.
+
+cont.2099 — handler-ordering pin GREEN + full census refresh in one commit:
+- guest_catch_first_matching_handler_wins: typed handler + catch-all both covering the athrow — first-listed matching typed handler wins, invoke Ok 5x. Catch-dispatch coverage now 4-directional (exact/mismatch/subclass/precedence). Suite 969.
+- Full census refresh on post-merge tree, isolated runs (evidence: scalar-confirm/shallow-throw-confirm/deep-throw-confirm-cont2099.log.gz): scalar 666ns/4.00 allocs, shallow-throw 934ns/5.02, deep-throw 1900ns/7.02 — all floors hold.
+- Data-backed reject restated for the record: cont.2086 shallow-throw closure — construct-only 4.02 vs throw 5.02 = exactly 1.00 throw-mechanism alloc; lane closed.
+- Exact next: one correctness pin per segment; census re-confirmation after merges; deferred list unchanged.
