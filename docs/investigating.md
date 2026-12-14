@@ -44622,3 +44622,5 @@ cont.7081 — notificationlog correct layered state: notification-access prompt 
 cont.2320 — const-string/jumbo pin GREEN (+1 test):
 - const_string_jumbo_yields_live_reference: 31c u32-idx form yields live ref — first-try green after fixture fix (u32 mask needs explicit `as u16` before to_le_bytes — copy_from_slice is length-strict).
 - Exact next: deep census re-confirm + const-class pin or move-result-wide pairing; census cadence maintained; deferred list unchanged.
+
+cont.7082 — Mastodon OFFICIAL MAJOR: correct elephants illustration bitmap + correct button row (Join mastodon.social/PICK ANOTHER SERVER/LEARN MORE/LOG IN). Honest caveats: mastodon wordmark renders white-on-white-ish; PICK ANOTHER SERVER link-button tap lands nothing (link-style hit-negative). schildbach bitcoin wallet partial: correct bottom action bar (REQUEST/SEND COINS + correct risk warning) but main content blank (sync/async family). noisecapture/shelter/InThePoche contentful renders.
