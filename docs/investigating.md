@@ -45268,3 +45268,5 @@ cross-dispatcher resumptions complete AT ALL post-boot (e.g. trace
 continuation resumeWith invocations by shape, or test whether a
 deliberate Dispatchers.Default round-trip returns in a controlled
 harness).
+
+cont.7155 — sensorkraken compose hit-negative: PROBE SENSORS tap didn't fire (compose hit family). easy_xkcd correct chrome+introspection (3336 comic count correct) but list body empty — async-data family.
