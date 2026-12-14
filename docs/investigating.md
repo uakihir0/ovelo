@@ -42386,3 +42386,5 @@ cont.6802 — andstatus: correct version introspection; GET STARTED navigates bu
   borderless presentation. App-wide impact: every alert-dialog button
   row and borderless text button in material apps shares this chain.
   945+10 lib tests green; wiki/contacts regression boots complete.
+
+cont.6803 — neutrinote: correct date introspection BUT decisive fmt-family evidence #3 "JustNowPattern JustNowPastSuffix" relative-time placeholders unfilled.
