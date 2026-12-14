@@ -45942,6 +45942,8 @@ cont.2458 — add-long/2addr overflow-wrap pin GREEN first-try (+1 test; Long.MA
 
 cont.7213 — forecastie live OpenWeatherMap flagship: correct hourly entries Mon 14.12.2026 16:00/19:00/22:00 (correct dates — today) with correct temps 12.2/12.6/13.3°C + correct wind/pressure/humidity + correct weather icons + correct tabs + correct last-update timestamp. Live weather network end-to-end with correct day arithmetic. Honest note: top current-conditions panel white-on-white (contrast family — values invisible).
 
+cont.2459 — mul-int/2addr write-back pin GREEN first-try (+1 test; pins write-back register selection — commutative op can't discriminate order, noted in comment) + shallow census re-confirmed isolated: 5.02 allocs/throw — evidence shallow-throw-confirm-cont2459.log.gz. Exact next: instantiate census cadence + sub-int/2addr asymmetric operand-order pin (stronger discriminator); deferred list unchanged.
+
 cont.7214 — skytube correct privacy dialog (correct switches + SponsorBlock/Return-dislike options; honest note text clipping) → OK fired dismiss but main feed black (video-feed load family). cprbeat dense dark positive. octalsuntime correct.
 
 

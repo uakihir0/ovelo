@@ -43763,6 +43763,46 @@ fn add_long_2addr_overflow_wraps() {
     assert_eq!(r, Some(V::I64(i64::MIN)), "Long.MAX + 1 wraps to Long.MIN in write-back form");
 }
 
+// mul-int/2addr operand-order pin (cont.2459): the write-back form uses
+// the FIRST register as both destination and left operand — 6*7 in
+// place, discriminating operand swaps only through asymmetric ops.
+#[test]
+fn mul_int_2addr_writes_back_in_place() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Mi2;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 2,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x6012, // u0: const/4 v0,6 — (6<<4)|0 = 0x60
+                0x7112, // u1: const/4 v1,7 — (7<<4)|1 = 0x71
+                0x10b2, // u2: mul-int/2addr v0,v1 — op 0xb2 — A=0,B=1 → 0x10
+                0x000f, // u3: return v0
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Mi2;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("mul-int/2addr invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(42)), "6*7 written back in place");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
