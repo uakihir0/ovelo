@@ -44369,3 +44369,8 @@ cont.2293 — add-int/2addr destructive pin GREEN (+1 test):
 cont.2294 — sub/div 2addr operand-order pins GREEN (+2 tests):
 - sub_int_2addr (10-32=-22 dest-minus-src) / div_int_2addr (7/2=3 dest-over-src) — order-sensitive 2addr forms exact. First-try green both.
 - Exact next: rem-int/2addr order or shl-int/2addr count-source order pin; census cadence maintained; deferred list unchanged.
+
+cont.2295 — shl-int/2addr operand-role pin GREEN (+1 test):
+- shl_int_2addr_shifts_dest_value_by_source_count: 1<<4=16 — dest=value src=count.
+- Opcode lesson: int 2addr family is 0xb0-0xba ONLY (add,sub,mul,div,rem,and,or,xor,shl,shr,ushr); 0xc0 is add-LONG/2addr — writing 0xc0 silently widened the result to I64(0) proving the long coercion path exists. Shift ops END the int family at 0xba.
+- Exact next: rem-int/2addr order pin or ushr-int/2addr; census cadence maintained; deferred list unchanged.
