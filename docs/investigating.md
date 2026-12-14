@@ -43249,6 +43249,11 @@ cont.6956 — nekome VALIDATION CHAIN flagship (compose hit-positive #8): email 
 
 cont.6957 — unicodepad: tab row renders with severe overlap + fmt-artifact "Font|jp/ddo/hotmist/unicodepad/|$b@ab2" raw template visible — fmt/format family evidence. ripple (Guardian Project): vector art renders; tap produces no visible change (animation may complete pre-capture or hit negative — ambiguous); honest caveat: "THIS IS ONLY A" text clipped — measure family. strokeinput: setup wizard renders with correct sliders/checkbox lists but overlapping text measure defects. privacybrowser/midictrl/lifemeter/sstvencoder/pomfshare/audiosource: shells/dark.
 
+cont.2163 — int-to-long sign-extension pin GREEN + latent fixture defect corrected:
+- int_to_long_sign_extends: -1 widens to -1L exactly (cmp-long equal path) — conversion correct in engine.
+- Latent fixture defect found and fixed: cont.2133's cmp_long_signs pin encoded op 0x2f (cmpg-double) not 0x31 (cmp-long) — passed only because small integral values compare exactly as f64. Corrected to 0x31; pin still green, now genuinely exercising cmp-long. Encoding nail-down: cmp ops are 0x2d cmpl-float / 0x2e cmpg-float / 0x2f cmpg-double — wait, decode says 0x2d..=0x30 float/double family with less_bias on 0x2d/0x2f, and cmp-long is 0x31; the 0x90-0xaf range is binary ops (0x98 is shl-int there, NOT cmp-anything).
+- Exact next: wide conversion matrix pins (long-to-int truncation, float-to-long); census cadence maintained; deferred list unchanged.
+
 cont.6958 — missednotificationsreminder: correct permission introspection ("notification service currently disabled" — accurate detection) but severe fidelity defects (black content boxes, hard-to-read red-on-black). cardsscorekeeper: menu renders; BOEREN BRIDGE tap does NOT transition — hit negative. kolabnotes/mynotes/nocknock/previewmaker/hitomi/cliphistory/tabletoptools: shells/blank.
 
 cont.6959 — hotdeath deeper: after AI turns resolve, DRAW/PASS/HELP action bar appears (player turn reached — game state machine correct) BUT player hand cards NOT rendering (empty felt) — custom canvas card-render defect, honest gameplay caveat: game reaches player turn but is not playable without visible hand. Downgraded from "playable" to "state machine correct + render defect".
