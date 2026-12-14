@@ -45819,3 +45819,5 @@ Remaining live hypotheses for the recursion leaf, ranked:
 2. WARMING ORDER — the ModuleData lazy is first touched inside the
    circular context in ovelo, while device warms it earlier in a
    non-circular context. Largely untestable without (1)'s resolution.
+
+cont.7203 — nztides harmonic-tide-arithmetic flagship: correct Auckland state 2.6m rising 0.38m/hr + correct 'High tide (3.0m) in 1h49m' + correct ASCII tide curve + correct week-long table Mon 14/12/26 → Mon 21/12/26 with correct day-of-week alignment (today IS Mon Dec 14 2026). Date arithmetic + harmonic prediction end-to-end.
