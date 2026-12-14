@@ -42398,3 +42398,15 @@ cont.2089 — census re-confirm + cache-key separation pin:
 - Scalar dispatch 633ns/4.00 allocs/call on current tree (evidence: scalar-confirm-cont2089.log.gz) — holds through all merges.
 - New pin GREEN: shape_cache_separates_same_name_ctors_by_slots — arity-0/arity-1 <init> sharing the (di,def_i,fnv) key prefix interleaved 10x each never cross-resolve; slots key component separation pinned. Suite 958.
 - Exact next: census re-confirmation after merges; one correctness pin per segment; deferred list unchanged.
+
+cont.6805 — connectfourstudio: correct 7x6 board render BUT decisive deserialization evidence "Bad varint" book-load failure (protobuf-family decode gap). z-order dialog overlap also visible.
+
+cont.6806 — fossify voicerecorder: shell+nav render but center blob measure defect. Tab labels truncate.
+
+cont.6807 — wave: altcoinprices correct empty-portfolio render, fastdraw launcher-self view.
+
+cont.6808 — romandigitalclock: correct version introspection; NO dialog-dismiss chain fires but body black (wallpaper-based content family).
+
+cont.6809 — wave: librery tab-bar render w/ overlap defect, vernet blank.
+
+cont.6810 — cardswithcats blank even at 16s (reproduced x2 — genuine negative).
