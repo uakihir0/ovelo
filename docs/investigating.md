@@ -42172,3 +42172,5 @@ in apply_ctor_style through the (now chain-complete) ctor lanes.
 cont.6779 — gridle: billthefarmer #15 FLAGSHIP word-game board (5×5 letter grid w/ color-coded states, score in appbar). owncloud: major-app shell w/ bottom nav.
 
 cont.6780 — octalsuntime: live octal clock (635) + correct Greenwich location introspection. flashcard: folders screen partial (FAB icon missing).
+
+cont.6781 — mastodon-official: beautiful welcome render (elephant illustrations + full button row). Honest: logo/illustration partially washed-out white-on-light.
