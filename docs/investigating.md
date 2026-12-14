@@ -44919,6 +44919,10 @@ cont.2361 — and/xor three-register pins GREEN (+2 tests) + scalar census re-co
 
 cont.7115 — seniorlauncher correct big-button launcher tiles (correct vector icons CALL/IMAGES). FoCal photo calendar: correct December 2026 grid with correct weekday alignment (Dec 1 = Tuesday) + correct bottom nav; honest caveat: day cells show no-image placeholder (correct empty degradation). trickytripper correct changelog dialog with accurate version introspection over correct tab shell. sleepywifi/snotz contentful renders.
 
+cont.2362 — sub/mul three-register pins GREEN (+2 tests): plain-form arithmetic operand order src1-src2 discriminated (100-58=42), mul exact — int arithmetic now covered all three forms for order-sensitive ops. Exact next: rem/div three-register order pins (completes int arithmetic three-form matrix) + deep-throw census cadence; deferred list unchanged.
+
 cont.7116 — bagaturchess HONEST hit-negative: splash play-button untappable (game-surface family). bilketa severe measure-collapse specimen (shattered perspective). acrylicons correct hand-painted icon grid. billthefarmer gridle/specie contentful (family 20/21). poleidoscope contentful.
 
 cont.7117 — buckwheat high-fidelity onboarding (numbered steps + chevron button); HONEST compose hit-negative: tapview resolves Set-up-a-budget but no navigation (compose variance family, consistent with opencalculator/libresudoku). currencies compose render mixed: correct swap icon + zeros but giant empty keypad labels missing. BodhiTimer/markusborg/airpods contentful renders; quasseldroid sparse shell.
+
+cont.2363 — div/rem three-register order pins GREEN (+2 tests): int arithmetic three-form matrix COMPLETE (plain/lit8/2addr × add/sub/mul/div/rem/and/or/xor/shl/shr/ushr operand order all discriminated). Exact next: long three-register arithmetic lane opening (add-long/sub-long order) + deep-throw census cadence; deferred list unchanged.
