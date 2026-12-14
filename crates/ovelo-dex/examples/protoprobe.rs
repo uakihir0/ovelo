@@ -5,7 +5,7 @@ fn main() {
     for (label, midx) in [("BIG(10638)", 10638u32), ("SMALL(10639)", 10639u32)] {
         if let Ok(m) = df.method(midx) {
             if let Ok(p) = df.proto(m.proto_idx as u32) {
-                let ret = df.type_descriptor(p.return_type_idx as u32).unwrap_or_else(|_| "?".into());
+                let ret = df.type_descriptor(p.return_type_idx).unwrap_or_else(|_| "?".into());
                 let params = df.proto_params(p).unwrap_or_default()
                     .iter()
                     .map(|t| df.type_descriptor(*t as u32).unwrap_or_else(|_| "?".into()))

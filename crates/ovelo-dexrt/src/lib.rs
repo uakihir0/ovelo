@@ -41468,6 +41468,50 @@ fn sput_object_null_value_is_legal() {
     assert_eq!(r, Some(V::I32(1)), "null store into object static must complete");
 }
 
+// new-array negative size pin (cont.2407): a negative array length
+// must fault (ART throws NegativeArraySizeException) — never allocate
+// or wrap to a huge positive length.
+#[test]
+fn new_array_negative_size_faults() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Nan;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 3,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0xf112, // u0: const/4 v1,-1 — lit complement-encoded: -1 = 0xf in high nibble → high byte 0xf1
+                0x1223, 0x0000, // u1-2: new-array v2,v1,[I — 22c (B<<4)|A: A=v2=2 dest, B=v1=1 size → (1<<4)|2 = 0x12 → 0x1223; idx patched
+                0x1012, // u3: const/4 v0,1 — must be unreachable
+                0x000f, // u4: return v0
+            ],
+            tries: vec![],
+        }],
+    };
+    ovelo_dex::testdex::extra_type("[I");
+    let (mut bytes, ix) = build(&[cls]);
+    let ty = ix.t("[I") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x1223 {
+            bytes[i + 2..i + 4].copy_from_slice(&ty.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Nan;", "mk").into();
+    let r = vm.invoke(midx, vec![], InvokeKind::Static);
+    assert!(r.is_err(), "negative array size must fault");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern

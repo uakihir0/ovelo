@@ -1,3 +1,5 @@
+//! Benchmark manifest intent-filter scanning with memory-mapped APK files.
+#![allow(unsafe_code)]
 fn main() {
     let base = std::path::Path::new(&std::env::var("HOME").unwrap())
         .join(".ovelo/store/apks");
@@ -35,7 +37,7 @@ fn main() {
             println!("FAIL {:?}", path.file_name().unwrap());
         }
         done += 1;
-        if done % 500 == 0 {
+        if done.is_multiple_of(500) {
             println!("{} in {:?}", done, t0.elapsed());
         }
     }

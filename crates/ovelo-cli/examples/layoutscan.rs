@@ -28,7 +28,7 @@ fn main() {
         }
     }
     let mut v: Vec<_> = counts.into_iter().collect();
-    v.sort_by(|a, b| b.1.cmp(&a.1));
+    v.sort_by_key(|(_, n)| std::cmp::Reverse(*n));
     for (name, n) in v.iter().take(60) {
         println!("{n:5} {name}");
     }

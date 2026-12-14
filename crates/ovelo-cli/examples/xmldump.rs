@@ -1,3 +1,4 @@
+//! Scan compiled layout XML resources for toolbar attributes.
 use ovelo_dexrt::res::ApkResources;
 fn main() {
     let args: Vec<String> = std::env::args().collect();

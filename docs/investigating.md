@@ -45366,6 +45366,8 @@ The mechanism-level synthesis of the whole feeder investigation:
    the feeder search fetch reaching connect-enter at minimum, plus
    the existing 17-gate suite staying green.
 
+cont.2407 — new-array negative size pin GREEN (+1 test) + instantiate census re-confirmed isolated: 0.01 allocs/call — evidence instantiate-confirm-cont2407.log.gz. Negative length faults rather than allocating. Exact next: deep census cadence + full-suite re-verification pass soon; deferred list unchanged.
+
 cont.7158 — imagepipe complex image-editor UI: correct dense vector toolbar + tip dialog + quality slider + correct empty-state prompt (honest note: minor overlap). hikar AR overlay: correct chrome+HUD but 3D surface black (GL-surface family negative).
 
 cont.7159 — tessell.editor high-fidelity welcome dialog (correct cards/vector icons/typography) but tapview resolves nothing — compose raster-text exposure gap (honest negative).
