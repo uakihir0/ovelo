@@ -42424,3 +42424,5 @@ cont.6815 — usbdeviceenumerator: correct zero-device introspection. fireflyiii
 cont.6816 — simplehiit: FLAGSHIP deep settings chain (correct cycle arithmetic 8x30s=4mn, correct toggles, exercise cards).
 
 cont.6817 — vitoshadm: ROLL chain verified (wheel segment highlight end-to-end random selection).
+
+cont.6818 — frenchcalendar: FLAGSHIP calendar-arithmetic (correct live Gregorian+Republican conversion 22/3/235 + correct plant-of-day Bruyere).
