@@ -42033,3 +42033,5 @@ at the front of their own chain snapshot. 933+8 dexrt tests green.
 Runtime verification pending gates r21 completion.
 
 cont.6747 — bakerspercentage: correct empty state but compose FAB no-op.
+
+cont.6748 — mosmetro: LIVE update-check network evidence (real changelog fetched, build master-#438) + Later dialog-dismiss chain verified.
