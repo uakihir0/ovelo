@@ -43862,3 +43862,7 @@ cont.2237 — aput last-valid-index pin GREEN:
 - Exact next: sub-float exact cancellation or invoke-direct constructor pinning; census cadence maintained; deferred list unchanged.
 
 cont.7016 — pianoli: landscape colorful-key xylophone instrument renders with correct key sizes/colors. edifier.rc10e: full IR-remote render (power/volume/input/bluetooth keys). feedexfork/easynoise/nightdream/lespas/dsub2000: shells/dark.
+
+cont.2238 — sub-float cancellation pin GREEN:
+- sub_float_cancels_exactly: 1.5f-1.5f == +0.0f exactly. Fixture catch: sub-float is 0xa7 not 0xa6 (add-float) — verified at decode site 19041ish. First failing run showed cmpg 1 (3.0 > 0 with the wrong op) — fixture bug not engine. Suite 1097+.
+- Exact next: rem-float sign pin or invoke-range pin; census cadence maintained; deferred list unchanged.
