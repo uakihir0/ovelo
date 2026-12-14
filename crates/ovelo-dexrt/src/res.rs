@@ -6548,3 +6548,105 @@ mod tint_style_probe {
     }
 
 }
+#[cfg(test)]
+mod efab_probe {
+    /// cont.6786 — static EFAB textcolor-chain decode: the runtime probe
+    /// shows apply_ctor_style seeding P_CTOR_DEF_ATTR=0x7f040287 for
+    /// ExtendedFloatingActionButton yet no textcolor ever lands. Decode
+    /// the chain data directly: which styles define 0x7f040287, what
+    /// style ref the theme carries for it, and whether that style has a
+    /// textColor/textAppearance item the chain could extract.
+    #[test]
+    #[ignore]
+    fn probe_efab_tcolor_chain() {
+        let path = "/Users/devin/.ovelo/store/apks/08bef0665ef3cad3e1b6352a7f22e51278dfb2a1a8d468cf20ad945735ed0785";
+        let Ok(bytes) = std::fs::read(path) else { eprintln!("fixture absent"); return; };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        let def_attr = 0x7f040287u32;
+        eprintln!("ATTR {def_attr:#x} name={:?}", res.entry_name(def_attr).unwrap_or("?"));
+        for (sid, nm) in res.styles_with_attr(def_attr) {
+            let it = res.style_item(sid, def_attr);
+            eprintln!("STYLE {sid:#x} {nm} -> item={:?}", it.map(|e| (e.data_type, e.data)));
+            if let Some(ev) = it {
+                if ev.data_type == 0x01 {
+                    let style = ev.data;
+                    eprintln!("  style ref {style:#x} name={:?}", res.entry_name(style).unwrap_or("?"));
+                    for (aid, an) in [(0x01010098u32, "textColor"), (0x01010095, "textSize"), (0x010103ec, "textAppearance")] {
+                        if let Some(e) = res.style_item(style, aid) {
+                            eprintln!("    {an}: type={:#x} data={:#x} name={:?}",
+                                e.data_type, e.data, res.entry_name(e.data).unwrap_or("-"));
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+
+
+#[cfg(test)]
+mod efab_probe4 {
+    /// Dump ALL items of the M3 EFAB styles — framework attr ids have no
+    /// app-table name so name-filtered dumps miss them entirely.
+    #[test]
+    #[ignore]
+    fn probe_efab_dump_all() {
+        let path = "/Users/devin/.ovelo/store/apks/08bef0665ef3cad3e1b6352a7f22e51278dfb2a1a8d468cf20ad945735ed0785";
+        let Ok(bytes) = std::fs::read(path) else { eprintln!("fixture absent"); return; };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        for id in [0x7f13011fu32, 0x7f130535, 0x7f130629] {
+            eprintln!("STYLE {id:#x} {:?}", res.entry_name(id).unwrap_or("?"));
+            for (k, _) in res.style_attrs(id) {
+                if let Some(e) = res.style_item(id, k) {
+                    let kn = res.entry_name(k).map(|s| s.to_string()).unwrap_or_else(|| format!("{k:#x}"));
+                    eprintln!("    {kn} ({k:#x}) type={:#x} data={:#x} tgt={:?}", e.data_type, e.data, res.entry_name(e.data).unwrap_or("-"));
+                }
+            }
+        }
+    }
+}
+
+
+#[cfg(test)]
+mod efab_probe6 {
+    /// Do EFAB/MaterialButton constructor bodies call setTextColor /
+    /// setText / setTextAppearance after super? The ctor-tcolor seed
+    /// resolves pre-overlay (black); device fidelity depends on the dex
+    /// body's own color application running.
+    #[test]
+    #[ignore]
+    fn probe_efab_body_calls() {
+        let path = "/Users/devin/.ovelo/store/apks/08bef0665ef3cad3e1b6352a7f22e51278dfb2a1a8d468cf20ad945735ed0785";
+        let Ok(bytes) = std::fs::read(path) else { eprintln!("fixture absent"); return; };
+        let (_cd, entries) = ovelo_apk::zip::parse_central_directory(&bytes, &ovelo_apk::zip::ZipLimits::default()).unwrap();
+        for e in entries.iter().filter(|e| e.name.ends_with(".dex")) {
+            let Ok(data) = ovelo_apk::zip::read_entry(&bytes, e) else { continue };
+            let Ok(dex) = ovelo_dex::DexFile::open(data) else { continue };
+            for t in ["Lcom/google/android/material/floatingactionbutton/ExtendedFloatingActionButton;",
+                      "Lcom/google/android/material/button/MaterialButton;"] {
+                let Ok(Some(tidx)) = dex.type_index_of(t) else { continue };
+                let Some(def) = dex.class_defs().iter().find(|d| d.class_idx as u32 == tidx) else { continue };
+                let Ok(cd) = dex.class_data(def) else { continue };
+                eprintln!("[eb] {t} in {}", e.name);
+                for m in cd.direct_methods.iter().chain(cd.virtual_methods.iter()) {
+                    let Ok(mid) = dex.method(m.method_idx) else { continue };
+                    let Ok(mname) = dex.string(mid.name_idx) else { continue };
+                    if mname != "<init>" { continue; }
+                    let Ok(Some(code)) = dex.code_item(m.code_off) else { continue };
+                    let Ok(insns) = ovelo_dex::insn::decode_all(&code.insns) else { continue };
+                    for ins in &insns {
+                        if !ins.name.starts_with("invoke") { continue; }
+                        let Some(midx) = ins.idx else { continue };
+                        let Ok(rm) = dex.method(midx) else { continue };
+                        let owner = dex.type_descriptor(rm.class_idx as u32).unwrap_or_default();
+                        let nm = dex.string(rm.name_idx).unwrap_or_default();
+                        if nm.contains("Text") || nm.contains("olor") || nm.contains("Appearance") || nm.contains("con") {
+                            eprintln!("[eb]   {} {}->{}", ins.name, owner, nm);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
