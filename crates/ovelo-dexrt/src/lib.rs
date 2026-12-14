@@ -40865,6 +40865,60 @@ fn array_length_on_non_array_object_faults() {
     );
 }
 
+// sput-wide/sget-wide roundtrip pin (cont.2397): wide static field
+// storage preserves both halves of a non-trivial bit pattern through
+// write-then-read in one method.
+#[test]
+fn sput_sget_wide_roundtrips_wide_bits() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Spw;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[("J", "w")],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "J",
+            params: &[],
+            is_virtual: false,
+            regs: 4,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0018, 0xbeef, 0xcafe, 0x1234, 0x7abc, // u0-4: const-wide v0,0x7abc1234cafebeef — LE units low first
+                0x0068, 0x0000, // u5-6: sput-wide v0,field — op 0x68 NOT 0x60 (sget family); AA=0, field idx patched
+                0x0261, 0x0000, // u7-8: sget-wide v2,field — 21c AA=2, field idx patched
+                0x0210, // u9: return-wide v2
+            ],
+            tries: vec![],
+        }],
+    };
+    let (mut bytes, ix) = build(&[cls]);
+    let fidx = ix.f("Lpin/Spw;", "w") as u16;
+    let mut patched = 0;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        let u = u16::from_le_bytes([bytes[i], bytes[i + 1]]);
+        if u == 0x0068 || u == 0x0261 {
+            bytes[i + 2..i + 4].copy_from_slice(&fidx.to_le_bytes());
+            patched += 1;
+        }
+    }
+    assert_eq!(patched, 2, "both sput/sget sites must be patched");
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Spw;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("sput/sget-wide roundtrip invoke must succeed"),
+    };
+    assert_eq!(
+        r,
+        Some(V::I64(0x7abc1234cafebeefu64 as i64)),
+        "wide static bits must roundtrip exactly"
+    );
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern

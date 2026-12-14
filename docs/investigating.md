@@ -45102,3 +45102,5 @@ cont.7140 — Fossify Calendar FLAGSHIP accurate render: correct December grid +
 cont.2396 — array-length non-array rejection pin GREEN (+1 test): array-length on a plain object faults rather than fabricating a length. Fixture lesson: generic Result E lacks Debug — don't {:?} the invoke result in assert messages. Exact next: scalar census cadence + iget on wrong-width field or const-string escape pin; deferred list unchanged.
 
 cont.7141 — sithakuru sinhala keyboard: correct Sinhala complex-script shaping throughout settings (correct conjuncts) + correct toggle states — complex-script evidence #3 (after Tamil thirukkural + Bengali unmukt). opennotescanner contentful.
+
+cont.2397 — sput/sget-wide roundtrip pin GREEN after fixture fix (+1 test) + scalar census re-confirmed isolated: 4.00 allocs/call, 638ns — evidence scalar-confirm-cont2397.log.gz. Fixture lesson: sput-wide is op 0x68 NOT 0x60 — 0x60..=0x66 is the whole sget family; my first encode made sput a no-op sget (vacuous write). Wide static bits roundtrip exactly. Exact next: ref census cadence + monitor re-entrancy pin; deferred list unchanged.
