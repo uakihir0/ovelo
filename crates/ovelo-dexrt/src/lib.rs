@@ -30483,6 +30483,65 @@ fn packed_switch_dispatches_on_negative_keys() {
     assert_eq!(r, Some(V::I32(6)), "out-of-range positive key must hit default");
 }
 
+// Logical vs arithmetic shift pin (cont.2207): ushr-int of a
+// negative value must zero-fill, shr-int must sign-fill. Shifting
+// -256 by 7: ushr = 33554430 (positive, zero-filled), shr = -2
+// (sign-filled). The classic defect is implementing both with the
+// same signed shift — they diverge exactly on negative operands.
+#[test]
+fn ushr_zero_fills_shr_sign_fills() {
+    fn m(name: &'static str, op: u16) -> M {
+        M {
+            name,
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 3,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0013, 0xff00u16, // u0-1: const/16 v0,-256 (0xffffff00)
+                0x0812, // u2: const/4 v1,8 — shift amount (lit8 encodes as -8! use 7) — patched below
+                0x0298, 0x0100, // u3-4: shl?? patched per-op — AA=2; BB=v0 low=0, CC=v1 high=1 → 0x0100
+                0x020f, // u5: return v2
+            ],
+            tries: vec![],
+        }
+        .patch(op)
+    }
+    trait Patch {
+        fn patch(self, op: u16) -> Self;
+    }
+    impl Patch for M {
+        fn patch(mut self, op: u16) -> Self {
+            self.insns[2] = 0x7112; // const/4 v1,7 — shift by 7
+            self.insns[3] = 0x0200 | op; // op in low byte, AA=2
+            self
+        }
+    }
+    let cls = C {
+        ext: false,
+        class: "Lpin/Sh;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![m("ushr", 0x9a), m("shr", 0x99)],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    // -256 >>> 7 = 0x01fffffe (33554430); -256 >> 7 = -2
+    for (name, want) in [("ushr", 33554430), ("shr", -2)] {
+        let midx: GIdx = ix.m("Lpin/Sh;", name).into();
+        let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+            Ok(v) => v,
+            Err(_) => panic!("{name} invoke must succeed"),
+        };
+        assert_eq!(r, Some(V::I32(want)), "{name} fill semantics wrong");
+    }
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
