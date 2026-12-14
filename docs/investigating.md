@@ -43759,6 +43759,8 @@ cont.2220 — shift-count masking pin GREEN:
 - shl_int_masks_count_to_five_bits: 1<<33 = 2 — 5-bit masking pinned (matches wrapping_shl already verified at decode site cont.2207 era). Suite 1082+.
 - Exact next: shl-long 6-bit masking complement or aput-object covariance edge; census cadence maintained; deferred list unchanged.
 
+cont.7004 — leradar (Quebec student news) FLAGSHIP LIVE RENDER: correct French-locale datetime (LUNDI 14 DÉCEMBRE 2026 06 h 53) + radio player (CHYZ 94,3) + weather widgets (Montréal 6°/Sherbrooke 4°) + LIVE NEWS FEED with real dated article + decoded photo + correct French bottom nav — network→weather→news→images end-to-end. burgers/periodical/nitterizemelite/lift: dark/shells.
+
 cont.2221 — shl-long masking pin GREEN:
 - shl_long_masks_count_to_six_bits: 1L<<65 = 2 — 6-bit masking pinned; both shift widths' masks now covered. Suite 1083+.
 - Exact next: aput-object covariance edge (store subtype into supertype array must succeed — partially covered) or div-long INT_MIN edge; census cadence maintained; deferred list unchanged.
