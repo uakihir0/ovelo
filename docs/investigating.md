@@ -43791,6 +43791,8 @@ cont.2224 — instantiate census re-confirmed isolated:
 - instantiate bare: 230 ns/call, 0.01 allocs/call over 2000 iterations — allocation-free floor holds post-merge. Evidence docs/evidence/instantiate-confirm-cont2224.log.gz.
 - Exact next: iget-wide pair alignment pin or const-class pin; deferred list unchanged.
 
+cont.7007 — diatronome TUNER INSTRUMENT FLAGSHIP: cents-scale gauge (−50..+50 with correct red out-of-tune zones) + needle canvas + note readout (Sol♯4 +15c/Hz readouts) renders end-to-end. nano/countforme/todo: shells.
+
 cont.2225 — narrowing conversion boundary pin GREEN:
 - int_to_byte_and_short_sign_extend_at_boundary: 128→byte -128, 32768→short -32768 — truncate-then-sign-extend pinned at exact type boundaries. Narrowing matrix complete (byte/short signed, char zero-extended cont.2170s). Suite 1086+.
 - Exact next: aput-object Object[] accepts any reference pin or add-float bit-exactness; census cadence maintained; deferred list unchanged.
