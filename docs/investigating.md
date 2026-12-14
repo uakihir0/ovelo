@@ -41931,3 +41931,5 @@ cont.6738 — diatronome: flagship tuner instrument render — cents arc dial wi
 cont.6739 — musicsearch: render correct (bottom nav correct) but search input doesn't land (compose textfield hit family).
 
 cont.6740 — librespeed: gauge bitmap render, stuck at "Selecting server" (network-fetch family). aeonsend shell only.
+
+cont.6741 — secuso minesweeper (#16): deep chain — SKIP → difficulty carousel → NEW GAME → FULL GAME BOARD renders (grid tiles, mine counter 7 correct, MARK MINES). Custom game-grid family COUNTER-EXAMPLE — board renders here.
