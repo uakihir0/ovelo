@@ -43844,3 +43844,5 @@ cont.7013 — thermocouples ENGINEERING-REFERENCE FLAGSHIP: correct Type B metal
 cont.2234 — fill-array byte-width pin GREEN:
 - fill_array_data_byte_width_seeds_signed_bytes: width=1 payload seeds correctly; elem 0x80 reads back -128 — width dispatch + byte canonicalization composed in one pin. Suite 1093+.
 - Exact next: const-string-jumbo or goto/16 backward jump pin; census cadence maintained; deferred list unchanged.
+
+cont.7014 — unmukto BENGALI COMPLEX-SCRIPT evidence: correct conjunct rendering (উন্মুক্ত/প্রভাত/বর্ণানুক্রম) + correct setup UI — complex-script shaping beyond Tamil/CJK confirmed. passky/videomator/oceannex/bmi: shells/dark.
