@@ -42041,3 +42041,5 @@ cont.6749 — wave: dailydozen shell, guessiron blank.
 cont.6750 — spacetraderclassic: FLAGSHIP title render (planet sprites/spaceship/starfield/pixel-font) but START hit-negative (custom-canvas family — bitmap text, tapview can't resolve).
 
 cont.6751 — fossify clock: FLAGSHIP live digital clock (seconds ticking) + correct bottom-nav selection. Honest: tab label truncated ("Stopwatc").
+
+cont.6752 — localsend: full discovery UI live (device-name introspection correct, port-53317 bind, nearby scanning). snapdrop splash renders.
