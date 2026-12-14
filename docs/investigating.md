@@ -43453,3 +43453,7 @@ cont.2183 — nested array pin GREEN:
 - Exact next: census cadence; monitor reentrancy pin or next lane; deferred list unchanged.
 
 cont.6974e — thud: onboarding renders with correct pager/screenshot; Skip tapview hit-negative (compose onboarding family). minesweeper(secuso): onboarding render. jedentageinset/permissionsmanager/ankieditor: dark/contentful pending. noto/scrunch/goblim/intervaltimer/timetracker/nearbyglasses: shells/blank.
+
+cont.2184 — sparse-switch signed ordering pin GREEN:
+- sparse_switch_orders_keys_signed: key -5 hits caseA, key 3 hits caseB, key 0 between them hits default — signed key ordering pinned both hit directions plus the in-between default. Suite 1052+.
+- Exact next: monitor reentrancy pin or next lane; census cadence maintained; deferred list unchanged.

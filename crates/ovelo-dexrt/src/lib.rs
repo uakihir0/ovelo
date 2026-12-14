@@ -29329,6 +29329,61 @@ fn nested_array_element_roundtrip_is_exact() {
     assert_eq!(r, Some(V::I32(7)), "nested array element must survive the two-level roundtrip");
 }
 
+// Sparse-switch negative key pin (cont.2184): keys sort as SIGNED
+// integers — a negative key must hit its case and a zero key falling
+// between negatives and positives must hit default. Sign-confused
+// ordering breaks every real switch with negative cases.
+#[test]
+fn sparse_switch_orders_keys_signed() {
+    fn m(name: &'static str, key_nib: u16) -> M {
+        M {
+            name,
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 2,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                (key_nib << 12) | 0x12, // u0: const/4 v0,key (signed nibble)
+                0x002c, 0x0009, 0x0000, // u1-3: sparse-switch v0,+9 — payload at unit10
+                0x6112, // u4: const/4 v1,6 — default
+                0x010f, // u5: return v1
+                0x7112, // u6: const/4 v1,7 — caseA (key -5)
+                0x010f, // u7: return v1
+                0x4112, // u8: const/4 v1,4 — caseB (key 3)
+                0x010f, // u9: return v1
+                0x0200, 0x0002, // u10-11: sparse ident, size=2
+                0xfffb, 0xffffu16, // u12-13: key -5 s32 le
+                0x0003, 0x0000, // u14-15: key 3 s32 le
+                0x0005, 0x0000, // u16-17: targetA +5 from u1 → u6
+                0x0007, 0x0000, // u18-19: targetB +7 from u1 → u8
+            ],
+            tries: vec![],
+        }
+    }
+    let cls = C {
+        ext: false,
+        class: "Lpin/Swn;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![m("neg", 0xb), m("pos", 3), m("zero", 0)],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    for (name, want) in [("neg", 7), ("pos", 4), ("zero", 6)] {
+        let midx: GIdx = ix.m("Lpin/Swn;", name).into();
+        let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+            Ok(v) => v,
+            Err(_) => panic!("sparse signed {name} invoke must succeed"),
+        };
+        assert_eq!(r, Some(V::I32(want)), "sparse-switch signed ordering wrong for {name}");
+    }
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
