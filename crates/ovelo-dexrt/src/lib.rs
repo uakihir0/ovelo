@@ -35521,6 +35521,56 @@ fn instance_char_field_reads_zero_extend() {
     assert_eq!(r, Some(V::I32(32768)), "char 0x8000 must read back zero-extended positive");
 }
 
+// instance short field pin (cont.2307): short reads must sign-extend
+// — 0x8000 reads back -32768, completing the narrow-width matrix.
+#[test]
+fn instance_short_field_reads_sign_extend() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Is;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[("S", "is")],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 4,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0022, 0x0000, // u0-1 new-instance v0,Lpin/Is; — patched
+                0x0313, 0x8000u16, // u2-3 const/16 v3,0x8000 bit pattern
+                0x035f, 0x0000, // u4-5 iput-short v3,v0,field — op 0x5f — patched
+                0x0158, 0x0000, // u6-7 iget-short v1,v0,field — op 0x58 — patched
+                0x010f, // u8 return v1
+            ],
+            tries: vec![],
+        }],
+    };
+    let (mut bytes, ix) = build(&[cls]);
+    let fi = ix.f("Lpin/Is;", "is") as u16;
+    let ty = ix.t("Lpin/Is;") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        let w = u16::from_le_bytes([bytes[i], bytes[i + 1]]);
+        if w == 0x0022 {
+            bytes[i + 2..i + 4].copy_from_slice(&ty.to_le_bytes());
+        } else if w == 0x035f || w == 0x0158 {
+            bytes[i + 2..i + 4].copy_from_slice(&fi.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Is;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("instance short invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(-32768)), "short 0x8000 must read back sign-extended -32768");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
