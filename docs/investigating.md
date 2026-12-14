@@ -43554,3 +43554,5 @@ cont.2194 — INT_MIN/-1 division pin GREEN:
 cont.2195 — INT_MIN%-1 remainder pin GREEN:
 - int_min_rem_minus_one_is_zero: exactly 0, no throw — both overflow-pair edges pinned. Suite 1061+.
 - Exact next: long division boundary or next lane; census cadence maintained; deferred list unchanged.
+
+cont.6985 — crazyfliecontrol2 (drone controller) FLAGSHIP instrument render: landscape dual virtual joysticks with correct thumb positions + P/R/T/Y telemetry + correct N/A link degradation. headingcalculator: aviation keypad layout correct but severe row-gap measure defect. sosalerter/virtualsoftkeys/screenshotassistant/rsswidget/privdnsqt: shells/dark.
