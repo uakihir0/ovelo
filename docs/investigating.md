@@ -43695,6 +43695,8 @@ cont.2210 — rem-long dividend-sign pin GREEN:
 - rem_long_follows_dividend_sign: -7%3=-1, 7%-3=+1 — truncated division sign semantics pinned. Fixture catch: rem-long is 0x9f not 0xa1 (or-long) — verified at decode site before running. Suite 1075+.
 - Exact next: rem-int dividend-sign complement or double arithmetic pin; deferred list unchanged.
 
+cont.6998 — fall (scream-on-drop): full sensor settings render with correct acceleration threshold units (8.0m/s^2) + volume slider. Honest measure overlap: restart vector icons overlap buttons. haltestellenanzeige/ocelot/studfinder/omweather: shells/dark renders.
+
 cont.2211 — rem-int pin already covered (data-backed dedupe):
 - rem_int_follows_dividend_sign already existed from cont.2140 — my cont.2211 insertion was blocked by the duplicate-name guard. Verified existing pin passes green on current tree. No duplicate coverage committed.
 - Exact next: long-width float conversion saturation (double-to-long NaN/±inf) — int-width done (cont.2198-2200), long-width unpinned.
