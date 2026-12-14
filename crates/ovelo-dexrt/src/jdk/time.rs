@@ -210,7 +210,8 @@ const P_TZ_HOST: u32 = u32::MAX - 1061;
 /// object was zoned with, so toInstant can invert the civil encoding
 /// exactly once (the zone object itself is not retained in the
 /// millis-only host state).
-const P_ZONED_OFF: u32 = u32::MAX - 5066;
+pub(crate) const P_ZONED_OFF: u32 = u32::MAX - 5066;
+pub(crate) const P_INSTANT_NANO: u32 = u32::MAX - 6103;
 // Period component slots — java stores years/months/days SEPARATELY
 // (Period.of(1, 14, 0).getMonths() is 14, not normalized), so each
 // part needs its own slot. The 510-512 range sits inside the
@@ -1499,13 +1500,22 @@ fn zoneddatetime_call_as(vm: &mut Vm, zclass: &str, name: &str, args: &[V]) -> R
         }
         "plusDays" | "minusDays" => {
             let sign = if name.starts_with("plus") { 1 } else { -1 };
-            Some(Some(host(
+            let zh = host(
                 vm,
                 "Ljava/time/ZonedDateTime;",
                 HostState::Millis(
                     ms + sign * i64v(args.get(1).copied().unwrap_or(V::I64(0))) * 86_400_000,
                 ),
-            )))
+            );
+            // the zone offset rides along — dropping it makes the
+            // result read zoneless (`%ts`/`%tz` of a derived zoned
+            // temporal must not throw).
+            if let (V::Ref(zhh), Some(V::Ref(src))) = (zh, args.first()) {
+                if let Some(off) = pseudo_get(vm, *src, P_ZONED_OFF) {
+                    pseudo_set(vm, zhh, P_ZONED_OFF, off);
+                }
+            }
+            Some(Some(zh))
         }
         "format" => Some(Some(jstr(
             vm,
@@ -1860,7 +1870,20 @@ fn jtime_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
             if crate::dbg_flag("OVELO_TIMEDBG") {
                 eprintln!("[time] Instant.{name} -> ms={ms}");
             }
-            Some(Some(host(vm, class, HostState::Millis(ms))))
+            let h = host(vm, class, HostState::Millis(ms));
+            // `%tN` needs the real nano-of-second — millis storage
+            // alone would truncate 123456789 to 123000000. Positive
+            // nano-of-second is (ms mod 1000)*1e6 + the sub-milli
+            // remainder of the adjustment.
+            if name == "ofEpochSecond" {
+                if let V::Ref(hh) = h {
+                    let nanos = args.get(1).copied().map(i64v).unwrap_or(0);
+                    let sub = nanos.rem_euclid(1_000_000);
+                    let base = ms.rem_euclid(1000) * 1_000_000;
+                    pseudo_set(vm, hh, P_INSTANT_NANO, V::I64(base + sub));
+                }
+            }
+            Some(Some(h))
         }
         ("Ljava/time/Instant;", "until") => {
             match until_ms_family(vm, "instant", args) {

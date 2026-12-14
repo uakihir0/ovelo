@@ -2353,7 +2353,10 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
                 },
                 _ => rest.to_vec(),
             };
-            let out = io::simple_format(vm, &fmt, &flat);
+            let out = match io::simple_format(vm, &fmt, &flat) {
+                Ok(o) => o,
+                Err(e) => return Err(e),
+            };
             Some(jdynstr(vm, &out))
         }
         "join" => {

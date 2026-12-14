@@ -44791,6 +44791,8 @@ cont.7101 — wallabag SKIP chain reproduces: correct main UI with correct 3 tab
 
 cont.2346 — const-wide/32 sign-extension pin GREEN (+1 test): negative s32 literal sign-extends across the wide pair (0xFFFFFFFF80000000). Exact next: const-wide positive/zero boundary or move-exception value pin; census cadence maintained; deferred list unchanged.
 
+cont.7102 — feinstaubwidget chain positive: correct cloud bitmap + correct Luftdaten attribution → LOAD SENSOR LOCATIONS fires → correct loading-progress state 'sensor locations are being loaded and processed' — network-fetch chain initiated end-to-end. keytab/pin contentful renders.
+
 cont.2347 — move-exception live-reference pin GREEN (+1 test): handler-delivered object is a live instance of the thrown type (instance-of = 1 inside handler) — delivery is not null/placeholder. Exact next: scalar census cadence re-confirm + nested-try rethrow-to-outer pin or invoke-interface dispatch pin; deferred list unchanged.
 
 cont.2348 — nested rethrow pin GREEN (+1 test) + scalar census re-confirmed isolated: 4.00 allocs/call, 844ns — evidence scalar-confirm-cont2348.log.gz. Rethrow inside inner handler escapes to outer catch-all: half-open handler scopes + innermost-priority both pinned. Exact next: shallow-throw census cadence + fill-array-object or iput-wide instance roundtrip pin; deferred list unchanged.
