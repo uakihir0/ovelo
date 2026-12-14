@@ -41256,6 +41256,59 @@ fn unused_opcode_faults_instead_of_silently_continuing() {
     );
 }
 
+// aget-object unwritten null pin (cont.2403): object array elements
+// zero-initialize to null — reading a never-written slot yields null,
+// which if-eqz must confirm as the null value.
+#[test]
+fn aget_object_unwritten_element_is_null() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Aun;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 4,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x1112, // u0: const/4 v1,1 — len
+                0x1023, 0x0000, // u1-2: new-array v0,v1,[Ljava/lang/Object; — patched
+                0x0312, // u3: const/4 v3,0 — index 0
+                0x0246, 0x0300, // u4-5: aget-object v2,v0,v3 — 23x unit0 = 0x46|(2<<8); unit1 = CC<<8|BB = 0|1? NO — BB=v0=0 array, CC=v3=3 index → (3<<8)|0 = 0x0300
+                0x0238, 0x0004, // u6-7: if-eqz v2,+4 — null element expected taken
+                0x0312, // u8: const/4 v3,0 — not-null path returns 0
+                0x030f, // u9: return v3
+                0x1312, // u10: const/4 v3,1 — null path returns 1
+                0x030f, // u11: return v3
+            ],
+            tries: vec![],
+        }],
+    };
+    ovelo_dex::testdex::extra_type("[Ljava/lang/Object;");
+    ovelo_dex::testdex::extra_type("Ljava/lang/Object;");
+    let (mut bytes, ix) = build(&[cls]);
+    let ty = ix.t("[Ljava/lang/Object;") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x1023 {
+            bytes[i + 2..i + 4].copy_from_slice(&ty.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Aun;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("aget-object unwritten invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(1)), "unwritten object element must be null");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
