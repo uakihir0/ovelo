@@ -17008,7 +17008,7 @@ pub(crate) fn ta_lookup_state(vm: &mut Vm, h: u32, index: usize) -> TaLookup {
         }
         if crate::dbg_flag("OVELO_THEMEDBG") {
             let an = res.attr_name(attr_id).unwrap_or("?");
-            if an.contains("extAppearance") {
+            if an.contains("extAppearance") || an == "materialThemeOverlay" {
                 match tm {
                     Some((adt, sr)) => {
                         let hit = res.style_item(sr, attr_id).map(|ev| format!("dt={:#x} data={:#x}", ev.data_type, ev.data));
@@ -17026,7 +17026,7 @@ pub(crate) fn ta_lookup_state(vm: &mut Vm, h: u32, index: usize) -> TaLookup {
         }
         if crate::dbg_flag("OVELO_THEMEDBG") {
             let an = res.attr_name(attr_id).unwrap_or("?");
-            if an.contains("extAppearance") {
+            if an.contains("extAppearance") || an == "materialThemeOverlay" {
                 let hit = res.style_item(r as u32, attr_id).map(|ev| format!("dt={:#x} data={:#x}", ev.data_type, ev.data));
                 eprintln!("[lane4] attr={attr_id:#x}({an}) defres={r:#x} stylehit={hit:?}");
             }
