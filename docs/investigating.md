@@ -44105,3 +44105,18 @@ cont.2264 — typed static narrow read pins GREEN (+2 tests):
 - static_boolean_field_reads_masked: boolean static 0xff reads back exactly 1. Opcode correction: sput-boolean=0x6a (not 0x6b=sput-byte).
 - NOTE: legacy static_field_persists pin uses 0x69 (sput-object) for an int field and passes because the engine stores width-uniformly — opcode-width strictness is NOT enforced at runtime; benign but worth knowing.
 - Exact next: array-length of object-array or iget-byte/iboolean typed instance reads or shl-long-lit forms; census cadence maintained; deferred list unchanged.
+
+cont.7029 — calendar-write-verify gate wired (15-gate suite): the fossify
+calendar write chain verified manually at cont.6979-6980 is now a
+self-cleaning regression gate (tools/calendar-write-verify.sh) — FAB
+(window-absolute 316,736 per the parent-chain lesson) → speed-dial →
+editor → type → Save → sqlite persistence check, PASS on first wired run.
+Two harness facts cemented in the script: (1) the upstream
+ReminderWarningDialog is a ONE-TIME gate — was_alarm_warning_shown
+persists in shared_prefs/Prefs.xml, so after the first acknowledgment
+saves complete with no dialog; the gate seeds the pref defensively for
+store-history independence; (2) tapview retry-loops forever on absent
+text, starving the script clock — a tapview step must only target text
+guaranteed to appear. Bonus finding from the same probes: AnkiDroid
+boots NPE-free 5/5 with byte-identical complete renders (worker-only
+drain mitigation holding); boot-to-content is 3-4s uncontended.
