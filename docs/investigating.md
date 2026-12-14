@@ -44383,3 +44383,8 @@ cont.7048 — REVIEWER CARD RENDERS END-TO-END: accept() host-sleep deadlock fix
 - Delivery evidence chain: loadDataWithBaseURL html_len=1229 (the reviewer shell, base = the live NanoHTTPD server URL) → onPageStarted/onPageFinished delivered into the dex Lr1; client (dex_resolved=true — virtual dispatch hits the real override) → dex pipeline completes through "Question successfully shown". WKWebView renders the card html for real.
 - Also measured headless (cont.7047): loadHTMLString fires didStart+didFinish reliably; nil-base finishes report about:blank (suppression is precise-count, not blanket).
 - Remaining validation: the Show answer flip (evaluateJavascript path), answer-button grading chain, media/sound subresource serving through NanoHTTPD (real host sockets confirm reachable, fidelity untested).
+
+cont.2296 — rem/ushr 2addr pins GREEN (+2 tests) + instantiate census re-confirmed:
+- rem_int_2addr_operand_order_is_dest_mod_src: 7%2=1 order exact; ushr_int_2addr_zero_fills: -256>>>4=0x0ffffff0 logical in-place.
+- instantiate census isolated: 0.01 allocs/call, 273ns — evidence instantiate-confirm-cont2296.log.gz. Full suite green post-merge 1155 total.
+- Exact next: 2addr long forms or move/from16 wide-index pin; census cadence maintained; deferred list unchanged.
