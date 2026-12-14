@@ -42954,6 +42954,11 @@ cont.6928 — wave batch: mobapp.game menu renders (custom-drawn text menu) but 
 
 cont.6929 — sensors2.osc: OK dismiss chain — notice overlay dismisses revealing sensor dispatch UI (MULTI-TOUCH/Bluetooth/DEVICES sections). noirgym/gardine/webmini/ameixa/codeword/flashlight probed in wave.
 
+cont.2130 — float comparison NaN pin GREEN:
+- float_compare_nan_bias_is_correct: cmpl-float NaN bias exactly -1, cmpg-float exactly +1 — the sign-asymmetry bug farm pinned in both directions. Comparison lane opened.
+- Encoding nail-down: const (31s, op 0x14) carries lit32 as lo/hi u16 pair following the op; cmp ops are 23x with AA in the op's high byte.
+- Exact next: const-string lane probe; census re-confirmation; deferred list unchanged.
+
 cont.6930 — trailence: IMPORTANT counter-evidence — WebView content RENDERS (full landing page with feature pills, bitmap screenshots, styled buttons) — webview pipeline is NOT universally dead; acode/waistline failures are specifically the android_asset/local-file path, remote/simple pages render. Honest caveat: in-page button tap hit-negative (webview hit-routing family, consistent with datum evidence).
 
 cont.6931 — duckassist (Duck.ai webwrapped): webview content renders FULLY — complex page with logo bitmap, input pill, model selector dropdown, suggestion chips, styled links. Strong webview-positive evidence #2 (after trailence). Honest caveat: in-webview input/hit negative (type doesn't land, hit-routing family). mhworlddatabase: correct tabs shell but monster list empty (db-seed/async family).

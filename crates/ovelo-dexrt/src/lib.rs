@@ -26468,6 +26468,56 @@ fn double_arithmetic_roundtrip_is_exact() {
     assert_eq!(r, Some(V::I32(10)), "5.0 + 5.0 must convert back to 10");
 }
 
+// Float-comparison NaN pin (cont.2130): cmpl-float must yield -1 and
+// cmpg-float +1 when either operand is NaN — the sign asymmetry is the
+// classic comparison-semantics bug farm, and every float branch in
+// guest code resolves through these two ops.
+#[test]
+fn float_compare_nan_bias_is_correct() {
+    fn m(name: &'static str, op: u16) -> M {
+        M {
+            name,
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 3,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0014, 0x0000, 0x7fc0, // const v0, NaN bits 0x7fc00000 — 31s
+                0x0114, 0x0000, 0x3f80, // const v1, 1.0f bits 0x3f800000
+                op, 0x0100, // cmpl/cmpg-float v2,v0,v1 — AA=2 in op high byte pre-set
+                0x020f, // return v2
+            ],
+            tries: vec![],
+        }
+    }
+    let cls = C {
+        ext: false,
+        class: "Lpin/Fc;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![m("l", 0x022d), m("g", 0x022e)],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let l: GIdx = ix.m("Lpin/Fc;", "l").into();
+    let r = match vm.invoke(l, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("cmpl invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(-1)), "cmpl-float NaN bias must be -1");
+    let g: GIdx = ix.m("Lpin/Fc;", "g").into();
+    let r = match vm.invoke(g, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("cmpg invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(1)), "cmpg-float NaN bias must be +1");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
