@@ -45237,3 +45237,5 @@ mega-project.
 cont.2402 — unused-opcode rejection pin GREEN after redesign (+1 test) + instantiate census re-confirmed isolated: 0.01 allocs/call, 278ns — evidence instantiate-confirm-cont2402.log.gz. Discovery: dex parser rejects unused opcodes AT LOAD (dex.opcode.unsupported) — stronger than runtime fault; pin asserts load-time rejection. Exact next: deep-throw census cadence + return-void-barrier or const-class array-type pin; deferred list unchanged.
 
 cont.7150 — aurora.adroid (F-Droid alternative client): correct bottom nav + correct shimmer skeleton placeholders mid-load (network fetch pending — async data family, honest note). solitaire_cg: correct chrome+hint+live timer but card surface blank — game-surface family specimen.
+
+cont.2403 — aget-object unwritten null pin GREEN (+1 test) + deep-throw census re-confirmed isolated: 7.02 allocs/throw, 2122ns — evidence deep-throw-confirm-cont2403.log.gz. Object arrays zero-init elements to null. Exact next: scalar census cadence + iput-object null value legality pin; deferred list unchanged.
