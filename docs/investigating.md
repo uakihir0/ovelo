@@ -45074,3 +45074,5 @@ cont.7137 — FOSS Browser FLAGSHIP live webview: actual Codeberg site fully ren
 cont.7138 — edifier rc10e IR remote high-fidelity custom render: correct remote button layout with correct vector icons (power/mute/volume/inputs/bluetooth/transport). biglybt/mpvremote/whereitwent contentful renders; fennec_fdroid err (slow heavy boot).
 
 cont.2392 — long-to-double rounding boundary pin GREEN (+1 test): 2^53+1 rounds to nearest-even 2^53 — conversion rounding boundary pinned both widths (int→float 2^24, long→double 2^53). Exact next: instantiate census cadence + double-to-float narrowing rounding pin; deferred list unchanged.
+
+cont.7139 — Fossify Math MAJOR calculator workflow: 8+8=16 correct arithmetic with correct formula echo + correct keypad input end-to-end. KEY DISCRIMINATOR: view-based calculator keypads work (fossify) while compose keypads don't (opencalculator) — confirms compose-specific measure mismatch, not general hit-frame defect. birthdaycountdown/dozeoff dark contentful renders.
