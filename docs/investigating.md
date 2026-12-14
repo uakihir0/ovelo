@@ -45209,6 +45209,8 @@ signatures. Cross-cutting lesson recorded in AGENTS.md.
 
 cont.7148 — billthefarmer melodeon (family #22): correct mother-of-pearl texture + correct melodeon button layout (consistent with accordion family). monocles.mail/eduroamcat contentful renders.
 
+cont.7149 — digitalvalut.logos high-fidelity onboarding: correct logo + colored action cards + vector icons + gradients. codedead advancedpassgen/shelter/barcodebuddy contentful renders. securescreen dark dense.
+
 ## cont.7119 — lexer-position leaf: subList(-1, N) crash inside kotlinx-serialization JSON error path during feeder sync
 
 Fresh probe evidence (HOSTIO boot): the RSS sync machinery DOES run —
@@ -45233,3 +45235,5 @@ indices. This is a bounded leaf, independent of the coroutine
 mega-project.
 
 cont.2402 — unused-opcode rejection pin GREEN after redesign (+1 test) + instantiate census re-confirmed isolated: 0.01 allocs/call, 278ns — evidence instantiate-confirm-cont2402.log.gz. Discovery: dex parser rejects unused opcodes AT LOAD (dex.opcode.unsupported) — stronger than runtime fault; pin asserts load-time rejection. Exact next: deep-throw census cadence + return-void-barrier or const-class array-type pin; deferred list unchanged.
+
+cont.7150 — aurora.adroid (F-Droid alternative client): correct bottom nav + correct shimmer skeleton placeholders mid-load (network fetch pending — async data family, honest note). solitaire_cg: correct chrome+hint+live timer but card surface blank — game-surface family specimen.

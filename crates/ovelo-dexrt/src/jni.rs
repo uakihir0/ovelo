@@ -1416,6 +1416,7 @@ extern "C" fn throw_new(_e: u64, clazz: u64, msg: u64) -> u64 {
     let h = v.heap.alloc(Obj::Throwable {
         descriptor: desc,
         detail: m,
+        fields: Default::default(),
     });
     set_current_pending_exc(&mut v, h);
     0
@@ -3310,10 +3311,12 @@ fn jni_pending_exceptions_are_isolated_by_invocation_context() {
         let first = v.heap.alloc(Obj::Throwable {
             descriptor: "Ljava/lang/RuntimeException;".into(),
             detail: "first".into(),
+            fields: Default::default(),
         });
         let second = v.heap.alloc(Obj::Throwable {
             descriptor: "Ljava/lang/IllegalStateException;".into(),
             detail: "second".into(),
+            fields: Default::default(),
         });
         let ctx_a = new_exc_ctx();
         let ctx_b = new_exc_ctx();
@@ -3365,7 +3368,7 @@ fn jni_throw_new_creates_exception_object_in_current_context() {
         assert_ne!(occurred, 0, "ThrowNew produces a real throwable object");
         let v = vm();
         assert!(
-            matches!(v.heap.get(occurred), Some(Obj::Throwable { descriptor, detail }) if descriptor == "Ljava/lang/RuntimeException;" && detail == "boom"),
+            matches!(v.heap.get(occurred), Some(Obj::Throwable { descriptor, detail, .. }) if descriptor == "Ljava/lang/RuntimeException;" && detail == "boom"),
             "ThrowNew preserves the default class and detail message"
         );
         drop(v);
