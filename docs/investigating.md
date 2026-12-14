@@ -42119,3 +42119,6 @@ cont.6771 — pitch_pipe: chromatic instrument render w/ correct sharp/flat enha
 cont.6772 — nztides: FLAGSHIP live tide data (Auckland, accurate tide predictions week-ahead, ASCII tide-curve canvas, correct current date, live countdown). birday: welcome render.
 
 cont.6773 — bullseye: GAME #17 scoring chain verified — keypad input + turn submission, correct arithmetic 501−56=445. Dartboard bitmap + T/D keypad.
+
+cont.2078 — reference-overload resolution census, new surface: 936ns/8.00 allocs/call isolated, THREE same-name overloads (String/Object/Integer) with a String argument (evidence: virtual-ref-overload-census-cont2078.log) — identical alloc profile to the single-overload ref lane (8.00), i.e. overload multiplicity adds ZERO steady-state cost: the numeric-key cache absorbs the full overload set after first resolution. The residual 8.00 vs scalar 4.00 delta is entirely the runtime-desc pattern construction already reject-documented in cont.2071; no new optimization surface. Measured parity across overload multiplicity closes the resolver-shape question. Census surfaces: scalar 4.00, wide 4.00, ref 8.00, ref-overload 8.00, instantiate 9-10, shallow-throw 5.02, deep-throw 7.02.
+- Exact next: one correctness/edge-case pin per segment; census re-confirmation after concurrent merges; deferred list unchanged.

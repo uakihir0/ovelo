@@ -23865,6 +23865,75 @@ fn virtual_scalar_dispatch_alloc_census() {
     eprintln!("[bench] virtual scalar dispatch: {el:.0} ns/call, {allocs:.2} allocs/call over {n} iterations");
 }
 
+// Reference-overload resolution census (cont.2078): three same-name
+// overloads with distinct reference parameter types — the resolver
+// must pattern-match runtime descs per call. New census surface.
+#[test]
+fn virtual_ref_overload_dispatch_alloc_census() {
+    let cls = C {
+        ext: false,
+        class: "Lbench/Ro;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![
+            M {
+                name: "setTag",
+                lits: &[],
+                ret: "V",
+                params: &["Ljava/lang/String;"],
+                is_virtual: true,
+                regs: 2,
+                ins: 2,
+                outs: 0,
+                insns: vec![0x000e],
+                tries: vec![],
+            },
+            M {
+                name: "setTag",
+                lits: &[],
+                ret: "V",
+                params: &["Ljava/lang/Object;"],
+                is_virtual: true,
+                regs: 2,
+                ins: 2,
+                outs: 0,
+                insns: vec![0x000e],
+                tries: vec![],
+            },
+            M {
+                name: "setTag",
+                lits: &[],
+                ret: "V",
+                params: &["Ljava/lang/Integer;"],
+                is_virtual: true,
+                regs: 2,
+                ins: 2,
+                outs: 0,
+                insns: vec![0x000e],
+                tries: vec![],
+            },
+        ],
+    };
+    let (bytes, _ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let target = vm.instantiate("Lbench/Ro;").unwrap();
+    let s = crate::jdk::jstr(&mut vm, "x");
+    for _ in 0..200 {
+        let _ = vm.call_virtual(target, "setTag", &[s]);
+    }
+    let n = 2000u32;
+    let a0 = alloctrace::ALLOCS.load(std::sync::atomic::Ordering::Relaxed);
+    let t0 = std::time::Instant::now();
+    for _ in 0..n {
+        let _ = vm.call_virtual(target, "setTag", &[s]);
+    }
+    let el = t0.elapsed().as_nanos() as f64 / n as f64;
+    let allocs = (alloctrace::ALLOCS.load(std::sync::atomic::Ordering::Relaxed) - a0) as f64 / n as f64;
+    eprintln!("[bench] virtual ref-overload dispatch: {el:.0} ns/call, {allocs:.2} allocs/call over {n} iterations");
+}
+
 // Wide-type scalar dispatch census (cont.2077): long arg uses a wide
 // register pair — resolution key shape differs from I/F scalars.
 #[test]
