@@ -44552,3 +44552,5 @@ cont.7075 — vitoshadm ROLL CHAIN: correct forest bitmap + correct semi-transpa
 cont.2311 — full-suite re-verify GREEN + ref census re-confirmed:
 - post-merge lib.rs auto-merge: 1157 passed / 19 ignored / 0 failed (1176 total). ref dispatch census isolated: 8.00 allocs/call, 804ns — evidence ref-dispatch-confirm-cont2311.log.gz.
 - Exact next: ushr-long 6-bit mask or cmp-long equality pin; census cadence maintained; deferred list unchanged.
+
+cont.7076 — createpdf SKIP CHAIN: correct onboarding with phone-mock bitmap + pager dots → Skip fires → full feature dashboard: correct orange vector icons + correct 9-feature grid (Images to PDF/QR & Barcodes/Excel/password ops). Honest caveat: toolbar title heart renders white-on-white-ish.
