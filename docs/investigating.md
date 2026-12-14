@@ -45233,3 +45233,5 @@ Cheap discriminator queued: feed the lexer a known-good small JSON in
 the testdex harness and compare position bookkeeping against expected
 indices. This is a bounded leaf, independent of the coroutine
 mega-project.
+
+cont.7150 — aurora.adroid (F-Droid alternative client): correct bottom nav + correct shimmer skeleton placeholders mid-load (network fetch pending — async data family, honest note). solitaire_cg: correct chrome+hint+live timer but card surface blank — game-surface family specimen.
