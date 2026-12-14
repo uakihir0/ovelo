@@ -42470,3 +42470,5 @@ visible in white regardless.
 cont.6820 — wave: weechat+mhabit blank.
 
 cont.6821 — wave: suntimeswidget+guessiron blank.
+
+cont.6822 — audiometry: dialog-dismiss chain verified (woheller69 #7), hEARtest main renders.
