@@ -28333,6 +28333,49 @@ fn long_to_int_drops_high_bits() {
     assert_eq!(r, Some(V::I32(5)), "0x100000005L must truncate to exactly int 5");
 }
 
+// const/high16 pin (cont.2166): the literal must land in the HIGH
+// 16 bits — 0x3f80 becomes 0x3f800000, the bit pattern of float 1.0.
+// Every float constant in real dex encodes this way; a low-placement
+// bug makes every float literal ~0.
+#[test]
+fn const_high16_places_literal_in_high_bits() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/H16;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 3,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0015, 0x3f80, // const/high16 v0,0x3f80 — op 0x15; bits of float 1.0
+                // float-to-int of 1.0f = 0x3f800000 as raw int? no — convert: float-to-int v1,v0 truncates VALUE: 1.0f → 1. If high placement correct, conversion yields 1; if literal landed low, value ~4.6e-41 → 0.
+                0x1087, // float-to-int v1,v0 — op 0x87; 12x high byte (B<<4)|A = (0<<4)|1 = 0x01 — patched
+                0x010f, // return v1
+            ],
+            tries: vec![],
+        }],
+    };
+    let mut cls = cls;
+    cls.methods[0].insns[2] = 0x0187; // 12x high byte = (B<<4)|A = (0<<4)|1 = 0x01
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/H16;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("const/high16 invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(1)), "0x3f80 in high bits is float 1.0 — converts to int 1");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
