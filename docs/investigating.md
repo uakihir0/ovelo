@@ -44048,6 +44048,8 @@ cont.2258 — rem-int lit16 dividend-sign pin GREEN (+1 test):
 - rem_int_lit16_follows_dividend_sign: -7%2=-1 — completes rem sign matrix across int forms (reg-wide, lit8, lit16).
 - Exact next: move-object-wide pair pin or aget-wide type pin or lit16 and/or/xor bitwise forms; census cadence maintained; deferred list unchanged.
 
+cont.7028 — butterfly (linwood): blank — flutter-family wall consistent. tangram (trevin): menu renders correct (chain already evidenced). monocles.chat/infinilist/spokennumbers/pilfershushjammer: shells/dark.
+
 cont.2259 — scalar census re-confirmed isolated: 4.00 allocs/call, 629ns — evidence scalar-confirm-cont2259.log.gz.
 cont.2260 — instanceof positive matrix pin GREEN (+1 test, 3 directions):
 - instanceof_positive_matrix_exact_up_unrelated: exact=1, subclass-up=1, unrelated-sibling=0.
@@ -44060,3 +44062,28 @@ cont.2260 — instanceof positive matrix pin GREEN (+1 test, 3 directions):
 cont.2261 — wide static field pin GREEN (+1 test):
 - static_wide_field_roundtrip_preserves_high_bits: sput-wide/sget-wide roundtrip of 0x123456789ABCDEF0 exact via cmp-long — static counterpart of cont.2141 wide instance pin. First-try green.
 - Exact next: typed static fields (sget-char/byte/boolean canonicalization — width-canonicalization mine CLOSED but static typed read pins exist only for char) or interface instanceof pin; census cadence maintained; deferred list unchanged.
+
+cont.7028 — boot-latency leaf RETRACTED as measurement artifact (decisive):
+the "30-40s idle-dominated boot" picture built across cont.6985-6987 was
+contaminated by a harness defect. `swift tools/input-harness/cap.swift` is
+an interpreter invocation that compiles on cache-miss and JAMS under
+rapid/concurrent use — series loops polling it every 1-3s pile up stuck
+swift processes, wid reads empty even though the window is onscreen, and
+every "no window at t+Ns" observation derived from such loops is invalid.
+Fix: compile once (`swiftc tools/input-harness/cap.swift -o /tmp/capbin`,
+0.2s/call). Clean measurement with the binary: AnkiDroid reaches the
+COMPLETE deck-list render (byte-identical capture signature) in 3s/4s/3s
+across three consecutive boots; guest boot logic (logcat) completes in
+7-9s consistently. The capture-size proxy was validated visually — the
+t+4s capture already shows the full Default row, counts, FAB and footer.
+Corollaries: (1) the cpu-idle/coroutine-census/suspend-funnel negative
+results of cont.6985-6987 were measuring a mostly-idle POST-boot steady
+state, not a slow boot — their conclusions are vacuous, not wrong;
+(2) the thread-sample nanosleep threads are the normal parked-worker
+steady state; (3) the 16ms beat and worker quantum were never implicated
+— the quantum-chopping thesis is dead with the leaf; (4) gate suite
+duration is harness settle margins, not boot time — the real
+throughput lever for the project is harness-side (already halved once in
+cont.6746). Residual honest caveat: heavily contended moments (multiple
+concurrent probe sessions on this machine) can still inflate individual
+boots — variance is environmental, not a runtime defect.
