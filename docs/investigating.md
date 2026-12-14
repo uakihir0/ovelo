@@ -43533,6 +43533,14 @@ Closure evidence chain: upstream DayFragment.kt/DayEventsAdapter.kt
 witnesses. compat.md row corrected. Residual leaf in the row is only
 the cosmetic text-advance overlap.
 
+cont.2192 — static cross-class isolation pin GREEN:
+- static_fields_are_isolated_across_classes: Fa.v=3 and Fb.v=7 coexist exactly (3+7*4=31) — canonical field keying includes the class. Suite 1058+.
+- Exact next: instance field cross-class isolation sibling or next lane; census cadence maintained; deferred list unchanged.
+
 cont.6982 — bluelinesolarinfo: correct no-GPS degradation BUT "Timezone: UTC (1969-12-31 16:00:00)" — EPOCH-ZERO time leaking into UI (unset timestamp rendered instead of hidden — time/fmt family specimen). gdroid/esperantajvortaroj/archerystats: shells. smp/ordunte: dark.
 
 cont.6983 — passwordgenerator FULL CHAIN: GENERATE RANDOM PASSWORD tap fires → completely new 40-char password renders (matches length setting exactly) — input→secure-random→render end-to-end. Honest measure defects: overlapping checkbox labels. spider/g2l/duress.ultimate/audiotag/passegares: shells/dark.
+
+cont.2193 — instance cross-class isolation pin GREEN:
+- instance_fields_are_isolated_across_classes: ga.v=3 and gb.v=7 coexist exactly — field canonicalization keyed class-including for instance storage too. Isolation coverage complete: per-object (cont.2154), static cross-class (cont.2192), instance cross-class (cont.2193). Suite 1059+.
+- Exact next: census cadence; next lane — string building ops or arithmetic boundary values; deferred list unchanged.
