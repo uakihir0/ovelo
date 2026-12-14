@@ -46039,3 +46039,5 @@ cont.7226 — anothermonitor measure-overlap specimen: correct process enumerati
 cont.2468 — FULL-SUITE re-verification on merged tree: 1378 passed / 0 failed / 19 ignored (concurrent session growing in parallel; my cont.2433 baseline was 1338). Housekeeping: no raw .log artifacts in docs/evidence, target dirs cleaned each round, disk 2.5Gi steady. Exact next: ref census cadence + new pin lane — semantic lanes now mostly exhausted at opcode level; next frontier is INTERACTION pins (exceptions across invoke boundaries, switch-in-loop, try-overlapping ranges) or load-time rejection pinning for fa-ff method-handle family; deferred list unchanged.
 
 cont.7227 — PeakOrama (woheller69 family #12) OK-dismiss chain: correct protest dialog (real Google-verification text) → correct main sky canvas + correct mountain-peak icon degenerate. ugaday/mobileledger correct shells.
+
+cont.7228 — transdroid sparse shell. leafpad/dailylog/livewallpaperit correct positive shells.
