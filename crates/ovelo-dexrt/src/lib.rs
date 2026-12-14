@@ -4920,6 +4920,32 @@ impl Vm {
         std::mem::take(&mut self.webview_requests)
     }
 
+    /// Deliver a host navigation milestone (WKNavigationDelegate) to the
+    /// dex WebViewClient of the primary webview. Android WebView fires
+    /// onPageStarted/onPageFinished around every main-frame navigation;
+    /// apps gate their content pipeline on it — AnkiDroid's reviewer only
+    /// injects the card html through evaluateJavascript once onPageFinished
+    /// arrives, so without this delivery the shell page loads and the card
+    /// never renders (cont.7033). about:blank is filtered by the caller.
+    pub fn webview_navigation_event(&mut self, url: &str, finished: bool) {
+        let Some((view, _)) = self.primary_webview_document() else {
+            return;
+        };
+        let Some(client) = crate::jdk::pseudo_get(self, view, crate::jdk::view::P_WEBVIEW_CLIENT)
+        else {
+            return;
+        };
+        let V::Ref(client_h) = client else {
+            return;
+        };
+        if client_h == 0 {
+            return;
+        }
+        let url_v = V::Ref(self.intern_str(url));
+        let name = if finished { "onPageFinished" } else { "onPageStarted" };
+        let _ = self.call_virtual(client_h, name, &[V::Ref(view), url_v]);
+    }
+
     /// The most recently used WebView and its current document URL.
     /// HTML5 games generally create exactly one browser view; javascript
     /// pseudo-loads do not replace the document tracked here.
@@ -34068,6 +34094,106 @@ fn rem_float_infinity_dividend_is_nan() {
         Err(_) => panic!("rem-float inf dividend must not throw"),
     };
     assert_eq!(r, Some(V::I32(1)), "inf%1.0f must be NaN (cmpg bias +1)");
+}
+
+// neg-double sign-flip pin (cont.2283): negating +0.0 must produce
+// -0.0 — proven through 1.0/neg(+0.0) = -inf, mirroring the float pin
+// in the wide width.
+#[test]
+fn neg_double_flips_sign_bit_of_zero() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Nd;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 10,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0018, 0x0000, 0x0000, 0x0000, 0x0000, // u0-4 const-wide v0,+0.0d
+                0x0280, // u5 neg-double v2,v0 — op 0x80, 12x (0<<4)|2 = 0x02
+                0x0418, 0x0000, 0x0000, 0x0000, 0x3ff0u16, // u6-10 const-wide v4,1.0d
+                0x06ae, 0x0204u16, // u11-12 div-double v6,v4,v2 — BB=v4 low=4 CC=v2 high=2
+                0x0818, 0x0000, 0x0000, 0x0000, 0xfff0u16, // u13-17 const-wide v8,-inf bits
+                0x0030, 0x0806u16, // u18-19 cmpg-double v0,v6,v8 — BB=v6 low=6 CC=v8 high=8
+                0x000f, // u20 return v0
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Nd;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("neg-double invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(0)), "1.0/neg-double(+0.0) must be -inf");
+}
+
+// sget-object identity pin (cont.2284): a reference stored into a
+// static object field must read back as the SAME object — identity
+// verified through if-eq reference comparison.
+#[test]
+fn static_object_field_preserves_reference_identity() {
+    let victim = C {
+        ext: false, class: "Lpin/SoV;", sup: None, ifaces: &[], sfields: &[], ifields: &[], methods: vec![],
+    };
+    let holder = C {
+        ext: false,
+        class: "Lpin/SoH;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[("Ljava/lang/Object;", "inst")],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 3,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0022, 0x0000, // u0-1 new-instance v0,V — patched
+                0x0069, 0x0000, // u2-3 sput-object v0,inst — op 0x69 — patched
+                0x0162, 0x0000, // u4-5 sget-object v1,inst — op 0x62 — patched
+                0x1032, 0x0005u16, // u6-7 if-eq v0,v1,+5 — same object → branch
+                0x0213, 0x0005, // u8-9 const/16 v2,5 — fallthrough
+                0x020f, // u10 return v2
+                0x0213, 0x0007, // u11-12 const/16 v2,7
+                0x020f, // u13 return v2
+            ],
+            tries: vec![],
+        }],
+    };
+    let (mut bytes, ix) = build(&[victim, holder]);
+    let ty = ix.t("Lpin/SoV;") as u16;
+    let fi = ix.f("Lpin/SoH;", "inst") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        let w = u16::from_le_bytes([bytes[i], bytes[i + 1]]);
+        if w == 0x0022 {
+            bytes[i + 2..i + 4].copy_from_slice(&ty.to_le_bytes());
+        } else if w == 0x0069 || w == 0x0162 {
+            bytes[i + 2..i + 4].copy_from_slice(&fi.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/SoH;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("static object invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(7)), "sget-object must return the identical reference");
 }
 
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a

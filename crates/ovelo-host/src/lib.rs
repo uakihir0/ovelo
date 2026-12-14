@@ -39,7 +39,7 @@ pub use input::{
 };
 pub use launch::{bundle_layout, LaunchRecord};
 pub use present::{Layer, Presenter};
-pub use webview::{WebViewOverlay, WebViewRequest};
+pub use webview::{WebViewNavEvent, WebViewOverlay, WebViewRequest};
 pub use window::{map_host_key, HostApp, HostKey};
 
 pub use ovelo_error;

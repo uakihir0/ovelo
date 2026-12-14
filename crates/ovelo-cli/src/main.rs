@@ -3814,6 +3814,18 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
             }
             let frame = webview.and_then(|(h, _)| vm.view_abs_frame(h));
             w.sync_webview(webview_visible, requests, frame);
+            for (url, finished) in w.drain_webview_nav_events() {
+                // The hide-path loads about:blank as a teardown hack —
+                // it is not an app navigation and must not reach dex
+                // clients. Empty URLs (loadData before the first real
+                // document commit) still carry the milestone: Android
+                // fires onPageFinished for loadData with the data: URL,
+                // but the visible pipeline only needs the milestone.
+                if url == "about:blank" {
+                    continue;
+                }
+                vm.webview_navigation_event(&url, finished);
+            }
             for result in w.drain_webview_script_results() {
                 let Some(cb) = webview_pending_callbacks.pop_front() else {
                     break;

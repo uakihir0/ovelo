@@ -44288,3 +44288,19 @@ cont.2282 — rem-float IEEE edge pins GREEN (+2 tests):
 - Exact next: double division/remainder mirror pins or neg-double sign-flip pin (neg-float done); census cadence maintained; deferred list unchanged.
 
 cont.7046 — regexcrossword DEEP COMPOSE CHAIN: menu renders correct → Easy tap fires → correct level-select grid (40 pills, correct Continue state) → level tap fires → live puzzle shell: correct 5x5 grid, correct A-Z keypad, correct live timer, correct undo/redo, correct state text. Honest: cell/letter input unverified (taps landed nothing in grid) — compose hit variance within app. scrumchatter blank; xwifi/flashalert/dnstoggle/hkTransport shells.
+
+cont.2283 — neg-double sign-flip pin GREEN (+1 test):
+- neg_double_flips_sign_bit_of_zero: 1.0d/neg-double(+0.0d) = -inf — wide-width mirror of the float pin. IEEE signed-zero unary negation confirmed both widths.
+- Exact next: double division-by-zero pins or cmpl-double less-bias negative operand pin; census cadence maintained; deferred list unchanged.
+
+cont.2284 — static object identity pin GREEN (+1 test):
+- static_object_field_preserves_reference_identity: sput-object/sget-object roundtrip keeps reference identity (if-eq branches same-object). First-try green.
+- Exact next: instance object identity pin mirror or iget-object type pin; census cadence maintained; deferred list unchanged.
+
+cont.7046 — WebViewClient callback chain implemented (91827585e): the reviewer card-render gap's structural enabler
+- Premise verified by dex disassembly: the reviewer's WebViewClient `Lr1;->onPageFinished` calls `Reviewer.g(webView)` — the evaluateJavascript card-content injection — then `loadUrl("javascript:onPageFinished();")`. Without the milestone reaching dex the injection never runs and the card can never render, no matter how healthy the rest of the chain is. ovelo had ZERO webview client support: setWebViewClient/setWebChromeClient were unimplemented stubs and no callback type existed anywhere in the runtime.
+- The reviewer webview is a custom subclass `Ly1;` whose loadDataWithBaseURL override only guards isDestroyed and chains to super — the shell/content load path is ordinary.
+- Implementation: capture both client objects in pseudo slots (P_WEBVIEW_CLIENT/P_WEBCHROME_CLIENT, fresh high slots 6103/6104); embed a real WKNavigationDelegate (define_class, MainThreadOnly) in the host overlay forwarding didStartProvisional/didFinish into a process-global queue; the frame pump drains milestones into dexrt webview_navigation_event which virtual-calls the dex client override with (webView, url); the about:blank teardown load is filtered out.
+- evaluateJavascript completion results already round-tripped (webview_pending_callbacks); javascript: URLs already route to the Script path — so with the milestone chain the full reviewer pipeline (shell load → onPageFinished → Reviewer.g injection → javascript:onPageFinished notification) is closed in principle.
+- 1107 lib tests green. End-to-end reviewer probe pending the r27 gate suite completion (never probe parallel to gates).
+- Open questions the probe must answer: (a) does the reviewer activity window even materialize — the previous symptom was "deck picker remains visible", which may indicate an activity-display gap UPSTREAM of the webview chain; (b) whether WKWebView fires navigation delegate callbacks for loadHTMLString documents (it does for real navigations; loadHTMLString behavior is the empirical risk — if silent, a synthetic completion fallback after the loadHTMLString call returns is the backup); (c) whether the primary-webview tracking picks the reviewer webview correctly when the deck picker's own webviews (none known) exist.
