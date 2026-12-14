@@ -41977,3 +41977,25 @@ probe: bytecode-read the actual EFAB constructor in the bundled material
 dex to determine which resolution lane the bundled version uses — the
 library evolved away from constructor wrapping in later versions and the
 fix shape differs completely.
+
+## cont.6603 — input→paint latency collapsed: sub-5s (was 30-80s), settle margins trimmed
+
+Direct measurement on the post-scheduler-fix runtime: the K-9 typing
+verification passes with settle margins of BOTH 15s and **5s** (two
+independent runs) — typed text fully painted 5 seconds after the final
+input event. In the cont.507 era batches landed 30-80s late and the
+harness carried an 85s settle margin as a consequence. The scheduling
+work — plausibly the worker-only drain default (cont.6601) atop the
+drain machinery evolution — has collapsed end-to-end input latency by
+an order of magnitude.
+
+Harness trim: every gate's settle margin 85s → 25s (8 verify scripts).
+At ~10 input gates per suite this saves roughly 10 minutes per full
+run. 25s retains a 5x safety factor over the measured need on an idle
+machine; the next full gate run validates the trim under suite load.
+
+Methodology notes: verify scripts must live in tools/ — they resolve
+the repo root via `dirname "$0"` (a /tmp copy silently cd's to / and
+dies at the cargo line). Rapid-capture latency microprobes are foiled
+by window-focus requirements of CGEvent keystroke injection — the
+gate-settle bisect used here is the cheap reliable measurement.
