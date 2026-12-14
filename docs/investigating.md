@@ -44678,3 +44678,7 @@ cont.7080 — gate-suite validity constraint discovered the hard way (r28 confou
 cont.2328 — div-long/2addr operand-order pin GREEN (+1 test):
 - div_long_2addr_operand_order_is_dest_over_src: 7L/2L=3 — first-try green.
 - Exact next: scalar census cadence re-confirm + rem-long/2addr order pin; deferred list unchanged.
+
+cont.2329 — rem-long/2addr pin GREEN (+1 test) + scalar census re-confirmed:
+- rem_long_2addr_operand_order_is_dest_mod_src: 7L%2L=1 — first-try green. scalar census isolated: 4.00 allocs/call, 639ns — evidence scalar-confirm-cont2328.log.gz.
+- Exact next: or/xor-long/2addr bitwise pins; census cadence maintained; deferred list unchanged.

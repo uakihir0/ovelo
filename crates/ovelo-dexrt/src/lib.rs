@@ -36897,6 +36897,45 @@ fn div_long_2addr_operand_order_is_dest_over_src() {
     assert_eq!(r, Some(V::I64(3)), "7L/2L must be 3 in dest-over-src order");
 }
 
+// rem-long/2addr operand-order pin (cont.2329): 7L%2L = 1 in
+// dest-mod-src order — reversed 2%7 = 2 is the discriminator.
+#[test]
+fn rem_long_2addr_operand_order_is_dest_mod_src() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Rl2a;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "J",
+            params: &[],
+            is_virtual: false,
+            regs: 4,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0018, 0x0007, 0x0000, 0x0000, 0x0000, // const-wide v0,7
+                0x0218, 0x0002, 0x0000, 0x0000, 0x0000, // const-wide v2,2
+                0x20bf, // rem-long/2addr v0,v2 — op 0xbf; high byte (B<<4)|A: A=0,B=2 → 0x20
+                0x0010, // return-wide v0
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Rl2a;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("rem-long/2addr invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I64(1)), "7L%2L must be 1 in dest-mod-src order");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
