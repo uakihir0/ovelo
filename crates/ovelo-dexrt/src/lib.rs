@@ -40734,6 +40734,48 @@ fn double_to_float_narrows_with_correct_rounding() {
     );
 }
 
+// long-to-int narrowing truncation pin (cont.2394): narrowing drops
+// the high 32 bits with NO saturation — (2^32+5) becomes int 5.
+#[test]
+fn long_to_int_narrows_by_truncation() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/L2i;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 4,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0018, 0x0005, 0x0000, 0x0001, 0x0000, // u0-4: const-wide v0,0x100000005 — LE units low first
+                0x0284, // u5: long-to-int v2,v0 — 12x (B<<4)|A = (0<<4)|2 = 0x02, op 0x84
+                0x020f, // u6: return v2
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/L2i;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("long-to-int invoke must succeed"),
+    };
+    assert_eq!(
+        r,
+        Some(V::I32(5)),
+        "2^32+5 must narrow to 5 — truncation, no saturation"
+    );
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
