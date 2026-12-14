@@ -42125,3 +42125,5 @@ cont.6774 — blackjack: casino render w/ correct bankroll+card-suit glyphs; Pla
 cont.6775 — mifareclassictool: OK dialog-dismiss chain verified → clean NFC-tool grid.
 
 cont.6776 — wave: freeotp welcome render, aggregator dark shell w/ bottom nav.
+
+cont.6777 — wave: plexus splash, squeezer black.
