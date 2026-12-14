@@ -18707,6 +18707,17 @@ impl Vm {
                         v = V::I32((x as i16) as i32);
                     }
                 }
+                // Boolean arrays canonicalize to the low bit — art
+                // masks elements to 0/1, so a raw 3 store reads back
+                // as 1 (cont.2160 failing-first pin). Without this,
+                // boolean elements round-trip arbitrary payloads and
+                // `if-eqz`-style tests on out-of-range values diverge
+                // from device behavior.
+                if elem == "Z" {
+                    if let V::I32(x) = v {
+                        v = V::I32(x & 1);
+                    }
+                }
                 // Protobuf schema-resolution probe: when a read pulls a
                 // Class mirror for java.lang.Object out of an objects
                 // array, dump the whole slot layout — that read is the
@@ -27982,6 +27993,61 @@ fn fresh_array_elements_default_to_zero() {
         Err(_) => panic!("array default invoke must succeed"),
     };
     assert_eq!(r, Some(V::I32(0)), "unwritten int array element must read exactly 0");
+}
+
+// Boolean array normalization pin (cont.2160): aget-boolean must
+// canonicalize to 0/1 — art masks boolean elements to the low bit,
+// so storing 3 reads back 1, never raw 3. Failing-first direction:
+// if reads return raw slots the same producer-disagreement defect
+// class as cont.2156 applies.
+#[test]
+fn boolean_array_reads_mask_to_low_bit() {
+    ovelo_dex::testdex::extra_type("[Z");
+    let cls = C {
+        ext: false,
+        class: "Lpin/Za;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 4,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x3012, // const/4 v0,3 — size
+                0x0123, 0x0000, // new-array v1,v0,[Z — patched
+                0x3212, // const/4 v2,3 — out-of-range boolean value
+                0x0012, // const/4 v0,0 — index
+                0x024e, 0x0102, // aput-boolean v2,v1,v0 — op 0x4e; BB=v1 low=1, CC=v0 high=0 → 0x0001
+                0x0347, 0x0102, // aget-boolean v3,v1,v0 — op 0x47
+                0x030f, // return v3
+            ],
+            tries: vec![],
+        }],
+    };
+    let mut cls = cls;
+    cls.methods[0].insns[6] = 0x0001; // aput operand: BB=v1 low byte, CC=v0 high byte
+    cls.methods[0].insns[8] = 0x0001; // aget operand same
+    let (mut bytes, ix) = build(&[cls]);
+    let ty = ix.t("[Z") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x0123 {
+            bytes[i + 2..i + 4].copy_from_slice(&ty.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Za;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("boolean array invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(1)), "boolean element must canonicalize to low bit (3 → 1)");
 }
 
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
