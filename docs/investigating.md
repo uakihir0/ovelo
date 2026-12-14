@@ -42858,6 +42858,10 @@ cont.6908 — fresh-probe wave (probe rebuilt Dec 13 23:47): simplelogin flagshi
 
 cont.6909 — wave: secuso sketching onboarding render, shelfly shell.
 
+cont.2117 — instance-of positive pin GREEN:
+- instance_of_exact_class_returns_one: instance-of against the exact runtime class returns I32(1). Type-test lane opened. Opcode note: instance-of is 0x20, check-cast is 0x1f — using 0x1f silently leaves the dest register zeroed (check-cast writes nothing), a subtle fixture trap.
+- Exact next: instance-of negative pin; census re-confirmation; deferred list unchanged.
+
 cont.6910 — wave: towercollector correct empty state.
 
 cont.6911 — wave: dystopia.email (FairEmail) correct setup-checklist render with correct to-do/checkmark states (major email app).

@@ -25707,6 +25707,55 @@ fn null_receiver_iget_does_not_succeed() {
     assert!(r.is_err(), "iget on null receiver must not succeed cleanly");
 }
 
+// instance-of positive pin (cont.2117): instance-of with the exact
+// runtime class must return 1 — the type test must consult the real
+// object class, not just non-nullness.
+#[test]
+fn instance_of_exact_class_returns_one() {
+    ovelo_dex::testdex::extra_type("Ljava/lang/Object;");
+    let cls = C {
+        ext: false,
+        class: "Lpin/Io;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 3,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0022, 0x0000, // new-instance v0, Ljava/lang/Object; — 21c AA high byte, idx patched
+                0x0220, 0x0000, // instance-of v2,v0,type — op 0x20 (0x1f is check-cast), idx patched
+                0x020f, // return v2
+            ],
+            tries: vec![],
+        }],
+    };
+    let (mut bytes, ix) = build(&[cls]);
+    let oty = ix.t("Lpin/Io;") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        let w = u16::from_le_bytes([bytes[i], bytes[i + 1]]);
+        if w == 0x0022 {
+            bytes[i + 2..i + 4].copy_from_slice(&oty.to_le_bytes());
+        } else if w == 0x0220 {
+            bytes[i + 2..i + 4].copy_from_slice(&oty.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Io;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("instance-of invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(1)), "instance-of exact class must be 1");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
