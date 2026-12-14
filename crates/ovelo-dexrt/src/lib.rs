@@ -41838,6 +41838,44 @@ fn rem_int_negative_dividend_is_negative() {
     assert_eq!(r, Some(V::I32(-1)), "-7%2 must be -1 — dividend sign");
 }
 
+// const-wide/16 sign-extension pin (cont.2417): a negative 16-bit
+// literal sign-extends across the full wide pair — -1 becomes all
+// ones (i64 -1), never zero-extended to 65535.
+#[test]
+fn const_wide16_sign_extends_negative_literal() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Cw16;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "J",
+            params: &[],
+            is_virtual: false,
+            regs: 2,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0016, 0xffff, // u0-1: const-wide/16 v0,-1 — op 0x16 AA=0; lit16 0xffff sign-extends
+                0x0010, // u2: return-wide v0
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Cw16;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("const-wide/16 invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I64(-1)), "lit16 -1 must sign-extend to wide -1");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern

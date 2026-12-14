@@ -45476,3 +45476,5 @@ cont.7166 — hungarian.rings: correct bead-letter menu sphere render but center
 cont.2416 — rem-int dividend-sign pin GREEN (+1 test; note: overlaps earlier dividend-sign coverage — duplicate-adjacent but distinct fixture) + scalar census re-confirmed isolated: 4.00 allocs/call — evidence scalar-confirm-cont2416.log.gz. -7%2 = -1. Exact next: ref census cadence + pick genuinely-uncovered lane: verify with grep before writing — float-to-long saturation or const-wide/16 sign extension; deferred list unchanged.
 
 cont.7167 — thud high-fidelity onboarding render (correct preview bitmaps) but Skip hit-negative (compose hit family). fsclock dark full-clock dense.
+
+cont.2417 — const-wide/16 sign-extension pin GREEN (+1 test) + ref census re-confirmed isolated: 8.00 allocs/call — evidence ref-dispatch-confirm-cont2417.log.gz. lit16 -1 sign-extends to wide -1 (distinct from wide/32 pin). Exact next: deep census cadence + float-to-long saturation pin; deferred list unchanged.
