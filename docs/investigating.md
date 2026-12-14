@@ -44944,3 +44944,5 @@ cont.2367 — shr/ushr long three-register fill pins GREEN (+2 tests): negative 
 cont.7121 — markdown_widget HONEST negative specimen: markdown shown RAW unrendered (# Test / * list as literal text) — markdown pipeline defect contrasting billthefarmer-print correct rendering. opencontacts correct SAF setup flow. secuso battleship contentful (family 27).
 
 cont.2368 — sub/mul float three-register pins GREEN (+2 tests): 2.5-0.5=2.0 order-discriminated, struct.pack-verified bit patterns. Float three-form matrix opening. Exact next: div/rem float three-register + instantiate census cadence re-confirm; deferred list unchanged.
+
+cont.7122 — Fossify Music Player MAJOR FLAGSHIP full playback chain: folder enumeration (real media Download 1/Music 3) -> Music tap fires -> correct track list (seed-tone-1/2/3 correct durations 00:10 + correct metadata) -> track tap fires -> FULL PLAYER with LIVE PLAYBACK (progress 00:03/00:10 advancing + correct PAUSE playing-state button + correct Next-queue + correct shuffle/skip controls). MediaStore enumeration + MediaPlayer audio + UI state end-to-end. snapdrop correct branded splash; kde bettercounter contentful dark render.
