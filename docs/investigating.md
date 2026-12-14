@@ -45543,3 +45543,5 @@ cont.2424 — move-object copy independence pin GREEN (+1 test) + instantiate ce
 cont.7176 — paseo step counter: correct accurate date (Dec 14, 2026) + correct zero-state + v1.8.1 introspection but welcome overlay overlapping dashboard (layering defect honest note).
 
 cont.2425 — return-void pin GREEN as documented-behavior pin (+1 test) + scalar census re-confirmed isolated: 4.00 allocs/call — evidence scalar-confirm-cont2425.log.gz. Discovery: void methods return Some(Ref(0)) not None — DELIBERATE void_resolved protocol (lib.rs:256): None means 'unresolved, try builtin path' to invoke callers, so void must read as null placeholder. Pin asserts documented behavior like the monitor-leniency precedent. Exact next: ref census cadence + const/16 negative literal or iget-wide pair alignment pin; deferred list unchanged.
+
+cont.7177 — es.pile correct onboarding (honest note: hero image blank — async bitmap family). syncmemories/polycal contentful.
