@@ -44411,3 +44411,8 @@ cont.7050 — full study loop closes: grading chain verified end-to-end
 cont.7060 — moekadu.metronome: correct bpm/note-glyph content BUT severe measure-collapse — giant mispositioned blobs, overlapping dialog text (measure family severe specimen). arxiv/bluepass4/librecontactsbackup render partial; wifianalyzer dark partial.
 
 cont.7061 — neutriNote FMT-FAMILY SMOKING GUN: correct current date "Monday, Dec 14, 2026 7:00 AM" BUT literal pattern tokens "JustNowPastPrefix JustNowPattern JustNowPastSuffix" leak into UI — date-format pattern identifiers not substituted (fmt non-substitution family specimen; distinct from %1$s type — these are custom pattern-token keys). Correct item count introspection. wallet/dddmodel2/vortaro render partial.
+
+cont.2298 — move-wide/from16 pin GREEN (+1 test) + deep-throw census re-confirmed:
+- move_wide_from16_copies_both_halves: 0x123456789abcdef0 survives wide F22x move — first-try green.
+- deep-throw census isolated: 7.02 allocs/throw, 1935ns — floor maintained, evidence deep-throw-confirm-cont2298.log.gz.
+- Exact next: move/16 F32x pin or cmpl-double NaN bias pin; census cadence maintained; deferred list unchanged.
