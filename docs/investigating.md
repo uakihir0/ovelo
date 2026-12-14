@@ -41804,3 +41804,5 @@ main-dispatched apply/recompose machinery is the stress test.
 boots, menu-NPE 0/3, tasks.org firstboot harness PASS. If r20 gates
 green: make it the default with an inverse escape hatch
 (OVELO_MAINPARK_ALL) rather than deleting the knob, then re-gate.
+
+cont.6719 — secuso battleship (#15): deep chain — SKIP onboarding → game setup (mode/board-size correct) → RANDOM PLACEMENT → game screen with FIRE/HELP. Board grid doesn't render (custom game-grid family, same as minesweeper).
