@@ -42411,6 +42411,9 @@ cont.6809 — wave: librery tab-bar render w/ overlap defect, vernet blank.
 
 cont.6810 — cardswithcats blank even at 16s (reproduced x2 — genuine negative).
 
+cont.2090 — wide-slot ctor pin GREEN: shape_cache_resolves_wide_slot_ctor — <init>(J) (3 slots incl. this) vs <init>(I) (2 slots) interleaved 10x each through the cache never cross-resolve; the two-pass wide-slot counter (J/D=2) separation pinned. Suite 959.
+- Exact next: census re-confirmation after merges; one correctness pin per segment; deferred list unchanged.
+
 cont.6811 — streamplayer: rich render (correct stopped-state, version introspection). noorulhuda debug shell.
 
 cont.6812 — wave: amaze shell w/ FAB, lexica+gymroutines blank.

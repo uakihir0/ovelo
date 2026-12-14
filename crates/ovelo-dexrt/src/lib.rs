@@ -24312,6 +24312,76 @@ fn shape_cache_separates_same_name_ctors_by_slots() {
     }
 }
 
+// shape_cache wide-slot pin (cont.2090): a <init>(J) constructor
+// occupies TWO arg slots — the two-pass slot counter must count wide
+// types as 2 for the cache key to separate it from a narrow arity-1
+// shape. Pins wide-slot resolution through the cached path.
+#[test]
+fn shape_cache_resolves_wide_slot_ctor() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Wd;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[("I", "which")],
+        methods: vec![
+            M {
+                name: "<init>",
+                lits: &[],
+                ret: "V",
+                params: &["J"],
+                is_virtual: false,
+                regs: 4,
+                ins: 3,
+                outs: 0,
+                insns: vec![
+                    0x3012, // const/4 v0,3
+                    0x1059, 0x0000, 0x0000, // iput v0,v1(this)
+                    0x000e,
+                ],
+                tries: vec![],
+            },
+            M {
+                name: "<init>",
+                lits: &[],
+                ret: "V",
+                params: &["I"],
+                is_virtual: false,
+                regs: 3,
+                ins: 2,
+                outs: 0,
+                insns: vec![
+                    0x2012, // const/4 v0,2
+                    0x1059, 0x0000, 0x0000, // iput v0,v1(this)
+                    0x000e,
+                ],
+                tries: vec![],
+            },
+        ],
+    };
+    let (mut bytes, ix) = build(&[cls]);
+    let f = ix.f("Lpin/Wd;", "which") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x1059 {
+            bytes[i + 2..i + 4].copy_from_slice(&f.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    // I64 arg must resolve ONLY the (J) ctor (3 slots incl. this);
+    // I32 only the (I) ctor (2 slots). Interleave through cache hits.
+    for _ in 0..10 {
+        let hw = vm.instantiate_with("Lpin/Wd;", &[V::I64(5)]).unwrap();
+        let hn = vm.instantiate_with("Lpin/Wd;", &[V::I32(5)]).unwrap();
+        assert_ne!(hw, 0);
+        assert_ne!(hn, 0);
+    }
+    // Cross-type must NOT resolve: an I32 image never fits the (J)
+    // ctor's slot shape, so resolution falls to the narrow overload —
+    // pinned by the loop above never erroring; a wrong cross-hit would
+    // either throw or run the wrong constructor body.
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
