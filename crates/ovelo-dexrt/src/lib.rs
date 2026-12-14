@@ -24034,6 +24034,38 @@ fn lazy_throw_site_deep_chain_orders_newest_first() {
     );
 }
 
+// Instantiate decomposition census (cont.2082): attribute the 9-10
+// allocs/call by shape subtraction — bare new-instance (no <init> in
+// class) vs the ordinary constructor-running shape measured in
+// instantiate_alloc_census. The delta isolates the constructor-invoke
+// share from the object-allocation share.
+#[test]
+fn instantiate_bare_alloc_census() {
+    let cls = C {
+        ext: false,
+        class: "Lbench/Bare;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![],
+    };
+    let (bytes, _ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    for _ in 0..100 {
+        let _ = vm.instantiate("Lbench/Bare;");
+    }
+    let n = 2000u32;
+    let a0 = alloctrace::ALLOCS.load(std::sync::atomic::Ordering::Relaxed);
+    let t0 = std::time::Instant::now();
+    for _ in 0..n {
+        let _ = vm.instantiate("Lbench/Bare;");
+    }
+    let el = t0.elapsed().as_nanos() as f64 / n as f64;
+    let allocs = (alloctrace::ALLOCS.load(std::sync::atomic::Ordering::Relaxed) - a0) as f64 / n as f64;
+    eprintln!("[bench] instantiate bare (no ctor): {el:.0} ns/call, {allocs:.2} allocs/call over {n} iterations");
+}
+
 // Mixed ref+depth-3 chain census (cont.2081): virtual dispatch with a
 // reference argument through a 3-deep override chain — resolution walks
 // the chain per miss but the cache should make steady state depth-free.
