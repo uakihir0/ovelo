@@ -43790,3 +43790,5 @@ cont.2223 — and-long bit-exactness pin GREEN:
 cont.2224 — instantiate census re-confirmed isolated:
 - instantiate bare: 230 ns/call, 0.01 allocs/call over 2000 iterations — allocation-free floor holds post-merge. Evidence docs/evidence/instantiate-confirm-cont2224.log.gz.
 - Exact next: iget-wide pair alignment pin or const-class pin; deferred list unchanged.
+
+cont.7007 — diatronome TUNER INSTRUMENT FLAGSHIP: cents-scale gauge (−50..+50 with correct red out-of-tune zones) + needle canvas + note readout (Sol♯4 +15c/Hz readouts) renders end-to-end. nano/countforme/todo: shells.
