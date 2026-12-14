@@ -43919,6 +43919,8 @@ cont.2243 — rsub operand-order pin GREEN:
 - rsub_int_lit8_is_literal_minus_register: 10-3=7 not -7 — reversed operand order pinned (decode verified lit.wrapping_sub(b) correct). Suite 1101+.
 - Exact next: div-int/lit8 division-by-literal-zero throws pin or mul-int/lit16 width pin; census cadence maintained; deferred list unchanged.
 
+cont.7021 — veldsoft klondike GAME CHAIN (PLAYABLE GAME): NEW GAME fires → correct Klondike deal renders — tableau columns with correct card bitmaps + face-down/face-up correct + correct card-back stock — GAME #24 playable evidence. acrylicons: hand-painted icon grid bitmaps. bagaturchess/weathergrid/blackjack/screeps: shells/dark.
+
 cont.2244 — div-int/lit8 zero literal pin GREEN:
 - div_int_lit8_by_zero_literal_throws: zero literal divisor throws — lit-path zero check pinned. Suite 1102+.
 - Exact next: shl-int/lit8 or and-int/lit16 pin; census cadence maintained; deferred list unchanged.
@@ -43957,3 +43959,21 @@ family + Thread.sleep durations.
 cont.2246 — mul-int/lit16 pin GREEN:
 - mul_int_lit16_uses_wide_literal: 7*300=2100 — 22s encoding (A bits 8-11, B bits 12-15, s16 literal second unit — decode verified insn.rs:218). Lit16 family opened. Suite 1104+.
 - Exact next: sub-int/lit16 negative literal sign-extension or or-int/lit8 bitwise pin; census cadence maintained; deferred list unchanged.
+
+## cont.6987 — suspend-economy probe: churn normal, no smoking gun
+
+SUSPENDDBG boot census (the funnel every blocking primitive parks
+through): ~200 suspensions/sec steady-state churn dominated by the 4ms
+park handoffs, interleaved 60s withTimeout backstops (exactly +60000
+offsets) and the expected near-infinite delay(MAX) keepers
+(due≈9.2e12). No anomalous deadline populations, no unit-confusion
+artifacts beyond the known kotlinx MAX-clamp. The blocking-wait
+economy LOOKS healthy at the funnel — the boot-latency question
+remains open but is now bounded away from every timer primitive: the
+t+5s→t+35s idle wait is either (a) a completion that genuinely takes
+that long at 6% cpu (lock convoy / io / serialized native work), or
+(b) a missed wakeup eventually covered by a fallback. Discriminating
+those needs thread-state visibility the current probes can't give —
+deferred as the open performance question with all negative results
+recorded. Thread.sleep census instrumentation added to the lang.rs
+worker path (ms>=10 only) for future probes.
