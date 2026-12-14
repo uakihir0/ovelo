@@ -42559,3 +42559,5 @@ cont.6837 — starkeverben: correct conjugation database render (werfen/warf/gew
 cont.6838 — blockbuster: correct landscape menu render but Start hit-negative.
 
 cont.6839 — wave: warpclock correct defaults render, squeezer blank.
+
+cont.6840 — trackworktime: deep chain verified (NOT NOW dismiss + START TRACKING correct state transition to live tracking).
