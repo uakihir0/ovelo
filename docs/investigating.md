@@ -43354,6 +43354,8 @@ cont.2174 — interface override precedence pin GREEN:
 - invoke_interface_prefers_subclass_override: subclass override shadows the superclass implementation exactly (4 not 6) — dispatch precedence pinned. Interface dispatch coverage now spans direct implementation, superclass-inherited, and override precedence. Suite 1045+.
 - Exact next: full-suite re-verification + census cadence; deferred list unchanged.
 
+cont.6970 — probe rebuilt with lane dispatch pins (cont.2170-2174: invoke-interface/hierarchy/override precedence). bummerlzaehler: charming stick-figure vector menu renders fully; Zwara tap produces partial state change (action icon appears in bar) but no game navigation — partial hit evidence. mediclog/warmongr/omn.fdroid/digalnet/syncopoli/microphone/docspellshare: shells/blank.
+
 cont.2175 — full suite re-verification GREEN: 1025 passed / 20 ignored / 0 failed (lib) on the post-merge tree including the interface dispatch pin trio. Width-canonicalization fixes hold across the whole suite.
 
 cont.2176 — invoke-super pin GREEN:
