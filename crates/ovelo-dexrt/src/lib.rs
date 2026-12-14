@@ -43308,6 +43308,49 @@ fn rem_int_lit8_negative_dividend_is_negative() {
     assert_eq!(r, Some(V::I32(-1)), "-7 % 3 = -1 — dividend sign");
 }
 
+// move-wide/16 wide-pair copy pin (cont.2449): the /16 move format
+// carries 16-bit register indexes in separate units — a wide pair copy
+// through it must be bit-exact.
+#[test]
+fn move_wide16_copies_pair_bit_exact() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Mw16;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "J",
+            params: &[],
+            is_virtual: false,
+            regs: 4,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0018, 0x7788, 0x5566, 0x3344, 0x1122, // u0-4: const-wide v0,0x1122334455667788
+                0x0006, 0x0002, 0x0000, // u5-7: move-wide/16 v2,v0 — op 0x06 (0x05=from16!) — F32x: unit0 op, unit1 dest u16, unit2 src u16
+                0x0210, // u8: return-wide v2
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Mw16;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("move-wide/16 invoke must succeed"),
+    };
+    assert_eq!(
+        r,
+        Some(V::I64(0x1122334455667788u64 as i64)),
+        "wide pair copy through /16 format must be bit-exact"
+    );
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
