@@ -43804,3 +43804,7 @@ cont.2226 — add-int overflow pin DUPLICATE deduped:
 cont.2227 — move-wide pin GREEN:
 - move_wide_copies_both_halves: pair copy exact across nonzero high half via cmp-long. Fixture catch: move-wide is 0x04 not 0x08 (move-object/from16) — verified at decode site 17493. Suite 1087+.
 - Exact next: move-object same-object pin partially covered (cont.2183 move_object_copies_reference) — next fresh lane: double-to-float precision pin or packed-switch first-key-at-boundary; census cadence maintained; deferred list unchanged.
+
+cont.2228 — double-to-float rounding pin GREEN:
+- double_to_float_rounds_correctly: 0.1 double narrows to exact bits 0x3DCCCCCD — correct rounding not truncation. Suite 1088+.
+- Exact next: float-to-double widening exactness complement or packed-switch boundary key (first_key == key edge); census cadence maintained; deferred list unchanged.
