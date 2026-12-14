@@ -44650,3 +44650,7 @@ cont.2324 — xor-lit8 sign-extended-literal pin GREEN (+1 test):
 cont.2325 — filled-new-array/range pin GREEN (+1 test):
 - filled_new_array_range_seeds_from_consecutive_registers: 3rc consecutive-register ordering exact — first-try green. lit8 shift family found already fully pinned (shl/ushr/shr) — duplicate guards working.
 - Exact next: invoke-static/range wide-args or deep census cadence; deferred list unchanged.
+
+cont.2326 — invoke-static/range wide-argument pin GREEN (+1 test):
+- invoke_static_range_passes_wide_argument_pair: full 64-bit value through range pair bit-exact — first-try green.
+- Exact next: scalar census cadence re-confirm + aput-wide index-boundary or wide move-result pairing pin; deferred list unchanged.
