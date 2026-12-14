@@ -44928,3 +44928,5 @@ cont.7117 — buckwheat high-fidelity onboarding (numbered steps + chevron butto
 cont.2363 — div/rem three-register order pins GREEN (+2 tests): int arithmetic three-form matrix COMPLETE (plain/lit8/2addr × add/sub/mul/div/rem/and/or/xor/shl/shr/ushr operand order all discriminated). Exact next: long three-register arithmetic lane opening (add-long/sub-long order) + deep-throw census cadence; deferred list unchanged.
 
 cont.2364 — sub/mul long three-register pins GREEN (+2 tests): wide pairs in src1-src2 order (1000-58=942, 1000*58=58000) — long three-form matrix opening. Exact next: div/rem long three-register order pins + deep-throw census cadence re-confirm; deferred list unchanged.
+
+cont.2365 — div/rem long three-register order pins GREEN (+2 tests): 1000/58=17 truncating, 1000%58=14 python-verified. Exact next: long bitwise three-register (and/or/xor) + deep-throw census cadence; deferred list unchanged.
