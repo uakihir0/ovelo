@@ -44647,6 +44647,8 @@ cont.2324 — xor-lit8 sign-extended-literal pin GREEN (+1 test):
 - xor_int_lit8_sign_extends_literal: 5 xor -1 = -6 bitwise-NOT exact — full-suite re-verify also green 1173+19=1192 post-merge.
 - Exact next: shl-lit8/shr-lit8 count-mask or mul-lit8 sign-extension pin; census cadence maintained; deferred list unchanged.
 
+cont.7086 — instarepost correct onboarding (correct logo bitmap + 7-dot pager + arrows). todotree correct root-node + correct bottom action items. logcat/localcrop contentful renders.
+
 cont.2325 — filled-new-array/range pin GREEN (+1 test):
 - filled_new_array_range_seeds_from_consecutive_registers: 3rc consecutive-register ordering exact — first-try green. lit8 shift family found already fully pinned (shl/ushr/shr) — duplicate guards working.
 - Exact next: invoke-static/range wide-args or deep census cadence; deferred list unchanged.
@@ -44658,3 +44660,17 @@ cont.2326 — invoke-static/range wide-argument pin GREEN (+1 test):
 cont.2327 — sub-long/2addr operand-order pin GREEN (+1 test):
 - sub_long_2addr_operand_order_is_dest_minus_src: 10L-32L=-22 — first-try green. Wide 2addr family opened; op table confirmed 0xbb add/0xbc sub/0xbd mul-long/2addr.
 - Exact next: div-long/2addr order pin + scalar census cadence; deferred list unchanged.
+
+cont.7087 — libretube MAJOR: correct shell + correct 'Nothing here' empty state — trending feed absent (API family) + button labels white-on-purple contrast defect specimen. skillapp correct dark empty-state. monocles.mail contentful render.
+
+cont.7080 — gate-suite validity constraint discovered the hard way (r28 confound):
+- r28 showed 5 FAILs (voicerecorder/tasks-create/calendar-write/reviewer/fossbrowser) but the
+  fossbrowser log evidence met every pass threshold when examined after the fact. Cause: the
+  suite's per-gate `cargo build` picks up whatever the WORKING TREE contains at that moment —
+  mid-edit uncommitted states (half-written refactors that may not even compile, falling back
+  to stale binaries) — because work continued in the same checkout while the suite ran.
+  Hard rule: NEVER edit crates/ in the merge checkout while a gate suite or rerun is in
+  flight. Docs-only edits are safe (cargo ignores them). When continuous work must overlap,
+  do it in a separate clone.
+- Same lesson applies to the verify scripts' rebuild-on-entry design: it exists so binary
+  updates land mid-suite, but that design assumes a quiescent tree.
