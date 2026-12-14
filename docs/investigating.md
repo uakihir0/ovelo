@@ -42432,6 +42432,42 @@ cont.6802 — andstatus: correct version introspection; GET STARTED navigates bu
   Until then every osmand HUD control is invisible despite correct
   layout.
 
+## cont.6833 — constant-state clone propagation: osmand HUD icons render (2026-12-14)
+
+- The cont.6831 lane closed end-to-end. Final mechanism chain, every
+  link verified against the dex or runtime evidence:
+  1. osmand's icon cache clones rasterized vectors per use through
+     `constantState.newDrawable()` — receiver states sit exactly +10..+14
+     heap slots before each empty clone, perfect 1:1 for all seven.
+  2. The androidx constructor COPIES the constant state — decisive:
+     the clone's mVectorState is a fresh object allocated +4 after the
+     clone, never the seeded receiver object — so the cont.1450-era
+     nested-object pseudo seeding cannot reach clones through the
+     shared-state channel.
+  3. But the RECEIVER state at newDrawable time IS the seeded original
+     (vecseed probe: 1-5 nested objects stamped per rasterize, receiver
+     handles among them), so propagation at the clone boundary is
+     sufficient.
+- Dex-side rendering exonerated as a fix target: the vectors DO run
+  their own draw pipeline (createCachedBitmapIfNeeded 119/boot,
+  updateCachedBitmap 12, drawCachedBitmapWithRootAlpha 119) but produce
+  fully transparent caches (32x32/24x24 bitmaps, opaque=0) because the
+  dex states of runtime-rasterized vectors never carry path data —
+  canvas.drawPath never fires at all. Mining the self-rendered cache
+  is implemented as a fallback but yields nothing in practice.
+- Fix: hook VectorDrawableCompatState.newDrawable (zero-arg +
+  Resources variants, androidx + support-v4 namespaces). The body is
+  replicated faithfully — `new VectorDrawableCompat(this)` through the
+  dex constructor itself via instantiate_with, so construction fidelity
+  does not depend on reimplementation — then P_BITMAP_SLOT /
+  P_DRAWABLE_RESID / intrinsic pseudos copy from the receiver state
+  onto the clone handle.
+- Verification: vecclone fires exactly 7 times per boot, every clone
+  slot=true, zero construction failures. Visual: the osmand map screen
+  now renders white HUD icons top-left (location/configure, compass)
+  for the first time — previously laid-out-but-invisible controls.
+  fossify.contacts regression boot clean. 950 lib tests green.
+
 cont.6803 — neutrinote: correct date introspection BUT decisive fmt-family evidence #3 "JustNowPattern JustNowPastSuffix" relative-time placeholders unfilled.
 
 cont.6804 — classyshark3xodus: FLAGSHIP installed-apps enumeration (correct icons per app, tracker counts, dates). Rich PackageManager introspection end-to-end.
