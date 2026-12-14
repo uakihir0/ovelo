@@ -42885,6 +42885,8 @@ cont.6915 — wave: midnight dream-journal correct empty state, shoppinglist she
 
 cont.6916 — worldcup2026: FLAGSHIP live fixtures. Real 2026 World Cup data with correct update timestamp (2026-12-13 23:58:50 — current), correct results (Mexico 2-0 South Africa, USA 4-1 Paraguay), correct real venues (Mexico City/Guadalajara/Toronto/Inglewood/Santa Clara), correct matchday grouping, working tab strip (All/Today/Results with correct selected state).
 
+cont.6917 — aurora.store: MAJOR deep chain. Welcome onboarding (correct vector icons) → Skip fires → login chooser with correct version introspection (4.8.5) → Anonymous login fires → "Requesting new session" state with progress spinner (network session to Google Play in progress — honest caveat: store feed beyond session establishment not yet observed). todont: correct empty-state habits shell (HABITS/AVOIDED/DONE strip).
+
 cont.2120 — check-cast negative pin GREEN:
 - check_cast_unrelated_class_fails: casting to an unrelated class returns Err — ClassCastException semantics enforced. Cast lane now covers exact/superclass/unrelated — full triangle.
 - Exact next: census re-confirmation; one correctness pin per segment; deferred list unchanged.
@@ -42892,3 +42894,5 @@ cont.2120 — check-cast negative pin GREEN:
 cont.2121 — monitor roundtrip pin GREEN:
 - monitor_enter_exit_roundtrip: monitor-enter/monitor-exit pair executes cleanly 10x — synchronized blocks compile to exactly this pair, so this pins the synchronization surface. Monitor lane opened. Suite 996+.
 - Exact next: census re-confirmation; one correctness pin per segment; deferred list unchanged.
+
+cont.6918 — pulse: FLAGSHIP workout tracker. Correct current date introspection (Monday 14 December), correct weekday calendar strip with today (MO 14) correctly selected, real workout data (Barbell bench press 4x52.5kg 6-8 reps 2min rest), progress counter 0/3, correct bottom-nav selection. Dark M3 fidelity high.
