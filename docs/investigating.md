@@ -43013,3 +43013,8 @@ cont.2140 — rem-int sign pin GREEN:
 - Exact next: shallow-throw census re-confirmation; one correctness pin per segment; deferred list unchanged.
 
 cont.6936 — aat: full main menu render with correct MET activity introspection ([6.8 bicycling, leisure, moderate effort]), correct storage paths, GPS-off states. noisecapture: privacy dialog renders (html text + link styling) but CONTINUE button clipped at dialog bottom edge AND hit-negative (dialog-overflow measure family). feedexfork dark shell; derdiedas/rview/launchchat/valetudo probed.
+
+cont.2141 — wide instance field pin GREEN + shallow-throw census confirm:
+- wide_instance_field_roundtrip_is_exact: iput-wide/iget-wide threads the register pair exactly (7 reads back 7) — wide-field lane opened.
+- Shallow-throw 1125ns/5.02 allocs/throw re-confirmed isolated on current tree (evidence: shallow-throw-confirm-cont2141.log.gz) — floor intact. Throw census surfaces now re-confirmed at both depths this era (deep 7.02 cont.2119, shallow 5.02 cont.2141).
+- Exact next: census re-confirmations; one correctness pin per segment; deferred list unchanged.
