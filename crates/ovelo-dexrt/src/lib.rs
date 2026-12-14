@@ -42779,6 +42779,63 @@ fn instanceof_superclass_of_subclass_matches() {
     assert_eq!(r, Some(V::I32(1)), "subclass must be instanceof superclass");
 }
 
+// instanceof down-cast negative pin (cont.2438): a superclass instance
+// is NOT an instance of its subclass — no reverse assignability.
+#[test]
+fn instanceof_subclass_of_superclass_mismatches() {
+    let sup = C {
+        ext: false,
+        class: "Lpin/Dsup;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![],
+    };
+    let sub = C {
+        ext: false,
+        class: "Lpin/Dsub;",
+        sup: Some("Lpin/Dsup;"),
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 2,
+            ins: 0,
+            outs: 1,
+            insns: vec![
+                0x0022, 0x0000, // u0-1: new-instance v0,Lpin/Dsup; — instantiate the SUPER
+                0x0120, 0x0000, // u2-3: instance-of v1,v0,Lpin/Dsub; — test against the SUB — must be 0
+                0x010f, // u4: return v1
+            ],
+            tries: vec![],
+        }],
+    };
+    let (mut bytes, ix) = build(&[sup, sub]);
+    let tsup = ix.t("Lpin/Dsup;") as u16;
+    let tsub = ix.t("Lpin/Dsub;") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        let u = u16::from_le_bytes([bytes[i], bytes[i + 1]]);
+        if u == 0x0022 {
+            bytes[i + 2..i + 4].copy_from_slice(&tsup.to_le_bytes());
+        } else if u == 0x0120 {
+            bytes[i + 2..i + 4].copy_from_slice(&tsub.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Dsub;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("down-cast instanceof invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(0)), "superclass must NOT be instanceof subclass");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern

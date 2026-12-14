@@ -45682,3 +45682,5 @@ than just the subList cascade. Note the cascade means the original
 'Recursion detected' message may itself be swallowed — if absent from
 all logs, that absence is itself evidence the error object never
 reaches logging because the trim crash replaces it mid-construction.
+
+cont.2438 — instanceof down-cast negative pin GREEN first-try (+1 test; superclass NOT instanceof subclass) + deep census re-confirmed isolated: 7.02 allocs/throw — evidence deep-throw-confirm-cont2438.log.gz. instanceof matrix: exact/up/down/array-exact/array-mismatch/array-is-Object complete. Exact next: shallow census cadence + throw-null NPE or next fixture lane; deferred list unchanged.
