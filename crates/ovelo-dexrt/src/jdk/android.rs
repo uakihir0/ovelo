@@ -18482,6 +18482,70 @@ fn color_state_list_match(vm: &Vm, h: u32, state_set: Option<u32>) -> Option<V> 
     None
 }
 
+/// Chain-aware attr color resolution mirroring `theme_color_apk`'s
+/// chase but consulting the context theme chain first (cont.6735):
+/// overlay-only attrs like colorOnContainer exist only on applied
+/// overlays, invisible to the global layered lookup.
+fn theme_color_apk_in_chain(vm: &Vm, chain: &[u32], attr_id: u32) -> Option<u32> {
+    let mut cur = attr_id;
+    for _ in 0..8 {
+        let Some(ev) = chain_attr_entry(vm, Some(chain), cur) else {
+            break;
+        };
+        match ev.data_type {
+            0x02 => cur = ev.data,
+            0x1c..=0x1f | 0x10 | 0x11 => return Some(ev.data),
+            0x03 => return ev.string.as_deref().and_then(crate::jdk::vector::parse_color),
+            0x01 => {
+                if let Some(res) = vm.apk_res.as_ref() {
+                    if let Some(rev) = res.entry_value(ev.data) {
+                        if (0x1c..=0x1f).contains(&rev.data_type)
+                            || (0x10..=0x11).contains(&rev.data_type)
+                        {
+                            return Some(rev.data);
+                        }
+                        if rev.data_type == 0x01 || rev.data_type == 0x02 {
+                            cur = rev.data;
+                            continue;
+                        }
+                    }
+                }
+                break;
+            }
+            _ => break,
+        }
+    }
+    None
+}
+
+/// Context-aware variant of `color_state_list_resting_color`: the
+/// `?attr` item chase consults the owning context's overlay-first theme
+/// chain before falling back to the global layered lane. Material3
+/// widget text colors ride overlay-only attrs (colorOnContainer and
+/// family) which simply do not exist in the global lookup — the EFAB
+/// "Add" label resolving to transparent zero was exactly this hole
+/// (cont.6735).
+pub(crate) fn color_state_list_resting_color_for_context(vm: &Vm, cx: u32, h: u32) -> Option<V> {
+    let raw = color_state_list_match(vm, h, None).or_else(|| slot_of(vm, h));
+    if crate::dbg_flag("OVELO_TCDBG") {
+        eprintln!("[tcin] csl4cx cx={cx} h={h} raw={raw:?}");
+    }
+    if let Some(V::I32(c)) = raw {
+        if c > 0 {
+            let chain = view::context_theme_chain(vm, cx);
+            if crate::dbg_flag("OVELO_TCDBG") {
+                eprintln!("[tcin] csl4cx cx={cx} id={c:#x} chain={chain:x?}");
+            }
+            if !chain.is_empty() {
+                if let Some(resolved) = theme_color_apk_in_chain(vm, &chain, c as u32) {
+                    return Some(V::I32(resolved as i32));
+                }
+            }
+        }
+    }
+    color_state_list_resting_color(vm, h)
+}
+
 /// Resolve a ColorStateList in the normal enabled/unchecked state,
 /// falling back to its constructor default when no state row matches.
 pub(crate) fn color_state_list_resting_color(vm: &Vm, h: u32) -> Option<V> {
@@ -25246,7 +25310,14 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
             Some(Some(out))
         }
         ("Landroid/content/res/ColorStateList;", "getDefaultColor") => Some(Some(match args[0] {
-            V::Ref(h) => slot_of(vm, h).unwrap_or(V::I32(0)),
+            V::Ref(h) => {
+                let out = slot_of(vm, h).unwrap_or(V::I32(0));
+                if crate::dbg_flag("OVELO_TCDBG") {
+                    let frames: Vec<String> = vm.describe_stack().into_iter().rev().take(6).collect();
+                    eprintln!("[tcin] getDefaultColor h{h} -> {out:?} {}", frames.join(" <- "));
+                }
+                out
+            }
             v => v,
         })),
         ("Landroid/content/res/ColorStateList;", "getColorForState") => Some(Some(match args[0] {
@@ -25255,9 +25326,14 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
                     Some(V::Ref(s)) if *s != 0 => Some(*s),
                     _ => None,
                 };
-                color_state_list_match(vm, h, state_set)
+                let out = color_state_list_match(vm, h, state_set)
                     .or_else(|| args.get(2).copied())
-                    .unwrap_or(V::I32(0))
+                    .unwrap_or(V::I32(0));
+                if crate::dbg_flag("OVELO_TCDBG") {
+                    let frames: Vec<String> = vm.describe_stack().into_iter().rev().take(6).collect();
+                    eprintln!("[tcin] getColorForState h{h} ss={state_set:?} -> {out:?} {}", frames.join(" <- "));
+                }
+                out
             }
             _ => V::I32(0),
         })),
@@ -25369,7 +25445,20 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
             // fill the TypedValue from the theme and answer bool.
             let attr = i64v(args.get(1).copied().unwrap_or(V::I32(0))) as u32;
             let resolve_refs = i32v(args.get(3).copied().unwrap_or(V::I32(0))) != 0;
-            match view::theme_attr_entry(vm, attr) {
+            let tchain: Vec<u32> = match args.first() {
+                Some(V::Ref(th)) if *th != 0 => match crate::jdk::pseudo_get(vm, *th, view::P_TA_THEME_CHAIN) {
+                    Some(V::Ref(ah)) => match vm.heap.get(ah) {
+                        Some(crate::Obj::Array { data, .. }) => {
+                            data.iter().map(|v| crate::jdk::i32v(*v) as u32).collect()
+                        }
+                        _ => Vec::new(),
+                    },
+                    _ => Vec::new(),
+                },
+                _ => Vec::new(),
+            };
+            let tchain: Option<&[u32]> = if tchain.is_empty() { None } else { Some(&tchain) };
+            match chain_attr_entry(vm, tchain, attr) {
                 Some(mut ev) => {
                     // resolveRefs=true resolves a @ref to the target's
                     // own type/value (e.g. a @color yields a color int).
@@ -25390,7 +25479,7 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
                             // TYPE_ATTRIBUTE: `?attr/foo` values re-resolve in
                             // the same theme when resolveRefs is set — AOSP
                             // resolveAttributeReference recurses on these.
-                            match view::theme_attr_entry(vm, ev.data) {
+                            match chain_attr_entry(vm, tchain, ev.data) {
                                 Some(next) => {
                                     ev = next.clone();
                                 }

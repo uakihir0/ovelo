@@ -42127,3 +42127,39 @@ cont.6775 — mifareclassictool: OK dialog-dismiss chain verified → clean NFC-
 cont.6776 — wave: freeotp welcome render, aggregator dark shell w/ bottom nav.
 
 cont.6777 — wave: plexus splash, squeezer black.
+
+## cont.6746 — Theme-lane chain blindness fixed; EFAB label leaf fully mapped
+
+**Gates r21: 12/12 in 34 minutes** — worker-only default + trimmed
+settle margins validated; the suite now runs in half the r16 time.
+
+**Bytecode-decided constructor lane facts (probes in res.rs):** the
+bundled material library's wrap IS in the constructor path — AnkiDroid's
+obfuscated `rz3` is MaterialThemeOverlay; rz3.S news up `nj1` (the
+R8-mangled ContextThemeWrapper subclass) and applies overlays through
+`wrapper.getTheme().applyStyle(...)` — the constructor-arg lane alone
+never carried them. Per-context applyStyle (cont.6734) makes
+`applyStyle res=0x7f130402` fire 4x/boot, and TA creation now snapshots
+chains containing the EFAB overlay (`chain=[7f130402]` observed) — the
+per-context chain infrastructure is verified working end-to-end. The
+FAB icon tint now resolves white-on-blue correctly.
+
+**This round's chain-blind spots fixed:** `Theme.obtainStyledAttributes`
+created TAs that treated the theme object as a context (chain garbage —
+the androidx ColorStateListInflaterCompat lane inflates item colors
+through exactly this path); `Theme.resolveAttribute` consulted only the
+global layered lane including its TYPE_ATTRIBUTE recursion. Both now
+read the receiver theme's overlay-first chain. 935+10 tests green.
+
+**Remaining EFAB text leaf — fully mapped, not yet fixed:** the write
+trap shows fab_main's only P_TCOLOR write is I32(0) through
+`EFAB.A(CSL) → invoke-super TextView.setTextColor` during
+setExtended — but ut2.g() mints that CSL via `ColorStateList.valueOf`
+from an int lane (xt2.k) that was never seeded: NO construction-time
+text color write ever happens for the dex-material EFAB (the host
+`apply_ctor_style` extracts padding/minWidth but not textColor, and
+MaterialButton's constructor relies on framework-side attribute
+extraction). The zero is therefore not a resolution-lane failure but a
+missing construction-time seed; every downstream value reshuffles the
+unset zero. Next: constructor-time textColor/textAppearance extraction
+in apply_ctor_style through the (now chain-complete) ctor lanes.
