@@ -44676,6 +44676,83 @@ fn packed_switch_inside_loop_dispatches_each_iteration() {
     assert_eq!(r, Some(V::I32(111)), "iterations must add 1+10+100 = 111");
 }
 
+// try/catch-inside-loop pin (cont.2472): a throw caught inside a loop
+// body — the handler machinery re-engages every iteration and the loop
+// continues past the catch, accumulating 3 catches.
+#[test]
+fn try_catch_inside_loop_catches_each_iteration() {
+    let exc = C {
+        ext: false,
+        class: "Ljava/lang/RuntimeException;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "<init>",
+            lits: &[],
+            ret: "V",
+            params: &[],
+            is_virtual: false,
+            regs: 1,
+            ins: 1,
+            outs: 0,
+            insns: vec![0x000e],
+            tries: vec![],
+        }],
+    };
+    let cls = C {
+        ext: false,
+        class: "Lpin/Tl;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "run",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 4,
+            ins: 0,
+            outs: 1,
+            insns: vec![
+                0x0012, // u0: const/4 v0,0 — catch counter
+                0x0113, 0x0003, // u1-2: const/16 v1,3 — bound
+                0x0312, // u3: const/4 v3,0 — iter — (lit<<4)|A = 0x03
+                0x0222, 0x0000, // u4-5: new-instance v2 — patched
+                0x1270, 0x0000, 0x0002, // u6-8: invoke-direct {v2},<init> — patched (C nibble = v2)
+                0x0227, // u9: athrow v2
+                0x0428, // u10: goto +4 → u14 (skip handler — unreached on throw)
+                0x020d, // u11: move-exception v2 — handler
+                0x00d8, 0x0100, // u12-13: add-int/lit8 v0,v0,1
+                0x03d8, 0x0103, // u14-15: add-int/lit8 v3,v3,1
+                0x1334, 0xfff4, // u16-17: if-lt v3,v1,-12 → u4 — A=3,B=1 → (1<<4)|3 = 0x13
+                0x000f, // u18: return v0
+            ],
+            tries: vec![(4, 6, vec![], Some(11))], // start u4, COUNT 6 → covers u4-9 only
+        }],
+    };
+    let (mut bytes, ix) = build(&[exc, cls]);
+    let ty = ix.t("Ljava/lang/RuntimeException;") as u16;
+    let init = ix.m("Ljava/lang/RuntimeException;", "<init>") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        match u16::from_le_bytes([bytes[i], bytes[i + 1]]) {
+            0x0222 => bytes[i + 2..i + 4].copy_from_slice(&ty.to_le_bytes()),
+            0x1270 => bytes[i + 2..i + 4].copy_from_slice(&init.to_le_bytes()),
+            _ => {}
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Tl;", "run").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("try-in-loop invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(3)), "3 iterations each catching once = 3");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
