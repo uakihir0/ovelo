@@ -43269,6 +43269,45 @@ fn mul_int_lit8_sign_extends_negative_literal() {
     assert_eq!(r, Some(V::I32(-18)), "6 * -3 = -18 — lit8 must sign-extend");
 }
 
+// rem-int/lit8 dividend-sign pin (cont.2447): Java remainder takes the
+// DIVIDEND's sign — -7 % 3 must be -1, discriminating magnitude or
+// divisor-sign computations.
+#[test]
+fn rem_int_lit8_negative_dividend_is_negative() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Rl8;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 2,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x9112, // u0: const/4 v1,-7 — complement nibble 0x9 → (9<<4)|1 = 0x91
+                0x00dc, 0x0301, // u1-2: rem-int/lit8 v0,v1,3 — op 0xdc — unit1 = lit<<8|BB
+                0x000f, // u3: return v0
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Rl8;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("rem-lit8 invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(-1)), "-7 % 3 = -1 — dividend sign");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern

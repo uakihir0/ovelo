@@ -45771,3 +45771,5 @@ cont.7199 — secuso minesweeper (family #27): SKIP chain → correct difficulty
 cont.2446 — mul-int/lit8 sign-extension pin GREEN after fixture fix (+1 test). Encoding nail-down: lit16 family is 0xd0-0xd7, lit8 family is 0xd8-0xdf — mul-int/lit8 = 0xda NOT 0xd2 (misencoding produced perfectly discriminating 0). + scalar census re-confirmed isolated: 4.00 allocs/call — evidence scalar-confirm-cont2446.log.gz. Exact next: ref census cadence + rem-int/lit8 or rsub-int operand-order pin; deferred list unchanged.
 
 cont.7200 — train_manager correct server-select structure (discovered/saved tabs + refresh FAB + correct empty degenerate — no model-train server on LAN). biz stress dense positive. amaze filemanager structure.
+
+cont.2447 — rem-int/lit8 dividend-sign pin GREEN first-try (+1 test; -7%%3 = -1) + ref census re-confirmed isolated: 8.00 allocs/call — evidence ref-dispatch-confirm-cont2447.log.gz. lit8 arithmetic family nearly complete (add/rsub/mul/div/rem/and/or/xor). Exact next: deep census cadence + move-object/16 or div-int/lit8 zero-divisor fault pin; deferred list unchanged.
