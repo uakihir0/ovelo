@@ -43834,3 +43834,7 @@ cont.2232 — negative array index pin GREEN:
 - Exact next: aput negative index complement or fill-array byte width; census cadence maintained; deferred list unchanged.
 
 cont.7012 — secuso solitaire: SKIP fires → correct menu (card vector art) BUT NEW GAME tap inert — consistent with secuso hit-variance across the family (sudoku negative, dicer positive). toposuite/timescale/maceditor/stoicreading: shells.
+
+cont.2233 — aput negative index pin GREEN:
+- aput_negative_index_does_not_succeed: store at -1 throws — both load and store bounds paths pinned two-sided. Suite 1092+.
+- Exact next: fill-array byte-width or const-string-jumbo pin; census cadence maintained; deferred list unchanged.
