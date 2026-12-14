@@ -44170,3 +44170,5 @@ to the parent) fixes the ordering without needing full coroutine-backed
 main activations. The pattern generalizes — start-thread-then-spin/join
 is a pervasive Android idiom. Repro: boot com.ichi2.anki.a, tapview
 Default, watch logcat for the budget cascade.
+
+cont.7035 — yetcalc: M3 compose keypad renders with fidelity defects (mode label clipped "DE(", some icon glyphs tofu) BUT keypad hit-negative (taps land nothing) — compose hit variance specimen (OpenCalculator-family). train_manager/isitprime/codescanner/heimdall/speaker/micropinner: shells/dark.
