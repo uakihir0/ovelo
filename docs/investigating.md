@@ -45050,3 +45050,5 @@ reading of the kotlinx scheduler emulation, not more black-box probes.
 cont.2385 — if-eq/if-ne equality pins GREEN (+2 tests) + instantiate census re-confirmed isolated: 0.01 allocs/call, 228ns — evidence instantiate-confirm-cont2385.log.gz. Equality is value-based not register-identity. Exact next: if-lt/if-ge two-register operand-order pair pins; census cadence maintained; deferred list unchanged.
 
 cont.7133 — TimeLapseCam (woheller69 family #11) settings render correct but announcement dialog overlaps settings list (layering family). siteswapgenerator/keepalive/usagedirectplus contentful renders.
+
+cont.2386 — if-lt/if-ge operand-order pins GREEN (+2 tests): 2<5 takes lt / falls through ge — two-register comparison direction discriminated. Exact next: if-gt/if-le boundary pair + scalar census cadence; deferred list unchanged.
