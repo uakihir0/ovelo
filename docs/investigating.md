@@ -42884,3 +42884,7 @@ cont.2119 — check-cast positive pins GREEN + deep-throw census confirm:
 cont.6915 — wave: midnight dream-journal correct empty state, shoppinglist shell.
 
 cont.6916 — worldcup2026: FLAGSHIP live fixtures. Real 2026 World Cup data with correct update timestamp (2026-12-13 23:58:50 — current), correct results (Mexico 2-0 South Africa, USA 4-1 Paraguay), correct real venues (Mexico City/Guadalajara/Toronto/Inglewood/Santa Clara), correct matchday grouping, working tab strip (All/Today/Results with correct selected state).
+
+cont.2120 — check-cast negative pin GREEN:
+- check_cast_unrelated_class_fails: casting to an unrelated class returns Err — ClassCastException semantics enforced. Cast lane now covers exact/superclass/unrelated — full triangle.
+- Exact next: census re-confirmation; one correctness pin per segment; deferred list unchanged.

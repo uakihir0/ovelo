@@ -25959,6 +25959,70 @@ fn check_cast_exact_and_superclass_pass() {
     }
 }
 
+// check-cast negative pin (cont.2120): casting to an unrelated class
+// must surface a ClassCastException — an unchecked bad cast would
+// corrupt every downstream field access.
+#[test]
+fn check_cast_unrelated_class_fails() {
+    let sub = C {
+        ext: false,
+        class: "Lpin/CnS;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![],
+    };
+    let unrelated = C {
+        ext: false,
+        class: "Lpin/CnU;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![],
+    };
+    let tester = C {
+        ext: false,
+        class: "Lpin/CnT;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "bad",
+            lits: &[],
+            ret: "V",
+            params: &[],
+            is_virtual: false,
+            regs: 2,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0022, 0x0000, // new-instance v0, Lpin/CnS;
+                0x001f, 0x0000, // check-cast v0, Lpin/CnU;
+                0x000e,
+            ],
+            tries: vec![],
+        }],
+    };
+    let (mut bytes, ix) = build(&[sub, unrelated, tester]);
+    let sty = ix.t("Lpin/CnS;") as u16;
+    let uty = ix.t("Lpin/CnU;") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        let w = u16::from_le_bytes([bytes[i], bytes[i + 1]]);
+        if w == 0x0022 {
+            bytes[i + 2..i + 4].copy_from_slice(&sty.to_le_bytes());
+        } else if w == 0x001f {
+            bytes[i + 2..i + 4].copy_from_slice(&uty.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/CnT;", "bad").into();
+    let r = vm.invoke(midx, vec![], InvokeKind::Static);
+    assert!(r.is_err(), "check-cast to unrelated class must fail");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
