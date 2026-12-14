@@ -41543,3 +41543,5 @@ cont.6694 — dmfs.tasks: FAB tap mutates appbar state (partial hit evidence) bu
 cont.6695 — passandroid (major passbook app): full render — correct empty-state instructions, dark theme, hamburger+help appbar.
 
 cont.6696 — tuxmath: FLAGSHIP render (Earth bitmap bg, logo, icon menu) but menu taps don't navigate (custom-styled buttons — hit evidence).
+
+cont.6697 — sensorkraken: logo bitmap + bottom nav render; tap row mutates selection visual (logo migrates rows) but no navigation.
