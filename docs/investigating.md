@@ -42936,3 +42936,5 @@ cont.2127 — backward-branch loop pin GREEN:
 cont.6924 — timetable: deep dialog chain — DO NOT SHOW AGAIN fires → setup prompt → OK fires → full first-run settings screen materializes (school start time, subject duration 60, week options). Honest caveat: time field shows "8:0" truncated (measure/clip). ghostsq.commander home renders correctly with all plugin icons. schulrechner/oc/sgaod/pwg/etb probed.
 
 cont.6925 — bluesquarespeedometer: correct zero-degradation chain (speed/altitude —), correct Fine Location Granted introspection, correct location-system-disabled detection with RETRY, correct version introspection 1.2.1. Honest caveat: Select-location-provider dialog renders overlapping settings rows (z-order/measure family). storygame/dame/digitalocean/calls/better.alarm probed in wave.
+
+cont.6926 — fossify.notes (MAJOR): typing chain verified — tap focuses editor, typed text lands (HelloWorld), AND the undo action correctly appears in the toolbar (state-driven action visibility). pollywog/gpscockpit/mediclog/tower/randomname/scribe4/claytablet probed in wave.
