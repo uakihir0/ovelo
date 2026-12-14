@@ -45462,3 +45462,5 @@ the scheduler specifically exercises — candidate classes: the
 Executor implementors Len6/Lf8/Lge1/Lib/Lil1/Lmk1/Lnk1/Lq81/Ltj/
 Lwf7 need method-body disassembly to identify which is the kotlinx
 dispatcher wrapper family and trace the submission chain inward.
+
+cont.7165 — periodical correct December-2026 month grid with correct day-of-week alignment (Dec 6 Sunday correct) + correct weekday header. bonjourbrowser/rumble contentful.
