@@ -42488,3 +42488,5 @@ cont.6825 — equate: keypad input chain verified (77 lands) but button labels m
 cont.6826 — privacyfriendlypin: keypad input chain verified (secuso #19) digits land correctly.
 
 cont.6827 — dontkillmyapp: FLAGSHIP device introspection (correct ovelo/Android-15 build reporting).
+
+cont.6828 — wave: openhub login render, patolli partial.
