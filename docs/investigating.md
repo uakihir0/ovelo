@@ -43113,3 +43113,7 @@ cont.2148 — null array-store pin GREEN + ref census confirm:
 - null_array_store_always_succeeds: null stores into typed reference arrays cleanly 10x — covariance lane fully triangular (mismatch rejected, subtype accepted, null accepted). Suite 1021+.
 - Ref dispatch census re-confirmed isolated (evidence: ref-dispatch-confirm-cont2148.log.gz).
 - Exact next: census re-confirmations; one correctness pin per segment; deferred list unchanged.
+
+cont.2149 — integer overflow wrap pin GREEN:
+- int_add_overflow_wraps_silently: INT_MAX+1 wraps to INT_MIN with no exception — silent-wrap semantics pinned. Arithmetic lane extended to overflow behavior. Suite 1022+.
+- Exact next: string interning identity pin; census re-confirmation; deferred list unchanged.

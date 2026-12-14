@@ -27464,6 +27464,46 @@ fn null_array_store_always_succeeds() {
     }
 }
 
+// Integer overflow wrap pin (cont.2149): dalvik arithmetic wraps
+// silently — INT_MAX + 1 must be INT_MIN with no exception. A trap
+// or saturation here breaks every hash computation in real code.
+#[test]
+fn int_add_overflow_wraps_silently() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Ov;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 3,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0014, 0xffff, 0x7fff, // const v0,0x7fffffff — 31s lit lo/hi
+                0x1112, // const/4 v1,1
+                0x0290, 0x0100, // add-int v2,v0,v1
+                0x020f, // return v2
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Ov;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("overflow invoke must succeed — wrapping is silent"),
+    };
+    assert_eq!(r, Some(V::I32(i32::MIN)), "INT_MAX+1 must wrap to INT_MIN");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
