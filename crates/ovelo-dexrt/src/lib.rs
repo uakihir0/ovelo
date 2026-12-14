@@ -44622,6 +44622,60 @@ fn adjacent_try_ranges_dispatch_to_containing_handler() {
     assert_eq!(r, Some(V::I32(2)), "throw at u7 is inside B only — handler B wins");
 }
 
+// packed-switch-inside-loop pin (cont.2471): switch dispatching on the
+// loop counter each iteration — dispatch is correct when re-entered
+// repeatedly, accumulating 1+10+100 = 111.
+#[test]
+fn packed_switch_inside_loop_dispatches_each_iteration() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/SwL;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 3,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0012, // u0: const/4 v0,0 — acc
+                0x0012, // u1: const/4 v1,0 — counter
+                0x3212, // u2: const/4 v2,3 — bound
+                0x012b, 0x0011, 0x0000, // u3-5: packed-switch v1,+17 — payload u20
+                0x00d8, 0x0100, // u6-7: case0 — add-int/lit8 v0,v0,1
+                0x0728, // u8: goto +7 → u15
+                0x00d8, 0x0a00, // u9-10: case1 — add-int/lit8 v0,v0,10
+                0x0428, // u11: goto +4 → u15
+                0x00d8, 0x6400, // u12-13: case2 — add-int/lit8 v0,v0,100
+                0x0128, // u14: goto +1 → u15
+                0x01d8, 0x0101, // u15-16: add-int/lit8 v1,v1,1
+                0x2134, 0xfff2, // u17-18: if-lt v1,v2,-14 → u3 — A=1,B=2 → (2<<4)|1 = 0x21
+                0x000f, // u19: return v0
+                0x0100, 0x0003, // u20-21: packed payload ident, size3
+                0x0000, 0x0000, // u22-23: first_key 0
+                0x0003, 0x0000, // u24-25: target0 = u6 (+3 from u3)
+                0x0006, 0x0000, // u26-27: target1 = u9 (+6)
+                0x0009, 0x0000, // u28-29: target2 = u12 (+9)
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/SwL;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("switch-in-loop invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(111)), "iterations must add 1+10+100 = 111");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
