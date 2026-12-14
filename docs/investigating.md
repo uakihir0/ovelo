@@ -42778,3 +42778,5 @@ cont.2107 — array-fixture authoring limitation recorded (no test change): test
 cont.6890 — wave: mastercom correct login form, stendhal blank.
 
 cont.6891 — computationaldemonology: correct full lore render; honest negative: PROTECT tap no visible change (button at screen edge / hit family).
+
+cont.6892 — wave: mhgendatabase correct title + changelog dialog render.
