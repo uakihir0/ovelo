@@ -309,7 +309,7 @@ const P_CTOR_DEF_ATTR: u32 = u32::MAX - 5087;
 const P_CTOR_DEF_RES: u32 = u32::MAX - 5088;
 /// Pseudo key: the `AttributeSet` a view was inflated with (for
 /// `getLayoutParams` re-parse).
-const P_ATTRS: u32 = 0xFFFD_FFFA;
+pub const P_ATTRS: u32 = 0xFFFD_FFFA;
 /// Pseudo key: `LayoutParams` object set by `setLayoutParams` or
 /// constructed lazily on first `getLayoutParams`.
 const P_LP: u32 = 0xFFFD_FFF9;
@@ -17378,7 +17378,32 @@ fn try_construct_view(vm: &mut Vm, desc: &str, ctx: V, attrs: V) -> Option<u32> 
     for (midx, params) in ctors {
         let args: Vec<V> = params.iter().map(|t| ctor_arg(vm, t, ctx, attrs)).collect();
         match vm.instantiate_ctor(desc, midx, &args) {
-            Ok(h) => return Some(h),
+            Ok(h) => {
+                // Dex-constructed views never fire the host framework
+                // `<init>` interception (host-only constructor trap,
+                // cont.6746) — the constructor chain is dex all the way
+                // to the framework boundary, and the framework class's
+                // own constructor body is host code that never runs.
+                // Without stamping here the view carries no context at
+                // all: every context-aware lane (per-context theme
+                // chains, ctor style seeding) is blind on exactly the
+                // material widgets that need them most.
+                if pseudo_get(vm, h, P_CONTEXT).is_none() {
+                    if let V::Ref(c) = ctx {
+                        if c != 0 {
+                            pseudo_set(vm, h, P_CONTEXT, V::Ref(c));
+                        }
+                    }
+                }
+                if pseudo_get(vm, h, P_ATTRS).is_none() {
+                    if let V::Ref(a) = attrs {
+                        if a != 0 {
+                            pseudo_set(vm, h, P_ATTRS, V::Ref(a));
+                        }
+                    }
+                }
+                return Some(h);
+            }
             Err(e) => {
                 if crate::dbg_flag("OVELO_VIEWDBG") {
                     eprintln!("[viewdbg] ctor {desc}({}) failed: {e}", params.join(","));
@@ -17750,12 +17775,108 @@ fn ctor_style_entry_themed(
     None
 }
 
+/// Constructor-time text color seeding (cont.6746): material widgets
+/// rely on the framework TextView constructor applying the styled
+/// `android:textColor`; ovelo's ctor lane extracted only geometry, so
+/// dex-material buttons carried an unset (zero) text color that every
+/// later setExtended reshuffle propagated. Resolution here is fully
+/// chain-aware: the widget's defStyleAttr style lookup, the `?attr`
+/// chase, and the final color resolution all consult the constructor
+/// context's overlay-first chain — colorOnContainer lives only on the
+/// applied materialThemeOverlay.
+fn ctor_textcolor_chain(
+    vm: &mut Vm,
+    cx: u32,
+    xml_style: u32,
+    def_attr: u32,
+    def_res: u32,
+) -> Option<i32> {
+    const TEXT_COLOR: u32 = 0x0101_0098;
+    let chain = context_theme_chain(vm, cx);
+    let mut styles: Vec<u32> = Vec::new();
+    if xml_style != 0 {
+        styles.push(xml_style);
+    }
+    if def_attr != 0 {
+        let mut found = 0;
+        if let Some(res) = vm.apk_res.as_ref() {
+            for theme in &chain {
+                if let Some(ev) = res.style_item(*theme, def_attr) {
+                    if ev.data_type == 0x01 {
+                        found = ev.data;
+                        break;
+                    }
+                }
+            }
+            if found == 0 {
+                if let Some(style) = theme_style_ref(res, vm.theme_id, def_attr) {
+                    found = style;
+                }
+            }
+        }
+        if found != 0 {
+            styles.push(found);
+        }
+    }
+    if def_res != 0 {
+        styles.push(def_res);
+    }
+    for style in styles {
+        let Some(first) = vm.apk_res.as_ref().and_then(|res| res.style_item(style, TEXT_COLOR)) else {
+            continue;
+        };
+        let mut ev = first.clone();
+        // Chase TYPE_ATTRIBUTE hops through the overlay-first chain.
+        for _ in 0..8 {
+            if ev.data_type != 0x02 {
+                break;
+            }
+            let mut next_ev = None;
+            if let Some(res) = vm.apk_res.as_ref() {
+                for theme in &chain {
+                    if let Some(n) = res.style_item(*theme, ev.data) {
+                        next_ev = Some(n.clone());
+                        break;
+                    }
+                }
+                if next_ev.is_none() {
+                    next_ev = res.style_item(vm.theme_id, ev.data).cloned();
+                }
+            }
+            match next_ev {
+                Some(n) => ev = n,
+                None => break,
+            }
+        }
+        match ev.data_type {
+            0x1c..=0x1f | 0x10 | 0x11 => return Some(ev.data as i32),
+            0x03 => {
+                if let Some(c) = ev.string.as_deref().and_then(crate::jdk::vector::parse_color) {
+                    return Some(c as i32);
+                }
+            }
+            0x01 => {
+                // Resource reference — a color or selector resource.
+                let resolved = crate::jdk::android::resolve_color_id_for_context(vm, cx, ev.data);
+                if resolved != 0 {
+                    return Some(resolved as i32);
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
 /// Apply the constructor-default style values that the real framework
 /// View/TextView constructors read from `defStyleAttr`/`defStyleRes`.
 /// Appcompat widgets pass `editTextStyle`/`buttonStyle`/… down to their
 /// framework super constructor; without this the XML inflation path only
 /// sees attributes written literally in the layout.
-fn apply_ctor_style(vm: &mut Vm, this: u32, args: &[V]) {
+/// Constructor emulation entry point for dex-instantiated framework
+/// widgets — registered from the framework crate for the host-only
+/// constructor trap (cont.6746).
+pub fn apply_ctor_style(vm: &mut Vm, this: u32, args: &[V]) {
     let has_def_attr = args.len() >= 4;
     let has_def_res = args.len() >= 5;
     if !has_def_attr {
@@ -17794,6 +17915,21 @@ fn apply_ctor_style(vm: &mut Vm, this: u32, args: &[V]) {
     }
     if xml_style == 0 && def_attr == 0 && def_res == 0 {
         return;
+    }
+    if pseudo_get(vm, this, P_TCOLOR).is_none() {
+        let is_textish = vm.assignable_desc(&class_of(vm, V::Ref(this)), "Landroid/widget/TextView;");
+        if is_textish {
+            if let Some(V::Ref(cx)) = args.get(1).copied() {
+                if cx != 0 {
+                    if let Some(c) = ctor_textcolor_chain(vm, cx, xml_style, def_attr, def_res) {
+                        if crate::dbg_flag("OVELO_TCDBG") {
+                            eprintln!("[tcin] ctor-tcolor h{this} <- {c:#x}");
+                        }
+                        pseudo_set(vm, this, P_TCOLOR, V::I32(c));
+                    }
+                }
+            }
+        }
     }
     for (attr_id, key, name) in [
         (0x0101_013f, P_MINW, "minWidth"),
