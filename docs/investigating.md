@@ -43293,3 +43293,5 @@ migration — seeding test media into `$TMPDIR/ovelo-guest` does nothing
 (the migration marker `.legacy-migrated` is already set); (2) a stale
 app-private cache db can make enumeration look frozen — verify against
 the real store tree before concluding enumeration is broken.
+
+cont.6964 — prevo FLAGSHIP dictionary workflow: Esperanto language list renders with correct diacritics (Ĉ/ĝ/ĥ/ĵ) → tap "angla" fires → FULL English-Esperanto dictionary enumerates: alphabetically-ordered entries with correct linguistic annotations ((bed) cover, suffix entries, chemical names) + search field with correct ĉ — local DB query → list render end-to-end. nicotind: high-fidelity gradient login render (webview shell). watt/unscopemydata/callblocker: blank. dokuwiki/determapp/vibrato: shells.
