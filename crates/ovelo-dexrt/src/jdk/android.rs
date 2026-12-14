@@ -3325,7 +3325,7 @@ pub(crate) fn call(
                 };
                 Some(Some(mgr))
             }
-            "acceptCookie" => Some(Some(boxed_boolean(vm, true))),
+            "acceptCookie" => Some(Some(V::I32(1))),
             "setAcceptCookie" => Some(None),
             "setAcceptThirdPartyCookies" => Some(None),
             "setCookie" => {
@@ -3434,7 +3434,7 @@ pub(crate) fn call(
                     },
                     _ => 0,
                 };
-                Some(Some(boxed_boolean(vm, n > 0)))
+                Some(Some(V::I32((n > 0) as i32)))
             }
             "flush" | "removeExpiredCookie" | "removeSessionCookiesAsync" | "removeAllCookiesAsync" => {
                 if name == "removeAllCookiesAsync" {
