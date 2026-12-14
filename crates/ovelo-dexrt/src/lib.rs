@@ -39350,6 +39350,161 @@ fn mul_float_three_register_exact() {
     assert_eq!(r, Some(V::F32(1.25)), "three-register mul-float must be exact");
 }
 
+// div/rem float three-register order pins (cont.2369): plain-form
+// float division and remainder read src1 OP src2 — order
+// discriminated, float three-form matrix complete for arithmetic.
+#[test]
+fn div_float_three_register_operand_order() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Divf3;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "F",
+            params: &[],
+            is_virtual: false,
+            regs: 3,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0014, 0x0000, 0x4020, // u0-2: const v0,bits(2.5f)
+                0x0114, 0x0000, 0x3f00, // u3-5: const v1,bits(0.5f)
+                0x02a9, 0x0100, // u6-7: div-float v2,v0,v1 — op 0xa9; 2.5/0.5=5.0 not 0.2
+                0x020f, // u8: return v2
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Divf3;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("div-float invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::F32(5.0)), "three-register div-float must be src1 over src2");
+}
+
+#[test]
+fn rem_float_three_register_operand_order() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Remf3;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "F",
+            params: &[],
+            is_virtual: false,
+            regs: 3,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0014, 0x0000, 0x4020, // u0-2: const v0,bits(2.5f)
+                0x0114, 0x0000, 0x3f40, // u3-5: const v1,bits(0.75f)
+                0x02aa, 0x0100, // u6-7: rem-float v2,v0,v1 — op 0xaa; 2.5%0.75=0.25
+                0x020f, // u8: return v2
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Remf3;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("rem-float invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::F32(0.25)), "three-register rem-float must be src1 mod src2");
+}
+
+// sub/div double three-register order pins (cont.2370): plain-form
+// double arithmetic reads wide operand pairs in src1 OP src2 order —
+// struct.pack-verified bit patterns, opening the double three-form
+// matrix.
+#[test]
+fn sub_double_three_register_operand_order() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Subd3;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "D",
+            params: &[],
+            is_virtual: false,
+            regs: 6,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0018, 0x0000, 0x0000, 0x0000, 0x4004, // u0-4: const-wide v0,bits(2.5d) — struct.pack-verified LE units
+                0x0218, 0x0000, 0x0000, 0x0000, 0x3fe0, // u5-9: const-wide v2,bits(0.5d) — AA=2
+                0x04ac, 0x0200, // u10-11: sub-double v4,v0,v2 — op 0xac AA=4; unit1 CC<<8|BB
+                0x0410, // u12: return-wide v4
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Subd3;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("sub-double invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::F64(2.0)), "three-register sub-double must be src1 minus src2");
+}
+
+#[test]
+fn div_double_three_register_operand_order() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Divd3;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "D",
+            params: &[],
+            is_virtual: false,
+            regs: 6,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0018, 0x0000, 0x0000, 0x0000, 0x4004, // u0-4: const-wide v0,bits(2.5d)
+                0x0218, 0x0000, 0x0000, 0x0000, 0x3fe0, // u5-9: const-wide v2,bits(0.5d)
+                0x04ae, 0x0200, // u10-11: div-double v4,v0,v2 — op 0xae; 2.5/0.5=5.0 not 0.2
+                0x0410, // u12: return-wide v4
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Divd3;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("div-double invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::F64(5.0)), "three-register div-double must be src1 over src2");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
