@@ -45270,3 +45270,25 @@ deliberate Dispatchers.Default round-trip returns in a controlled
 harness).
 
 cont.7155 — sensorkraken compose hit-negative: PROBE SENSORS tap didn't fire (compose hit family). easy_xkcd correct chrome+introspection (3336 comic count correct) but list body empty — async-data family.
+
+## cont.7121 — unpark mechanism validated: 69/69 RESOLVED, zero unresolved — ovelo-level wakeup delivery works
+
+Re-analysis of the drain probe: every unpark in the boot resolves its
+target thread to a runnable correctly (kotlinx o81 workers and plain
+threads alike). The park/unpark/wake machinery at the ovelo level is
+not the failure point. The exq/unpark activity stops around log line
+46k of 232k — after that, total scheduler silence (q=0 sleepers=5
+empty passes). The atomic-primitive layer (Unsafe CAS/volatile family)
+was re-reviewed: effectively correct under the VM's cooperative
+single-lock execution model (width coercion handled, object CAS uses
+identity). Remaining candidate failure region narrows to: the guest
+kotlinx CoroutineScheduler's OWN control-plane execution (bit-packed
+atomic state machine running as raw dex) — either a subtle defect in
+primitive semantics it depends on (signedness, width-edge behavior),
+or the submission path never being reached because the resume/dispatch
+chain upstream already died. Next concrete discriminator queued:
+trace resumeWith invocations by shape (ContinuationImpl.resumeWith is
+the single funnel every resumption crosses) and count pre/post-tap —
+if zero post-tap, the coroutine never even reaches its first
+suspension resumption; if nonzero, resumptions happen but terminate
+early, narrowing further downstream.
