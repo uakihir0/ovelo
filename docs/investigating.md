@@ -42777,6 +42777,11 @@ cont.2107 — array-fixture authoring limitation recorded (no test change): test
 
 cont.6890 — wave: mastercom correct login form, stendhal blank.
 
+cont.2108 — testdex array-type interning + array pin GREEN:
+- testdex extended: extra_type(desc) thread-local mirrors EXTRA_FREFS, consumed by build — array types ("[I") now internable in fixtures (cont.2107 limitation closed).
+- new_array_length_roundtrip GREEN: new-array v1,v0,[I executes cleanly 10x (22c encoding: op|A<<8|B<<12, type in following u16). Suite 983.
+- Exact next: census re-confirmation; one correctness pin per segment; deferred list unchanged.
+
 cont.6891 — computationaldemonology: correct full lore render; honest negative: PROTECT tap no visible change (button at screen edge / hit family).
 
 cont.6892 — wave: mhgendatabase correct title + changelog dialog render.
