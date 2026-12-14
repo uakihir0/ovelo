@@ -42958,3 +42958,5 @@ cont.2130 — float comparison NaN pin GREEN:
 - float_compare_nan_bias_is_correct: cmpl-float NaN bias exactly -1, cmpg-float exactly +1 — the sign-asymmetry bug farm pinned in both directions. Comparison lane opened.
 - Encoding nail-down: const (31s, op 0x14) carries lit32 as lo/hi u16 pair following the op; cmp ops are 23x with AA in the op's high byte.
 - Exact next: const-string lane probe; census re-confirmation; deferred list unchanged.
+
+cont.6930 — trailence: IMPORTANT counter-evidence — WebView content RENDERS (full landing page with feature pills, bitmap screenshots, styled buttons) — webview pipeline is NOT universally dead; acode/waistline failures are specifically the android_asset/local-file path, remote/simple pages render. Honest caveat: in-page button tap hit-negative (webview hit-routing family, consistent with datum evidence).
