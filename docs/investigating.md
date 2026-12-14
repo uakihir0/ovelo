@@ -45409,3 +45409,29 @@ of the obfuscated scheduler/channel bytecode, or a controlled testdex
 reproduction of flowOn-across-dispatchers.
 
 cont.2412 — ushr-long zero-fill pin GREEN (+1 test) + ref census re-confirmed isolated: 8.00 allocs/call — evidence ref-dispatch-confirm-cont2412.log.gz. LONG_MIN ushr 63 = 1 (zero-fill not sign-fill). Exact next: deep census cadence + shr-long sign-fill counterpart or float-to-int saturation pin; deferred list unchanged.
+
+cont.7163 — BatteryIndicator live-introspection flagship: correct 100% + Charging(AC) + 30.0°C + 5.0V + Good Health — cross-app sensor consistency (matches barilyuk 30°C). slimbook/diatronome contentful.
+
+## cont.7125 — obfuscated kotlinx anchor map for the feeder channel/flow machinery (string-anchor xref)
+
+String-anchor cross-reference of the feeder dex (androguard scan of
+every method referencing the kotlinx machinery's surviving error
+strings):
+- `Lfu0;` — closed-channel exception type (ctor takes Throwable).
+- `Lrh0;` — the core channel implementation class: methods `r()`/`t()`
+  return the close-cause Throwable; references 'Channel was closed'.
+- `Lqf7;` — channel consumer/producer machinery, method `D(Lds6;)V`
+  (ds6 = coroutine-scope-ish interface family).
+- `Lxp0;` — the flowOn/channelFlow undispatched-collector machinery:
+  method `emit(Ljava/lang/Object; Lb71;)Ljava/lang/Object;` references
+  'Child of the scoped flow was cancelled' — b71 is the obfuscated
+  kotlin Continuation interface family. This class IS the heart of
+  the flowOn channel protocol: its emit/collect interleave is where
+  the search flow's elements must cross dispatchers.
+- Continuation interface family anchor: `Lb71;` — every coroutine
+  resumption in the app passes through implementors' resumeWith.
+Method-body analysis of Lxp0.emit and Lrh0 (the channel rendezvous)
+is the recorded next deep step; both are self-contained enough to
+desk-check against the kotlinx-coroutines source of the matching
+version (the error strings and protocol shape pin the version
+family).
