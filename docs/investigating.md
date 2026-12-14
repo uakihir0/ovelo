@@ -45100,3 +45100,5 @@ cont.2395 — move-wide copy independence pin GREEN (+1 test) + deep-throw censu
 cont.7140 — Fossify Calendar FLAGSHIP accurate render: correct December grid + correct current-day highlight on 14th (today) + correct greyed adjacent-month days + correct weekday alignment. svarka odds calculator contentful; fallasleep dark contentful.
 
 cont.7141 — sithakuru sinhala keyboard: correct Sinhala complex-script shaping throughout settings (correct conjuncts) + correct toggle states — complex-script evidence #3 (after Tamil thirukkural + Bengali unmukt). opennotescanner contentful.
+
+cont.7142 — house.of.cards overlapping scrambled menu bitmaps (layering/measure family). ttrssreader/hsware.neo/vivatlas contentful renders.
