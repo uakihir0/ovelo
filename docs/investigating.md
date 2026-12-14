@@ -45583,3 +45583,45 @@ cont.2433 — full-suite re-verification on merged tree: 1338 passed / 0 failed 
 cont.7187 — lunatracker correct dialog structure but glyph-corruption: question-mark fallback tiles in place of images/text (bitmap-glyph corruption specimen).
 
 cont.2434 — instanceof array-type pin GREEN first-try (+1 test) + shallow census re-confirmed isolated: 5.02 allocs/throw — evidence shallow-throw-confirm-cont2434.log.gz. Array instanceof own type exact. Exact next: instantiate census cadence + instanceof array-vs-Object pin (arrays are objects) or sparse-switch missing-key default pin; deferred list unchanged.
+
+## cont.7128 — the subList crash chain FULLY DECODED: Kodein lazy recursion-guard error reporting, not a lexer or Room defect
+
+sublistdbg capture (ovelo-side instrumentation of the negative-index
+subList): the list is `Ljava/lang/StackTraceElement;` frames and the
+java stack at crash is the lazy-init chain np3.invoke ← op3.invoke ←
+hu1.t ← tf3.f()Set ← hf3.o ← rf3.invoke ← np3.invoke — the SAME
+circular chain as cont.7111. Full bytecode decode of the machinery:
+- `Lnp3` — Kodein's lazy cell (sentinels pp3, owner qp3 holding a
+  ReentrantLock wrapper ps3).
+- `Lqp3;.d` — the recursion guard: creates AssertionError('Recursion
+  detected ... under ...') — Kodein's own reentrance detection.
+- `Lqp3;.e(AssertionError)` — the stack trimmer: scans the trace for
+  frames whose class name starts with `qp3.d` — and `qp3.d` is
+  derived in clinit as `qp3.class.getCanonicalName().substring(0,
+  lastIndexOf('.'))`. In the obfuscated dex qp3 sits in the ROOT
+  package — canonical name has no dot — the derivation hits the -1
+  branch and the prefix becomes '', so the boundary scan degenerates
+  and the subList(index, len) fires with index -1 — the masking
+  cascade converting the recursion error into IndexOutOfBounds.
+  THE FRAME-WORK SEARCH ITSELF IS APP-FAITHFUL — the same cascade
+  would fire on a device if this error ever occurred; the defect to
+  hunt is WHY the recursion guard fires at all. ovelo's startsWith
+  with empty needle verified correct (Rust starts_with('') == true),
+  and frame class names verified correctly dotted/binary-form — the
+  trim crash is NOT an ovelo fidelity defect.
+- THEREFORE the true leaf reduces to cont.7111 after all: why does
+  the Kodein lazy cell detect recursion in the serializer/DI init
+  chain — candidate mechanisms: (a) ReentrantLock ownership broken
+  under green threads (lock/unlock pairing across park/unwind or
+  quantum migrations — thread identity confusion makes the cell's
+  in-progress state appear held), (b) genuinely recursive init that
+  devices survive because initialization order differs, (c) monitor
+  or ThreadLocal semantics. The lock-pairing question is now the
+  single highest-value target in the feeder tree: ReentrantLock
+  lock/unlock owner accounting under suspension.
+
+Also in this session: gate r30 EFFECTIVELY 17/17 green — the six
+empty FAILs were disk-full artifacts (signature documented in
+AGENTS.md), all six pass on rerun with the in-place park change
+included. In-place untimed park implementation validated regression-
+free.

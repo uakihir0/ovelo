@@ -3209,13 +3209,19 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
                         .take(12)
                         .map(|v| format!("{v:?}"))
                         .collect();
+                    let first_elem_cls = source
+                        .first()
+                        .map(|v| crate::jdk::class_of(vm, *v))
+                        .unwrap_or_default();
                     eprintln!(
-                        "[sublistdbg] subList({a},{b}) size={} elems={:?} stack={:?}",
+                        "[sublistdbg] subList({a},{b}) size={} elems={:?} elemcls={} stack={:?}",
                         source.len(),
                         preview,
+                        first_elem_cls,
                         vm.describe_stack()
                             .iter()
-                            .take(6)
+                            .rev()
+                            .take(10)
                             .cloned()
                             .collect::<Vec<_>>()
                     );
