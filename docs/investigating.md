@@ -43560,3 +43560,5 @@ cont.6985 — crazyfliecontrol2 (drone controller) FLAGSHIP instrument render: l
 cont.2196 — long division by zero pin GREEN:
 - long_division_by_zero_does_not_succeed: div-long by zero throws exactly as int does — wide path pinned separately. Division coverage complete both widths: normal, by-zero throw, INT_MIN/-1 wrap, rem sign/zero. Suite 1062+.
 - Exact next: float division by zero produces infinity (no throw) pin or next lane; census cadence maintained; deferred list unchanged.
+
+cont.6986 — wallabag (InThePoche) SKIP CHAIN: welcome wizard SKIP fires → main UI materializes with Favorites/Unread/Archived tabs + correct empty state. flym/schluessel/OpenTeleScopeVR/dozencalc/nusic/fastlyrics: shells/dark.
