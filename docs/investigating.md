@@ -42989,3 +42989,11 @@ cont.2135 — ArrayStoreException pin GREEN:
 - Exact next: covariant array store pin (subclass into superarray must succeed); census re-confirmation; deferred list unchanged.
 
 cont.6934 — diditakemymeds: correct empty-state render + FAB, but FAB coordinate tap hit-negative (coordinate-tap unreliability family; toolbar icons did respond to a different tap so view-tree input partially routes). wairtonow/trenirt/signalsense/captiveportallogin/work.around/scalelauncher/raumballer probed in wave.
+
+cont.2136 — covariant array store pin GREEN:
+- array_store_covariant_subtype_succeeds: subclass instance stores into superclass-typed array cleanly 10x — covariance legal, over-strict checking pinned out. Array store lane now bidirectional (mismatch rejected, covariant accepted). Suite 1011+.
+- Exact next: full-suite re-verification + census re-confirmation; deferred list unchanged.
+
+cont.2137 — full-suite re-verification GREEN:
+- Whole dexrt lib suite re-verified on post-merge tree: 991 passed, 0 failed, 20 ignored (1011 total) — all pins from cont.2108-2136 compose cleanly with the concurrent session's edits.
+- Exact next: bit-shift/int-op correctness pins; census re-confirmation; deferred list unchanged.

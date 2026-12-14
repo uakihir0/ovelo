@@ -26776,6 +26776,77 @@ fn array_store_type_mismatch_is_rejected() {
     assert!(r.is_err(), "array store of unrelated type must be rejected");
 }
 
+// Covariant array store pin (cont.2136): storing a SUBCLASS instance
+// into a superclass-typed array must succeed — array covariance is
+// legal in dalvik, and over-strict checking here breaks real generics
+// heavy code.
+#[test]
+fn array_store_covariant_subtype_succeeds() {
+    ovelo_dex::testdex::extra_type("[Lpin/CvB;");
+    let base = C {
+        ext: false,
+        class: "Lpin/CvB;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![],
+    };
+    let sub = C {
+        ext: false,
+        class: "Lpin/CvS;",
+        sup: Some("Lpin/CvB;"),
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![],
+    };
+    let tester = C {
+        ext: false,
+        class: "Lpin/CvT;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "V",
+            params: &[],
+            is_virtual: false,
+            regs: 4,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x3012, // const/4 v0,3 — size
+                0x0123, 0x0000, // new-array v1,v0,[Lpin/CvB; — patched
+                0x0222, 0x0000, // new-instance v2, Lpin/CvS; — patched
+                0x0012, // const/4 v0,0 — index
+                0x024d, 0x0001, // aput-object v2,v1,v0 — covariant: must succeed
+                0x000e,
+            ],
+            tries: vec![],
+        }],
+    };
+    let (mut bytes, ix) = build(&[base, sub, tester]);
+    let aty = ix.t("[Lpin/CvB;") as u16;
+    let sty = ix.t("Lpin/CvS;") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        let w = u16::from_le_bytes([bytes[i], bytes[i + 1]]);
+        if w == 0x0123 {
+            bytes[i + 2..i + 4].copy_from_slice(&aty.to_le_bytes());
+        } else if w == 0x0222 {
+            bytes[i + 2..i + 4].copy_from_slice(&sty.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/CvT;", "mk").into();
+    for _ in 0..10 {
+        let r = vm.invoke(midx, vec![], InvokeKind::Static);
+        assert!(r.is_ok(), "covariant array store must succeed");
+    }
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
