@@ -44347,3 +44347,7 @@ cont.2290 — add-double IEEE exactness pin GREEN (+1 test):
 - Exact next: float absorption pin (1e10f+1.0f=1e10f exactly absorbed) or double overflow-to-infinity pin; census cadence maintained; deferred list unchanged.
 
 cont.7052 — bluecheese: encryption UI renders correct structure (input field, self-destruct option, ciphertext area) BUT measure divergence — overlapping icon buttons, clipped labels. termuxvault/simplesmsremote dark shells; rs.ltt blank; weatherusa/taswast partial.
+
+cont.2291 — mul-float overflow pin GREEN (+1 test):
+- mul_float_overflow_yields_infinity: 1e30f*1e30f=+inf — overflow produces IEEE infinity, never saturates/throws.
+- Exact next: double overflow mirror or add-long carry completion pin; census cadence maintained; deferred list unchanged.

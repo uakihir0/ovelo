@@ -34601,6 +34601,46 @@ fn add_double_point_one_plus_point_two_is_not_point_three() {
     assert_eq!(r, Some(V::I32(1)), "0.1+0.2 must exceed 0.3 — exact IEEE arithmetic");
 }
 
+// mul-float overflow pin (cont.2291): 1e30f*1e30f overflows to +inf
+// — never saturates to a finite value and never throws.
+#[test]
+fn mul_float_overflow_yields_infinity() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Mo;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 5,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0014, 0xf2cau16, 0x7149u16, // u0-2 const v0,1e30f bits — struct.pack computed
+                0x01a8, 0x0000u16, // u3-4 mul-float v1,v0,v0 — op 0xa8; BB=v0 low=0 CC=v0 high=0
+                0x0214, 0x0000, 0x7f80u16, // u5-7 const v2,+inf bits
+                0x032e, 0x0201u16, // u8-9 cmpg-float v3,v1,v2 — BB=v1 low=1 CC=v2 high=2
+                0x030f, // u10 return v3
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Mo;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("mul-float overflow must not throw"),
+    };
+    assert_eq!(r, Some(V::I32(0)), "1e30f*1e30f must be exactly +inf");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
