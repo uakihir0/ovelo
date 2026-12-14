@@ -4037,9 +4037,13 @@ impl Vm {
             let d = self.describe_method(midx);
             eprintln!("[viewdbg] dex layout h{this} -> {d}");
         }
-        let mut a = Vec::with_capacity(eff_args.len() + 1);
-        a.push(V::Ref(this));
-        a.extend_from_slice(&eff_args);
+        // cont.2066: reuse eff_args' existing allocation instead of a
+        // second Vec — resolve_call_args already allocates it owned, so
+        // inserting the receiver in front costs an O(n) shift of a
+        // handful of machine-word values but zero new allocations
+        // (measured -1 alloc/call on the virtual-scalar census).
+        let mut a = eff_args;
+        a.insert(0, V::Ref(this));
         let out = match self.invoke(midx, a, InvokeKind::Virtual) {
             Ok(v) => Ok(v),
             Err(E::Vm(e)) => Err(e),
@@ -7287,7 +7291,12 @@ impl Vm {
     ) -> Result<(Option<GIdx>, Vec<V>)> {
         let nslots = arg_reg_slots(args);
         if let Some(m) = self.find_method_on_chain(ci, name, nslots, Some(args))? {
-            return Ok((Some(m), args.to_vec()));
+            // cont.2066: capacity +1 — the virtual invoke path inserts
+            // the receiver at the front of this vec; exact-fit capacity
+            // would force a reallocating copy there.
+            let mut v = Vec::with_capacity(args.len() + 1);
+            v.extend_from_slice(args);
+            return Ok((Some(m), v));
         }
         if args.iter().any(|v| !matches!(v, V::Ref(_))) {
             let boxed = self.box_scalars(args);

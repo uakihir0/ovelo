@@ -41495,6 +41495,25 @@ cont.6680 — wallabag wizard chain verified — NEXT → server-type step w/ co
 
 cont.6681 — **yetcalc arithmetic chain verified** — 7×8=56 correct in display (programmer multi-base). honest caveat: heavy vector-icon corruption collisions over digits.
 
+## cont.2066 — per-site attribution solved + second measured win: 9.00→6.00 allocs/call cumulative; suite 932 green (2026-12-13)
+
+- Attribution confirmed by experiment: (1) the exact-fit to_vec in
+  resolve_call_args forced a REALLOCATING copy when the invoke path
+  prepended the receiver — fixed with capacity+1, measured -1 alloc
+  (7.00→6.00); (2) reusing eff_args' allocation for the invoke vec
+  (insert at front instead of second Vec) — the two changes compose.
+  Cumulative on virtual_scalar_dispatch_alloc_census: 9.00 → 6.00
+  allocs/call across cont.2065+2066. ns/call numbers jitter run to
+  run (665-844 across identical-code reruns — single-run noise, use
+  allocs as the deterministic metric); evidence docs/evidence/
+  virtual-scalar-dispatch-after-argreuse-cont2066.log.
+- Residual 6 allocs/call attribution: name.to_string + pat clone in
+  the cache key (~2), invoke frame construction internals — exact
+  remaining split needs heap-side tagging, banked as next step with
+  the concrete key-interning redesign (borrow-safe cache keyed on
+  interned name ids).
+- Suite 932 passed / 1 ignored — GREEN. UNPUSHED 0; disk 1.4Gi.
+
 cont.6682 — secuso notes SKIP partial (#15) — onboarding exits but main body renders white/empty (shell-only family evidence).
 
 cont.6683 — solovyev calculator multi-step wizard-exit chain verified — SKIP → confirm-dialog YES → full keypad. tempo blank negative.
