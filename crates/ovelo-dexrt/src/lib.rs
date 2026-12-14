@@ -41929,6 +41929,61 @@ fn sget_object_unwritten_static_is_null() {
     assert_eq!(r, Some(V::I32(1)), "unwritten object static must be null");
 }
 
+// iget-object unwritten null pin (cont.2419): an object instance
+// field that was never written reads back null — instance-side
+// coverage completing the reference zero-init matrix.
+#[test]
+fn iget_object_unwritten_instance_is_null() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Iun;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[("Ljava/lang/Object;", "o")],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 3,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0222, 0x0000, // u0-1: new-instance v2 — patched
+                0x2154, 0x0000, // u2-3: iget-object v1,v2 — 22c A=v1=1,B=v2=2 → high byte (2<<4)|1 = 0x21; idx patched
+                0x0138, 0x0004, // u4-5: if-eqz v1,+4 — null expected taken
+                0x0112, // u6: const/4 v1,0 — non-null path returns 0
+                0x010f, // u7: return v1
+                0x1112, // u8: const/4 v1,1 — null path returns 1
+                0x010f, // u9: return v1
+            ],
+            tries: vec![],
+        }],
+    };
+    ovelo_dex::testdex::extra_type("Ljava/lang/Object;");
+    ovelo_dex::testdex::extra_fref("Lpin/Iun;", "Ljava/lang/Object;", "o");
+    let (mut bytes, ix) = build(&[cls]);
+    let tself = ix.t("Lpin/Iun;") as u16;
+    let fidx = ix.f("Lpin/Iun;", "o") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        let u = u16::from_le_bytes([bytes[i], bytes[i + 1]]);
+        if u == 0x0222 {
+            bytes[i + 2..i + 4].copy_from_slice(&tself.to_le_bytes());
+        } else if u == 0x2154 {
+            bytes[i + 2..i + 4].copy_from_slice(&fidx.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Iun;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("iget-object unwritten invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(1)), "unwritten object instance field must be null");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
