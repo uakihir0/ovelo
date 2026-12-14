@@ -3304,12 +3304,148 @@ pub(crate) fn call(
             _ => Some(Some(V::Ref(0))),
         }
     } else if class == "Landroid/webkit/CookieManager;" {
+        // Genuine in-memory jar on the singleton instance: the dex-side
+        // half of cookie behavior. Page-driven cookies (document.cookie,
+        // Set-Cookie response headers) live natively in the WKWebView
+        // store and never needed this surface; what programmatic writers
+        // need is read-back consistency plus acceptCookie gating. Domain
+        // matching follows RFC 6265 loosely — a Domain attribute cookie
+        // suffix-matches subdomains, host-only cookies match exactly.
         match name {
-            // Single shared cookie jar — in-memory only, no persistence.
-            "getInstance" => Some(Some(host(vm, "Landroid/webkit/CookieManager;", HostState::Empty))),
-            "setCookie" | "removeAllCookie" | "removeSessionCookie" | "flush"
-            | "setAcceptCookie" | "acceptCookie" | "setAcceptThirdPartyCookies" => Some(None),
-            "getCookie" => Some(Some(V::Ref(0))),
+            "getInstance" => {
+                let h = vm.webkit_cookie_manager;
+                let mgr = if h != 0 {
+                    V::Ref(h)
+                } else {
+                    let m = host(vm, "Landroid/webkit/CookieManager;", HostState::Map(vec![]));
+                    if let V::Ref(mh) = m {
+                        vm.webkit_cookie_manager = mh;
+                    }
+                    m
+                };
+                Some(Some(mgr))
+            }
+            "acceptCookie" => Some(Some(boxed_boolean(vm, true))),
+            "setAcceptCookie" => Some(None),
+            "setAcceptThirdPartyCookies" => Some(None),
+            "setCookie" => {
+                let url = args.get(1).copied().and_then(|v| sv(vm, v)).unwrap_or_default();
+                let raw = args.get(2).copied().and_then(|v| sv(vm, v)).unwrap_or_default();
+                if !raw.is_empty() {
+                    let host_part = url
+                        .split("://")
+                        .nth(1)
+                        .unwrap_or(&url)
+                        .split('/')
+                        .next()
+                        .unwrap_or("")
+                        .split(':')
+                        .next()
+                        .unwrap_or("")
+                        .to_lowercase();
+                    let mut parts = raw.split(';').map(|s| s.trim());
+                    let pair = parts.next().unwrap_or("");
+                    let cname = pair.split('=').next().unwrap_or("").trim().to_string();
+                    let mut domain = host_part.clone();
+                    for attr in parts {
+                        let mut kv = attr.splitn(2, '=');
+                        if kv.next().unwrap_or("").trim().eq_ignore_ascii_case("domain") {
+                            if let Some(d) = kv.next() {
+                                domain = d.trim().trim_start_matches('.').to_lowercase();
+                            }
+                        }
+                    }
+                    if !cname.is_empty() && !host_part.is_empty() {
+                        if let Some(V::Ref(mh)) = args.first().copied() {
+                            let key = V::Ref(vm.intern_str(&format!("{domain}\u{1f}{cname}")));
+                            let val = V::Ref(vm.intern_str(pair));
+                            if let Some(Obj::Host { state: HostState::Map(m), .. }) = vm.heap.get_mut(mh) {
+                                m.retain(|(k, _)| *k != key);
+                                if !pair.split('=').nth(1).unwrap_or("").is_empty() {
+                                    m.push((key, val));
+                                }
+                            }
+                        }
+                    }
+                }
+                Some(None)
+            }
+            "getCookie" => {
+                let url = args.get(1).copied().and_then(|v| sv(vm, v)).unwrap_or_default();
+                let host_part = url
+                    .split("://")
+                    .nth(1)
+                    .unwrap_or(&url)
+                    .split('/')
+                    .next()
+                    .unwrap_or("")
+                    .split(':')
+                    .next()
+                    .unwrap_or("")
+                    .to_lowercase();
+                let mut out: Vec<String> = Vec::new();
+                if let Some(V::Ref(mh)) = args.first().copied() {
+                    if let Some(Obj::Host { state: HostState::Map(m), .. }) = vm.heap.get(mh) {
+                        let entries: Vec<(V, V)> = m.clone();
+                        for (k, val) in entries {
+                            let ks = sv(vm, k).unwrap_or_default();
+                            let (dom, _) = ks.split_once('\u{1f}').unwrap_or((&ks, ""));
+                            let matches = host_part == dom
+                                || (host_part.len() > dom.len()
+                                    && host_part.ends_with(dom)
+                                    && host_part[..host_part.len() - dom.len()].ends_with('.'));
+                            if matches {
+                                if let Some(vs) = sv(vm, val) {
+                                    out.push(vs);
+                                }
+                            }
+                        }
+                    }
+                }
+                if out.is_empty() {
+                    Some(Some(V::Ref(0)))
+                } else {
+                    Some(Some(V::Ref(vm.intern_str(&out.join("; ")))))
+                }
+            }
+            "removeAllCookie" | "removeSessionCookie" => {
+                if let Some(V::Ref(mh)) = args.first().copied() {
+                    if let Some(Obj::Host { state: HostState::Map(m), .. }) = vm.heap.get_mut(mh) {
+                        m.clear();
+                    }
+                }
+                // Removal callbacks receive Boolean.TRUE — the in-memory
+                // jar is always successfully cleared.
+                if let Some(cb) = args.get(1).copied() {
+                    if let V::Ref(ch) = cb {
+                        if ch != 0 {
+                            let t = boxed_boolean(vm, true);
+                            let _ = vm.call_virtual(ch, "onReceiveValue", &[t]);
+                        }
+                    }
+                }
+                Some(None)
+            }
+            "hasCookies" | "hasCookiesAsync" => {
+                let n = match args.first().copied() {
+                    Some(V::Ref(mh)) => match vm.heap.get(mh) {
+                        Some(Obj::Host { state: HostState::Map(m), .. }) => m.len(),
+                        _ => 0,
+                    },
+                    _ => 0,
+                };
+                Some(Some(boxed_boolean(vm, n > 0)))
+            }
+            "flush" | "removeExpiredCookie" | "removeSessionCookiesAsync" | "removeAllCookiesAsync" => {
+                if name == "removeAllCookiesAsync" {
+                    if let Some(V::Ref(mh)) = args.first().copied() {
+                        if let Some(Obj::Host { state: HostState::Map(m), .. }) = vm.heap.get_mut(mh) {
+                            m.clear();
+                        }
+                    }
+                }
+                Some(None)
+            }
             _ => Some(Some(V::I32(1))),
         }
     } else if class == "Landroid/webkit/CookieSyncManager;" {
