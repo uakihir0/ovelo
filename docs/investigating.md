@@ -44392,3 +44392,5 @@ cont.2296 — rem/ushr 2addr pins GREEN (+2 tests) + instantiate census re-confi
 cont.7057 — markor (MAJOR markdown editor): correct getting-started render — crisp embedded documentation bitmap with correct file list + correct bottom nav (Files/To-Do/QuickNote/LinkBox/More correct selection state) BUT intro-dismiss hit negative (tap inert). letterbox/websiterss render rich; diskusage dark partial; opencomicvine/cherrymusic/quoter blank.
 
 cont.7058 — tuxmath FLAGSHIP render: correct Tux-of-Math-Command logo bitmap + cloud background + correct menu with correct operator icons — high fidelity BUT menu hit-negative (custom canvas menu family). speedtest/osmosis render partial; sepia blank.
+
+cont.7059 — snow CLOSE CHAIN: version dialog correct (correct counts introspection; honest: emoji bullets tofu) → CLOSE fires → main materializes: correct icon-grid header bitmap + correct 1923-custom-icons count + correct cards. apollo/tagmacro render partial; shelter correct shell.
