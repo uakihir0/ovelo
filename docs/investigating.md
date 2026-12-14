@@ -44253,3 +44253,8 @@ cont.2275 — fill-array-data short-width pin GREEN (+1 test):
 - Exact next: aput-wide direct pair pin or new-array negative-size-already-pinned check → maybe sget-object static ref pin; census cadence maintained; deferred list unchanged.
 
 cont.7042 — FOK firewall FLAGSHIP: installed-apps enumeration with correct per-app decoded icons + correct sharedUID introspection (_Apps UID xxxxx) + correct toggle states + correct firewall-off prompt — PackageManager introspection flagship #2 (joins ClassyShark3xodus). reservator/web2pdf render partial; tinykeepass shell.
+
+cont.2277 — int-to-float rounding pin GREEN (+1 test):
+- int_to_float_rounds_to_nearest: 0x7fffffff converts to exactly 2147483648.0f — round-to-nearest not truncation. First-try green.
+- deep-throw census re-confirmed isolated: 7.02 allocs/throw, 1972ns — evidence deep-throw-confirm-cont2276.log.gz.
+- Exact next: long-to-double rounding pin (2^63-1 rounds to 2^63) or long-to-float; census cadence maintained; deferred list unchanged.

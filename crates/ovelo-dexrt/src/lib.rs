@@ -33698,6 +33698,47 @@ fn fill_array_data_short_width_sign_extends() {
     assert_eq!(r, Some(V::I32(-32768)), "elem0 0x8000 must read sign-extended as -32768");
 }
 
+// int-to-float rounding pin (cont.2277): 0x7fffffff is not exactly
+// representable in f32 — conversion must round-to-nearest yielding
+// 2147483648.0f, never truncate downward.
+#[test]
+fn int_to_float_rounds_to_nearest() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/I2f;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 4,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0014, 0xffffu16, 0x7fffu16, // u0-2 const v0,0x7FFFFFFF
+                0x0182, // u3 int-to-float v1,v0 — 12x high byte (B<<4)|A = (0<<4)|1 = 0x01
+                0x0214, 0x0000, 0x4f00u16, // u4-6 const v2,0x4F000000 (2147483648.0f)
+                0x032e, 0x0201, // u7-8 cmpg-float v3,v1,v2 — BB=v1 low=1 CC=v2 high=2 → 0x0201
+                0x030f, // u9 return v3
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/I2f;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("int-to-float invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(0)), "0x7fffffff as f32 must round to 2147483648.0f exactly");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
