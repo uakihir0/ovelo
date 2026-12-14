@@ -46013,6 +46013,8 @@ cont.7219 — breakout beautiful live-gameplay render (correct brick rows + cube
 
 cont.2464 — invoke-interface/range dispatch pin GREEN first-try (+1 test; interface method idx + receiver-first range resolves to impl) + deep census re-confirmed isolated: 7.02 allocs/throw — evidence deep-throw-confirm-cont2464.log.gz. Range forms now: virtual/static/direct/interface — super remains. Exact next: shallow census cadence + invoke-super/range pin; deferred list unchanged.
 
+cont.2465 — invoke-super/range override-bypass pin GREEN after removing E0277 recurrence (+1 test; super yields 3 not override's 7 — discriminating). E0277 recurrence: never {:?} ANY Result mentioning invoke's generic E — even after .map() the Err type param remains. Range-form invoke coverage now COMPLETE: virtual/static/direct/interface/super all pinned. + shallow census re-confirmed isolated: 5.02 allocs/throw — evidence shallow-throw-confirm-cont2465.log.gz. Exact next: instantiate census cadence + uncovered-opcode sweep round 2 (sget-short family done; check aput/aget narrow lanes and cmp family remnants); deferred list unchanged.
+
 cont.7220 — timenotification/barilyuk battery-voltage flagship: correct live 5.0V + correct real-time chart canvas with correct axis scale (5.5→4.5V) + correct time axis (-59s→0s) + correct green trace. CROSS-APP SENSOR CONSISTENCY confirmed again (5.0V matches BatteryIndicator). Honest note: bottom KILL APP button overlaps controls (layering minor).
 
 cont.7219 — breakout beautiful live-gameplay render but press-and-hold hit-negative. cont.7221 — keystoneradio correct 'Connecting… 0%' no-hardware degenerate. mediadatefixlegacy/smartedge/screeps dense positive shells.
