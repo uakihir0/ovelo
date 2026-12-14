@@ -44566,3 +44566,7 @@ cont.2313 — double-to-int boundary pin GREEN (+1 test):
 cont.2314 — long-to-float rounding pin GREEN (+1 test):
 - long_to_float_rounds_large_values_to_nearest: 16777217L → 16777216.0f round-to-nearest-even exact (cmpl 0) — first-try green.
 - Exact next: int-to-double exactness pin (all ints exact in double) or float-to-byte; census cadence maintained; deferred list unchanged.
+
+cont.2315 — int-to-double exactness pin GREEN (+1 test) + full-suite re-verify:
+- int_to_double_is_exact_for_int_max: INT_MAX → 2147483647.0 exact — first-try green. Post-merge re-verify: 1161 passed / 19 ignored / 0 failed (1180 total).
+- Exact next: float-to-byte/short/char conversion pins (narrowing conversions) or long-to-int truncation; census cadence maintained; deferred list unchanged.

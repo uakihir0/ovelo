@@ -36010,6 +36010,49 @@ fn long_to_float_rounds_large_values_to_nearest() {
     assert_eq!(r, Some(V::I32(0)), "16777217L as float must equal 16777216.0f exactly (round-to-nearest-even)");
 }
 
+// int-to-double exactness pin (cont.2315): every 32-bit int is exact
+// in double — INT_MAX converts bit-exactly to 2147483647.0 (cmpl 0).
+#[test]
+fn int_to_double_is_exact_for_int_max() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/I2dx;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 6,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                // const v0,0x7fffffff — 31t op 0x14: AA=0; s32 LE units 0xffff,0x7fff
+                0x0014, 0xffffu16, 0x7fffu16,
+                0x0183, // int-to-double v1,v0 — op 0x83; 12x high byte (B<<4)|A: A=v1,B=v0 → 0x01 — wide dest pair v1,v2
+                // const-wide v3,2147483647.0 — units 0,0xffc0,0xffff,0x41df — AA=3 → 0x0318
+                0x0318, 0x0000, 0xffc0u16, 0xffffu16, 0x41dfu16,
+                // cmpl-double v5,v1,v3 — op 0x2f: AA=5; BB=v1 low, CC=v3 high → 0x0301
+                0x052f, 0x0301,
+                0x050f, // return v5
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/I2dx;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("int-to-double invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(0)), "INT_MAX as double must equal 2147483647.0 exactly");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
