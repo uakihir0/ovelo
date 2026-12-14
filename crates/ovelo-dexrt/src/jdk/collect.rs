@@ -3199,6 +3199,27 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
             let source = list_snapshot(vm, h).unwrap_or_default();
             let (a, b) = (i32v(args[1]), i32v(args[2]));
             if a < 0 || b > source.len() as i32 {
+                // Negative-index capture (cont.7127): the feeder JSON
+                // lexer crash chain — dump the list's first elements
+                // and the java stack so the exact input and caller
+                // computation are pinned instead of inferred.
+                if crate::dbg_flag("OVELO_SUBLISTDBG") {
+                    let preview: Vec<String> = source
+                        .iter()
+                        .take(12)
+                        .map(|v| format!("{v:?}"))
+                        .collect();
+                    eprintln!(
+                        "[sublistdbg] subList({a},{b}) size={} elems={:?} stack={:?}",
+                        source.len(),
+                        preview,
+                        vm.describe_stack()
+                            .iter()
+                            .take(6)
+                            .cloned()
+                            .collect::<Vec<_>>()
+                    );
+                }
                 return Err(vm.throw_builtin(
                     "Ljava/lang/IndexOutOfBoundsException;",
                     &format!("subList({a}, {b}) on size {}", source.len()),
