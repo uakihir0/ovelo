@@ -27183,6 +27183,71 @@ fn invoke_static_argument_arrives_exactly() {
     assert_eq!(r, Some(V::I32(10)), "5 passed in must double to exactly 10");
 }
 
+// Two-argument invoke pin (cont.2145): two registers passed through
+// the 35c nibble packing (C low, D next) must arrive in the callee's
+// two tail parameter slots in the right ORDER — swapped nibbles are
+// the classic multi-arg defect.
+#[test]
+fn invoke_static_two_args_arrive_in_order() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/To;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![
+            M {
+                name: "sub",
+                lits: &[],
+                ret: "I",
+                params: &["I", "I"],
+                is_virtual: false,
+                regs: 2,
+                ins: 2,
+                outs: 0,
+                insns: vec![
+                    0x0091, 0x0100, // sub-int v0,v0,v1 — 23x: BB low byte, CC high byte
+                    0x000f, // return v0
+                ],
+                tries: vec![],
+            },
+            M {
+                name: "caller",
+                lits: &[],
+                ret: "I",
+                params: &[],
+                is_virtual: false,
+                regs: 2,
+                ins: 0,
+                outs: 2,
+                insns: vec![
+                    0x7012, // const/4 v0,7
+                    0x2112, // const/4 v1,2
+                    0x2071, 0x0000, 0x0010, // invoke-static {v0,v1}, sub — count=2 bits12-15; C=v0 low nibble, D=v1 next
+                    0x000c, // move-result(-object) v0
+                    0x000f, // return v0
+                ],
+                tries: vec![],
+            },
+        ],
+    };
+    let (mut bytes, ix) = build(&[cls]);
+    let ci = ix.m("Lpin/To;", "sub") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x2071 {
+            bytes[i + 2..i + 4].copy_from_slice(&ci.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/To;", "caller").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("two-arg invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(5)), "7-2 must be exactly 5 — arg order matters");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern

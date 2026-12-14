@@ -43036,6 +43036,10 @@ cont.2144 — argument-passing pin GREEN:
 - 35c nail-down: arg count is bits 12-15 (HIGH nibble of high byte), G/5th-reg bits 8-11 — inverted from the naive reading; a count-in-low-nibble encoding silently passes ZERO arguments (fifth fixture-encoding catch class).
 - Exact next: census re-confirmation; one correctness pin per segment; deferred list unchanged.
 
+cont.2145 — two-argument invoke pin GREEN:
+- invoke_static_two_args_arrive_in_order: 7,2 through the 35c nibble packing subtract to exactly 5 — argument ORDER through the C/D nibbles pinned. Suite 1018+.
+- Exact next: guest-side invoke-virtual pin; census re-confirmation; deferred list unchanged.
+
 ## cont.6879 — EFAB "Add"-label leaf CLOSED as device-faithful (upstream source ground truth); P_CONTEXT constructor seeding + pseudo-slot collision fix
 
 **The multi-session EFAB transparent-text leaf was a false premise.** Full
