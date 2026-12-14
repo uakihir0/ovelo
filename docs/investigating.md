@@ -44657,6 +44657,10 @@ cont.2326 — invoke-static/range wide-argument pin GREEN (+1 test):
 - invoke_static_range_passes_wide_argument_pair: full 64-bit value through range pair bit-exact — first-try green.
 - Exact next: scalar census cadence re-confirm + aput-wide index-boundary or wide move-result pairing pin; deferred list unchanged.
 
+cont.2327 — sub-long/2addr operand-order pin GREEN (+1 test):
+- sub_long_2addr_operand_order_is_dest_minus_src: 10L-32L=-22 — first-try green. Wide 2addr family opened; op table confirmed 0xbb add/0xbc sub/0xbd mul-long/2addr.
+- Exact next: div-long/2addr order pin + scalar census cadence; deferred list unchanged.
+
 cont.7087 — libretube MAJOR: correct shell + correct 'Nothing here' empty state — trending feed absent (API family) + button labels white-on-purple contrast defect specimen. skillapp correct dark empty-state. monocles.mail contentful render.
 
 cont.7080 — gate-suite validity constraint discovered the hard way (r28 confound):
@@ -44672,3 +44676,7 @@ cont.7080 — gate-suite validity constraint discovered the hard way (r28 confou
   updates land mid-suite, but that design assumes a quiescent tree.
 
 cont.7088 — just24hours SKIP chain: correct giant-clock onboarding → SKIP fires → main screen countdown clock materializes. robozzle severe specimen: measure/layering collapse with multiple screens (sync+puzzle-list+terms) overlapping simultaneously — ttleditor family. minesweeper secuso contentful render.
+
+cont.2328 — div-long/2addr operand-order pin GREEN (+1 test):
+- div_long_2addr_operand_order_is_dest_over_src: 7L/2L=3 — first-try green.
+- Exact next: scalar census cadence re-confirm + rem-long/2addr order pin; deferred list unchanged.
