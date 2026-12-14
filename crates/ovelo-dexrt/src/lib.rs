@@ -37088,6 +37088,37 @@ fn shl_long_2addr_shifts_wide_in_place() {
     };
 }
 
+// ushr-long/2addr fill pin (cont.2333): negative wide value shifts
+// logically in place — zeros fill the high bits.
+#[test]
+fn ushr_long_2addr_zero_fills() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Ushl2a;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "J",
+            params: &[],
+            is_virtual: false,
+            regs: 4,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0018, 0xffffu16, 0xffffu16, 0xffffu16, 0xffffu16, // const-wide v0,-1
+                0x4212, // const/4 v2,4 — lit bits12-15=4, A bits8-11=2 → 0x4212
+                0x20c5, // ushr-long/2addr v0,v2 — op 0xc5; high byte (B<<4)|A: A=0,B=2 → 0x20
+                0x0010, // return-wide v0
+            ],
+            tries: vec![],
+        }],
+    };
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
