@@ -42786,3 +42786,5 @@ cont.6893 — cofi: FLAGSHIP deep chain verified (compose hit-positive #9). Reci
 cont.6894 — wave: microtimer correct render, lightning shell.
 
 cont.6895 — wave: micromath worksheet shell.
+
+cont.6896 — lifecounter: SKIP chain verified; correct 5-mana-color onboarding wheel; main counter screen shows correct 20-life totals and control bar but honest measure defect: player panels squash into thin ellipses (measure family).
