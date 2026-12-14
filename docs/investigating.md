@@ -44142,3 +44142,25 @@ cont.2267 — if-eq reference identity pin GREEN (+1 test, both directions):
 - Exact next: if-ne inverse reference pin or if-ne int pin; then two-register comparison family complete; census cadence maintained; deferred list unchanged.
 
 cont.7033 — nitroshare SKIP CHAIN: onboarding (rich phone-mock bitmap) → SKIP fires → main UI materializes: correct no-transfers empty state + upload FAB + correct title. tunefriend/nitterizeme/salty dark shells (native/web families); meteroid dark.
+
+cont.7030 — AnkiDroid Reviewer crash ROOT-CAUSED (core study-flow defect):
+deck tap → "Opening Reviewer" fires → Reviewer activity starts → onCreate
+spins ~245M+ instructions in Lqu;.g()V at +0034 → instruction budget
+exceeded → the reviewer never renders and the app falls back to the
+DeckPicker. Disassembly (androguard — pip-installable dex tooling, new
+harness capability) shows qu.g() is NanoHTTPD's start(): it creates the
+ServerSocket, spawns the "NanoHttpd Main Listener" thread, then spin-waits
+on the listener's bound-flag (`+0050 iget-boolean Loe5;->o`). On device
+the listener thread runs concurrently, binds, sets the flag, and the spin
+exits; in ovelo Thread.start only QUEUES the runnable, the spinning main
+activation never yields to the drain, the listener never runs — a
+cross-thread spin-wait starvation deadlock. AnkiDroid uses NanoHTTPD to
+serve card media/content, so the entire study/review flow — the app's
+core feature — depends on it. This is the same structural family as the
+nested-drain problem but simpler: the child thread would PARK ITSELF in
+accept() right after binding, so a child-first synchronous slice at
+Thread.start (run the child until its first park/quantum before returning
+to the parent) fixes the ordering without needing full coroutine-backed
+main activations. The pattern generalizes — start-thread-then-spin/join
+is a pervasive Android idiom. Repro: boot com.ichi2.anki.a, tapview
+Default, watch logcat for the budget cascade.
