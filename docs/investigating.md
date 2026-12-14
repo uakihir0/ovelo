@@ -44105,3 +44105,5 @@ cont.2264 — typed static narrow read pins GREEN (+2 tests):
 - static_boolean_field_reads_masked: boolean static 0xff reads back exactly 1. Opcode correction: sput-boolean=0x6a (not 0x6b=sput-byte).
 - NOTE: legacy static_field_persists pin uses 0x69 (sput-object) for an int field and passes because the engine stores width-uniformly — opcode-width strictness is NOT enforced at runtime; benign but worth knowing.
 - Exact next: array-length of object-array or iget-byte/iboolean typed instance reads or shl-long-lit forms; census cadence maintained; deferred list unchanged.
+
+cont.7031 — motioneyeclient: correct empty-state render (dark theme, correct title/icons) but FAB hit-negative (coordinate tap inert) — FAB hit-failure family specimen. openstud/flowitgame/infraarcana: dark/blank shells (native or measure families).
