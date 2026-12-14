@@ -43689,6 +43689,8 @@ or tint resolution divergence specific to this app's toolbar theme
 text is lightly clipped ("emulate"). Both cosmetic; file functionality
 is correct.
 
+cont.6997 — gita SCRIPTURE CHAIN: chapter list enumerates → tap fires → Chapter 1 full verses render with correct numbering + accurate translation content (Bhagavad Gita reading workflow end-to-end). Honest measure defect: chapter-number/title glue. hebrewcal/noice/forgetmenot/vanilla: shells/dark.
+
 cont.2210 — rem-long dividend-sign pin GREEN:
 - rem_long_follows_dividend_sign: -7%3=-1, 7%-3=+1 — truncated division sign semantics pinned. Fixture catch: rem-long is 0x9f not 0xa1 (or-long) — verified at decode site before running. Suite 1075+.
 - Exact next: rem-int dividend-sign complement or double arithmetic pin; deferred list unchanged.
