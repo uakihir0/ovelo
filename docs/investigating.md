@@ -41357,3 +41357,5 @@ cont.6665 — gpstest system introspection verified — GPS fields correct zero-
 cont.6666 — manuelmaly.hn: shell renders with persistent loading spinner; HN fetch never completes after 12s (async network starvation family evidence).
 
 cont.6667 — soothingloop dialog-dismiss chain verified — full sound mixer (noise/nature sections w/ vector icons + volume sliders). kiss launcher black negative.
+
+cont.6668 — fireflyiii: sign-in render positive, DEMO tap no navigation (network-handshake family). easy_xkcd: appbar w/ correct live comic count 3336 (network introspection positive) but body spinner.
