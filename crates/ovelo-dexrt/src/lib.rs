@@ -24244,6 +24244,74 @@ fn shape_cache_hit_path_preserves_overload_resolution() {
     }
 }
 
+// shape_cache key-separation pin (cont.2089): arity-0 and arity-1
+// constructors on the SAME class share the (di, def_i, fnv("<init>"))
+// key prefix and differ only in nslots — pins that the slots key
+// component actually separates them in the cache (a key collision
+// here would cross-resolve constructors).
+#[test]
+fn shape_cache_separates_same_name_ctors_by_slots() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/K;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[("I", "which")],
+        methods: vec![
+            M {
+                name: "<init>",
+                lits: &[],
+                ret: "V",
+                params: &[],
+                is_virtual: false,
+                regs: 2,
+                ins: 1,
+                outs: 0,
+                insns: vec![
+                    0x1012, // const/4 v0,1
+                    0x1059, 0x0000, 0x0000, // iput v0,v1(this)
+                    0x000e,
+                ],
+                tries: vec![],
+            },
+            M {
+                name: "<init>",
+                lits: &[],
+                ret: "V",
+                params: &["I"],
+                is_virtual: false,
+                regs: 3,
+                ins: 2,
+                outs: 0,
+                insns: vec![
+                    0x2012, // const/4 v0,2
+                    0x1059, 0x0000, 0x0000, // iput v0,v1(this)
+                    0x000e,
+                ],
+                tries: vec![],
+            },
+        ],
+    };
+    let (mut bytes, ix) = build(&[cls]);
+    let f = ix.f("Lpin/K;", "which") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x1059 {
+            bytes[i + 2..i + 4].copy_from_slice(&f.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    // Interleave arities so each resolution hits a cache populated by
+    // the other — cross-contamination would surface immediately.
+    for _ in 0..10 {
+        let h0 = vm.instantiate_with("Lpin/K;", &[]).unwrap();
+        let h1 = vm.instantiate_with("Lpin/K;", &[V::I32(9)]).unwrap();
+        assert_ne!(h0, 0);
+        assert_ne!(h1, 0);
+        assert_ne!(h0, h1);
+    }
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern

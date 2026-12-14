@@ -42393,3 +42393,8 @@ cont.6802 — andstatus: correct version introspection; GET STARTED navigates bu
 cont.6803 — neutrinote: correct date introspection BUT decisive fmt-family evidence #3 "JustNowPattern JustNowPastSuffix" relative-time placeholders unfilled.
 
 cont.6804 — classyshark3xodus: FLAGSHIP installed-apps enumeration (correct icons per app, tracker counts, dates). Rich PackageManager introspection end-to-end.
+
+cont.2089 — census re-confirm + cache-key separation pin:
+- Scalar dispatch 633ns/4.00 allocs/call on current tree (evidence: scalar-confirm-cont2089.log.gz) — holds through all merges.
+- New pin GREEN: shape_cache_separates_same_name_ctors_by_slots — arity-0/arity-1 <init> sharing the (di,def_i,fnv) key prefix interleaved 10x each never cross-resolve; slots key component separation pinned. Suite 958.
+- Exact next: census re-confirmation after merges; one correctness pin per segment; deferred list unchanged.
