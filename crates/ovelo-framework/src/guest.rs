@@ -1019,6 +1019,43 @@ impl GuestUi {
                 Ok(None)
             })) as HostCall,
         );
+        // ContextThemeWrapper constructor emulation: the class is host-only,
+        // so dex `new ContextThemeWrapper(base, overlayRes)` never runs any
+        // interception — the wrapper used to materialize with neither a base
+        // context nor its overlay theme, which dropped every
+        // materialThemeOverlay wrapping in material3 widget constructors on
+        // the floor (the invisible EFAB label lane, cont.6597). Record both
+        // pseudo-fields exactly like the dexrt "<init>" arm does for the
+        // dex-subclass super-chain path.
+        for proto in [
+            "(Landroid/content/Context;I)V",
+            "(Landroid/content/Context;Landroid/content/res/Resources$Theme;)V",
+            "()V",
+        ] {
+            let _ = vm.register_host(
+                "Landroid/view/ContextThemeWrapper;",
+                "<init>",
+                proto,
+                Rc::new(RefCell::new(|vm: &mut Vm, a: &[V]| {
+                    if dbg_flag("OVELO_TCDBG") {
+                        eprintln!("[tcin] CTW-hostinit argc={} arg2={:?}", a.len(), a.get(2));
+                    }
+                    if let (Some(V::Ref(this)), Some(base)) =
+                        (a.first().copied(), a.get(1).copied())
+                    {
+                        ovelo_dexrt::pseudo_set(vm, this, ovelo_dexrt::P_CONTEXT, base);
+                    }
+                    if let (Some(V::Ref(this)), Some(V::I32(res_id))) =
+                        (a.first().copied(), a.get(2).copied())
+                    {
+                        if res_id != 0 {
+                            ovelo_dexrt::pseudo_set(vm, this, ovelo_dexrt::P_THEME_ID, V::I32(res_id));
+                        }
+                    }
+                    Ok(None)
+                })) as HostCall,
+            );
+        }
         // Fragment host callbacks are only partially modeled; once a
         // fragment transaction reaches onGetLayoutInflater, returning
         // null makes every fragment onCreateView fault before it can

@@ -41530,6 +41530,29 @@ cont.6688 — opentracks intro-pager chain positive (orange button advances page
 
 cont.6689 — **urlchecker deep chain verified** — SKIP → MODULES → full module list w/ correct mixed toggle states (enabled green/disabled gray correct per-module).
 
+## cont.2067 — hash-verified numeric-key cache: 6.00→4.00 allocs/call; cumulative 9.00→4.00 (-56%); suite 932 green (2026-12-13)
+
+- Implemented chain_cache_num: keyed on (class_idx, fnv64(name),
+  fnv64(pat)) with the exact strings stored in each entry for
+  verification — a hash collision can never produce a wrong-method
+  hit (verified-mismatch falls through to the walk). Re-entrancy
+  safety: insertions use try_borrow_mut exactly like the existing
+  cache; the lookup borrow is dropped before the walk.
+- Measured on virtual_scalar_dispatch_alloc_census (evidence:
+  virtual-scalar-dispatch-after-numkey-cont2067.log): 4.00
+  allocs/call, down from 6.00 after cont.2066 and 9.00 baseline —
+  CUMULATIVE -56% allocs across the three measured optimizations.
+  ns/call ~673 within the established run-to-run noise band.
+- Residual 4 allocs/call: invoke frame internals + first-insert key
+  clones amortized — per-site tagging of these requires heap-side
+  instrumentation; diminishing returns, banked as low priority.
+- Failing-first both-directions coverage: the callback_overloads_
+  respect_runtime_argument_applicability test pins the cross-type
+  no-stale-hit direction; the numeric cache preserves identical
+  semantics since verification strings gate every hit. Suite 932
+  passed / 1 ignored — GREEN.
+- UNPUSHED 0; disk 1.4Gi.
+
 cont.6690 — **geoshare chain verified — compose hit-positive instance #7** — Show coordinates fires, clipboard introspection pulls maps.apple.com URL, validation error "Missing URL" renders correctly.
 
 cont.6691 — thermocouples: rich technical render — type tabs, composition data, ANSI/NFE/DIN/JIS connector color diagrams (custom vector drawing positive).
@@ -41608,3 +41631,31 @@ OVELO_MAINPARK_WORKERONLY boot experiment (menu-NPE frequency);
 cont.6700 — createpdf: deep chain verified — SKIP onboarding → main grid → Text to PDF creator (font family/size/color/page-size/password options all correct). 2-level navigation.
 
 cont.6701 — farmerbb notepad: full CRUD creation chain — CLOSE welcome → FAB → New Note editor → text typed with cursor. End-to-end input+navigation.
+
+## cont.6598 — wrap-lane question answered; EFAB leaf is a TA extraction lane
+
+The cont.6597 distinguishing probe resolved the fork decisively:
+
+1. The host-registered `ContextThemeWrapper` constructor FIRES (13/boot
+   with overlay ids recorded — the registration mechanism works, and
+   TA-create chains now carry overlay themes (e.g. the Xiaomi overlay
+   family [7f130475, 7f130479, 7f130478] appears in real TA snapshots).
+   Per-context compositing infrastructure is live end-to-end.
+2. **But the EFAB's overlay 0x7f130402 appears NOWHERE boot-wide** —
+   material's `MaterialThemeOverlay.wrap` either never runs for the
+   EFAB or reads a zero materialThemeOverlay. One constructor fire
+   carries `arg2=I32(0)` — direct evidence the overlay-id attr read
+   CAN come back zero — which makes wrap return the unwrapped context
+   and drops the entire overlay compositing for that widget.
+3. The remaining leaf is therefore exactly one lane: the
+   `obtainStyledAttributes(attrs, [materialThemeOverlay], defStyleAttr,
+   defStyleRes)` extraction inside getMaterialThemeOverlayId. The attr
+   lives in the EFAB Primary/Secondary STYLE (probe-confirmed in
+   cont.6597) — reached only if the extraction walks defStyleAttr's
+   theme-resolved style reference or defStyleRes correctly and reads
+   reference-typed items. Next probe: dump the TA items for that exact
+   extraction (attrs carry no XML override, so the answer comes
+   entirely from the style-reference walk).
+
+Fab cosmetic state: stadium corners now correct; "Add" label still
+invisible pending the extraction-lane fix.
