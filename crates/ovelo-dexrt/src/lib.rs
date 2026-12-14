@@ -26389,6 +26389,48 @@ fn countdown_loop_iterates_exactly() {
     assert_eq!(r, Some(V::I32(6)), "3+2+1 must accumulate to 6");
 }
 
+// Float arithmetic pin (cont.2128): int-to-float conversion,
+// add-float, and float-to-int must compose exactly — the float lane
+// is nearly uncovered and every guest math path depends on the
+// conversion pair agreeing with the arithmetic. 5.0+5.0 must be 10.
+#[test]
+fn float_arithmetic_roundtrip_is_exact() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Fl;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 3,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x5012, // const/4 v0,5
+                0x0182, // int-to-float v1,v0 — 12x: op|A<<8|B<<12
+                0x02a6, 0x0101, // add-float v2,v1,v1 — BB low byte, CC high byte
+                0x2287, // float-to-int v2,v2 — sum lives in v2 (add dest), not v1
+                0x020f, // return v2
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Fl;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("float invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(10)), "5.0f + 5.0f must convert back to 10");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern

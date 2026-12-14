@@ -42934,3 +42934,7 @@ cont.2127 — backward-branch loop pin GREEN:
 - Exact next: wide-arithmetic lane probe; census re-confirmation; deferred list unchanged.
 
 cont.6924 — timetable: deep dialog chain — DO NOT SHOW AGAIN fires → setup prompt → OK fires → full first-run settings screen materializes (school start time, subject duration 60, week options). Honest caveat: time field shows "8:0" truncated (measure/clip). ghostsq.commander home renders correctly with all plugin icons. schulrechner/oc/sgaod/pwg/etb probed.
+
+cont.2128 — float arithmetic pin GREEN:
+- float_arithmetic_roundtrip_is_exact: int-to-float(5) + add-float self + float-to-int = exactly 10 — conversion pair and float arithmetic compose correctly. Float lane opened. Fixture traps documented: float-to-int is op 0x87 (0x84 is long-to-int — readback through the wrong conversion yields the pre-add value, a deceptive near-miss); conversion dest must be the add's output register.
+- Exact next: double-arithmetic pin; census re-confirmation; deferred list unchanged.
