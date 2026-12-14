@@ -36207,6 +36207,110 @@ fn int_to_short_sign_extends_low_bits() {
     assert_eq!(r, Some(V::I32(-32768)), "0x18000 narrow to short must sign-extend → -32768");
 }
 
+// array-is-object instanceof pin (cont.2318): arrays are objects in
+// the type lattice — an int[] instance must satisfy instanceof Object.
+#[test]
+fn array_instance_satisfies_instanceof_object() {
+    ovelo_dex::testdex::extra_type("[I");
+    ovelo_dex::testdex::extra_type("Ljava/lang/Object;");
+    let cls = C {
+        ext: false,
+        class: "Lpin/Aio;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 4,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x1012, // u0: const/4 v0,1 — size 1
+                0x0123, 0x0000, // u1-2: new-array v1,v0,[I — op 0x23; type idx patched
+                0x1220, 0x0000, // u3-4: instance-of v2,v1,Ljava/lang/Object; — op 0x20 22c high byte (B<<4)|A: A=v2=2,B=v1=1 → 0x12? — careful: A bits8-11=2, B bits12-15=1 → high byte 0x12 → 0x1220 — patched type idx
+                0x020f, // u5: return v2
+            ],
+            tries: vec![],
+        }],
+    };
+    let (mut bytes, ix) = build(&[cls]);
+    let arrty = ix.t("[I") as u16;
+    let objty = ix.t("Ljava/lang/Object;") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        let w = u16::from_le_bytes([bytes[i], bytes[i + 1]]);
+        if w == 0x0123 {
+            bytes[i + 2..i + 4].copy_from_slice(&arrty.to_le_bytes());
+        } else if w == 0x1220 {
+            bytes[i + 2..i + 4].copy_from_slice(&objty.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Aio;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("array instanceof invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(1)), "int[] must satisfy instanceof Object");
+}
+
+// check-cast array-to-Object pin (cont.2319): casting an int[] to
+// Object must PASS (arrays are objects) — control reaches the success
+// path exactly.
+#[test]
+fn check_cast_array_to_object_passes() {
+    ovelo_dex::testdex::extra_type("[I");
+    ovelo_dex::testdex::extra_type("Ljava/lang/Object;");
+    let cls = C {
+        ext: false,
+        class: "Lpin/Cca;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 3,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x1012, // u0: const/4 v0,1
+                0x0123, 0x0000, // u1-2: new-array v1,v0,[I — patched
+                0x011f, 0x0000, // u3-4: check-cast v1,Ljava/lang/Object; — op 0x1f 21c AA=v1 → 0x011f; type idx patched
+                0x1212, // u5: const/4 v2,1 — success path reached only if no throw; lit 1 A=2 → 0x1212
+                0x020f, // u6: return v2
+            ],
+            tries: vec![],
+        }],
+    };
+    let (mut bytes, ix) = build(&[cls]);
+    let arrty = ix.t("[I") as u16;
+    let objty = ix.t("Ljava/lang/Object;") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        let w = u16::from_le_bytes([bytes[i], bytes[i + 1]]);
+        if w == 0x0123 {
+            bytes[i + 2..i + 4].copy_from_slice(&arrty.to_le_bytes());
+        } else if w == 0x011f {
+            bytes[i + 2..i + 4].copy_from_slice(&objty.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Cca;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("check-cast array-to-Object must not throw"),
+    };
+    assert_eq!(r, Some(V::I32(1)), "cast must pass and reach success path");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern

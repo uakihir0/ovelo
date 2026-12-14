@@ -44585,6 +44585,10 @@ cont.2317 — narrowing conversion pins GREEN (+3 tests):
 - int_to_byte sign-extends low8 / int_to_char zero-extends low16 / int_to_short sign-extends low16 — first-try green all three. Conversion matrix now complete: widening exact, narrowing canonical, float rounding/truncation/saturation, both widths.
 - Exact next: float-to-byte/char/short double-narrowing or deep census cadence re-confirm; deferred list unchanged.
 
+cont.2318 — array-is-object instanceof pin GREEN (+1 test):
+- array_instance_satisfies_instanceof_object: int[] satisfies instanceof Object — arrays correct in the type lattice. extra_type needed for BOTH "[I" and "Ljava/lang/Object;".
+- Exact next: check-cast array-to-Object passes / array covariance matrix; census cadence maintained; deferred list unchanged.
+
 cont.7079 — webview depth session: cookies, settings contract, native UA forwarding:
 - Genuine in-memory android.webkit CookieManager jar (HostState::Map keyed domain\u{1f}name):
   setCookie/getCookie RFC-6265-lite (Domain-attr cookies suffix-match subdomains, host-only exact),
@@ -44608,3 +44612,7 @@ cont.7079 — webview depth session: cookies, settings contract, native UA forwa
   (album-per-tab) only renders the primary. No repro yet of staleness since tab switches may reload.
 
 cont.7080 — starcom.snd webradio PLAY CHAIN: correct mascot+speaker bitmaps → PLAY tap fires → button correctly flips to STOP — internet-radio streaming state machine end-to-end (audio pipeline live). lembra: correct empty state BUT bitmap-duplication family specimen #4 — close-X icon repeated 8x in a row (joins VLC cone/flip_a_coin/aegis).
+
+cont.2319 — check-cast array-to-Object pin GREEN (+1 test):
+- check_cast_array_to_object_passes: int[] casts to Object without throwing — first-try green. Array type-lattice coverage complete (instanceof + check-cast both directions).
+- Exact next: array-store primitive mismatch reject or deep census re-confirm cadence; deferred list unchanged.
