@@ -44815,6 +44815,10 @@ cont.2352 — invoke-direct constructor chaining pin GREEN (+1 test) + instantia
 
 cont.7107 — opencalculator compose keypad renders high-fidelity correct. Key taps: display state changed (0 appears) + small badge artifacts appear on keys but NO digits entered — compose keypad hit-negative PERSISTS under latest lane pins (canonical specimen unchanged). urlchecker/pendulums/marswallpaper contentful renders.
 
+cont.2353 — full-suite re-verification of post-merge tree: 1236 passed / 0 failed / 19 ignored, all green — concurrent-session lib.rs auto-merges compose cleanly with this era's pins. Exact next: fill-array at-capacity boundary or iput-wide null receiver pin; census cadence maintained; deferred list unchanged.
+
+cont.2353 — iput-wide null receiver pin GREEN (+1 test) + full-suite re-verification 1236/0/19 all green. Fixture lesson: testdex ifields/sfields tuples are (TYPE, NAME) order — cont.2352's reversed declaration passed self-consistently only because extra_fref matched the same reversal; fixed both to proper order. Null-fault family now covers iget/iput/invoke-virtual/iput-wide. Exact next: fill-array at-capacity boundary or iget-wide null pin; census cadence maintained; deferred list unchanged.
+
 cont.7108 — geoshare compose chain partial: correct high-fidelity main + correct welcome card → Random link FIRES input population with random geo URI (generation end-to-end). Honest caveats: input text renders scrambled/overlapping (text-overflow defect); Show coordinates produces no visible result (parse chain unverified).
 
 cont.7109 — bitcointicker LIVE MARKET FLAGSHIP: correct BTC/EUR 43,472 + correct down 1.92% 24HRS indicator + correct USD cross-rate 46,721 + correct currency toggle states + correct time-range slider. Live market data end-to-end. Honest caveat: price-history chart canvas empty (chart-canvas family). billthefarmer.notes/quaap.primary contentful renders.

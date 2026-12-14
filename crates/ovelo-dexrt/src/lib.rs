@@ -3666,6 +3666,9 @@ impl Vm {
             fields: HashMap::new(),
         });
         self.mark_view_alloc(h, ty);
+        if crate::dbg_flag("OVELO_REFDBG") {
+            eprintln!("[refdbg] instantiate_ctor class={} midx={}", class_desc, self.describe_method(midx));
+        }
         let mut a = Vec::with_capacity(args.len() + 1);
         a.push(V::Ref(h));
         a.extend_from_slice(args);
@@ -38227,7 +38230,7 @@ fn invoke_direct_chains_superclass_constructor() {
         sup: None,
         ifaces: &[],
         sfields: &[],
-        ifields: &[("f", "I")],
+        ifields: &[("I", "f")],
         methods: vec![M {
             name: "<init>",
             lits: &[],
@@ -38326,6 +38329,52 @@ fn invoke_direct_chains_superclass_constructor() {
         Some(V::I32(7)),
         "superclass constructor must have initialized f through the chain"
     );
+}
+
+// iput-wide null receiver fault pin (cont.2353): storing a wide value
+// through a null receiver faults before any write — the null-fault
+// family extends across widths.
+#[test]
+fn iput_wide_on_null_receiver_throws() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Ipuw;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[("J", "g")],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "V",
+            params: &[],
+            is_virtual: false,
+            regs: 5,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0012, // u0: const/4 v0,0 — null receiver
+                0x0116, 0x03e8, // u1-2: const-wide/16 v1,1000 — 21s AA full high byte = 1 → 0x0116
+                0x015a, 0x0000, // u3-4: iput-wide v1,v0,g — 22c (B<<4)|A = (0<<4)|1 = 0x01, op 0x5a; field idx patched; must fault on null
+                0x000e, // u5: return-void — unreached if correct
+            ],
+            tries: vec![],
+        }],
+    };
+    ovelo_dex::testdex::extra_fref("Lpin/Ipuw;", "J", "g");
+    let (mut bytes, ix) = build(&[cls]);
+    let fidx = ix.f("Lpin/Ipuw;", "g") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x015a {
+            bytes[i + 2..i + 4].copy_from_slice(&fidx.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Ipuw;", "mk").into();
+    match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(_) => panic!("iput-wide on null receiver must throw"),
+        Err(_) => {}
+    }
 }
 
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
