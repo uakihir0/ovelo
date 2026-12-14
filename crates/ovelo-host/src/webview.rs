@@ -54,6 +54,10 @@ pub enum WebViewRequest {
     },
     /// Apply a WebSettings custom user agent to the native browser.
     SetUserAgent(String),
+    /// Enable or disable JavaScript execution (WebSettings contract).
+    SetJavaScriptEnabled(bool),
+    /// Android textZoom percentage — approximated by WK page zoom.
+    SetTextZoom(f64),
 }
 
 /// A main-frame navigation milestone reported by the native browser overlay.
@@ -470,6 +474,19 @@ mod macos {
                             unsafe {
                                 wv.evaluateJavaScript_completionHandler(&js, None);
                             }
+                        }
+                    }
+                    WebViewRequest::SetJavaScriptEnabled(enabled) => {
+                        let prefs = unsafe { wv.configuration().preferences() };
+                        unsafe {
+                            prefs.setJavaScriptEnabled(enabled);
+                        }
+                    }
+                    WebViewRequest::SetTextZoom(zoom) => {
+                        // Android textZoom is a percent; page zoom is a
+                        // factor. Approximation documented dex-side.
+                        unsafe {
+                            wv.setPageZoom(zoom / 100.0);
                         }
                     }
                     WebViewRequest::SetUserAgent(ua) => {
