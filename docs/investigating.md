@@ -41458,3 +41458,5 @@ cont.6672 — secuso foodtracker SKIP chain positive (#14) — advances to Prepa
 cont.6673 — equate: changelog OK dismiss positive; keypad renders but button labels invisible (theme/measure family evidence).
 
 cont.6674 — pilldroid SKIP chain positive but all text renders as white-boxed (white-on-white theme family — decisive evidence instance).
+
+cont.6675 — anuto: tutorial-step chain positive (SKIP advances tutorial) but game board black (canvas/GL family).
