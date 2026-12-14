@@ -41956,3 +41956,24 @@ cont.6743 — fossify gallery: media-store enumeration correct (Pictures folder 
 cont.6744 — pulsemusic: beautiful home render (colorful quick actions + correct bottom nav) but Track picker no navigation.
 
 cont.6745 — infraarcana DECISIVE SDL evidence: "SDL C/Java version mismatch (expected 2.30.9, got )" — SDL native-version query returns EMPTY STRING. Root-cause for SDL game family: native library version introspection gap.
+
+## cont.6602 — worker-only default smoke sweep + methodology correction
+
+Post-default smoke sweep (me.zhanghai.android.files, fossify.calendar,
+K-9): all boot clean, no crashes, correct rendering — calendar shows the
+full month grid with today highlight and FAB, K-9 onboarding pixel-typical.
+The default flip is behaviorally safe outside gate coverage too.
+
+**Methodology correction on the EFAB leaf:** the cont.6601 probe
+(METHDBG=MaterialThemeOverlay → zero hits) is WORTHLESS as evidence —
+AnkiDroid is R8-obfuscated and MaterialThemeOverlay is not XML-referenced,
+so the class survives only under a mangled name the filter can't match.
+The fork therefore reopens: wrap may execute under its obfuscated name.
+What remains solid: (a) the EFAB overlay id 0x7f130402 appears in no TA
+chain boot-wide (handle-independent resource-id evidence), (b) no lane3/4
+extraction trace fires with the EFAB's defattr — but BOTH are consistent
+with wrap executing yet reading a zero overlay id. Highest-value next
+probe: bytecode-read the actual EFAB constructor in the bundled material
+dex to determine which resolution lane the bundled version uses — the
+library evolved away from constructor wrapping in later versions and the
+fix shape differs completely.
