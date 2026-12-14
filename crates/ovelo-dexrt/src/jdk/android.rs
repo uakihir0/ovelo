@@ -18099,6 +18099,20 @@ fn typed_array_color(vm: &mut Vm, h: u32, index: i32) -> Option<i32> {
         _ => vm.theme_id,
     };
     let res = vm.apk_res.as_ref()?;
+    // Per-context chain: the TypedArray captured the overlay-first theme
+    // stack at creation (cont.6597). Single-theme resolution against a
+    // parentless overlay falls off every base attr — the chain falls
+    // through exactly like composited applyStyle layers on device.
+    let chain: Vec<u32> = match pseudo_get(vm, h, view::P_TA_THEME_CHAIN) {
+        Some(V::Ref(ah)) => match vm.heap.get(ah) {
+            Some(Obj::Array { data, .. }) => data.iter().map(|v| i32v(*v) as u32).collect(),
+            _ => vec![theme],
+        },
+        _ => vec![theme],
+    };
+    let chain_lookup = |res: &crate::res::ApkResources, attr: u32| -> Option<ovelo_apk::arsc::EntryValue> {
+        chain.iter().find_map(|t| res.style_item(*t, attr).cloned())
+    };
     macro_rules! chase {
         ($ev:expr) => {{
             let mut ev = $ev.clone();
@@ -18106,8 +18120,8 @@ fn typed_array_color(vm: &mut Vm, h: u32, index: i32) -> Option<i32> {
                 if ev.data_type != 0x02 {
                     break;
                 }
-                match res.style_item(theme, ev.data) {
-                    Some(next) => ev = next.clone(),
+                match chain_lookup(res, ev.data) {
+                    Some(next) => ev = next,
                     None => break,
                 }
             }
@@ -18122,7 +18136,7 @@ fn typed_array_color(vm: &mut Vm, h: u32, index: i32) -> Option<i32> {
         }
     }
     if let Some(V::I32(attr)) = pseudo_get(vm, h, view::P_TA_DEF_ATTR) {
-        if let Some(style_ref) = res.style_item(theme, attr as u32).map(|ev| ev.data) {
+        if let Some(style_ref) = chain_lookup(res, attr as u32).map(|ev| ev.data) {
             if let Some(ev) = res.style_item(style_ref, attr_id) {
                 chase!(ev);
             }
@@ -18133,7 +18147,7 @@ fn typed_array_color(vm: &mut Vm, h: u32, index: i32) -> Option<i32> {
             chase!(ev);
         }
     }
-    if let Some(ev) = res.style_item(theme, attr_id) {
+    if let Some(ev) = chain_lookup(res, attr_id) {
         chase!(ev);
     }
     None
@@ -18229,6 +18243,41 @@ pub(crate) fn decode_color_data(data_type: u8, v: u32) -> u32 {
 }
 
 fn resolve_color_id(vm: &mut Vm, res_id: u32) -> u32 {
+    resolve_color_id_impl(vm, res_id, None)
+}
+
+// Context-aware variant (cont.6597): the receiver context's theme chain —
+// overlay-first — composited exactly like ContextThemeWrapper layering on
+// device. Without it, attrs defined only by materialThemeOverlay scopes
+// (colorOnContainer et al, which live ONLY in ThemeOverlay.Material3.*
+// styles) resolve to nothing and the color collapses to the zero/black
+// fallback — the invisible EFAB label lane.
+pub(crate) fn resolve_color_id_for_context(vm: &mut Vm, cx: u32, res_id: u32) -> u32 {
+    let chain = view::context_theme_chain(vm, cx);
+    resolve_color_id_impl(vm, res_id, Some(&chain))
+}
+
+// Chain-aware attr lookup: each theme in the overlay-first chain (style_item
+// already parent-walks), then the pre-chain global layered resolution, then
+// nothing. Strictly more coverage than the global-only lane.
+fn chain_attr_entry(
+    vm: &Vm,
+    chain: Option<&[u32]>,
+    attr: u32,
+) -> Option<ovelo_apk::arsc::EntryValue> {
+    if let Some(chain) = chain {
+        if let Some(res) = vm.apk_res.as_ref() {
+            for theme in chain {
+                if let Some(ev) = res.style_item(*theme, attr) {
+                    return Some(ev.clone());
+                }
+            }
+        }
+    }
+    view::theme_attr_entry(vm, attr)
+}
+
+fn resolve_color_id_impl(vm: &mut Vm, res_id: u32, chain: Option<&[u32]>) -> u32 {
     let mut id = res_id;
     let mut data = 0xFF00_0000u32;
     let dbg_fail = crate::dbg_flag("OVELO_COLDBG");
@@ -18257,7 +18306,7 @@ fn resolve_color_id(vm: &mut Vm, res_id: u32) -> u32 {
                 let mut chained_ref: Option<u32> = None;
                 let mut final_color: Option<u32> = None;
                 for _ in 0..8 {
-                    match view::theme_attr_entry(vm, attr) {
+                    match chain_attr_entry(vm, chain, attr) {
                         Some(next) => match next.data_type {
                             0x01 => {
                                 chained_ref = Some(next.data);
@@ -18315,7 +18364,7 @@ fn resolve_color_id(vm: &mut Vm, res_id: u32) -> u32 {
                         let mut attr = a;
                         let mut resolved = false;
                         for _ in 0..8 {
-                            match view::theme_attr_entry(vm, attr) {
+                            match chain_attr_entry(vm, chain, attr) {
                                 Some(next) => match next.data_type {
                                     0x01 => {
                                         id = next.data;
@@ -19188,6 +19237,32 @@ fn context_call(
                     pseudo_set(vm, this, view::P_CONTEXT, base);
                 }
             }
+            // ContextThemeWrapper(Context base, int themeResId): the
+            // wrapper BOTH wraps the base context and carries the overlay
+            // theme — this is the entry point of every MaterialThemeOverlay
+            // wrapping in material3 widget constructors. Recording nothing
+            // dropped the overlay on the floor: the wrapper resolved no
+            // better than the application context and every overlay-bound
+            // attr (colorOnContainer et al) missed during construction-time
+            // dex resolution (the invisible EFAB label chain, cont.6597).
+            if class == "Landroid/view/ContextThemeWrapper;" {
+                if crate::dbg_flag("OVELO_TCDBG") {
+                    eprintln!("[tcin] CTW-init argc={} arg2={:?}", args.len(), args.get(2));
+                }
+                if let (Some(V::Ref(this)), Some(base)) =
+                    (args.first().copied(), args.get(1).copied())
+                {
+                    pseudo_set(vm, this, view::P_CONTEXT, base);
+                }
+                if let (Some(V::Ref(this)), Some(v)) =
+                    (args.first().copied(), args.get(2).copied())
+                {
+                    let res_id = i32v(v);
+                    if res_id != 0 {
+                        pseudo_set(vm, this, view::P_THEME_ID, V::I32(res_id));
+                    }
+                }
+            }
             Some(None)
         }
         "attachBaseContext" => {
@@ -19307,6 +19382,19 @@ fn context_call(
             );
             if let V::Ref(th) = t {
                 crate::jdk::pseudo_set(vm, cx, P_THEME_OBJ, V::Ref(th));
+                // The theme object carries its owning context's
+                // overlay-first chain so theme-explicit resolution lanes
+                // (Resources.getColorStateList(id, theme) — the androidx
+                // ResourcesCompat path every material3 widget uses)
+                // composite exactly like the device (cont.6597).
+                {
+                    let chain = view::context_theme_chain(vm, cx);
+                    if !chain.is_empty() {
+                        let vals: Vec<V> = chain.iter().map(|t| V::I32(*t as i32)).collect();
+                        let arrv = arr(vm, "I", vals);
+                        crate::jdk::pseudo_set(vm, th, view::P_TA_THEME_CHAIN, arrv);
+                    }
+                }
                 // Theme.getResources() reads this back — AOSP themes are
                 // always backed by the resources of their owning context.
                 const P_THEME_RES: u32 = u32::MAX - 940;
@@ -19481,7 +19569,7 @@ fn context_call(
             };
             let res_obj = context_resources(vm, cx);
             let color = resolve_pkg_color(vm, &[res_obj], id)
-                .unwrap_or_else(|| resolve_color_id(vm, id)) as i32;
+                .unwrap_or_else(|| resolve_color_id_for_context(vm, cx, id)) as i32;
             Some(Some(host(
                 vm,
                 "Landroid/content/res/ColorStateList;",
@@ -23707,8 +23795,27 @@ fn resources_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
             // resolution exists, carry its default/flat color in the
             // slot so getDefaultColor does not collapse text to black.
             let id = i64v(args.get(1).copied().unwrap_or(V::I32(0))) as u32;
+            // The (int, Theme) overload is the androidx ResourcesCompat
+            // lane material3 widgets resolve through. The theme object
+            // carries its owning context's overlay-first chain (stamped at
+            // getTheme minting) — resolution against it composites the
+            // materialThemeOverlay scopes exactly like the device, which
+            // is the only place colorOnContainer-family attrs exist at all
+            // (the invisible EFAB label, cont.6597).
+            let chain: Option<Vec<u32>> = match args.get(2).copied() {
+                Some(V::Ref(th)) if th != 0 => match crate::jdk::pseudo_get(vm, th, view::P_TA_THEME_CHAIN) {
+                    Some(V::Ref(ah)) => match vm.heap.get(ah) {
+                        Some(Obj::Array { data, .. }) => {
+                            Some(data.iter().map(|v| i32v(*v) as u32).collect())
+                        }
+                        _ => None,
+                    },
+                    _ => None,
+                },
+                _ => None,
+            };
             let color = resolve_pkg_color(vm, args, id)
-                .unwrap_or_else(|| resolve_color_id(vm, id)) as i32;
+                .unwrap_or_else(|| resolve_color_id_impl(vm, id, chain.as_deref())) as i32;
             Some(Some(host(
                 vm,
                 "Landroid/content/res/ColorStateList;",
