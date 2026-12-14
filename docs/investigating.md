@@ -45534,6 +45534,8 @@ cont.2422 — throw-inside-handler propagation pin GREEN after fixture fix (+1 t
 
 cont.7174 — stendhalgame CONNECT hit-negative. jrbpsurvey/vadret contentful.
 
+cont.2423 — nop execution pin GREEN (+1 test) + shallow census re-confirmed isolated: 5.02 allocs/throw — evidence shallow-throw-confirm-cont2423.log.gz. Nops skip cleanly mid-stream. Exact next: instantiate census cadence + move-object copy independence or return-void completion pin; deferred list unchanged.
+
 cont.7175 — wallabag wizard SKIP hit-negative. ethiccompass contentful.
 
 cont.7176 — paseo step counter: correct accurate date (Dec 14, 2026) + correct zero-state + v1.8.1 introspection but welcome overlay overlapping dashboard (layering defect honest note).
