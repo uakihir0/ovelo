@@ -10322,6 +10322,49 @@ impl Vm {
             // here (CoroutineDispatcher.dispatch at the call site), so the
             // exact-class arm above never fires — match every kotlinx
             // dispatcher dispatch and steer by the receiver's class.
+            // Obfuscation-tolerant twin of the arm below: R8 renames the
+            // kotlinx dispatcher classes AND the dispatch methods (feeder
+            // ships zero `dispatch`-named methods), so the name-keyed arm
+            // can never fire for obfuscated apps. What survives renaming
+            // is the descriptor shape — exactly one reference parameter
+            // (the coroutine context, itself renamed) followed by exactly
+            // `java.lang.Runnable`, void return. That pair is essentially
+            // unique to coroutine dispatcher dispatch/dispatchYield; the
+            // receiver must still be a dex instance so host-minted
+            // dispatchers keep their upstream interception.
+            (c, _)
+                if dbg_flag("OVELO_HOSTIO")
+                    && !c.starts_with("Lkotlinx/coroutines/")
+                    && {
+                        let sig_shape = self.method_sig(midx).map(|ms| {
+                            let s = ms.2.as_str();
+                            if !s.starts_with("(L") || !s.ends_with("Ljava/lang/Runnable;)V") {
+                                return false;
+                            }
+                            // Exactly one reference type between `(` and
+                            // the runnable parameter: scan the first
+                            // type and confirm nothing else precedes it.
+                            let inner = &s[1..s.len() - "Ljava/lang/Runnable;)V".len()];
+                            inner.starts_with('L')
+                                && inner.ends_with(';')
+                                && !inner[1..inner.len() - 1].contains([';', '(', ')'])
+                        }).unwrap_or(false);
+                        sig_shape
+                    }
+                    && matches!(args.first(), Some(V::Ref(h)) if *h != 0
+                        && matches!(self.heap.get(*h), Some(Obj::Instance { .. }))) =>
+            {
+                if let Some(&V::Ref(r)) = args.get(2) {
+                    if r != 0 {
+                        if crate::dbg_flag("OVELO_DDISDBG") {
+                            let rc = jdk::class_of(self, args[0]);
+                            eprintln!("[ddis] hostio-obf dispatch h{r} recv={rc}");
+                        }
+                        self.enqueue_runnable(r, false);
+                    }
+                }
+                return Ok(None);
+            }
             (c, "dispatch" | "dispatchYield")
                 if dbg_flag("OVELO_HOSTIO")
                     && c.starts_with("Lkotlinx/coroutines/")
