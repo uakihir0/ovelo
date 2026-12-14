@@ -43001,3 +43001,7 @@ cont.2137 — full-suite re-verification GREEN:
 cont.2138 — shift semantics pin GREEN:
 - shift_arithmetic_vs_logical_on_negative: -8>>1 = -4 sign-extended, -8>>>1 = 2147483644 zero-filled — the arithmetic/logical distinction pinned on negative operands. Bit-op lane opened. Suite 1012+.
 - Exact next: census re-confirmation; one correctness pin per segment; deferred list unchanged.
+
+cont.2139 — /2addr arithmetic pin GREEN:
+- two_addr_add_accumulates_in_place: v0+=v1 accumulates to exactly 8 — the 12x-nibble two-address decode path (dominant in real compiler output) pinned independently of the 23x forms. Suite 1013+.
+- Exact next: rem-int sign semantics pin; census re-confirmation; deferred list unchanged.

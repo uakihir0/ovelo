@@ -26896,6 +26896,47 @@ fn shift_arithmetic_vs_logical_on_negative() {
     assert_eq!(r, Some(V::I32(2147483644)), "-8 >>> 1 must be 2147483644 (zero-filled)");
 }
 
+// /2addr arithmetic pin (cont.2139): the two-address form is a
+// DIFFERENT decode path from 23x (12x-style nibbles, in-place
+// destination) and dominates real compiler output — correctness here
+// is independent of the three-address pins.
+#[test]
+fn two_addr_add_accumulates_in_place() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Ta;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 2,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x5012, // const/4 v0,5
+                0x3112, // const/4 v1,3
+                0x10b0, // add-int/2addr v0,v1 — high byte (B<<4)|A: B=1,A=0 → v0 += v1
+                0x000f, // return v0
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Ta;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("2addr invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(8)), "v0 += v1 must accumulate in place to 8");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
