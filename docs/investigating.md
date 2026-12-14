@@ -42622,3 +42622,5 @@ cont.6858 — arity: dialog-dismiss chain + flagship math engine (woheller69 #8)
 cont.6859 — networktester: fmt-never-substituted evidence #4. "Network type: %1$s" renders as the literal positional-format template (following mastermindy cont.6796, neutrinote cont.6803, convertisseureurofranc). Honest negative: START TESTS tap produces no results — either hit-negative or the tests need unavailable connectivity.
 
 cont.6860 — c3nav: FLAGSHIP indoor-navigation map render. The congress-center venue map renders with Hall 3 / Hall H floor plans, coordinate grid overlay (letters/numbers), floor selector buttons (-1 through 4), zoom controls, a 100m scale bar, search bar, and footer links — complex tiled vector map data fetched and rendered correctly.
+
+cont.6861 — wave: haltestellenanzeige correct empty-state table, polycal correct widget-app degenerate.
