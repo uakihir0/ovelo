@@ -17793,6 +17793,9 @@ fn ctor_textcolor_chain(
 ) -> Option<i32> {
     const TEXT_COLOR: u32 = 0x0101_0098;
     let chain = context_theme_chain(vm, cx);
+    if crate::dbg_flag("OVELO_TCDBG") {
+        eprintln!("[tcin] tcolor-chain cx={cx} chain={chain:x?} xml_style={xml_style:#x} def_attr={def_attr:#x}");
+    }
     let mut styles: Vec<u32> = Vec::new();
     if xml_style != 0 {
         styles.push(xml_style);
@@ -17995,9 +17998,28 @@ pub fn apply_ctor_style(vm: &mut Vm, this: u32, args: &[V]) {
         }
     }
     if pseudo_get(vm, this, P_TSIZE).is_none() && attr_find(vm, this, "textSize").is_none() {
-        if let Some(px) = ctor_style_value(vm, xml_style, def_attr, def_res, 0x0101_0095)
-            .and_then(|v| lp_px(vm, v))
-        {
+        let mut px = ctor_style_value(vm, xml_style, def_attr, def_res, 0x0101_0095)
+            .and_then(|v| lp_px(vm, v));
+        if px.is_none() {
+            // M3 widget styles key text metrics under
+            // `android:textAppearance` — a ?attr hop to a TextAppearance
+            // style holding android:textSize — rather than a direct
+            // textSize item (cont.6787: the EFAB "Add" label measured
+            // zero-width for want of this indirection).
+            let appearance = ctor_style_value(vm, xml_style, def_attr, def_res, 0x0101_0034)
+                .map(|v| i32v(v) as u32)
+                .unwrap_or(0);
+            if appearance != 0 {
+                if let Some(res) = vm.apk_res.as_ref() {
+                    if let Some(ev) = res.style_item(appearance, 0x0101_0095) {
+                        if ev.data_type == 0x05 || ev.data_type == 0x06 {
+                            px = Some(crate::res::typed_px(ev) as i32);
+                        }
+                    }
+                }
+            }
+        }
+        if let Some(px) = px {
             pseudo_set(vm, this, P_TSIZE, V::F32(px as f32));
         }
     }
