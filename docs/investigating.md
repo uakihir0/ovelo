@@ -45537,3 +45537,5 @@ cont.7174 — stendhalgame CONNECT hit-negative. jrbpsurvey/vadret contentful.
 cont.2423 — nop execution pin GREEN (+1 test) + shallow census re-confirmed isolated: 5.02 allocs/throw — evidence shallow-throw-confirm-cont2423.log.gz. Nops skip cleanly mid-stream. Exact next: instantiate census cadence + move-object copy independence or return-void completion pin; deferred list unchanged.
 
 cont.7175 — wallabag wizard SKIP hit-negative. ethiccompass contentful.
+
+cont.2424 — move-object copy independence pin GREEN (+1 test) + instantiate census re-confirmed isolated: 0.01 allocs/call — evidence instantiate-confirm-cont2424.log.gz. Reference copies survive source-register overwrite — register-level value semantics both widths. Exact next: scalar census cadence + return-void completion or const/16 negative literal pin; deferred list unchanged.

@@ -42152,6 +42152,57 @@ fn nop_is_skipped_execution_continues() {
     assert_eq!(r, Some(V::I32(1)), "execution must pass through nops");
 }
 
+// move-object register copy pin (cont.2424): move-object copies the
+// reference value into the destination register — overwriting the
+// source register afterwards does not disturb the destination.
+#[test]
+fn move_object_copy_independent_of_source_mutation() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Moc;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 3,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0022, 0x0000, // u0-1: new-instance v0 — patched
+                0x0101, // u2: move-object v1,v0 — 12x unit0 = 0x01|(B<<4|A)<<8: A=v1=1,B=v0=0 → high byte 0x01 → 0x0101
+                0x0212, // u3: const/4 v2,0 — zero value
+                0x0201, // u4: move-object? NO — overwrite v0 with null: move v0,v2 — plain move is 0x01 too but refs/ints interchangeable in dex registers; use move v0,v2 — unit0 = 0x01|(B<<4|A)<<8: A=v0=0,B=v2=2 → high byte 0x20 → 0x2001
+                0x0138, 0x0004, // u5-6: if-eqz v1,+4 — v1 must still be live → NOT taken
+                0x1212, // u7: const/4 v2,1 — live path returns 1
+                0x020f, // u8: return v2
+                0x0212, // u9: const/4 v2,0 — null path returns 0
+                0x020f, // u10: return v2
+            ],
+            tries: vec![],
+        }],
+    };
+    let (mut bytes, ix) = build(&[cls]);
+    let tself = ix.t("Lpin/Moc;") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x0022 {
+            bytes[i + 2..i + 4].copy_from_slice(&tself.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Moc;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("move-object copy invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(1)), "destination copy must survive source overwrite");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
