@@ -41902,3 +41902,5 @@ probe: count MaterialButton/EFAB constructor invocations directly
 either way: constructor emulation minting a synthetic wrapper context
 with the overlay recorded — the per-context chain machinery consumes
 it end-to-end.
+
+cont.6735 — amarok: OK chain verified — main UI with correct Visible/HIDE state, wolf bitmap, actions. Compose render high fidelity.
