@@ -41667,3 +41667,5 @@ cont.6703 — skytube: shell+tabs render, privacy dialog OK-dismiss verified; tr
 cont.6704 — planetario FLAGSHIP: map-canvas tap (custom canvas HIT-POSITIVE) → full planetarium — Sydney skyline bitmap, cardinal directions, sun+planets at positions, correct current date 2026-12-13, zoom controls. Custom canvas hit family contradiction evidence!
 
 cont.6705 — periodical: correct December 2026 calendar render (date arithmetic+introspection verified; measure quirks in day header). dialer: CONTINUE no-op.
+
+cont.6706 — tunerly: tuner UI render (instrument+tuning pickers correct; play triangles oversized measure). gauguin: help text renders but game grid corrupted (thin lines — custom grid measure family).
