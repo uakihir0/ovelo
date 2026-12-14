@@ -44690,3 +44690,5 @@ cont.2329 — rem-long/2addr pin GREEN (+1 test) + scalar census re-confirmed:
 cont.2330 — or/xor-long 2addr bitwise pins GREEN (+2 tests):
 - bit-exact across both halves in place — first-try green after fixing my own xor expectation arithmetic (compute expected values with python, not by hand — same lesson as float constants).
 - Exact next: and-long/2addr or shl-long/2addr mask pin; census cadence maintained; deferred list unchanged.
+
+cont.7090 — wifianalyzer correct tab structure with overlapping tab labels (measure defect) + empty content (correct no-wifi-radio degradation). kyuubimask onboarding with text-overlap defect. district correct error introspection (connection unsuccessful) + correct Portuguese UI with layering overlap.
