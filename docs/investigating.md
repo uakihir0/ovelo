@@ -44059,6 +44059,10 @@ cont.2260 — instanceof positive matrix pin GREEN (+1 test, 3 directions):
   always include a nonzero/non-null positive control in the pin family.
 - Exact next: lit16 and/or/xor bitwise forms or check-cast array-type pin; census cadence maintained; deferred list unchanged.
 
+cont.2261 — wide static field pin GREEN (+1 test):
+- static_wide_field_roundtrip_preserves_high_bits: sput-wide/sget-wide roundtrip of 0x123456789ABCDEF0 exact via cmp-long — static counterpart of cont.2141 wide instance pin. First-try green.
+- Exact next: typed static fields (sget-char/byte/boolean canonicalization — width-canonicalization mine CLOSED but static typed read pins exist only for char) or interface instanceof pin; census cadence maintained; deferred list unchanged.
+
 cont.7028 — boot-latency leaf RETRACTED as measurement artifact (decisive):
 the "30-40s idle-dominated boot" picture built across cont.6985-6987 was
 contaminated by a harness defect. `swift tools/input-harness/cap.swift` is
@@ -44085,3 +44089,7 @@ concurrent probe sessions on this machine) can still inflate individual
 boots — variance is environmental, not a runtime defect.
 
 cont.7029 — secuso 2048 GAME CHAIN (PLAYABLE GAME #25): SKIP → START NEW GAME fires → correct initial deal (exactly two 2-tiles) + correct Points/Record 0 + empty cells — 2048 game state machine correct. Honest measure defect: header clipped. atmosphere/amsprung/oneshot/jotdown: shells/dark.
+
+cont.2262 — instanceof interface pin GREEN (+1 test):
+- instanceof_interface_type_matches_implementor: implementor instance satisfies interface instanceof=1 — iface-table assignability distinct from superclass chain. First-try green.
+- Exact next: check-cast interface positive pin or sget-char/byte typed static reads; census cadence maintained; deferred list unchanged.

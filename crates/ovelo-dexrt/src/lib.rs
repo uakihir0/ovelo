@@ -32717,6 +32717,116 @@ fn instanceof_positive_matrix_exact_up_unrelated() {
     }
 }
 
+// Wide static field pin (cont.2261): sput-wide/sget-wide roundtrip
+// must preserve both halves of a long — the static counterpart of the
+// cont.2141 wide instance-field pin.
+#[test]
+fn static_wide_field_roundtrip_preserves_high_bits() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Sw;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[("J", "acc")],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 6,
+            ins: 0,
+            outs: 0,
+            // u0-3 const-wide v0,0x123456789ABCDEF0; u4-5 sput-wide v0,acc
+            // u6-7 sget-wide v2,acc; u8-9 const-wide/16 v4,? hmm — compare:
+            // cmp-long v5,v2,v0 then return — need only low compare; simpler: cmp-long v5,v2,v0
+            insns: vec![
+                0x0018, 0xdef0u16, 0x9abcu16, 0x5678u16, 0x1234u16,
+                0x0068, 0x0000, // sput-wide v0,acc — patched
+                0x0261, 0x0000, // sget-wide v2,acc — patched
+                0x0531, 0x0002u16, // cmp-long v5,v2,v0 — op 0x31; BB=v2 low=2 CC=v0 high=0 → 0x0002
+                0x050f, // return v5
+            ],
+            tries: vec![],
+        }],
+    };
+    let (mut bytes, ix) = build(&[cls]);
+    let f = ix.f("Lpin/Sw;", "acc") as u16;
+    let mut seen = 0u32;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        let w = u16::from_le_bytes([bytes[i], bytes[i + 1]]);
+        if w == 0x0068 || w == 0x0261 {
+            bytes[i + 2..i + 4].copy_from_slice(&f.to_le_bytes());
+            seen += 1;
+        }
+    }
+    assert_eq!(seen, 2, "both wide static ops must be patched");
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Sw;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("wide static roundtrip invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(0)), "sput-wide/sget-wide must roundtrip exactly");
+}
+
+// instanceof interface pin (cont.2262): an instance of a class
+// implementing an interface must satisfy instanceof for the interface
+// type — assignability runs through the iface table, not the superclass
+// chain.
+#[test]
+fn instanceof_interface_type_matches_implementor() {
+    let iface = C {
+        ext: true, class: "Lpin/IiF;", sup: None, ifaces: &[], sfields: &[], ifields: &[], methods: vec![],
+    };
+    let implc = C {
+        ext: false, class: "Lpin/IiC;", sup: None, ifaces: &["Lpin/IiF;"], sfields: &[], ifields: &[], methods: vec![],
+    };
+    let tester = C {
+        ext: false,
+        class: "Lpin/IiT;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 2,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0022, 0x0000, // u0-1 new-instance v0, Lpin/IiC;
+                0x0120, 0x0000, // u2-3 instance-of v1,v0,Lpin/IiF; — patched
+                0x010f, // u4 return v1
+            ],
+            tries: vec![],
+        }],
+    };
+    let (mut bytes, ix) = build(&[iface, implc, tester]);
+    let cty = ix.t("Lpin/IiC;") as u16;
+    let fty = ix.t("Lpin/IiF;") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        let w = u16::from_le_bytes([bytes[i], bytes[i + 1]]);
+        if w == 0x0022 {
+            bytes[i + 2..i + 4].copy_from_slice(&cty.to_le_bytes());
+        } else if w == 0x0120 {
+            bytes[i + 2..i + 4].copy_from_slice(&fty.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/IiT;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("instanceof interface invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(1)), "implementor instance must satisfy interface instanceof");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
