@@ -5019,6 +5019,15 @@ impl Vm {
             }
             return;
         };
+        // Keep WebView.getUrl truthful across USER-DRIVEN navigation:
+        // link clicks inside the native webview never pass through dex
+        // loadUrl, so without this the pseudo url goes stale the moment
+        // the user navigates (back-button history and the dex-side
+        // current-page logic read it).
+        if !url.is_empty() {
+            let uv = V::Ref(self.intern_str(url));
+            crate::jdk::pseudo_set(self, view, crate::jdk::view::P_WEB_URL, uv);
+        }
         let Some(client) = crate::jdk::pseudo_get(self, view, crate::jdk::view::P_WEBVIEW_CLIENT)
         else {
             if crate::dbg_flag("WEBVIEW") {
@@ -35869,6 +35878,92 @@ fn shl_long_count_masks_to_6_bits() {
         Err(_) => panic!("shl-long invoke must succeed"),
     };
     assert_eq!(r, Some(V::I64(2)), "1L << 65 must mask count to 1 → 2");
+}
+
+// ushr-long 6-bit mask pin (cont.2312): -1L >>> 65 masks count to 1
+// and zero-fills — 0x7fffffffffffffff exactly, combining both rules.
+#[test]
+fn ushr_long_masks_count_and_zero_fills() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Ushl6;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "J",
+            params: &[],
+            is_virtual: false,
+            regs: 5,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                // const-wide v0,-1 — all units 0xffff
+                0x0018, 0xffffu16, 0xffffu16, 0xffffu16, 0xffffu16,
+                0x0213, 0x0041, // const/16 v2,65
+                0x03a5, 0x0200, // ushr-long v3,v0,v2 — op 0xa5 23x: AA=3; BB=v0 low, CC=v2 high → 0x0200
+                0x0310, // return-wide v3
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Ushl6;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("ushr-long invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I64(0x7fffffffffffffffu64 as i64)), "-1L >>> 65 = -1L >>> 1 logical");
+}
+
+// double-to-int boundary pin (cont.2313): exactly INT_MAX converts
+// exact; INT_MAX+1.0 saturates to INT_MAX — the boundary must not be
+// off by one in either direction.
+#[test]
+fn double_to_int_boundary_is_exact() {
+    let mk = |name: &'static str, hi_units: [u16; 4]| M {
+        name,
+        lits: &[],
+        ret: "I",
+        params: &[],
+        is_virtual: false,
+        regs: 3,
+        ins: 0,
+        outs: 0,
+        insns: vec![
+            0x0018, hi_units[0], hi_units[1], hi_units[2], hi_units[3], // const-wide v0,value
+            0x018a, // double-to-int v1,v0 — op 0x8a? verify: double-to-int = 0x8a; 12x high byte (B<<4)|A: A=v1=1,B=v0=0 → 0x01
+            0x010f, // return v1
+        ],
+        tries: vec![],
+    };
+    // 2147483647.0 units: 0x0000,0xffc0,0xffff,0x41df — expect exact INT_MAX
+    let exact = mk("mk", [0x0000, 0xffc0, 0xffff, 0x41df]);
+    let cls1 = C { ext: false, class: "Lpin/D2ie;", sup: None, ifaces: &[], sfields: &[], ifields: &[], methods: vec![exact] };
+    let (bytes, ix) = build(&[cls1]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/D2ie;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("double-to-int exact invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(i32::MAX)), "2147483647.0 must convert exactly");
+
+    // 2147483648.0 units: 0,0,0,0x41e0 — expect saturation to INT_MAX
+    let over = mk("mk", [0x0000, 0x0000, 0x0000, 0x41e0]);
+    let cls2 = C { ext: false, class: "Lpin/D2io;", sup: None, ifaces: &[], sfields: &[], ifields: &[], methods: vec![over] };
+    let (bytes2, ix2) = build(&[cls2]);
+    let mut vm2 = Vm::new(ovelo_dex::DexFile::open(bytes2).unwrap()).unwrap();
+    let midx2: GIdx = ix2.m("Lpin/D2io;", "mk").into();
+    let r2 = match vm2.invoke(midx2, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("double-to-int overflow invoke must succeed"),
+    };
+    assert_eq!(r2, Some(V::I32(i32::MAX)), "2147483648.0 must saturate to INT_MAX");
 }
 
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
