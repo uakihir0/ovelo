@@ -29135,6 +29135,76 @@ fn if_eqz_falls_through_on_live_reference() {
     assert_eq!(r, Some(V::I32(7)), "live reference must fall through if-eqz as nonzero");
 }
 
+// Exception identity pin (cont.2181): the object caught by the
+// handler IS the object thrown — fields written before the athrow
+// read back exactly after move-exception, not a copy or rewrap.
+#[test]
+fn caught_exception_is_the_thrown_instance() {
+    let ex = C {
+        ext: false,
+        class: "Lpin/Myex;",
+        sup: Some("Ljava/lang/RuntimeException;"),
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[("I", "code")],
+        methods: vec![],
+    };
+    let cls = C {
+        ext: false,
+        class: "Lpin/Exid;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 3,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                // u0-1: new-instance v0,Myex — patched
+                0x0022, 0x0000,
+                // u2: const/4 v1,7 — high byte (lit<<4)|A = (7<<4)|1 = 0x71
+                0x7112,
+                // u3-4: iput v1,v0,code — 22c A=v1 bits8-11, B=v0 bits12-15 → 0x0159; idx patched
+                0x0159, 0x0000,
+                // u5: athrow v0 — op 0x27; AA=0 → 0x0027
+                0x0027,
+                // u6: move-exception v2 — op 0x0d; AA=2 → 0x020d (handler entry)
+                0x020d,
+                // u7-8: iget v1,v2,code — idx patched
+                0x0152, 0x0000,
+                // u9: return v1
+                0x010f,
+            ],
+            // try covers u0..u5 (athrow inclusive), catch-all handler at u6
+            tries: vec![(0, 6, vec![], Some(6))],
+        }],
+    };
+    let (mut bytes, ix) = build(&[ex, cls]);
+    let ty = ix.t("Lpin/Myex;") as u16;
+    let fi = ix.f("Lpin/Myex;", "code") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        let w = u16::from_le_bytes([bytes[i], bytes[i + 1]]);
+        if w == 0x0022 {
+            bytes[i + 2..i + 4].copy_from_slice(&ty.to_le_bytes());
+        } else if w == 0x0159 || w == 0x0152 {
+            bytes[i + 2..i + 4].copy_from_slice(&fi.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Exid;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("exception identity invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(7)), "caught exception must carry the exact pre-throw field state");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
