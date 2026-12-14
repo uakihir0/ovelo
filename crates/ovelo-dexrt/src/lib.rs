@@ -41309,6 +41309,58 @@ fn aget_object_unwritten_element_is_null() {
     assert_eq!(r, Some(V::I32(1)), "unwritten object element must be null");
 }
 
+// iput-object null value pin (cont.2404): writing null into an object
+// instance field is legal — null is assignable to any reference field.
+#[test]
+fn iput_object_null_value_is_legal() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Ipn;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[("Ljava/lang/Object;", "o")],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 3,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0222, 0x0000, // u0-1: new-instance v2 — patched
+                0x0112, // u2: const/4 v1,0 — null value
+                0x215b, 0x0000, // u3-4: iput-object v1,v2 — iput-object is 0x5b NOT 0x5d (0x5d is iput-byte); 22c unit0 = op|(B<<4|A)<<8; field patched
+                0x1112, // u5: const/4 v1,1 — high byte (lit<<4)|A = (1<<4)|1 = 0x11 NOT 0x13 (that's v3!)
+                0x010f, // u6: return v1
+            ],
+            tries: vec![],
+        }],
+    };
+    ovelo_dex::testdex::extra_type("Ljava/lang/Object;");
+    ovelo_dex::testdex::extra_fref("Lpin/Ipn;", "Ljava/lang/Object;", "o");
+    let (mut bytes, ix) = build(&[cls]);
+    let tself = ix.t("Lpin/Ipn;") as u16;
+    let fidx = ix.f("Lpin/Ipn;", "o") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        let u = u16::from_le_bytes([bytes[i], bytes[i + 1]]);
+        if u == 0x0222 {
+            bytes[i + 2..i + 4].copy_from_slice(&tself.to_le_bytes());
+        } else if u == 0x215b {
+            bytes[i + 2..i + 4].copy_from_slice(&fidx.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Ipn;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("iput-object null must be legal"),
+    };
+    assert_eq!(r, Some(V::I32(1)), "null store into object field must complete");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
