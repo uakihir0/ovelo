@@ -3812,7 +3812,18 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
             if std::env::var_os("OVELO_WVDBG").is_some() && (wvdbg_tick || dex_frame == 120) {
                 eprintln!("[wvdbg] frame={dex_frame} primary={:?} visible={webview_visible} cur_act={}", webview.as_ref().map(|(h, u)| (*h, u.clone())), vm.current_activity());
             }
-            let frame = webview.and_then(|(h, _)| vm.view_abs_frame(h));
+            let frame = webview.and_then(|(h, _)| {
+                let f = vm.view_abs_frame(h)?;
+                // Chrome-overlap clipping (cont.7069 leaf): the native
+                // overlay composites above the entire dex framebuffer, so
+                // chrome the app intentionally overlaps (bottom bars,
+                // edge strips) is invisible and untouchable. The
+                // framebuffer already renders that chrome — clipping the
+                // overlay frame to exclude edge-touching overlap regions
+                // exposes it with correct visuals AND input in one move.
+                let overlaps = vm.webview_overlap_rects(h);
+                Some(clip_webview_frame(f, &overlaps))
+            });
             w.sync_webview(webview_visible, requests, frame);
             for (url, finished) in w.drain_webview_nav_events() {
                 // The host suppresses its own teardown about:blank loads
@@ -3856,6 +3867,125 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
             }
         }
     })
+}
+
+/// Subtract edge-touching overlap rects from the webview frame.
+///
+/// The overlay is a single native rect; general rect subtraction is not
+/// expressible, so only chrome touching the frame's own edges is
+/// subtracted (bars/strips — the real-world overlapping-chrome family).
+/// Center-floating chrome is skipped: hiding it is the status quo, and
+/// over-subtracting a floating rect would destroy far more page content
+/// than the chrome covers. Subtraction prefers the axis that reclaims
+/// more area when a rect touches a corner. Overlaps are applied largest
+/// first, capped, and the frame never degenerates below 1px.
+fn clip_webview_frame(
+    frame: (i32, i32, i32, i32),
+    overlaps: &[(i32, i32, i32, i32)],
+) -> (i32, i32, i32, i32) {
+    let (mut l, mut t, mut r, mut b) = frame;
+    let mut sorted: Vec<_> = overlaps.to_vec();
+    sorted.sort_by_key(|o| -((o.2 - o.0).max(0) as i64 * (o.3 - o.1).max(0) as i64));
+    for o in sorted.iter().take(8) {
+        // Skip rects that do not actually overlap the current frame.
+        if o.0 >= r || o.2 <= l || o.1 >= b || o.3 <= t {
+            continue;
+        }
+        let touches_top = o.1 <= t;
+        let touches_bottom = o.3 >= b;
+        let touches_left = o.0 <= l;
+        let touches_right = o.2 >= r;
+        // Only edge/corner-touching chrome is subtractable.
+        if !(touches_top || touches_bottom || touches_left || touches_right) {
+            continue;
+        }
+        // Candidate subtractions, scored by area retained.
+        let area = |l2: i32, t2: i32, r2: i32, b2: i32| -> i64 {
+            (r2 - l2).max(0) as i64 * (b2 - t2).max(0) as i64
+        };
+        let mut best: Option<(i64, i32, i32, i32, i32)> = None;
+        let mut consider = |nl: i32, nt: i32, nr: i32, nb: i32| {
+            if nr - nl < 1 || nb - nt < 1 {
+                return;
+            }
+            let a = area(nl, nt, nr, nb);
+            if best.is_none_or(|(ba, _, _, _, _)| a > ba) {
+                best = Some((a, nl, nt, nr, nb));
+            }
+        };
+        if touches_bottom {
+            consider(l, t, r, o.1.min(b));
+        }
+        if touches_top {
+            consider(l, o.3.max(t), r, b);
+        }
+        if touches_right {
+            consider(l, t, o.0.min(r), b);
+        }
+        if touches_left {
+            consider(o.2.max(l), t, r, b);
+        }
+        if let Some((_, nl, nt, nr, nb)) = best {
+            // Never let one strip claim the whole view: a subtraction
+            // that leaves less than a quarter of the current frame is a
+            // misattributed occlusion (dim layers, transient sheets) —
+            // keep the frame and let the occlusion logic decide.
+            if area(nl, nt, nr, nb) * 4 >= area(l, t, r, b) {
+                l = nl;
+                t = nt;
+                r = nr;
+                b = nb;
+            }
+        }
+    }
+    (l, t, r.max(l + 1), b.max(t + 1))
+}
+
+#[cfg(test)]
+mod webview_clip_tests {
+    use super::clip_webview_frame;
+
+    #[test]
+    fn bottom_bar_shrinks_height() {
+        // fossbrowser: bar 0,700-360,780 over webview 0,0-360,780.
+        let f = clip_webview_frame((0, 0, 360, 780), &[(0, 700, 360, 780)]);
+        assert_eq!(f, (0, 0, 360, 700));
+    }
+
+    #[test]
+    fn top_strip_shrinks_from_top() {
+        let f = clip_webview_frame((0, 0, 360, 780), &[(0, 0, 360, 60)]);
+        assert_eq!(f, (0, 60, 360, 780));
+    }
+
+    #[test]
+    fn floating_chrome_is_untouched() {
+        // Center-floating FAB: no edge contact — frame unchanged.
+        let f = clip_webview_frame((0, 0, 360, 780), &[(150, 400, 210, 460)]);
+        assert_eq!(f, (0, 0, 360, 780));
+    }
+
+    #[test]
+    fn corner_chrome_picks_larger_remainder() {
+        // Bottom-right corner box: bottom subtraction keeps 360x700;
+        // right subtraction keeps 300x780 — bottom wins on area here.
+        let f = clip_webview_frame((0, 0, 360, 780), &[(300, 700, 360, 780)]);
+        assert_eq!(f, (0, 0, 360, 700));
+    }
+
+    #[test]
+    fn full_cover_does_not_degenerate() {
+        // A rect covering nearly everything is not edge-subtracted into
+        // nothing — the quarter-floor refuses the subtraction.
+        let f = clip_webview_frame((0, 0, 360, 780), &[(0, 0, 360, 780)]);
+        assert_eq!(f, (0, 0, 360, 780));
+    }
+
+    #[test]
+    fn disjoint_overlap_ignored() {
+        let f = clip_webview_frame((0, 0, 360, 780), &[(400, 900, 500, 1000)]);
+        assert_eq!(f, (0, 0, 360, 780));
+    }
 }
 
 /// A tiny valid WAV (8 kHz mono 8-bit, ~0.4 s sine) — big enough for
