@@ -46043,3 +46043,5 @@ cont.2469 — covariant check-cast pair GREEN first-try (+2 tests): [LSub; → [
 cont.7227 — PeakOrama (woheller69 family #12) OK-dismiss chain: correct protest dialog (real Google-verification text) → correct main sky canvas + correct mountain-peak icon degenerate. ugaday/mobileledger correct shells.
 
 cont.7228 — transdroid sparse shell. leafpad/dailylog/livewallpaperit correct positive shells.
+
+cont.2470 — adjacent try-range dispatch pin GREEN first-try (+1 test; throw inside B-only goes to B's handler not A's — half-open boundaries both directions) + deep census re-confirmed isolated: 7.02 allocs/throw — evidence deep-throw-confirm-cont2470.log.gz. Exact next: shallow census cadence + switch-inside-loop interaction pin or const-method-handle runtime-fault documentation pin; deferred list unchanged.
