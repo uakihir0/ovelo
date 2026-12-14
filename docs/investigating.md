@@ -44022,6 +44022,8 @@ cont.2251 — rem-double sign pin GREEN:
 
 cont.7025 — trellowidget: widget-settings render correct with color swatches/hex values. radar/TTime/ebooksearchtaiwan/guanggoo: shells/dark.
 
+cont.7026 — hayago CHESS-CLOCK render correct: mirrored two-player layout (white/black sections each with 10:00 + OFF controls) — correct chess-clock design. tinyweather: splash only at 24s. wanidoku/autonotify/tjoeke/pigrid: shells/dark.
+
 cont.2254 — and-int/lit8 pin GREEN (+1 test):
 - and_int_lit8_is_bitwise: 0x35 & 0x0F = 0x05 — caught fixture opcode slip before running (0xda is mul-lit8; and is 0xdd). lit8 bitwise family: xor pinned cont.2248, and pinned here; or-lit8 remaining.
 - Exact next: or-int/lit8 pin then lit16 sub/div forms; census cadence maintained; deferred list unchanged.
