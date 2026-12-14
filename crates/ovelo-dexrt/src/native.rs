@@ -11094,6 +11094,23 @@ mod chk_shim_tests {
         let miss = super::sh_strchr_chk(hay.as_ptr(), b'z' as i32, 3);
         assert!(miss.is_null(), "match past the in-bound NUL must not be returned");
     }
+
+    /// strcat_chk length arithmetic pin (cont.7256): the fortify
+    /// check passes only when dest_len + src_len < dlen (strictly —
+    /// the NUL needs the last byte). Concatenating within capacity
+    /// must produce the joined string.
+    #[test]
+    fn strcat_chk_within_capacity_concatenates() {
+        let mut buf = [0i8; 16];
+        buf[0] = b'a' as i8;
+        buf[1] = b'b' as i8;
+        let src = c"cd";
+        // "ab" (2) + "cd" (2) + NUL = 5 ≤ dlen 16 — must succeed
+        let out = super::sh_strcat_chk(buf.as_mut_ptr(), src.as_ptr(), 16);
+        assert!(!out.is_null());
+        let s = unsafe { std::ffi::CStr::from_ptr(buf.as_ptr()) };
+        assert_eq!(s.to_str().unwrap(), "abcd");
+    }
 }
 
 #[cfg(test)]

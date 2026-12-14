@@ -46074,6 +46074,8 @@ cont.7255 — strchr_chk_respects_scan_bound pin GREEN (+1 test, native.rs 1416 
 
 cont.7255 — jamuz dense music-remote render (correct control grid+seekbar) but fmt-null leak specimens ("null incl.", bare "null" field, "Ligne 1-4" placeholders) — fmt family variant evidence. jmule/tallybook dense positives.
 
+cont.7256 — strcat_chk_within_capacity_concatenates pin GREEN (+1 test, native.rs 1417 total): fortify length arithmetic dl+sl<dlen happy path — "ab"+"cd" within capacity 16 → "abcd". instantiate census re-confirmed isolated: 0.01 allocs/call (274ns) — evidence instantiate-confirm-cont7256.log.gz. Census rotation complete for the cycle: scalar 4.00/694ns, ref 8.00/806ns, deep 7.02/2211ns, shallow 5.02/1334ns, instantiate 0.01/274ns — all floors hold. Next: scalar rotation restarts; native lane continues — eventfd/syscall shims, errno translation.
+
 cont.7255b — labcoat correct welcome (correct GitLab fox vector + correct URL field + LOGIN). timeclock/soundtoggle dense positives.
 
 cont.7256 — tuxmath gorgeous high-fidelity menu (correct logo+Earth photo+correct category buttons) but Additions hit-negative (honest). shatteredpixeldungeon blank black (game-surface family, heavy GL engine). soundbored2 dense positive.
