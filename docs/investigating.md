@@ -45484,3 +45484,5 @@ cont.7168 — patolli: correct title but HOW TO PLAY body blank (instructions-co
 cont.7169 — klingonassistant search-tap hit-negative (toolbar ripple visible but no expansion). powerje.nyan dense dark.
 
 cont.2418 — sget-object unwritten null pin GREEN (+1 test) + deep census re-confirmed isolated: 7.02 allocs/throw — evidence deep-throw-confirm-cont2418.log.gz. Zero-init now pinned across narrow/wide × instance/static × scalar/reference. float-to-long saturation found already pinned (cont.2213) — grep before writing is mandatory. Exact next: shallow census cadence + iget-object unwritten null instance-side pin; deferred list unchanged.
+
+cont.7170 — stargw applist FLAGSHIP PackageManager introspection #3: correct per-app decoded icons + names + versions + package ids for full probe corpus. contactsimport/secuso.intervaltimer contentful.
