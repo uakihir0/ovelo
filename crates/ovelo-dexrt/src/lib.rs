@@ -18154,6 +18154,23 @@ impl Vm {
                         },
                     },
                 };
+                // Narrow field reads canonicalize through the same
+                // producer-disagreement contract as array elements
+                // (cont.2156/2160): dex `const/16` sign-extends its
+                // literal, so `iput-char` of 0xff00 lands 0xffffff00
+                // in the slot, and a raw `iget-char` read-back returns
+                // -256 instead of the spec-required zero-extended
+                // 65280 (cont.2161 failing-first pin). The opcode —
+                // not the declared field type — keys the width: the
+                // verifier guarantees they agree, and host-written
+                // fields reach the same reads.
+                let v = match (op, v) {
+                    (0x55, V::I32(x)) => V::I32(x & 1),
+                    (0x56, V::I32(x)) => V::I32((x as i8) as i32),
+                    (0x57, V::I32(x)) => V::I32((x as u16) as i32),
+                    (0x58, V::I32(x)) => V::I32((x as i16) as i32),
+                    (_, v) => v,
+                };
                 set!(regs[0], v);
             }
             0x59..=0x5f => {
@@ -28048,6 +28065,61 @@ fn boolean_array_reads_mask_to_low_bit() {
         Err(_) => panic!("boolean array invoke must succeed"),
     };
     assert_eq!(r, Some(V::I32(1)), "boolean element must canonicalize to low bit (3 → 1)");
+}
+
+// Char field zero-extension pin (cont.2161): narrow instance fields
+// carry the same read-canonicalization contract as array elements —
+// a char field stored with 0xff00 must read back zero-extended as
+// 65280, not the raw sign-extended register form. Failing-first:
+// the iget path canonicalizes nothing (cont.2156 defect class).
+#[test]
+fn char_field_reads_zero_extend() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Cf;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[("C", "c")],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 4,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0022, 0x0000, // new-instance v0 — patched
+                0x0213, 0xff00u16, // const/16 v2,0xff00 — reg holds -256
+                0x205e, 0x0000, // iput-char v2,v0,field — op 0x5e; high byte (B<<4)|A: A=v2 low=2,B=v0 high=0 → 0x02
+                0x0157, 0x0000, // iget-char v1,v0,field — op 0x57; 22c A=v1 bits8-11, B=v0 bits12-15 → 0x0157
+                0x010f, // return v1
+            ],
+            tries: vec![],
+        }],
+    };
+    let mut cls = cls;
+    cls.methods[0].insns[4] = 0x025e; // iput-char op|AA: first u16 is op | A<<8 | B<<12?? — 22c format: op | A<<8 | B<<12 where A=value reg, B=obj reg
+    let (mut bytes, ix) = build(&[cls]);
+    let ty = ix.t("Lpin/Cf;") as u16;
+    let fi = ix.f("Lpin/Cf;", "c") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        let w = u16::from_le_bytes([bytes[i], bytes[i + 1]]);
+        if w == 0x0022 {
+            bytes[i + 2..i + 4].copy_from_slice(&ty.to_le_bytes());
+        } else if w == 0x025e || w == 0x0157 {
+            bytes[i + 2..i + 4].copy_from_slice(&fi.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Cf;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("char field invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(65280)), "char field 0xff00 must read back zero-extended as 65280");
 }
 
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
