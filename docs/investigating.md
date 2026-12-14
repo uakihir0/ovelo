@@ -43474,3 +43474,7 @@ highest-leverage remaining latency lever is virtual-time dilation of
 long sleeps when no other work is pending (device-faithful timing is
 irrelevant when the app is just waiting out a delay) — a policy
 decision, not a bug fix.
+
+cont.2185 — monitor reentrancy pin GREEN:
+- monitor_reenter_same_object_succeeds: nested enter on the same object with balanced exits completes cleanly — synchronized-calls-synchronized shape pinned. Suite 1053+.
+- Exact next: monitor-exit-without-enter error direction probe or next lane; census cadence maintained; deferred list unchanged.

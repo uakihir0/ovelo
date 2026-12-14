@@ -29392,6 +29392,55 @@ fn sparse_switch_orders_keys_signed() {
     }
 }
 
+// Monitor reentrancy pin (cont.2185): nested monitor-enter on the
+// SAME object must succeed with balanced exits — the synchronized-
+// calls-synchronized shape every recursive monitor path hits.
+#[test]
+fn monitor_reenter_same_object_succeeds() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Mon;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 2,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0022, 0x0000, // u0-1: new-instance v0 — patched
+                0x001d, // u2: monitor-enter v0 — op 0x1d; AA=0 → 0x001d
+                0x001d, // u3: monitor-enter v0 — nested reenter
+                0x001e, // u4: monitor-exit v0 — op 0x1e
+                0x001e, // u5: monitor-exit v0 — balanced
+                0x7112, // u6: const/4 v1,7 — (7<<4)|1
+                0x010f, // u7: return v1
+            ],
+            tries: vec![],
+        }],
+    };
+    let (mut bytes, ix) = build(&[cls]);
+    let ty = ix.t("Lpin/Mon;") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x0022 {
+            bytes[i + 2..i + 4].copy_from_slice(&ty.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Mon;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("monitor reenter invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(7)), "nested monitor enter/exit must balance cleanly");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
