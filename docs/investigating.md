@@ -45064,3 +45064,5 @@ cont.2388 — sput/sget-object roundtrip pin GREEN (+1 test) + scalar census re-
 cont.7136 — OpenDocument Reader (major) high-fidelity main render: correct expandable sections + correct vector icons + correct chevron states. eidetic dark contentful; knightstalker dark contentful; cetoolbox contentful.
 
 cont.2389 — aput/aget-object array roundtrip pin GREEN (+1 test): object element storage preserves liveness through store/load at same index. Exact next: array-store null value pin (storing null into object array is legal) + shallow-throw census cadence; deferred list unchanged.
+
+cont.2390 — aput-object null value pin GREEN (+1 test): null stores legally into object arrays — null assignable to every reference type. Exact next: shallow-throw census cadence re-confirm + int-to-float rounding boundary pin or move-wide register independence; deferred list unchanged.
