@@ -43497,3 +43497,7 @@ cont.2188 — scalar census re-confirmation isolated: 4.00 allocs/call, 674 ns/c
 - Exact next: next correctness pin; deferred list unchanged.
 
 cont.6980 — isphoneencrypted: red status shape renders but answer text missing (measure-collapse). notepad/mhabit/forpdaplus/peppercarrot/barcodescanner: shells.
+
+cont.2189 — virtual inheritance pin GREEN:
+- invoke_virtual_inherits_superclass_method: non-overridden method invoked on subclass instance walks to superclass impl exactly. Virtual dispatch coverage: exact dispatch, null receiver, inheritance walk, (override precedence covered in interface lane). Suite 1056+.
+- Exact next: virtual override-on-subclass pin (subclass impl wins over superclass) or next lane; census cadence maintained; deferred list unchanged.
