@@ -22113,7 +22113,6 @@ mod tests {
     }
 
     #[test]
-    #[test]
     fn host_array_list_positional_add_size_coherent() {
         // cont.1829 control for the MenuBuilder backing incoherence:
         // host-backed ArrayList must keep positional adds visible to

@@ -43874,3 +43874,27 @@ cont.2239 — rem-float dividend-sign pin GREEN:
 - Exact next: census cadence (scalar re-confirm due); next lane — invoke-range argument passing or const-string interning identity; deferred list unchanged.
 
 cont.7018 — cpudefense: electronics-styled menu renders (7-seg/DIP-switch fidelity) but START NEW GAME → blank white screen — game-surface init failure negative. lectureFrancais: education app renders levels/illustrations correctly. dapnetmobile/tichu.counter/livetempo: shells/dark.
+
+## cont.6984 — gates r26: 14/14 all-pass first-try on the expanded suite
+
+The 14-gate configuration (now including tasks-create and
+tasks-firstboot) ran end-to-end green with zero retries — the write
+path and firstboot regression telemetry are now part of the standard
+sweep and passing. Machine contention (concurrent sessions, load ~2.6)
+stretched wall-clock but did not affect outcomes. Suite validated with
+the sleep-census instrumentation in-tree (inert — flag-gated).
+
+## cont.6985 — OVELO_SLEEPCENSUS instrumentation + boot-latency thesis
+
+New debug flag OVELO_SLEEPCENSUS logs every coroutine-sleeper
+registration with its sleep duration at both park sites (main/worker).
+Motivation: the boot-idle evidence (5s cpu in 30-40s wall) means boot
+wall-time is dominated by coroutine sleep durations, not execution or
+quantization. Working thesis: on-device these sleeps are timeout
+backstops/polling retries whose awaited completion signals arrive
+quickly; in ovelo the completions are missing or late, so the sleeps
+run to full duration — boot latency as a correctness symptom, not a
+scheduler defect. The census discriminates: few long sleeps =
+deliberate timers (policy question); repeated medium loops = missing
+completion signals (correctness bugs to find and fix). Analysis
+tooling: bucketed duration histogram probe.
