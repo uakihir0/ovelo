@@ -44881,3 +44881,5 @@ cont.7113 — reteget FLAGSHIP-complex utility: correct preset URL field + corre
 cont.2357 — sget-wide unwritten static zero pin GREEN (+1 test) + ref census re-confirmed isolated: 8.00 allocs/call, 1096ns — evidence ref-dispatch-confirm-cont2357.log.gz. Static wide storage zero-initializes exactly. Exact next: iget unwritten instance field zero pin or object-array null-element default; census cadence maintained; deferred list unchanged.
 
 cont.2358 — iget unwritten instance field zero pin GREEN (+1 test): fresh instance storage zero-initializes exactly. Exact next: object-array default null element pin or long-to-int/saturation edge; census cadence maintained; deferred list unchanged.
+
+cont.7114 — secuso Yahtzee GAME #28 + secuso family #26: ROLL THE DICE fires -> dice roll with correct pip faces (6/1/2/2/5 correct layouts) + Round counter advances 0->1. Dice-roll end-to-end.
