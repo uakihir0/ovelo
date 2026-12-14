@@ -43584,3 +43584,11 @@ cont.2200 — double NaN conversion pin GREEN:
 - Exact next: census cadence; next lane — neg/not unary ops or goto/16 wide branch; deferred list unchanged.
 
 cont.6989 — gleitzeitapp VALIDATION CHAIN: multi-field time input lands (08:00/17:00 correct) → Berechnen fires → correct validation error "Bitte fehlende Zeiten eingeben" (missing-fields validation logic correct end-to-end). Honest partial: pause field captured wrong digits (300 vs 30 — tap/focus sequencing artifact) + Soll fields missed entirely. gtfsrealtimemap/tallybook/babbypaint/multilocale/babyphone/onelist/remotenumpad: shells.
+
+cont.2201 — goto/16 pin GREEN:
+- goto16_jumps_exact_offset: forward jump skips dead wrong-value code landing exactly on target — 20t format branch pinned. Branch coverage: if-eqz/if-nez both directions, backward loops, switch payloads, goto, goto/16. Suite 1067+.
+- Exact next: neg/not unary ops pin or next lane; census cadence maintained; deferred list unchanged.
+
+cont.2202 — unary neg/not pin GREEN:
+- neg_and_not_are_bit_exact: neg-int 5 → exactly -5, not-int 0 → exactly -1 — bit-exact unary semantics pinned. Suite 1068+.
+- Exact next: census cadence; next lane — wide unary or array-length-of-zero edge; deferred list unchanged.
