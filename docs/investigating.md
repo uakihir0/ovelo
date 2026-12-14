@@ -44088,6 +44088,8 @@ cont.6746). Residual honest caveat: heavily contended moments (multiple
 concurrent probe sessions on this machine) can still inflate individual
 boots — variance is environmental, not a runtime defect.
 
+cont.7029 — secuso 2048 GAME CHAIN (PLAYABLE GAME #25): SKIP → START NEW GAME fires → correct initial deal (exactly two 2-tiles) + correct Points/Record 0 + empty cells — 2048 game state machine correct. Honest measure defect: header clipped. atmosphere/amsprung/oneshot/jotdown: shells/dark.
+
 cont.2262 — instanceof interface pin GREEN (+1 test):
 - instanceof_interface_type_matches_implementor: implementor instance satisfies interface instanceof=1 — iface-table assignability distinct from superclass chain. First-try green.
 - Exact next: check-cast interface positive pin or sget-char/byte typed static reads; census cadence maintained; deferred list unchanged.
