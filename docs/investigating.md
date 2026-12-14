@@ -42414,3 +42414,5 @@ cont.6810 — cardswithcats blank even at 16s (reproduced x2 — genuine negativ
 cont.6811 — streamplayer: rich render (correct stopped-state, version introspection). noorulhuda debug shell.
 
 cont.6812 — wave: amaze shell w/ FAB, lexica+gymroutines blank.
+
+cont.6813 — tapemeasure SKIP chain navigates (secuso #18) but camera-dependent body empty.
