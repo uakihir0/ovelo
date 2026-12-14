@@ -42401,3 +42401,5 @@ cont.6806 — fossify voicerecorder: shell+nav render but center blob measure de
 cont.6807 — wave: altcoinprices correct empty-portfolio render, fastdraw launcher-self view.
 
 cont.6808 — romandigitalclock: correct version introspection; NO dialog-dismiss chain fires but body black (wallpaper-based content family).
+
+cont.6809 — wave: librery tab-bar render w/ overlap defect, vernet blank.
