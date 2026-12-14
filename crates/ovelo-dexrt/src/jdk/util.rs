@@ -4095,7 +4095,12 @@ pub(crate) fn call(
                     // wrong across that boundary (same invariant as
                     // monitor_enter_blocking).
                     crate::jdk::mon_attribute_thread(vm);
-                    let cur_tid = vm.cur_thread as i64;
+                    // Ownership keys on the logical execution, not the
+                    // green thread (cont.7135 — see exec_lock_key):
+                    // interleaved tasks sharing the worker's thread
+                    // identity must exclude each other exactly as
+                    // separate device threads would.
+                    let cur_tid = crate::jdk::exec_lock_key(vm);
                     // Views delegate all state to the shared lock object;
                     // direct ReentrantLock receivers carry it themselves.
                     let state_obj = match pseudo_get(vm, this, P_LOCK_PARENT) {
