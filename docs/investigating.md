@@ -43168,3 +43168,5 @@ cont.6948 — gobandandroid_hd: falls back to stub activity (native lib family l
 cont.2158 — array default-initialization pin GREEN:
 - fresh_array_elements_default_to_zero: unwritten int array element reads exactly 0 — spec default init pinned. Array lane extended to initialization semantics. Suite 1031+.
 - Exact next: census re-confirmation (isolated); one correctness pin per segment; deferred list unchanged.
+
+cont.6949 — kochitransitgo: planner renders with station dropdowns (honest caveat: overlapping dropdown labels — measure family) + bottom nav; FIND METROS fires (back-arrow state change) but results area empty (same-station selection → likely validation no-op). appbundlereporter/TTime/gamepad2/bubble/networktools/screenshottile/nyaapantsu probed in wave.
