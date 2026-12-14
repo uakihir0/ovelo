@@ -4929,10 +4929,16 @@ impl Vm {
     /// never renders (cont.7033). about:blank is filtered by the caller.
     pub fn webview_navigation_event(&mut self, url: &str, finished: bool) {
         let Some((view, _)) = self.primary_webview_document() else {
+            if crate::dbg_flag("WEBVIEW") {
+                eprintln!("[webview] nav event url={url} finished={finished} — NO PRIMARY");
+            }
             return;
         };
         let Some(client) = crate::jdk::pseudo_get(self, view, crate::jdk::view::P_WEBVIEW_CLIENT)
         else {
+            if crate::dbg_flag("WEBVIEW") {
+                eprintln!("[webview] nav event url={url} finished={finished} — NO CLIENT on h{view}");
+            }
             return;
         };
         let V::Ref(client_h) = client else {
@@ -4943,7 +4949,13 @@ impl Vm {
         }
         let url_v = V::Ref(self.intern_str(url));
         let name = if finished { "onPageFinished" } else { "onPageStarted" };
-        let _ = self.call_virtual(client_h, name, &[V::Ref(view), url_v]);
+        if crate::dbg_flag("WEBVIEW") {
+            eprintln!("[webview] nav {name} url={url} -> client h{client_h}");
+        }
+        let delivered = self.call_virtual(client_h, name, &[V::Ref(view), url_v]);
+        if crate::dbg_flag("WEBVIEW") {
+            eprintln!("[webview] nav {name} delivered={delivered:?}");
+        }
     }
 
     /// The most recently used WebView and its current document URL.
