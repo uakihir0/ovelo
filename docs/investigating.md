@@ -45922,6 +45922,8 @@ cont.2453 — invoke-virtual/range receiver pin GREEN first-try (+1 test; receiv
 
 cont.7208 — sheepyhorn correct large epic-face bitmap render. coffee/windvolt/cdlcplayer/passportreader dense positive shells.
 
+cont.2454 — or-int/lit16 sign-extension pin GREEN first-try (+1 test) + shallow census re-confirmed isolated: 5.02 allocs/throw — evidence shallow-throw-confirm-cont2454.log.gz. Exact next: instantiate census cadence + xor-int/lit16 (last lit16 logical) pin then /2addr float-double family lanes; deferred list unchanged.
+
 cont.7209 — phonefonefun (quaap family) measure-collapse specimen: HELLO/BYE/RING buttons correct colors but squished to top strip, body black (measure-collapse family). catima correct shell.
 
 cont.7210 — mastermindy FMT-LEAK specimen: literal '#%1$d' positional-format token rendered raw (canonical positional fmt-leak family — another specimen for the lane). moasdawiki dense positive.
