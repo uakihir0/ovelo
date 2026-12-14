@@ -32827,6 +32827,200 @@ fn instanceof_interface_type_matches_implementor() {
     assert_eq!(r, Some(V::I32(1)), "implementor instance must satisfy interface instanceof");
 }
 
+// check-cast interface pin (cont.2263): casting an implementor
+// instance to its interface type must pass; casting a non-implementor
+// must throw ClassCastException.
+#[test]
+fn check_cast_interface_passes_for_implementor() {
+    let iface = C {
+        ext: true, class: "Lpin/CiF;", sup: None, ifaces: &[], sfields: &[], ifields: &[], methods: vec![],
+    };
+    let implc = C {
+        ext: false, class: "Lpin/CiC;", sup: None, ifaces: &["Lpin/CiF;"], sfields: &[], ifields: &[], methods: vec![],
+    };
+    let tester = C {
+        ext: false,
+        class: "Lpin/CiT;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "V",
+            params: &[],
+            is_virtual: false,
+            regs: 1,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0022, 0x0000, // new-instance v0, Lpin/CiC;
+                0x001f, 0x0000, // check-cast v0, Lpin/CiF; — patched
+                0x000e, // return-void
+            ],
+            tries: vec![],
+        }],
+    };
+    let (mut bytes, ix) = build(&[iface, implc, tester]);
+    let cty = ix.t("Lpin/CiC;") as u16;
+    let fty = ix.t("Lpin/CiF;") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        let w = u16::from_le_bytes([bytes[i], bytes[i + 1]]);
+        if w == 0x0022 {
+            bytes[i + 2..i + 4].copy_from_slice(&cty.to_le_bytes());
+        } else if w == 0x001f {
+            bytes[i + 2..i + 4].copy_from_slice(&fty.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/CiT;", "mk").into();
+    let r = vm.invoke(midx, vec![], InvokeKind::Static);
+    assert!(r.is_ok(), "check-cast to implemented interface must pass");
+}
+
+#[test]
+fn check_cast_interface_throws_for_non_implementor() {
+    let iface = C {
+        ext: true, class: "Lpin/CjF;", sup: None, ifaces: &[], sfields: &[], ifields: &[], methods: vec![],
+    };
+    let plain = C {
+        ext: false, class: "Lpin/CjC;", sup: None, ifaces: &[], sfields: &[], ifields: &[], methods: vec![],
+    };
+    let tester = C {
+        ext: false,
+        class: "Lpin/CjT;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "V",
+            params: &[],
+            is_virtual: false,
+            regs: 1,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0022, 0x0000, // new-instance v0, Lpin/CjC;
+                0x001f, 0x0000, // check-cast v0, Lpin/CjF; — patched
+                0x000e,
+            ],
+            tries: vec![],
+        }],
+    };
+    let (mut bytes, ix) = build(&[iface, plain, tester]);
+    let cty = ix.t("Lpin/CjC;") as u16;
+    let fty = ix.t("Lpin/CjF;") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        let w = u16::from_le_bytes([bytes[i], bytes[i + 1]]);
+        if w == 0x0022 {
+            bytes[i + 2..i + 4].copy_from_slice(&cty.to_le_bytes());
+        } else if w == 0x001f {
+            bytes[i + 2..i + 4].copy_from_slice(&fty.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/CjT;", "mk").into();
+    let r = vm.invoke(midx, vec![], InvokeKind::Static);
+    assert!(r.is_err(), "check-cast to unrelated interface must throw");
+}
+
+// Static byte field pin (cont.2264): a byte static written with 0x80
+// must read back SIGN-extended as -128, mirroring the char zero-extend
+// pin in the signed direction.
+#[test]
+fn static_byte_field_reads_sign_extend() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Sb;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[("B", "sb")],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 3,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0213, 0x0080u16, // const/16 v2,0x80 — positive 128 in reg
+                0x026d, 0x0000, // sput-byte v2,field — op 0x6d — patched
+                0x0164, 0x0000, // sget-byte v1,field — op 0x64 — patched
+                0x010f, // return v1
+            ],
+            tries: vec![],
+        }],
+    };
+    let (mut bytes, ix) = build(&[cls]);
+    let fi = ix.f("Lpin/Sb;", "sb") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        let w = u16::from_le_bytes([bytes[i], bytes[i + 1]]);
+        if w == 0x026d || w == 0x0164 {
+            bytes[i + 2..i + 4].copy_from_slice(&fi.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Sb;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("static byte field invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(-128)), "static byte 0x80 must read back sign-extended as -128");
+}
+
+// Static boolean field pin (cont.2264): boolean statics must read
+// back masked to 0/1 — writing 0xff must yield exactly 1.
+#[test]
+fn static_boolean_field_reads_masked() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Sz;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[("Z", "sz")],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 3,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0213, 0x00ffu16, // const/16 v2,0xff
+                0x026au16, 0x0000, // sput-boolean v2,field — op 0x6a — patched
+                0x0163, 0x0000, // sget-boolean v1,field — op 0x63 — patched
+                0x010f, // return v1
+            ],
+            tries: vec![],
+        }],
+    };
+    let (mut bytes, ix) = build(&[cls]);
+    let fi = ix.f("Lpin/Sz;", "sz") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        let w = u16::from_le_bytes([bytes[i], bytes[i + 1]]);
+        if w == 0x026a || w == 0x0163 {
+            bytes[i + 2..i + 4].copy_from_slice(&fi.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Sz;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("static boolean field invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(1)), "static boolean 0xff must read back masked as 1");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern

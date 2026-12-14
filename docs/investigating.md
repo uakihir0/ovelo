@@ -44095,3 +44095,13 @@ cont.2262 — instanceof interface pin GREEN (+1 test):
 - Exact next: check-cast interface positive pin or sget-char/byte typed static reads; census cadence maintained; deferred list unchanged.
 
 cont.7030 — hugassist (HuggingChat webview): live webview content renders + animates (logo transition visible across frames) BUT Start-chatting tap inert — in-webview hit-routing negative specimen #5 (consistent family). billthefarmer tuner/webrtc.check/solovyev.calculator: shells/dark.
+
+cont.2263 — check-cast interface pins GREEN (+2 tests, both directions):
+- check_cast_interface_passes_for_implementor / _throws_for_non_implementor — interface cast asymmetry pinned both directions. First-try green.
+- Exact next: typed static narrow reads (sget-byte sign-extend / sget-boolean mask positive controls) or array-length of object-array pin; census cadence maintained; deferred list unchanged.
+
+cont.2264 — typed static narrow read pins GREEN (+2 tests):
+- static_byte_field_reads_sign_extend: byte static 0x80 reads back -128 sign-extended (signed-direction mirror of char pin).
+- static_boolean_field_reads_masked: boolean static 0xff reads back exactly 1. Opcode correction: sput-boolean=0x6a (not 0x6b=sput-byte).
+- NOTE: legacy static_field_persists pin uses 0x69 (sput-object) for an int field and passes because the engine stores width-uniformly — opcode-width strictness is NOT enforced at runtime; benign but worth knowing.
+- Exact next: array-length of object-array or iget-byte/iboolean typed instance reads or shl-long-lit forms; census cadence maintained; deferred list unchanged.
