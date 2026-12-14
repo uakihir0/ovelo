@@ -44879,3 +44879,5 @@ verified working.
 cont.2357 — sget-wide unwritten static zero pin GREEN (+1 test) + ref census re-confirmed isolated: 8.00 allocs/call, 1096ns — evidence ref-dispatch-confirm-cont2357.log.gz. Static wide storage zero-initializes exactly. Exact next: iget unwritten instance field zero pin or object-array null-element default; census cadence maintained; deferred list unchanged.
 
 cont.2358 — iget unwritten instance field zero pin GREEN (+1 test): fresh instance storage zero-initializes exactly. Exact next: object-array default null element pin or long-to-int/saturation edge; census cadence maintained; deferred list unchanged.
+
+cont.2359 — or-int three-register pin GREEN (+1 test): plain (non-2addr) int binop lane opens — disjoint lanes combine exactly; 23x unit1 = CC<<8|BB confirmed live. Exact next: ushr/shr three-register sign-fill pair + scalar census cadence; deferred list unchanged.
