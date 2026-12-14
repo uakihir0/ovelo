@@ -4920,6 +4920,32 @@ impl Vm {
         std::mem::take(&mut self.webview_requests)
     }
 
+    /// Deliver a host navigation milestone (WKNavigationDelegate) to the
+    /// dex WebViewClient of the primary webview. Android WebView fires
+    /// onPageStarted/onPageFinished around every main-frame navigation;
+    /// apps gate their content pipeline on it — AnkiDroid's reviewer only
+    /// injects the card html through evaluateJavascript once onPageFinished
+    /// arrives, so without this delivery the shell page loads and the card
+    /// never renders (cont.7033). about:blank is filtered by the caller.
+    pub fn webview_navigation_event(&mut self, url: &str, finished: bool) {
+        let Some((view, _)) = self.primary_webview_document() else {
+            return;
+        };
+        let Some(client) = crate::jdk::pseudo_get(self, view, crate::jdk::view::P_WEBVIEW_CLIENT)
+        else {
+            return;
+        };
+        let V::Ref(client_h) = client else {
+            return;
+        };
+        if client_h == 0 {
+            return;
+        }
+        let url_v = V::Ref(self.intern_str(url));
+        let name = if finished { "onPageFinished" } else { "onPageStarted" };
+        let _ = self.call_virtual(client_h, name, &[V::Ref(view), url_v]);
+    }
+
     /// The most recently used WebView and its current document URL.
     /// HTML5 games generally create exactly one browser view; javascript
     /// pseudo-loads do not replace the document tracked here.

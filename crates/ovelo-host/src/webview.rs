@@ -41,6 +41,12 @@ pub enum WebViewRequest {
     },
 }
 
+/// A main-frame navigation milestone reported by the native browser overlay.
+/// `(url, finished)` — Android WebView delivers onPageStarted/onPageFinished
+/// around every navigation, and dex apps gate content pipelines on the
+/// callbacks (AnkiDroid's reviewer injects the card only after onPageFinished).
+pub type WebViewNavEvent = (String, bool);
+
 /// Native browser overlay state. API is present on every platform so the CLI
 /// can stay platform-neutral; non-macOS builds are no-ops.
 pub struct WebViewOverlay {
@@ -61,6 +67,14 @@ impl WebViewOverlay {
     pub fn drain_script_results(&mut self) -> Vec<Option<String>> {
         #[cfg(target_os = "macos")]
         return self.imp.drain_script_results();
+        #[cfg(not(target_os = "macos"))]
+        Vec::new()
+    }
+
+    /// Drain navigation milestones since the last drain.
+    pub fn drain_nav_events(&mut self) -> Vec<WebViewNavEvent> {
+        #[cfg(target_os = "macos")]
+        return self.imp.drain_nav_events();
         #[cfg(not(target_os = "macos"))]
         Vec::new()
     }
@@ -92,7 +106,10 @@ mod macos {
 
     use super::WebViewRequest;
     use objc2::rc::Retained;
-    use objc2::MainThreadMarker;
+    use objc2::runtime::NSObject;
+    use objc2::{MainThreadMarker, MainThreadOnly};
+    use objc2_foundation::NSObjectProtocol;
+    use objc2_web_kit::{WKNavigation, WKNavigationDelegate};
     use objc2_app_kit::NSView;
     use objc2_foundation::{NSString, NSURLRequest, NSURL};
     use objc2_web_kit::{
@@ -106,8 +123,54 @@ mod macos {
     use std::rc::Rc;
     use winit::window::Window;
 
+    static NAV_EVENTS: std::sync::Mutex<VecDeque<(String, bool)>> =
+        std::sync::Mutex::new(VecDeque::new());
+
+    fn push_nav_event(wv: &WKWebView, finished: bool) {
+        let url = unsafe { wv.URL() }
+            .and_then(|u| u.absoluteString())
+            .map(|s| s.to_string())
+            .unwrap_or_default();
+        if let Ok(mut q) = NAV_EVENTS.lock() {
+            q.push_back((url, finished));
+        }
+    }
+
+    objc2::define_class!(
+        // NSObject has no subclassing requirements; the delegate holds no
+        // state of its own (events go to the process-global queue — exactly
+        // one overlay exists per process).
+        #[unsafe(super(NSObject))]
+        #[thread_kind = MainThreadOnly]
+        #[name = "OveloWebViewNavDelegate"]
+        struct NavDelegate;
+
+        unsafe impl NSObjectProtocol for NavDelegate {}
+
+        unsafe impl WKNavigationDelegate for NavDelegate {
+            #[unsafe(method(webView:didStartProvisionalNavigation:))]
+            unsafe fn webView_didStartProvisionalNavigation(
+                &self,
+                web_view: &WKWebView,
+                _navigation: Option<&WKNavigation>,
+            ) {
+                push_nav_event(web_view, false);
+            }
+
+            #[unsafe(method(webView:didFinishNavigation:))]
+            unsafe fn webView_didFinishNavigation(
+                &self,
+                web_view: &WKWebView,
+                _navigation: Option<&WKNavigation>,
+            ) {
+                push_nav_event(web_view, true);
+            }
+        }
+    );
+
     pub struct Imp {
         webview: Option<Retained<WKWebView>>,
+        nav_delegate: Option<Retained<NavDelegate>>,
         loaded_key: Option<String>,
         visible: bool,
         script_results: Rc<RefCell<VecDeque<Option<String>>>>,
@@ -117,6 +180,7 @@ mod macos {
         pub fn new() -> Self {
             Self {
                 webview: None,
+                nav_delegate: None,
                 loaded_key: None,
                 visible: false,
                 script_results: Rc::new(RefCell::new(VecDeque::new())),
@@ -125,6 +189,13 @@ mod macos {
 
         pub fn drain_script_results(&mut self) -> Vec<Option<String>> {
             self.script_results.borrow_mut().drain(..).collect()
+        }
+
+        pub fn drain_nav_events(&mut self) -> Vec<(String, bool)> {
+            match NAV_EVENTS.lock() {
+                Ok(mut q) => q.drain(..).collect(),
+                Err(_) => Vec::new(),
+            }
         }
 
         fn ensure(&mut self, window: &Window) -> Option<Retained<WKWebView>> {
@@ -226,6 +297,19 @@ mod macos {
             }
             let frame = parent.bounds();
             let wv = unsafe { WKWebView::initWithFrame_configuration(mtm.alloc(), frame, &config) };
+            // Navigation delegate: Android WebViewClient.onPageStarted/
+            // onPageFinished are load-bearing in dex apps' content pipelines
+            // (AnkiDroid reviewer injects the card after onPageFinished).
+            // Retained on self — the webview holds the delegate weakly.
+            if self.nav_delegate.is_none() {
+                use objc2::msg_send;
+                let this = NavDelegate::alloc(mtm).set_ivars(());
+                let delegate: Retained<NavDelegate> = unsafe { msg_send![super(this), init] };
+                unsafe {
+                    wv.setNavigationDelegate(Some(objc2::runtime::ProtocolObject::from_ref(&*delegate)))
+                };
+                self.nav_delegate = Some(delegate);
+            }
             wv.setHidden(true);
             parent.addSubview(&wv);
             self.webview = Some(wv.clone());

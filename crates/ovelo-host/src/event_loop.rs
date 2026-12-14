@@ -222,6 +222,11 @@ impl HostWindow {
         self.webview.drain_script_results()
     }
 
+    /// Drain native browser navigation milestones in arrival order.
+    pub fn drain_webview_nav_events(&mut self) -> Vec<crate::WebViewNavEvent> {
+        self.webview.drain_nav_events()
+    }
+
     /// Synchronize the native browser overlay for Android WebView content.
     pub fn sync_webview(
         &mut self,

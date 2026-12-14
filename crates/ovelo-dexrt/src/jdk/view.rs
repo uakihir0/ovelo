@@ -686,6 +686,8 @@ const P_HAS_BUTTON_BLEND_MODE: u32 = u32::MAX - 644;
 const P_BUTTON_DRAWABLE: u32 = u32::MAX - 645;
 const P_IMAGE_SCALE_TYPE: u32 = u32::MAX - 646;
 const P_WEB_URL: u32 = u32::MAX - 647;
+pub(crate) const P_WEBVIEW_CLIENT: u32 = u32::MAX - 6103;
+pub(crate) const P_WEBCHROME_CLIENT: u32 = u32::MAX - 6104;
 const P_PROGRESS_INDETERMINATE: u32 = u32::MAX - 648;
 const P_FITS_SYSWIN: u32 = u32::MAX - 649;
 const P_PADDING_RELATIVE: u32 = u32::MAX - 650;
@@ -9898,6 +9900,21 @@ pub(crate) fn call(
         }
         "getUrl" | "getOriginalUrl" if is_webview_desc(vm, class) => {
             Some(Some(pseudo_get(vm, this, P_WEB_URL).unwrap_or(V::Ref(0))))
+        }
+        // cont.7033: capture the client objects so host navigation
+        // milestones (WKNavigationDelegate didStart/didFinish) can be
+        // delivered back into dex — AnkiDroid's reviewer card pipeline
+        // injects the card content from onPageFinished, so without the
+        // callback chain the shell page loads and nothing ever renders.
+        "setWebViewClient" if is_webview_desc(vm, class) => {
+            let client = args.get(1).copied().unwrap_or(V::Ref(0));
+            pseudo_set(vm, this, P_WEBVIEW_CLIENT, client);
+            Some(None)
+        }
+        "setWebChromeClient" if is_webview_desc(vm, class) => {
+            let client = args.get(1).copied().unwrap_or(V::Ref(0));
+            pseudo_set(vm, this, P_WEBCHROME_CLIENT, client);
+            Some(None)
         }
         "loadUrl" | "evaluateJavascript" if is_webview_desc(vm, class) => {
             let url = args
