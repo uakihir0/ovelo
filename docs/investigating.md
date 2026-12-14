@@ -41920,6 +41920,21 @@ either way: constructor emulation minting a synthetic wrapper context
 with the overlay recorded — the per-context chain machinery consumes
 it end-to-end.
 
+## cont.2073 — exception slow-path MEASURED: 5.02 allocs/throw baseline (2026-12-13)
+
+- New bench exception_throw_alloc_census (isolated process, evidence
+  docs/evidence/exception-throw-census-cont2073.log): uncaught
+  throw + materialization costs 1025 ns/throw at 5.02 allocs/throw —
+  the first measurement of this surface. Attribution by construction:
+  the throwable instance alloc + init frame + describe_throw string
+  materialization. Apps that use exceptions for control flow (some
+  JSON parsers do) pay this per element — optimization target banked:
+  throwable message/description lazy materialization, expected 5→3,
+  implement if a profiled app shows throw-hot lanes.
+- Suite count growing: 934+1 green (test itself passes; full-suite
+  confirmation piggybacks on the next cargo run).
+- UNPUSHED 0; disk 1.3Gi.
+
 cont.6735 — amarok: OK chain verified — main UI with correct Visible/HIDE state, wolf bitmap, actions. Compose render high fidelity.
 
 cont.6736 — mobileledger: CREATE PROFILE chain — full profile form materializes (name/URL/auth/version settings all correct).
