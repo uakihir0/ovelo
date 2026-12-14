@@ -22745,6 +22745,7 @@ mod tests {
         );
     }
 
+    #[test]
     fn empty_string_char_at_throws_index_out_of_bounds() {
         // cont.1809 regression lock: KeePassDX's StringUtil.toFormattedColorInt
         // does an unguarded `this[0]` (upstream relies on the standard Java
@@ -22872,6 +22873,7 @@ mod tests {
         );
     }
 
+    #[test]
     fn assignable_walks_missing_intermediate() {
         // LCustomBtn subclasses Button, but the DEX never names the
         // intermediate TextView — the framework chain must still reach
@@ -37217,6 +37219,14 @@ fn shl_long_2addr_shifts_wide_in_place() {
             tries: vec![],
         }],
     };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Shl2a;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("shl-long/2addr invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I64(12)), "3L << 2 must be 12");
 }
 
 // ushr-long/2addr fill pin (cont.2333): negative wide value shifts
@@ -37248,6 +37258,18 @@ fn ushr_long_2addr_zero_fills() {
             tries: vec![],
         }],
     };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Ushl2a;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("ushr-long/2addr invoke must succeed"),
+    };
+    assert_eq!(
+        r,
+        Some(V::I64(0x0fff_ffff_ffff_ffff)),
+        "-1L >>> 4 must zero-fill the high bits"
+    );
 }
 
 // sub-float/2addr operand-order pin (cont.2334): float 2addr forms
@@ -42436,6 +42458,46 @@ fn int_to_short_truncates_and_sign_extends() {
         Err(_) => panic!("int-to-short invoke must succeed"),
     };
     assert_eq!(r, Some(V::I32(-1)), "0x1ffff truncates to short -1");
+}
+
+// int-to-char zero-extension pin (cont.2431): char conversion
+// truncates to 16 bits but ZERO-extends — 0x1ffff becomes 65535,
+// never -1. The exact contrast against int-to-short's sign extension
+// discriminates the two conversions at the same input.
+#[test]
+fn int_to_char_truncates_and_zero_extends() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/I2c;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 2,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0114, 0xffff, 0x0001, // u0-2: const v1,0x1ffff — AA=1 in high byte
+                0x118e, // u3: int-to-char v1,v1 — int-to-char is 0x8e; high byte 0x11
+                0x010f, // u4: return v1
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/I2c;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("int-to-char invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(65535)), "0x1ffff truncates to char 65535 — zero-extended");
 }
 
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a

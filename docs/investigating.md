@@ -45566,6 +45566,8 @@ cont.2430 — int-to-short truncation pin GREEN after fixture fix (+1 test) + sh
 
 cont.7182 — fishberserker GAME #34 chain positive: ARCADE STYLE fired → live gameplay with correct fish sprite + correct axe-ammo icons + correct score 0 + correct barrel obstacles + water render. landscape logical mapping 554x360 confirmed working.
 
+cont.2431 — int-to-char zero-extension pin GREEN (+1 test) + instantiate census re-confirmed isolated: 0.01 allocs/call — evidence instantiate-confirm-cont2431.log.gz. 0x1ffff → char 65535 zero-extended vs short -1 sign-extended — conversion pair discriminated at the same input. Primitive conversion matrix now complete across all narrowing forms. Exact next: scalar census cadence + wide-array cross-width store or or-long register-shape pin; deferred list unchanged.
+
 cont.7183 — mentalmath correct settings structure but operator chips unlabeled/empty (compose label-visibility defect). trylbry/basov contentful.
 
 cont.7184 — planetario FLAGSHIP astronomy chain: map-touch fired → planetarium sky view with correct horizon silhouette + correct cardinal directions + correct planets + accurate current date + correct zoom/goto controls. Heavy astronomy rendering end-to-end.
