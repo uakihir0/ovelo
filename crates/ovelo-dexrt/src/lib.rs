@@ -31441,6 +31441,52 @@ fn packed_switch_boundary_keys_are_exact() {
     assert_eq!(r, Some(V::I32(6)), "first out-of-range key must hit default");
 }
 
+// Negative array index pin (cont.2232): aget with a negative index
+// must throw — bounds checking is two-sided. An unsigned-comparison
+// defect turns negative indexes into huge positive ones (still
+// caught) but a signedness-confused defect can pass them through.
+#[test]
+fn aget_negative_index_does_not_succeed() {
+    ovelo_dex::testdex::extra_type("[I");
+    let cls = C {
+        ext: false,
+        class: "Lpin/Ni;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 4,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x1012, // u0 const/4 v0,1 — size 1
+                0x0123, 0x0000, // u1-2 new-array v1,v0,[I — idx patched
+                0x0213, 0xffffu16, // u3-4 const/16 v2,-1 — negative index
+                0x0344, 0x0201, // u5-6 aget v3,v1,v2 — op 0x44 AA=3; BB arr=v1 low=1 CC idx=v2 high=2 → 0x0201
+                0x030f, // u7 return v3
+            ],
+            tries: vec![],
+        }],
+    };
+    let (mut bytes, ix) = build(&[cls]);
+    let ty = ix.t("[I") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x0123 {
+            bytes[i + 2..i + 4].copy_from_slice(&ty.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Ni;", "mk").into();
+    let r = vm.invoke(midx, vec![], InvokeKind::Static);
+    assert!(r.is_err(), "aget with negative index must throw — not return a value");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
