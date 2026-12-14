@@ -42616,3 +42616,6 @@ cont.6855 — privacyfriendlysolitaire: SKIP chain verified (secuso #21).
 cont.6856 — wave: swiftp blank, qed shell.
 
 cont.6857 — wave: stately login form, itsdicey/prayerbook shells.
+
+cont.2097 — typed-catch mismatch pin GREEN: guest_typed_catch_mismatch_propagates — handler typed for IOException does NOT catch a thrown RuntimeException; invoke returns Err 5x. Both directions of typed-catch dispatch now pinned (match cont.2096, mismatch cont.2097). Suite 967.
+- Exact next: subclass-direction catch pin (handler typed for superclass must catch subclass instance); census re-confirmations; deferred list unchanged.
