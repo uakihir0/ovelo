@@ -44776,3 +44776,5 @@ cont.2341 — aput-wide out-of-bounds fault pin GREEN (+1 test): index == len fa
 cont.7098 — libresudoku correct compose main (correct difficulty/size chevron selectors + correct bottom-nav selection) but Play hit-negative (compose hit variance family). aurora store welcome reproduces correct under fresh binary. hpl math contentful render.
 
 cont.2342 — aput-wide negative index fault pin GREEN (+1 test): wide-store bounds signed both directions — wide array element matrix complete (at-len/at-last-valid/negative). Exact next: deep-throw census cadence re-confirm + monitor pair or sput-wide static pin; deferred list unchanged.
+
+cont.7099 — kechi correct board-game initial position: correct pink/blue circular piece bitmaps in correct starting rows (veldsoft family board render positive).
