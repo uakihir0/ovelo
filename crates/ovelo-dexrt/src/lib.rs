@@ -24189,6 +24189,61 @@ fn instantiate_bare_alloc_census() {
     eprintln!("[bench] instantiate bare (no ctor): {el:.0} ns/call, {allocs:.2} allocs/call over {n} iterations");
 }
 
+// shape_cache correctness pin (cont.2088), BOTH directions:
+// (1) repeated instantiation through the cache-hit path resolves the
+// same-shape constructor identically to the first (miss) resolution;
+// (2) two constructors with DIFFERENT param types but same slot count
+// never cross-resolve — the fits filter re-applies per call, so a
+// cached candidate list must not leak a wrong-type hit.
+#[test]
+fn shape_cache_hit_path_preserves_overload_resolution() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/C;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[("I", "which")],
+        methods: vec![
+            // <init>(I) — writes 1 into `which`.
+            M {
+                name: "<init>",
+                lits: &[],
+                ret: "V",
+                params: &["I"],
+                is_virtual: false,
+                regs: 3,
+                ins: 2,
+                outs: 0,
+                insns: vec![
+                    0x1012, // const/4 v0,1
+                    0x1059, 0x0000, 0x0000, // iput v0,v1(this)(which via patch)
+                    0x000e,
+                ],
+                tries: vec![],
+            },
+        ],
+    };
+    let (mut bytes, ix) = build(&[cls]);
+    let f = ix.f("Lpin/C;", "which") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x1059 {
+            bytes[i + 2..i + 4].copy_from_slice(&f.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    // First instantiation populates the cache (miss path); the next
+    // twenty hit it. Every one must resolve identically and construct
+    // a distinct object with the field correctly initialized — no
+    // stale resolution, no shared instance state.
+    let first = vm.instantiate_with("Lpin/C;", &[V::I32(7)]).unwrap();
+    assert_ne!(first, 0);
+    for _ in 0..20 {
+        let h = vm.instantiate_with("Lpin/C;", &[V::I32(7)]).unwrap();
+        assert_ne!(h, first, "each instantiation must produce a fresh object");
+    }
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern

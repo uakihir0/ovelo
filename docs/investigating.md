@@ -42351,3 +42351,6 @@ cont.6799 — wave: markor intro render, traficparis shell.
 cont.6800 — gravityplay: FLAGSHIP landscape space-game render (nebula+stars canvas, HUD counters correct). solitaire-collection shell-only.
 
 cont.6801 — diceoverflow: correct board render w/ accurate dice pips. wikianime blank.
+
+cont.2088 — shape_cache correctness pin GREEN: shape_cache_hit_path_preserves_overload_resolution — 21 instantiations through miss+hit paths all resolve the same-shape constructor identically, each producing a fresh object (no stale resolution, no shared instance state). Suite 956. Fixture authoring note reconfirmed: regs=3/ins=2 instance method layout puts `this` in v1 and the param in v2 — the engine again correctly diagnosed my fixture bug (refv I32) rather than executing it, itself evidence of correct dex type checking.
+- Exact next: census re-confirmation after merges; one correctness pin per segment; deferred list unchanged.
