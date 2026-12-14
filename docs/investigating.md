@@ -43011,3 +43011,5 @@ cont.2139 — /2addr arithmetic pin GREEN:
 cont.2140 — rem-int sign pin GREEN:
 - rem_int_follows_dividend_sign: -7%3=-1 and 7%-3=+1 — dividend-sign semantics pinned in both directions. Arithmetic lane extended. Suite 1014+.
 - Exact next: shallow-throw census re-confirmation; one correctness pin per segment; deferred list unchanged.
+
+cont.6936 — aat: full main menu render with correct MET activity introspection ([6.8 bicycling, leisure, moderate effort]), correct storage paths, GPS-off states. noisecapture: privacy dialog renders (html text + link styling) but CONTINUE button clipped at dialog bottom edge AND hit-negative (dialog-overflow measure family). feedexfork dark shell; derdiedas/rview/launchchat/valetudo probed.
