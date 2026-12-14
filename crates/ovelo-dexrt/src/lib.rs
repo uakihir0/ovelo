@@ -40776,6 +40776,50 @@ fn long_to_int_narrows_by_truncation() {
     );
 }
 
+// move-wide copy independence pin (cont.2395): move-wide copies the
+// register PAIR by value — overwriting the source pair afterwards must
+// not disturb the destination copy.
+#[test]
+fn move_wide_copy_independent_of_source_mutation() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Mwi;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "J",
+            params: &[],
+            is_virtual: false,
+            regs: 4,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0018, 0x0001, 0x0000, 0x0000, 0x0000, // u0-4: const-wide v0,1
+                0x0204, // u5: move-wide v2,v0 — 12x (B<<4)|A = (0<<4)|2 = 0x02, op 0x04
+                0x0018, 0x0063, 0x0000, 0x0000, 0x0000, // u6-10: const-wide v0,99 — overwrite source
+                0x0210, // u11: return-wide v2 — copy must still be 1
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Mwi;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("move-wide invoke must succeed"),
+    };
+    assert_eq!(
+        r,
+        Some(V::I64(1)),
+        "move-wide copy must survive source mutation"
+    );
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
