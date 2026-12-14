@@ -41541,3 +41541,5 @@ cont.6693 — disky: clean onboarding render. bookcase (badreads fork): full ren
 cont.6694 — dmfs.tasks: FAB tap mutates appbar state (partial hit evidence) but no editor materializes.
 
 cont.6695 — passandroid (major passbook app): full render — correct empty-state instructions, dark theme, hamburger+help appbar.
+
+cont.6696 — tuxmath: FLAGSHIP render (Earth bitmap bg, logo, icon menu) but menu taps don't navigate (custom-styled buttons — hit evidence).
