@@ -4984,6 +4984,7 @@ fn class_name_resolvable(vm: &Vm, d: &str) -> bool {
             "Llibcore/",
             "Ldalvik/",
             "Lcom/android/org/conscrypt/",
+            "Lorg/chromium/",
         ]
         .iter()
         .any(|p| d.starts_with(p))
@@ -5087,6 +5088,7 @@ pub(crate) fn class_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<
                     // resolve; apps reflect into them to configure the
                     // platform TLS internals (mastodon's api clinit).
                     "Lcom/android/org/conscrypt/",
+                    "Lorg/chromium/",
                 ]
                 .iter()
                 .any(|p| d.starts_with(p)));

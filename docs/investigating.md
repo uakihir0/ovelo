@@ -44454,3 +44454,5 @@ cont.7067 — diceware GENERATION FLAGSHIP: correct 6-word diceware passphrase g
 cont.2304 — filled-new-array register-order pin GREEN (+1 test):
 - filled_new_array_seeds_elements_in_register_order: element order follows arg registers exactly (35c nibble order C,D,E,F low-to-high in unit2). extra_type("[I") interning required — builder panics unwrap-None otherwise.
 - Exact next: array-length on filled array or check-cast array covariance pin; census cadence maintained; deferred list unchanged.
+
+cont.7068 — headingcalculator: correct aviation keypad + correct field abbreviations + correct zero-init BUT measure divergence (row spacing) AND keypad hit-negative. minesweeper/slideshow/droidupnp render rich partial; cardswithcats blank.
