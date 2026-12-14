@@ -43644,3 +43644,13 @@ priority.
 cont.2206 — packed-switch negative keys pin GREEN:
 - packed_switch_dispatches_on_negative_keys: first_key -5 hit → case, out-of-range positive → default — signed first_key indexing pinned. Switch coverage now spans packed positive+negative, sparse positive+signed, fill-array payload. Suite 1071+.
 - Exact next: iput-wide/iget-wide field roundtrip or ushr-int logical shift pin; census cadence maintained; deferred list unchanged.
+
+## cont.6980 — fossify calendar event-display loop closed visually
+
+Final link of the lifecycle verified: booting with the persisted
+events.db, tapview "14" on the month grid (raster-indexed custom-drawn
+cell text — the correct harness tool for canvas-rendered labels)
+navigates to the December 14 day view, which renders the event row
+"Test event / 04:00 AM" correctly — title text and time text in the
+proper positions. Create → persist → read-back → display all verified
+end-to-end with zero defects in the chain.
