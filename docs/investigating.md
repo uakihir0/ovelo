@@ -42298,3 +42298,38 @@ fidelity (which attrs, which precedence, which classes) needs device-ground
 validation before default-on; the EFAB textColor leaf does not depend on it
 because the material-chain constructor emulation never dispatches anyway
 (cont.6747 open question).
+## cont.6748 — Drawable.getPadding zero-fill contract: scratch-rect corruption fix (2026-12-14)
+
+- OsmAnd first-run consent SwitchCompat renders as a giant white blob,
+  measured 240 logical px wide vs the ~52dp a wrap_content switch should
+  take. Four layers of suspects eliminated en route: theme resolution hits
+  correctly (thumb `abc_switch_thumb_material` selector / track
+  `abc_switch_track_mtrl_alpha` resolve through the style chain, verified
+  by arsc decode — the "missing" attrs genuinely do not exist in the
+  style), density selection correctly prefers mdpi buckets on the flat
+  obfuscated path, the rasterize lane decodes the nine-patch PNGs at their
+  exact bitmap sizes (thumb 27x27, track 24x16), and
+  `getIntrinsicWidth`/`Height` return those correct sizes at runtime.
+- The one concrete contract violation found: `Drawable.getPadding(Rect)`
+  was an unimplemented no-op. AOSP semantics zero-fill the caller's rect
+  when the drawable has no padding — the no-op instead leaves whatever
+  stale geometry a previous consumer wrote. SwitchCompat's measurement
+  reads padding out of the shared scratch `mTempRect`
+  (`thumbWidth = intrinsicWidth - padding.left - padding.right`), so the
+  stale edges corrupt switch-width math in a boot-order-dependent way.
+- Fix implements the documented contract for bitmap-backed drawables
+  without nine-patch chunk data: zero-fill every edge, return false (zero
+  padding is not padding). Oracle
+  `drawable_get_padding_zero_fills_scratch_rect` seeds the scratch rect
+  with stale geometry and asserts full overwrite. 943+1 lib tests green;
+  wiki/contacts regression boots complete.
+- Remaining switch-blob suspects if the 240px width persists: nine-patch
+  npTc chunk padding is never mined at rasterize time (the chunk is
+  decoded into bare pixels), and StateListDrawable child recording
+  (`addState` no-op) means the selector's per-state intrinsic sizes are
+  invisible — both banked in `/tmp/next-lane-notes.txt`.
+- Testing trap worth remembering: OsmAnd persists first-run state in
+  `~/.ovelo/store/apps/net.osmand.plus@<hash>/data/files/data/local/ovelo/shared_prefs`
+  — `FIRST_TIME_APP_RUN` must be wiped before every first-boot measurement
+  or the consent flow silently never appears (bisected as a false
+  regression once).
