@@ -41927,3 +41927,5 @@ cont.6736 — mobileledger: CREATE PROFILE chain — full profile form materiali
 cont.6737 — bagaturchess: play-button render but tap no-op (custom canvas hit family).
 
 cont.6738 — diatronome: flagship tuner instrument render — cents arc dial with correct red zones, needle, note display Sol#4/+15c. Custom canvas instrument complete.
+
+cont.6739 — musicsearch: render correct (bottom nav correct) but search input doesn't land (compose textfield hit family).
