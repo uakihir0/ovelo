@@ -44714,3 +44714,7 @@ cont.2334 — sub-float/2addr operand-order pin GREEN (+1 test):
 cont.2335 — div-double/2addr operand-order pin GREEN (+1 test):
 - div_double_2addr_operand_order_is_dest_over_src: 7.0/2.0=3.5 exact — first-try green. Float/double 2addr order coverage opened both widths.
 - Exact next: rem-double/2addr or mul-float/2addr rounding pin; census cadence maintained; deferred list unchanged.
+
+cont.2336 — rem-double/2addr operand-order pin GREEN (+1 test):
+- rem_double_2addr_operand_order_is_dest_mod_src: 7.0%2.0=1.0 — first-try green. Order-sensitive 2addr coverage now spans int/long/float/double for sub/div/rem.
+- Exact next: instantiate census cadence re-confirm + mixed-arity or aput-wide index pin; deferred list unchanged.
