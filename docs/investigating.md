@@ -45054,3 +45054,5 @@ cont.7133 — TimeLapseCam (woheller69 family #11) settings render correct but a
 cont.7134 — spacetraderclassic FLAGSHIP title render (correct starfield + correct planet bitmaps + correct spaceship sprite + correct retro pixel-font + accurate v0.9.5 introspection); HONEST hit-negative: START neither tapview nor coordinate-tappable (custom-canvas family, consistent with mobapp space-trader negative). purple.smoke/datum/cavevin contentful renders.
 
 cont.2386 — if-lt/if-ge operand-order pins GREEN (+2 tests): 2<5 takes lt / falls through ge — two-register comparison direction discriminated. Exact next: if-gt/if-le boundary pair + scalar census cadence; deferred list unchanged.
+
+cont.7135 — Kore (official Kodi remote, major) wizard chain: NEXT fires -> network discovery scan executes -> correct accurate negative finding "No media center found" with correct remediation + correct SEARCH-AGAIN state. Major-app wizard + network-scan end-to-end. rilcontrol/ryp/carrot contentful renders.
