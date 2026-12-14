@@ -45363,3 +45363,5 @@ The mechanism-level synthesis of the whole feeder investigation:
    layer. THIS is the next implementation project; regression gate:
    the feeder search fetch reaching connect-enter at minimum, plus
    the existing 17-gate suite staying green.
+
+cont.7158 — imagepipe complex image-editor UI: correct dense vector toolbar + tip dialog + quality slider + correct empty-state prompt (honest note: minor overlap). hikar AR overlay: correct chrome+HUD but 3D surface black (GL-surface family negative).
