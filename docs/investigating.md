@@ -43644,3 +43644,7 @@ priority.
 cont.2206 — packed-switch negative keys pin GREEN:
 - packed_switch_dispatches_on_negative_keys: first_key -5 hit → case, out-of-range positive → default — signed first_key indexing pinned. Switch coverage now spans packed positive+negative, sparse positive+signed, fill-array payload. Suite 1071+.
 - Exact next: iput-wide/iget-wide field roundtrip or ushr-int logical shift pin; census cadence maintained; deferred list unchanged.
+
+cont.2207 — logical/arithmetic shift pin GREEN:
+- ushr_zero_fills_shr_sign_fills: -256 >>> 7 = 33554430 vs >> 7 = -2 — zero-fill vs sign-fill diverge correctly. First failing run was MY arithmetic error (expected 33554431; correct is 33554430 — 0xffffff00>>>7 drops exactly 7 zero bits) — engine was right all along; corrected expectation, no engine defect. Suite 1072+.
+- Exact next: iput-wide/iget-wide field roundtrip or xor-int/or-int bitwise pin; deferred list unchanged.
