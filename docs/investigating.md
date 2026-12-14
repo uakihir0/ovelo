@@ -43403,6 +43403,8 @@ start() never fires in dex flow or it fires on AnimatorSet/wrapper
 objects. Next probe: widen the methdbg filter to bare 'start' + '-set'
 on animator-ish receivers and catch the actual start path.
 
+cont.6973 — krassesSpiel: MOTION/TOUCH menu renders; TOUCH tap FIRES → game screen transition correct BUT game canvas renders near-blank (single black rectangle — custom-canvas object render defect). ghostrain: full live-wallpaper settings render (instructions/previews/layout buttons correct). kotori/forgetmenot/zola.bmi/aoc_normal/launchers: shells/blank/dark.
+
 cont.2179 — instantiate census re-confirmation: floor IMPROVED to 0.01 allocs/call:
 - instantiate_bare_alloc_census ALONE: 0.01 allocs/call (20 allocs over 2000 warm iterations), 218 ns/call — versus the 3.00 floor documented at cont.2132/2142. Warm steady-state instantiation is now effectively allocation-free on this class shape (shape_cache era compounding, incl. concurrent-session work). Evidence gzipped: instantiate-confirm-cont2179.log.gz. The 3.00 floor note in census-floors-cont2142.md is now stale — superseded by this measurement.
 - Exact next: census floor table refresh (cont2142 doc amendment) or next pin; deferred list unchanged.
