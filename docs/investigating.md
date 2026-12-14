@@ -41851,3 +41851,17 @@ cont.6723 — billthefarmer tuner (#12): flagship instrument render — C0/+0.00
 - ALLOC INVESTIGATION FULLY CLOSED: virtual dispatch 9.00→4.00
   scalar (-56%), ref lane documented at 8.00 with reject rationale.
 - Suite 932+1 green; UNPUSHED 0; disk 1.3Gi.
+
+cont.6724 — antennapod (major podcast): deep bottom-nav chain — Home→Queue→Subscriptions with correct selection states + correct empty states + FAB. High fidelity.
+
+cont.6725 — onespend: correct locale date introspection "13 DE DICIEMBRE DE 2026" + budget UI; + button no-op. ghost commander: correct nav drawer with icons.
+
+cont.6726 — muellerma stopwatch: scaffold "Tap me" screen; tap feedback unverifiable visually.
+
+cont.6727 — bobball: custom game canvas renders (grid+sprites visible, small scale). openbike: login render.
+
+cont.6728 — padland: SKIP chain verified — main screen with correct empty state, CREATE DOCUMENT button, dual FABs. advancedpassgen: shell only.
+
+cont.6729 — ufirewall (AFWall+): correct root-check flow render. babyname no window.
+
+cont.6730 — VOYAGER FLAGSHIP (major Lemmy client): LIVE NETWORK FEED — real posts with decoded thumbnails, vote/comment counts, timestamps, correct bottom-nav badges. Production-grade social client end-to-end.
