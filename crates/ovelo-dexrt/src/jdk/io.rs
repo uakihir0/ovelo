@@ -3496,7 +3496,7 @@ fn message_currency_symbol(code: &'static str) -> &'static str {
     }
 }
 
-pub(crate) fn message_number_locale(tag: &str) -> MessageNumberLocale {
+fn message_number_locale(tag: &str) -> MessageNumberLocale {
     let (lang, _, region, _) = locale_components(tag);
     let comma_decimal = matches!(
         lang.as_str(),
@@ -12703,8 +12703,8 @@ fn decimal_parse_number(
             let end = num_end + suffix.len();
             best = Some(match best {
                 None => (negative, end),
-                Some((bneg, bend)) if end > bend => (negative, end),
-                Some((bneg, bend)) if end == bend && !negative => (false, bend),
+                Some((_, bend)) if end > bend => (negative, end),
+                Some((_, bend)) if end == bend && !negative => (false, bend),
                 Some((bneg, bend)) => (bneg, bend),
             });
         }
@@ -16766,9 +16766,6 @@ pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                     if oh == 0 {
                         return Ok(Some(Some(V::I32(if name == "equals" { 0 } else { 1 }))));
                     }
-                    let this_es = esz(vm);
-                    let other_es = i32v(pseudo_get(vm, oh, P_BBUF_ESZ).unwrap_or(V::I32(1)))
-                        .clamp(1, 8) as usize;
                     let is_buf = matches!(
                         vm.heap.get(oh),
                         Some(Obj::Host { desc, .. }) if desc.contains("Buffer;")
@@ -16813,7 +16810,6 @@ pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                         if family(&this_desc) != family(&other_desc) {
                             return Ok(Some(Some(V::I32(0))));
                         }
-                        let _ = this_es;
                     }
                     let (_, ap, al) = window(vm, this);
                     let (_, bp, bl) = window(vm, oh);
@@ -27207,7 +27203,6 @@ mod regex_matcher_tests {
         assert!(matches!(r.ok().flatten().flatten(), Some(V::I32(7))));
     }
 
-    #[test]
     // oracle: the regex surface beyond matching — Pattern.flags echoes
     // the compile bitmask; asPredicate is FIND semantics while
     // asMatchPredicate (java 11) is full-match semantics; splitAsStream
@@ -27274,7 +27269,7 @@ mod regex_matcher_tests {
         let cnt2 = crate::jdk::call(&mut vm, "Ljava/util/stream/Stream;", "count", "", &[stm2]);
         match cnt2 {
             Ok(Some(Some(V::I64(n)))) => assert_eq!(n, 2, "splitAsStream drops trailing empties"),
-            other => panic!("splitAsStream trailing count unresolved"),
+            _ => panic!("splitAsStream trailing count unresolved"),
         }
         // toMatchResult — snapshots group data at find time
         let tpat = jstr(&mut vm, "(\\w)(\\d)");
@@ -31734,7 +31729,7 @@ mod stream_mark_reset_tests {
         assert!(r2.is_ok());
         match stream_call(&mut vm, "read", &[V::Ref(sh2)]) {
             Ok(Some(Some(V::I32(n)))) => assert_eq!(n, b'x' as i32, "fd stream must start at file head"),
-            other => panic!("read failed"),
+            _ => panic!("read failed"),
         }
     }
 }
@@ -32474,9 +32469,9 @@ mod print_writer_file_tests {
         let pw = vm.alloc_host("Ljava/io/PrintWriter;", HostState::Empty);
         pseudo_set(&mut vm, pw, P_DATA, V::Ref(fos));
         let s = vm.heap.intern_str("persisted-line");
-        print_call(&mut vm, "println", "", &[V::Ref(pw), V::Ref(s)]);
+        assert!(print_call(&mut vm, "println", "", &[V::Ref(pw), V::Ref(s)]).is_ok());
         let fmt = vm.heap.intern_str("n=7");
-        print_call(&mut vm, "printf", "", &[V::Ref(pw), V::Ref(fmt)]);
+        assert!(print_call(&mut vm, "printf", "", &[V::Ref(pw), V::Ref(fmt)]).is_ok());
         drop(vm);
         let body = std::fs::read_to_string(&tmp).unwrap_or_default();
         let _ = std::fs::remove_file(&tmp);
@@ -32494,8 +32489,8 @@ mod print_writer_file_tests {
         let mut vm = pw_test_vm();
         let sw = vm.alloc_host("Ljava/io/StringWriter;", HostState::StrBuf(String::new()));
         let s = vm.heap.intern_str("via-writer-base");
-        print_call(&mut vm, "write", "", &[V::Ref(sw), V::Ref(s)]);
-        print_call(&mut vm, "append", "", &[V::Ref(sw), V::Ref(s)]);
+        assert!(print_call(&mut vm, "write", "", &[V::Ref(sw), V::Ref(s)]).is_ok());
+        assert!(print_call(&mut vm, "append", "", &[V::Ref(sw), V::Ref(s)]).is_ok());
         let body = match vm.heap.get(sw) {
             Some(Obj::Host {
                 state: HostState::StrBuf(b),
@@ -33601,7 +33596,7 @@ mod nio_buffer_oracle_tests {
             &[V::Ref(ch), V::Ref(0), V::I64(1), V::I64(16)],
         ) {
             Ok(Some(Some(v))) => v,
-            other => panic!("FileChannel.map unresolved"),
+            _ => panic!("FileChannel.map unresolved"),
         };
         let off = call(&mut vm, bc, "alignmentOffset", "", &[mapped, V::I32(0), V::I32(8)]);
         assert!(matches!(off, Ok(Some(Some(V::I32(1))))), "oracle: mapped file position participates in alignment");

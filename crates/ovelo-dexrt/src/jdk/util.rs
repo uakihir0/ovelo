@@ -374,25 +374,6 @@ fn sort_stream_items(vm: &mut Vm, items: &mut Vec<V>, cmp: Option<u32>) -> Rt<()
     merge_sort_range(vm, items.as_mut_slice(), scratch.as_mut_slice(), cmp)
 }
 
-/// Deferred flatMap stage metadata: the output stream starts empty and
-/// carries its upstream plus mapper until a downstream operation observes
-/// it. Ordinary terminals force the whole stage; short-circuiting users
-/// can evaluate only a prefix through eval_flatmap_prefix.
-fn stream_flatmap_parts(vm: &Vm, this: V) -> Option<(V, u32, bool)> {
-    let V::Ref(h) = this else { return None };
-    let src = pseudo_get(vm, h, P_STREAM_FMAP_SRC)?;
-    let f = match pseudo_get(vm, h, P_STREAM_FMAP_FN) {
-        Some(V::Ref(f)) if f != 0 => f,
-        _ => return None,
-    };
-    if crate::jdk::is_null(src) {
-        None
-    } else {
-        let multi = pseudo_get(vm, h, P_STREAM_FMAP_MULTI).is_some();
-        Some((src, f, multi))
-    }
-}
-
 /// Downstream stage composition for deferred streams. Java streams are
 /// lazy end-to-end: `stream.mapMulti(f).filter(p).findFirst()` must not
 /// invoke the mapper past the first matching element, no matter how many
