@@ -45292,3 +45292,5 @@ the single funnel every resumption crosses) and count pre/post-tap —
 if zero post-tap, the coroutine never even reaches its first
 suspension resumption; if nonzero, resumptions happen but terminate
 early, narrowing further downstream.
+
+cont.7156 — unicodepad fmt class-name leak specimen #4: font field shows raw 'jp/ddo/hotmist/unicodepad/l$b@460c' class+hash. lifecounter: correct 20/20 MTG start but counter taps didn't register (hit-negative). termux.tasker/purple.smokestack contentful.
