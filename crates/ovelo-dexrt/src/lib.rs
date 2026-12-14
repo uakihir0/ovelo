@@ -27041,6 +27041,68 @@ fn wide_instance_field_roundtrip_is_exact() {
     assert_eq!(r, Some(V::I32(7)), "wide field must read back exactly");
 }
 
+// invoke-static + move-result pin (cont.2143): a guest-to-guest call
+// must deliver the callee's return through move-result exactly — the
+// invoke/result handoff is the backbone of all compiled code.
+#[test]
+fn invoke_static_move_result_delivers_exactly() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Is;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![
+            M {
+                name: "callee",
+                lits: &[],
+                ret: "I",
+                params: &[],
+                is_virtual: false,
+                regs: 1,
+                ins: 0,
+                outs: 0,
+                insns: vec![
+                    0x7012, // const/4 v0,7
+                    0x000f, // return v0
+                ],
+                tries: vec![],
+            },
+            M {
+                name: "caller",
+                lits: &[],
+                ret: "I",
+                params: &[],
+                is_virtual: false,
+                regs: 1,
+                ins: 0,
+                outs: 1,
+                insns: vec![
+                    0x0071, 0x0000, 0x0000, // invoke-static {}, callee — 35c: A=0 args, idx patched
+                    0x000c, // move-result v0
+                    0x000f, // return v0
+                ],
+                tries: vec![],
+            },
+        ],
+    };
+    let (mut bytes, ix) = build(&[cls]);
+    let ci = ix.m("Lpin/Is;", "callee") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x0071 {
+            bytes[i + 2..i + 4].copy_from_slice(&ci.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Is;", "caller").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("invoke-static invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(7)), "move-result must deliver exactly what callee returned");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern

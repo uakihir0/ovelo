@@ -43022,3 +43022,7 @@ cont.2141 — wide instance field pin GREEN + shallow-throw census confirm:
 cont.2142 — docs/evidence census-floor refresh LANDED:
 - docs/evidence/census-floors-cont2142.md: full census table with post-merge floors + per-lane re-confirmation pointers, measured-win before/after table (scalar -56%, deep-throw -22%, instantiate -67/-60%), and the data-backed closures written as final rejects with exact numbers — including cont.2086's shallow-throw closure (4.02 construct-only vs 5.02 throw = exactly 1.00 throw-mechanism alloc). The long-carried evidence-refresh item is now landed, not banked.
 - Exact next: one correctness pin per segment; census re-confirmations; deferred list unchanged.
+
+cont.2143 — invoke-static + move-result pin GREEN:
+- invoke_static_move_result_delivers_exactly: guest-to-guest call delivers callee's return exactly through move-result — the invoke/result handoff pinned. Invoke lane opened. Suite 1016+.
+- Exact next: argument-passing pin (35c register nibbles); census re-confirmation; deferred list unchanged.
