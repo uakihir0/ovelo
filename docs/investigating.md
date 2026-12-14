@@ -44570,3 +44570,11 @@ cont.2314 — long-to-float rounding pin GREEN (+1 test):
 - Exact next: int-to-double exactness pin (all ints exact in double) or float-to-byte; census cadence maintained; deferred list unchanged.
 
 cont.7078 — messagefinder NEXT chain: correct red-swirl onboarding → NEXT fires → ViewPager LATERAL PAGE TRANSITION captured mid-animation (both pages sliding, correct dot advance, BACK appears) — pager-transition positive evidence. dhwanicontrol high-fidelity dark dashboard: correct feature cards + correct status badges (READY/PERMISSION REQUIRED/ENABLED) + correct toggles; mild measure defect (NEED HELP duplication/overlap).
+
+cont.2315 — int-to-double exactness pin GREEN (+1 test) + full-suite re-verify:
+- int_to_double_is_exact_for_int_max: INT_MAX → 2147483647.0 exact — first-try green. Post-merge re-verify: 1161 passed / 19 ignored / 0 failed (1180 total).
+- Exact next: float-to-byte/short/char conversion pins (narrowing conversions) or long-to-int truncation; census cadence maintained; deferred list unchanged.
+
+cont.2316 — long-to-int truncation pin GREEN (+1 test):
+- long_to_int_truncates_high_bits: 0x100000041L → 0x41 exact low-bits truncation — first-try green.
+- Exact next: int-to-byte/char/short narrowing conversion pins; census cadence maintained; deferred list unchanged.
