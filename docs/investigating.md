@@ -41316,6 +41316,24 @@ cont.6661 — moekadu metronome dialog chain verified — checkbox+ACKNOWLEDGED 
 
 cont.6662 — mhworlddatabase: Monsters shell+tabs render but list body empty (sqlite-asset family evidence). knot: search render with overlap measure defects.
 
+## cont.2063 — multi-method widget resolution/boxing MEASURED: virtual scalar dispatch 1013ns / 9.00 allocs per call (2026-12-13)
+
+- New bench virtual_scalar_dispatch_alloc_census (docs/evidence/
+  virtual-scalar-dispatch-census-cont2063.log): repeated
+  call_virtual(setLevel(int)) — the exact shape widget code hits —
+  costs 1013 ns/call at 9.00 allocs/call, versus 348ns/1.0 for
+  trivial static dispatch. The 8-alloc delta is the chain-walking
+  resolution+applicableness+arg-marshalling surface: THE hot lane
+  for widget-heavy apps.
+- Optimization target banked: a per-(class,method-name,arity)
+  resolution cache — resolution is monotonic within a generation,
+  so memoizing the resolved method index keyed on the exact lookup
+  shape should take steady-state cost toward static-dispatch levels
+  (~350ns/1-2 allocs). Failing-first measurement exists (this bench);
+  implement next segment, verify no suite regression (931+1), record
+  before/after in docs/evidence.
+- Suite 931+1 green + new bench; UNPUSHED 0; disk 1.5Gi.
+
 cont.6663 — pile: onboarding render positive, Skip no-op (compose clickable family). biglybt: onboarding pager renders, bottom text overlap (measure family).
 
 cont.6664 — deepanjan notepad: flagship-quality M3 dark render (search bar, color filter chips w/ correct selection, empty state, FAB) but FAB no-op (compose clickable family). gdroid: shell+tabs render, body empty (network family).
