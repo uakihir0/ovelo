@@ -44240,3 +44240,8 @@ cont.2273 — callee-throw negative pin GREEN (+1 test):
 - Exact next: aput-wide/aget-wide direct pair pin on double array or fill-array-data int-width pin; census cadence maintained; deferred list unchanged.
 
 cont.7040 — cpudefense REGRESSION FIXED (menu): previously blank-negative now renders rich correct menu — chip bitmap, 7-segment display, circuit lines, DIP switch vector (lane fixes effective). Honest: measure divergence (SELECT LEVEL clipped, elements misplaced). START NEW GAME fires but game surface blank white — game-surface-init failure family confirmed reproducible.
+
+cont.2274 — fill-array-data int-width pin GREEN (+1 test):
+- fill_array_data_int_width_seeds_exact_elements: width-4 payload seeds exact le ints — 0x9abcdef0 bit-exact through aget.
+- Fixture lesson: payload units hold LE BYTE PAIRS not byte-swapped halves — int 0x9ABCDEF0 needs units 0xdef0,0x9abc (written value = le bytes interpreted as u16); first attempt double-swapped and the engine correctly returned the corrupted bytes 0xbc9af0de — actually a strong accidental proof the engine copies payload bytes faithfully.
+- Exact next: fill-array-data short/width-2 sign handling or aput-wide direct pin; census cadence maintained; deferred list unchanged.

@@ -33593,6 +33593,59 @@ fn callee_throw_outside_try_propagates() {
     assert!(r.is_err(), "callee throw outside caller try must propagate");
 }
 
+// fill-array-data int-width pin (cont.2274): a width-4 payload must
+// seed int elements little-endian per element — the width-1 pin alone
+// leaves multi-byte element ordering unpinned.
+#[test]
+fn fill_array_data_int_width_seeds_exact_elements() {
+    ovelo_dex::testdex::extra_type("[I");
+    let cls = C {
+        ext: false,
+        class: "Lpin/Fi;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 3,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x2012, // u0 const/4 v0,2 — size
+                0x0123, 0x0000, // u1-2 new-array v1,v0,[I — patched
+                0x0126, 0x0007, 0x0000, // u3-5 fill-array-data v1,+7 — payload at unit10
+                0x1012, // u6 const/4 v0,1 — index 1
+                0x0244, 0x0001, // u7-8 aget v2,v1,v0 — op 0x44 aget; BB=v1 low=1 CC=v0 high=0 → 0x0001
+                0x020f, // u9 return v2 — payload follows at u10
+                0x0300, 0x0004, // payload ident 0x0300, width=4
+                0x0002, 0x0000, // size=2 u32 le
+                0x5678, 0x1234, // elem0 = 0x12345678 — units hold le byte pairs
+                0xdef0, 0x9abcu16, // elem1 = 0x9abcdef0 — units hold le byte pairs
+            ],
+            tries: vec![],
+        }],
+    };
+    let (mut bytes, ix) = build(&[cls]);
+    let ty = ix.t("[I") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x0123 {
+            bytes[i + 2..i + 4].copy_from_slice(&ty.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Fi;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("int fill-array invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(0x9abcdef0u32 as i32)), "elem1 must be the exact le-assembled int");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
