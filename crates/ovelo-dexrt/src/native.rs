@@ -10956,6 +10956,38 @@ mod va_printf_tests {
         let out = unsafe { std::ffi::CStr::from_ptr(buf.as_ptr()) };
         assert_eq!(out.to_str().unwrap(), "size=42");
     }
+
+    /// Register-to-stack spillover pin (cont.7251): six or more
+    /// varargs exceed the x3..x7 register window — the marshalling
+    /// must continue into the caller's stack argument area in order.
+    /// Eight %d conversions with distinct digits discriminate any
+    /// slot misordering or missed spillover.
+    #[test]
+    fn snprintf_spills_varargs_from_registers_to_stack_in_order() {
+        let mut buf = [0i8; 64];
+        let fmt = c"%d%d%d%d%d%d%d%d";
+        let regs: [u64; 16] = {
+            let mut r = [0u64; 16];
+            r[0] = buf.as_mut_ptr() as u64;
+            r[1] = 64;
+            r[2] = fmt.as_ptr() as u64;
+            r[3] = 1;
+            r[4] = 2;
+            r[5] = 3;
+            r[6] = 4;
+            r[7] = 5;
+            r
+        };
+        // args 6,7,8 must come from the caller's stack area
+        let stack: [u64; 8] = [6, 7, 8, 0, 0, 0, 0, 0];
+        super::va_printf::dispatch(
+            regs.as_ptr(),
+            stack.as_ptr(),
+            super::va_printf::K_SNPRINTF,
+        );
+        let out = unsafe { std::ffi::CStr::from_ptr(buf.as_ptr()) };
+        assert_eq!(out.to_str().unwrap(), "12345678");
+    }
 }
 
 #[cfg(test)]
