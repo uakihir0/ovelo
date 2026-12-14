@@ -43341,3 +43341,7 @@ cont.2172 — invoke-interface dispatch pin GREEN:
 - Exact next: invoke-interface through superclass-implemented interface (dispatch up the hierarchy) or next lane; census cadence maintained; deferred list unchanged.
 
 cont.6967 — moneytracker ADD EXPENSE CHAIN: tap fires → full form materializes with correct current date/time (2026-12-14 02:17 — accurate clock) + Price/Title/Notes. DECISIVE fmt-family evidence: category autocomplete renders "androidx/appcompat/widget/AppCompatAutoCompleteTextView@1e..." — object default-toString leaking into UI instead of content (fmt/toString family specimen, distinct from %1$s substitution family). Also currency renders as literal "NON" (None-currency artifact). alarmclock: clean empty-state render; FAB coordinate tap hit-negative.
+
+cont.2173 — hierarchy interface dispatch pin GREEN:
+- invoke_interface_walks_superclass_hierarchy: interface implemented by superclass resolves correctly when invoked on the subclass instance — inherited-implementation dispatch pinned. Suite 1044+.
+- Exact next: virtual override-vs-interface precedence pin or next lane; census re-confirmation due soon; deferred list unchanged.
