@@ -31977,6 +31977,48 @@ fn add_int_lit8_sign_extends_literal() {
     assert_eq!(r, Some(V::I32(2)), "5 + (-3) must be 2 — literal sign-extended");
 }
 
+// rsub-int operand-order pin (cont.2243): rsub computes LITERAL
+// minus REGISTER (reversed) — rsub v1,v0,10 with v0=3 must be 7, not
+// -7. The reversed operand order is the signature trap of the lit
+// family.
+#[test]
+fn rsub_int_lit8_is_literal_minus_register() {
+    let mut cls = C {
+        ext: false,
+        class: "Lpin/Rs;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 2,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x3012, // u0 const/4 v0,3
+                0x01d9, 0x0000, // u1-2 rsub-int/lit8?? hmm — actually rsub-int is lit8-only family: op 0xd9 is rsub-int/lit8? — 0xd1 rsub-int (lit16), 0xd9 rsub-int/lit8 — patched below
+                0x010f, // u3 return v1
+            ],
+            tries: vec![],
+        }],
+    };
+    cls.methods[0].insns[1] = 0x01d9; // rsub-int/lit8 v1,v0 — AA=1
+    cls.methods[0].insns[2] = 0x0a00; // BB=v0 low byte=0, lit=10 high byte 0x0a
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Rs;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("rsub invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(7)), "rsub 10-3 must be 7 — literal minus register, not reversed");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern

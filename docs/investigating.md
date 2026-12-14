@@ -43912,3 +43912,7 @@ cont.2241 — invoke-range pin GREEN:
 cont.2242 — add-int/lit8 sign-extension pin GREEN:
 - add_int_lit8_sign_extends_literal: 5+(-3)=2 exactly — signed literal byte pinned. First pin on the literal-arithmetic family (0xd0-0xe2). Suite 1100+.
 - Exact next: rsub-int/lit8 operand-order pin (literal minus register — reversed operands are THE classic lit-family defect) — high value; census cadence maintained; deferred list unchanged.
+
+cont.2243 — rsub operand-order pin GREEN:
+- rsub_int_lit8_is_literal_minus_register: 10-3=7 not -7 — reversed operand order pinned (decode verified lit.wrapping_sub(b) correct). Suite 1101+.
+- Exact next: div-int/lit8 division-by-literal-zero throws pin or mul-int/lit16 width pin; census cadence maintained; deferred list unchanged.
