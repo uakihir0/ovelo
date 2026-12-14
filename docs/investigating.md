@@ -45141,3 +45141,5 @@ Strategic implication — three independent paths, all multi-session:
 Cheap validations available first: whether the existing bridge still
 works for unobfuscated apps (fdroid/coil family), and whether
 `drain_coil` image loading still fires in the catalog apps that use it.
+
+cont.7144 — hpl.math high-fidelity scientific calculator (correct colored zones + correct bottom nav); HONEST partial chain: operator keys fire but digit taps didn't register this run (tapview single-digit resolution variance — fossify-math digits work). schildbach wallet chrome correct but balance blank (sync family, consistent with prior).
