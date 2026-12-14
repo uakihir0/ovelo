@@ -44700,3 +44700,5 @@ cont.2331 — and-long/2addr bitwise pin GREEN (+1 test):
 cont.2332 — shl-long/2addr pin GREEN (+1 test):
 - shl_long_2addr_shifts_wide_in_place: 3L<<2=12 in place — first-try green. Wide 2addr coverage nearly complete.
 - Exact next: ushr-long/2addr fill pin then family complete; census cadence maintained; deferred list unchanged.
+
+cont.7091 — brainstonz board render positive: correct 4x4 glyph-symbol grid + correct wood-grain texture. Cell taps land nothing (input unverified — game move mechanics).
