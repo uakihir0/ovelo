@@ -31598,6 +31598,63 @@ fn fill_array_data_byte_width_seeds_signed_bytes() {
     assert_eq!(r, Some(V::I32(-128)), "byte element 0x80 must seed then read back sign-extended -128");
 }
 
+// goto/16 backward pin (cont.2235): the wide branch form must jump
+// backward with a negative signed offset exactly — a sign-extension
+// defect in the 16-bit offset turns the loop into a forward jump or
+// huge positive offset. Loop: v0 counts 3→0, accumulator 10 per pass
+// → 30 total.
+#[test]
+fn goto16_backward_jump_loops_exactly() {
+    // layout: u0 const/4 v0,3 (counter); u1 const/4 v1,0 (acc);
+    // u2-3 if-eqz v0,+8 → u10 exit; u4-5 add-int v1,v1,v2(10);
+    // hmm simpler: acc += 1 via const/4 v2,1 pre-set... use add-int/2addr style.
+    // u0 const/4 v0,3; u1 const/4 v1,0; u2 const/4 v2,1;
+    // u3-4 if-eqz v0,+9 → u12 (exit when counter 0);
+    // u5-6 add-int v1,v1,v2; u7-8 sub-int v0,v0,v2;
+    // u9-10 goto/16 -7 → back to u2?? — offset relative to goto insn unit u9: target u3? loop start at u3? if-eqz must be re-evaluated — target u3: offset = 3-9 = -6
+    // hmm recount: target the if-eqz at u3: offset -6 → units u9-10 goto/16 -6;
+    // u11 hmm — align: exit lands after loop. if-eqz target: exit unit after goto: u11 → return v1 at u11. if-eqz offset = 11-3 = +8.
+    let cls = C {
+        ext: false,
+        class: "Lpin/Gb;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 3,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x3012, // u0 const/4 v0,3 — counter
+                0x0112, // u1 const/4 v1,0 — acc (A=1 bits 8-11)
+                0x1012, // u2 const/4 v2,1 — step... wait (lit<<4)|A high byte: lit=1,A=0 → 0x10 → 0x1012 writes v0! wrong — patched below
+                0x0038, 0x0008, // u3-4 if-eqz v0,+8 → u11 — op 0x38 21t: op|AA<<8; offset in second unit — AA=0 → 0x0038
+                0x0190, 0x0201, // u5-6 add-int v1,v1,v2 — AA=1 op 0x90 → 0x0190; BB=v1 low=1 CC=v2 high=2 → 0x0201
+                0x0091, 0x0200, // u7-8 sub-int v0,v0,v2 — AA=0; BB=v0 low=0 CC=v2 high=2 → 0x0200
+                0x0029, 0xfffau16, // u9-10 goto/16 -6 → u3 — 20t: op 0x29 + s16 offset in second unit
+                0x010f, // u11 return v1
+            ],
+            tries: vec![],
+        }],
+    };
+    let mut cls = cls;
+    cls.methods[0].insns[2] = 0x1212; // const/4 v2,1 — full u16 = op | A<<8 | lit<<12 = 0x12|0x200|0x1000
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Gb;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("goto/16 backward invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(3)), "loop must iterate exactly 3 times — backward signed offset");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
