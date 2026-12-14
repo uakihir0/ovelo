@@ -35268,6 +35268,56 @@ fn packed_switch_negative_first_key_indexes_signed() {
     assert_eq!(r, Some(V::I32(20)), "input -2 must select the middle target (signed first_key arithmetic)");
 }
 
+// sparse-switch negative-key pin (cont.2303): sparse keys are signed
+// and sorted — input -5 must match the lowest key exactly, not wrap
+// or miss.
+#[test]
+fn sparse_switch_negative_key_matches_signed() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/SswN;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 2,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0xb012, // u0: const/4 v0,-5 — lit nibble 0xb (sign-extended -5), A=0
+                0x002c, 0x000f, 0x0000, // u1-3: sparse-switch v0,+15 — op 0x2c, payload at u16
+                0x0113, 0x03e7, // u4-5: const/16 v1,999 — default
+                0x010f, // u6: return v1
+                0x0113, 0x0032, // u7-8: key -5 target: const/16 v1,50
+                0xfd28, // u9: goto u6 — offset -3
+                0x0113, 0x003c, // u10-11: key 0 target: const/16 v1,60
+                0xfa28, // u12: goto u6 — offset -6
+                0x0113, 0x0046, // u13-14: key 7 target: const/16 v1,70
+                0xf728, // u15: goto u6 — offset -9
+                // u16: sparse payload — ident 0x0200, size 3, keys sorted -5/0/7 (2u each), targets +6/+9/+12
+                0x0200, 0x0003,
+                0xfffbu16, 0xffffu16, 0x0000, 0x0000, 0x0007, 0x0000,
+                0x0006, 0x0000, 0x0009, 0x0000, 0x000c, 0x0000,
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/SswN;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("sparse-switch invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(50)), "input -5 must match the lowest sorted key exactly");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
