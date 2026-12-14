@@ -35571,6 +35571,92 @@ fn instance_short_field_reads_sign_extend() {
     assert_eq!(r, Some(V::I32(-32768)), "short 0x8000 must read back sign-extended -32768");
 }
 
+// rem-double by zero pin (cont.2308): IEEE remainder with a zero
+// divisor is NaN, never a throw — result bit pattern must be a NaN
+// (signalling via propagation is fine; compare as != itself).
+#[test]
+fn rem_double_by_zero_is_nan_not_throw() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Rdz;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 8,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                // const-wide v0,1.5 — units struct.pack('<d',1.5): 0,0,0,0x3ff8
+                0x0018, 0x0000, 0x0000, 0x0000, 0x3ff8u16,
+                // const-wide v2,0.0
+                0x0218, 0x0000, 0x0000, 0x0000, 0x0000,
+                0x04af, 0x0200, // u10-11: rem-double v4,v0,v2 — op 0xaf? verify: rem-double = 0xaf; 23x AA=4, BB=v0 low, CC=v2 high → 0x0200
+                // if result NaN: cmpl-double v6,v4,v4 → NaN bias -1 nonzero; return that — NaN yields -1, non-NaN equal yields 0
+                0x062f, 0x0404, // cmpl-double v6,v4,v4 — op 0x2f; AA=6; BB=v4 low,CC=v4 high → 0x0404
+                0x060f, // return v6
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Rdz;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("rem-double by zero must not throw"),
+    };
+    assert_eq!(r, Some(V::I32(-1)), "1.5 % 0.0 must be NaN — self-compare cmpl bias -1");
+}
+
+// rem-double infinity dividend pin (cont.2308): inf % x is NaN per
+// IEEE, mirroring the float-width pin.
+#[test]
+fn rem_double_infinity_dividend_is_nan() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Rdi;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 8,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                // const-wide v0,+inf — units: 0,0,0,0x7ff0
+                0x0018, 0x0000, 0x0000, 0x0000, 0x7ff0u16,
+                // const-wide v2,1.5
+                0x0218, 0x0000, 0x0000, 0x0000, 0x3ff8u16,
+                0x04af, 0x0200, // rem-double v4,v0,v2 — op 0xaf
+                0x062f, 0x0404, // cmpl-double v6,v4,v4
+                0x060f, // return v6
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Rdi;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("rem-double inf dividend must not throw"),
+    };
+    assert_eq!(r, Some(V::I32(-1)), "inf % 1.5 must be NaN");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
