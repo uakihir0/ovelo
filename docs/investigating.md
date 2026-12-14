@@ -44728,3 +44728,7 @@ cont.2337 — zero-compare branch family pins GREEN (+4 tests) + instantiate cen
 - Exact next: if-nez nonzero/eqz zero complement pins or object-reference if-eqz null pin; census cadence maintained; deferred list unchanged.
 
 cont.7093 — gptassist CHATGPT WEBVIEW FLAGSHIP: ChatGPT production web UI fully rendered — correct input pill + correct voice buttons + correct Surprise-me chip + correct terms links. Heavy production webview positive (woheller69 family 9). island MAJOR: correct island vector art + correct full privacy text but title/body overlap defect. termux.api contentful render.
+
+cont.2338 — if-eqz/if-nez complement pins GREEN (+2 tests):
+- nonzero discrimination with distinct path values 7-vs-1 — first-try green both, hardened against the vacuous-pass merge hazard from cont.2337.
+- Exact next: ref census cadence re-confirm + if-eqz object-null pin; deferred list unchanged.
