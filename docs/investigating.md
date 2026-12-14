@@ -46045,3 +46045,5 @@ cont.7227 — PeakOrama (woheller69 family #12) OK-dismiss chain: correct protes
 cont.7228 — transdroid sparse shell. leafpad/dailylog/livewallpaperit correct positive shells.
 
 cont.2470 — adjacent try-range dispatch pin GREEN first-try (+1 test; throw inside B-only goes to B's handler not A's — half-open boundaries both directions) + deep census re-confirmed isolated: 7.02 allocs/throw — evidence deep-throw-confirm-cont2470.log.gz. Exact next: shallow census cadence + switch-inside-loop interaction pin or const-method-handle runtime-fault documentation pin; deferred list unchanged.
+
+cont.2471 — packed-switch-inside-loop pin GREEN first-try (+1 test; 3 iterations accumulate 1+10+100=111 — dispatch re-entry correct) + shallow census re-confirmed isolated: 5.02 allocs/throw — evidence shallow-throw-confirm-cont2471.log.gz. Fixture: 22b add-int/lit8 unit1 = lit<<8|BB; packed payload targets relative to switch start. Suite crossed 1400 total tests. Exact next: instantiate census cadence + sparse-switch-in-loop or try-in-loop interaction pin; deferred list unchanged.
