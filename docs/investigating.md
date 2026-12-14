@@ -43104,3 +43104,5 @@ cont.2146 — guest invoke-virtual pin GREEN + post-merge re-verify:
 cont.6939 — fossify.gallery (MAJOR): FLAGSHIP media pipeline — folder view enumerates real stored media (Pictures 4), folder tap navigates in, 4 image thumbnails decode and grid-render correctly. End-to-end media enumeration + bitmap decode + navigation. darknetcrawler/BodhiTimer/times/shopwithmom/determapp/fall/chemistrylab/autooffbluetooth probed in wave.
 
 cont.6940 — wave batch: pindroid login correct; subster dark welcome beautiful (Subsonic game); jabralibre/networktoggle/exa/diceware/dolidroidpro/freeview/prose probed.
+
+cont.6941 — transdroid (MAJOR torrent client): deep chain — Add server fires → full New-server form materializes (Xirvik seedbox auto-setup card, Client type Transmission correct default, Web interface URL, Detected-settings section, credential fields). nightdream: FLAGSHIP deskclock — correct current time (1:05 AM) + correct date (Monday, December 14) + notification badge. fantastischmemo dark shell; jrbpsurvey/itsdicey/delist/bluelinesolarinfo/chordprogressionhelper/debtcalc/gymwen/udderance probed in wave.
