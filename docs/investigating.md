@@ -44428,3 +44428,5 @@ cont.7063 — botox ONBOARDING CHAIN: correct illustration bitmaps + correct pag
 cont.2300 — move/16 F32x pin GREEN (+1 test):
 - move_wide16_form_copies_exact_value: three-unit form copies exactly — move-format matrix complete (12x/F22x/F32x × plain/wide/object coverage).
 - Exact next: goto/32 30t far-branch pin; census cadence maintained; deferred list unchanged.
+
+cont.7064 — farrelltonsolar INSTRUMENT FLAGSHIP: five correct analog gauges with correct color-coded arcs + correct zero-position needles + correct scale numerals + brushed-metal texture — custom canvas instrument rendering at high fidelity. PLUS fmt specimen: tab label leaks "android/widget/ListView@418" — class-name+hash toString leak (moneytracker family specimen #2). forecastie/speakthat render partial.
