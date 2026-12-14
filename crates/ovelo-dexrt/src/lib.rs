@@ -45397,6 +45397,79 @@ fn athrow_at_last_unit_dispatches_to_handler() {
     );
 }
 
+// 35c five-argument pin (cont.7247): invoke-static with the maximum
+// 35c arity — count=5 uses every register nibble including G, which
+// lives in unit0's low nibble rather than unit2 with the others.
+// Left-associative subtraction chain discriminates any permutation.
+#[test]
+fn invoke_static_five_args_arrive_in_order() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Fa5;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![
+            M {
+                name: "chain",
+                lits: &[],
+                ret: "I",
+                params: &["I", "I", "I", "I", "I"],
+                is_virtual: false,
+                regs: 7,
+                ins: 5,
+                outs: 0,
+                insns: vec![
+                    0x0091, 0x0302, // u0-1: sub-int v0,v2,v3 — p1-p2
+                    0x0091, 0x0400, // u2-3: sub-int v0,v0,v4 — -p3
+                    0x0091, 0x0500, // u4-5: sub-int v0,v0,v5 — -p4
+                    0x0091, 0x0600, // u6-7: sub-int v0,v0,v6 — -p5
+                    0x000f, // u8: return v0
+                ],
+                tries: vec![],
+            },
+            M {
+                name: "run",
+                lits: &[],
+                ret: "I",
+                params: &[],
+                is_virtual: false,
+                regs: 6,
+                ins: 0,
+                outs: 5,
+                insns: vec![
+                    c4(1, 1), // u0: const/4 v1,1
+                    c4(2, 2), // u1: const/4 v2,2
+                    c4(3, 3), // u2: const/4 v3,3
+                    c4(4, 4), // u3: const/4 v4,4
+                    c4(5, 5), // u4: const/4 v5,5
+                    0x5571, 0x0000, 0x4321, // u5-7: invoke-static {v1..v5},chain — count5,G=5;FEDC=4321 — patched
+                    0x000a, // u8: move-result v0
+                    0x000f, // u9: return v0
+                ],
+                tries: vec![],
+            },
+        ],
+    };
+    let (mut bytes, ix) = build(&[cls]);
+    let chain = ix.m("Lpin/Fa5;", "chain") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x5571 {
+            bytes[i + 2..i + 4].copy_from_slice(&chain.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Fa5;", "run").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("five-arg invoke must succeed"),
+    };
+    // ((((1-2)-3)-4)-5 = -13 — any register-nibble permutation
+    // produces a different value.
+    assert_eq!(r, Some(V::I32(-13)), "all five args must arrive in order");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
