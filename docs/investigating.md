@@ -44684,3 +44684,7 @@ cont.2328 — div-long/2addr operand-order pin GREEN (+1 test):
 cont.2329 — rem-long/2addr pin GREEN (+1 test) + scalar census re-confirmed:
 - rem_long_2addr_operand_order_is_dest_mod_src: 7L%2L=1 — first-try green. scalar census isolated: 4.00 allocs/call, 639ns — evidence scalar-confirm-cont2328.log.gz.
 - Exact next: or/xor-long/2addr bitwise pins; census cadence maintained; deferred list unchanged.
+
+cont.2330 — or/xor-long 2addr bitwise pins GREEN (+2 tests):
+- bit-exact across both halves in place — first-try green after fixing my own xor expectation arithmetic (compute expected values with python, not by hand — same lesson as float constants).
+- Exact next: and-long/2addr or shl-long/2addr mask pin; census cadence maintained; deferred list unchanged.
