@@ -44522,3 +44522,7 @@ cont.2306 — instance boolean/char field pins GREEN (+2 tests):
 - instance_boolean_field_reads_masked: 0x100 stored reads back masked 0; instance_char_field_reads_zero_extend: 0x8000 reads +32768 zero-extended. Narrow-field canonicalization now pinned on ALL widths both static and instance.
 - Opcode lesson: iget/iput field op family ordering — iget 0x52-0x58 (wide,object,boolean,byte,char,short at 0x53..0x58 hmm actual: iget-wide 0x52? verify table: iget-boolean=0x55, iget-char=0x57, iget-short=0x58; iput-boolean=0x5c, iput-char=0x5e) — I initially wrote iput-boolean as 0x5e which is iput-CHAR: off-by-two in the family. Check the table not intuition.
 - Exact next: instance short field sign-extend pin completing the narrow matrix; census cadence maintained; deferred list unchanged.
+
+cont.2307 — instance short field pin GREEN (+1 test) — NARROW MATRIX COMPLETE:
+- instance_short_field_reads_sign_extend: 0x8000 → -32768. Instance narrow widths (byte/boolean/char/short) × static narrow widths all pinned both directions.
+- Exact next: sget-wide/sput-wide static wide pin exists; next lane iget-wide misaligned-pair pin or rem-double NaN pin; census cadence maintained; deferred list unchanged.
