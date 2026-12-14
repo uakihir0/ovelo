@@ -35058,6 +35058,88 @@ fn move_wide_from16_copies_both_halves() {
     );
 }
 
+// cmpl-double NaN bias pin (cont.2299): cmpl-double yields -1 when
+// either operand is NaN (the less-bias form), complementing the
+// cmpg-float +1 pin.
+#[test]
+fn cmpl_double_nan_bias_is_negative_one() {
+    // NaN bits 0x7ff8000000000000; 1.0 bits 0x3ff0000000000000.
+    let cls = C {
+        ext: false,
+        class: "Lpin/Cmpld;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 6,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                // const-wide v0, NaN — op 0x18, 4 units LE pairs of 0x7ff8000000000000
+                0x0018, 0x0000, 0x0000, 0x0000, 0x7ff8u16,
+                // const-wide v2, 1.0 — bits 0x3ff0000000000000
+                0x0218, 0x0000, 0x0000, 0x0000, 0x3ff0u16,
+                0x042f, 0x0200, // cmpl-double v4,v0,v2 — op 0x2f; AA=4 high byte; unit1 BB=v0 low, CC=v2 high → 0x0200
+                0x040f, // return v4 — 11x AA=4 high byte
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Cmpld;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("cmpl-double invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(-1)), "cmpl-double with NaN must yield -1 (less bias)");
+}
+
+// cmpg-double NaN bias pin (cont.2299): the greater-bias form yields
+// +1 on NaN — the two double cmp forms must be exact opposites.
+#[test]
+fn cmpg_double_nan_bias_is_positive_one() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Cmpgd;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 6,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0018, 0x0000, 0x0000, 0x0000, 0x7ff8u16, // const-wide v0, NaN
+                0x0218, 0x0000, 0x0000, 0x0000, 0x3ff0u16, // const-wide v2, 1.0
+                0x0430, 0x0200, // cmpg-double v4,v0,v2 — op 0x30
+                0x040f, // return v4
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Cmpgd;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("cmpg-double invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(1)), "cmpg-double with NaN must yield +1 (greater bias)");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern

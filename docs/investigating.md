@@ -44418,3 +44418,7 @@ cont.2298 — move-wide/from16 pin GREEN (+1 test) + deep-throw census re-confir
 - Exact next: move/16 F32x pin or cmpl-double NaN bias pin; census cadence maintained; deferred list unchanged.
 
 cont.7062 — lavatories (woheller69 family #8) ONBOARDING CHAIN: correct onboarding renders → NEXT fires twice advancing pages correctly (pager dots correct, correct final OK state) — onboarding navigation positive end-to-end. ahorcado/aisleron/fixupxer/vibrato render shells.
+
+cont.2299 — cmpl/cmpg-double NaN bias pins GREEN (+2 tests):
+- cmpl-double NaN → -1 (less bias), cmpg-double NaN → +1 (greater bias) — exact opposites, first-try green both. Double-cmp NaN coverage now complete alongside the float forms.
+- Exact next: cmp-long equality/ordering matrix or move/16 F32x pin; census cadence maintained; deferred list unchanged.
