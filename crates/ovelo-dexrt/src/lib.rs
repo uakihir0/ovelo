@@ -39273,6 +39273,83 @@ fn ushr_long_three_register_zero_fills() {
     );
 }
 
+// sub/mul float three-register pins (cont.2368): plain-form float
+// arithmetic reads src1 OP src2 with IEEE exactness — bit-pattern
+// verified with struct.pack, opening the float three-form matrix.
+#[test]
+fn sub_float_three_register_operand_order() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Subf3;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "F",
+            params: &[],
+            is_virtual: false,
+            regs: 3,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0014, 0x0000, 0x4020, // u0-2: const v0,bits(2.5f) — struct.pack-verified
+                0x0114, 0x0000, 0x3f00, // u3-5: const v1,bits(0.5f) — AA=1
+                0x02a7, 0x0100, // u6-7: sub-float v2,v0,v1 — op 0xa7; 2.5-0.5=2.0 not reverse
+                0x020f, // u8: return v2
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Subf3;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("sub-float invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::F32(2.0)), "three-register sub-float must be src1 minus src2");
+}
+
+#[test]
+fn mul_float_three_register_exact() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Mulf3;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "F",
+            params: &[],
+            is_virtual: false,
+            regs: 3,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0014, 0x0000, 0x4020, // u0-2: const v0,bits(2.5f)
+                0x0114, 0x0000, 0x3f00, // u3-5: const v1,bits(0.5f)
+                0x02a8, 0x0100, // u6-7: mul-float v2,v0,v1 — op 0xa8
+                0x020f, // u8: return v2
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Mulf3;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("mul-float invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::F32(1.25)), "three-register mul-float must be exact");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
