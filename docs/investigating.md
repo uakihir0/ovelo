@@ -45488,3 +45488,5 @@ cont.2418 — sget-object unwritten null pin GREEN (+1 test) + deep census re-co
 cont.2419 — iget-object unwritten null pin GREEN (+1 test) + shallow census re-confirmed isolated: 5.02 allocs/throw — evidence shallow-throw-confirm-cont2419.log.gz. Reference zero-init matrix complete: object fields null on both instance and static sides. Exact next: instantiate census cadence + cmp-float equality-zero or move-object register copy pin; deferred list unchanged.
 
 cont.7170 — stargw applist FLAGSHIP PackageManager introspection #3: correct per-app decoded icons + names + versions + package ids for full probe corpus. contactsimport/secuso.intervaltimer contentful.
+
+cont.2420 — double-to-long NaN-zero pin GREEN after fixture fix (+1 test) + instantiate census re-confirmed isolated: 0.01 allocs/call — evidence instantiate-confirm-cont2420.log.gz. Fixture lesson: double-to-long is 0x8b NOT 0x8a (0x8a=double-to-int) — conversion family 0x81-0x8d ordering: width-major then target. NaN-to-long yields zero. Exact next: scalar census cadence + float-to-long NaN counterpart pin; deferred list unchanged.
