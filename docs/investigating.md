@@ -44003,3 +44003,5 @@ cont.2250 — ushr-int/lit8 logical fill pin GREEN:
 cont.2251 — rem-double sign pin GREEN:
 - rem_double_follows_dividend_sign: -7.5%3.0=-1.5 exactly — remainder sign matrix complete across all four numeric widths (int/long/float/double). Suite 1108+.
 - Exact next: move-result-wide after long-returning range invoke or neg-float sign flip pin; census cadence maintained; deferred list unchanged.
+
+cont.7025 — trellowidget: widget-settings render correct with color swatches/hex values. radar/TTime/ebooksearchtaiwan/guanggoo: shells/dark.
