@@ -41017,6 +41017,81 @@ fn monitor_reentrant_enter_exit_pairs_complete() {
     assert_eq!(r, Some(V::I32(1)), "re-entrant enter/exit pairs must complete");
 }
 
+// move-result-wide after invoke pin (cont.2400): a wide return from a
+// static callee lands correctly in the caller result register pair —
+// cross-frame wide value plumbing pinned.
+#[test]
+fn move_result_wide_after_static_invoke() {
+    let callee = C {
+        ext: false,
+        class: "Lpin/MrwC;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "gimme",
+            lits: &[],
+            ret: "J",
+            params: &[],
+            is_virtual: false,
+            regs: 2,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0018, 0x0000, 0x0000, 0x0000, 0x4000, // u0-4: const-wide v0,0x4000000000000000 — unit3 <<48: 0x4000<<48 = 0x4000000000000000
+                0x0010, // u5: return-wide v0
+            ],
+            tries: vec![],
+        }],
+    };
+    let caller = C {
+        ext: false,
+        class: "Lpin/Mrw;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "J",
+            params: &[],
+            is_virtual: false,
+            regs: 3,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0071, 0x0000, 0x0000, // u0-2: invoke-static {},Lpin/MrwC;->gimme — 35c, args empty, method idx patched
+                0x020b, // u3: move-result-wide v2 — 11x AA=2 → 0x020b
+                0x0210, // u4: return-wide v2
+            ],
+            tries: vec![],
+        }],
+    };
+    let (mut bytes, ix) = build(&[callee, caller]);
+    let midx_callee = ix.m("Lpin/MrwC;", "gimme") as u16;
+    let mut patched = 0;
+    for i in (0..bytes.len().saturating_sub(6)).step_by(2) {
+        if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x0071 {
+            bytes[i + 2..i + 4].copy_from_slice(&midx_callee.to_le_bytes());
+            patched += 1;
+        }
+    }
+    assert_eq!(patched, 1, "invoke-static site must be patched");
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Mrw;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("move-result-wide invoke must succeed"),
+    };
+    assert_eq!(
+        r,
+        Some(V::I64(0x4000000000000000)),
+        "wide result must cross the frame boundary exactly"
+    );
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
