@@ -51,3 +51,17 @@ deterministic metric; ns/call jitters run to run.
 - **hwaccel/native census** is structurally non-separable in-process:
   frame production lives in the host GPU pipeline, not the instrumented
   interpreter. Measured limitation, deferred to the full-profile bench.
+
+---
+
+## Amendment (cont.2179, 2026-12-14)
+
+**instantiate bare floor superseded**: re-measured isolated at 0.01
+allocs/call, 218 ns/call (2000 warm iterations) — warm steady-state
+instantiation is now effectively allocation-free, versus the 3.00
+floor recorded below. Evidence: `instantiate-confirm-cont2179.log.gz`.
+The improvement postdates the original table (shape_cache era
+compounding, including concurrent-session work); no regression in any
+other lane — scalar 4.00 / ref 8.00 / deep-throw 7.02 all re-confirmed
+in the same era (scalar-confirm-cont2159, ref-dispatch-confirm-cont2159,
+deep-throw-confirm-cont2167).
