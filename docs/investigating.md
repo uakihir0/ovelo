@@ -42547,3 +42547,5 @@ cont.6831 — wave: vitosha poker odds form render w/ correct defaults.
 cont.6832 — wave: gsmlocation correct empty state, revolution-irc shell.
 
 cont.6833 — satstat: FLAGSHIP GPS instrument render (radar canvas + correct zero-degraded fields).
+
+cont.6834 — giggity: FLAGSHIP temporal classification (correct Later/Over buckets vs current date).
