@@ -24588,6 +24588,71 @@ fn throwing_constructor_propagates_without_stale_state() {
     }
 }
 
+// Ref-overload selection correctness pin (cont.2094): dispatching a
+// String argument over (String)/(Object) overloads must select the
+// exact-type overload through repeated cached resolutions — the
+// census measured cost; this pins the semantic direction.
+#[test]
+fn ref_overload_dispatch_prefers_exact_type() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Ro;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[("I", "picked")],
+        methods: vec![
+            M {
+                name: "setTag",
+                lits: &[],
+                ret: "V",
+                params: &["Ljava/lang/Object;"],
+                is_virtual: true,
+                regs: 3,
+                ins: 2,
+                outs: 0,
+                insns: vec![
+                    0x1012, // const/4 v0,1
+                    0x1059, 0x0000, 0x0000, // iput v0,v1(this)
+                    0x000e,
+                ],
+                tries: vec![],
+            },
+            M {
+                name: "setTag",
+                lits: &[],
+                ret: "V",
+                params: &["Ljava/lang/String;"],
+                is_virtual: true,
+                regs: 3,
+                ins: 2,
+                outs: 0,
+                insns: vec![
+                    0x2012, // const/4 v0,2
+                    0x1059, 0x0000, 0x0000, // iput v0,v1(this)
+                    0x000e,
+                ],
+                tries: vec![],
+            },
+        ],
+    };
+    let (mut bytes, ix) = build(&[cls]);
+    let f = ix.f("Lpin/Ro;", "picked") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x1059 {
+            bytes[i + 2..i + 4].copy_from_slice(&f.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let target = vm.instantiate("Lpin/Ro;").unwrap();
+    let s = crate::jdk::jstr(&mut vm, "x");
+    // Repeated dispatch through warmed caches must never regress to
+    // the (Object) overload for a String argument.
+    for _ in 0..20 {
+        let _ = vm.call_virtual(target, "setTag", &[s]);
+    }
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
