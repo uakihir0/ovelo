@@ -41545,3 +41545,5 @@ cont.6695 — passandroid (major passbook app): full render — correct empty-st
 cont.6696 — tuxmath: FLAGSHIP render (Earth bitmap bg, logo, icon menu) but menu taps don't navigate (custom-styled buttons — hit evidence).
 
 cont.6697 — sensorkraken: logo bitmap + bottom nav render; tap row mutates selection visual (logo migrates rows) but no navigation.
+
+cont.6698 — heimdall: high-fidelity dark HUD render (search/filter/empty state). fossify filemanager: correct shell+bottom nav but file list empty (storage enumeration gap).
