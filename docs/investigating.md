@@ -42903,6 +42903,8 @@ cont.2122 — athrow null pin GREEN:
 
 cont.6919 — zazentimer: sessions list correct (Zazen and Kinhin 55:30 etc); START MEDITATION hit-negative (honest). studytracker/kboard/minimalist/om/dib2calc probe batch.
 
+cont.6920 — hertz: DECISIVE math defect evidence. Input types land (Ball radius 10→1020), recalculation FIRES on input change, but all results compute to NaN. Hertzian contact formulas use fractional powers (a = cbrt-ish 3FR/4E* exponent 1/3) — NaN across all four results suggests pow/fractional-exponent path defect in math pipeline (lane note). Before input the fields showed "###" placeholder. memetro/billthefarmer-notes/easynoise/others probed in wave.
+
 cont.2123 — if-eqz branch pins GREEN:
 - if_eqz_branches_on_zero_and_falls_through_on_nonzero: zero takes the branch (returns 7), nonzero falls through (returns 5) — value-asserting in both directions. Branch lane opened. Branch offsets are in units relative to the if instruction itself.
 - Exact next: sparse/packed-switch lane probe; census re-confirmation; deferred list unchanged.
@@ -42910,3 +42912,5 @@ cont.2123 — if-eqz branch pins GREEN:
 cont.2124 — sparse-switch pin GREEN:
 - sparse_switch_dispatches_on_key_and_default: matching key jumps to case target (I32(7)), non-matching key falls to default (I32(6)) — payload machinery (ident 0x0200, key tables, signed targets relative to switch insn) verified end-to-end. Switch lane opened. const/4 positive range is only 0-7 (nibble 8-15 sign-extends) — third literal-encoding catch.
 - Exact next: packed-switch pin; census re-confirmation; deferred list unchanged.
+
+cont.6921 — wave batch: memetro login render correct (custom logo bitmap, correct checkbox state, Spanish locale strings). qralarm: shell renders with correct zero-state and permission dialog BUT decisive measure-overlap defect evidence (title overlaps subtitle, dialog text overlaps buttons — measure-collapse family specimen). dnstoggle/whatsappwebtogo/muzeiapod/cityzen/archwiki/kifossk/lmsmaterial/smsforward/noto probed.
