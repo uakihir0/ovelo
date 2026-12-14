@@ -45382,6 +45382,8 @@ cont.2410 — neg-long LONG_MIN wrap pin GREEN after fixture fix (+1 test) + sha
 
 cont.7161 — batterytemperature live sensor: correct 30.0°C readout + live graph plotting + correct controls (honest note: mid-screen layout overlap defects). thunderbird: correct chrome + 'Upgrading databases' startup state — stuck in migration (startup-block family, honest note). billthefarmer currency: correct chrome+EU flag but rates list empty (async-data family).
 
+cont.2411 — not-int inversion pin GREEN (+1 test) + scalar census re-confirmed isolated: 4.00 allocs/call, 655ns — evidence scalar-confirm-cont2411.log.gz. Fixture lesson: int-to-long is 0x81 NOT 0x85 (0x85=long-to-float) — conversion opcode family in insn.rs is ground truth; the misencoded fixture ran long-to-float and produced F32(-1.0), a perfect discriminator. Duplicate int_to_long_sign pin removed — coverage already existed. Exact next: ref census cadence + ushr-long zero-fill pin; deferred list unchanged.
+
 cont.7162 — same GAME #32 chain positive: tap on board circle fired → board re-randomized (composition changed 4p/3n/2c → 6n/3c). Compose game interaction end-to-end (honest note: whether scoring counted can't be read from stats line).
 
 ## cont.7124 — untimed LockSupport.park NEVER FIRES in feeder at all — the park-unwind corruption theory is empirically dead for this app
@@ -45407,3 +45409,27 @@ of the obfuscated scheduler/channel bytecode, or a controlled testdex
 reproduction of flowOn-across-dispatchers.
 
 cont.7163 — BatteryIndicator live-introspection flagship: correct 100% + Charging(AC) + 30.0°C + 5.0V + Good Health — cross-app sensor consistency (matches barilyuk 30°C). slimbook/diatronome contentful.
+
+## cont.7125 — obfuscated kotlinx anchor map for the feeder channel/flow machinery (string-anchor xref)
+
+String-anchor cross-reference of the feeder dex (androguard scan of
+every method referencing the kotlinx machinery's surviving error
+strings):
+- `Lfu0;` — closed-channel exception type (ctor takes Throwable).
+- `Lrh0;` — the core channel implementation class: methods `r()`/`t()`
+  return the close-cause Throwable; references 'Channel was closed'.
+- `Lqf7;` — channel consumer/producer machinery, method `D(Lds6;)V`
+  (ds6 = coroutine-scope-ish interface family).
+- `Lxp0;` — the flowOn/channelFlow undispatched-collector machinery:
+  method `emit(Ljava/lang/Object; Lb71;)Ljava/lang/Object;` references
+  'Child of the scoped flow was cancelled' — b71 is the obfuscated
+  kotlin Continuation interface family. This class IS the heart of
+  the flowOn channel protocol: its emit/collect interleave is where
+  the search flow's elements must cross dispatchers.
+- Continuation interface family anchor: `Lb71;` — every coroutine
+  resumption in the app passes through implementors' resumeWith.
+Method-body analysis of Lxp0.emit and Lrh0 (the channel rendezvous)
+is the recorded next deep step; both are self-contained enough to
+desk-check against the kotlinx-coroutines source of the matching
+version (the error strings and protocol shape pin the version
+family).
