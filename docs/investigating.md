@@ -44087,3 +44087,7 @@ throughput lever for the project is harness-side (already halved once in
 cont.6746). Residual honest caveat: heavily contended moments (multiple
 concurrent probe sessions on this machine) can still inflate individual
 boots — variance is environmental, not a runtime defect.
+
+cont.2262 — instanceof interface pin GREEN (+1 test):
+- instanceof_interface_type_matches_implementor: implementor instance satisfies interface instanceof=1 — iface-table assignability distinct from superclass chain. First-try green.
+- Exact next: check-cast interface positive pin or sget-char/byte typed static reads; census cadence maintained; deferred list unchanged.
