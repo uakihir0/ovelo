@@ -44456,3 +44456,8 @@ cont.2304 — filled-new-array register-order pin GREEN (+1 test):
 - Exact next: array-length on filled array or check-cast array covariance pin; census cadence maintained; deferred list unchanged.
 
 cont.7068 — headingcalculator: correct aviation keypad + correct field abbreviations + correct zero-init BUT measure divergence (row spacing) AND keypad hit-negative. minesweeper/slideshow/droidupnp render rich partial; cardswithcats blank.
+
+cont.2305 — new-object-array null-init pin GREEN (+1 test):
+- new_object_array_elements_start_null: unwritten slots compare null-equal by identity — extra_type("[Ljava/lang/Object;") interning required.
+- Fixture lesson: count branch offsets in UNITS before writing the literal — I wrote +3 for a +5 jump; compute target_minus_source first.
+- Exact next: iget-wide misaligned-pair or iput-object null-store pin; census cadence maintained; deferred list unchanged.
