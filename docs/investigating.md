@@ -42209,3 +42209,5 @@ because the construction-time seed never runs for it specifically.
 
 935+10 dexrt tests green; gates r21 12/12 validated the worker-only
 default this builds on.
+
+cont.2080 — housekeeping: raw evidence logs gzipped in docs/evidence (16 logs), stale shared target/debug removed (1.6G reclaimed — per-segment target/20XX dirs are the norm); headroom 1.2Gi → 2.7Gi. Merged-tree verification next: lib.rs auto-merged with concurrent session edits at cont.2079 push; full suite re-run pins green state.
