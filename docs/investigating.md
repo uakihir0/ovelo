@@ -45026,8 +45026,9 @@ cont.2383 — cmp-long operand-order pin GREEN (+1 test) + deep-throw census re-
 cont.2384 — cmpg-double operand-order pin GREEN (+1 test, suite 1300+): cmp family operand order discriminated across cmpl-float/cmpg-double/cmp-long. Exact next: instantiate census cadence re-confirm + if-eq/if-ne two-register operand order pins; deferred list unchanged.
 
 ## cont.7113 — feeder stall refined: job cancellation immediately after Search, flow-machinery leaf
+## cont.7114 — feeder stall refined: job cancellation immediately after Search, flow-machinery leaf
 
-Post-Search evidence:  (kotlin Job cancellation)
+Post-Search evidence: `dy6 was cancelled` (kotlin Job cancellation)
 fires right after the tap — the search flow's coroutine is cancelled
 before any network activity. Feeder's searchForFeeds (upstream source
 now cloned at /tmp/feedersrc for reference) is a cold Flow: collection
