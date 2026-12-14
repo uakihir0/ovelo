@@ -1086,7 +1086,7 @@ impl GuestUi {
                 "(Landroid/content/Context;Landroid/util/AttributeSet;I)V",
                 "(Landroid/content/Context;Landroid/util/AttributeSet;II)V",
             ] {
-                let _ = vm.register_host(
+                let rc = vm.register_host(
                     class,
                     "<init>",
                     proto,
@@ -1117,6 +1117,9 @@ impl GuestUi {
                         Ok(None)
                     })) as HostCall,
                 );
+                if dbg_flag("OVELO_CTORDBG") {
+                    eprintln!("[ctordbg] reg {class} {proto} rc={rc:?}");
+                }
             }
         }
         // Fragment host callbacks are only partially modeled; once a
