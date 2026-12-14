@@ -44461,3 +44461,57 @@ cont.2305 — new-object-array null-init pin GREEN (+1 test):
 - new_object_array_elements_start_null: unwritten slots compare null-equal by identity — extra_type("[Ljava/lang/Object;") interning required.
 - Fixture lesson: count branch offsets in UNITS before writing the literal — I wrote +3 for a +5 jump; compute target_minus_source first.
 - Exact next: iget-wide misaligned-pair or iput-object null-store pin; census cadence maintained; deferred list unchanged.
+
+cont.7069 — ghostrain SETTINGS FLAGSHIP: correct setup instructions + correct home/lock selector states + correct phone-preview canvas with miniature HUD preview + correct checkbox state — high-fidelity settings rendering. toposuite/gitlab render partial; monocles.chat shell.
+
+cont.7069 — chromium support-lib glue emulation (androidx.webkit) + fossbrowser breadth
+---------------------------------------------------------------------------------------
+Breadth probe: fossbrowser (de.baumann.browser, F-Droid v162) — a real
+webview-browser app — crashed in onResume inside
+`WebSettingsCompat.setAlgorithmicDarkeningAllowed` with the genuine
+androidx UnsupportedOperationException. Disassembly (androguard) mapped
+the full androidx.webkit feature-check architecture in this version:
+
+- ALL feature support is decided through the chromium support library
+  glue: `WebView.getWebViewClassLoader()` → `Class.forName(
+  "org.chromium.support_lib_glue.SupportLibReflectionUtil", false, cl)`
+  → reflective `createWebViewProviderFactory()` → an InvocationHandler
+  that dynamic proxies for the REAL-named
+  `org.chromium.support_lib_boundary.*` interfaces dispatch into by
+  method name. The androidx-side wrapper interfaces (obfuscated `d80`
+  etc.) are free to be R8-renamed; the boundary interfaces are not.
+- `c3.a` (the supported-feature name set) is populated from the
+  factory's `getSupportedFeatures`. No glue → empty set → every
+  WebViewCompat/WebSettingsCompat call throws by design.
+
+Implementation (a6ab8fa00): synthesized the glue chain end-to-end.
+`getWebViewClassLoader` answers the shared host classloader (only ever
+fed back to host-side Class.forName); `Lorg/chromium/` whitelisted in
+both forName resolvability lists; the factory/settings/statics/converter/
+per-webview-provider handlers are host objects typed
+`GlueInvocationHandler` (host_supers declares it an InvocationHandler
+implementor so the dex check-cast passes), dispatched in glue.rs by
+boundary method name. Advertised features are only ones whose emulation
+is genuine: cosmetic stores round-trip (algorithmic darkening, force
+dark), safe-browsing config callbacks answer true, client getters
+reflect the real installed WebViewClient/WebChromeClient, and the no-op
+answers (isMultiProcessEnabled=false, isAudioMuted=false) are the
+correct ones for a single-process host-chrome webview. Web messaging,
+service workers, navigation listeners are deliberately NOT advertised —
+an honest unsupported beats a silent black hole.
+
+RESULT: fossbrowser boots fully, NinjaWebView.initPreferences completes,
+the browser loads its real homepage over the network and renders it
+through the host WKWebView — first webview-browser app working.
+
+OPEN LEAF — webview z-order compositing: the host WKWebView overlays the
+window natively ON TOP of everything; fossbrowser's bottom toolbar
+(0,700-360,780 in the dex hierarchy, correct frames) sits under the
+webview's native layer and is invisible/untouchable. fossbrowser's
+design genuinely overlaps chrome over web content, so the only correct
+fix is compositing webview content INTO the dex framebuffer at the
+webview's z-position (WKSnapshotConfiguration → bitmap → software
+composite during the view-hierarchy raster walk, refresh on
+navigation/scroll events rather than per-frame). That is the next major
+webview-integration project; AnkiDroid-family apps with non-overlapping
+chrome are unaffected.
