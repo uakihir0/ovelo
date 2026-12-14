@@ -5980,6 +5980,55 @@ mod tint_style_probe {
                 }
             }
         }
+        // textAppearance chain for both EFAB styles — the repeated-zero
+        // write pattern smells like TextAppearance application.
+        for (lbl, sid) in [("primary", 0x7f130535u32), ("secondary", 0x7f130536u32)] {
+            for attr in [0x0101_0395u32, 0x0101_0098] { // textAppearance / textColor (framework ids)
+                if let Some(ev) = res.style_item(sid, attr) {
+                    eprintln!("  {lbl} style attr {attr:#x} -> dt={:#x} data={:#x} {:?}", ev.data_type, ev.data, res.entry_name(ev.data));
+                } else {
+                    eprintln!("  {lbl} style attr {attr:#x} -> NONE");
+                }
+            }
+            // material textAppearance attr?
+            if let Some(ta) = res.attr_id_named("textAppearanceLineHeightEnabled") { let _ = ta; }
+        }
+        // what styles are the textAppearance refs? walk one level
+        for (lbl, sid) in [("primary", 0x7f130535u32), ("secondary", 0x7f130536u32)] {
+            if let Some(ev) = res.style_item(sid, 0x0101_0395) {
+                let tas = ev.data;
+                eprintln!("  {lbl} textAppearance style {tas:#x} = {:?}", res.entry_name(tas));
+                if let Some(tc) = res.style_item(tas, 0x0101_0098) {
+                    eprintln!("    its textColor dt={:#x} data={:#x} {:?}", tc.data_type, tc.data, res.entry_name(tc.data));
+                } else {
+                    eprintln!("    its textColor NONE");
+                }
+            }
+        }
+        // Layout XML for the deck picker: what differs between fab_main
+        // (0x7f0a02bc) and the hidden sibling EFABs?
+        for (name, fid) in [("fab_main", 0x7f0a02bcu32), ("sib1", 0x7f0a00eb), ("sib2", 0x7f0a0103), ("sib3", 0x7f0a0106)] {
+            eprintln!("  {name} id {fid:#x}");
+        }
+        // scan all layout docs for those ids
+        {
+            for (rid, rname) in res.entry_names_iter() {
+                if res.type_name(rid) != Some("layout") { continue; }
+                let Some(doc) = res.document(rid) else { continue; };
+                let hits: Vec<_> = doc.iter().filter(|el| el.attrs.iter().any(|a| a.name == "id" && matches!(&a.value, ovelo_apk::manifest::Value::Reference(v) if *v == 0x7f0a02bc || *v == 0x7f0a00eb))).collect();
+                if hits.is_empty() { continue; }
+                eprintln!("  layout {rname}:");
+                for el in doc.iter() {
+                    let is_fab = el.attrs.iter().any(|a| a.name=="id" && matches!(&a.value, ovelo_apk::manifest::Value::Reference(v) if *v==0x7f0a02bc||*v==0x7f0a00eb||*v==0x7f0a0103||*v==0x7f0a0106));
+                    if !is_fab { continue; }
+                    let idv = el.attrs.iter().find(|a| a.name=="id").map(|a| format!("{:?}", a.value));
+                    eprintln!("    <{} id={:?}", el.name, idv);
+                    for a in &el.attrs {
+                        eprintln!("      {} = {:?}", a.name, a.value);
+                    }
+                }
+            }
+        }
         for r in [0x7f06047bu32] {
             eprintln!("  res {r:#x} = {:?} type {:?}", res.entry_name(r), res.type_name(r));
             if let Some(ev) = res.entry_value(r) {
