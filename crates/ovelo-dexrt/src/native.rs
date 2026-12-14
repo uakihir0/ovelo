@@ -81,7 +81,6 @@ extern "C" {
     fn sigaction(sig: i32, act: *const Sigaction, old: *mut Sigaction) -> i32;
     #[cfg(target_os = "macos")]
     fn _exit(code: i32) -> !;
-    #[cfg(target_os = "macos")]
     fn write(fd: i32, buf: *const c_void, n: usize) -> isize;
     #[cfg(target_os = "macos")]
     fn sigaltstack(ss: *const SigStack, old: *mut SigStack) -> i32;
@@ -1030,6 +1029,9 @@ mod thunk {
 static TARGET_NAMES: Mutex<Option<HashMap<usize, String>>> = Mutex::new(None);
 
 /// Record the import name a resolved address belongs to.
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn name_target(_addr: usize, _name: &str) {}
+
 #[cfg(target_os = "macos")]
 pub(crate) fn name_target(addr: usize, name: &str) {
     if let Ok(mut g) = TARGET_NAMES.lock() {
@@ -2083,6 +2085,7 @@ unsafe fn chk_fail_epilogue(fail_ret: usize) -> Option<usize> {
     }
     None
 }
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 extern "C" fn sh_stack_chk_fail() {
     let tcb = tcb_for(unsafe { mach_thread_id() });
     let site = if tcb != 0 {
@@ -2121,6 +2124,11 @@ extern "C" fn sh_stack_chk_fail() {
         resumed
     );
 }
+#[cfg(not(all(target_os = "macos", target_arch = "aarch64")))]
+extern "C" fn sh_stack_chk_fail() {
+    unsafe { abort() }
+}
+
 extern "C" fn sh_cxa_finalize(_p: *mut c_void) {}
 extern "C" fn sh_cxa_atexit(_f: *mut c_void, _a: *mut c_void, _d: *mut c_void) -> i32 {
     0
@@ -2279,6 +2287,7 @@ extern "C" fn sh_assert2(file: *const i8, line: i32, func: *const i8, msg: *cons
 extern "C" fn sh_zero() -> i64 {
     0
 }
+#[cfg(target_os = "macos")]
 fn darwin_clock_id(clock: i32) -> i32 {
     match clock {
         // Linux clock ids differ from Darwin. Translate the ids Rust/Android
@@ -2289,6 +2298,11 @@ fn darwin_clock_id(clock: i32) -> i32 {
         4 => 4,     // MONOTONIC_RAW
         _ => clock,
     }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn darwin_clock_id(clock: i32) -> i32 {
+    clock
 }
 
 extern "C" fn sh_clock_gettime(clock: i32, ts: usize) -> i32 {
@@ -2338,7 +2352,7 @@ extern "C" fn sh_clock_nanosleep(clock: i32, flags: i32, req: usize, rem: usize)
     if rc == 0 {
         0
     } else {
-        unsafe { *__error() }
+        unsafe { *sh_errno() }
     }
 }
 
@@ -2349,15 +2363,23 @@ extern "C" fn sh_clock_getres(clock: i32, ts: usize) -> i32 {
     unsafe { clock_getres(darwin_clock_id(clock), ts as *mut std::ffi::c_void) }
 }
 
-extern "C" fn sh_getrandom(buf: usize, len: usize, _flags: u32) -> isize {
-    unsafe extern "C" {
-        fn arc4random_buf(buf: *mut std::ffi::c_void, len: usize);
-    }
+extern "C" fn sh_getrandom(buf: usize, len: usize, flags: u32) -> isize {
     if buf == 0 && len != 0 {
         return -1;
     }
-    unsafe { arc4random_buf(buf as *mut std::ffi::c_void, len) };
-    len as isize
+    #[cfg(target_os = "macos")]
+    {
+        unsafe extern "C" {
+            fn arc4random_buf(buf: *mut std::ffi::c_void, len: usize);
+        }
+        let _ = flags;
+        unsafe { arc4random_buf(buf as *mut std::ffi::c_void, len) };
+        len as isize
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        unsafe { libc::getrandom(buf as *mut c_void, len, flags as u32) as isize }
+    }
 }
 
 extern "C" fn sh_syscall(num: isize, a1: usize, a2: usize, a3: usize) -> isize {
@@ -2366,8 +2388,18 @@ extern "C" fn sh_syscall(num: isize, a1: usize, a2: usize, a3: usize) -> isize {
     if num == 278 {
         return sh_getrandom(a1, a2, a3 as u32);
     }
-    unsafe { *__error() = 38 }; // Linux ENOSYS
+    unsafe { *sh_errno() = 38 }; // Linux ENOSYS
     -1
+}
+
+#[cfg(target_os = "macos")]
+fn host_o_nonblock() -> i32 {
+    0x4
+}
+
+#[cfg(not(target_os = "macos"))]
+fn host_o_nonblock() -> i32 {
+    libc::O_NONBLOCK
 }
 
 static EVENTFDS: LazyLock<Mutex<HashSet<i32>>> = LazyLock::new(|| Mutex::new(HashSet::new()));
@@ -2421,7 +2453,7 @@ extern "C" fn sh_eventfd(_init: u32, flags: i32) -> i32 {
             if cur >= 0 {
                 // The guest flag uses Linux O_NONBLOCK (0x800); Darwin's
                 // O_NONBLOCK bit is 0x4.
-                fcntl(fd, 4, cur | 0x4); // F_SETFL
+                fcntl(fd, 4, cur | host_o_nonblock()); // F_SETFL
             }
         }
     }
@@ -2445,7 +2477,7 @@ extern "C" fn sh_read(fd: i32, buf: usize, count: usize) -> isize {
     let rc = unsafe { read(fd, buf as *mut c_void, count) };
     #[cfg(target_os = "macos")]
     if rc < 0 {
-        set_linux_errno(unsafe { *__error() });
+        set_linux_errno(unsafe { *sh_errno() });
     }
     rc
 }
@@ -2459,7 +2491,7 @@ extern "C" fn sh_recv(fd: i32, buf: usize, len: usize, flags: i32) -> isize {
     let rc = unsafe { recv(fd, buf as *mut u8, len, flags) };
     #[cfg(target_os = "macos")]
     if rc < 0 {
-        set_linux_errno(unsafe { *__error() });
+        set_linux_errno(unsafe { *sh_errno() });
     }
     rc
 }
@@ -2473,7 +2505,7 @@ extern "C" fn sh_send(fd: i32, buf: usize, len: usize, flags: i32) -> isize {
     let rc = unsafe { send(fd, buf as *const std::ffi::c_void, len, flags) };
     #[cfg(target_os = "macos")]
     if rc < 0 {
-        set_linux_errno(unsafe { *__error() });
+        set_linux_errno(unsafe { *sh_errno() });
     }
     rc
 }
@@ -2501,7 +2533,7 @@ extern "C" fn sh_write(fd: i32, buf: usize, count: usize) -> isize {
     let rc = unsafe { write(fd, buf as *const c_void, count) };
     #[cfg(target_os = "macos")]
     if rc < 0 {
-        set_linux_errno(unsafe { *__error() });
+        set_linux_errno(unsafe { *sh_errno() });
     }
     rc
 }
@@ -2537,7 +2569,7 @@ extern "C" fn sh_pipe2(fds_out: usize, flags: i32) -> i32 {
             if flags & LINUX_O_NONBLOCK != 0 {
                 let cur = unsafe { fcntl(fd, 3) }; // F_GETFL
                 if cur >= 0 {
-                    unsafe { fcntl(fd, 4, cur | 0x4) }; // F_SETFL Darwin O_NONBLOCK
+                    unsafe { fcntl(fd, 4, cur | host_o_nonblock()) }; // F_SETFL Darwin O_NONBLOCK
                 }
             }
         }
@@ -2555,7 +2587,10 @@ extern "C" fn sh_socket(domain: i32, typ: i32, protocol: i32) -> i32 {
     const LINUX_SOCK_NONBLOCK: i32 = 0x800;
     const LINUX_SOCK_CLOEXEC: i32 = 0x8_0000;
     let base_type = typ & 0xf;
+    #[cfg(target_os = "macos")]
     let host_domain = if domain == 10 { 30 } else { domain }; // Linux AF_INET6
+    #[cfg(not(target_os = "macos"))]
+    let host_domain = domain;
     let fd = unsafe { socket(host_domain, base_type, protocol) };
     if fd >= 0 {
         if typ & LINUX_SOCK_CLOEXEC != 0 {
@@ -2564,7 +2599,7 @@ extern "C" fn sh_socket(domain: i32, typ: i32, protocol: i32) -> i32 {
         if typ & LINUX_SOCK_NONBLOCK != 0 {
             let cur = unsafe { fcntl(fd, 3) }; // F_GETFL
             if cur >= 0 {
-                unsafe { fcntl(fd, 4, cur | 0x4) }; // F_SETFL, Darwin O_NONBLOCK
+                unsafe { fcntl(fd, 4, cur | host_o_nonblock()) }; // F_SETFL, Darwin O_NONBLOCK
             }
         }
     }
@@ -2603,10 +2638,19 @@ fn linux_sockaddr_from_host(host: usize, len: usize) -> Option<Vec<u8>> {
     Some(out)
 }
 
+#[cfg(not(target_os = "macos"))]
+fn linux_sockaddr_from_host(host: usize, len: usize) -> Option<Vec<u8>> {
+    if host == 0 || len == 0 {
+        return None;
+    }
+    let mut out = vec![0u8; len];
+    unsafe { std::ptr::copy_nonoverlapping(host as *const u8, out.as_mut_ptr(), len) };
+    Some(out)
+}
+
 /// Android's addrinfo order matches Darwin (canonname before addr), but its
 /// AF_INET6 value and sockaddr layout do not. Copy host results while
 /// translating those platform details.
-#[cfg(target_os = "macos")]
 extern "C" fn sh_getaddrinfo(node: usize, service: usize, hints: usize, out: usize) -> i32 {
     unsafe extern "C" {
         fn getaddrinfo(node: usize, service: usize, hints: usize, out: usize) -> i32;
@@ -2619,6 +2663,7 @@ extern "C" fn sh_getaddrinfo(node: usize, service: usize, hints: usize, out: usi
     let hints_ptr = if hints != 0 {
         unsafe {
             std::ptr::copy_nonoverlapping(hints as *const u8, host_hints.as_mut_ptr(), 48);
+            #[cfg(target_os = "macos")]
             if (host_hints.as_ptr().add(4) as *const i32).read_unaligned() == 10 {
                 (host_hints.as_mut_ptr().add(4) as *mut i32).write_unaligned(30);
             }
@@ -2650,8 +2695,20 @@ extern "C" fn sh_getaddrinfo(node: usize, service: usize, hints: usize, out: usi
         let socktype = unsafe { ((at + 8) as *const i32).read_unaligned() };
         let protocol = unsafe { ((at + 12) as *const i32).read_unaligned() };
         let addrlen = unsafe { ((at + 16) as *const u32).read_unaligned() } as usize;
-        let canon = unsafe { ((at + 24) as *const usize).read_unaligned() };
-        let addr = unsafe { ((at + 32) as *const usize).read_unaligned() };
+        #[cfg(target_os = "macos")]
+        let (canon, addr) = unsafe {
+            (
+                ((at + 24) as *const usize).read_unaligned(),
+                ((at + 32) as *const usize).read_unaligned(),
+            )
+        };
+        #[cfg(not(target_os = "macos"))]
+        let (addr, canon) = unsafe {
+            (
+                ((at + 24) as *const usize).read_unaligned(),
+                ((at + 32) as *const usize).read_unaligned(),
+            )
+        };
         let next = unsafe { ((at + 40) as *const usize).read_unaligned() };
 
         let node_ptr = sh_calloc(1, 48) as usize;
@@ -2660,7 +2717,11 @@ extern "C" fn sh_getaddrinfo(node: usize, service: usize, hints: usize, out: usi
         }
         unsafe {
             (node_ptr as *mut i32).write_unaligned(flags);
-            ((node_ptr + 4) as *mut i32).write_unaligned(if family == 30 { 10 } else { family });
+            #[cfg(target_os = "macos")]
+            let guest_family = if family == 30 { 10 } else { family };
+            #[cfg(not(target_os = "macos"))]
+            let guest_family = family;
+            ((node_ptr + 4) as *mut i32).write_unaligned(guest_family);
             ((node_ptr + 8) as *mut i32).write_unaligned(socktype);
             ((node_ptr + 12) as *mut i32).write_unaligned(protocol);
         }
@@ -2703,7 +2764,6 @@ extern "C" fn sh_getaddrinfo(node: usize, service: usize, hints: usize, out: usi
     }
 }
 
-#[cfg(target_os = "macos")]
 extern "C" fn sh_freeaddrinfo(mut ai: usize) {
     while ai != 0 {
         let next = unsafe { ((ai + 40) as *const usize).read_unaligned() };
@@ -2718,6 +2778,11 @@ extern "C" fn sh_freeaddrinfo(mut ai: usize) {
         sh_free(ai as *mut c_void);
         ai = next;
     }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn host_sockopt(level: i32, opt: i32) -> (i32, i32) {
+    (level, opt)
 }
 
 #[cfg(target_os = "macos")]
@@ -2763,7 +2828,7 @@ extern "C" fn sh_setsockopt(fd: i32, level: i32, opt: i32, value: usize, len: u3
     let (level, opt) = host_sockopt(level, opt);
     let rc = unsafe { setsockopt(fd, level, opt, value, len) };
     if rc < 0 {
-        set_linux_errno(unsafe { *__error() });
+        set_linux_errno(unsafe { *sh_errno() });
     }
     rc
 }
@@ -2777,13 +2842,18 @@ extern "C" fn sh_getsockopt(fd: i32, level: i32, opt: i32, value: usize, len: us
     let (level, opt) = host_sockopt(level, opt);
     let rc = unsafe { getsockopt(fd, level, opt, value, len) };
     if rc < 0 {
-        set_linux_errno(unsafe { *__error() });
+        set_linux_errno(unsafe { *sh_errno() });
     } else if linux_level == 1 && linux_opt == 4 && value != 0 {
         // SO_ERROR carries an errno value whose numbering also differs.
         let err = unsafe { (value as *const i32).read_unaligned() };
         unsafe { (value as *mut i32).write_unaligned(linux_errno(err)) };
     }
     rc
+}
+
+#[cfg(not(target_os = "macos"))]
+fn linux_errno(host: i32) -> i32 {
+    host
 }
 
 #[cfg(target_os = "macos")]
@@ -2812,7 +2882,11 @@ fn linux_errno(host: i32) -> i32 {
 
 #[cfg(target_os = "macos")]
 fn set_linux_errno(host: i32) {
-    unsafe { *__error() = linux_errno(host) };
+    unsafe { *sh_errno() = linux_errno(host) };
+}
+#[cfg(not(target_os = "macos"))]
+fn set_linux_errno(host: i32) {
+    unsafe { *sh_errno() = host };
 }
 
 extern "C" fn sh_connect(fd: i32, addr: usize, len: u32) -> i32 {
@@ -2822,11 +2896,13 @@ extern "C" fn sh_connect(fd: i32, addr: usize, len: u32) -> i32 {
     if addr == 0 || len < 4 {
         let rc = unsafe { connect(fd, addr as *const std::ffi::c_void, len) };
         if rc < 0 {
-            set_linux_errno(unsafe { *__error() });
+            set_linux_errno(unsafe { *sh_errno() });
         }
         return rc;
     }
+    #[cfg(target_os = "macos")]
     let family = unsafe { (addr as *const u16).read_unaligned() };
+    #[cfg(target_os = "macos")]
     if family == 2 && len >= 16 {
         // Linux sockaddr_in has no length byte; Darwin puts len/family in
         // the first two bytes. The remaining fields are already aligned.
@@ -2838,10 +2914,11 @@ extern "C" fn sh_connect(fd: i32, addr: usize, len: u32) -> i32 {
         }
         let rc = unsafe { connect(fd, host.as_ptr() as *const std::ffi::c_void, 16) };
         if rc < 0 {
-            set_linux_errno(unsafe { *__error() });
+            set_linux_errno(unsafe { *sh_errno() });
         }
         return rc;
     }
+    #[cfg(target_os = "macos")]
     if family == 10 && len >= 28 {
         // Linux AF_INET6 is 10, Darwin AF_INET6 is 30.
         let mut host = [0u8; 28];
@@ -2852,13 +2929,13 @@ extern "C" fn sh_connect(fd: i32, addr: usize, len: u32) -> i32 {
         }
         let rc = unsafe { connect(fd, host.as_ptr() as *const std::ffi::c_void, 28) };
         if rc < 0 {
-            set_linux_errno(unsafe { *__error() });
+            set_linux_errno(unsafe { *sh_errno() });
         }
         return rc;
     }
     let rc = unsafe { connect(fd, addr as *const std::ffi::c_void, len) };
     if rc < 0 {
-        set_linux_errno(unsafe { *__error() });
+        set_linux_errno(unsafe { *sh_errno() });
     }
     rc
 }
@@ -2882,7 +2959,7 @@ extern "C" fn sh_socketpair(domain: i32, typ: i32, protocol: i32, fds_out: usize
         if typ & LINUX_SOCK_NONBLOCK != 0 {
             let cur = unsafe { fcntl(fd, 3) }; // F_GETFL
             if cur >= 0 {
-                unsafe { fcntl(fd, 4, cur | 0x4) }; // F_SETFL, Darwin O_NONBLOCK
+                unsafe { fcntl(fd, 4, cur | host_o_nonblock()) }; // F_SETFL, Darwin O_NONBLOCK
             }
         }
     }
@@ -2925,6 +3002,7 @@ fn kqueue_change(epfd: i32, fd: i32, filter: i16, flags: u16, udata: u64) -> i32
     }
 }
 
+#[cfg(target_os = "macos")]
 extern "C" fn sh_epoll_create1(_flags: i32) -> i32 {
     unsafe extern "C" {
         fn kqueue() -> i32;
@@ -2932,6 +3010,7 @@ extern "C" fn sh_epoll_create1(_flags: i32) -> i32 {
     unsafe { kqueue() }
 }
 
+#[cfg(target_os = "macos")]
 extern "C" fn sh_epoll_ctl(epfd: i32, op: i32, fd: i32, event: usize) -> i32 {
     const EPOLL_CTL_ADD: i32 = 1;
     const EPOLL_CTL_DEL: i32 = 2;
@@ -2970,6 +3049,7 @@ extern "C" fn sh_epoll_ctl(epfd: i32, op: i32, fd: i32, event: usize) -> i32 {
     rc
 }
 
+#[cfg(target_os = "macos")]
 extern "C" fn sh_epoll_wait(epfd: i32, events_out: usize, maxevents: i32, timeout_ms: i32) -> i32 {
     unsafe extern "C" {
         fn kevent(
@@ -3034,14 +3114,60 @@ extern "C" fn sh_epoll_wait(epfd: i32, events_out: usize, maxevents: i32, timeou
     n
 }
 
+#[cfg(target_os = "linux")]
+extern "C" fn sh_epoll_create1(flags: i32) -> i32 {
+    unsafe { libc::epoll_create1(flags) }
+}
+
+#[cfg(target_os = "linux")]
+extern "C" fn sh_epoll_ctl(epfd: i32, op: i32, fd: i32, event: usize) -> i32 {
+    if event == 0 && op != 2 {
+        return -1;
+    }
+    let mut host = libc::epoll_event { events: 0, u64: 0 };
+    if event != 0 {
+        host.events = unsafe { (event as *const u32).read_unaligned() };
+        host.u64 = unsafe { ((event + 8) as *const u64).read_unaligned() };
+    }
+    unsafe { libc::epoll_ctl(epfd, op, fd, &mut host) }
+}
+
+#[cfg(target_os = "linux")]
+extern "C" fn sh_epoll_wait(epfd: i32, events_out: usize, maxevents: i32, timeout_ms: i32) -> i32 {
+    if events_out == 0 || maxevents <= 0 {
+        return -1;
+    }
+    let max = maxevents.min(1024) as usize;
+    let mut host_events: Vec<libc::epoll_event> = Vec::with_capacity(max);
+    let n = unsafe { libc::epoll_wait(epfd, host_events.as_mut_ptr(), max as i32, timeout_ms) };
+    if n <= 0 {
+        return n;
+    }
+    unsafe { host_events.set_len(n as usize) };
+    for (i, ev) in host_events.iter().enumerate() {
+        let dst = events_out + i * 16;
+        unsafe {
+            (dst as *mut u32).write_unaligned(ev.events);
+            ((dst + 8) as *mut u64).write_unaligned(ev.u64);
+        }
+    }
+    n
+}
+
 extern "C" fn sh_fcntl(fd: i32, cmd: i32, arg: usize) -> i32 {
     unsafe extern "C" {
         fn fcntl(fd: i32, cmd: i32, ...) -> i32;
     }
     const LINUX_F_DUPFD_CLOEXEC: i32 = 1030;
+    #[cfg(target_os = "macos")]
     const DARWIN_F_DUPFD_CLOEXEC: i32 = 67;
+    #[cfg(target_os = "macos")]
     if cmd == LINUX_F_DUPFD_CLOEXEC {
         return unsafe { fcntl(fd, DARWIN_F_DUPFD_CLOEXEC, arg) };
+    }
+    #[cfg(not(target_os = "macos"))]
+    if cmd == LINUX_F_DUPFD_CLOEXEC {
+        return unsafe { fcntl(fd, cmd, arg) };
     }
 
     // Linux/arm64 and Darwin use different command numbers, lock-type
@@ -3491,7 +3617,7 @@ fn xlate(path: *const i8) -> (*const i8, Option<CString>) {
 
 fn ret_errno(rc: i32) -> i32 {
     if rc < 0 {
-        set_linux_errno(unsafe { *__error() });
+        set_linux_errno(unsafe { *sh_errno() });
     }
     rc
 }
@@ -3550,7 +3676,7 @@ extern "C" fn sh_realpath(path: *const i8, out: *mut i8) -> *mut i8 {
     let mut buf = [0i8; 4096];
     let r = unsafe { realpath(p, buf.as_mut_ptr()) };
     if r.is_null() {
-        set_linux_errno(unsafe { *__error() });
+        set_linux_errno(unsafe { *sh_errno() });
         return std::ptr::null_mut();
     }
     // Reverse-map the host path back into the guest's view; if the
@@ -3563,7 +3689,7 @@ extern "C" fn sh_realpath(path: *const i8, out: *mut i8) -> *mut i8 {
         // bionic allocates when out is null; allocate in the guest zone
         // so a later guest free() lands on the right allocator.
         let c = CString::new(guest).unwrap_or_default();
-        let mem = sh_malloc(c.as_bytes().len() + 1) as *mut i8;
+        let mem = guest_malloc(c.as_bytes().len() + 1) as *mut i8;
         if mem.is_null() {
             return std::ptr::null_mut();
         }
@@ -3623,7 +3749,7 @@ extern "C" fn sh_opendir(path: *const i8) -> *mut c_void {
         eprintln!("[dirdbg] opendir -> {d:?}");
     }
     if d.is_null() {
-        set_linux_errno(unsafe { *__error() });
+        set_linux_errno(unsafe { *sh_errno() });
     }
     d
 }
@@ -3639,7 +3765,7 @@ extern "C" fn sh_readdir64(d: *mut c_void) -> *mut u8 {
     }
     let h = unsafe { readdir(d) };
     if h.is_null() {
-        let e = unsafe { *__error() };
+        let e = unsafe { *sh_errno() };
         if e != 0 {
             set_linux_errno(e);
         }
@@ -3676,7 +3802,7 @@ extern "C" fn sh_readdir64(d: *mut c_void) -> *mut u8 {
 // filesystem, so accurate per-path numbers add nothing.
 extern "C" fn sh_statvfs64(_path: *const i8, out: *mut u8) -> i32 {
     if out.is_null() {
-        unsafe { *__error() = 22 }; // EINVAL
+        unsafe { *sh_errno() = 22 }; // EINVAL
         return -1;
     }
     unsafe {
@@ -3732,7 +3858,7 @@ extern "C" fn sh_readlink(path: *const i8, buf: *mut i8, size: usize) -> isize {
     let mut tmp = vec![0i8; size.max(1) + 1];
     let n = unsafe { readlink(p, tmp.as_mut_ptr(), size) };
     if n < 0 {
-        set_linux_errno(unsafe { *__error() });
+        set_linux_errno(unsafe { *sh_errno() });
         return -1;
     }
     // An absolute target was written through the translation layer, so
@@ -3760,11 +3886,11 @@ extern "C" fn sh_readlink_chk(
 }
 
 fn enosys32() -> i32 {
-    unsafe { *__error() = 38 }; // ENOSYS
+    unsafe { *sh_errno() = 38 }; // ENOSYS
     -1
 }
 fn enosys64() -> i64 {
-    unsafe { *__error() = 38 };
+    unsafe { *sh_errno() = 38 };
     -1
 }
 // Not implementable inside the sandbox — fail cleanly so callers take
@@ -3783,7 +3909,7 @@ extern "C" fn sh_inotify_init1(_flags: i32) -> i32 {
     }
     let mut fds = [0i32; 2];
     if unsafe { pipe(fds.as_mut_ptr()) } != 0 {
-        set_linux_errno(unsafe { *__error() });
+        set_linux_errno(unsafe { *sh_errno() });
         return -1;
     }
     // Keep the write end open but never written (intentionally leaked):
@@ -3814,11 +3940,11 @@ extern "C" fn sh_xattr_ret(_a: usize, name: usize, value: usize, size: usize) ->
             if value == 0 {
                 return ctx.len() as isize;
             }
-            unsafe { *__error() = 34 }; // ERANGE
+            unsafe { *sh_errno() = 34 }; // ERANGE
             return -1;
         }
     }
-    unsafe { *__error() = 61 }; // ENODATA
+    unsafe { *sh_errno() = 61 }; // ENODATA
     -1
 }
 extern "C" fn sh_sendfile64(_out: i32, _infd: i32, _off: *mut i64, _count: usize) -> isize {
@@ -3933,6 +4059,52 @@ fn src_readable(p: *const c_void, n: usize) -> bool {
         page += 0x1000;
     }
 }
+#[cfg(target_os = "linux")]
+fn proc_mem_byte(addr: usize) -> Option<u8> {
+    static MEMFD: std::sync::OnceLock<i32> = std::sync::OnceLock::new();
+    let fd = *MEMFD.get_or_init(|| unsafe { libc::open(c"/proc/self/mem".as_ptr(), libc::O_RDONLY) });
+    if fd < 0 {
+        return None;
+    }
+    let mut byte = 0u8;
+    let n = unsafe {
+        libc::pread(
+            fd,
+            &mut byte as *mut u8 as *mut c_void,
+            1,
+            addr as libc::off_t,
+        )
+    };
+    (n == 1).then_some(byte)
+}
+
+#[cfg(target_os = "linux")]
+fn src_readable(p: *const c_void, n: usize) -> bool {
+    if n == 0 {
+        return true;
+    }
+    if p.is_null() {
+        return false;
+    }
+    let a = p as usize;
+    let last = a.saturating_add(n - 1) & !0xfff;
+    let mut page = a & !0xfff;
+    loop {
+        if proc_mem_byte(page).is_none() {
+            return false;
+        }
+        if page >= last || page > usize::MAX - 0x1000 {
+            return true;
+        }
+        page += 0x1000;
+    }
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+fn src_readable(p: *const c_void, _n: usize) -> bool {
+    !p.is_null()
+}
+
 /// strlen that cannot fault: scans through `mach_vm_read_overwrite`
 /// page chunks instead of dereferencing. `None` = first page unreadable
 /// (wild pointer); a string hitting an unmapped page mid-scan returns
@@ -4031,6 +4203,33 @@ extern "C" fn sh_strncpy(d: *mut c_void, s: *const c_void, n: usize) -> *mut c_v
     }
     unsafe { strncpy(d as *mut i8, s as *const i8, n) as *mut c_void }
 }
+#[cfg(target_os = "linux")]
+fn safe_strlen(s: *const c_void) -> Option<usize> {
+    if s.is_null() {
+        return None;
+    }
+    let base = s as usize;
+    for i in 0..(1 << 20) {
+        let byte = match proc_mem_byte(base + i) {
+            Some(b) => b,
+            None => return if i == 0 { None } else { Some(i) },
+        };
+        if byte == 0 {
+            return Some(i);
+        }
+    }
+    Some(1 << 20)
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+fn safe_strlen(s: *const c_void) -> Option<usize> {
+    if s.is_null() {
+        None
+    } else {
+        Some(unsafe { strlen(s as *const i8) })
+    }
+}
+
 extern "C" fn sh_memcpy_chk(
     d: *mut c_void,
     s: *const c_void,
@@ -4526,13 +4725,14 @@ pub(crate) fn arm_offload_watchdog(
     });
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(all(not(target_os = "macos"), target_arch = "aarch64"))]
 pub(crate) fn arm_offload_watchdog(
     _addr: usize,
     _shared: std::sync::Arc<[std::sync::atomic::AtomicU64; 3]>,
 ) {
 }
 
+#[cfg(target_os = "macos")]
 pub(crate) fn guest_zone() -> *mut c_void {
     static ZONE: OnceLock<usize> = OnceLock::new();
     *ZONE.get_or_init(|| unsafe { malloc_create_zone(0, 0) as usize }) as *mut c_void
@@ -4854,6 +5054,16 @@ extern "C" fn sh_malloc(size: usize) -> *mut c_void {
     let p = unsafe { malloc_zone_malloc(guest_zone(), size.max(1) + extra) };
     dbg_alloc(p as usize, size.max(1));
     p
+}
+
+#[cfg(not(target_os = "macos"))]
+extern "C" fn sh_calloc(n: usize, size: usize) -> *mut c_void {
+    unsafe { libc::calloc(n.max(1), size.max(1)) }
+}
+
+#[cfg(not(target_os = "macos"))]
+extern "C" fn sh_free(ptr: *mut c_void) {
+    unsafe { libc::free(ptr) }
 }
 
 /// Route the free to whichever zone owns the pointer — covers the
@@ -5817,6 +6027,7 @@ fn sl_start_pump() {
 #[cfg(target_os = "macos")]
 type LooperFdEntry = (i32, i32, usize, usize);
 
+#[cfg(target_os = "macos")]
 static LOOPER_FDS: LazyLock<Mutex<HashMap<i32, LooperFdEntry>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
@@ -5836,7 +6047,7 @@ fn looper_wake_fds() -> (i32, i32) {
             unsafe {
                 let cur = fcntl(fd, 3);
                 if cur >= 0 {
-                    fcntl(fd, 4, cur | 0x4);
+                    fcntl(fd, 4, cur | host_o_nonblock());
                 }
             }
         }
@@ -6019,11 +6230,16 @@ fn input_pipe() -> (i32, i32) {
         unsafe {
             let cur = fcntl(fd, 3);
             if cur >= 0 {
-                fcntl(fd, 4, cur | 0x4);
+                fcntl(fd, 4, cur | host_o_nonblock());
             }
         }
     }
     (fds[0], fds[1])
+}
+
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn native_input_queue_create() -> usize {
+    0
 }
 
 #[cfg(target_os = "macos")]
@@ -6251,6 +6467,7 @@ pub(crate) fn set_apk_reader(p: usize) {
     APK_RES_PTR.store(p, std::sync::atomic::Ordering::Release);
 }
 
+#[cfg(target_os = "macos")]
 fn apk_read(path: &str) -> Option<Vec<u8>> {
     let p =
         APK_RES_PTR.load(std::sync::atomic::Ordering::Acquire) as *const crate::res::ApkResources;
@@ -6262,6 +6479,7 @@ fn apk_read(path: &str) -> Option<Vec<u8>> {
 
 #[cfg(target_os = "macos")]
 type AssetMap = Mutex<HashMap<usize, (Vec<u8>, usize)>>;
+#[cfg(target_os = "macos")]
 static AASSETS: std::sync::LazyLock<AssetMap> =
     std::sync::LazyLock::new(|| Mutex::new(HashMap::new()));
 
@@ -8333,6 +8551,7 @@ extern "C" fn sh_cxa_throw(_thrown: *mut c_void, tinfo: *const usize, _dest: *mu
     sh_abort()
 }
 
+#[cfg(target_os = "macos")]
 extern "C" fn sh_abort() -> ! {
     let mut lr = 0usize;
     unsafe { core::arch::asm!("mov {}, x30", out(reg) lr) };
@@ -10759,7 +10978,7 @@ mod pipe_tests {
             let fl = unsafe { fcntl(fd, 3) }; // F_GETFL
             assert!(fl >= 0, "fcntl F_GETFL failed for fd {fd}");
             assert_ne!(
-                fl & 0x4,
+                fl & libc::O_NONBLOCK,
                 0,
                 "fd {fd} must be non-blocking (Darwin O_NONBLOCK)"
             );
@@ -10778,6 +10997,37 @@ mod pipe_tests {
         }
     }
 
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn epoll_wait_translates_guest_event_stride() {
+        let epfd = sh_epoll_create1(0);
+        assert!(epfd >= 0, "epoll_create1 failed");
+        let mut fds = [-1i32, -1];
+        assert_eq!(sh_pipe2(fds.as_mut_ptr() as usize, 0), 0);
+        let mut ev = [0u8; 16];
+        unsafe {
+            (ev.as_mut_ptr() as *mut u32).write_unaligned(1);
+            ((ev.as_mut_ptr().add(8)) as *mut u64).write_unaligned(fds[0] as u64);
+        }
+        assert_eq!(sh_epoll_ctl(epfd, 1, fds[0], ev.as_ptr() as usize), 0);
+        let byte = [7u8];
+        assert_eq!(unsafe { write(fds[1], byte.as_ptr() as *const c_void, 1) }, 1);
+        let mut out = [0u8; 32];
+        assert_eq!(sh_epoll_wait(epfd, out.as_mut_ptr() as usize, 2, 0), 1);
+        let events = unsafe { (out.as_ptr() as *const u32).read_unaligned() };
+        let data = unsafe { ((out.as_ptr().add(8)) as *const u64).read_unaligned() };
+        assert_ne!(events & 1, 0);
+        assert_eq!(data, fds[0] as u64);
+        unsafe {
+            extern "C" {
+                fn close(fd: i32) -> i32;
+            }
+            close(fds[0]);
+            close(fds[1]);
+            close(epfd);
+        }
+    }
+
     /// Regression: without the flag the pipe stays blocking-capable —
     /// the flag translation must be opt-in, not unconditional.
     #[test]
@@ -10789,7 +11039,7 @@ mod pipe_tests {
             fn fcntl(fd: i32, cmd: i32, ...) -> i32;
         }
         let fl = unsafe { fcntl(fds[0], 3) };
-        assert_eq!(fl & 0x4, 0, "fd must remain blocking without the flag");
+        assert_eq!(fl & libc::O_NONBLOCK, 0, "fd must remain blocking without the flag");
         unsafe {
             extern "C" {
                 fn close(fd: i32) -> i32;
@@ -10797,5 +11047,19 @@ mod pipe_tests {
             close(fds[0]);
             close(fds[1]);
         }
+    }
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod mem_probe_tests {
+    use super::*;
+
+    #[test]
+    fn proc_mem_probe_reads_valid_memory_and_rejects_wild_addresses() {
+        let text = c"probe";
+        assert_eq!(safe_strlen(text.as_ptr() as *const c_void), Some(5));
+        assert!(src_readable(text.as_ptr() as *const c_void, 6));
+        assert!(!src_readable(1 as *const c_void, 1));
+        assert_eq!(safe_strlen(1 as *const c_void), None);
     }
 }

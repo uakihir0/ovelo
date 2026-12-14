@@ -37498,6 +37498,7 @@ fn cpob_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
 // skeleton expansion is faithful per-locale behavior, not an
 // approximation. Symbols are unprefixed in the dyld shared cache.
 
+#[cfg(target_os = "macos")]
 #[allow(unsafe_code)]
 pub(crate) fn icu_best_datetime_pattern(locale: &str, skeleton: &str) -> Option<String> {
     use std::ffi::{c_void, CString};
@@ -37538,4 +37539,9 @@ pub(crate) fn icu_best_datetime_pattern(locale: &str, skeleton: &str) -> Option<
             None
         }
     }
+}
+
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn icu_best_datetime_pattern(_locale: &str, _skeleton: &str) -> Option<String> {
+    None
 }
