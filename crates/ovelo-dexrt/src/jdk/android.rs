@@ -3317,6 +3317,28 @@ pub(crate) fn call(
                 }
                 Some(None)
             }
+            // Behavior-relevant setters forward to the native overlay
+            // through the owner backlink — JavaScript toggles and text
+            // scaling must actually reach the page (browser reader modes,
+            // per-site JS controls). The rest of the enormous settings
+            // surface is harmlessly inert under WKWebView defaults.
+            "setJavaScriptEnabled" | "setTextZoom" => {
+                if let (Some(V::Ref(this)), Some(v)) =
+                    (args.first().copied(), args.get(1).copied())
+                {
+                    if let Some(V::Ref(owner)) =
+                        pseudo_get(vm, this, crate::jdk::view::P_SETTINGS_OWNER)
+                    {
+                        let payload = if name == "setJavaScriptEnabled" {
+                            format!("ovelo-webview-js:{}", i32v(v) != 0)
+                        } else {
+                            format!("ovelo-webview-textzoom:{}", i32v(v))
+                        };
+                        vm.webview_requests.push((owner, payload, None));
+                    }
+                }
+                Some(None)
+            }
             _ => Some(Some(V::Ref(0))),
         }
     } else if class == "Landroid/webkit/CookieManager;" {
