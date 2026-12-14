@@ -5574,8 +5574,16 @@ impl Vm {
             .iter()
             .filter_map(|(r, due)| (*due <= now).then_some(*r))
             .collect();
+        let wakedbg = crate::dbg_flag("OVELO_WAKEDBG");
         for r in due_coroutines {
-            self.coroutine_sleepers.remove(&r);
+            if let Some(due) = self.coroutine_sleepers.remove(&r) {
+                if wakedbg {
+                    // Resumption quantization telemetry: due vs actual
+                    // promotion lateness — the drain cadence tax every
+                    // coroutine handoff pays (cont.6944 lane).
+                    eprintln!("[wakedbg] h{r} late={}ms", now.saturating_sub(due));
+                }
+            }
             self.coroutine_ready.insert(r);
         }
         // CountDownTimer pump: fire onTick for due intervals and

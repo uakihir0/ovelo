@@ -43457,3 +43457,20 @@ cont.6974e — thud: onboarding renders with correct pager/screenshot; Skip tapv
 cont.2184 — sparse-switch signed ordering pin GREEN:
 - sparse_switch_orders_keys_signed: key -5 hits caseA, key 3 hits caseB, key 0 between them hits default — signed key ordering pinned both hit directions plus the in-between default. Suite 1052+.
 - Exact next: monitor reentrancy pin or next lane; census cadence maintained; deferred list unchanged.
+
+cont.6976 — counting (quelltext #2): menu renders with correct flag bitmaps but Play hit-negative — quelltext-family hit-negative consistent across 2 specimens (memory was #1). gpstest.osmdroid/aquadroid/ns_usbloader/debloater: shells.
+
+cont.6945 — resumption-quantization DECISIVE telemetry (OVELO_WAKEDBG,
+new instrumentation): 378 coroutine wakeups in an AnkiDroid boot —
+median lateness 4ms, p90 28ms, max 246ms; 12 wakeups >50ms late, 4
+>200ms, and the >200ms cluster sits at boot START (the first drain
+passes haven't spun up yet, so the earliest sleepers promote ~245ms
+late and every downstream chain step inherits the offset). Conclusion
+for the latency lane: the steady-state handoff tax is small (~4ms
+median — frame-cadence noise); boot latency is dominated by (a) the
+long app-side sleeps visible in the sleeper table (minwake 2-2.5s) and
+(b) boot-start drain spin-up, not steady-state quantization. The
+highest-leverage remaining latency lever is virtual-time dilation of
+long sleeps when no other work is pending (device-faithful timing is
+irrelevant when the app is just waiting out a delay) — a policy
+decision, not a bug fix.
