@@ -42037,3 +42037,5 @@ cont.6747 — bakerspercentage: correct empty state but compose FAB no-op.
 cont.6748 — mosmetro: LIVE update-check network evidence (real changelog fetched, build master-#438) + Later dialog-dismiss chain verified.
 
 cont.6749 — wave: dailydozen shell, guessiron blank.
+
+cont.6750 — spacetraderclassic: FLAGSHIP title render (planet sprites/spaceship/starfield/pixel-font) but START hit-negative (custom-canvas family — bitmap text, tapview can't resolve).
