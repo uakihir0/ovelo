@@ -43272,6 +43272,8 @@ cont.2165 — long-to-int truncation pin GREEN:
 - long_to_int_drops_high_bits: shift-built 0x100000005L truncates to exactly int 5 — conversion correct in engine; incidentally pins shl-long/add-long wide register pairing end to end. Suite 1037+.
 - Exact next: census re-confirmation (due); conversion matrix residual (float-to-long exactness) or next lane; deferred list unchanged.
 
+cont.6963 — stoptheballs FLAGSHIP game render: landscape island-city map canvas (walls/buildings/water/bridges all correct) + HUD counters (x57) + pause/settings — landscape rotation correct; game appears live at boot. fossify.voicerecorder: full shell render (search + mic FAB + correct bottom-nav selection); honest negative: mic FAB tap produces no visible change — hit negative or permission-flow failure. occm/felicity/monocles.chat/tagdrop: shells/blank.
+
 cont.2166 — const/high16 pin GREEN:
 - const_high16_places_literal_in_high_bits: 0x3f80 lands in high bits yielding float 1.0 (float-to-int reads back exactly 1) — the encoding path of every real float literal pinned. f32v reinterprets I32 bit patterns, so the chain is type-sound. Suite 1038+.
 - Exact next: census re-confirmation (due); const-wide/high16 sibling pin; deferred list unchanged.
