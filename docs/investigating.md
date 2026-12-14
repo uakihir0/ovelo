@@ -43852,3 +43852,5 @@ cont.2235 — goto/16 backward pin GREEN (two fixture bugs caught by value-asser
 cont.7014 — unmukto BENGALI COMPLEX-SCRIPT evidence: correct conjunct rendering (উন্মুক্ত/প্রভাত/বর্ণানুক্রম) + correct setup UI — complex-script shaping beyond Tamil/CJK confirmed. passky/videomator/oceannex/bmi: shells/dark.
 
 cont.7015 — meditationassistant SESSION CHAIN: MEDITATE tap fires → button transitions to SKIP + session countdown appears — timer state machine correct end-to-end. childresuscalc: measure-collapse partial. oxproxion/chogan/keychain/ietfsched: shells/dark.
+
+cont.7016 — pianoli: landscape colorful-key xylophone instrument renders with correct key sizes/colors. edifier.rc10e: full IR-remote render (power/volume/input/bluetooth keys). feedexfork/easynoise/nightdream/lespas/dsub2000: shells/dark.
