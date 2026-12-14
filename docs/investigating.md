@@ -45247,3 +45247,24 @@ cont.7152 — astroclock FLAGSHIP astronomical canvas: correct star chart + cons
 cont.7153 — v4lpt.vpt.f005.rsd GAME #30 full chain: intro → ROLL tap fired → Player-1 prompt → tap anywhere → two dice actually rolled (6+5 pips correct) with correct sum 11 displayed in all four orientations. Dice arithmetic end-to-end.
 
 cont.7154 — anonaddy high-fidelity compose welcome (correct logo/buttons/colors) — honest note: giant background text overlapping top area (layering defect specimen). photobuf/secureotp/clipboardeditor contentful.
+
+## cont.7120 — decisive: the fetch never even ENTERS connect — stall is entirely upstream of the socket layer
+
+Added an entry-level netdbg trace at connect_socket_state (the outcome
+print only fires post-completion, so zero outcomes was ambiguous).
+Probe with verified visual stall reproduction (spinner spinning, URL
+typed, Search tapped): ZERO connect-enter, ZERO outcomes, ZERO reads.
+The raw-dex okhttp machinery never reaches Socket.connect at all —
+the stall is upstream: dispatcher-boundary crossing (flowOn(Default),
+withContext(IO)), the coroutine resumption chain, or the okhttp/ktor
+machinery execution itself. The socket layer remains unvalidated but
+is NOT yet implicated. Also confirmed in the same probes: boot-sync
+machinery runs deep (FEEDER_RSS logs flow) but likewise never reaches
+network — everything network-bound dies at the same pre-socket
+boundary regardless of entry path, which points at the shared
+dispatcher/resumption machinery rather than anything fetch-specific.
+Next segmentation step: determine whether withContext/flowOn
+cross-dispatcher resumptions complete AT ALL post-boot (e.g. trace
+continuation resumeWith invocations by shape, or test whether a
+deliberate Dispatchers.Default round-trip returns in a controlled
+harness).

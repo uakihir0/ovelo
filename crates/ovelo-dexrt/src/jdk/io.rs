@@ -24367,6 +24367,14 @@ fn connect_socket_state(
     tls: bool,
     timeout_ms: u64,
 ) -> Result<(), crate::E> {
+    // Entry-level trace: the outcome print below only fires when the
+    // connect completes, so a suspended-forever connect is invisible
+    // without this — zero outcome lines was ambiguous between "never
+    // reached" and "never finished" in the feeder stall analysis
+    // (cont.7117).
+    if crate::dbg_flag("OVELO_NETDBG") {
+        eprintln!("[netdbg] connect enter {host_name}:{port} tls={tls} timeout={timeout_ms}");
+    }
     let read_timeout_ms = shared.borrow().read_timeout_ms;
     let host_owned = host_name.to_string();
     let (tx, rx) = std::sync::mpsc::channel();
