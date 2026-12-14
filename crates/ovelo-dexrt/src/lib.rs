@@ -40161,6 +40161,89 @@ fn cmpg_double_operand_order_is_src1_vs_src2() {
     assert_eq!(r, Some(V::I32(1)), "2.5 cmpg 0.5 must be +1 — src1 vs src2 order");
 }
 
+// if-eq/if-ne two-register equality pins (cont.2385): equal operands
+// take the eq branch and fall through the ne branch — equality
+// comparison is symmetric-value based, not identity-of-register.
+#[test]
+fn if_eq_takes_branch_for_equal_values() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Ifeq;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 3,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x3012, // u0: const/4 v0,3
+                0x3112, // u1: const/4 v1,3 — equal value, different register
+                0x1032, 0x0004, // u2-3: if-eq v0,v1,+4 — 22t high byte (B<<4)|A = (1<<4)|0 = 0x10, op 0x32; target u6
+                0x7212, // u4: const/4 v2,7 — fallthrough; lit 7 A=2 → 0x7212
+                0x0228, // u5: goto u7 — +2
+                0x1212, // u6: const/4 v2,1 — taken; lit 1 A=2 → 0x1212
+                0x020f, // u7: return v2
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Ifeq;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("if-eq invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(1)), "equal values in distinct registers must take the eq branch");
+}
+
+#[test]
+fn if_ne_falls_through_for_equal_values() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Ifne;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 3,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x3012, // u0: const/4 v0,3
+                0x3112, // u1: const/4 v1,3 — equal
+                0x1033, 0x0004, // u2-3: if-ne v0,v1,+4 — op 0x33; must NOT take for equal
+                0x7212, // u4: const/4 v2,7 — fallthrough
+                0x0228, // u5: goto u7
+                0x1212, // u6: const/4 v2,1 — taken
+                0x020f, // u7: return v2
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Ifne;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("if-ne invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(7)), "equal values must fall through the ne branch");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern

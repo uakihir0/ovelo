@@ -45043,3 +45043,5 @@ This leaf is the systemic coroutine-scheduler fidelity project:
 feeder, the menu-NPE remainder, and potentially other flow-heavy apps
 share the root. Deferred to a dedicated segment — it needs careful
 reading of the kotlinx scheduler emulation, not more black-box probes.
+
+cont.2385 — if-eq/if-ne equality pins GREEN (+2 tests) + instantiate census re-confirmed isolated: 0.01 allocs/call, 228ns — evidence instantiate-confirm-cont2385.log.gz. Equality is value-based not register-identity. Exact next: if-lt/if-ge two-register operand-order pair pins; census cadence maintained; deferred list unchanged.
