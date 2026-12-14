@@ -44210,3 +44210,23 @@ cont.2272 — callee-throw cross-frame pin GREEN (+1 test):
 - callee_throw_is_caught_by_caller_try: exception from inside callee frame caught by caller's catch-all when invoke sits inside try range — returns 7 through handler path, proving both throw-propagation and handler-landing. Cross-frame matching correct.
 - Fixture catches: 35c count nibble is bits 12-15 (0x1071 = count 1 wrong for zero-arg static; 0x0071 correct); const/16 reg target in high byte must match the return register.
 - Exact next: exception inside callee NOT caught when invoke outside try (negative direction) or finally-style rethrow-after-handler pin; census cadence maintained; deferred list unchanged.
+
+cont.7037 — birday: beautiful onboarding render (correct vector bird art) BUT swipe inert — ViewPager swipe hit-negative specimen. libra (markusfisch): correct empty-state render BUT FAB hit-negative — FAB family specimen; honest glyph defect: empty-state text partially tofu. screeps/instarepost/lift shells.
+
+cont.7032 — cross-thread spin-wait fix LANDED: the cont.7031 design
+implemented as-designed — Thread.start now pumps
+`drain_worker_runnables(8)` inline after enqueueing, giving the child
+its first quantum slices before the parent continues. AnkiDroid
+Reviewer repro result: the budget-exceeded crash cascade is GONE (0
+occurrences vs the previous 245M-step spin + lifecycle crash storm) —
+the NanoHTTPD listener binds and parks in accept() inline, the spin
+never engages, Reviewer.onCreate completes. 1106+1 tests green.
+REMAINING GAP: the reviewer activity starts and stays alive without
+crashing but its content does not display yet — the deck picker remains
+visible. Next lane: trace the reviewer card-load chain (the card is a
+webview render that fetches content through the now-alive NanoHTTPD
+server — the async load/render delivery is the next suspect family).
+Note: the drain pass caps at `max` ITERATIONS total (not completions)
+so the inline pump is strictly bounded; regression risk is limited to
+child-first ordering, which is a legal on-device interleaving. Full
+gate suite validation pending — run before relying on this in gates.
