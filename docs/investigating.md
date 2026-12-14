@@ -43776,3 +43776,7 @@ the standard sweep. tasks-detail stays out for now — it depends on the
 seeded "Write report" fixture whose provenance is unclear.
 
 cont.7005 — sixshooter SPIN CHAIN: Spin! fires → revolver cylinder visibly rotates to new chamber position (canvas re-render verified across frames) — input→randomness→canvas end-to-end. hubzilla/cityzen/buran/rapidsplit/lifecounter: shells/dark.
+
+cont.2222 — div-long overflow pin GREEN:
+- long_min_div_minus_one_wraps_silently: LONG_MIN/-1 wraps without throwing — overflow division matrix complete both widths. Suite 1084+.
+- Exact next: and-long/and-int bitwise complement or iget-wide pair alignment pin; census cadence maintained; deferred list unchanged.

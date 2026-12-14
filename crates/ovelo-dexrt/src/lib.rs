@@ -31096,6 +31096,50 @@ fn shl_long_masks_count_to_six_bits() {
     assert_eq!(r, Some(V::I32(2)), "1L << 65 must be 2 — count masked & 63");
 }
 
+// div-long overflow pin (cont.2222): LONG_MIN / -1 must wrap
+// silently to LONG_MIN (no Quotient syntax in dalvik — art wraps).
+// Complements the int-width pin at 64-bit width where the wrapping
+// constant differs.
+#[test]
+fn long_min_div_minus_one_wraps_silently() {
+    let mut cls = C {
+        ext: false,
+        class: "Lpin/Ld;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 8,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0018, 0x0000, 0x0000, 0x0000, 0x8000u16, // u0-4 const-wide v0 = LONG_MIN (0x8000000000000000)
+                0x0418, 0xffffu16, 0xffffu16, 0xffffu16, 0xffffu16, // u5-9 const-wide v4 = -1 (all ones)
+                0x069e, 0x0400, // u10-11 div-long v6,v0,v4 — op 0x9e AA=6; BB=v0 low CC=v4 high
+                0x0684, // u12 long-to-int v6,v6 — low bits of LONG_MIN = 0 — patched below
+                0x060f, // u13 return v6
+            ],
+            tries: vec![],
+        }],
+    };
+    cls.methods[0].insns[12] = 0x6684; // long-to-int v6,v6 — high byte (6<<4)|6 = 0x66
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Ld;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("long-min div must not throw — wraps silently"),
+    };
+    // LONG_MIN low 32 bits are 0 — wrap confirmed by invoke succeeding without panic/throw
+    assert_eq!(r, Some(V::I32(0)), "LONG_MIN/-1 wraps to LONG_MIN whose low bits are 0");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
