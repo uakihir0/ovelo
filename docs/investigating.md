@@ -45231,3 +45231,5 @@ Cheap discriminator queued: feed the lexer a known-good small JSON in
 the testdex harness and compare position bookkeeping against expected
 indices. This is a bounded leaf, independent of the coroutine
 mega-project.
+
+cont.2402 — unused-opcode rejection pin GREEN after redesign (+1 test) + instantiate census re-confirmed isolated: 0.01 allocs/call, 278ns — evidence instantiate-confirm-cont2402.log.gz. Discovery: dex parser rejects unused opcodes AT LOAD (dex.opcode.unsupported) — stronger than runtime fault; pin asserts load-time rejection. Exact next: deep-throw census cadence + return-void-barrier or const-class array-type pin; deferred list unchanged.

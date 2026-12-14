@@ -41186,6 +41186,43 @@ fn fill_array_data_wide_width_seeds_exact_elements() {
     );
 }
 
+// invalid-opcode rejection pin (cont.2402): opcode 0x3e is UNUSED in
+// dex — loading a method that contains it must fail at parse time
+// (the engine's verifier-at-load posture), never silently execute.
+#[test]
+fn unused_opcode_faults_instead_of_silently_continuing() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Uop;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 1,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x003e, // u0: unused opcode 0x3e — must fail load
+                0x1012, // u1: const/4 v0,1
+                0x000f, // u2: return v0
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, _ix) = build(&[cls]);
+    let r = ovelo_dex::DexFile::open(bytes);
+    assert!(
+        r.is_err(),
+        "unused opcode 0x3e must be rejected at dex-load time"
+    );
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
