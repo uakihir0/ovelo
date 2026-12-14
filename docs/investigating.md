@@ -43922,3 +43922,7 @@ cont.2243 — rsub operand-order pin GREEN:
 cont.2244 — div-int/lit8 zero literal pin GREEN:
 - div_int_lit8_by_zero_literal_throws: zero literal divisor throws — lit-path zero check pinned. Suite 1102+.
 - Exact next: shl-int/lit8 or and-int/lit16 pin; census cadence maintained; deferred list unchanged.
+
+cont.2245 — shl-int/lit8 masking pin GREEN:
+- shl_int_lit8_masks_literal_count: 1 shl-lit 33 = 2 — wrapping_shl modulo masking coincides with dex semantics, pinned against regression. Suite 1103+.
+- Exact next: mul-int/lit16 width pin or iget-object identity; census cadence maintained; deferred list unchanged.
