@@ -42806,3 +42806,5 @@ cont.6898 — sambalite: ADD CONNECTION chain verified — navigates to the full
 cont.2110 — array bounds pin GREEN:
 - array_oob_read_does_not_succeed_cleanly: aget at index 5 on length-3 [I returns Err — engine correctly rejects out-of-bounds array access instead of reading garbage memory. Array lane pins now cover allocation, element access, and bounds checking. Suite 985.
 - Exact next: census re-confirmations; one correctness pin per segment; deferred list unchanged.
+
+cont.6899 — worldscribe: correct privacy render; honest negative: AGREE tap exits the activity without persisting acceptance (dialog-hit family or lifecycle chain defect).
