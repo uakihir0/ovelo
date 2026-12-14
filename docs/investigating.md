@@ -42412,3 +42412,5 @@ cont.6809 — wave: librery tab-bar render w/ overlap defect, vernet blank.
 cont.6810 — cardswithcats blank even at 16s (reproduced x2 — genuine negative).
 
 cont.6811 — streamplayer: rich render (correct stopped-state, version introspection). noorulhuda debug shell.
+
+cont.6812 — wave: amaze shell w/ FAB, lexica+gymroutines blank.
