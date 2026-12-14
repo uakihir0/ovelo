@@ -30765,6 +30765,58 @@ fn double_to_long_saturates_like_int_width() {
     }
 }
 
+// float-to-long saturation pin (cont.2213): the float-width input of
+// the long conversion must saturate the same way — +inf → i64::MAX,
+// NaN → 0. Complements double-to-long; float rounding boundaries
+// differ enough to merit its own pin.
+#[test]
+fn float_to_long_saturates() {
+    fn fin(name: &'static str, num_lit: u16) -> M {
+        let mut m = M {
+            name,
+            lits: &[],
+            ret: "J",
+            params: &[],
+            is_virtual: false,
+            regs: 8,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0013, 0x0000, // u0-1 const/16 v0,num — patched
+                0x0082, // u2 int-to-float v0,v0 — op 0x82
+                0x0413, 0x0000, // u3-4 const/16 v4,0 — denominator
+                0x0482, // u5 int-to-float v4,v4 — patched high byte below
+                0x02a9, 0x0400, // u6-7 div-float v2,v0,v4 — op 0xa9 AA=2; BB=v0 low CC=v4 high
+                0x2688, // u8 float-to-long v6,v2 — op 0x88 high byte (2<<4)|6 = 0x26
+                0x0610, // u9 return-wide v6
+            ],
+            tries: vec![],
+        };
+        m.insns[1] = num_lit;
+        m.insns[5] = 0x4482; // int-to-float v4,v4
+        m
+    }
+    let cls = C {
+        ext: false,
+        class: "Lpin/Fl;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![fin("pinf", 1), fin("nan", 0)],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    for (name, want) in [("pinf", i64::MAX), ("nan", 0i64)] {
+        let midx: GIdx = ix.m("Lpin/Fl;", name).into();
+        let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+            Ok(v) => v,
+            Err(_) => panic!("float-to-long {name} invoke must succeed"),
+        };
+        assert_eq!(r, Some(V::I64(want)), "float-to-long saturation wrong for {name}");
+    }
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
