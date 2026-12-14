@@ -41814,3 +41814,5 @@ cont.6721 — nyan: animated starfield renders (canvas animation pipeline live �
 cont.6722 — lrceditor: correct empty-state render but FAB no-op (FAB hit family app-dependent).
 
 cont.6723 — billthefarmer tuner (#12): flagship instrument render — C0/+0.00¢/440.00Hz reference correct, musical staff clefs, cents scale, "Sample rate: 44100" audio introspection correct.
+
+cont.6724 — antennapod (major podcast): deep bottom-nav chain — Home→Queue→Subscriptions with correct selection states + correct empty states + FAB. High fidelity.
