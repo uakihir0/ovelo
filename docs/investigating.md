@@ -42634,3 +42634,5 @@ cont.6863 — shipcaptainandcrew: deep chain into the dice game + honest ROLL hi
 
 cont.2098 — catch subclass-direction pin GREEN: guest_typed_catch_superclass_catches_subclass — handler typed for RuntimeException catches a thrown Lpin/SubEx subclass instance 5x; exception matching is assignability not exact-class equality, pinned. Typed-catch coverage now 3-directional (exact/mismatch/subclass). Suite 968.
 - Exact next: census re-confirmations; one correctness pin per segment; deferred list unchanged.
+
+cont.6864 — wave: wifianalyzer correct tabbed structure + correct no-hardware degenerate, doodle correct wallpaper-preview degenerate.
