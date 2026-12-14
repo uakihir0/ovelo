@@ -42345,3 +42345,9 @@ cont.6798 — wave: cinelog shell w/ FAB, shelfly partial bottom-nav.
 
 cont.2087 — mixed scalar+ref arity-2 census, new surface: 837ns/9.00 allocs/call isolated (evidence: virtual-mixed-arity2-census-cont2087.log.gz) — HIGHER than both pure lanes (scalar 4.00, ref 8.00): mixed shapes miss the interned scalar pattern table AND pay runtime-desc construction, the worst of both paths. Gap analysis: the +5 over scalar is the ref-desc construction (cont.2071 reject-documented — deferring it touches reentrant resolution semantics); the +1 over pure-ref is the scalar sibling's slot in the pattern string. Optimization would require arity-indexed partial interning — the pattern-string construction itself is the irreducible cost per cont.2071 measurement, so this surface is recorded as measured-and-explained, same reject rationale, no new data contradicting it. Census surfaces: scalar 4.00, wide 4.00, ref 8.00, ref-overload 8.00, ref-deep-chain 8.00, mixed-arity2 9.00, instantiate 3.00/4.00, construct-exc 4.02, shallow-throw 5.02, deep-throw 7.02.
 - Exact next: one correctness pin per segment; census re-confirmation after merges; deferred list unchanged.
+
+cont.6799 — wave: markor intro render, traficparis shell.
+
+cont.6800 — gravityplay: FLAGSHIP landscape space-game render (nebula+stars canvas, HUD counters correct). solitaire-collection shell-only.
+
+cont.6801 — diceoverflow: correct board render w/ accurate dice pips. wikianime blank.
