@@ -45925,3 +45925,5 @@ cont.7208 — sheepyhorn correct large epic-face bitmap render. coffee/windvolt/
 cont.2454 — or-int/lit16 sign-extension pin GREEN first-try (+1 test) + shallow census re-confirmed isolated: 5.02 allocs/throw — evidence shallow-throw-confirm-cont2454.log.gz. Exact next: instantiate census cadence + xor-int/lit16 (last lit16 logical) pin then /2addr float-double family lanes; deferred list unchanged.
 
 cont.7209 — phonefonefun (quaap family) measure-collapse specimen: HELLO/BYE/RING buttons correct colors but squished to top strip, body black (measure-collapse family). catima correct shell.
+
+cont.2455 — xor-int/lit16 sign-extension pin GREEN first-try (+1 test; lit16 logical family complete: and/or/xor all sign-extend) + instantiate census re-confirmed isolated: 0.01 allocs/call — evidence instantiate-confirm-cont2455.log.gz. Exact next: scalar census cadence + /2addr float family pin (add-float/2addr 0xc6 lane free); deferred list unchanged.
