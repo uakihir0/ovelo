@@ -45060,3 +45060,5 @@ cont.7135 — Kore (official Kodi remote, major) wizard chain: NEXT fires -> net
 cont.2387 — if-gt/if-le equality-boundary pins GREEN (+2 tests): gt exclusive / le inclusive at equality — two-register if family complete (eq/ne/lt/ge/gt/le both directions with boundary discrimination). Exact next: scalar census cadence + object-array covariant store subtype pin or move-result-object identity; deferred list unchanged.
 
 cont.2388 — sput/sget-object roundtrip pin GREEN (+1 test) + scalar census re-confirmed isolated: 4.00 allocs/call, 652ns — evidence scalar-confirm-cont2388.log.gz. Static object storage preserves liveness through store/load cycle. Exact next: aput-object/aget-object array reference roundtrip pin + full-suite re-verification soon; census cadence maintained; deferred list unchanged.
+
+cont.7136 — OpenDocument Reader (major) high-fidelity main render: correct expandable sections + correct vector icons + correct chevron states. eidetic dark contentful; knightstalker dark contentful; cetoolbox contentful.
