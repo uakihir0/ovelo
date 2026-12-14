@@ -43846,3 +43846,5 @@ cont.2234 — fill-array byte-width pin GREEN:
 - Exact next: const-string-jumbo or goto/16 backward jump pin; census cadence maintained; deferred list unchanged.
 
 cont.7014 — unmukto BENGALI COMPLEX-SCRIPT evidence: correct conjunct rendering (উন্মুক্ত/প্রভাত/বর্ণানুক্রম) + correct setup UI — complex-script shaping beyond Tamil/CJK confirmed. passky/videomator/oceannex/bmi: shells/dark.
+
+cont.7015 — meditationassistant SESSION CHAIN: MEDITATE tap fires → button transitions to SKIP + session countdown appears — timer state machine correct end-to-end. childresuscalc: measure-collapse partial. oxproxion/chogan/keychain/ietfsched: shells/dark.
