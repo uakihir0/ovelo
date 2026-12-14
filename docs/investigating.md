@@ -44656,3 +44656,5 @@ cont.2325 — filled-new-array/range pin GREEN (+1 test):
 cont.2326 — invoke-static/range wide-argument pin GREEN (+1 test):
 - invoke_static_range_passes_wide_argument_pair: full 64-bit value through range pair bit-exact — first-try green.
 - Exact next: scalar census cadence re-confirm + aput-wide index-boundary or wide move-result pairing pin; deferred list unchanged.
+
+cont.7087 — libretube MAJOR: correct shell + correct 'Nothing here' empty state — trending feed absent (API family) + button labels white-on-purple contrast defect specimen. skillapp correct dark empty-state. monocles.mail contentful render.
