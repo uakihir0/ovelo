@@ -43443,3 +43443,5 @@ coroutine handoff chains pay up to ~200ms per hop. Decisive probe:
 timestamp delay-expiry vs actual resumption inside one boot.
 
 cont.6975 — geauxweather: full dashboard structure renders (sunrise/sunset/rain-hourly sections + bottom nav correct) with correct zero-degradation dashes — no location so no live data evidence.
+
+cont.6974e — thud: onboarding renders with correct pager/screenshot; Skip tapview hit-negative (compose onboarding family). minesweeper(secuso): onboarding render. jedentageinset/permissionsmanager/ankieditor: dark/contentful pending. noto/scrunch/goblim/intervaltimer/timetracker/nearbyglasses: shells/blank.
