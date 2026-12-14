@@ -42482,3 +42482,8 @@ cont.6822 — audiometry: dialog-dismiss chain verified (woheller69 #7), hEARtes
 cont.6823 — binaryeye: correct camera-absent degradation + full scanner chrome render.
 
 cont.6824 — wave: passportreader form render, notificationcron shell, felicity blank.
+
+cont.2092 — merged-tree verification GREEN + Desc-variant pin:
+- Full suite 951 passed / 0 failed on the cont.2091 auto-merged lib.rs — concurrent edits compose cleanly with shape_cache and all throw-site pins.
+- New pin GREEN: throw_site_desc_variant_renders — describe_throw renders the descriptor through the runtime throw path end-to-end. Suite 962 total (incl. ignores).
+- Exact next: census re-confirmations after merges; one correctness pin per segment; deferred list unchanged.
