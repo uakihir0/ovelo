@@ -42703,3 +42703,5 @@ cont.6875 — kanjirecog: correct handwriting-canvas layout render; honest negat
 cont.6876 — wave: klingonassistant correct shell, sudoq blank.
 
 cont.6877 — wave: numericriddlegenerator correct readme dialog, monocles.chat shell.
+
+cont.6878 — parkendd: FLAGSHIP live parking data. Real Dresden garage occupancy fetched over the network renders as a correct list — Strehlener Straße 234 of 235, Ostra-Ufer 139 of 141, World Trade Center 198 of 220, Centrum-Galerie 907 of 1059 — with correct umlaut glyphs and per-lot free/total counts.
