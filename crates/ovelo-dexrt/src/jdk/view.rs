@@ -296,6 +296,12 @@ pub(crate) const P_TA_XML_ONLY: u32 = u32::MAX - 901;
 /// must only apply to arrays created through that wrapper, never to the
 /// activity-wide fallback in `vm.theme_id`.
 pub(crate) const P_TA_THEME: u32 = u32::MAX - 902;
+/// Pseudo key: the full per-context theme chain captured at TypedArray
+/// creation — overlay first, then the activity/application layers beneath
+/// it, mirroring `view_theme_chain` semantics. A parentless overlay
+/// otherwise falls off every base-theme attr during construction-time
+/// dex resolution (the invisible EFAB label family, cont.6597).
+pub(crate) const P_TA_THEME_CHAIN: u32 = u32::MAX - 890;
 /// Per-object theme override set by `setTheme` (receiver-keyed).
 pub const P_THEME_ID: u32 = u32::MAX - 5049;
 /// Pseudo keys: constructor defStyleAttr/defStyleRes inputs.
@@ -1174,6 +1180,38 @@ fn push_theme_once(out: &mut Vec<u32>, theme: u32) {
 }
 
 /// Theme lookup order for one view, outermost override first. A
+/// Walk a context's `P_CONTEXT` chain collecting the per-context theme
+/// layers: each receiver's `activity_theme_layers` (overlay-most first)
+/// then its direct `P_THEME_ID`. The flattened overlay-first order is
+/// exactly how AOSP composes `applyStyle` layers over the base theme.
+pub(crate) fn context_theme_chain(vm: &Vm, cx0: u32) -> Vec<u32> {
+    let mut out = Vec::new();
+    let mut cur = Some(V::Ref(cx0));
+    for _ in 0..6 {
+        let Some(V::Ref(cx)) = cur else { break };
+        if cx == 0 {
+            break;
+        }
+        if let Some(layers) = vm.activity_theme_layers.get(&cx) {
+            for theme in layers.iter().rev() {
+                push_theme_once(&mut out, *theme);
+            }
+        }
+        if let Some(V::I32(t)) = pseudo_get(vm, cx, P_THEME_ID) {
+            push_theme_once(&mut out, t as u32);
+        }
+        cur = pseudo_get(vm, cx, P_CONTEXT);
+    }
+    // Global applyStyle layers are the final compositing tier: on device
+    // they composite over the base theme, and chain lookups fall through
+    // context themes into them exactly like the pre-chain global layered
+    // resolution did — strictly more coverage, never less.
+    for theme in vm.theme_layers.iter().rev() {
+        push_theme_once(&mut out, *theme);
+    }
+    out
+}
+
 /// ContextThemeWrapper applies its theme over the base context rather
 /// than replacing it, so a parentless overlay must still fall through
 /// to the activity/manifest theme beneath it.
@@ -16704,6 +16742,22 @@ pub(crate) fn typed_array(vm: &mut Vm, args: &[V]) -> V {
         _ => vm.theme_id,
     };
     pseudo_set(vm, h, P_TA_THEME, V::I32(eff_theme as i32));
+    // Capture the full per-context chain alongside: a ContextThemeWrapper
+    // overlay is parentless, so single-theme resolution against it falls
+    // off every base attr. The chain falls through overlay → activity →
+    // application exactly like the composited applyStyle layers do on
+    // device.
+    if let Some(V::Ref(cx)) = args.first().copied() {
+        if cx != 0 {
+        let mut chain = context_theme_chain(vm, cx);
+        if chain.is_empty() {
+            chain.push(vm.theme_id);
+        }
+        let vals: Vec<V> = chain.iter().map(|t| V::I32(*t as i32)).collect();
+        let arrv = arr(vm, "I", vals);
+        pseudo_set(vm, h, P_TA_THEME_CHAIN, arrv);
+        }
+    }
     // Int args before the styleable array are an explicit style res id
     // (`obtainStyledAttributes(resId, attrs)`); after it, `defStyleAttr`
     // and `defStyleRes`.

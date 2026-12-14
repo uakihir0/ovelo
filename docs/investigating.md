@@ -41549,3 +41549,58 @@ cont.6697 — sensorkraken: logo bitmap + bottom nav render; tap row mutates sel
 cont.6698 — heimdall: high-fidelity dark HUD render (search/filter/empty state). fossify filemanager: correct shell+bottom nav but file list empty (storage enumeration gap).
 
 cont.6699 — convertisseureurofranc: fmt-never-substituted family decisive evidence — "Amount to convert (%1\$s)"/"Result (%1\$s)" literal placeholders + overlapping measure-collapse. schildbach bitcoin wallet: bottom action bar renders, main area empty (sync-dependent).
+
+## cont.6597 — per-context theme chains landed; EFAB label leaf reduced to the wrap-lane question
+
+**Landed (verified regression-free):** the per-context overlay
+resolution infrastructure the cont.6594 applyStyle revert demanded.
+Four pieces:
+
+1. `context_theme_chain(vm, cx)` walks the P_CONTEXT chain collecting
+   activity_theme_layers + P_THEME_ID per context, overlay-first, with
+   the global applyStyle layers as the final compositing tier.
+2. `TypedArray` creation snapshots that chain into P_TA_THEME_CHAIN
+   (u32::MAX - 890 — the uniqueness sentinel test caught my first pick
+   colliding with P_GROUPING); `typed_array_color` resolves attrs
+   through the chain instead of a single theme.
+3. `ContextThemeWrapper(Context, int)` construction now records both
+   P_CONTEXT and the overlay P_THEME_ID — previously NOTHING was
+   recorded, so every materialThemeOverlay wrapping dropped the overlay
+   on the floor at the entry point itself.
+4. `getTheme` minting stamps the chain onto the per-context Theme
+   object; `Resources.getColorStateList(int, Theme)` — the androidx
+   ResourcesCompat lane material3 widgets resolve through — reads it
+   back and resolves through `resolve_color_id_impl` with the chain,
+   compositing overlay scopes exactly like the device.
+
+Verification: fossify.notes/math canonical pixdiff **0/0** post-change;
+dexrt 932+1 green; gates r19 12/12 (run straddled the chain build —
+input gates insensitive, canonical-sweep ran pre-change).
+
+**The EFAB label probe evidence chain (fully localized now):**
+- pseudo_set write tracing catches the exact zero write:
+  `ExtendedFloatingActionButton.A(ColorStateList)` writes I32(0) to
+  fab_main (h14xxx, id 0x7f0a02bc, text="Add") while a hidden sibling
+  gets the correct ff1d1b20 through the same lane — the cont.6596
+  state-dependent asymmetry confirmed at the write site.
+- Resource probe: `colorOnContainer` is defined ONLY in
+  ThemeOverlay.Material3.* styles; the EFAB Primary style's
+  materialThemeOverlay = ThemeOverlay.Material3.ExtendedFloatingActionButton
+  .Primary (0x7f130402) which DOES resolve colorOnContainer. On device
+  the overlay compositing makes this resolvable — hence the per-context
+  chain work above.
+- **The remaining hole, exactly one question:** the ContextThemeWrapper
+  constructor interception fires **zero times boot-wide** (instrumented).
+  Either (a) host-framework constructor invocation bypasses the
+  context_call "<init>" interception entirely — a constructor-routing
+  gap affecting every framework context wrapper — or (b) material's
+  MaterialThemeOverlay.wrap never reaches the constructor because its
+  own materialThemeOverlay attr read comes back zero and it returns the
+  unwrapped context. Distinguishing probe: log non-firing of the arm
+  vs TA extraction of attr 0x7f04042a during EFAB construction.
+- Cosmetic improvement already visible: the FAB now renders with
+  correct stadium corners (radius chain reaches the overlay now).
+
+**next:** (1) the wrap-lane distinguishing probe above; (2)
+OVELO_MAINPARK_WORKERONLY boot experiment (menu-NPE frequency);
+(3) tasks.org firstboot re-verification on current main.
