@@ -3403,6 +3403,14 @@ pub(crate) fn call(
                                     m.push((key, val));
                                 }
                             }
+                            // Forward into the native browser cookie store:
+                            // the dex jar answers the app's own reads, but
+                            // page loads must actually carry the cookies.
+                            vm.webview_requests.push((
+                                0,
+                                format!("ovelo-cookie-set:{url}\u{1f}{raw}"),
+                                None,
+                            ));
                         }
                     }
                 }
@@ -3452,6 +3460,7 @@ pub(crate) fn call(
                         m.clear();
                     }
                 }
+                vm.webview_requests.push((0, "ovelo-cookie-clear".to_string(), None));
                 // Removal callbacks receive Boolean.TRUE — the in-memory
                 // jar is always successfully cleared.
                 if let Some(cb) = args.get(1).copied() {
@@ -3480,6 +3489,7 @@ pub(crate) fn call(
                         if let Some(Obj::Host { state: HostState::Map(m), .. }) = vm.heap.get_mut(mh) {
                             m.clear();
                         }
+                        vm.webview_requests.push((0, "ovelo-cookie-clear".to_string(), None));
                     }
                 }
                 Some(None)

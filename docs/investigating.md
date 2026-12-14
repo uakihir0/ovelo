@@ -44624,3 +44624,7 @@ cont.2320 — const-string/jumbo pin GREEN (+1 test):
 - Exact next: deep census re-confirm + const-class pin or move-result-wide pairing; census cadence maintained; deferred list unchanged.
 
 cont.7082 — Mastodon OFFICIAL MAJOR: correct elephants illustration bitmap + correct button row (Join mastodon.social/PICK ANOTHER SERVER/LEARN MORE/LOG IN). Honest caveats: mastodon wordmark renders white-on-white-ish; PICK ANOTHER SERVER link-button tap lands nothing (link-style hit-negative). schildbach bitcoin wallet partial: correct bottom action bar (REQUEST/SEND COINS + correct risk warning) but main content blank (sync/async family). noisecapture/shelter/InThePoche contentful renders.
+
+cont.2321 — const-class pin GREEN (+1 test) + deep census re-confirmed:
+- const_class_yields_live_reference — first-try green. deep-throw census isolated: 7.02 allocs/throw, 2065ns — evidence deep-throw-confirm-cont2320.log.gz.
+- Exact next: move-result-wide pairing or array-length wide-reg pin; census cadence maintained; deferred list unchanged.

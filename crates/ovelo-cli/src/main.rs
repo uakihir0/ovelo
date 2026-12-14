@@ -3760,7 +3760,22 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
             let active = vm.primary_webview_document().map(|(h, _)| h);
             let mut requests = Vec::new();
             for (view, url, callback) in events {
-                if active.is_some_and(|h| h != view) {
+                // Cookie operations are jar-global (no owning webview) —
+                // they push with handle 0 and must bypass the primary filter.
+                if !url.starts_with("ovelo-cookie-") && active.is_some_and(|h| h != view) {
+                    continue;
+                }
+                if let Some(rest) = url.strip_prefix("ovelo-cookie-set:") {
+                    if let Some((page_url, line)) = rest.split_once('\u{1f}') {
+                        requests.push(ovelo_host::WebViewRequest::SetCookie {
+                            url: page_url.to_string(),
+                            line: line.to_string(),
+                        });
+                    }
+                    continue;
+                }
+                if url == "ovelo-cookie-clear" {
+                    requests.push(ovelo_host::WebViewRequest::ClearCookies);
                     continue;
                 }
                 if let Some(v) = url.strip_prefix("ovelo-webview-js:") {

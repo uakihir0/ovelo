@@ -54,6 +54,16 @@ pub enum WebViewRequest {
     },
     /// Apply a WebSettings custom user agent to the native browser.
     SetUserAgent(String),
+    /// Store one cookie (raw Set-Cookie line plus the page url) in the
+    /// shared WK cookie store.
+    SetCookie {
+        /// Page url the cookie was set against (domain fallback).
+        url: String,
+        /// Raw cookie line as the app passed it to CookieManager.
+        line: String,
+    },
+    /// Delete every cookie in the shared store.
+    ClearCookies,
     /// Enable or disable JavaScript execution (WebSettings contract).
     SetJavaScriptEnabled(bool),
     /// Android textZoom percentage — approximated by WK page zoom.
@@ -489,6 +499,12 @@ mod macos {
                             wv.setPageZoom(zoom / 100.0);
                         }
                     }
+                    WebViewRequest::SetCookie { url, line } => {
+                        apply_cookie_line(&wv, &url, &line);
+                    }
+                    WebViewRequest::ClearCookies => {
+                        clear_all_cookies(&wv);
+                    }
                     WebViewRequest::SetUserAgent(ua) => {
                         let ua_ns = NSString::from_str(&ua);
                         unsafe {
@@ -577,6 +593,112 @@ mod macos {
                 }
                 self.visible = visible;
             }
+        }
+    }
+
+
+    /// Parse the raw Set-Cookie line a dex app passed to CookieManager and
+    /// store it in the webview's shared WK cookie store. Expires/Max-Age
+    /// are deliberately not parsed — cookies land as session cookies,
+    /// which matches how the runtime models browser lifetime (documented
+    /// approximation dex-side).
+    fn apply_cookie_line(wv: &WKWebView, url: &str, line: &str) {
+        use objc2::rc::Retained;
+        use objc2::runtime::AnyObject;
+        use objc2_foundation::{
+            NSDictionary, NSHTTPCookie, NSHTTPCookieDomain, NSHTTPCookieName,
+            NSHTTPCookiePath, NSHTTPCookieSecure, NSHTTPCookieValue,
+        };
+
+        let mut parts = line.split(';').map(|s| s.trim());
+        let Some(pair) = parts.next() else { return };
+        let Some((name, value)) = pair.split_once('=') else { return };
+        if name.is_empty() {
+            return;
+        }
+        let host_part = url
+            .split("://")
+            .nth(1)
+            .unwrap_or(url)
+            .split('/')
+            .next()
+            .unwrap_or("")
+            .split(':')
+            .next()
+            .unwrap_or("");
+        let mut domain = host_part.to_string();
+        let mut path = "/".to_string();
+        let mut secure = false;
+        for attr in parts {
+            let mut kv = attr.splitn(2, '=');
+            let key = kv.next().unwrap_or("").trim();
+            let val = kv.next().unwrap_or("").trim();
+            if key.eq_ignore_ascii_case("domain") && !val.is_empty() {
+                domain = val.trim_start_matches('.').to_string();
+            } else if key.eq_ignore_ascii_case("path") && !val.is_empty() {
+                path = val.to_string();
+            } else if key.eq_ignore_ascii_case("secure") {
+                secure = true;
+            }
+        }
+        if domain.is_empty() {
+            return;
+        }
+
+        let name_s = NSString::from_str(name.trim());
+        let value_s = NSString::from_str(value.trim());
+        let domain_s = NSString::from_str(&domain);
+        let path_s = NSString::from_str(&path);
+        let secure_s = NSString::from_str("TRUE");
+
+        unsafe {
+            let dict = if secure {
+                NSDictionary::from_slices(
+                    &[NSHTTPCookieName, NSHTTPCookieValue, NSHTTPCookieDomain, NSHTTPCookiePath, NSHTTPCookieSecure],
+                    &[&*name_s, &*value_s, &*domain_s, &*path_s, &*secure_s],
+                )
+            } else {
+                NSDictionary::from_slices(
+                    &[NSHTTPCookieName, NSHTTPCookieValue, NSHTTPCookieDomain, NSHTTPCookiePath],
+                    &[&*name_s, &*value_s, &*domain_s, &*path_s],
+                )
+            };
+            // The homogeneous slice types (NSString values) must reach the
+            // heterogeneous dictionary type the cookie constructor expects;
+            // NSDictionary contents are immutable, so the cast is sound.
+            let typed: Retained<NSDictionary<objc2_foundation::NSHTTPCookiePropertyKey, AnyObject>> =
+                Retained::cast_unchecked(dict);
+            let cookie = {
+                use objc2::AllocAnyThread;
+                let alloc = NSHTTPCookie::alloc();
+                NSHTTPCookie::initWithProperties(alloc, &typed)
+            };
+            if let Some(cookie) = cookie {
+                let store = wv.configuration().websiteDataStore().httpCookieStore();
+                store.setCookie_completionHandler(&cookie, None);
+            }
+        }
+    }
+
+    /// Delete every cookie in the webview's shared store — the WK side of
+    /// CookieManager.removeAllCookies.
+    fn clear_all_cookies(wv: &WKWebView) {
+        use block2::RcBlock;
+        use std::ptr::NonNull;
+
+        let store = unsafe { wv.configuration().websiteDataStore().httpCookieStore() };
+        let store_for_block = store.clone();
+        let block = RcBlock::new(move |cookies: NonNull<objc2_foundation::NSArray<objc2_foundation::NSHTTPCookie>>| {
+            let arr = unsafe { cookies.as_ref() };
+            for i in 0..arr.count() {
+                let cookie = arr.objectAtIndex(i);
+                unsafe {
+                    store_for_block.deleteCookie_completionHandler(&cookie, None);
+                }
+            }
+        });
+        unsafe {
+            store.getAllCookies(&block);
         }
     }
 }

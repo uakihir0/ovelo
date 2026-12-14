@@ -36359,6 +36359,49 @@ fn const_string_jumbo_yields_live_reference() {
     }
 }
 
+// const-class pin (cont.2321): the 21c class-literal form must yield
+// a live class reference, never null.
+#[test]
+fn const_class_yields_live_reference() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Cc;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "Ljava/lang/Object;",
+            params: &[],
+            is_virtual: false,
+            regs: 1,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x001c, 0x0000, // const-class v0,Lpin/Cc; — op 0x1c 21c — type idx patched
+                0x0011, // return-object v0
+            ],
+            tries: vec![],
+        }],
+    };
+    let (mut bytes, ix) = build(&[cls]);
+    let ty = ix.t("Lpin/Cc;") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x001c {
+            bytes[i + 2..i + 4].copy_from_slice(&ty.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Cc;", "mk").into();
+    match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(Some(V::Ref(h))) => assert!(h != 0, "class reference must be live"),
+        Ok(other) => panic!("const-class must yield a reference, got {other:?}"),
+        Err(_) => panic!("const-class invoke must succeed"),
+    }
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
