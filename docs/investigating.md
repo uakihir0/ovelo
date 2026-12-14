@@ -41665,3 +41665,5 @@ cont.6702 — tomtasche OpenDocument Reader (major): high-fidelity render — ex
 cont.6703 — skytube: shell+tabs render, privacy dialog OK-dismiss verified; trending feed empty at 3s post-dismiss (async-network or youtube-block family). iyps: measure-collapse tabs.
 
 cont.6704 — planetario FLAGSHIP: map-canvas tap (custom canvas HIT-POSITIVE) → full planetarium — Sydney skyline bitmap, cardinal directions, sun+planets at positions, correct current date 2026-12-13, zoom controls. Custom canvas hit family contradiction evidence!
+
+cont.6705 — periodical: correct December 2026 calendar render (date arithmetic+introspection verified; measure quirks in day header). dialer: CONTINUE no-op.
