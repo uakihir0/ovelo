@@ -43872,3 +43872,5 @@ cont.7017 — don (optics): menu tap fires → paraxial ray-tracing calculator i
 cont.2239 — rem-float dividend-sign pin GREEN:
 - rem_float_follows_dividend_sign: -7.5%3=-1.5f, 7.5%-3=+1.5f — fmod sign semantics pinned; remainder matrix complete across int/long/float widths. Suite 1098+.
 - Exact next: census cadence (scalar re-confirm due); next lane — invoke-range argument passing or const-string interning identity; deferred list unchanged.
+
+cont.7018 — cpudefense: electronics-styled menu renders (7-seg/DIP-switch fidelity) but START NEW GAME → blank white screen — game-surface init failure negative. lectureFrancais: education app renders levels/illustrations correctly. dapnetmobile/tichu.counter/livetempo: shells/dark.
