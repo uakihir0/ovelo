@@ -39998,6 +39998,49 @@ fn div_double_by_negative_zero_is_negative_infinity() {
     }
 }
 
+// rem-double NaN operand pin (cont.2381): a NaN operand propagates
+// through wide remainder — IEEE quiet-NaN semantics in the wide
+// width, no trapping.
+#[test]
+fn rem_double_nan_operand_propagates() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Nand;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "D",
+            params: &[],
+            is_virtual: false,
+            regs: 6,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0018, 0x0000, 0x0000, 0x0000, 0x7ff8, // u0-4: const-wide v0,bits(NaN)
+                0x0218, 0x0000, 0x0000, 0x0000, 0x4004, // u5-9: const-wide v2,bits(2.5d)
+                0x04af, 0x0200, // u10-11: rem-double v4,v0,v2 — op 0xaf
+                0x0410, // u12: return-wide v4
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Nand;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("rem-double NaN invoke must succeed"),
+    };
+    match r {
+        Some(V::F64(f)) => assert!(f.is_nan(), "NaN operand must propagate through rem, got {f}"),
+        other => panic!("expected double result, got {other:?}"),
+    }
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern

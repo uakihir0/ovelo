@@ -45010,3 +45010,5 @@ underneath.
 
 Gate r29: **17/17 all-pass on the clean tree** — validates the whole
 webview/cookie/UA/z-order/jobparameters/reflective-boxing series.
+
+cont.2381 — rem-double NaN propagation pin GREEN (+1 test): IEEE quiet-NaN propagates through wide remainder untrapped. Exact next: invoke-interface dispatch or float-to-int saturation re-pin check + deep-throw census cadence; deferred list unchanged.
