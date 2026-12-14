@@ -43361,3 +43361,5 @@ cont.2175 — full suite re-verification GREEN: 1025 passed / 20 ignored / 0 fai
 cont.2176 — invoke-super pin GREEN:
 - invoke_super_bypasses_override: super dispatch bypasses the override hitting the superclass implementation exactly (6 not 4) — the super.method() path pinned. Invoke-kind coverage now spans static (zero/two-arg, ordering), virtual (exact dispatch, null receiver), interface (direct/inherited/override precedence), super. Suite 1046+.
 - Exact next: invoke-direct constructor chaining pin (this-ctor delegation) or next lane; census cadence maintained; deferred list unchanged.
+
+cont.6971 — uhabits re-probed on dispatch-pin build (cont.2170-4): STILL blank — compose-attach family not affected by interface-dispatch pins; regression-watch negative. feedexfork: toolbar shell, correct empty feed list. paperlaunch: overlay-permission rationale + toast render with overlap caveats.
