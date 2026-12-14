@@ -45870,3 +45870,44 @@ cont.2450 — move-object/16 aliasing pin GREEN first-try (+1 test; write throug
 cont.7205 — musicsearch correct MusicBrainz shell (resource spinner + 4-tab nav) but compose search-field typing negative — no text echo, spinner persists (compose input family).
 
 cont.2451 — sput/sget-short canonicalization pin GREEN first-try (+1 test; 0x00018001 → 0xffff8001 sign-extended, discriminates no-mask AND zero-extension) + scalar census re-confirmed isolated: 4.00 allocs/call — evidence scalar-confirm-cont2451.log.gz. Opcode-coverage sweep method banked: extract opcode names from insn.rs, grep test region — 28 unmentioned incl. sget/sput-short (now pinned), invoke range variants, several /2addr, lit16 logicals, fa-ff method-handle family (deliberately unsupported?). Exact next: ref census cadence + and-int/lit16 pin (0xd5 lane); deferred list unchanged.
+
+
+## cont.7134 — UNIFICATION: the search stall and the sync crash are the SAME root cause; feeder collapses to one bug
+
+The long-horizon probe (5.5min post-tap) settled dilation-vs-death and
+more:
+
+1. The search network fetch NEVER starts — zero lwn.net connects
+   minutes after the tap (not dilated — dead upstream of the socket
+   layer).
+2. recurdbg catches fire in the SEARCH path itself:
+   `SearchFeedViewModel$ensureSuggestionsLoaded$2.invokeSuspend` →
+   `SuggestedFeedRepositoryKt.tokenize$lambda$0` → the SAME
+   kotlin-reflect circular init. Upstream source confirms the
+   mechanism: SuggestedFeed is `@Serializable` and its constructor
+   runs tokenize() over every suggestion row — deserializing the
+   suggestions JSON requires serializer construction, which enters
+   kotlin-reflect, which dies on the circular ModuleData init. The
+   search never reaches the network because loading the suggestion
+   database itself crashes.
+3. `hu1.t(ou4, q83)` disassembled: a pure trampoline —
+   `((Function0)ou4).invoke()` — the R8-shared desugaring of kotlin
+   `by lazy` property access. tf3.f() is the getter of a lazy-delegated
+   property `j` of a kotlin-reflect deserializer class. The cycle is
+   kotlin-reflect's own lazy-init circularity: initializing the
+   ModuleData cell runs a chain that re-invokes the same cell —
+   termination on device must come from a branch inside the lazy
+   getter chain that depends on runtime values ovelo answers
+   differently.
+4. Everything in feeder funnels through this ONE bug: search
+   suggestions, feed parser construction, cleanup job — all die at
+   the same recursion guard. It is unambiguously the highest-value
+   leaf in the catalog: fixing it unblocks feeder's entire feature
+   surface.
+
+Next concrete step: reconstruct kotlin-reflect's RuntimeModuleData /
+DeserializationComponentsForJava initialization graph from the
+upstream kotlin source and identify the branch/input that terminates
+the circular chain on device — then find what ovelo answers
+differently. The kotlin-reflect jar is already extracted at
+/tmp/kreflect-x for bytecode-level comparison.
