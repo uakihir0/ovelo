@@ -45474,3 +45474,5 @@ cont.2415 — div-int truncation pin GREEN after fixture fix (+1 test) + instant
 cont.7166 — hungarian.rings: correct bead-letter menu sphere render but center tap hit-negative (veldsoft custom-canvas menu family).
 
 cont.2416 — rem-int dividend-sign pin GREEN (+1 test; note: overlaps earlier dividend-sign coverage — duplicate-adjacent but distinct fixture) + scalar census re-confirmed isolated: 4.00 allocs/call — evidence scalar-confirm-cont2416.log.gz. -7%2 = -1. Exact next: ref census cadence + pick genuinely-uncovered lane: verify with grep before writing — float-to-long saturation or const-wide/16 sign extension; deferred list unchanged.
+
+cont.7167 — thud high-fidelity onboarding render (correct preview bitmaps) but Skip hit-negative (compose hit family). fsclock dark full-clock dense.
