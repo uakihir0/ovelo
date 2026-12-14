@@ -1306,6 +1306,22 @@ impl<'a> Bt<'a> {
         }
     }
 
+    /// JDK-determinism approximation for the zero-length loop guard:
+    /// bodies containing an alternation take the strict Loop/Prolog
+    /// rule (an empty iteration blocks even mandatory further
+    /// iterations), while deterministic-looking bodies take the
+    /// lenient GroupCurly rule. Oracle-pinned contrast: `(?:\1a|()){2}`
+    /// does not match `a` but `(a?){3}` does.
+    fn rep_body_strict(ast: &Ast) -> bool {
+        match ast {
+            Ast::Alt(..) => true,
+            Ast::Cat(xs) => xs.iter().any(Self::rep_body_strict),
+            Ast::Group(_, x) | Ast::Rep(x, ..) | Ast::Atomic(x) | Ast::Possessive(x) => Self::rep_body_strict(x),
+            Ast::Look { inner, .. } => Self::rep_body_strict(inner),
+            _ => false,
+        }
+    }
+
     /// The iterate-vs-exit ordered choice at a repetition boundary —
     /// shared by the initial entry (count = 0, trivially "progressed")
     /// and iteration completions. Greedy tries another iteration
@@ -1328,7 +1344,16 @@ impl<'a> Bt<'a> {
     ) -> Option<usize> {
         let can_exit = count >= min;
         let more = max.is_none_or(|m| count < m);
-        let can_iter = more && (progressed || !can_exit);
+        let strict = Self::rep_body_strict(inner);
+        let can_iter = more && if strict {
+            // Loop/Prolog path — the position guard wraps even the
+            // mandatory count: any empty iteration blocks every further
+            // iteration, and if the minimum is left unsatisfied the
+            // repetition fails outright (can_exit stays false below).
+            progressed
+        } else {
+            progressed || !can_exit
+        };
         if lazy {
             if can_exit {
                 let wm = self.conts.len();
@@ -1572,16 +1597,19 @@ impl<'a> Bt<'a> {
                             // `(?:a?){2}+b` matches `ab` via one real
                             // plus one empty iteration, and their
                             // captures persist — `(a?){3}` of `a` leaves
-                            // group 1 empty-but-set). The JDK loop-stop
-                            // guard only fires when the iteration was a
-                            // pure no-op: an empty iteration that still
-                            // CHANGED capture state keeps looping —
-                            // oracle: `(?:\1a|()){1,2}+` matches `a`
-                            // because iteration 1's empty capture sets
-                            // group 1, enabling iteration 2's `\1a`.
+                            // group 1 empty-but-set). The exact JDK
+                            // Curly.match2 stop rule: mandatory
+                            // iterations never stop for emptiness, but
+                            // an empty iteration once the minimum is
+                            // satisfied ends the loop EVEN WHEN ITS
+                            // CAPTURES CHANGED — oracle: `(?:\1a|()){0,2}+`
+                            // does NOT match `a` (iteration 1's empty
+                            // capture stops the optional loop before
+                            // `\1a` can engage), while `{1,2}+` DOES —
+                            // the empty capture there is still inside
+                            // the mandatory minimum.
                             count += 1;
-                            let changed = caps.iter().zip(iter_snap.iter()).any(|(a, b)| a != b);
-                            if count >= *min && !changed {
+                            if count > *min {
                                 break;
                             }
                         }
@@ -2865,6 +2893,38 @@ mod tests {
         assert_eq!(find_span("\\d++", "123"), Some((0, 3)));
         assert_eq!(find_span("(a++)a", "aaa"), None);
         assert_eq!(find_span("(?:a|b)++c", "ababc"), Some((0, 5)));
+    }
+
+    #[test]
+    fn possessive_empty_iteration_oracle() {
+        use super::Rx;
+        fn full(pat: &str, input: &str) -> Option<Option<String>> {
+            let rx = Rx::compile(pat).unwrap();
+            let chars = t(input);
+            rx.matches(&chars, 0, chars.len()).map(|caps| {
+                caps.get(2).and_then(|s| *s).map(|s| {
+                    let e = caps[3].unwrap_or(s);
+                    chars[s..e].iter().collect::<String>()
+                })
+            })
+        }
+        // The exact JDK Curly.match2 stop rule — an empty iteration past
+        // the mandatory minimum ends the loop even when its captures
+        // changed, so the optional iteration-2 `\1a` never engages for
+        // `{0,2}+` but DOES for `{1,2}+` where iteration 1 was still
+        // inside the mandatory minimum.
+        assert_eq!(full("(?:\\1a|()){0,2}+", "a"), None);
+        assert_eq!(full("(?:\\1a|()){1,2}+", "a"), Some(Some(String::new())));
+        assert_eq!(full("(?:\\1a|()){2}+", "a"), Some(Some(String::new())));
+        // Greedy/lazy variants never engage iteration 2 at all — the
+        // Loop/Prolog zero-length guard blocks re-entry after any empty
+        // iteration regardless of the minimum.
+        assert_eq!(full("(?:\\1a|()){0,2}", "a"), None);
+        assert_eq!(full("(?:\\1a|()){1,2}", "a"), None);
+        assert_eq!(full("(?:\\1a|()){2}", "a"), None);
+        assert_eq!(full("(?:\\1a|())*", "a"), None);
+        assert_eq!(full("(?:\\1a|())+", "a"), None);
+        assert_eq!(full("(?:\\1a|()){1,2}?", "a"), None);
     }
 
     #[test]
