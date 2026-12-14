@@ -29981,6 +29981,47 @@ fn int_min_div_minus_one_wraps_silently() {
     assert_eq!(r, Some(V::I32(i32::MIN)), "INT_MIN/-1 wraps to exactly INT_MIN");
 }
 
+// INT_MIN%-1 remainder pin (cont.2195): the remainder of the
+// overflowing pair is exactly 0 and must not throw — sibling edge of
+// cont.2194, pinned separately because rem implementations often
+// special-case division but not remainder.
+#[test]
+fn int_min_rem_minus_one_is_zero() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Mr;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 3,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0014, 0x0000, 0x8000u16, // const v0,INT_MIN
+                0xf112, // const/4 v1,-1
+                0x0294, 0x0100, // rem-int v2,v0,v1 — op 0x94
+                0x020f, // return v2
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Mr;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("INT_MIN%%-1 must not throw"),
+    };
+    assert_eq!(r, Some(V::I32(0)), "INT_MIN%%-1 remainder is exactly 0");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
