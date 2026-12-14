@@ -44321,3 +44321,7 @@ cont.2286 — aput-object element identity pin GREEN (+1 test):
 - Exact next: aput-wide double element bit-exact pin or invoke-interface default-method pin; census cadence maintained; deferred list unchanged.
 
 cont.7048 — fencing.scores: landscape pool-table renders correct grid structure + correct color-coding (yellow V/arrows, red P) BUT severe glyph corruption — cell contents render as barcode-like vertical stripes (glyph-corruption family specimen; layout arithmetic itself correct). numerus/lifedots/teclado/awhip shells.
+
+cont.2287 — aput-wide double bit-exact pin GREEN (+1 test):
+- aput_wide_double_element_is_bit_exact: 0.1d roundtrips bit-exact through wide array — cmpg-double zero. Wide array element coverage now direct (long roundtrip cont.2166 was whole-array).
+- Exact next: invoke-interface default-method resolution pin or sparse-switch negative-key ordering pin — check existing first; census cadence maintained; deferred list unchanged.
