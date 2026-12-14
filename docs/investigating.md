@@ -43155,3 +43155,5 @@ cont.6947 — quelltext.memory: level cards render with paper bitmaps + progress
 cont.2155 — byte array sign-extension pin GREEN:
 - byte_array_reads_sign_extend: 200 stored reads back as exactly -56 — sign-extension semantics pinned (zero-extension would read 200). Primitive array lane extended beyond int. Suite 1028+.
 - Exact next: census re-confirmation; one correctness pin per segment; deferred list unchanged.
+
+cont.6948 — gobandandroid_hd: falls back to stub activity (native lib family likely). souvenirs/calculator/gruzzolo/resumebuilder/ns_usbloader/news_provider/vinylmusicplayer/unitconverterultimate/dsaassistent/synctool probed in wave.
