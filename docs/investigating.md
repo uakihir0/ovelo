@@ -44796,3 +44796,5 @@ cont.7102 — feinstaubwidget chain positive: correct cloud bitmap + correct Luf
 cont.2347 — move-exception live-reference pin GREEN (+1 test): handler-delivered object is a live instance of the thrown type (instance-of = 1 inside handler) — delivery is not null/placeholder. Exact next: scalar census cadence re-confirm + nested-try rethrow-to-outer pin or invoke-interface dispatch pin; deferred list unchanged.
 
 cont.7103 — bouncy REGRESSION-PASS under latest arithmetic pins: pinball table wireframe renders correct behind correct menu (Select Table/START GAME/HIGH SCORES). rapidsplit/hugassist/bwarearea contentful renders.
+
+cont.2348 — nested rethrow pin GREEN (+1 test) + scalar census re-confirmed isolated: 4.00 allocs/call, 844ns — evidence scalar-confirm-cont2348.log.gz. Rethrow inside inner handler escapes to outer catch-all: half-open handler scopes + innermost-priority both pinned. Exact next: shallow-throw census cadence + fill-array-object or iput-wide instance roundtrip pin; deferred list unchanged.
