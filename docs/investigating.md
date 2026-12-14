@@ -43583,6 +43583,8 @@ cont.2200 — double NaN conversion pin GREEN:
 - double_to_int_of_nan_is_zero: exactly 0 — wide conversion saturation matches float rules. Saturation coverage now spans float+double. Suite 1066+.
 - Exact next: census cadence; next lane — neg/not unary ops or goto/16 wide branch; deferred list unchanged.
 
+cont.6989 — gleitzeitapp VALIDATION CHAIN: multi-field time input lands (08:00/17:00 correct) → Berechnen fires → correct validation error "Bitte fehlende Zeiten eingeben" (missing-fields validation logic correct end-to-end). Honest partial: pause field captured wrong digits (300 vs 30 — tap/focus sequencing artifact) + Soll fields missed entirely. gtfsrealtimemap/tallybook/babbypaint/multilocale/babyphone/onelist/remotenumpad: shells.
+
 cont.2201 — goto/16 pin GREEN:
 - goto16_jumps_exact_offset: forward jump skips dead wrong-value code landing exactly on target — 20t format branch pinned. Branch coverage: if-eqz/if-nez both directions, backward loops, switch payloads, goto, goto/16. Suite 1067+.
 - Exact next: neg/not unary ops pin or next lane; census cadence maintained; deferred list unchanged.
@@ -43594,3 +43596,5 @@ cont.2202 — unary neg/not pin GREEN:
 cont.2203 — wide unary pin GREEN (fixture patch-by-index bug caught again):
 - not_long_of_zero_is_minus_one: full 64-bit inversion proven — -1L+1=0 roundtrip. First failing run produced -638: my "no-op guard" patch clobbered vec[1] (the const-wide/16 literal unit) with 0x027e=638 — same patch-by-index class as cont.2158/2160/2165/2172/2177/2197/2201-adjacent. Vector indices ≠ unit offsets whenever multi-unit instructions precede. Suite 1069+.
 - Exact next: census cadence; neg-long complement pin or aput-wide roundtrip; deferred list unchanged.
+
+cont.6990 — web2pdf: full converter form renders (url/rename fields + paper-size radios). rsyncserver/savertuner/liftmath/usb.gps.provider: shells/dark. acrylic: blank.
