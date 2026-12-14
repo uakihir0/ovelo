@@ -45206,3 +45206,26 @@ method-body-level analysis of the obfuscated scheduler, not surface
 signatures. Cross-cutting lesson recorded in AGENTS.md.
 
 cont.7148 — billthefarmer melodeon (family #22): correct mother-of-pearl texture + correct melodeon button layout (consistent with accordion family). monocles.mail/eduroamcat contentful renders.
+
+## cont.7119 — lexer-position leaf: subList(-1, N) crash inside kotlinx-serialization JSON error path during feeder sync
+
+Fresh probe evidence (HOSTIO boot): the RSS sync machinery DOES run —
+coroutines and dispatch are NOT wholesale broken in feeder — but
+`FEEDER_RSS_LOCAL_SYNC` reports `IndexOutOfBoundsException:
+subList(-1, 156) on size 156` thrown inside `Lwu5;.f()Ljava/lang/String;`
+— disassembled: wu5 is the kotlinx-serialization streaming JSON lexer
+(quotation-mark scanning, EOF handling, escape processing). The crash
+is in the lexer's error-reporting path: it builds a context snippet
+with a substring/subList whose start index computes to -1. Two
+non-exclusive readings: (a) the input JSON is genuinely malformed
+(corrupt sync data) and only the error path is defective — position
+bookkeeping depends on exact char-index semantics, so any UTF-16/char
+mishandling in the runtime corrupts positions; (b) the lexer itself
+mislexes valid input. NOTE the lexer failure here is in the OPTIONAL
+cross-device sync client, not the core RSS fetch — but the same lexer
+sits under every kotlinx-serialization consumer (ktor JSON, settings,
+feed parsing), so a systematic position defect would be far-reaching.
+Cheap discriminator queued: feed the lexer a known-good small JSON in
+the testdex harness and compare position bookkeeping against expected
+indices. This is a bounded leaf, independent of the coroutine
+mega-project.
