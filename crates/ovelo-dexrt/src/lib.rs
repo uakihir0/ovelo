@@ -36402,6 +36402,93 @@ fn const_class_yields_live_reference() {
     }
 }
 
+// iget null-receiver pin (cont.2322): reading a field through a null
+// reference must throw (Err propagation), never read garbage.
+#[test]
+fn iget_on_null_receiver_throws() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Ign;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[("I", "x")],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 2,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0012, // const/4 v0,0 — null reference
+                0x0152, 0x0000, // iget v1,v0,field — op 0x52 22c high byte (B<<4)|A: A=v1=1,B=v0=0 → 0x01; idx patched
+                0x010f, // return v1 — unreachable if throw correct
+            ],
+            tries: vec![],
+        }],
+    };
+    let (mut bytes, ix) = build(&[cls]);
+    let fi = ix.f("Lpin/Ign;", "x") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x0152 {
+            bytes[i + 2..i + 4].copy_from_slice(&fi.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Ign;", "mk").into();
+    match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Err(_) => {} // null dereference must propagate as Err
+        Ok(v) => panic!("iget on null must throw, got {v:?}"),
+    }
+}
+
+// iput null-receiver pin (cont.2322): writing through null must throw
+// symmetrically.
+#[test]
+fn iput_on_null_receiver_throws() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Ipn;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[("I", "x")],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "V",
+            params: &[],
+            is_virtual: false,
+            regs: 2,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0012, // const/4 v0,0 — null
+                0x1112, // const/4 v1,1 — lit 1 A=1 → 0x1112
+                0x0159, 0x0000, // iput v1,v0,field — op 0x59 22c high byte (B<<4)|A: A=v1=1,B=v0=0 → 0x01; idx patched
+                0x000e, // return-void — unreachable if throw correct
+            ],
+            tries: vec![],
+        }],
+    };
+    let (mut bytes, ix) = build(&[cls]);
+    let fi = ix.f("Lpin/Ipn;", "x") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x0159 {
+            bytes[i + 2..i + 4].copy_from_slice(&fi.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Ipn;", "mk").into();
+    match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Err(_) => {}
+        Ok(v) => panic!("iput on null must throw, got {v:?}"),
+    }
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
