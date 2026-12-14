@@ -42584,3 +42584,5 @@ cont.6844 — privacyfriendlydame: SKIP+NEW GAME chain verified (correct turn st
 cont.6845 — wave: houseofcards partial, mnemosyne shell.
 
 cont.6846 — analyticalbalance: input+arithmetic chain verified (5x2=10.00 correct multiplication).
+
+cont.6847 — tridenta: compose hit-negative (Accept no-op) joins compose negative list.
