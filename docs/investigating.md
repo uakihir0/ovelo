@@ -42938,3 +42938,9 @@ cont.6924 — timetable: deep dialog chain — DO NOT SHOW AGAIN fires → setup
 cont.2128 — float arithmetic pin GREEN:
 - float_arithmetic_roundtrip_is_exact: int-to-float(5) + add-float self + float-to-int = exactly 10 — conversion pair and float arithmetic compose correctly. Float lane opened. Fixture traps documented: float-to-int is op 0x87 (0x84 is long-to-int — readback through the wrong conversion yields the pre-add value, a deceptive near-miss); conversion dest must be the add's output register.
 - Exact next: double-arithmetic pin; census re-confirmation; deferred list unchanged.
+
+cont.6925 — bluesquarespeedometer: correct zero-degradation chain (speed/altitude —), correct Fine Location Granted introspection, correct location-system-disabled detection with RETRY, correct version introspection 1.2.1. Honest caveat: Select-location-provider dialog renders overlapping settings rows (z-order/measure family). storygame/dame/digitalocean/calls/better.alarm probed in wave.
+
+cont.6926 — fossify.notes (MAJOR): typing chain verified — tap focuses editor, typed text lands (HelloWorld), AND the undo action correctly appears in the toolbar (state-driven action visibility). pollywog/gpscockpit/mediclog/tower/randomname/scribe4/claytablet probed in wave.
+
+cont.6927 — randomname: generate chain verified — 生成 button fires, random Chinese name appears (劳:璎) — input → RNG → CJK glyph render end-to-end. Correct empty state beforehand (还没有呀).
