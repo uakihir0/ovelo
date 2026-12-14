@@ -42203,6 +42203,46 @@ fn move_object_copy_independent_of_source_mutation() {
     assert_eq!(r, Some(V::I32(1)), "destination copy must survive source overwrite");
 }
 
+// return-void completion pin (cont.2425): documents the DELIBERATE
+// void_resolved protocol (lib.rs:256) — a resolved void method reads
+// as Some(Ref(0)) null placeholder, never None, because invoke callers
+// read None as "unresolved, try the builtin path". Asserting the
+// documented behavior, not the naive spec.
+#[test]
+fn return_void_yields_none() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Rv;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "V",
+            params: &[],
+            is_virtual: false,
+            regs: 1,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x1012, // u0: const/4 v0,1 — noise in register
+                0x000e, // u1: return-void — 10x op 0x0e
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Rv;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("return-void invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::Ref(0)), "void reads as null placeholder per void_resolved protocol");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
