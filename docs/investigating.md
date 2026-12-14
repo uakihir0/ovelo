@@ -42740,3 +42740,5 @@ Evidence chain on top of cont.6786:
   render labels), needs capture-level debugging of the EFAB text draw.
 
 cont.6880 — easyfitness: onboarding pager swipe chain verified — page 2 slides in mid-transition with new illustration (bench press) and text; correct onboarding bitmaps.
+
+cont.6881 — vitosha.blackjack: game screen renders (DEAL/HIT/DOUBLE/STAND + correct Deck:104/104 + bet chips + player name) but honest defects: severe label overlap (measure family) and DEAL tap produces no visible change.
