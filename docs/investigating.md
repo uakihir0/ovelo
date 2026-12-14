@@ -43750,3 +43750,11 @@ cont.2218 — mul-double bit-exactness pin GREEN:
 - Exact next: sub-double negative-zero produce or aput-object covariance edge; census cadence maintained; deferred list unchanged.
 
 cont.7003 — openbeauty (OpenFoodFacts family, MAJOR) DEEP 3-STAGE CHAIN: SKIP → analytics DECLINE → main app materializes with correct cosmetic-barcode logo + correct 5-tab bottom nav (Scan/Compare/Home/History/Your lists). traductor/textpad/brainstonz/kyuubimask: shells/dark.
+
+cont.2219 — full suite re-verified post-merge:
+- 1061 passed, 0 failed, 20 ignored in 5.70s — my pins cont.2200-2218 compose cleanly with concurrent session's merges. Suite total 1081.
+- Exact next: shift-count masking pin (shl-int by 33 = shift by 1, masked & 31) — defect corner where unmasked shifts UB/panic.
+
+cont.2220 — shift-count masking pin GREEN:
+- shl_int_masks_count_to_five_bits: 1<<33 = 2 — 5-bit masking pinned (matches wrapping_shl already verified at decode site cont.2207 era). Suite 1082+.
+- Exact next: shl-long 6-bit masking complement or aput-object covariance edge; census cadence maintained; deferred list unchanged.

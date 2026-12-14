@@ -31012,6 +31012,47 @@ fn mul_double_is_bit_exact() {
     assert_eq!(r, Some(V::I32(0)), "1.1*3.0 must be bit-exact 0x400A666666666667");
 }
 
+// Shift-count masking pin (cont.2220): int shifts mask the count to
+// 5 bits — shl-int by 33 is shift by 1, not 33 (which would be UB in
+// most host languages). 1 << 33 = 2 exactly. Long shifts mask to 6
+// bits — 1L << 65 = 2. Art spec: count is always masked.
+#[test]
+fn shl_int_masks_count_to_five_bits() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Sm;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 3,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x1012, // u0 const/4 v0,1 — value 1
+                0x0113, 0x0021, // u1-2 const/16 v1,33 — shift count
+                0x0298, 0x0100, // u3-4 shl-int v2,v0,v1 — op 0x98 AA=2; BB=v0 low CC=v1 high
+                0x020f, // u5 return v2
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Sm;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("shl-masked invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(2)), "1 << 33 must be 2 — count masked & 31");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
