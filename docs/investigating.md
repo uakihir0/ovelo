@@ -45435,3 +45435,5 @@ is the recorded next deep step; both are self-contained enough to
 desk-check against the kotlinx-coroutines source of the matching
 version (the error strings and protocol shape pin the version
 family).
+
+cont.2413 — shr-long sign-fill pin GREEN (+1 test) + deep census re-confirmed isolated: 7.02 allocs/throw — evidence deep-throw-confirm-cont2413.log.gz. LONG_MIN shr 63 = -1 complements ushr 63 = 1 — fill semantics discriminated both directions at the extreme bit. Exact next: shallow census cadence + shl-long or long shift-count masking pin; deferred list unchanged.
