@@ -43860,3 +43860,5 @@ cont.7015 — meditationassistant SESSION CHAIN: MEDITATE tap fires → button t
 cont.2237 — aput last-valid-index pin GREEN:
 - aput_last_valid_index_succeeds: size-1 slot roundtrips exactly — boundary pinned both directions (size-1 ok, size throws). Suite 1096+.
 - Exact next: sub-float exact cancellation or invoke-direct constructor pinning; census cadence maintained; deferred list unchanged.
+
+cont.7016 — pianoli: landscape colorful-key xylophone instrument renders with correct key sizes/colors. edifier.rc10e: full IR-remote render (power/volume/input/bluetooth keys). feedexfork/easynoise/nightdream/lespas/dsub2000: shells/dark.
