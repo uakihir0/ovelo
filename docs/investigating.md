@@ -42100,3 +42100,5 @@ cont.6764 — siggen: billthefarmer #14 instrument render, LANDSCAPE rotation, a
 cont.6765 — wave: tabletoptools partial render, snake black.
 
 cont.2076 — virtual scalar dispatch census re-confirmed on post-merge tree: 791ns/4.00 allocs/call isolated run (evidence: virtual-scalar-census-confirm-cont2076.log) — the cont.2067 numeric-key gain holds through the cont.2075 throw-site merge. Census surfaces now covered: scalar-dispatch 4.00, ref-dispatch 8.00 (reject-rationale), instantiate 9-10 (rejected), shallow-throw 5.02, deep-throw 7.02 (lazy, merged). Suite green.
+
+cont.6766 — websdr: FLAGSHIP SDR-radio instrument render (waterfall axis/bandwidth/mode radios correct preselection).
