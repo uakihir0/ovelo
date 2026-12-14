@@ -45563,3 +45563,5 @@ cont.2429 — int-to-byte truncation pin GREEN (+1 test) + instantiate census re
 cont.7181 — droidshows correct empty-state (honest note: duplicated title) but SEARCH hit-negative. tallybook/vibe contentful.
 
 cont.2430 — int-to-short truncation pin GREEN after fixture fix (+1 test) + shallow census re-confirmed isolated: 5.02 allocs/throw — evidence shallow-throw-confirm-cont2430.log.gz. Fixture lesson: 31i const unit0 is op|AA<<8 — 0x0014 writes v0 not v1; the zero-read was perfectly discriminating. 0x1ffff truncates to short -1. Exact next: instantiate census cadence + int-to-char zero-extension contrast pin (char does NOT sign-extend); deferred list unchanged.
+
+cont.7182 — fishberserker GAME #34 chain positive: ARCADE STYLE fired → live gameplay with correct fish sprite + correct axe-ammo icons + correct score 0 + correct barrel obstacles + water render. landscape logical mapping 554x360 confirmed working.
