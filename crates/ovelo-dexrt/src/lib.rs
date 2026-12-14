@@ -31487,6 +31487,62 @@ fn aget_negative_index_does_not_succeed() {
     assert!(r.is_err(), "aget with negative index must throw — not return a value");
 }
 
+// aput negative index pin (cont.2233): storing at a negative index
+// must throw just like loading — the store path has its own bounds
+// check in many implementations and can diverge from the load path.
+#[test]
+fn aput_negative_index_does_not_succeed() {
+    ovelo_dex::testdex::extra_type("[I");
+    let mut cls = C {
+        ext: false,
+        class: "Lpin/Pn2;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 4,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x1012, // u0 const/4 v0,1 — size 1
+                0x0123, 0x0000, // u1-2 new-array v1,v0,[I — idx patched
+                0x0213, 0xffffu16, // u3-4 const/16 v2,-1 — negative index
+                0x5312, // u4?? — wrong slot; redesign below
+                0x034b, 0x0201, // aput v3,v1,v2 — op 0x4b AA=3(value reg); BB arr=v1 CC idx=v2 — but v3 uninitialized: value 0 fine
+                0x030f, // return v3
+            ],
+            tries: vec![],
+        }],
+    };
+    // layout fix: u0 const v0,1; u1-2 new-array; u3-4 const/16 v2,-1;
+    // u5 const/4 v3,5 (value); u6-7 aput v3,v1,v2; u8 return v3.
+    cls.methods[0].insns = vec![
+        0x1012,
+        0x0123, 0x0000,
+        0x0213, 0xffffu16,
+        0x5312, // u5 const/4 v3,5 — high byte (5<<4)|3 = 0x53
+        0x034b, 0x0201, // u6-7 aput
+        0x030f, // u8 return
+    ];
+    let (mut bytes, ix) = build(&[cls]);
+    let ty = ix.t("[I") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x0123 {
+            bytes[i + 2..i + 4].copy_from_slice(&ty.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Pn2;", "mk").into();
+    let r = vm.invoke(midx, vec![], InvokeKind::Static);
+    assert!(r.is_err(), "aput with negative index must throw — not silently write");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
