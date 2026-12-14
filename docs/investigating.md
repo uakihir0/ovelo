@@ -45408,6 +45408,8 @@ The next leverage point is genuinely the method-body-level analysis
 of the obfuscated scheduler/channel bytecode, or a controlled testdex
 reproduction of flowOn-across-dispatchers.
 
+cont.2412 — ushr-long zero-fill pin GREEN (+1 test) + ref census re-confirmed isolated: 8.00 allocs/call — evidence ref-dispatch-confirm-cont2412.log.gz. LONG_MIN ushr 63 = 1 (zero-fill not sign-fill). Exact next: deep census cadence + shr-long sign-fill counterpart or float-to-int saturation pin; deferred list unchanged.
+
 cont.7163 — BatteryIndicator live-introspection flagship: correct 100% + Charging(AC) + 30.0°C + 5.0V + Good Health — cross-app sensor consistency (matches barilyuk 30°C). slimbook/diatronome contentful.
 
 ## cont.7125 — obfuscated kotlinx anchor map for the feeder channel/flow machinery (string-anchor xref)
@@ -45435,3 +45437,28 @@ version (the error strings and protocol shape pin the version
 family).
 
 cont.7164 — weathergrid ADD NEW WIDGET hit-negative (compose hit family). circo icon pack: correct circled launcher icons but label overlap defect.
+
+## cont.7126 — CORRECTION to cont.7118: the Runnable shape EXISTS in the feeder dex — Executor.execute implementations are everywhere
+
+Direct androguard enumeration of `Ljava/util/concurrent/Executor;`
+implementors in the feeder dex finds a dozen classes with intact
+`execute(Ljava/lang/Runnable;)V` methods — the earlier byte-scan
+verdict ("zero ;Ljava/lang/Runnable;)V descriptors", cont.7118) was
+WRONG (scan artifact — likely the descriptor search pattern missed
+the encoding or hit a truncated index). CONSEQUENCES: (1) the
+HOSTIO obf-shape detector never firing is NOT explained by shape
+absence — the real reason is that Executor.execute invocations on
+kotlinx dispatcher wrappers either route through the existing
+executor interception paths or run as plain dex BEFORE the lib.rs
+dispatch interception would see them; the detector arm as designed
+is in the wrong interception layer. (2) The kotlinx-internal
+scheduler dispatch is Task-typed (obfuscated class names), so the
+shape-based approach cannot reach it regardless — but the public
+entry surface exists and is interceptable. (3) Since the entire
+CoroutineScheduler is a self-contained dex state machine whose
+workers demonstrably wake correctly at the ovelo level, the search
+stall root cause most plausibly sits in primitive-semantics territory
+the scheduler specifically exercises — candidate classes: the
+Executor implementors Len6/Lf8/Lge1/Lib/Lil1/Lmk1/Lnk1/Lq81/Ltj/
+Lwf7 need method-body disassembly to identify which is the kotlinx
+dispatcher wrapper family and trace the submission chain inward.
