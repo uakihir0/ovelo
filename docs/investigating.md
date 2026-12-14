@@ -44143,6 +44143,8 @@ cont.2267 — if-eq reference identity pin GREEN (+1 test, both directions):
 
 cont.7033 — nitroshare SKIP CHAIN: onboarding (rich phone-mock bitmap) → SKIP fires → main UI materializes: correct no-transfers empty state + upload FAB + correct title. tunefriend/nitterizeme/salty dark shells (native/web families); meteroid dark.
 
+cont.7034 — meteocool CHAIN: onboarding renders beautiful vector art → CONTINUE fires → correct location-permission rationale screen → NOT NOW fires BUT radar map surface blank — map-GL surface family (joins mapcanvas specimens); onboarding navigation itself positive end-to-end. passky/lws/mywifipasswords dark shells (native); kolabnotes/fta shells.
+
 cont.2268 — if-ne + if-eq-null pins GREEN (+2 tests):
 - if_ne_takes_branch_only_when_unequal both directions; if_eq_null_reference_equals_zero_constant validates zero/null comparison equivalence — caveat honestly noted: const/4 zero yields I32(0) on both sides so the cross-variant path is only weakly exercised; stronger variant would need a real null Ref from a failed check-cast or uninitialized object slot.
 - Exact next: if-gt/if-le two-register signed pins (ge/lt done cont.2215) completing the branch family; census cadence maintained; deferred list unchanged.
@@ -44172,3 +44174,5 @@ Default, watch logcat for the budget cascade.
 cont.2269 — if-gt/if-le boundary pins GREEN (+1 test, 4 directions):
 - if_gt_and_if_le_boundary_exact: gt branches strict-greater but falls through on equal; le branches on equal but falls through when over — boundary equality discrimination exact. BRANCH FAMILY COMPLETE: eqz/eq/ne/lt/le/gt/ge all pinned both directions.
 - Exact next: aput-wide/aget-wide pair pin or invoke-direct private-method pin; census cadence maintained; deferred list unchanged.
+
+cont.7035 — yetcalc: M3 compose keypad renders with fidelity defects (mode label clipped "DE(", some icon glyphs tofu) BUT keypad hit-negative (taps land nothing) — compose hit variance specimen (OpenCalculator-family). train_manager/isitprime/codescanner/heimdall/speaker/micropinner: shells/dark.
