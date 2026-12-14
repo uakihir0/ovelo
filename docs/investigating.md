@@ -44297,6 +44297,10 @@ cont.2284 — static object identity pin GREEN (+1 test):
 - static_object_field_preserves_reference_identity: sput-object/sget-object roundtrip keeps reference identity (if-eq branches same-object). First-try green.
 - Exact next: instance object identity pin mirror or iget-object type pin; census cadence maintained; deferred list unchanged.
 
+cont.2285 — instance object identity pin GREEN (+1 test):
+- instance_object_field_preserves_reference_identity: iput-object/iget-object keeps identity — same if-eq discipline. The (B<<4)|A nibble-order lesson recurred THREE times in this one fixture draft — now always writing the formula explicitly in the comment before the literal.
+- Exact next: aput-object/aget-object array element identity pin or aput-wide direct double pin; census cadence maintained; deferred list unchanged.
+
 cont.7046 — WebViewClient callback chain implemented (91827585e): the reviewer card-render gap's structural enabler
 - Premise verified by dex disassembly: the reviewer's WebViewClient `Lr1;->onPageFinished` calls `Reviewer.g(webView)` — the evaluateJavascript card-content injection — then `loadUrl("javascript:onPageFinished();")`. Without the milestone reaching dex the injection never runs and the card can never render, no matter how healthy the rest of the chain is. ovelo had ZERO webview client support: setWebViewClient/setWebChromeClient were unimplemented stubs and no callback type existed anywhere in the runtime.
 - The reviewer webview is a custom subclass `Ly1;` whose loadDataWithBaseURL override only guards isDestroyed and chains to super — the shell/content load path is ordinary.
@@ -44306,3 +44310,7 @@ cont.7046 — WebViewClient callback chain implemented (91827585e): the reviewer
 - Open questions the probe must answer: (a) does the reviewer activity window even materialize — the previous symptom was "deck picker remains visible", which may indicate an activity-display gap UPSTREAM of the webview chain; (b) whether WKWebView fires navigation delegate callbacks for loadHTMLString documents (it does for real navigations; loadHTMLString behavior is the empirical risk — if silent, a synthetic completion fallback after the loadHTMLString call returns is the backup); (c) whether the primary-webview tracking picks the reviewer webview correctly when the deck picker's own webviews (none known) exist.
 
 cont.7047 — Aegis (MAJOR 2FA app) NAV CHAIN: correct welcome render (logo bitmap, pager dots, correct import button) → arrow tap fires forward → correct unlock-the-vault screen (password field, UNLOCK button, branding). Honest: bitmap-duplication defect — logo renders 3x overlapping at different scales (joins VLC-cone/flip_a_coin family). blitz/tapemeasure render rich partial; diaspora/twitter2nitter shells.
+
+cont.7047 — headless WKWebView probe: loadHTMLString DOES fire navigation delegate callbacks (measured)
+- Standalone swift harness (invisible NSWindow, no focus theft): loadHTMLString fires didStartProvisionalNavigation AND didFinishNavigation reliably, including repeated loads. The cont.7046 callback chain is viable end-to-end at the host level.
+- Measured detail: with nil baseURL the finished URL reports `about:blank`; with a real baseURL it reports the base. AnkiDroid's reviewer loads with its NanoHTTPD server base, but the blanket about:blank filter first placed in the CLI would have dropped LEGITIMATE nil-base loadData completions — fixed precisely: the host counts its own teardown about:blank loads in an atomic and suppresses exactly that many blank events (2 per teardown: start+finish), everything else reaches dex. Bounded-leak edge (interrupted teardown) noted in code.

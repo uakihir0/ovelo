@@ -126,11 +126,34 @@ mod macos {
     static NAV_EVENTS: std::sync::Mutex<VecDeque<(String, bool)>> =
         std::sync::Mutex::new(VecDeque::new());
 
+    // The hide path tears down the composited page by loading about:blank —
+    // a host-internal navigation that must not reach dex clients. But
+    // loadHTMLString with a nil baseURL ALSO reports about:blank at finish
+    // (measured on macOS 26: didStart+didFinish fire with url=about:blank),
+    // and those completions are legitimate Android onPageFinished events.
+    // Suppress exactly as many blank events as teardown loads issued.
+    static BLANK_TEARDOWNS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
     fn push_nav_event(wv: &WKWebView, finished: bool) {
         let url = unsafe { wv.URL() }
             .and_then(|u| u.absoluteString())
             .map(|s| s.to_string())
             .unwrap_or_default();
+        if url == "about:blank" {
+            let prev = BLANK_TEARDOWNS.load(std::sync::atomic::Ordering::SeqCst);
+            if prev > 0
+                && BLANK_TEARDOWNS
+                    .compare_exchange(
+                        prev,
+                        prev - 1,
+                        std::sync::atomic::Ordering::SeqCst,
+                        std::sync::atomic::Ordering::SeqCst,
+                    )
+                    .is_ok()
+            {
+                return;
+            }
+        }
         if let Ok(mut q) = NAV_EVENTS.lock() {
             q.push_back((url, finished));
         }
@@ -463,6 +486,7 @@ mod macos {
                     let blank = NSString::from_str("about:blank");
                     if let Some(url) = NSURL::URLWithString(&blank) {
                         let req = NSURLRequest::requestWithURL(&url);
+                        BLANK_TEARDOWNS.fetch_add(2, std::sync::atomic::Ordering::SeqCst);
                         unsafe { let _ = wv.loadRequest(&req); }
                     }
                     self.loaded_key = None;
