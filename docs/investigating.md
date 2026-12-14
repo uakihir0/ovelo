@@ -45407,3 +45407,5 @@ edge) that only the obfuscated kotlinx execution pattern exercises.
 The next leverage point is genuinely the method-body-level analysis
 of the obfuscated scheduler/channel bytecode, or a controlled testdex
 reproduction of flowOn-across-dispatchers.
+
+cont.2412 — ushr-long zero-fill pin GREEN (+1 test) + ref census re-confirmed isolated: 8.00 allocs/call — evidence ref-dispatch-confirm-cont2412.log.gz. LONG_MIN ushr 63 = 1 (zero-fill not sign-fill). Exact next: deep census cadence + shr-long sign-fill counterpart or float-to-int saturation pin; deferred list unchanged.

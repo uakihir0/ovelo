@@ -41638,6 +41638,46 @@ fn not_int_of_zero_is_minus_one() {
     assert_eq!(r, Some(V::I32(-1)), "~0 must be -1");
 }
 
+// ushr-long zero-fill pin (cont.2412): unsigned right shift of a
+// negative long fills zeros into the high bits — LONG_MIN ushr 63
+// yields 1, never -1 (sign-fill would be shr).
+#[test]
+fn ushr_long_of_min_shift63_is_one() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Usl;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "J",
+            params: &[],
+            is_virtual: false,
+            regs: 5,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0018, 0x0000, 0x0000, 0x0000, 0x8000, // u0-4: const-wide v0,LONG_MIN
+                0x0313, 0x003f, // u5-6: const/16 v3,63 — 21s unit0 = op|AA<<8 = 0x13|(3<<8) = 0x0313; unit1 lit16 63
+                0x04a5, 0x0300, // u7-8: ushr-long v4,v0,v3 — unit0 = 0xa5|(4<<8); unit1 = CC<<8|BB = (3<<8)|0
+                0x0410, // return-wide v4
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Usl;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("ushr-long invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I64(1)), "LONG_MIN ushr 63 must be 1 — zero-fill");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
