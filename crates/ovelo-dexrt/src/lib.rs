@@ -41600,6 +41600,44 @@ fn neg_long_of_long_min_is_long_min() {
     );
 }
 
+// not-int inversion pin (cont.2411): bitwise not of zero is -1 —
+// full inversion, no width truncation.
+#[test]
+fn not_int_of_zero_is_minus_one() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Niz;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 2,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0012, // u0: const/4 v0,0 — zero; high byte (lit0<<4)|A0 = 0x00
+                0x017c, // u1: not-int v1,v0 — 12x unit0 = 0x7c|(0x01<<8): A=v1=1, B=v0=0
+                0x010f, // u2: return v1
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Niz;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("not-int invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(-1)), "~0 must be -1");
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern
