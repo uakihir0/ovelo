@@ -5746,7 +5746,6 @@ mod tint_style_probe {
     }
 
     #[test]
-    #[test]
     fn probe_keepass_dialog_color() {
         let path = "/Users/devin/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59";
         let Ok(bytes) = std::fs::read(path) else {
@@ -5837,8 +5836,6 @@ mod tint_style_probe {
         }
     }
 
-    #[test]
-    #[ignore]
     #[test]
     #[ignore]
     fn probe_style_family() {
