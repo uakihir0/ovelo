@@ -43684,3 +43684,5 @@ or tint resolution divergence specific to this app's toolbar theme
 (fossify toolbars render correctly dark-on-color). Also the breadcrumb
 text is lightly clipped ("emulate"). Both cosmetic; file functionality
 is correct.
+
+cont.6997 — gita SCRIPTURE CHAIN: chapter list enumerates → tap fires → Chapter 1 full verses render with correct numbering + accurate translation content (Bhagavad Gita reading workflow end-to-end). Honest measure defect: chapter-number/title glue. hebrewcal/noice/forgetmenot/vanilla: shells/dark.
