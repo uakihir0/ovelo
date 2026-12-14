@@ -38716,6 +38716,88 @@ fn shr_int_three_register_sign_fills() {
     );
 }
 
+// and-int/xor-int three-register pins (cont.2361): plain forms
+// intersect lanes and detect differences exactly — complementing the
+// or-int lane, the three bitwise ops are now covered in all three
+// forms (plain/lit8/2addr).
+#[test]
+fn and_int_three_register_intersects_lanes() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/And3;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 3,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0014, 0xffff, 0x00ff, // u0-2: const v0,0x00ffffff
+                0x0114, 0xff00, 0x0000, // u3-5: const v1,0x0000ff00
+                0x0295, 0x0100, // u6-7: and-int v2,v0,v1 — op 0x95
+                0x020f, // u8: return v2
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/And3;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("and-int invoke must succeed"),
+    };
+    assert_eq!(r, Some(V::I32(0x0000ff00)), "intersection must keep only shared lanes");
+}
+
+#[test]
+fn xor_int_three_register_detects_differences() {
+    let cls = C {
+        ext: false,
+        class: "Lpin/Xor3;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "mk",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 3,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x0014, 0xffff, 0x00ff, // u0-2: const v0,0x00ffffff
+                0x0114, 0xff00, 0x0000, // u3-5: const v1,0x0000ff00
+                0x0297, 0x0100, // u6-7: xor-int v2,v0,v1 — op 0x97
+                0x020f, // u8: return v2
+            ],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lpin/Xor3;", "mk").into();
+    let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("xor-int invoke must succeed"),
+    };
+    assert_eq!(
+        r,
+        Some(V::I32(0x00ff00ff)),
+        "xor must cancel the shared lane and keep the rest — expectation verified with python: 0x00ffffff ^ 0x0000ff00 = 0x00ff00ff"
+    );
+}
+
 // Mixed scalar+ref arity-2 census (cont.2087): call sites mixing a
 // scalar and a reference argument — the pattern interning covers pure
 // scalar shapes, so mixed shapes exercise the non-interned pattern

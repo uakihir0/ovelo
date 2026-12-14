@@ -44914,3 +44914,5 @@ Feeder status overall: boots and renders perfectly (compose UI chain
 fully working — text input, button enablement, spinner animation,
 navigation), RSS database schema created, sync executes without NPEs,
 network fetch chain blocked on this lazy-recursion leaf.
+
+cont.2361 — and/xor three-register pins GREEN (+2 tests) + scalar census re-confirmed isolated: 4.00 allocs/call, 817ns — evidence scalar-confirm-cont2361.log.gz. Bitwise int ops now covered all three forms (plain/lit8/2addr). Lesson recurrence: hand-computed xor expectation wrong again (0x00ffffff^0x0000ff00=0xff00ff not 0xff0000) — cont.2330's rule stands: ALL bitwise expectations via python, engine was correct. Exact next: add/sub/mul three-register arithmetic lane or div-by-zero three-register; census cadence maintained; deferred list unchanged.
