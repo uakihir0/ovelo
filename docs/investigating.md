@@ -46198,3 +46198,5 @@ cont.7274 — openchaoschess partial chain VERIFIED: SOLO PLAY fired full correc
 cont.7275 — chubbyclick correct metronome render (100 BPM+4 beats+controls) but START tap ambiguous (no state toggle — hit negative candidate). bits/pomfshare dense positives.
 
 cont.7275 — sh_fstat_converts_mtime_to_linux_timespec_offsets pin GREEN (+1 test, native.rs ~1439 total): timespec field conversion — mtime sec at guest offset 88 (~now) + nsec in [0,1e9) at 96; guards the cache-invalidation-defeat failure class. shallow census re-confirmed isolated: 5.02 allocs/throw — evidence shallow-throw-confirm-cont7275.log.gz. Next: instantiate rotation; native lanes narrowing — mmap prot/flag translation remains, then the ELF-loader lane (needs fixture .so).
+
+cont.7276 — bluelinesolarinfo epoch-leak REPRODUCIBILITY confirmed: same 1969-12-31 16:00:00 leak reappears across boots — time/fmt family stable not flaky (matches farrellton reproducibility). gotify/torchie/baumann browser dense positives.
