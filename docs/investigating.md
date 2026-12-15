@@ -47312,3 +47312,20 @@ which cannot be intercepted from userspace on macOS arm64. The host
 gofeed parser bypasses this entirely.
 
 cont.7578 — windvolt LIVE NETWORK FLAGSHIP: real German renewable energy data (windjournal.de) — bar chart wind/solar by hour, current 36200MW, correct date 15.12.26 matching today, solar/wind forecast legend correct. Live energy-grid pipeline end-to-end.
+
+cont.7530 — defect #34 FIXED: String.regionMatches answered FALSE for negative len where the
+  OpenJDK contract is vacuous truth (the comparison loop runs zero iterations over an empty
+  region, so in-range offsets answer true). The usize extraction cast len negative to a huge
+  value which never passed the range check. Marginal in practice — negative len is a caller
+  bug — but kotlin/java interop shims occasionally compute len arithmetically. Fixed by
+  clamping len to 0 at extraction (equivalent for all inputs since the loop length is what
+  matters), pinned failing-first via region_matches_negative_len_is_vacuous_truth
+  (negative len vacuous-true + len-0 vacuous-true + positive-len positive anchor). Suite
+  1626 green. Census rotation completed the full cycle this segment: instantiate 0.01
+  (200ns best-yet tie). Panic-hazard audit swept production unwraps across
+  lib/res/jdk{io,time,math,lang,util,text,collect,android,gfx,gl,kser,db,xml,http,rx}.rs:
+  all guarded — mutex locks, len-checked pops, is_ascii_digit-guarded to_digit, guarded
+  image-header slicing in db.rs img_dims (PNG/GIF/BMP/JPEG/RIFF all length-checked),
+  contains_key-guarded stmt lookups. Zero unimplemented!/todo! in production paths.
+  Next: scalar census; audit lane is saturated in hot paths — remaining lanes are
+  measured-improvement candidates or further edge-contract corners.
