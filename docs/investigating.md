@@ -48312,3 +48312,43 @@ unverified beyond first paint, file list population in filemanager still
 unconfirmed (async-load family).
 
 cont.7750: defect #107 closed — SYSTEMIC: every blocking-queue class (ArrayBlockingQueue/LinkedBlockingQueue/SynchronousQueue/DelayQueue etc) was captured by the concurrent dispatch branch whose unhandled-name default returned None, cutting off the list lane — so size/peek/isEmpty/iterator/contains/clear silently unresolved for every producer-consumer queue in the wild (bounded offer/add-throws contracts worked only because they live in the concurrent branch). Default arm now delegates blocking-queue classes to list_call; executors still terminate. Throwable-chain probes healthy (message roundtrip, null message, initCause chain, (msg,cause) ctor, toString class+message format). Queue contract probes pin: bounded-full offer=false, add throws, FIFO order, empty poll null vs empty remove throws, peek nondestructive. Suite 1873.
+
+cont.7750 — Fossify Notes text-input workflow verified end-to-end: tap on
+the editor area focuses it, type injects 'Hello ovelo notes' which renders
+in the note, AND the action bar gains an undo arrow icon — the app's
+internal state machine registered the edit and enabled undo (input →
+document model → action-bar state cascade). Persistence UNVERIFIED with
+honest caveat: relaunch shows the empty placeholder, but the probe kills
+with SIGKILL which never fires onPause/onDestroy where Fossify saves —
+harness artifact, not evidence of a save defect. A graceful-exit probe
+path is needed for any save-on-pause verification.
+
+cont.7751 — Fossify suite depth: Gallery enumerates media folders —
+'Pictures' folder tile with correct item count '4' (media-store
+enumeration pipeline live) but the folder thumbnail shows the GREEN-
+STRIPED decode defect — cross-confirms the music-player artwork defect
+family reaches gallery thumbnails too (lane item still open). Music
+Player deeply functional: folder list 'Download — 1 Track'/'Music — 3
+Tracks' real enumeration, bottom player bar shows loaded track
+'qso-again--2026-12-12--07:10:33' with headphone icon and play button,
+full bottom nav Playlists/Folders/Artists/Albums/Tracks. Playback
+itself not yet reverified this window.
+
+cont.7752 — tapview coordinate corruption captured with precise numbers.
+Targeting 'qso-again' in Fossify Music Player: the scan resolves the
+CORRECT view — CurrentTrackBar frame=0,587,360,651 — but (a) the debug
+center prints (180,683) while the frame center is (180,619) — internally
+inconsistent — and (b) the final emitted physical coordinate is
+(1166,91): outside the 472px-wide window in every plausible scale, y=91
+near the top while the target sits at the bottom. Result: tap lands in
+void, 100% pixel-identical. The walk-up offset summation in
+view_center_by_text_kind and/or the frame_text_center raster fallback
+mixes coordinate spaces — the raster text index is physical-scaled while
+direct view centers are logical; aggregate matches prefer the raster
+fallback. This is the precise mechanism behind a large fraction of
+'tapview hit but nothing happens' negatives. NOTE the simple direct-view
+coordinate path DOES work in some apps (DAVdroid checkmark tap landed
+correctly, cont.7745) — corruption is path/hierarchy-specific.
+Also: Glide album-art loads fail with FileNotFoundException on
+content://media/external/audio/albumart/ — the albumart content-provider
+backing is missing (musicplayer log).
