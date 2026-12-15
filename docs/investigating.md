@@ -46667,6 +46667,8 @@ cont.7369 — starpath permission-introspection positive: accurate per-permissio
 cont.7370 — lunadial correct live clock/date (correct day-of-week alignment).
 cont.7371 — contactsimport correct 3-step wizard + accurate contact-account introspection (My Contacts 0) — honest note: tab title overlap (measure family).
 
+cont.7365 — GL matrix oracle pins x3 more GREEN: invertM roundtrip inverse-times-original = identity (touch-picking unprojection correctness), perspectiveM shape (f/aspect, -1 w-projection, shear-free) + transposeM exact index swap, setLookAtM canonical camera = identity. GL matrix surface now covered end-to-end through the dispatch. ref census 8.00 (1010ns) — evidence ref-confirm-cont7365.log.gz. Suite 1528/0 full revalidation. Next: deep census rotation + fresh seam probes — candidate: chacha20_xor vector pin (RFC 8439) since AES lanes now covered.
+
 cont.7372 — klingonassistant correct chrome but search icon tap does not open search field (hit-negative candidate).
 
 cont.7373 — joeld minesweeper (compose) partial-negative: New Game fires → correct game chrome (mine count 8, live 0s timer, flag toggle) but board renders as solid gold rectangle with no visible cells — compose grid-cell render negative specimen (distinct from view-family minesweeper positive: bitmap-tile discriminator holds).

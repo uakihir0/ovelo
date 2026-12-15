@@ -3468,4 +3468,95 @@ mod tests {
         assert!((mm[12] - 5.0).abs() < 1e-5, "composed x-offset 5: {}", mm[12]);
         assert!((mm[0] - 1.0).abs() < 1e-6 && (mm[5] - 1.0).abs() < 1e-6, "unit axes");
     }
+
+
+    #[test]
+    fn invertm_roundtrip_yields_identity() {
+        // invertM pin (cont.7365): invert(M) * M = identity for an
+        // ortho matrix — a transposed or wrongly-adjointed inverse
+        // breaks every unprojection (touch-picking in games).
+        let mut vm = mvmem();
+        let (m, inv, r) = fmats(&mut vm);
+        super::matrix_call(
+            &mut vm,
+            "orthoM",
+            &[
+                V::Ref(m),
+                V::I32(0),
+                V::F32(-2.0),
+                V::F32(4.0),
+                V::F32(-1.0),
+                V::F32(3.0),
+                V::F32(0.5),
+                V::F32(8.0),
+            ],
+        );
+        let handled = super::matrix_call(&mut vm, "invertM", &[V::Ref(inv), V::I32(0), V::Ref(m), V::I32(0)]);
+        assert!(handled.is_some(), "invertM handled");
+        super::matrix_call(
+            &mut vm,
+            "multiplyMM",
+            &[V::Ref(r), V::I32(0), V::Ref(inv), V::I32(0), V::Ref(m), V::I32(0)],
+        );
+        let mm = mread(&vm, r);
+        let id = super::ident();
+        for i in 0..16 {
+            assert!((mm[i] - id[i]).abs() < 1e-4, "invert(M)*M[{i}] = {} want {}", mm[i], id[i]);
+        }
+    }
+
+    #[test]
+    fn perspectivem_shape_and_transposm() {
+        // perspectiveM pin: f/aspect at [0], f at [5], -1 at [11]
+        // (projective w) — and transposeM swaps indices exactly.
+        let mut vm = mvmem();
+        let (m, t, _) = fmats(&mut vm);
+        super::matrix_call(
+            &mut vm,
+            "perspectiveM",
+            &[V::Ref(m), V::I32(0), V::F32(90.0), V::F32(2.0), V::F32(1.0), V::F32(10.0)],
+        );
+        let mm = mread(&vm, m);
+        let f = 1.0f32 / (45.0f32.to_radians()).tan();
+        assert!((mm[0] - f / 2.0).abs() < 1e-5, "f/aspect: {}", mm[0]);
+        assert!((mm[5] - f).abs() < 1e-5, "f: {}", mm[5]);
+        assert!((mm[11] + 1.0).abs() < 1e-6, "-1 w-projection: {}", mm[11]);
+        assert_eq!(mm[1], 0.0, "shear-free");
+        // transposeM of a matrix with distinct entries swaps exactly
+        let (a, tr, _) = fmats(&mut vm);
+        if let Some(crate::value::Obj::Array { data, .. }) = vm.heap.get_mut(a) {
+            for (i, v) in data.iter_mut().take(16).enumerate() {
+                *v = V::F32(i as f32);
+            }
+        }
+        super::matrix_call(&mut vm, "transposeM", &[V::Ref(tr), V::I32(0), V::Ref(a), V::I32(0)]);
+        let tm = mread(&vm, tr);
+        assert!((tm[1] - 4.0).abs() < 1e-6, "t[1] = m[4]: {}", tm[1]);
+        assert!((tm[4] - 1.0).abs() < 1e-6, "t[4] = m[1]: {}", tm[4]);
+        assert!((tm[15] - 15.0).abs() < 1e-6, "diagonal fixed");
+    }
+
+    #[test]
+    fn setlookat_identity_view_at_origin() {
+        // setLookAtM pin: eye at origin looking down -z with up +y
+        // must yield the IDENTITY view matrix — the canonical camera.
+        let mut vm = mvmem();
+        let (m, _, _) = fmats(&mut vm);
+        super::matrix_call(
+            &mut vm,
+            "setLookAtM",
+            &[
+                V::Ref(m),
+                V::I32(0),
+                V::F32(0.0), V::F32(0.0), V::F32(0.0), // eye
+                V::F32(0.0), V::F32(0.0), V::F32(-1.0), // center
+                V::F32(0.0), V::F32(1.0), V::F32(0.0), // up
+            ],
+        );
+        let mm = mread(&vm, m);
+        let id = super::ident();
+        for i in 0..16 {
+            assert!((mm[i] - id[i]).abs() < 1e-5, "lookat origin -z = identity [{i}]: {} vs {}", mm[i], id[i]);
+        }
+    }
 }
