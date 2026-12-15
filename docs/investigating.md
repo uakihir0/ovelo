@@ -47654,3 +47654,5 @@ cont.7645 — libreipsum positive render: correct lorem generation + Sentences/P
 cont.7646 — deadhash inconclusive: input field tap missed (left-clip layout breaks coord guesses); tapview CALCULATE matched but with INCONSISTENT frame-vs-center (frame=234,0,328,48 but center=(281,285)) — hit-frame reporting defect specimen. No hash computed.
 
 cont.7649 (this session, defect #53): ByteArrayOutputStream.write(byte[],off,len) — arguably the most-used stream write in existence — silently clamped negative off/len and truncated overflow instead of throwing IndexOutOfBoundsException. Fixed with the exact java contract (write(byte[]) delegates len=arr.len). 5 pins: negative off/len, overflow, exact-fit content verification, full-array overload unaffected. instantiate census floor re-confirmed 0.01/238ns gzipped cont7648. Suite 1667 green. Next: socket-stream read/write lanes have the identical clamp pattern — same fix applies there.
+
+cont.7647 — qonvert negative-ish: keypad taps pixel-identical (clean timing) + tapview "7" no-match — custom keypad input blocked. Hi-fi converter UI renders though.
