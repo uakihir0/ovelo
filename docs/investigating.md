@@ -46365,3 +46365,5 @@ cont.7308 — oeffi (MAJOR transit) chain positive: region picker correct with n
 cont.7309 — easydice correct empty-state (select-dice prompt + RESET/ROLL controls).
 
 cont.7310 — OPMT menu render positive (correct colorful waves canvas) but PLAY WITH COMPUTER hit-negative (canvas menu family). learndigits negative: mostly blank with cut-off text (measure family).
+
+cont.7311 — soundbored2 positive: correct corkboard texture + correct sound-effect icon grid (drum/cricket/trombone/airhorn) + correct meme image — bitmap pipeline correct.
