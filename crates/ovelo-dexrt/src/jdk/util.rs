@@ -1751,7 +1751,19 @@ pub(crate) fn call(
                         }
                     }
                 }
-                "getStringArray" => Some(Some(arr(vm, "Ljava/lang/String;", vec![]))),
+                "getStringArray" => {
+                    // Real lookup — ListResourceBundle entries can carry
+                    // array values; constant-empty starved them.
+                    let h = args.first().copied().unwrap_or(V::Ref(0));
+                    let key = args.get(1).copied().unwrap_or(V::Ref(0));
+                    let hit = map_get(vm, match h { V::Ref(hh) => hh, _ => 0 }, key);
+                    match hit {
+                        Some(v @ V::Ref(ah)) if matches!(vm.heap.get(ah), Some(crate::Obj::Array { .. })) => {
+                            Some(Some(v))
+                        }
+                        _ => Some(Some(arr(vm, "Ljava/lang/String;", vec![]))),
+                    }
+                }
                 "getKeys" | "keySet" | "containsKey" => {
                     // Real key views over the bundle's map — the constant
                     // empty answers made key enumeration invisible
@@ -5376,6 +5388,47 @@ mod resource_bundle_tests {
                 _ => panic!("keySet must be a list-backed set"),
             },
             _ => panic!("keySet unresolved"),
+        }
+    }
+
+    /// getStringArray reads back array-valued entries — ListResourceBundle
+    /// arrays must not starve.
+    #[test]
+    fn bundle_get_string_array_reads_back_array_value() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let key = crate::jdk::jstr(&mut vm, "list-key");
+        let ex = crate::jdk::jstr(&mut vm, "x");
+        let ey = crate::jdk::jstr(&mut vm, "y");
+        let arr_v = arr(&mut vm, "Ljava/lang/String;", vec![ex, ey]);
+        let b = crate::jdk::host(
+            &mut vm,
+            "Ljava/util/ListResourceBundle;",
+            HostState::Map(vec![(key, arr_v)]),
+        );
+        let r = crate::jdk::call(
+            &mut vm,
+            "Ljava/util/ListResourceBundle;",
+            "getStringArray",
+            "",
+            &[b, key],
+        );
+        match r {
+            Ok(Some(Some(V::Ref(h)))) => match vm.heap.get(h) {
+                Some(crate::Obj::Array { data, .. }) => {
+                    assert_eq!(data.len(), 2, "array value must round-trip with both elements");
+                }
+                _ => panic!("getStringArray must return the array"),
+            },
+            _ => panic!("getStringArray unresolved"),
         }
     }
 
