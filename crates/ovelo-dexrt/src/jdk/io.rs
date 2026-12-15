@@ -637,9 +637,18 @@ pub(crate) fn call(
             }
             match name {
                 "seek" => {
-                    if let Err(e) = f.seek(SeekFrom::Start(
-                        i64v(args.get(1).copied().unwrap_or(V::I64(0))).max(0) as u64,
-                    )) {
+                    // java: negative seek is IOException("Negative seek
+                    // offset") — clamping silently rewound the file, and
+                    // every subsequent read served the wrong bytes
+                    // (defect #76).
+                    let raw_pos = i64v(args.get(1).copied().unwrap_or(V::I64(0)));
+                    if raw_pos < 0 {
+                        return Err(vm.throw_builtin(
+                            "Ljava/io/IOException;",
+                            "Negative seek offset",
+                        ));
+                    }
+                    if let Err(e) = f.seek(SeekFrom::Start(raw_pos as u64)) {
                         return Err(vm.throw_builtin("Ljava/io/IOException;", &e.to_string()));
                     }
                     return Ok(Some(None));
@@ -718,7 +727,18 @@ pub(crate) fn call(
                     return Ok(Some(Some(V::I32(0))));
                 }
                 let timeout_ms = if args.len() >= 2 {
-                    let t = i64v(*args.last().unwrap()).max(0);
+                    let raw_t = i64v(*args.last().unwrap());
+                    // java: negative timeout is IllegalArgumentException
+                    // — clamping to zero meant wait-INDEFINITELY here
+                    // (select(0) shares the no-timeout contract), the
+                    // hang shape again (defect #75).
+                    if raw_t < 0 {
+                        return Err(vm.throw_builtin(
+                            "Ljava/lang/IllegalArgumentException;",
+                            &format!("negative select timeout {raw_t}"),
+                        ));
+                    }
+                    let t = raw_t;
                     // select() with no timeout waits indefinitely —
                     // select(0) shares that contract per the JDK spec.
                     if t == 0 { i64::MAX } else { t }
@@ -39803,6 +39823,45 @@ mod raf_bounds_tests {
             matches!(len, Ok(Some(Some(V::I64(16))))),
             "file content must survive the rejected call"
         );
+    }
+
+    /// defect #76 pin: negative seek is IOException("Negative seek
+    /// offset") — clamping silently rewound the file.
+    #[test]
+    fn raf_seek_negative_throws() {
+        let mut vm = test_vm();
+        let raf = open_raf(&mut vm);
+        let r = crate::jdk::call(
+            &mut vm,
+            "Ljava/io/RandomAccessFile;",
+            "seek",
+            "(J)V",
+            &[raf, V::I64(-3)],
+        );
+        assert!(r.is_err(), "negative seek must throw IOException");
+    }
+
+    /// legal seeks still apply exactly.
+    #[test]
+    fn raf_seek_positive_positions_exactly() {
+        let mut vm = test_vm();
+        let raf = open_raf(&mut vm);
+        let r = crate::jdk::call(
+            &mut vm,
+            "Ljava/io/RandomAccessFile;",
+            "seek",
+            "(J)V",
+            &[raf, V::I64(9)],
+        );
+        assert!(r.is_ok(), "positive seek must apply");
+        let fp = crate::jdk::call(
+            &mut vm,
+            "Ljava/io/RandomAccessFile;",
+            "getFilePointer",
+            "()J",
+            &[raf],
+        );
+        assert!(matches!(fp, Ok(Some(Some(V::I64(9))))), "file pointer reads back 9");
     }
 
     /// positive setLength still truncates/extends legally.
