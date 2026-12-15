@@ -137,10 +137,19 @@ impl<'a> JsonParser<'a> {
         }
     }
     fn value(&mut self) -> Option<JsonValue> {
+        self.value_at(0)
+    }
+    fn value_at(&mut self, depth: u32) -> Option<JsonValue> {
+        // Host-side recursion on untrusted text: cap nesting so a deep
+        // `[[[[...` can't exhaust the native stack — the io.rs parser
+        // has the same cap; this one crashed unbounded (cont.7363).
+        if depth > 128 {
+            return None;
+        }
         self.ws();
         match *self.s.get(self.i)? {
-            b'{' => self.object(),
-            b'[' => self.array(),
+            b'{' => self.object(depth),
+            b'[' => self.array(depth),
             b'"' => self.string().map(JsonValue::Str),
             b't' if self.s[self.i..].starts_with(b"true") => {
                 self.i += 4;
@@ -158,7 +167,7 @@ impl<'a> JsonParser<'a> {
             _ => None,
         }
     }
-    fn object(&mut self) -> Option<JsonValue> {
+    fn object(&mut self, depth: u32) -> Option<JsonValue> {
         self.i += 1;
         let mut out = Vec::new();
         loop {
@@ -173,7 +182,7 @@ impl<'a> JsonParser<'a> {
                 return None;
             }
             self.i += 1;
-            let v = self.value()?;
+            let v = self.value_at(depth + 1)?;
             out.push((k, v));
             self.ws();
             match self.s.get(self.i) {
@@ -186,7 +195,7 @@ impl<'a> JsonParser<'a> {
             }
         }
     }
-    fn array(&mut self) -> Option<JsonValue> {
+    fn array(&mut self, depth: u32) -> Option<JsonValue> {
         self.i += 1;
         let mut out = Vec::new();
         loop {
@@ -195,7 +204,7 @@ impl<'a> JsonParser<'a> {
                 self.i += 1;
                 return Some(JsonValue::Arr(out));
             }
-            out.push(self.value()?);
+            out.push(self.value_at(depth + 1)?);
             self.ws();
             match self.s.get(self.i) {
                 Some(b',') => self.i += 1,
@@ -38061,6 +38070,21 @@ mod json_parser_tests {
     fn parse(s: &str) -> Option<JsonValue> {
         JsonParser { s: s.as_bytes(), i: 0 }.value()
     }
+
+    /// Depth-cap pin (cont.7363): adversarial deep nesting must return
+    /// None gracefully — unbounded host recursion on untrusted JSON
+    /// crashed the native stack before the cap.
+    #[test]
+    fn json_parser_deep_nesting_capped() {
+        let deep = "[".repeat(5000) + &"]".repeat(5000);
+        // must not crash; a None or partial parse both satisfy safety,
+        // but correctness demands None (input exceeds the cap).
+        assert!(parse(&deep).is_none(), "5000-deep nesting rejected");
+        // legitimate nesting within the cap still parses
+        let ok = "[".repeat(100) + "1" + &"]".repeat(100);
+        assert!(parse(&ok).is_some(), "100-deep nesting parses");
+    }
+
 
     /// JSON parser correctness pin (cont.7338): scalars, nesting,
     /// escapes. Baseline behaviors every app's JSON parsing relies on.
