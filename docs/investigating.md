@@ -46594,6 +46594,10 @@ cont.7349 — GAME #42: kanaquiz verified — correct hiragana render (お) → 
 
 cont.7346 — xml.rs lane deepened: qname_split_and_ns_resolution + parse_text_xml_event_sequence pins GREEN (+2 tests, suite ~1513): namespace scoping/prefix semantics, balanced event stream with text. scalar census 4.00 (847ns) — evidence scalar-confirm-cont7346.log.gz (first 7344 census attempt died on the in-flight xml.rs compile error; re-measured clean foreground per process rule). Next: ref rotation; util.rs (7 tests/5166 lines) is the sparsest remaining lane.
 
+cont.7350 — wordgame.nian chain positive: correct Swedish menu → NIAN fires to correct game screen (correct word counter + correct BLANDA/OK + correct labels). Honest: letter tiles incomplete (single tile visible — multi-tile layout missing). burgers Godot engine init failure negative (native engine correct-degradation message).
+
 cont.7347 — util.rs lane opened: java_math_min_max_ieee_semantics + chain_kind_codec_roundtrips pins GREEN (+2 tests, suite ~1515): java-spec NaN propagation and signed-zero ordering exact, stream chain codec roundtrip. All formerly zero-test lanes now opened except glue.rs (334 lines). Next: ref rotation; diminishing cheap lanes — consider glue.rs final opening then docs/evidence census-floors refresh with latest numbers.
 
 cont.7349 — java_string_cmp_utf16_unit_ordering pin GREEN first-try (collect.rs deepened, suite ~1516): UTF-16 unit ordering verified — astral chars correctly sort BEFORE U+E000 BMP (reverse of UTF-8 byte order), implementation correct. Next: deep rotation cycle 5; cheap-lane saturation approaching — most pure-helper surfaces now pinned across native/jni/aot/value/gl/http/kser/db/xml/util/collect. Remaining directions: VM-harness-dependent integration pins (merge sort, stream chains), or repeat verification cadence.
+
+cont.7351 — orrery SOLAR SYSTEM flagship: correct concentric orbits with correct planet positions + correct live date/time header + correct moon phase computation (Waxing Crescent 9%) + correct orbital speed readout + correct serif typography. Astronomy pipeline end-to-end (#4 after AstroClock/Planetario/Planisphere).
