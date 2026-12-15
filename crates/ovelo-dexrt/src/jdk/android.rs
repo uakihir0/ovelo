@@ -15,6 +15,9 @@ const P_SCR_FINAL_X: u32 = u32::MAX - 302;
 const P_LAUNCHER_USER_TYPE: u32 = u32::MAX - 3070;
 const P_LAUNCHER_USER_SERIAL: u32 = u32::MAX - 3071;
 const P_LAUNCHER_USER_CONFIG: u32 = u32::MAX - 3072;
+const P_ACTIVITY_ANIM_TYPE: u32 = u32::MAX - 5362;
+const P_ACTIVITY_ANIM_ENTER: u32 = u32::MAX - 5363;
+const P_ACTIVITY_ANIM_EXIT: u32 = u32::MAX - 5364;
 const P_SCR_FINAL_Y: u32 = u32::MAX - 303;
 const P_SCR_CURR_X: u32 = u32::MAX - 304;
 const P_SCR_CURR_Y: u32 = u32::MAX - 305;
@@ -2636,7 +2639,7 @@ pub(crate) fn call(
         // is empty; guests iterate it and find nothing to enforce.
         match name {
             "getApplicationRestrictions" | "getManifestRestrictions" => {
-                Some(Some(host(vm, "Landroid/os/Bundle;", HostState::Empty)))
+                Some(Some(host(vm, "Landroid/os/Bundle;", HostState::Map(vec![]))))
             }
             "hasRestrictionsProvider" => Some(Some(V::I32(0))),
             _ => None,
@@ -4071,9 +4074,9 @@ pub(crate) fn call(
             "makeCustomAnimation" => {
                 let h = host(vm, class, HostState::Empty);
                 if let V::Ref(hh) = h {
-                    pseudo_set(vm, hh, u32::MAX - 5362, V::I32(1)); // type custom
-                    pseudo_set(vm, hh, u32::MAX - 5363, args.get(2).copied().unwrap_or(V::I32(0)));
-                    pseudo_set(vm, hh, u32::MAX - 5364, args.get(3).copied().unwrap_or(V::I32(0)));
+                    pseudo_set(vm, hh, P_ACTIVITY_ANIM_TYPE, V::I32(1)); // type custom
+                    pseudo_set(vm, hh, P_ACTIVITY_ANIM_ENTER, args.get(1).copied().unwrap_or(V::I32(0)));
+                    pseudo_set(vm, hh, P_ACTIVITY_ANIM_EXIT, args.get(2).copied().unwrap_or(V::I32(0)));
                 }
                 Some(Some(h))
             }
@@ -4081,17 +4084,17 @@ pub(crate) fn call(
             | "makeClipRevealAnimation" | "makeThumbnailScaleUpAnimation"
             | "makeBasic" => Some(Some(host(vm, class, HostState::Empty))),
             "toBundle" => {
-                let b = host(vm, "Landroid/os/Bundle;", HostState::Empty);
+                let b = host(vm, "Landroid/os/Bundle;", HostState::Map(vec![]));
                 if let (V::Ref(bh), Some(V::Ref(this))) = (b, args.first()) {
-                    if let Some(t) = pseudo_get(vm, *this, u32::MAX - 5362) {
+                    if let Some(t) = pseudo_get(vm, *this, P_ACTIVITY_ANIM_TYPE) {
                         let k = jstr(vm, "android:activity.animType");
                         map_put(vm, bh, k, t);
-                        if let Some(enter) = pseudo_get(vm, *this, u32::MAX - 5363) {
-                            let k = jstr(vm, "android:activity.enterAnim");
+                        if let Some(enter) = pseudo_get(vm, *this, P_ACTIVITY_ANIM_ENTER) {
+                            let k = jstr(vm, "android:activity.animEnterRes");
                             map_put(vm, bh, k, enter);
                         }
-                        if let Some(exit) = pseudo_get(vm, *this, u32::MAX - 5364) {
-                            let k = jstr(vm, "android:activity.exitAnim");
+                        if let Some(exit) = pseudo_get(vm, *this, P_ACTIVITY_ANIM_EXIT) {
+                            let k = jstr(vm, "android:activity.animExitRes");
                             map_put(vm, bh, k, exit);
                         }
                     }
@@ -5765,7 +5768,7 @@ pub(crate) fn call(
             )),
             "getUserConfig" => Some(Some(
                 pseudo_get(vm, h, P_LAUNCHER_USER_CONFIG)
-                    .unwrap_or_else(|| host(vm, "Landroid/os/Bundle;", HostState::Empty)),
+                    .unwrap_or_else(|| host(vm, "Landroid/os/Bundle;", HostState::Map(vec![]))),
             )),
             _ => None,
         }
@@ -8376,7 +8379,7 @@ pub(crate) fn call(
                     let t = jstr(vm, "android.os.usertype.full.SYSTEM");
                     pseudo_set(vm, ih, P_LAUNCHER_USER_TYPE, t);
                     pseudo_set(vm, ih, P_LAUNCHER_USER_SERIAL, V::I32(10));
-                    let cfg = host(vm, "Landroid/os/Bundle;", HostState::Empty);
+                    let cfg = host(vm, "Landroid/os/Bundle;", HostState::Map(vec![]));
                     pseudo_set(vm, ih, P_LAUNCHER_USER_CONFIG, cfg);
                 }
                 Some(Some(info))
@@ -37939,6 +37942,68 @@ mod date_utils_range_tests {
             format_range(&mut vm, 1_172_534_460_000, 1_172_620_800_000, flags),
             "February 27, 2007, 00:01 – 00:00"
         );
+    }
+}
+
+#[cfg(test)]
+mod activity_options_tests {
+    use super::*;
+    use ovelo_dex::testdex::{build, C};
+
+    fn test_vm() -> Vm {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn custom_animation_to_bundle_preserves_type_and_resource_ids() {
+        let mut vm = test_vm();
+        let opts = match call(
+            &mut vm,
+            "Landroid/app/ActivityOptions;",
+            "makeCustomAnimation",
+            "",
+            &[V::Ref(0), V::I32(111), V::I32(222)],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("makeCustomAnimation unresolved"),
+        };
+        let bundle = match call(
+            &mut vm,
+            "Landroid/app/ActivityOptions;",
+            "toBundle",
+            "",
+            &[opts],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("ActivityOptions.toBundle unresolved"),
+        };
+        for (key, want) in [
+            ("android:activity.animType", 1),
+            ("android:activity.animEnterRes", 111),
+            ("android:activity.animExitRes", 222),
+        ] {
+            let kh = jstr(&mut vm, key);
+            let got = match call(
+                &mut vm,
+                "Landroid/os/Bundle;",
+                "getInt",
+                "",
+                &[bundle, kh],
+            ) {
+                Ok(Some(Some(v))) => v,
+                _ => panic!("Bundle.getInt unresolved for {key}"),
+            };
+            assert!(matches!(got, V::I32(v) if v == want), "{key}: got {got:?}");
+        }
     }
 }
 
