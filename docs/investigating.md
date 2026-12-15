@@ -46345,3 +46345,5 @@ cont.7298 — OpenTeleScopeVR cross-app battery consistency AGAIN: 100%/30.0°C 
 cont.7299 — billthefarmer WordleSolver (family #25) correct wordle grid: correct color-state letters (green G / yellow Y rows) + correct GREY label — stateful puzzle helper rendering correct.
 
 cont.7300 — lifedots modest positive: correct app bar + correct tab row Statistics/Note/Pictures + correct camera FAB; empty-content degradation correct. dailydozen negative: correct green app bar but content empty (async-data family).
+
+cont.7301 — blokish GAME #38: correct 20x20 Blokus board + correct 3D-shaded polyomino tray + correct player color indicators; swipe-drag MOVES I-piece from tray onto board with correct manipulation overlay (rotation circle + cancel X) — drag pipeline end-to-end. Honest caveat: placement commit not confirmed.
