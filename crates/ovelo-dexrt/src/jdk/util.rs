@@ -5421,6 +5421,105 @@ mod currency_tests {
 }
 
 #[cfg(test)]
+mod uuid_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn uvm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const UUID: &str = "Ljava/util/UUID;";
+
+    /// randomUUID produces distinct values on successive calls.
+    #[test]
+    fn probe_uuid_random_distinct() {
+        let mut vm = uvm();
+        let r1 = crate::jdk::call(&mut vm, UUID, "randomUUID", "()Ljava/util/UUID;", &[]);
+        let r2 = crate::jdk::call(&mut vm, UUID, "randomUUID", "()Ljava/util/UUID;", &[]);
+        match (r1, r2) {
+            (Ok(Some(Some(a))), Ok(Some(Some(b)))) => {
+                let t1 = crate::jdk::call(&mut vm, UUID, "toString", "()Ljava/lang/String;", &[a]);
+                let t2 = crate::jdk::call(&mut vm, UUID, "toString", "()Ljava/lang/String;", &[b]);
+                match (t1, t2) {
+                    (Ok(Some(Some(x))), Ok(Some(Some(y)))) => {
+                        assert_ne!(v_to_s(&mut vm, x), v_to_s(&mut vm, y), "distinct uuids");
+                    }
+                    _ => panic!("toString unresolved"),
+                }
+            }
+            _ => panic!("randomUUID unresolved"),
+        }
+    }
+
+    /// UUID toString shape: 8-4-4-4-12 hex with dashes.
+    #[test]
+    fn probe_uuid_string_shape() {
+        let mut vm = uvm();
+        let r = crate::jdk::call(&mut vm, UUID, "randomUUID", "()Ljava/util/UUID;", &[]);
+        match r {
+            Ok(Some(Some(u))) => {
+                let t = crate::jdk::call(&mut vm, UUID, "toString", "()Ljava/lang/String;", &[u]);
+                match t {
+                    Ok(Some(Some(v))) => {
+                        let s = v_to_s(&mut vm, v);
+                        assert_eq!(s.len(), 36, "36 chars: {s}");
+                        assert_eq!(s.chars().filter(|c| *c == '-').count(), 4, "4 dashes: {s}");
+                    }
+                    _ => panic!("toString unresolved"),
+                }
+            }
+            _ => panic!("randomUUID unresolved"),
+        }
+    }
+
+    /// fromString/toString roundtrips exactly.
+    #[test]
+    fn probe_uuid_roundtrip() {
+        let mut vm = uvm();
+        let orig = "123e4567-e89b-12d3-a456-426614174000";
+        let js = jstr(&mut vm, orig);
+        let r = crate::jdk::call(&mut vm, UUID, "fromString", "(Ljava/lang/String;)Ljava/util/UUID;", &[js]);
+        match r {
+            Ok(Some(Some(u))) => {
+                let t = crate::jdk::call(&mut vm, UUID, "toString", "()Ljava/lang/String;", &[u]);
+                match t {
+                    Ok(Some(Some(v))) => assert_eq!(v_to_s(&mut vm, v), orig, "exact roundtrip"),
+                    _ => panic!("toString unresolved"),
+                }
+            }
+            _ => panic!("fromString unresolved"),
+        }
+    }
+
+    /// equal uuids compare equal.
+    #[test]
+    fn probe_uuid_equality() {
+        let mut vm = uvm();
+        let orig = "123e4567-e89b-12d3-a456-426614174000";
+        let j1 = jstr(&mut vm, orig);
+        let j2 = jstr(&mut vm, orig);
+        let u1 = crate::jdk::call(&mut vm, UUID, "fromString", "(Ljava/lang/String;)Ljava/util/UUID;", &[j1]);
+        let u2 = crate::jdk::call(&mut vm, UUID, "fromString", "(Ljava/lang/String;)Ljava/util/UUID;", &[j2]);
+        match (u1, u2) {
+            (Ok(Some(Some(a))), Ok(Some(Some(b)))) => {
+                let eq = crate::jdk::call(&mut vm, UUID, "equals", "(Ljava/lang/Object;)Z", &[a, b]);
+                assert!(matches!(eq, Ok(Some(Some(V::I32(1))))), "equal uuids equal");
+            }
+            _ => panic!("fromString unresolved"),
+        }
+    }
+}
+
 mod objects_probe_tests {
     use crate::jdk::*;
     use crate::V;
