@@ -48427,3 +48427,17 @@ path. Lane repro guide: log array length at the tlsVersions builder call
 vs the spec field read. This pin was only possible because both cosmetic
 fixes landed — Arrays.toString elements through v_to_s plus Collections
 wrapper delegation — verifying the diagnostic-driven-fix loop end-to-end.
+
+cont.7757 — census tail batch (binary 0bdf81fee):
+sqliteviewer renders blue app bar + search/overflow icons + file browser
+with orange folder icon but listing shows ONLY the '..' parent entry —
+the adapter never populates rows below it (async-fill or content-provider
+family, resembles fossify file-manager empty-list specimen).
+guitarfretboardtrainer renders purple app bar + descriptive copy but the
+'Beginner'-ish label is clipped at the RIGHT window edge (right-clip
+family again) and the fretboard/interactive area below is blank —
+partial shell. simpletimetracker window opens but interior is pure
+blank white (stdev 0) — true NOWIN-content specimen. NOTE: the mean-px
+u>150 census classifier is FOOLED by blank white windows; corrected
+metric is interior crop (x45-385,y60-835 of 428x880) stdev — use that
+for future census automation.
