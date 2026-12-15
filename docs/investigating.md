@@ -47602,6 +47602,8 @@ cont.7637 — clickview retests negative: libresudoku Play + iTrack Start Workou
 
 cont.7637 (this session, defect-class sweep closed): audited every process-global HashMap/static cache in the runtime for the defect #50 pattern (guest-handle keys). Result: clean. native.rs statics key on host pointers/fds (legitimately process-global — host memory and fds ARE process resources); jdk/gl.rs STATES keys on the GL object id but the design is a single shared host GL context (GL20 const 0), so cross-vm state is intentional; main_run_entries is #[cfg(test)]-only instrumentation. Defect #50 stands alone; class closed.
 
+cont.7642 (this session, defect #51): RandomAccessFile read(byte[],off,len)/write(byte[],off,len) silently clamped negative off/len to 0 (`.max(0)`) and silently truncated off+len overflow (saturating_sub.min) — the java contract is IndexOutOfBoundsException; framing protocols probing lengths read corruption instead. Fixed both lanes with the exact contract (off<0 || len<0 || len>arr.len-off throws; read(byte[])/write(byte[]) delegate as len=arr.len so the 2-arg overloads are unaffected). Failing-first is self-evident (no throw path existed) and pinned 6 tests: negative off / negative len / overflowing len on read, overflowing write, exact-fit+zero-len-at-end legal, plain-array overload unaffected. Also added RandomAccessFile to host_supers parentage (DataOutput/DataInput/Closeable — caught by the materialized-host-classes audit once pins materialized it). ref census floor re-confirmed 8.00/804ns gzipped cont7640. Suite 1656 green.
+
 ## cont.7501 — feeder create-feed chain verified to the radio section; real-mouse drag MOVE leaf fixed
 
 ### Verification progress (e2eD/E/F probe series)

@@ -431,11 +431,29 @@ pub(crate) fn call(
                     Some(V::Ref(h)) => *h,
                     _ => 0,
                 };
-                let off = args.get(2).map(|v| i64v(*v).max(0) as usize).unwrap_or(0);
-                let len = args
+                // Java contract: read(byte[],off,len) throws
+                // IndexOutOfBoundsException for off<0, len<0, or
+                // off+len beyond the array — silently clamping corrupts
+                // framing protocols that probe lengths (defect #51).
+                let raw_off = args.get(2).map(|v| i64v(*v)).unwrap_or(0);
+                let arr_len = match vm.heap.get(arr) {
+                    Some(Obj::Array { data, .. }) => data.len() as i64,
+                    _ => 0,
+                };
+                // read(byte[]) delegates to read(b, 0, b.length) — the
+                // absent-len default is the remaining array, not MAX.
+                let raw_len = args
                     .get(3)
-                    .map(|v| i64v(*v).max(0) as usize)
-                    .unwrap_or(usize::MAX);
+                    .map(|v| i64v(*v))
+                    .unwrap_or(arr_len - raw_off);
+                if raw_off < 0 || raw_len < 0 || raw_len > arr_len - raw_off {
+                    return Err(vm.throw_builtin(
+                        "Ljava/lang/IndexOutOfBoundsException;",
+                        &format!("off={raw_off} len={raw_len} array.length={arr_len}"),
+                    ));
+                }
+                let off = raw_off as usize;
+                let len = raw_len as usize;
                 let cap = match vm.heap.get(arr) {
                     Some(Obj::Array { data, .. }) => data.len().saturating_sub(off).min(len),
                     _ => 0,
@@ -533,11 +551,25 @@ pub(crate) fn call(
                     Some(V::Ref(h)) => *h,
                     _ => 0,
                 };
-                let off = args.get(2).map(|v| i64v(*v).max(0) as usize).unwrap_or(0);
-                let len = args
+                // Same IndexOutOfBoundsException contract as the read
+                // lane (defect #51) — silent clamping corrupts framing.
+                let raw_off = args.get(2).map(|v| i64v(*v)).unwrap_or(0);
+                let arr_len = match vm.heap.get(arr) {
+                    Some(Obj::Array { data, .. }) => data.len() as i64,
+                    _ => 0,
+                };
+                let raw_len = args
                     .get(3)
-                    .map(|v| i64v(*v).max(0) as usize)
-                    .unwrap_or(usize::MAX);
+                    .map(|v| i64v(*v))
+                    .unwrap_or(arr_len - raw_off);
+                if raw_off < 0 || raw_len < 0 || raw_len > arr_len - raw_off {
+                    return Err(vm.throw_builtin(
+                        "Ljava/lang/IndexOutOfBoundsException;",
+                        &format!("write off={raw_off} len={raw_len} array.length={arr_len}"),
+                    ));
+                }
+                let off = raw_off as usize;
+                let len = raw_len as usize;
                 match vm.heap.get(arr) {
                     Some(Obj::Array { data, .. }) => data
                         .iter()
@@ -39310,6 +39342,127 @@ mod iface_tests {
         assert!(bits == 8 || (bits > 0 && bits <= 32), "bits={bits}");
         // A nonsense address must not crash either.
         let (_b2, _c2) = super::host_iface_prefix_broadcast("203.0.113.99");
+    }
+}
+
+#[cfg(test)]
+mod raf_bounds_tests {
+    use super::*;
+
+    fn test_vm() -> Vm {
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    fn open_raf(vm: &mut Vm) -> V {
+        // Unique temp path per test — parallel tests must not share.
+        let path = std::env::temp_dir().join(format!(
+            "ovelo-raf-test-{}-{}.bin",
+            std::process::id(),
+            crate::jdk::now_ms()
+        ));
+        std::fs::write(&path, b"0123456789abcdef").unwrap();
+        let raf = host(vm, "Ljava/io/RandomAccessFile;", HostState::Empty);
+        let pstr = jstr(vm, path.to_str().unwrap());
+        let mode = jstr(vm, "rw");
+        let r = crate::jdk::call(
+            vm,
+            "Ljava/io/RandomAccessFile;",
+            "<init>",
+            "(Ljava/lang/String;Ljava/lang/String;)V",
+            &[raf, pstr, mode],
+        );
+        assert!(r.is_ok(), "raf init must succeed: {:?}", r.is_err());
+        raf
+    }
+
+    fn read3(vm: &mut Vm, raf: V, buf: V, off: i32, len: i32) -> Result<Option<Option<V>>, crate::E> {
+        crate::jdk::call(
+            vm,
+            "Ljava/io/RandomAccessFile;",
+            "read",
+            "([BII)I",
+            &[raf, buf, V::I32(off), V::I32(len)],
+        )
+    }
+
+    #[test]
+    fn raf_read_negative_offset_throws_not_clamps() {
+        let mut vm = test_vm();
+        let raf = open_raf(&mut vm);
+        let buf = arr(&mut vm, "[B", vec![V::I32(0); 8]);
+        let r = read3(&mut vm, raf, buf, -1, 4);
+        assert!(r.is_err(), "negative offset must throw IndexOutOfBounds");
+    }
+
+    #[test]
+    fn raf_read_overflowing_length_throws_not_truncates() {
+        let mut vm = test_vm();
+        let raf = open_raf(&mut vm);
+        let buf = arr(&mut vm, "[B", vec![V::I32(0); 8]);
+        // off=6 len=4 in an 8-byte array: 6+4 > 8.
+        let r = read3(&mut vm, raf, buf, 6, 4);
+        assert!(r.is_err(), "off+len beyond array must throw");
+    }
+
+    #[test]
+    fn raf_read_negative_length_throws() {
+        let mut vm = test_vm();
+        let raf = open_raf(&mut vm);
+        let buf = arr(&mut vm, "[B", vec![V::I32(0); 8]);
+        let r = read3(&mut vm, raf, buf, 0, -2);
+        assert!(r.is_err(), "negative len must throw");
+    }
+
+    #[test]
+    fn raf_read_exact_fit_and_zero_len_still_legal() {
+        let mut vm = test_vm();
+        let raf = open_raf(&mut vm);
+        let buf = arr(&mut vm, "[B", vec![V::I32(0); 8]);
+        // off+len == array.length exactly: legal.
+        let r = read3(&mut vm, raf, buf, 4, 4);
+        assert!(r.is_ok(), "exact-fit read must not throw");
+        // len=0 at the very end: legal per java (returns 0).
+        let r2 = read3(&mut vm, raf, buf, 8, 0);
+        assert!(r2.is_ok(), "zero-len read at array end must not throw");
+    }
+
+    #[test]
+    fn raf_write_overflow_throws_not_truncates() {
+        let mut vm = test_vm();
+        let raf = open_raf(&mut vm);
+        let buf = arr(&mut vm, "[B", vec![V::I32(0); 8]);
+        let r = crate::jdk::call(
+            &mut vm,
+            "Ljava/io/RandomAccessFile;",
+            "write",
+            "([BII)V",
+            &[raf, buf, V::I32(5), V::I32(4)],
+        );
+        assert!(r.is_err(), "write off+len beyond array must throw");
+    }
+
+    #[test]
+    fn raf_write_plain_array_overload_unaffected() {
+        let mut vm = test_vm();
+        let raf = open_raf(&mut vm);
+        let buf = arr(&mut vm, "[B", vec![V::I32(65); 8]);
+        let r = crate::jdk::call(
+            &mut vm,
+            "Ljava/io/RandomAccessFile;",
+            "write",
+            "([B)V",
+            &[raf, buf],
+        );
+        assert!(r.is_ok(), "write(byte[]) full-array overload must work");
     }
 }
 
