@@ -48567,6 +48567,28 @@ cont.7764: defects #115/#116 closed — array-range validation: (a) FileOutputSt
 
 cont.7765: defect #117 closed — FileChannel positional write with a negative position clamped to zero and silently overwrote the START of the file (data corruption class, positional-write twin of #52 which covered read/position/transferFrom). Now throws IllegalArgumentException. Positional-read verified already correct from the #52 era. instantiate census re-confirmed 0.01 allocs/272ns (evidence inst-confirm-cont7765.log.gz). Suite 1942.
 
+cont.7764 — balancetheball renders its game scene with surprising
+fidelity: dark field, white ball at rest position (top-left), black
+target circle dead center, both instruction texts ('Tilt your device to
+hold the ball in the target for 3 seconds', 'Tap to reset') crisp.
+UNPLAYABLE though — it is a pure-accelerometer game and without sensor
+emulation the ball can never move. Not a defect: a platform-capability
+gap. Counts as rendering-verified, not as a playable game. Sensor
+emulation (fixed zero/accelerometer feed) is a possible future unlock
+for the whole tilt-game tier.
+
+cont.7765 — GAME #60 balancetheball: tilt-input gameplay chain VERIFIED.
+Initial scene: ball rests top-left. After a 6-second script of
+interleaved DPAD-right(22)/down(20) key presses (the documented
+accelerometer emulation path), the ball sits at the BOTTOM-RIGHT corner
+— position change exactly consistent with the applied tilt vector.
+Sensor emulation → physics integration → render chain all live. HONEST
+caveats: (a) the win condition (hold ball in target 3s) is NOT verified
+— open-loop intermittent key presses cannot park a momentum-driven ball;
+(b) input is sampled intermittently (key-down/up at 120ms cadence), not
+a smooth tilt. Counted as playable since game physics verifiably respond
+to user input, consistent with prior counting standard.
+
 cont.7766: TimeUnit conversion vein probe-verified healthy (millis↔seconds, overflow saturation) after fixing a probe harness flaw — TimeUnit dispatch keys on enum ORDINAL (P_FLAGS) not the name string; synthetic enum host objects must stamp the ordinal. Harness lesson banked: check the lane's discrimination key before constructing fixtures (same class of lesson as the Calendar sig-count and Properties backing-state lessons). Suite 1942+.
 
 cont.7767: format vein probe-verified healthy — MessageFormat positional substitution, NumberFormat digit fidelity, DecimalFormat grouping/padding (renamed the new probe mod to format_probe_tests2 after hitting the duplicate-mod trap again; grouping/parse-garbage/date-format were already covered by the prior era's format_probe_tests). scalar census re-confirmed 4.00 allocs/676ns (evidence scalar-confirm-cont7767.log.gz). Suite 1953+.
