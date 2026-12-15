@@ -15614,13 +15614,46 @@ fn textutils_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
         }
         "ellipsize" | "commaEllipsize" | "stringOrSpannedString" => Some(args.first().copied()),
         "copy" | "getChars" => {
+            // java char[] holds UTF-16 UNITS — writing one char per slot
+            // drops the low surrogate of every astral char, and getChars
+            // was entirely unimplemented (silent data loss for every
+            // caller — cont.7360). Semantics:
+            //   copy(CharSequence, char[]) — whole string into dst start.
+            //   getChars(s, start, end, dest, destoff) — unit range copy
+            //   with start/end/destoff in UTF-16 units.
+            let src = sv(vm, args[0]).unwrap_or_default();
+            let units = ovelo_dex::utf16_units(&src);
             if name == "copy" {
-                let (src, dst) = (sv(vm, args[0]).unwrap_or_default(), args[3]);
+                if let V::Ref(dh) = args.get(1).copied().unwrap_or(V::I32(0)) {
+                    if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(dh) {
+                        for (i, u) in units.iter().enumerate() {
+                            if i < data.len() {
+                                data[i] = V::I32(*u as i32);
+                            }
+                        }
+                    }
+                }
+            } else {
+                let (start, end) = (
+                    i32v(args.get(1).copied().unwrap_or(V::I32(0))) as usize,
+                    i32v(args.get(2).copied().unwrap_or(V::I32(0))) as usize,
+                );
+                let (dst, destoff) = (
+                    args.get(3).copied().unwrap_or(V::I32(0)),
+                    i32v(args.get(4).copied().unwrap_or(V::I32(0))) as usize,
+                );
                 if let V::Ref(dh) = dst {
                     if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(dh) {
-                        for (i, c) in src.chars().enumerate() {
-                            if i < data.len() {
-                                data[i] = V::I32(c as i32);
+                        let end = end.min(units.len());
+                        for (k, u) in units
+                            .iter()
+                            .enumerate()
+                            .take(end)
+                            .skip(start.min(end))
+                        {
+                            let slot = destoff + (k - start.min(end));
+                            if slot < data.len() {
+                                data[slot] = V::I32(*u as i32);
                             }
                         }
                     }
@@ -38043,5 +38076,84 @@ mod json_parser_tests {
             Some(JsonValue::Str(s)) => assert_eq!(s, "héllo", "utf8 must not latin-1 mangle"),
             other => panic!("expected string, got {other:?}"),
         }
+    }
+}
+
+
+#[cfg(test)]
+mod getchars_tests {
+    use super::*;
+    use ovelo_dex::testdex::*;
+
+    fn df_vm() -> Vm {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    fn carray(vm: &mut Vm, len: usize) -> u32 {
+        vm.heap.alloc(Obj::Array {
+            elem: "C".to_string(),
+            data: vec![V::I32(0); len],
+        })
+    }
+
+    fn arr_vals(vm: &Vm, h: u32) -> Vec<i32> {
+        match vm.heap.get(h) {
+            Some(Obj::Array { data, .. }) => data
+                .iter()
+                .map(|v| if let V::I32(x) = v { *x } else { -1 })
+                .collect(),
+            other => panic!("not array: {other:?}"),
+        }
+    }
+
+    /// getChars pin (cont.7360): java char[] holds UTF-16 UNITS —
+    /// copying a string containing an astral char must write the
+    /// surrogate pair into TWO slots, at the correct destoff, only
+    /// within [start, end). Before the fix getChars was entirely
+    /// unimplemented (silent data loss) and copy wrote chars per-slot.
+    #[test]
+    fn getchars_copies_utf16_units_with_offsets() {
+        let mut vm = df_vm();
+        // "ab\u{1F600}c" — units: a b hi lo c (indices 0..4)
+        let s = jstr(&mut vm, "ab\u{1F600}c");
+        let ah = carray(&mut vm, 8);
+        let r = textutils_call(
+            &mut vm,
+            "getChars",
+            &[s, V::I32(1), V::I32(4), V::Ref(ah), V::I32(2)],
+        );
+        assert!(r.is_ok());
+        let vals = arr_vals(&vm, ah);
+        assert_eq!(vals[0], 0, "before destoff untouched");
+        assert_eq!(vals[1], 0, "before destoff untouched");
+        assert_eq!(vals[2], 'b' as i32, "start=1 begins at b");
+        assert_eq!(vals[3], 0xD83D, "astral HIGH surrogate own slot");
+        assert_eq!(vals[4], 0xDE00, "astral LOW surrogate own slot");
+        assert_eq!(vals[5], 0, "end=4 exclusive — c not copied");
+    }
+
+    /// copy pin: whole-string copy also writes surrogate pairs into
+    /// two slots and never overflows the destination.
+    #[test]
+    fn copy_writes_surrogate_pairs() {
+        let mut vm = df_vm();
+        let s = jstr(&mut vm, "\u{1F600}x");
+        let ah = carray(&mut vm, 4);
+        let r = textutils_call(&mut vm, "copy", &[s, V::Ref(ah)]);
+        assert!(r.is_ok());
+        let vals = arr_vals(&vm, ah);
+        assert_eq!(vals[0], 0xD83D);
+        assert_eq!(vals[1], 0xDE00);
+        assert_eq!(vals[2], 'x' as i32);
+        assert_eq!(vals[3], 0, "no overflow past string end");
     }
 }
