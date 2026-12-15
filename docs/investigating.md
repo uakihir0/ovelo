@@ -48889,6 +48889,20 @@ Password label, button icon misalignment on onboarding.
 
 cont.7789: defect #132 closed — String.getBytes(charsetName) silently fell to the UTF-8 default for unknown charset names instead of throwing UnsupportedEncodingException, producing wrongly-encoded bytes with no signal. Now throws exactly per java (validated only when a name is passed; no-arg stays UTF-8 by contract). BitSet contracts all healthy (set/get/cardinality/flip/nextSetBit/negative-throws/high-bits). string compareTo signs/equals-null-false/intern healthy. Suite 2085.
 
+cont.7790 — Fossify Math input starvation root-caused and FIXED: not a
+semantic regression but frame-loop starvation — has_custom_draw re-asked
+the onDraw/dispatchDraw chain question per view per frame, each lookup
+paying a string format even on memo hits. sample(1) showed the main
+thread dominated by find_method_on_chain_sig→format_inner inside
+pump_gl_frames. Fixed with a per-class memo (tests 2085 green). After
+the fix the input script completes all four clicks — BUT per-click
+latency remains ~10-15s wall time per digit (display reached "7+3" at
+47s). The remaining per-click cost is dex interpretation volume in the
+listener+invalidate+render cycle — the deepest shared wall behind
+"async fill never completes" and "tap does nothing" observations
+everywhere. Lane note: interaction responsiveness, not just boot
+latency, is dominated by interpreter throughput.
+
 cont.7790: datastream + legacy-collection contract probes all healthy — DataOutput/InputStream int/long/UTF big-endian roundtrips, EOF read throws EOFException; Vector elementAt/addElement legacy API, Enumeration walk/exhaustion, Stack peek-non-destructive/empty-pop-EmptyStackException, Hashtable roundtrip + null-value rejection. Saturation evidence continues to accumulate: the defect-discovery rate across core-java contract probing has collapsed (last 6 batches fully green on first pass except #130-#132).
 
 ## cont.7789 — Uri.getQueryParameters plural: the type-safe navigation root cause
