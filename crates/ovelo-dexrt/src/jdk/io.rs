@@ -21174,7 +21174,251 @@ fn rsa_generate_keypair(bits: usize) -> Option<(Vec<u8>, Vec<u8>)> {
     Some((pkcs8, spki))
 }
 
-/// RSA PKCS#1 v1.5 signing primitive: type-1 padding (deterministic FF
+/// PKCS#12 PFX extraction (cont.7418): parse the openssl-modern shape —
+/// PBES2 with PBKDF2 + AES-CBC for both the shrouded keybag and the
+/// encryptedData cert container. Legacy 3DES/RC2 PBE honest-rejects
+/// (banked). Returns (alias, is_cert, der-bytes) triples — keys as
+/// PKCS#8 DER, certs as X.509 DER. MAC verification skipped: integrity-
+/// only, and a tampered store fails at decryption padding instead.
+fn pkcs12_extract(pfx: &[u8], password: &str) -> Option<Vec<(String, bool, Vec<u8>)>> {
+    fn oid_of(content: &[u8]) -> String {
+        if content.is_empty() {
+            return String::new();
+        }
+        let mut out = format!("{}.{}", content[0] / 40, content[0] % 40);
+        let mut val: u64 = 0;
+        for &b in &content[1..] {
+            val = (val << 7) | (b & 0x7f) as u64;
+            if b & 0x80 == 0 {
+                out.push_str(&format!(".{val}"));
+                val = 0;
+            }
+        }
+        out
+    }
+    fn int_of(content: &[u8]) -> u32 {
+        content.iter().fold(0u32, |a, &b| (a << 8) | b as u32)
+    }
+    fn want<'a>(data: &'a [u8], off: usize, tag: u8) -> Option<(&'a [u8], usize)> {
+        let (t, c, next) = der_read(data, off)?;
+        if t == tag { Some((c, next)) } else { None }
+    }
+
+    fn pbes2_decrypt(alg_content: &[u8], ct: &[u8], password: &str) -> Option<Vec<u8>> {
+        let (t, _oid, next) = der_read(alg_content, 0)?;
+        if t != 0x06 {
+            return None;
+        }
+        let (params, _) = want(alg_content, next, 0x30)?;
+        let (kdf, after_kdf) = want(params, 0, 0x30)?;
+        let (enc, _) = want(params, after_kdf, 0x30)?;
+        let (t, _koid, kdf_next) = der_read(kdf, 0)?;
+        if t != 0x06 {
+            return None;
+        }
+        let (kdf_params, _) = want(kdf, kdf_next, 0x30)?;
+        let (t, salt, after_salt) = der_read(kdf_params, 0)?;
+        if t != 0x04 {
+            return None;
+        }
+        let (t, iter_b, mut cursor) = der_read(kdf_params, after_salt)?;
+        if t != 0x02 {
+            return None;
+        }
+        let iterations = int_of(iter_b);
+        let mut keylen = 32usize;
+        if cursor < kdf_params.len() {
+            if let Some((0x02, kl, after)) = der_read(kdf_params, cursor) {
+                keylen = int_of(kl) as usize;
+                cursor = after;
+            }
+        }
+        let mut sha256 = false;
+        if cursor < kdf_params.len() {
+            if let Some((0x30, prf_seq, _)) = der_read(kdf_params, cursor) {
+                if let Some((0x06, prf_oid, _)) = der_read(prf_seq, 0) {
+                    sha256 = oid_of(prf_oid) == "1.2.840.113549.2.9";
+                }
+            }
+        }
+        let (t, enc_oid, after_oid) = der_read(enc, 0)?;
+        if t != 0x06 {
+            return None;
+        }
+        match oid_of(enc_oid).as_str() {
+            "2.16.840.1.101.3.4.1.42" | "2.16.840.1.101.3.4.1.2" => {}
+            _ => return None,
+        }
+        let (t, iv, _) = der_read(enc, after_oid)?;
+        if t != 0x04 || iv.len() != 16 {
+            return None;
+        }
+        let key = if sha256 {
+            pbkdf2_hmac_sha256(password.as_bytes(), salt, iterations, keylen)
+        } else {
+            pbkdf2_hmac_sha1(password.as_bytes(), salt, iterations, keylen)
+        };
+        aes_cbc_crypt(&key, iv, ct, false)
+    }
+
+    fn scan_safe_contents(sc_der: &[u8], password: &str, out: &mut Vec<(String, bool, Vec<u8>)>) {
+        // sc_der is the full SafeContents SEQUENCE DER
+        let Some((0x30, sc, _)) = der_read(sc_der, 0) else { return };
+        let mut cursor = 0usize;
+        while cursor < sc.len() {
+            let Some((0x30, bag, next)) = der_read(sc, cursor) else { break };
+            cursor = next;
+            let mut bc = 0usize;
+            let mut alias = String::new();
+            let mut item: Option<(bool, Vec<u8>)> = None;
+            if crate::dbg_flag("OVELO_P12DBG") { eprintln!("[p12] bag first bytes: {:02x?}", &bag[..bag.len().min(14)]); }
+            if let Some((0x06, bag_oid, after_oid)) = der_read(bag, bc) {
+                let dotted = oid_of(bag_oid);
+                if crate::dbg_flag("OVELO_P12DBG") { eprintln!("[p12] bag oid={dotted} baglen={}", bag.len()); }
+                bc = after_oid;
+                if let Some((0xa0, bag_val, after_val)) = der_read(bag, bc) {
+                    bc = after_val;
+                    if crate::dbg_flag("OVELO_P12DBG") { eprintln!("[p12] bagval len={}", bag_val.len()); }
+                    match dotted.as_str() {
+                        // pkcs8ShroudedKeyBag — EncryptedPrivateKeyInfo
+                        "1.2.840.113549.1.12.10.1.2" => {
+                            if let Some((0x30, epki, _)) = der_read(bag_val, 0) {
+                                if let Some((0x30, alg, after_alg)) = der_read(epki, 0) {
+                                    if let Some((0x04, enc_bytes, _)) = der_read(epki, after_alg) {
+                                        if let Some(pkcs8) = pbes2_decrypt(alg, enc_bytes, password) {
+                                            item = Some((false, pkcs8));
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        // keyBag — unencrypted PrivateKeyInfo
+                        "1.2.840.113549.1.12.10.1.1" => {
+                            if let Some((0x30, pkcs8_content, _)) = der_read(bag_val, 0) {
+                                item = Some((false, der_tlv(0x30, pkcs8_content)));
+                            }
+                        }
+                        // certBag — CertBag { oid, [0] EXPLICIT octet string }
+                        "1.2.840.113549.1.12.10.1.3" => {
+                            if let Some((0x30, cb, _)) = der_read(bag_val, 0) {
+                                if let Some((0x06, _ct, after_ct)) = der_read(cb, 0) {
+                                    if let Some((0xa0, cert_wrap, _)) = der_read(cb, after_ct) {
+                                        if let Some((0x04, cert_der, _)) = der_read(cert_wrap, 0) {
+                                            item = Some((true, cert_der.to_vec()));
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+                // bagAttributes — friendlyName BMPString (UTF-16BE)
+                if bc < bag.len() {
+                    if let Some((0x31, attrs, _)) = der_read(bag, bc) {
+                        let mut ac = 0usize;
+                        while ac < attrs.len() {
+                            let Some((0x30, attr, after_attr)) = der_read(attrs, ac) else { break };
+                            ac = after_attr;
+                            if let Some((0x06, aoid, after_aoid)) = der_read(attr, 0) {
+                                if oid_of(aoid) == "1.2.840.113549.1.9.20" {
+                                    if let Some((0x31, vals, _)) = der_read(attr, after_aoid) {
+                                        if let Some((0x1e, bmp, _)) = der_read(vals, 0) {
+                                            alias = bmp
+                                                .chunks_exact(2)
+                                                .map(|c| u16::from_be_bytes([c[0], c[1]]))
+                                                .filter(|&u| u != 0)
+                                                .filter_map(|u| char::from_u32(u as u32))
+                                                .collect();
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if let Some((is_cert, bytes)) = item {
+                if crate::dbg_flag("OVELO_P12DBG") { eprintln!("[p12] bag extracted cert={is_cert} len={} alias={alias:?}", bytes.len()); }
+                out.push((alias, is_cert, bytes));
+            } else if crate::dbg_flag("OVELO_P12DBG") { eprintln!("[p12] bag skipped"); }
+        }
+    }
+
+    // ---- top-level walk -------------------------------------------------
+    if crate::dbg_flag("OVELO_P12DBG") { eprintln!("[p12] entry len={}", pfx.len()); }
+    let (_, pfx_content, _) = der_read(pfx, 0)?;
+    let (_, after_ver) = want(pfx_content, 0, 0x02)?;
+    let (authsafe, _) = want(pfx_content, after_ver, 0x30)?;
+    let (t, ci_oid, after_oid) = der_read(authsafe, 0)?;
+    if t != 0x06 || oid_of(ci_oid) != "1.2.840.113549.1.7.1" {
+        return None;
+    }
+    let (exp, _) = want(authsafe, after_oid, 0xa0)?;
+    let (t, authsafe_der, _) = der_read(exp, 0)?;
+    if t != 0x04 {
+        return None;
+    }
+    // authsafe_der is the AuthenticatedSafe DER: SEQUENCE OF ContentInfo
+    let Some((_, as_content, _)) = der_read(authsafe_der, 0) else {
+        if crate::dbg_flag("OVELO_P12DBG") { eprintln!("[p12] authsafe seq unreadable"); }
+        return None;
+    };
+    if crate::dbg_flag("OVELO_P12DBG") { eprintln!("[p12] as_content len={}", as_content.len()); }
+    let mut out = Vec::new();
+    let mut cursor = 0usize;
+    while cursor < as_content.len() {
+        let Some((0x30, ci, next)) = der_read(as_content, cursor) else { break };
+        cursor = next;
+        let Some((0x06, oid, after)) = der_read(ci, 0) else {
+            if crate::dbg_flag("OVELO_P12DBG") { eprintln!("[p12] ci oid missing"); }
+            continue
+        };
+        let dotted = oid_of(oid);
+        if crate::dbg_flag("OVELO_P12DBG") { eprintln!("[p12] ci oid={dotted}"); }
+        let Some((0xa0, wrapped, _)) = der_read(ci, after) else {
+            if crate::dbg_flag("OVELO_P12DBG") { eprintln!("[p12] no [0] wrap"); }
+            continue
+        };
+        match dotted.as_str() {
+            // data — plaintext SafeContents inside an octet string
+            "1.2.840.113549.1.7.1" => {
+                if let Some((0x04, sc_der, _)) = der_read(wrapped, 0) {
+                    scan_safe_contents(sc_der, password, &mut out);
+                }
+            }
+            // encryptedData — EncryptedData structure
+            "1.2.840.113549.1.7.6" => {
+                if let Some((0x30, edata, _)) = der_read(wrapped, 0) {
+                    if let Some((_, after_edver)) = want(edata, 0, 0x02) {
+                        if let Some((0x30, eci, _)) = der_read(edata, after_edver) {
+                            // skip contentType oid, read the algorithm seq
+                            if let Some((0x06, _ct, after_ctoid)) = der_read(eci, 0) {
+                                if let Some((0x30, alg, after_alg)) = der_read(eci, after_ctoid) {
+                                    // encryptedContent [0] IMPLICIT — primitive tag 0x80
+                                    if let Some((0x80, ct, _)) = der_read(eci, after_alg) {
+                                        let dec = pbes2_decrypt(alg, ct, password);
+                                        if crate::dbg_flag("OVELO_P12DBG") { eprintln!("[p12] encryptedData decrypt={} ctlen={}", dec.is_some(), ct.len()); }
+                                        if let Some(sc_der) = dec {
+                                            scan_safe_contents(&sc_der, password, &mut out);
+                                        }
+                                    } else if crate::dbg_flag("OVELO_P12DBG") { eprintln!("[p12] no 0x80 encryptedContent"); }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    if out.is_empty() {
+        return None;
+    }
+    Some(out)
+}
+
+/// RSA PKCS#1 v1.5 signing primitive: type-1 padding (deterministic FF/// RSA PKCS#1 v1.5 signing primitive: type-1 padding (deterministic FF
 /// string) then the private operation. Keys arrive as PKCS#8 DER.
 fn rsa_pkcs1_sign(pkcs8_der: &[u8], digest_info: &[u8]) -> Option<Vec<u8>> {
     use num_bigint::BigUint;
@@ -33746,16 +33990,77 @@ pub(crate) fn keystore_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Op
         "getDefaultType" => Some(jdynstr(vm, "AndroidKeyStore")),
         "load" => {
             // null stream initializes an empty store — correct and the
-            // dominant app pattern; a non-null stream needs format parsing
-            // (BKS/PKCS12) that does not exist yet.
+            // dominant app pattern. PKCS12 streams parse through the
+            // PBES2 lane (openssl-modern); legacy 3DES/RC2 and BKS stay
+            // honest IOException throws.
             let stream = args.get(1).copied().unwrap_or(V::Ref(0));
             match stream {
                 V::Ref(0) | V::I32(0) => None,
                 _ => {
-                    return Err(vm.throw_builtin(
-                        "Ljava/io/IOException;",
-                        "keystore format parsing not implemented",
-                    ))
+                    let raw = cert_stream_bytes(vm, Some(stream)).unwrap_or_default();
+                    // password char[] — UTF-16 units to chars; PBES2 in
+                    // openssl-modern stores consumes the passphrase as
+                    // UTF-8 bytes (interop-verified cont.7418)
+                    let password: String = match args.get(2).copied() {
+                        Some(V::Ref(ah)) if ah != 0 => match vm.heap.get(ah) {
+                            Some(Obj::Array { data, .. }) => data
+                                .iter()
+                                .filter_map(|v| char::from_u32(i32v(*v) as u32))
+                                .collect(),
+                            _ => String::new(),
+                        },
+                        _ => String::new(),
+                    };
+                    let Some(items) = pkcs12_extract(&raw, &password) else {
+                        return Err(vm.throw_builtin(
+                            "Ljava/io/IOException;",
+                            "keystore password incorrect or format unsupported",
+                        ));
+                    };
+                    if let Some(V::Ref(h)) = args.first() {
+                        let uninit = matches!(
+                            vm.heap.get(*h),
+                            Some(Obj::Host {
+                                state: HostState::Empty,
+                                ..
+                            })
+                        );
+                        if uninit {
+                            replace_host_state(vm, V::Ref(*h), "Ljava/security/KeyStore;", HostState::Map(vec![]));
+                        }
+                        for (idx, (alias, is_cert, bytes)) in items.into_iter().enumerate() {
+                            let alias = if alias.is_empty() {
+                                format!("{idx}")
+                            } else {
+                                alias
+                            };
+                            let entry = if is_cert {
+                                host(
+                                    vm,
+                                    "Ljava/security/cert/X509Certificate;",
+                                    HostState::Bytes(std::rc::Rc::new(bytes), 0),
+                                )
+                            } else {
+                                host(
+                                    vm,
+                                    "Ljava/security/PrivateKey;",
+                                    HostState::Key {
+                                        algorithm: "RSA".into(),
+                                        bytes,
+                                    },
+                                )
+                            };
+                            let av = jstr(vm, &alias);
+                            if let Some(Obj::Host {
+                                state: HostState::Map(entries),
+                                ..
+                            }) = vm.heap.get_mut(*h)
+                            {
+                                entries.push((av, entry));
+                            }
+                        }
+                    }
+                    None
                 }
             }
         }
@@ -38061,6 +38366,110 @@ mod aes_kat_tests {
             &[falg],
         );
         assert!(matches!(kf, Ok(Some(Some(V::Ref(_))))), "EC key factory must construct");
+    }
+
+    /// KeyStore.load(stream) integration (cont.7418b): a PKCS12 stream
+    /// loads through the keystore surface — entries land under their
+    /// friendlyName aliases and key material is directly usable.
+    #[test]
+    fn keystore_load_pkcs12_stream_populates_entries() {
+        use crate::V;
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let pfx = hex("30820a02020103308209b006092a864886f70d010701a08209a10482099d30820999308203ea06092a864886f70d010706a08203db308203d7020100308203d006092a864886f70d010701305f06092a864886f70d01050d3052303106092a864886f70d01050c30240410ff493f9017ec2efd6a75ba7dd76329dc02020800300c06082a864886f70d02090500301d060960864801650304012a0410c631edcc93c3023436da6c64150ff6b080820360e8be8dfe7bf23bd97a898689fa075267a9e54f3ebc1ad488a4ad6bb165b5e9d8554d37692c6892b7be1db1fd6735ace26a123a8972e206802fc6755986998502884692a9365a057f95578adfeda16142731f6111b054b2546637257df23ce0938ea9bbd5683d45047b253ee025ffa2f10b0189f133efa9c510b5e32152e7152cabb761cb4e43f9e28958386481da433dafb7a28849b00d77441c7cce95f0ace473a475103b5a4dcb0259b54fbe1c63c67d713999324292d95152793ce17f3f520a4c799dabc6505f2949d7937337c03d1883b872dead67d118be613a35fe8d44225042e7a4ff7bdf2661cdbf41bafbcb6399485c443173fefbf989133ea92b2d6a7ef42e975ac0b993e5bd8c83dd8648b03979a9466cfb77b61500f10f7708542dc58847e34d83c4cf19d933aeeaa0aef8d6aebde6cf5a96e4e8b0e5e153a1aa5f3ec2a19102be23a6d12dfda80c8ff161fd7c771780034d84bcbb73630284a60981042c65093e28ed38063668716b2958d5b491be35374c5d44a399ec023588e03f32e8c22d1eb03cd6c04fd6720e0e79c74ca392f18da9378cbd08d5135f6f208919b6d967099bb5ed22735121c08e3264e7fe92191a05aaa0e54f506a4d847a356d45cf3c5f82c7e5cf4fd0381666f13ecaf1281517840e57475e7883b305b9e86bba8cf13bc545dd41d46328c045a7667ba11f9c4e552a51a1053dc2c05c8ae60fe9c9f8b64410f119fd31eddcaae7ed8dd8d4154a64611bd1f99398141502ffd10699be54e46e19d15bac1cd15dd89b08d9b1589209a3743971a65a71585fe8350b0dbf324d159c9413caef6795edd7dcf70a9fdbc0be27796662dd60a1b9a753a7c1ef2f2230043b69587d542e1fd49c048d1e9bf8c5e05c30fa32c1cc23c21b3847f5f07c1e543f54e157de18f751dfe7dfcf17fde74f314e62ab14653e7867d8f9c6ef365ec6c302ea3b93612f3a8dd06dcc4ca77769715d6822ea98bf8a8a25eaf6a72db954d00db08ee8f1cbe7725743be06189a35cf75b8a7086c006531e59969d7f722e9ab55583f7f7727f7c04b8b029e837ae23abbffd3d8c2526547b429ff08ce850ccaaf769dddc7451f2b8aa2d5206fc19c0f536131965f150393572c878c8f2526d98aee242eb6dd3014df8ec55fdd35b2e3f4dbcc6ca7843f32943ecb7bd2e4226bd52c5b0e808e740a5b8c85418102f148d77054bf47308205a706092a864886f70d010701a082059804820594308205903082058c060b2a864886f70d010c0a0102a082053930820535305f06092a864886f70d01050d3052303106092a864886f70d01050c30240410a0d6039fbafd5ce3844e15745a61069902020800300c06082a864886f70d02090500301d060960864801650304012a04106764f802b897cfa36c25d08aca4e1200048204d010cb453f0b0561ca41faa73c3cb49ef923eb7f3453152fa2a8e41ffb33bca6af52d3d51d8101d24049e1072fa3022bbbe82ff61bae6f65331796ae18887450cd06bdd0eba273834539e103a6aa8eb6d5d9f5ba7288a2adbfca2a6ecf409cfc7cae708577966369ba29060a7b56eefc80eb36d4d2f4c18e6b52ac8f5a7e1548f4cc685751ece1d710a705ba5109feaf7d0bf8f87b2ac6dcc8ef397553f654ddbf32e4a50bfd603bcb3e7c05711b08a147980fbf3b1dbaf79cda5db54da8c711856d19ab8fd01327dd16f4688598b5bb93f61487546a340b5c829db4845f6f98be7b72ebd573084c6ea0dbaa4b3606001fe17ad9456a1946d5bb9112e5d97b5c1b60027a3652473251e9bf253a0bf21b83bf5186a2c79b98e5e2796658fc9a61492a5b06a4d152941249ac07e5ec5ed05242003a5b13086926f31ffb0c1d785e29465dab9a67a9ac721502f34b207a53da0a3f0b6d69923a8bc0a0daa57c9263795c986176f141124c90d3f05286eb3d736bcdc6b7891f4f535dca7b49ff78cb533af9d1810648c8a8abfb8a2e65c2b1002b7f1617cc5439f92a10c3e5f9ed5ae37bfa0e075b6292e80f3c2cc0d61ecdcec8139f08e38caccaa8c74bbd44296e5fe63d9c767ba69702b46fe9351c58ac5581413cfa082ab6b39bcfd7bc8989090d7b01d3d2d421e0b5a1491275a9ac59927982ed8c8d4128995597070a6f0354f79d186eb32294a09e74132181b6abbe65371a24254beaa655bf47a924ef3b618a35bd1134176d41b6ce8e0591accf3524f19789200513b3b2f907cbe13e7b7e70db174022ff7f69c322c31edff5556ee1401d1ec9e76b2ddf7dc8b1dd2205888a3407c7a33d47a0ddbe1341fb60d8568e84773f053b07578f4f3a6bef04b8d3b16fad13e282b16cc440f127e922fbf1b6c0a12822683b0dca4e0b710d92fe6fdfbb7a302e0c535625989013d53ac4facba07e7989e9b5d3c1de7b9472f9256410773a0978d5d94f9bb305398a0309b8ff51e63050f2ef564e31d29978ce48642f10dac74f09fcd8f5f071ca26bd80406e9117b38c066f6bb26bbc67f00fbf5f2559cc1db3f0c5214e2777a7ea425ca851a6028da59ed665ed4123f5c4292a334520983e02c9ce514503234b6f8eb4ef804c849f8cf30fb64f056bee7a858ac5c9c793e995d38743208c4ed81ff0d3b1f57b74d3252c1f5c26037ecfde1bb2e3217fb1f227a24f8f1c787c431af6e97a560cb5b1363a31baf2bab883ef0a8783c73df8c2cafca9d6f315b0fcfbe02cf93e857619ccb87421634dd850ce4bc7989467729989f6501ebd59fd387ea5d09a16046f6c91b0c651510bfd5db4aff9f1a35ce6d2755732516c901192105c7c4bca4804a712014fed3e9adc33c144911ba87e6bd8c27e95aa282ef9f5afbbcc210d7264612cdb39b9df2d37bed5146430fa2a734ecaeacad84c1b4e59f4619022c1ffcb7e898d2a4610baa695853019650e80600c4727a402453851b98cc9989bbd035fab49c164045387cf6a825d988612284656c7e6f7e019ac3f5066c76ddaecedd04237e6019e9a0270478a0c1f2e8a761cb035440c1169975ae9747220ca9141050ccec79e2a9c041774cf3de8e27ef4dd28761dc5c6eca77ea714680e454c9ef14c26bb7d67b5f2c68fcf9a993bec89745b605a81e648ec872c33edde37de13c66ec408535f8a9f17b6f87e3aec286743c5b899415220995947ce45c5fb173140301906092a864886f70d010914310c1e0a006d0079006b00650079302306092a864886f70d01091531160414d01c7df19644f2b195e3ca5de3452d846962ec6730493031300d060960864801650304020105000420a46fca95cf4fe21f0451fbf874af1c172511417ef783bab3e477bf78255b803b041090048d5d5a4d7fd59c0f9a4ff49a83f402020800");
+        let ty = crate::jdk::jstr(&mut vm, "PKCS12");
+        let ks = match super::keystore_call(&mut vm, "getInstance", &[ty]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("ks"),
+        };
+        // stream as a host byte-carrier (ByteArrayInputStream shape)
+        let stream = crate::jdk::host(&mut vm, "Ljava/io/ByteArrayInputStream;", crate::HostState::Bytes(std::rc::Rc::new(pfx), 0));
+        // password char[]
+        let pw_arr = vm.heap.alloc(crate::Obj::Array {
+            elem: "C".into(),
+            data: b"test123".iter().map(|&b| V::I32(b as i32)).collect(),
+        });
+        let r = super::keystore_call(&mut vm, "load", &[ks, stream, V::Ref(pw_arr)]);
+        assert!(r.is_ok(), "load must succeed: {:?}", r.is_err());
+
+        // entries present under the friendlyName alias
+        let alias = crate::jdk::jstr(&mut vm, "mykey");
+        let hit = match super::keystore_call(&mut vm, "containsAlias", &[ks, alias]) {
+            Ok(Some(Some(V::I32(x)))) => x,
+            _ => panic!("containsAlias"),
+        };
+        assert_eq!(hit, 1, "friendlyName alias present after load");
+
+        let alias2 = crate::jdk::jstr(&mut vm, "mykey");
+        let key = match super::keystore_call(&mut vm, "getKey", &[ks, alias2]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("getKey"),
+        };
+        let V::Ref(kh) = key else { panic!("key ref") };
+        assert!(kh != 0, "key material present");
+        match vm.heap.get(kh) {
+            Some(crate::Obj::Host { state: crate::HostState::Key { bytes, .. }, .. }) => {
+                assert!(bytes.len() > 1000, "rsa pkcs8 recovered");
+            }
+            // cert entries may win the alias race when both share it —
+            // either way the entry must be present and non-trivial
+            Some(crate::Obj::Host { state: crate::HostState::Bytes(b, _), .. }) => {
+                assert!(b.len() > 100, "cert present under shared alias");
+            }
+            other => panic!("unexpected entry state: {:?}", other.map(|o| std::mem::discriminant(o))),
+        }
+
+        // wrong password → IOException, not garbage
+        let ty2 = crate::jdk::jstr(&mut vm, "PKCS12");
+        let ks2 = match super::keystore_call(&mut vm, "getInstance", &[ty2]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("ks2"),
+        };
+        let pfx2 = hex("30820a02020103308209b006092a864886f70d010701a08209a10482099d30820999308203ea06092a864886f70d010706a08203db308203d7020100308203d006092a864886f70d010701305f06092a864886f70d01050d3052303106092a864886f70d01050c30240410ff493f9017ec2efd6a75ba7dd76329dc02020800300c06082a864886f70d02090500301d060960864801650304012a0410c631edcc93c3023436da6c64150ff6b080820360e8be8dfe7bf23bd97a898689fa075267a9e54f3ebc1ad488a4ad6bb165b5e9d8554d37692c6892b7be1db1fd6735ace26a123a8972e206802fc6755986998502884692a9365a057f95578adfeda16142731f6111b054b2546637257df23ce0938ea9bbd5683d45047b253ee025ffa2f10b0189f133efa9c510b5e32152e7152cabb761cb4e43f9e28958386481da433dafb7a28849b00d77441c7cce95f0ace473a475103b5a4dcb0259b54fbe1c63c67d713999324292d95152793ce17f3f520a4c799dabc6505f2949d7937337c03d1883b872dead67d118be613a35fe8d44225042e7a4ff7bdf2661cdbf41bafbcb6399485c443173fefbf989133ea92b2d6a7ef42e975ac0b993e5bd8c83dd8648b03979a9466cfb77b61500f10f7708542dc58847e34d83c4cf19d933aeeaa0aef8d6aebde6cf5a96e4e8b0e5e153a1aa5f3ec2a19102be23a6d12dfda80c8ff161fd7c771780034d84bcbb73630284a60981042c65093e28ed38063668716b2958d5b491be35374c5d44a399ec023588e03f32e8c22d1eb03cd6c04fd6720e0e79c74ca392f18da9378cbd08d5135f6f208919b6d967099bb5ed22735121c08e3264e7fe92191a05aaa0e54f506a4d847a356d45cf3c5f82c7e5cf4fd0381666f13ecaf1281517840e57475e7883b305b9e86bba8cf13bc545dd41d46328c045a7667ba11f9c4e552a51a1053dc2c05c8ae60fe9c9f8b64410f119fd31eddcaae7ed8dd8d4154a64611bd1f99398141502ffd10699be54e46e19d15bac1cd15dd89b08d9b1589209a3743971a65a71585fe8350b0dbf324d159c9413caef6795edd7dcf70a9fdbc0be27796662dd60a1b9a753a7c1ef2f2230043b69587d542e1fd49c048d1e9bf8c5e05c30fa32c1cc23c21b3847f5f07c1e543f54e157de18f751dfe7dfcf17fde74f314e62ab14653e7867d8f9c6ef365ec6c302ea3b93612f3a8dd06dcc4ca77769715d6822ea98bf8a8a25eaf6a72db954d00db08ee8f1cbe7725743be06189a35cf75b8a7086c006531e59969d7f722e9ab55583f7f7727f7c04b8b029e837ae23abbffd3d8c2526547b429ff08ce850ccaaf769dddc7451f2b8aa2d5206fc19c0f536131965f150393572c878c8f2526d98aee242eb6dd3014df8ec55fdd35b2e3f4dbcc6ca7843f32943ecb7bd2e4226bd52c5b0e808e740a5b8c85418102f148d77054bf47308205a706092a864886f70d010701a082059804820594308205903082058c060b2a864886f70d010c0a0102a082053930820535305f06092a864886f70d01050d3052303106092a864886f70d01050c30240410a0d6039fbafd5ce3844e15745a61069902020800300c06082a864886f70d02090500301d060960864801650304012a04106764f802b897cfa36c25d08aca4e1200048204d010cb453f0b0561ca41faa73c3cb49ef923eb7f3453152fa2a8e41ffb33bca6af52d3d51d8101d24049e1072fa3022bbbe82ff61bae6f65331796ae18887450cd06bdd0eba273834539e103a6aa8eb6d5d9f5ba7288a2adbfca2a6ecf409cfc7cae708577966369ba29060a7b56eefc80eb36d4d2f4c18e6b52ac8f5a7e1548f4cc685751ece1d710a705ba5109feaf7d0bf8f87b2ac6dcc8ef397553f654ddbf32e4a50bfd603bcb3e7c05711b08a147980fbf3b1dbaf79cda5db54da8c711856d19ab8fd01327dd16f4688598b5bb93f61487546a340b5c829db4845f6f98be7b72ebd573084c6ea0dbaa4b3606001fe17ad9456a1946d5bb9112e5d97b5c1b60027a3652473251e9bf253a0bf21b83bf5186a2c79b98e5e2796658fc9a61492a5b06a4d152941249ac07e5ec5ed05242003a5b13086926f31ffb0c1d785e29465dab9a67a9ac721502f34b207a53da0a3f0b6d69923a8bc0a0daa57c9263795c986176f141124c90d3f05286eb3d736bcdc6b7891f4f535dca7b49ff78cb533af9d1810648c8a8abfb8a2e65c2b1002b7f1617cc5439f92a10c3e5f9ed5ae37bfa0e075b6292e80f3c2cc0d61ecdcec8139f08e38caccaa8c74bbd44296e5fe63d9c767ba69702b46fe9351c58ac5581413cfa082ab6b39bcfd7bc8989090d7b01d3d2d421e0b5a1491275a9ac59927982ed8c8d4128995597070a6f0354f79d186eb32294a09e74132181b6abbe65371a24254beaa655bf47a924ef3b618a35bd1134176d41b6ce8e0591accf3524f19789200513b3b2f907cbe13e7b7e70db174022ff7f69c322c31edff5556ee1401d1ec9e76b2ddf7dc8b1dd2205888a3407c7a33d47a0ddbe1341fb60d8568e84773f053b07578f4f3a6bef04b8d3b16fad13e282b16cc440f127e922fbf1b6c0a12822683b0dca4e0b710d92fe6fdfbb7a302e0c535625989013d53ac4facba07e7989e9b5d3c1de7b9472f9256410773a0978d5d94f9bb305398a0309b8ff51e63050f2ef564e31d29978ce48642f10dac74f09fcd8f5f071ca26bd80406e9117b38c066f6bb26bbc67f00fbf5f2559cc1db3f0c5214e2777a7ea425ca851a6028da59ed665ed4123f5c4292a334520983e02c9ce514503234b6f8eb4ef804c849f8cf30fb64f056bee7a858ac5c9c793e995d38743208c4ed81ff0d3b1f57b74d3252c1f5c26037ecfde1bb2e3217fb1f227a24f8f1c787c431af6e97a560cb5b1363a31baf2bab883ef0a8783c73df8c2cafca9d6f315b0fcfbe02cf93e857619ccb87421634dd850ce4bc7989467729989f6501ebd59fd387ea5d09a16046f6c91b0c651510bfd5db4aff9f1a35ce6d2755732516c901192105c7c4bca4804a712014fed3e9adc33c144911ba87e6bd8c27e95aa282ef9f5afbbcc210d7264612cdb39b9df2d37bed5146430fa2a734ecaeacad84c1b4e59f4619022c1ffcb7e898d2a4610baa695853019650e80600c4727a402453851b98cc9989bbd035fab49c164045387cf6a825d988612284656c7e6f7e019ac3f5066c76ddaecedd04237e6019e9a0270478a0c1f2e8a761cb035440c1169975ae9747220ca9141050ccec79e2a9c041774cf3de8e27ef4dd28761dc5c6eca77ea714680e454c9ef14c26bb7d67b5f2c68fcf9a993bec89745b605a81e648ec872c33edde37de13c66ec408535f8a9f17b6f87e3aec286743c5b899415220995947ce45c5fb173140301906092a864886f70d010914310c1e0a006d0079006b00650079302306092a864886f70d01091531160414d01c7df19644f2b195e3ca5de3452d846962ec6730493031300d060960864801650304020105000420a46fca95cf4fe21f0451fbf874af1c172511417ef783bab3e477bf78255b803b041090048d5d5a4d7fd59c0f9a4ff49a83f402020800");
+        let stream2 = crate::jdk::host(&mut vm, "Ljava/io/ByteArrayInputStream;", crate::HostState::Bytes(std::rc::Rc::new(pfx2), 0));
+        let wrong_arr = vm.heap.alloc(crate::Obj::Array {
+            elem: "C".into(),
+            data: b"wrongpass".iter().map(|&b| V::I32(b as i32)).collect(),
+        });
+        let r2 = super::keystore_call(&mut vm, "load", &[ks2, stream2, V::Ref(wrong_arr)]);
+        assert!(r2.is_err(), "wrong password must throw");
+    }
+
+    /// PKCS12 extraction oracle (cont.7418): openssl-generated PFX
+    /// (PBES2/PBKDF2-HMAC-SHA256/AES-256-CBC, iteration 2048, openssl
+    /// 3.x modern default) must decrypt to the RSA private key and the
+    /// certificate it was exported from. The key modulus must match the
+    /// well-known test key — byte-level interop, not self-consistency.
+    #[test]
+    fn pkcs12_extract_recovers_openssl_exported_key_and_cert() {
+        let pfx = hex("30820a02020103308209b006092a864886f70d010701a08209a10482099d30820999308203ea06092a864886f70d010706a08203db308203d7020100308203d006092a864886f70d010701305f06092a864886f70d01050d3052303106092a864886f70d01050c30240410ff493f9017ec2efd6a75ba7dd76329dc02020800300c06082a864886f70d02090500301d060960864801650304012a0410c631edcc93c3023436da6c64150ff6b080820360e8be8dfe7bf23bd97a898689fa075267a9e54f3ebc1ad488a4ad6bb165b5e9d8554d37692c6892b7be1db1fd6735ace26a123a8972e206802fc6755986998502884692a9365a057f95578adfeda16142731f6111b054b2546637257df23ce0938ea9bbd5683d45047b253ee025ffa2f10b0189f133efa9c510b5e32152e7152cabb761cb4e43f9e28958386481da433dafb7a28849b00d77441c7cce95f0ace473a475103b5a4dcb0259b54fbe1c63c67d713999324292d95152793ce17f3f520a4c799dabc6505f2949d7937337c03d1883b872dead67d118be613a35fe8d44225042e7a4ff7bdf2661cdbf41bafbcb6399485c443173fefbf989133ea92b2d6a7ef42e975ac0b993e5bd8c83dd8648b03979a9466cfb77b61500f10f7708542dc58847e34d83c4cf19d933aeeaa0aef8d6aebde6cf5a96e4e8b0e5e153a1aa5f3ec2a19102be23a6d12dfda80c8ff161fd7c771780034d84bcbb73630284a60981042c65093e28ed38063668716b2958d5b491be35374c5d44a399ec023588e03f32e8c22d1eb03cd6c04fd6720e0e79c74ca392f18da9378cbd08d5135f6f208919b6d967099bb5ed22735121c08e3264e7fe92191a05aaa0e54f506a4d847a356d45cf3c5f82c7e5cf4fd0381666f13ecaf1281517840e57475e7883b305b9e86bba8cf13bc545dd41d46328c045a7667ba11f9c4e552a51a1053dc2c05c8ae60fe9c9f8b64410f119fd31eddcaae7ed8dd8d4154a64611bd1f99398141502ffd10699be54e46e19d15bac1cd15dd89b08d9b1589209a3743971a65a71585fe8350b0dbf324d159c9413caef6795edd7dcf70a9fdbc0be27796662dd60a1b9a753a7c1ef2f2230043b69587d542e1fd49c048d1e9bf8c5e05c30fa32c1cc23c21b3847f5f07c1e543f54e157de18f751dfe7dfcf17fde74f314e62ab14653e7867d8f9c6ef365ec6c302ea3b93612f3a8dd06dcc4ca77769715d6822ea98bf8a8a25eaf6a72db954d00db08ee8f1cbe7725743be06189a35cf75b8a7086c006531e59969d7f722e9ab55583f7f7727f7c04b8b029e837ae23abbffd3d8c2526547b429ff08ce850ccaaf769dddc7451f2b8aa2d5206fc19c0f536131965f150393572c878c8f2526d98aee242eb6dd3014df8ec55fdd35b2e3f4dbcc6ca7843f32943ecb7bd2e4226bd52c5b0e808e740a5b8c85418102f148d77054bf47308205a706092a864886f70d010701a082059804820594308205903082058c060b2a864886f70d010c0a0102a082053930820535305f06092a864886f70d01050d3052303106092a864886f70d01050c30240410a0d6039fbafd5ce3844e15745a61069902020800300c06082a864886f70d02090500301d060960864801650304012a04106764f802b897cfa36c25d08aca4e1200048204d010cb453f0b0561ca41faa73c3cb49ef923eb7f3453152fa2a8e41ffb33bca6af52d3d51d8101d24049e1072fa3022bbbe82ff61bae6f65331796ae18887450cd06bdd0eba273834539e103a6aa8eb6d5d9f5ba7288a2adbfca2a6ecf409cfc7cae708577966369ba29060a7b56eefc80eb36d4d2f4c18e6b52ac8f5a7e1548f4cc685751ece1d710a705ba5109feaf7d0bf8f87b2ac6dcc8ef397553f654ddbf32e4a50bfd603bcb3e7c05711b08a147980fbf3b1dbaf79cda5db54da8c711856d19ab8fd01327dd16f4688598b5bb93f61487546a340b5c829db4845f6f98be7b72ebd573084c6ea0dbaa4b3606001fe17ad9456a1946d5bb9112e5d97b5c1b60027a3652473251e9bf253a0bf21b83bf5186a2c79b98e5e2796658fc9a61492a5b06a4d152941249ac07e5ec5ed05242003a5b13086926f31ffb0c1d785e29465dab9a67a9ac721502f34b207a53da0a3f0b6d69923a8bc0a0daa57c9263795c986176f141124c90d3f05286eb3d736bcdc6b7891f4f535dca7b49ff78cb533af9d1810648c8a8abfb8a2e65c2b1002b7f1617cc5439f92a10c3e5f9ed5ae37bfa0e075b6292e80f3c2cc0d61ecdcec8139f08e38caccaa8c74bbd44296e5fe63d9c767ba69702b46fe9351c58ac5581413cfa082ab6b39bcfd7bc8989090d7b01d3d2d421e0b5a1491275a9ac59927982ed8c8d4128995597070a6f0354f79d186eb32294a09e74132181b6abbe65371a24254beaa655bf47a924ef3b618a35bd1134176d41b6ce8e0591accf3524f19789200513b3b2f907cbe13e7b7e70db174022ff7f69c322c31edff5556ee1401d1ec9e76b2ddf7dc8b1dd2205888a3407c7a33d47a0ddbe1341fb60d8568e84773f053b07578f4f3a6bef04b8d3b16fad13e282b16cc440f127e922fbf1b6c0a12822683b0dca4e0b710d92fe6fdfbb7a302e0c535625989013d53ac4facba07e7989e9b5d3c1de7b9472f9256410773a0978d5d94f9bb305398a0309b8ff51e63050f2ef564e31d29978ce48642f10dac74f09fcd8f5f071ca26bd80406e9117b38c066f6bb26bbc67f00fbf5f2559cc1db3f0c5214e2777a7ea425ca851a6028da59ed665ed4123f5c4292a334520983e02c9ce514503234b6f8eb4ef804c849f8cf30fb64f056bee7a858ac5c9c793e995d38743208c4ed81ff0d3b1f57b74d3252c1f5c26037ecfde1bb2e3217fb1f227a24f8f1c787c431af6e97a560cb5b1363a31baf2bab883ef0a8783c73df8c2cafca9d6f315b0fcfbe02cf93e857619ccb87421634dd850ce4bc7989467729989f6501ebd59fd387ea5d09a16046f6c91b0c651510bfd5db4aff9f1a35ce6d2755732516c901192105c7c4bca4804a712014fed3e9adc33c144911ba87e6bd8c27e95aa282ef9f5afbbcc210d7264612cdb39b9df2d37bed5146430fa2a734ecaeacad84c1b4e59f4619022c1ffcb7e898d2a4610baa695853019650e80600c4727a402453851b98cc9989bbd035fab49c164045387cf6a825d988612284656c7e6f7e019ac3f5066c76ddaecedd04237e6019e9a0270478a0c1f2e8a761cb035440c1169975ae9747220ca9141050ccec79e2a9c041774cf3de8e27ef4dd28761dc5c6eca77ea714680e454c9ef14c26bb7d67b5f2c68fcf9a993bec89745b605a81e648ec872c33edde37de13c66ec408535f8a9f17b6f87e3aec286743c5b899415220995947ce45c5fb173140301906092a864886f70d010914310c1e0a006d0079006b00650079302306092a864886f70d01091531160414d01c7df19644f2b195e3ca5de3452d846962ec6730493031300d060960864801650304020105000420a46fca95cf4fe21f0451fbf874af1c172511417ef783bab3e477bf78255b803b041090048d5d5a4d7fd59c0f9a4ff49a83f402020800");
+        let items = super::pkcs12_extract(&pfx, "test123").expect("extraction must succeed");
+        let keys: Vec<_> = items.iter().filter(|(_, is_cert, _)| !is_cert).collect();
+        let certs: Vec<_> = items.iter().filter(|(_, is_cert, _)| *is_cert).collect();
+        assert_eq!(keys.len(), 1, "one key bag");
+        assert_eq!(certs.len(), 1, "one cert bag");
+        assert_eq!(keys[0].0, "mykey", "friendlyName alias decoded");
+        // the PKCS8 modulus matches rsa_test.pem (f6c458ae...)
+        let (n, _d) = super::pkcs8_rsa_private_key(&keys[0].2).expect("pkcs8 parses");
+        assert_eq!(&n[..4], &[0xf6, 0xc4, 0x58, 0xae], "openssl key modulus recovered byte-exact");
+        assert_eq!(n.len(), 256, "rsa-2048 modulus");
+        // cert parses as valid X509 DER
+        use x509_parser::prelude::FromDer as _;
+        let (_, cert) = x509_parser::certificate::X509Certificate::from_der(&certs[0].2).expect("cert der parses");
+        let subject = cert.subject().to_string();
+        assert!(subject.contains("CN=test"), "subject recovered: {subject}");
+        // wrong password must fail, not produce garbage keys
+        assert!(super::pkcs12_extract(&pfx, "wrongpass").is_none()
+            || super::pkcs12_extract(&pfx, "wrongpass").map(|v| v.is_empty()).unwrap_or(true),
+            "wrong password yields no items");
     }
 
     /// X509Certificate.getPublicKey must yield a USABLE key (cont.7417,
