@@ -48590,3 +48590,15 @@ a smooth tilt. Counted as playable since game physics verifiably respond
 to user input, consistent with prior counting standard.
 
 cont.7766: TimeUnit conversion vein probe-verified healthy (millis↔seconds, overflow saturation) after fixing a probe harness flaw — TimeUnit dispatch keys on enum ORDINAL (P_FLAGS) not the name string; synthetic enum host objects must stamp the ordinal. Harness lesson banked: check the lane's discrimination key before constructing fixtures (same class of lesson as the Calendar sig-count and Properties backing-state lessons). Suite 1942+.
+
+cont.7767 — census tail COMPLETE: all ~130 previously-unverified store
+apps probed on binary 0bdf81fee+ with the stdev classifier. Results in
+docs/app-screenshots. Notables: webmon renders purple chrome + FAB but
+list rows are BLACK boxes with only icons visible (row background/text
+theming defect — black-box family variant); uhabits (Loop Habit
+Tracker, top-downloaded kotlin+Room app) window opens but interior
+blank — consistent with the Room-wedge family correlation (same family
+as the F-Droid post-integrity stall). woheller69.browser NOWIN this run
+(hosts-file processing is timing-sensitive). Classifier false positives
+remain for blank-but-gradient windows — human triage still needed on
+stdev 20-45 band.
