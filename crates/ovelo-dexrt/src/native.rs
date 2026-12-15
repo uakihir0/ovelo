@@ -11166,6 +11166,24 @@ mod chk_shim_tests {
         // null req pointer must EINVAL rather than crash
         assert_eq!(super::sh_clock_nanosleep(1, 0, 0, 0), 22);
     }
+
+    /// getrandom shim pin (cont.7260): fills the buffer and returns
+    /// the length; null buffer with nonzero length fails; zero length
+    /// succeeds trivially. Two draws must differ (cryptographically
+    /// negligible collision chance at 32 bytes).
+    #[test]
+    fn getrandom_fills_buffer_and_validates_args() {
+        let mut a = [0u8; 32];
+        let mut b = [0u8; 32];
+        let rc = super::sh_getrandom(a.as_mut_ptr() as usize, 32, 0);
+        assert_eq!(rc, 32, "getrandom returns the byte count");
+        assert!(a.iter().any(|&x| x != 0), "buffer is entropy, not zeros");
+        let rc2 = super::sh_getrandom(b.as_mut_ptr() as usize, 32, 0);
+        assert_eq!(rc2, 32);
+        assert_ne!(a, b, "independent draws differ");
+        assert_eq!(super::sh_getrandom(0, 8, 0), -1, "null buffer fails");
+        assert_eq!(super::sh_getrandom(0, 0, 0), 0, "zero length is trivially fine");
+    }
 }
 
 #[cfg(test)]
