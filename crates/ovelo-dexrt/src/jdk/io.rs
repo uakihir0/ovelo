@@ -17681,24 +17681,17 @@ pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                 }
                 _ => {
                     let v = args.get(1).copied().unwrap_or(V::I32(0));
-                    // Byte order applies to multi-byte primitive writes:
-                    // a LITTLE_ENDIAN buffer writes little-endian bytes,
-                    // and the read path reverses them back — the earlier
-                    // hardcoded big-endian write broke the roundtrip
-                    // asymmetrically (writes endian-blind, reads
-                    // endian-aware), corrupting every binary-format
-                    // writer using little-endian nio buffers (cont.7376).
-                    let le = little(vm);
+                    // Bytes are computed big-endian ALWAYS — the `put`
+                    // closure reverses them for little-endian targets
+                    // (mirroring the read path). Endianness-adjusting
+                    // here too double-reverses (cont.7376 audit: the
+                    // primitive write path was never endian-blind — the
+                    // reversal lives in the shared `put` closure).
                     let bytes: Vec<u8> = match name {
-                        "putInt" if le => i32v(v).to_le_bytes().to_vec(),
                         "putInt" => i32v(v).to_be_bytes().to_vec(),
-                        "putLong" if le => i64v(v).to_le_bytes().to_vec(),
                         "putLong" => i64v(v).to_be_bytes().to_vec(),
-                        "putDouble" if le => f64v(v).to_le_bytes().to_vec(),
                         "putDouble" => f64v(v).to_be_bytes().to_vec(),
-                        "putFloat" if le => (f64v(v) as f32).to_le_bytes().to_vec(),
                         "putFloat" => (f64v(v) as f32).to_be_bytes().to_vec(),
-                        "putShort" | "putChar" if le => (i32v(v) as u16).to_le_bytes().to_vec(),
                         "putShort" | "putChar" => (i32v(v) as u16).to_be_bytes().to_vec(),
                         _ => vec![i32v(v) as u8],
                     };
@@ -17719,15 +17712,10 @@ pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                     let v2 = if args.len() > 2 { args[2] } else { v };
                     let bytes = if args.len() > 2 {
                         match name {
-                            "putInt" if le => i32v(v2).to_le_bytes().to_vec(),
                             "putInt" => i32v(v2).to_be_bytes().to_vec(),
-                            "putLong" if le => i64v(v2).to_le_bytes().to_vec(),
                             "putLong" => i64v(v2).to_be_bytes().to_vec(),
-                            "putDouble" if le => f64v(v2).to_le_bytes().to_vec(),
                             "putDouble" => f64v(v2).to_be_bytes().to_vec(),
-                            "putFloat" if le => (f64v(v2) as f32).to_le_bytes().to_vec(),
                             "putFloat" => (f64v(v2) as f32).to_be_bytes().to_vec(),
-                            "putShort" | "putChar" if le => (i32v(v2) as u16).to_le_bytes().to_vec(),
                             "putShort" | "putChar" => (i32v(v2) as u16).to_be_bytes().to_vec(),
                             _ => vec![i32v(v2) as u8],
                         }
