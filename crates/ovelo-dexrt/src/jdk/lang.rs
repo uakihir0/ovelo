@@ -896,11 +896,7 @@ pub(crate) fn call(
             "unreflect" | "unreflectSpecial" | "unreflectConstructor" | "unreflectGetter"
             | "unreflectSetter" => {
                 let member = args.get(1).copied().unwrap_or(V::Ref(0));
-                let cls = if name == "unreflectGetter" || name == "unreflectSetter" {
-                    "Ljava/lang/invoke/MethodHandle;"
-                } else {
-                    "Ljava/lang/invoke/MethodHandle;"
-                };
+                let cls = "Ljava/lang/invoke/MethodHandle;";
                 let hnd = host(vm, cls, HostState::Empty);
                 if let V::Ref(hh) = hnd {
                     pseudo_set(vm, hh, P_DATA, member);
@@ -2574,22 +2570,22 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
 
 // ---------------------------------------------------------------------
 // StringBuilder / StringBuffer
-/// Byte offset of a UTF-16 code-unit index in `t` — the whole
-/// String/StringBuilder index surface is UTF-16-unit based per Java.
-/// Indexes past the end clamp to the end; an index splitting a
-/// surrogate pair clamps to the pair boundary (unpaired surrogates
-/// are unrepresentable in the UTF-8 backing).
-/// Standard-charset encode/decode for `String.getBytes`/`new String`.
-/// Android's default is UTF-8; the named charsets callers actually use
-/// are ISO-8859-1, US-ASCII and the UTF-16 family.
-/// Map a java charset name to an encoding_rs encoding — covers the
-/// legacy encodings real apps still carry: Shift_JIS/EUC-JP/ISO-2022-JP
-/// (Japanese resources), GBK/Big5 (Chinese), windows-125x and the rest
-/// of the WHATWG encoding surface.
-/// Canonical java charset name — oracle battery: aliases resolve
-/// case-insensitively (utf8 -> UTF-8, latin1 -> ISO-8859-1,
-/// sjis -> Shift_JIS, MS932 -> windows-31j); unknown names are None
-/// so callers throw UnsupportedCharsetException.
+// Byte offset of a UTF-16 code-unit index in `t` — the whole
+// String/StringBuilder index surface is UTF-16-unit based per Java.
+// Indexes past the end clamp to the end; an index splitting a
+// surrogate pair clamps to the pair boundary (unpaired surrogates
+// are unrepresentable in the UTF-8 backing).
+// Standard-charset encode/decode for `String.getBytes`/`new String`.
+// Android's default is UTF-8; the named charsets callers actually use
+// are ISO-8859-1, US-ASCII and the UTF-16 family.
+// Map a java charset name to an encoding_rs encoding — covers the
+// legacy encodings real apps still carry: Shift_JIS/EUC-JP/ISO-2022-JP
+// (Japanese resources), GBK/Big5 (Chinese), windows-125x and the rest
+// of the WHATWG encoding surface.
+// Canonical java charset name — oracle battery: aliases resolve
+// case-insensitively (utf8 -> UTF-8, latin1 -> ISO-8859-1,
+// sjis -> Shift_JIS, MS932 -> windows-31j); unknown names are None
+// so callers throw UnsupportedCharsetException.
 
 
 #[cfg(test)]
@@ -5130,13 +5126,8 @@ fn field_write_through_mirror(vm: &mut Vm, mirror: V, recv: V, val: V) {
         recv,
     ) {
         if oh != 0 {
-            if let Some(obj) = vm.heap.get_mut(oh) {
-                match obj {
-                    Obj::Instance { fields, .. } | Obj::Host { fields, .. } => {
-                        fields.insert(f, val);
-                    }
-                    _ => {}
-                }
+            if let Some(Obj::Instance { fields, .. } | Obj::Host { fields, .. }) = vm.heap.get_mut(oh) {
+                fields.insert(f, val);
             }
         }
     }

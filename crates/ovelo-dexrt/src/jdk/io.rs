@@ -3305,8 +3305,8 @@ fn validate_decimal_format_pattern(pattern: &str) -> Result<(), String> {
     // `123xE`, not an exponent).
     let mut exponent_abs = None;
     let mut affix_started = false;
-    for idx in first_digit..positive.len() {
-        let c = positive[idx];
+    for (idx, c) in positive.iter().enumerate().skip(first_digit) {
+        let c = *c;
         if matches!(c, '0' | '#' | '.' | ',') {
             continue;
         }
@@ -11527,10 +11527,10 @@ mod format_oracle_tests {
         use crate::jdk::{host, pseudo_set, HostState};
         use crate::jdk::time::P_ZONED_OFF;
         // wall = 2024-01-15T10:30:45 at +05:00 — epoch 1705296645000
-        let wall = 1705296645000i64 + 5 * 3600_000;
+        let wall = 1_705_296_645_000i64 + 5 * 3_600_000;
         let z = host(&mut vm, "Ljava/time/ZonedDateTime;", HostState::Millis(wall));
         if let V::Ref(zh) = z {
-            pseudo_set(&mut vm, zh, P_ZONED_OFF, V::I64(5 * 3600_000));
+            pseudo_set(&mut vm, zh, P_ZONED_OFF, V::I64(5 * 3_600_000));
         }
         let plus = crate::jdk::call(&mut vm, "Ljava/time/ZonedDateTime;", "plusDays", "", &[z, V::I64(1)]);
         let plus = match plus { Ok(Some(Some(v))) => v, _ => panic!("plusDays unresolved") };
@@ -11711,8 +11711,8 @@ fn format_hashcode(vm: &mut Vm, v: V) -> i32 {
 fn fmt_unpack(vm: &mut Vm, args: &[V]) -> (String, Vec<V>) {
     let mut fmt = String::new();
     let mut fi = args.len();
-    for k in 1..args.len() {
-        if let Some(t) = sv(vm, args[k]) {
+    for (k, a) in args.iter().enumerate().skip(1) {
+        if let Some(t) = sv(vm, *a) {
             fmt = t;
             fi = k;
             break;
@@ -12536,9 +12536,7 @@ fn simple_format_impl(vm: &mut Vm, fmt: &str, args: &[V]) -> Rt<String> {
                                 // plus Long wrappers through their slot.
                                 if let Some(m) = state_millis {
                                     TA::Epoch(m)
-                                } else if desc == "Ljava/lang/Long;" {
-                                    TA::Epoch(slot_of(vm, h).map(i64v).unwrap_or(0))
-                                } else if desc.starts_with("Ljava/util/") {
+                                } else if desc == "Ljava/lang/Long;" || desc.starts_with("Ljava/util/") {
                                     TA::Epoch(slot_of(vm, h).map(i64v).unwrap_or(0))
                                 } else {
                                     TA::Bad
@@ -12705,7 +12703,6 @@ fn simple_format_impl(vm: &mut Vm, fmt: &str, args: &[V]) -> Rt<String> {
                 };
                 // oracle: width and uppercase apply across the whole
                 // temporal family — `%40tc` space-pads, `%Tc` uppercases.
-                let t_out = t_out;
                 if conv == 'T' {
                     fmt_strpad(width_spec, true, &t_out)
                 } else {
@@ -12741,6 +12738,7 @@ fn simple_format_impl(vm: &mut Vm, fmt: &str, args: &[V]) -> Rt<String> {
 ///   numeric fields cap the scan at the pattern width;
 /// * strict mode validates ranges AFTER the scan and reports the error
 ///   at the END of the consumed input.
+///
 /// Returns Ok((wall-clock millis, had explicit zone, end char index))
 /// or Err(error char index).
 fn parse_date_pattern_lenient(
@@ -12814,9 +12812,7 @@ fn parse_date_pattern_lenient(
         if matches!(c, 'X' | 'x' | 'z' | 'Z') {
             let rest: String = t[ti..].iter().collect();
             let upper = rest.to_ascii_uppercase();
-            let gmt_len = if upper.starts_with("GMT") {
-                Some(3)
-            } else if upper.starts_with("UTC") {
+            let gmt_len = if upper.starts_with("GMT") || upper.starts_with("UTC") {
                 Some(3)
             } else {
                 None
@@ -13223,6 +13219,7 @@ fn scan_decimal_run(
 /// * percent/permille multipliers divide the result; integral results
 ///   box as Long, fractional results (and negative zero, which Long
 ///   cannot represent) as Double.
+///
 /// Returns Ok((value, end char index)) or Err(error char index).
 fn decimal_parse_number(
     text: &str,
@@ -14627,10 +14624,7 @@ fn json_obj(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
 fn json_stringer_needs_comma(buf: &str) -> bool {
     // JSON is self-delimiting: a comma is required exactly when the
     // last byte is not a container open, a comma, or a key colon.
-    match buf.chars().last() {
-        Some('{') | Some('[') | Some(',') | Some(':') | None => false,
-        _ => true,
-    }
+    !matches!(buf.chars().last(), Some('{') | Some('[') | Some(',') | Some(':') | None)
 }
 
 fn json_stringer_push(vm: &mut Vm, h: u32, piece: &str, comma: bool) {
@@ -17361,9 +17355,7 @@ pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                             0
                         } else if a.is_nan() {
                             1
-                        } else if b.is_nan() {
-                            -1
-                        } else if a < b {
+                        } else if b.is_nan() || a < b {
                             -1
                         } else {
                             1
@@ -17376,9 +17368,7 @@ pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                             0
                         } else if a.is_nan() {
                             1
-                        } else if b.is_nan() {
-                            -1
-                        } else if a < b {
+                        } else if b.is_nan() || a < b {
                             -1
                         } else {
                             1
@@ -25670,13 +25660,13 @@ fn byte_stream_snapshot(vm: &Vm, v: V, depth: usize) -> Option<(std::rc::Rc<Vec<
     byte_stream_snapshot(vm, inner, depth + 1)
 }
 
-/// Read every remaining byte from a stream regardless of whether it is
-/// host-backed or a pure dex implementation: host streams and dex array-read
-/// implementations answer through `stream_call`; dex streams without an array
-/// path (e.g. keepassdx's HmacBlockInputStream) are invoked virtually one
-/// byte at a time. Nested host wrappers previously
-/// fell silent at the dex boundary because the `stream_call` fast path has
-/// no answer for `Obj::Instance` streams.
+// Read every remaining byte from a stream regardless of whether it is
+// host-backed or a pure dex implementation: host streams and dex array-read
+// implementations answer through `stream_call`; dex streams without an array
+// path (e.g. keepassdx's HmacBlockInputStream) are invoked virtually one
+// byte at a time. Nested host wrappers previously
+// fell silent at the dex boundary because the `stream_call` fast path has
+// no answer for `Obj::Instance` streams.
 
 /// Certificate stream bytes: host byte-backed streams answer directly,
 /// anything else is drained through the generic stream reader so dex
@@ -27428,7 +27418,7 @@ fn crc32_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
 
 /// Adler-32 state update — java.util.zip.Adler32 semantics: initial
 /// value 1, per-byte a=(a+x)%65521 b=(b+a)%65521, packed (b<<16)|a.
-fn adler32_update(mut adler: u32, bytes: &[u8]) -> u32 {
+fn adler32_update(adler: u32, bytes: &[u8]) -> u32 {
     let mut a = adler & 0xffff;
     let mut b = adler >> 16;
     for &byte in bytes {
@@ -29004,7 +28994,7 @@ enum SocketConnectError {
 /// back from the worker thread.
 enum ConnOutcome {
     Plain(std::net::TcpStream),
-    Tls(rustls::StreamOwned<rustls::ClientConnection, std::net::TcpStream>),
+    Tls(Box<rustls::StreamOwned<rustls::ClientConnection, std::net::TcpStream>>),
 }
 
 /// Pure blocking connect+handshake, safe to run on a spawned thread.
@@ -29065,7 +29055,7 @@ fn connect_work(
     if !tls {
         return Ok(ConnOutcome::Plain(sock));
     }
-    tls_handshake_work(sock, host_name, read_timeout_ms).map(ConnOutcome::Tls)
+    tls_handshake_work(sock, host_name, read_timeout_ms).map(|s| ConnOutcome::Tls(Box::new(s)))
 }
 
 /// Blocking TLS handshake over an already-connected stream, safe to run
@@ -29198,7 +29188,7 @@ fn connect_socket_state(
             let mut st = shared.borrow_mut();
             st.is_tls = true;
             st.closed = false;
-            st.tls = Some(stream);
+            st.tls = Some(*stream);
             Ok(())
         }
         Err(e) => Err(socket_connect_error(vm, e)),
@@ -29533,9 +29523,9 @@ fn datagram_socket_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<
                     let mut bytes = Vec::new();
                     if let Some(V::Ref(bh)) = buf_h {
                         if let Some(Obj::Array { data, .. }) = vm.heap.get(bh) {
-                            for i in off..(off + len).min(data.len()) {
-                                if let V::I32(b) = data[i] {
-                                    bytes.push(b as i8 as u8);
+                            for v in data.iter().take((off + len).min(data.len())).skip(off) {
+                                if let V::I32(b) = v {
+                                    bytes.push(*b as i8 as u8);
                                 }
                             }
                         }
@@ -31554,7 +31544,8 @@ mod nio_file_exception_tests {
     #[test]
     fn file_system_exception_constructor_formats_component_matrix() {
         let mut vm = test_vm();
-        let cases: [(Option<&str>, Option<&str>, Option<&str>, Option<&str>); 8] = [
+        type ExceptionCase = (Option<&'static str>, Option<&'static str>, Option<&'static str>, Option<&'static str>);
+        let cases: [ExceptionCase; 8] = [
             (Some("a"), None, None, Some("a")),
             (Some("a"), Some("b"), Some("bad"), Some("a -> b: bad")),
             (None, None, Some("bad"), Some("bad")),
@@ -38174,6 +38165,7 @@ mod zip_out_tests {
 /// Host interface prefix length + broadcast for the given inet address
 /// string, resolved through libc getifaddrs — the real host values, or
 /// the loopback defaults when the address is the loopback fallback.
+#[allow(unsafe_code)]
 fn host_iface_prefix_broadcast(addr: &str) -> (i32, Option<String>) {
     unsafe {
         let mut ifas: *mut libc::ifaddrs = std::ptr::null_mut();
@@ -42812,7 +42804,7 @@ mod aes_kat_tests {
         );
         let out = match r {
             Ok(Some(Some(v))) => sv(&vm, v).unwrap_or_default(),
-            other => panic!("normalize must be handled"),
+            _ => panic!("normalize must be handled"),
         };
         assert_eq!(out, "\u{e9}", "NFC composes to precomposed");
         let pre = jstr(&mut vm, "\u{e9}");
@@ -42825,7 +42817,7 @@ mod aes_kat_tests {
         );
         let out = match r {
             Ok(Some(Some(v))) => sv(&vm, v).unwrap_or_default(),
-            other => panic!("normalize nfd failed"),
+            _ => panic!("normalize nfd failed"),
         };
         assert_eq!(out, "e\u{301}", "NFD decomposes");
         let kata = jstr(&mut vm, "\u{30ab}\u{3099}");
@@ -42839,7 +42831,7 @@ mod aes_kat_tests {
         );
         let out = match r {
             Ok(Some(Some(v))) => sv(&vm, v).unwrap_or_default(),
-            other => panic!("normalize jp failed"),
+            _ => panic!("normalize jp failed"),
         };
         assert_eq!(out, "\u{30ac}", "katakana dakuten composition");
         let _ = V::I32(0);
@@ -42873,7 +42865,7 @@ mod aes_kat_tests {
         let v = super::crc32_call(&mut vm, "getValue", &[this]);
         let got = match v {
             Some(Some(V::I64(x))) => x as u64,
-            other => panic!("getValue must produce I64: got unit/other"),
+            _ => panic!("getValue must produce I64: got unit/other"),
         };
         assert_eq!(got, 0xCBF43926, "CRC32 standard check value");
         // reset then empty input yields 0
@@ -42922,7 +42914,7 @@ mod aes_kat_tests {
                     .collect::<Vec<u8>>(),
                 _ => panic!("digest must be byte array"),
             },
-            other => panic!("digest must produce array"),
+            _ => panic!("digest must produce array"),
         };
         let want = hex("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
         assert_eq!(out, want, "SHA-256 FIPS oracle");
@@ -44392,7 +44384,7 @@ mod aes_kat_tests {
                         break;
                     }
                 }
-                other => panic!("inflate must produce: {total}"),
+                _ => panic!("inflate must produce: {total}"),
             }
         }
         assert_eq!(total, 17, "hello hello hello is 17 bytes");
@@ -44536,7 +44528,7 @@ mod aes_kat_tests {
         let _ = nio_call(&mut vm, "Ljava/nio/ByteBuffer;", "rewind", &[buf]);
         let v = match nio_call(&mut vm, "Ljava/nio/ByteBuffer;", "getInt", &[buf]) {
             Ok(Some(Some(V::I32(x)))) => x,
-            other => panic!("getInt"),
+            _ => panic!("getInt"),
         };
         assert_eq!(v, 0x01020304, "LE putInt/getInt roundtrip");
         let s = match nio_call(&mut vm, "Ljava/nio/ByteBuffer;", "getShort", &[buf]) {

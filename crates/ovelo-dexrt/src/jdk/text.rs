@@ -904,7 +904,7 @@ pub(crate) fn call(
             }
             "getBeginIndex" => Some(V::I32(0)),
             "getEndIndex" => Some(V::I32(text_of(vm).len() as i32)),
-            "clone" => args.first().copied().map(|v| v),
+            "clone" => args.first().copied(),
             _ => return Ok(None),
         }));
     }

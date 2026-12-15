@@ -7702,13 +7702,13 @@ fn bitset_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Option<Option<
                     }
                 }
                 "and" => {
-                    for i in 0..words.len() {
-                        words[i] &= other.get(i).copied().unwrap_or(0);
+                    for (i, w) in words.iter_mut().enumerate() {
+                        *w &= other.get(i).copied().unwrap_or(0);
                     }
                 }
                 _ => {
-                    for i in 0..words.len() {
-                        words[i] &= !other.get(i).copied().unwrap_or(0);
+                    for (i, w) in words.iter_mut().enumerate() {
+                        *w &= !other.get(i).copied().unwrap_or(0);
                     }
                 }
             }
@@ -7851,9 +7851,9 @@ fn bitset_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Option<Option<
             let words = bs_words(vm, h);
             let n = bs_trim_len(&words);
             let mut parts = Vec::new();
-            for wi in 0..n {
+            for (wi, word) in words.iter().take(n).enumerate() {
                 for b in 0..64 {
-                    if (words[wi] >> b) & 1 == 1 {
+                    if (word >> b) & 1 == 1 {
                         parts.push((wi * 64 + b).to_string());
                     }
                 }
@@ -12638,11 +12638,9 @@ mod tests {
             }
             let mut order = String::new();
             for _ in 0..3 {
-                if let Ok(Some(Some(v))) = crate::jdk::call(&mut vm, pc, "take", "", &[pq]) {
-                    if let V::Ref(ih) = v {
-                        if let Some(crate::Obj::Host { state: crate::HostState::Slot(V::I32(n)), .. }) = vm.heap.get(ih) {
-                            order.push_str(&n.to_string());
-                        }
+                if let Ok(Some(Some(V::Ref(ih)))) = crate::jdk::call(&mut vm, pc, "take", "", &[pq]) {
+                    if let Some(crate::Obj::Host { state: crate::HostState::Slot(V::I32(n)), .. }) = vm.heap.get(ih) {
+                        order.push_str(&n.to_string());
                     }
                 }
             }

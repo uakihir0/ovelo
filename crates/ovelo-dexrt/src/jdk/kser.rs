@@ -729,12 +729,12 @@ fn consume_next_token_dex(vm: &mut Vm, args: &[V]) -> Option<V> {
         .flatten()
 }
 
-/// consumeNextToken() is the same scan loop except the first
-/// non-whitespace char is consumed and mapped through CHAR_TO_TOKEN;
-/// whitespace tokens (class 3) continue the scan. EOF commits -1 and
-/// yields TC_EOF(10). The dex loop re-enters prefetchOrEof per char, but
-/// in-window positions are the identity, so batch-scanning the whitespace
-/// run and consuming the single token char natively is exact.
+// consumeNextToken() is the same scan loop except the first
+// non-whitespace char is consumed and mapped through CHAR_TO_TOKEN;
+// whitespace tokens (class 3) continue the scan. EOF commits -1 and
+// yields TC_EOF(10). The dex loop re-enters prefetchOrEof per char, but
+// in-window positions are the identity, so batch-scanning the whitespace
+// run and consuming the single token char natively is exact.
 
 fn consume_next_token_char_dex(vm: &mut Vm, args: &[V]) -> Option<V> {
     let midx = vm
