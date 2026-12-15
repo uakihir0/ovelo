@@ -47729,3 +47729,5 @@ cont.7659 — voyagerfiles navigation CAUSALLY VALIDATED via no-input control: c
 cont.7660 — spencerpages POSITIVE interaction: tapview OK FIRES and welcome dialog dismisses → collection menu visible (dialog-dismissal chain works). Note: despite the recurring frame-vs-center inconsistency the resolved center hit correctly here — the inconsistency doesn't always mean miss. shadereditor dark contentful; xnotes sparse dark.
 
 cont.7661 — butterfly still sparse at 16s (flutter render broken). spencerpages Complete Collection tap no-navigation (partial).
+
+cont.7662 — keepnc positive login render (auth-dependent). ical moderate; noto/pachli sparse.
