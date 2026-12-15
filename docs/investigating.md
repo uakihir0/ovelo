@@ -48098,3 +48098,5 @@ cont.7708 — BalanceTheBall game canvas renders correctly (dark surface, black 
 cont.7708b — Indigenous (IndieWeb reader) correct onboarding (red theme, endpoint-explanation copy, ADD ACCOUNT); listmaker contentful (384u).
 
 cont.7709 — Tangram CHAIN VERIFIED: clickview RANDOM PUZZLE hit=true → game board renders correctly (Goal silhouette, Exit control, all 7 tans in the tray with x2 count badges, correct vector piece geometry). Drag-based gameplay input untested (needs hold+drag fidelity); rendering+navigation verified. unjumbleapp contentful (248u).
+
+cont.7710: defects #98/#99 closed — Throwable.initCause had no validation: self-causation silently accepted (must be IllegalArgumentException) and cause overwrite silently succeeded (must be IllegalStateException once a cause is established). The P_CAUSE_INIT pseudo tracks initialization since constructors set the field directly. Format-lane probes also verified healthy in this batch. Suite 1773 zero regressions.

@@ -7293,8 +7293,29 @@ fn throwable_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<O
                 .unwrap_or(V::Ref(0)),
         )),
         "initCause" => {
-            field_set(vm, h, THROWABLE, "cause", args[1]);
-            pseudo_set(vm, h, P_TARGET, args[1]);
+            // java contract: self-causation is IllegalArgumentException;
+            // overwriting an established cause is IllegalStateException.
+            // Both were silently accepted (defects #98/#99).
+            if args.len() > 1 && args[1] == args[0] {
+                return Err(vm.throw_builtin(
+                    "Ljava/lang/IllegalArgumentException;",
+                    "Self-causation not permitted",
+                ));
+            }
+            let existing = pseudo_get(vm, h, P_TARGET)
+                .or_else(|| field_get(vm, h, THROWABLE, "cause"))
+                .unwrap_or(V::Ref(0));
+            let already = !matches!(existing, V::Ref(0))
+                || pseudo_get(vm, h, P_CAUSE_INIT).is_some();
+            if already {
+                return Err(vm.throw_builtin(
+                    "Ljava/lang/IllegalStateException;",
+                    "Can't overwrite cause",
+                ));
+            }
+            field_set(vm, h, THROWABLE, "cause", args.get(1).copied().unwrap_or(V::Ref(0)));
+            pseudo_set(vm, h, P_TARGET, args.get(1).copied().unwrap_or(V::Ref(0)));
+            pseudo_set(vm, h, P_CAUSE_INIT, V::I32(1));
             Some(Some(args[0]))
         }
         "fillInStackTrace" => {
@@ -13540,6 +13561,68 @@ mod type_variable_tests {
 }
 
 #[cfg(test)]
+mod throwable_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn tvm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// Throwable message round-trips through the constructor.
+    #[test]
+    fn probe_throwable_message_roundtrip() {
+        let mut vm = tvm();
+        let t = host(&mut vm, "Ljava/lang/RuntimeException;", HostState::Empty);
+        let msg = jstr(&mut vm, "boom-detail");
+        let _ = crate::jdk::call(&mut vm, "Ljava/lang/RuntimeException;", "<init>", "(Ljava/lang/String;)V", &[t, msg]);
+        let g = crate::jdk::call(&mut vm, "Ljava/lang/RuntimeException;", "getMessage", "", &[t]);
+        match g {
+            Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).as_deref(), Some("boom-detail")),
+            _ => panic!("getMessage unresolved"),
+        }
+    }
+
+    /// initCause chaining: getCause answers the cause, cause-of-self is IAE.
+    #[test]
+    fn probe_throwable_cause_chain() {
+        let mut vm = tvm();
+        let cause = host(&mut vm, "Ljava/io/IOException;", HostState::Empty);
+        let t = host(&mut vm, "Ljava/lang/RuntimeException;", HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, "Ljava/lang/RuntimeException;", "initCause", "", &[t, cause]);
+        let g = crate::jdk::call(&mut vm, "Ljava/lang/RuntimeException;", "getCause", "", &[t]);
+        match g {
+            Ok(Some(Some(v))) => assert_eq!(v, cause, "cause must round-trip"),
+            _ => panic!("getCause unresolved"),
+        }
+        let selfc = crate::jdk::call(&mut vm, "Ljava/lang/RuntimeException;", "initCause", "", &[t, t]);
+        assert!(matches!(selfc, Err(_)), "self-cause must throw IllegalArgumentException");
+    }
+
+    /// Double-init of a cause throws IllegalStateException.
+    #[test]
+    fn probe_throwable_double_init_cause_throws() {
+        let mut vm = tvm();
+        let cause = host(&mut vm, "Ljava/io/IOException;", HostState::Empty);
+        let t = host(&mut vm, "Ljava/lang/RuntimeException;", HostState::Empty);
+        let ctor = jstr(&mut vm, "with-cause");
+        // ctor with a cause — second initCause must throw
+        let _ = crate::jdk::call(&mut vm, "Ljava/lang/RuntimeException;", "<init>", "(Ljava/lang/String;Ljava/lang/Throwable;)V", &[t, ctor, cause]);
+        let again = host(&mut vm, "Ljava/io/IOException;", HostState::Empty);
+        let r = crate::jdk::call(&mut vm, "Ljava/lang/RuntimeException;", "initCause", "", &[t, again]);
+        assert!(matches!(r, Err(_)), "double initCause must throw IllegalStateException");
+    }
+}
+
 mod strbuf_contract_probe_tests {
     use crate::jdk::*;
     use crate::V;

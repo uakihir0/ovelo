@@ -70,6 +70,9 @@ pub(crate) const P_METH: u32 = u32::MAX - 44;
 pub(crate) const P_PAINT: u32 = u32::MAX - 37;
 /// The `P_TARGET` pseudo key (ResolveInfo's `*Info` member, ...).
 pub const P_TARGET: u32 = u32::MAX - 5001;
+/// Throwable cause-initialized flag — java permits exactly one cause
+/// initialization; a second initCause throws IllegalStateException.
+pub(crate) const P_CAUSE_INIT: u32 = u32::MAX - 342;
 pub(crate) const P_MONITOR_GEN: u32 = u32::MAX - 401;
 pub(crate) const P_EDIT_PARENT: u32 = u32::MAX - 5002;
 // Rect pseudo-fields (left/top/right/bottom ints) + a Drawable's
