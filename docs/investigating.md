@@ -47973,3 +47973,5 @@ precisely (transformLatest whose body collects an infinite inner flow).
 concurrently and gate scripts pkill -f "ovelo run" indiscriminately,
 plus input focus contamination. Gates and probes are mutually exclusive
 in BOTH directions — even passive probes die. r41 must run clean.
+
+cont.7692: defect #86 closed — apache StatusLine.getReasonPhrase was a constant-empty stand-in; now answers the standard phrase table keyed by the recorded status code. Pin reason_phrase_follows_status_code green, suite 1723. scalar census re-confirmed 4.00 allocs/862ns (evidence scalar-confirm-cont7692.log.gz).

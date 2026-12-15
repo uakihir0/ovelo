@@ -2009,7 +2009,51 @@ pub(crate) fn call(
                 Some(&V::Ref(this)) => pseudo_get(vm, this, u32::MAX - 5126).unwrap_or(V::I32(200)),
                 _ => V::I32(200),
             })),
-            "getReasonPhrase" => Some(Some(jstr(vm, ""))),
+            "getReasonPhrase" => {
+                // Reason phrases follow the status code the connection
+                // recorded — constant-empty broke error-message logging
+                // and any code branching on the phrase text.
+                let code = match args.first() {
+                    Some(&V::Ref(this)) => {
+                        i32v(pseudo_get(vm, this, u32::MAX - 5126).unwrap_or(V::I32(200)))
+                    }
+                    _ => 200,
+                };
+                let phrase = match code {
+                    100 => "Continue",
+                    101 => "Switching Protocols",
+                    200 => "OK",
+                    201 => "Created",
+                    202 => "Accepted",
+                    204 => "No Content",
+                    206 => "Partial Content",
+                    301 => "Moved Permanently",
+                    302 => "Found",
+                    303 => "See Other",
+                    304 => "Not Modified",
+                    307 => "Temporary Redirect",
+                    308 => "Permanent Redirect",
+                    400 => "Bad Request",
+                    401 => "Unauthorized",
+                    403 => "Forbidden",
+                    404 => "Not Found",
+                    405 => "Method Not Allowed",
+                    408 => "Request Timeout",
+                    409 => "Conflict",
+                    410 => "Gone",
+                    413 => "Payload Too Large",
+                    414 => "URI Too Long",
+                    415 => "Unsupported Media Type",
+                    429 => "Too Many Requests",
+                    500 => "Internal Server Error",
+                    501 => "Not Implemented",
+                    502 => "Bad Gateway",
+                    503 => "Service Unavailable",
+                    504 => "Gateway Timeout",
+                    _ => "",
+                };
+                Some(Some(jstr(vm, phrase)))
+            }
             "setContentType" => {
                 if let Some(&V::Ref(this)) = args.first() {
                     pseudo_set(vm, this, u32::MAX - 5127, args.get(1).copied().unwrap_or(V::Ref(0)));
@@ -40933,6 +40977,47 @@ mod json_stringer_tests {
 
 
 #[cfg(test)]
+mod reason_phrase_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    /// getReasonPhrase answers the standard phrase for the recorded
+    /// status code — constant-empty starved it before.
+    #[test]
+    fn reason_phrase_follows_status_code() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let h = host(&mut vm, "Lorg/apache/http/StatusLine;", HostState::Empty);
+        if let V::Ref(hh) = h {
+            crate::jdk::pseudo_set(&mut vm, hh, u32::MAX - 5126, V::I32(404));
+        }
+        let r = crate::jdk::call(&mut vm, "Lorg/apache/http/StatusLine;", "getReasonPhrase", "", &[h]);
+        match r {
+            Ok(Some(Some(v))) => {
+                let t = sv(&vm, v).unwrap_or_default();
+                assert_eq!(t, "Not Found", "404 answers its standard phrase");
+            }
+            _ => panic!("getReasonPhrase unresolved"),
+        }
+        if let V::Ref(hh) = h {
+            crate::jdk::pseudo_set(&mut vm, hh, u32::MAX - 5126, V::I32(200));
+        }
+        let r2 = crate::jdk::call(&mut vm, "Lorg/apache/http/StatusLine;", "getReasonPhrase", "", &[h]);
+        match r2 {
+            Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).unwrap_or_default(), "OK"),
+            _ => panic!("getReasonPhrase unresolved for 200"),
+        }
+    }
+}
+
 mod bais_bounds_tests {
     use crate::jdk::*;
     use crate::V;
