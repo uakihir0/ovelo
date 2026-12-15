@@ -46938,3 +46938,5 @@ cont.7430 — NONEwithRSA/NONEwithECDSA signature variants implemented: the pre-
 cont.7458 — monocles mail onboarding chain verified: NEXT fires → correct account-setup screen (Email field, MANUAL SETUP/NEXT, SIGN UP).
 
 cont.7431 — X25519 KEYAGREEMENT lane opened: RFC 7748 curve25519 diffie-hellman through KeyAgreement.getInstance("XDH"/"X25519") — modern E2E-encrypted messaging and VPN clients key off this. Algorithm stored at getInstance for generateSecret dispatch (ECDH preserved); raw-32-byte and fixed-prefix PKCS#8/SPKI wrapper shapes both accepted. Two oracle-shape bugs caught pre-commit: SPKI outer length byte is 0x2a not 0x2e (42-byte content — transcription error caught by the python oracle), and x25519-dalek StaticSecret needs the static_secrets feature. Pin: x25519_agreement_matches_cryptography_oracle — pyca/cryptography shared secret byte-exact at primitive level for both key shapes and through the full getInstance/init/doPhase/generateSecret dispatch. Suite 1582 green.
+
+cont.7459 — trovepass high-fidelity compose form (fields+eye toggles+nav) but taps delivered yet fields don't focus (input-focus negative, compose family).
