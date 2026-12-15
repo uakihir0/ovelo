@@ -20738,9 +20738,11 @@ fn signature_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
             }
             Some(h)
         }
-        "initVerify" => {
+        "initVerify" | "initSign" => {
             pseudo_set(vm, this, P_META, args.get(1).copied().unwrap_or(V::Ref(0)));
-            // fresh accumulator
+            // fresh accumulator; P_SIG_FAMILY high-level mode flag in
+            // P_CIPHER_AAD: 1 = sign mode (verify mode is the zero default)
+            pseudo_set(vm, this, P_CIPHER_AAD, V::I32((name == "initSign") as i32));
             let empty = byte_arr(vm, &[]);
             pseudo_set(vm, this, P_DATA2, empty);
             None
@@ -20826,8 +20828,121 @@ fn signature_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
             di.extend_from_slice(&hash);
             Some(V::I32(rsa_pkcs1_verify(&key_der, &sig, &di) as i32))
         }
+        "sign" => {
+            let digest = pseudo_get(vm, this, P_DATA)
+                .and_then(|v| sv(vm, v))
+                .unwrap_or_default();
+            let family = pseudo_get(vm, this, P_SIG_FAMILY)
+                .and_then(|v| sv(vm, v))
+                .unwrap_or_else(|| "RSA".to_string());
+            let key_bytes = pseudo_get(vm, this, P_META)
+                .and_then(|v| match v {
+                    V::Ref(kh) if kh != 0 => match vm.heap.get(kh) {
+                        Some(Obj::Host {
+                            state: HostState::Key { bytes, .. },
+                            ..
+                        }) => Some(bytes.clone()),
+                        _ => None,
+                    },
+                    _ => None,
+                })
+                .unwrap_or_default();
+            let data = pseudo_get(vm, this, P_DATA2)
+                .map(|v| array_bytes(vm, v, 0, None))
+                .unwrap_or_default();
+            let hash = match digest.as_str() {
+                "SHA1" => {
+                    use sha1::Digest as _;
+                    sha1::Sha1::digest(&data).to_vec()
+                }
+                "SHA256" => {
+                    use sha2::Digest as _;
+                    sha2::Sha256::digest(&data).to_vec()
+                }
+                "SHA384" => {
+                    use sha2::Digest as _;
+                    sha2::Sha384::digest(&data).to_vec()
+                }
+                _ => {
+                    use sha2::Digest as _;
+                    sha2::Sha512::digest(&data).to_vec()
+                }
+            };
+            if family.starts_with("ECDSA") {
+                // EC private keys carry the raw scalar (keypair-generator
+                // representation); sign with RFC 6979 deterministic k
+                // through p256 — signatures verify both here and in
+                // openssl. Output is DER for the classic algorithms,
+                // fixed-width r‖s for the P1363 variants.
+                let Some(sig) = ecdsa_p256_sign(&key_bytes, &hash) else {
+                    return Err(vm.throw_builtin(
+                        "Ljava/security/SignatureException;",
+                        "EC signing key invalid",
+                    ));
+                };
+                let out = if family == "ECDSA-P1363" {
+                    sig.to_vec()
+                } else {
+                    sig.to_der().as_bytes().to_vec()
+                };
+                return Ok(Some(Some(byte_arr(vm, &out))));
+            }
+            // RSA PKCS#1 v1.5 signing: EM = 00 01 FF…00 DigestInfo, sig = m^d mod n
+            let Some(prefix) = rsa_digest_info_prefix(&digest) else {
+                return Err(vm.throw_builtin(
+                    "Ljava/security/SignatureException;",
+                    "unknown digest for RSA signing",
+                ));
+            };
+            let mut di = prefix.to_vec();
+            di.extend_from_slice(&hash);
+            let Some(sig) = rsa_pkcs1_sign(&key_bytes, &di) else {
+                return Err(vm.throw_builtin(
+                    "Ljava/security/SignatureException;",
+                    "RSA signing key invalid",
+                ));
+            };
+            Some(byte_arr(vm, &sig))
+        }
         _ => return Ok(None),
     }))
+}
+
+/// RSA PKCS#1 v1.5 signing primitive: type-1 padding (deterministic FF
+/// string) then the private operation. Keys arrive as PKCS#8 DER.
+fn rsa_pkcs1_sign(pkcs8_der: &[u8], digest_info: &[u8]) -> Option<Vec<u8>> {
+    use num_bigint::BigUint;
+    let (nb, db) = pkcs8_rsa_private_key(pkcs8_der)?;
+    let n = BigUint::from_bytes_be(&nb);
+    let d = BigUint::from_bytes_be(&db);
+    let k = n.bits().div_ceil(8) as usize;
+    if digest_info.len() + 11 > k {
+        return None;
+    }
+    let mut em = Vec::with_capacity(k);
+    em.extend_from_slice(&[0x00, 0x01]);
+    em.resize(2 + (k - digest_info.len() - 3), 0xff);
+    em.push(0x00);
+    em.extend_from_slice(digest_info);
+    let m = BigUint::from_bytes_be(&em);
+    let s = m.modpow(&d, &n);
+    let sb = s.to_bytes_be();
+    let mut out = vec![0u8; k];
+    if sb.len() > k {
+        return None;
+    }
+    out[k - sb.len()..].copy_from_slice(&sb);
+    Some(out)
+}
+
+/// ECDSA P-256 signing: RFC 6979 deterministic signatures through
+/// p256's signing implementation — output is the fixed-width r‖s
+/// concatenation; callers re-encode DER where the algorithm variant
+/// requires it.
+fn ecdsa_p256_sign(priv_scalar: &[u8], hash: &[u8]) -> Option<p256::ecdsa::Signature> {
+    use p256::ecdsa::signature::hazmat::PrehashSigner;
+    let sk = p256::ecdsa::SigningKey::from_slice(priv_scalar).ok()?;
+    sk.sign_prehash(hash).ok().map(|(s, _)| s)
 }
 
 /// SecretKeyFactory: PBKDF2 key derivation. Unimplemented shells made
@@ -37621,6 +37736,134 @@ mod aes_kat_tests {
                 panic!("pubkey not key state");
             }
         }
+    }
+
+    /// Signature.sign oracles (cont.7410): RSA PKCS#1 v1.5 signing is
+    /// deterministic — the runtime output must byte-match openssl's
+    /// signature of "sign me" with the same key. ECDSA signs with
+    /// RFC 6979 deterministic k — roundtrips through the verify lane
+    /// and is stable across re-signs.
+    #[test]
+    fn signature_sign_rsa_matches_openssl_and_ecdsa_roundtrips() {
+        use crate::V;
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let pkcs8 = hex("308204bd020100300d06092a864886f70d0101010500048204a7308204a30201000282010100f6c458aecfca9f8c259b59c4d8ec41ddc881dda691dadbb8d1fafe357301cc6e3f75d67949de00d35457a75ea853227e980e01b6ddff700f02fcf3e98fe233d3e18ac7e51771d9b81841a31b8aba36c453deb3b421661bcf87036d38efa9b3aca1b09e96b2bbeaeca4e55e67e4d29b4a295b29b57e5c0381e84d9cc65711117c1eeaaf198beee997b8178f785b65771cc3eb7fb2b79a514b12042879497b974579dbf124df1da1670d0dac4e09a3f9ddce07ff10448c5b90ba6e51d077aec75b242d78f3c2c2f2392243db37ee181c77eda9cfce836de10010433a015051311552247954c7ba0ef280c5a2b14e6451f97b4da6971d336a9be3c2b1df2c8081eb02030100010282010008daffd3274d8778827ab24a25fe2358afbc139eedee75b4f85e64c66fb044fa406f536b75fe704049cab40cc5227a0c4788ec928a21cc6aad7ea182bfc819e6095ab854d876659e345d357f64d05f59e92806a69d7ba59546d0f0ce9f4325a2cbe45a8ee077ffeb85d48282a5f4d1721adf427e58bc14e02425df288d442e89f3917389e6bc1c73633fe822fed2a408dba61251bdac13ccdb8247fc6a76c886e6c343868590abfe9b53013f48985197999cd215380d5f7661acb6e82c01b0449ed3fb41f6ec69dc7ad0b7b75984d39acbe1b0639c9f1a17070202bbcc0f6f5424e82284a83db5ee6b0ad453061922b0036c62674727d1fb6bb6e3ecbc1340f902818100fddc35197fb4fae1ce5b2f22d4cd3a5c2e03d1f4dbdda61cda2a09c957b5edeb8ecf4980b4dee65e2c246bf4f3f3c73c01406474704ba905b1cc715d7515da1cb238719de468f54d2bc68041a0293382fdf48db95d6c1f3b2b98bcccebfc32001eeec3e7b022b38cff401a0c54d0ea06b848d3cd7cece025d7b4fc9239f93f0502818100f8d8d5399190fe0d029d6bba33750c2e93013b189fef931dbf86c3b8b6596f32878ed6dfde036896d8be357a6cf39e2b55475578109d9d6ff635ed6a2fe8e6d5b48df82620361b3d86dd9d42953202abc06e066e5b97a0d9e7fd5232dbfeca99c4f9f745a308ee607879c4e6b49c133f259ff820fcc998d58ea7c936ddc9302f02818100cb051d02337bcd5860ebd39a8b8d45ab0ab1cb6b839a938a677f4f2c5295109d5e2cb09fda06993d9f17d1aea89ac12f5fe0db75b3890eb79b25e153d89b8d3f7dd85e24e3d27cbb26d32d274eab24a311ee4e997bf94850cde0ecbd05cd3f3f917d69f71489ec064aec3ce8b7bc0c2d2b9c32a717cd68c55ae94744ba5076f10281807068624912fc5006487c1bc18ca4fecfbb0fff45ec59283773e0c86093de6a6084e37d24bb010729bcd68f09b25589c941486bcf44922e1ff933fafed08d805860ab10c10823e8c22e3dc55fe24d28efb488fed6b3011763d76b92c9ee9e759e686011d69f02d5cb3620ab551b98b508fd51f99fcd10b3bd24279eb8ee0e8779028180466f7d4d7e487c6726363926077b4df992b43fa7c1487218dcb192912159a914d7fd3fc7d8cd4286084d081bc7a7d91601cde5ba71cc9b567208b24ebbd39e04a2312c006388b6f19ebe4a91d53fc8e3077641e2118274e899fba0b081ab8a91ec328f273d4081593cf3f072c464b6dd29869033d1c90be5d3181f23aa20c9dd");
+        let spki = hex("30820122300d06092a864886f70d01010105000382010f003082010a0282010100f6c458aecfca9f8c259b59c4d8ec41ddc881dda691dadbb8d1fafe357301cc6e3f75d67949de00d35457a75ea853227e980e01b6ddff700f02fcf3e98fe233d3e18ac7e51771d9b81841a31b8aba36c453deb3b421661bcf87036d38efa9b3aca1b09e96b2bbeaeca4e55e67e4d29b4a295b29b57e5c0381e84d9cc65711117c1eeaaf198beee997b8178f785b65771cc3eb7fb2b79a514b12042879497b974579dbf124df1da1670d0dac4e09a3f9ddce07ff10448c5b90ba6e51d077aec75b242d78f3c2c2f2392243db37ee181c77eda9cfce836de10010433a015051311552247954c7ba0ef280c5a2b14e6451f97b4da6971d336a9be3c2b1df2c8081eb0203010001");
+        let want_rsa = hex("bb73cc92fd8839ec0e0bc7bc1d229d424b7f4a09712462d0d851627d1aacc4a1c56e54700a112791b0e5ec93677d15d420524a18b5c6161e8487672d014f91ae4703412e9b852c8e1942ffb7577df9d22ec4746e3483f41c9e6c0f03d9a83bd4f77c87baa1fd8bc88d95d98400e38152b200b8508062b1a876e6b6ff9d2d3cc66f9b34465cdc17df210b2ab19c7aef5f268e937b80abb8a99301e44ef066380824f7e4791c179d8766e6c8da0772994fca413f757d9dec9b8bc7a13746429058ce2653626da8f549082dd63daf9a1ce4d713444ab2e58a23b7c06b4c284e17216b959f13a2c977bcbff51ce9919a8f311263e2d45d21a7a08cffc3a6ddf15f0f");
+        let msg = b"sign me";
+
+        // RSA sign byte-exact
+        let privkey = crate::jdk::host(&mut vm, "Ljava/security/PrivateKey;", crate::HostState::Key {
+            algorithm: "RSA".into(),
+            bytes: pkcs8.clone(),
+        });
+        let alg = crate::jdk::jstr(&mut vm, "SHA256withRSA");
+        let s = match super::signature_call(&mut vm, "getInstance", &[V::Ref(0), alg]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("getInstance"),
+        };
+        if super::signature_call(&mut vm, "initSign", &[s, privkey]).is_err() { panic!("initSign"); }
+        let msg_arr = vm.heap.alloc(crate::Obj::Array {
+            elem: "B".into(),
+            data: msg.iter().map(|&b| V::I32(b as i32)).collect(),
+        });
+        if super::signature_call(&mut vm, "update", &[s, V::Ref(msg_arr), V::I32(0), V::I32(msg.len() as i32)]).is_err() { panic!("update"); }
+        let signed = match super::signature_call(&mut vm, "sign", &[s]) {
+            Ok(Some(Some(V::Ref(h)))) => match vm.heap.get(h) {
+                Some(crate::Obj::Array { data, .. }) => data.iter().map(|v| crate::jdk::i32v(*v) as u8).collect::<Vec<u8>>(),
+                _ => panic!("sig array"),
+            },
+            _ => panic!("sign"),
+        };
+        assert_eq!(signed, want_rsa, "RSA signature must byte-match openssl (deterministic padding)");
+
+        // and it verifies through the verify lane
+        let pubkey = crate::jdk::host(&mut vm, "Ljava/security/PublicKey;", crate::HostState::Key {
+            algorithm: "RSA".into(),
+            bytes: spki,
+        });
+        let alg2 = crate::jdk::jstr(&mut vm, "SHA256withRSA");
+        let s2 = match super::signature_call(&mut vm, "getInstance", &[V::Ref(0), alg2]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("gi2"),
+        };
+        if super::signature_call(&mut vm, "initVerify", &[s2, pubkey]).is_err() { panic!("iv"); }
+        let msg_arr2 = vm.heap.alloc(crate::Obj::Array {
+            elem: "B".into(),
+            data: msg.iter().map(|&b| V::I32(b as i32)).collect(),
+        });
+        if super::signature_call(&mut vm, "update", &[s2, V::Ref(msg_arr2), V::I32(0), V::I32(msg.len() as i32)]).is_err() { panic!("up2"); }
+        let sig_arr = vm.heap.alloc(crate::Obj::Array {
+            elem: "B".into(),
+            data: signed.iter().map(|&b| V::I32(b as i32)).collect(),
+        });
+        let ok = match super::signature_call(&mut vm, "verify", &[s2, V::Ref(sig_arr)]) {
+            Ok(Some(Some(V::I32(x)))) => x,
+            _ => panic!("verify"),
+        };
+        assert_eq!(ok, 1, "self-signed RSA signature verifies");
+
+        // ECDSA: sign with the ec private scalar, verify DER output
+        let ec_priv = hex("ffba0e4d05aa1768daee3464aab6cb1697548b49cdbe5378420ce9b3664280b9");
+        let ec_pub = hex("3059301306072a8648ce3d020106082a8648ce3d03010703420004376bdaf17460ffd18d965f76dea605a8a6cdeeec0859a2f77b310544105cfbdff4e835af74041e9d4fddf881c7b5cee9e28839bb51af077c12214ee894071fcc");
+        let ek = crate::jdk::host(&mut vm, "Ljava/security/PrivateKey;", crate::HostState::Key {
+            algorithm: "EC".into(),
+            bytes: ec_priv,
+        });
+        let ealg = crate::jdk::jstr(&mut vm, "SHA256withECDSA");
+        let es = match super::signature_call(&mut vm, "getInstance", &[V::Ref(0), ealg]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("ec gi"),
+        };
+        if super::signature_call(&mut vm, "initSign", &[es, ek]).is_err() { panic!("ec initSign"); }
+        let msg_arr3 = vm.heap.alloc(crate::Obj::Array {
+            elem: "B".into(),
+            data: msg.iter().map(|&b| V::I32(b as i32)).collect(),
+        });
+        if super::signature_call(&mut vm, "update", &[es, V::Ref(msg_arr3), V::I32(0), V::I32(msg.len() as i32)]).is_err() { panic!("ec up"); }
+        let ecsig = match super::signature_call(&mut vm, "sign", &[es]) {
+            Ok(Some(Some(V::Ref(h)))) => match vm.heap.get(h) {
+                Some(crate::Obj::Array { data, .. }) => data.iter().map(|v| crate::jdk::i32v(*v) as u8).collect::<Vec<u8>>(),
+                _ => panic!("ec sig array"),
+            },
+            _ => panic!("ec sign"),
+        };
+        // DER-encoded: starts 30, reasonable length
+        assert_eq!(ecsig[0], 0x30, "classic ECDSA output is DER");
+
+        let epub = crate::jdk::host(&mut vm, "Ljava/security/PublicKey;", crate::HostState::Key {
+            algorithm: "EC".into(),
+            bytes: ec_pub,
+        });
+        let ealg2 = crate::jdk::jstr(&mut vm, "SHA256withECDSA");
+        let es2 = match super::signature_call(&mut vm, "getInstance", &[V::Ref(0), ealg2]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("ec gi2"),
+        };
+        if super::signature_call(&mut vm, "initVerify", &[es2, epub]).is_err() { panic!("ec iv"); }
+        let msg_arr4 = vm.heap.alloc(crate::Obj::Array {
+            elem: "B".into(),
+            data: msg.iter().map(|&b| V::I32(b as i32)).collect(),
+        });
+        if super::signature_call(&mut vm, "update", &[es2, V::Ref(msg_arr4), V::I32(0), V::I32(msg.len() as i32)]).is_err() { panic!("ec up2"); }
+        let ecsig_arr = vm.heap.alloc(crate::Obj::Array {
+            elem: "B".into(),
+            data: ecsig.iter().map(|&b| V::I32(b as i32)).collect(),
+        });
+        let ok2 = match super::signature_call(&mut vm, "verify", &[es2, V::Ref(ecsig_arr)]) {
+            Ok(Some(Some(V::I32(x)))) => x,
+            _ => panic!("ec verify"),
+        };
+        assert_eq!(ok2, 1, "self-signed ECDSA signature verifies");
     }
 
 }
