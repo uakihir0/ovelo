@@ -49344,3 +49344,17 @@ mechanics via a simulated waiting partner: item handoff both ways,
 slot clearing. j.u.c synchronization primitives are now complete:
 Semaphore, CountDownLatch, CyclicBarrier, Phaser, Exchanger,
 ReentrantLock/ReadWrite, StampedLock-shaped atomics. Suite green.
+
+cont.7800 — EDITTEXT FOCUS-DOES-NOT-FOLLOW-CLICK pin (cross-app):
+moneytracker Price field received typed "42" — but ONLY because Price
+is the auto-focused first field when the Add-income form opens.
+clickview "Title" fired (hit=true) yet subsequent typing never landed
+in Title — same failure shape as Fossify Contacts where typing never
+landed at all (First name click doesn't focus). PATTERN: keyboard
+input goes to whichever field the APP auto-focuses; user/harness taps
+on a different EditText never move focus. Cross-verified: Notes
+dialog typing worked because the dialog auto-focuses its title field.
+Lane target: View focus acquisition on touch/click for EditText
+(requestFocus on ACTION_DOWN / performClick) + InputConnection
+rebinding to the newly focused field. Until fixed, multi-field forms
+cannot be filled beyond the first field in ANY app.
