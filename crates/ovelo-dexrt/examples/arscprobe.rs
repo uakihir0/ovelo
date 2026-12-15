@@ -1,3 +1,5 @@
+//! Probe binary for inspecting Android binary resource tables.
+
 use ovelo_dexrt::res::ApkResources;
 
 fn main() {

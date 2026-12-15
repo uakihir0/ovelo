@@ -37691,29 +37691,21 @@ pub fn mine_dex_fill_color(vm: &mut Vm, dh: u32) {
         }
     }
     let _guard = DepthGuard;
-    for _ in 0..1u32 {
-        let layers = match pseudo_get(vm, dh, P_LAYERS) {
-            Some(V::Ref(a)) if a != 0 => a,
-            _ => break,
-        };
+    if let Some(V::Ref(layers)) = pseudo_get(vm, dh, P_LAYERS).filter(|v| !matches!(*v, V::Ref(0))) {
         let first = (0..4)
             .filter_map(|r| super::list_get(vm, layers, r))
             .find_map(|v| match v {
                 V::Ref(h) if h != 0 && pseudo_get(vm, h, P_RIPPLE_MASK).is_none() => Some(h),
                 _ => None,
             });
-        match first {
-            Some(content) if content != dh => {
-                mine_dex_fill_color(vm, content);
-                if let Some(c) = pseudo_get(vm, content, P_DRAW_COLOR) {
-                    pseudo_set(vm, dh, P_DRAW_COLOR, c);
-                    if fm {
-                        eprintln!("[fillmine] h{dh} via-layer h{content} -> {c:?}");
-                    }
+        if let Some(content) = first.filter(|content| *content != dh) {
+            mine_dex_fill_color(vm, content);
+            if let Some(c) = pseudo_get(vm, content, P_DRAW_COLOR) {
+                pseudo_set(vm, dh, P_DRAW_COLOR, c);
+                if fm {
+                    eprintln!("[fillmine] h{dh} via-layer h{content} -> {c:?}");
                 }
-                break;
             }
-            _ => break,
         }
     }
     // DrawableWrapper family (InsetDrawable, ScaleDrawable, material

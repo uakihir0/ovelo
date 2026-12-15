@@ -3255,10 +3255,10 @@ fn matrix_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                     + m3[0][2] * (m3[1][0] * m3[2][1] - m3[1][1] * m3[2][0])
             };
             let mut cof = [[0.0f32; 4]; 4];
-            for r in 0..4 {
-                for c in 0..4 {
+            for (r, row) in cof.iter_mut().enumerate() {
+                for (c, cell) in row.iter_mut().enumerate() {
                     let sign = if (r + c) % 2 == 0 { 1.0 } else { -1.0 };
-                    cof[r][c] = sign * det3(sub(r, c));
+                    *cell = sign * det3(sub(r, c));
                 }
             }
             let det = (0..4).fold(0.0f32, |acc, r| acc + src(r, 0) * cof[r][0]);
@@ -3510,7 +3510,7 @@ mod tests {
         // perspectiveM pin: f/aspect at [0], f at [5], -1 at [11]
         // (projective w) — and transposeM swaps indices exactly.
         let mut vm = mvmem();
-        let (m, t, _) = fmats(&mut vm);
+        let (m, _, _) = fmats(&mut vm);
         super::matrix_call(
             &mut vm,
             "perspectiveM",

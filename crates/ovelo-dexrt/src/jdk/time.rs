@@ -80,7 +80,7 @@ pub(crate) fn pattern_parse_temporal(
                         w.max(4)
                     }
                 }
-                'S' => w.min(9).max(1),
+                'S' => w.clamp(1, 9),
                 _ => 2,
             };
             let mut val = 0i64;
@@ -1250,7 +1250,7 @@ fn format_time_pattern(pattern: &str, ms: i64) -> String {
                 let frac = ms.rem_euclid(1000);
                 let digits = format!("{:03}", frac);
                 if n <= 3 {
-                    out.push_str(&digits[..n.max(1).min(3)]);
+                    out.push_str(&digits[..n.clamp(1, 3)]);
                 } else {
                     out.push_str(&digits);
                     for _ in 3..n {
@@ -1757,9 +1757,7 @@ fn jtime_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
                     Some(p) => {
                         let off_str = &tail[p..];
                         let digits: String = off_str[1..].chars().filter(|c| c.is_ascii_digit()).collect();
-                        let (oh, om) = if off_str.contains(':') && digits.len() == 4 {
-                            (digits[..2].parse::<i64>().unwrap_or(-1), digits[2..].parse::<i64>().unwrap_or(-1))
-                        } else if digits.len() == 4 {
+                        let (oh, om) = if digits.len() == 4 {
                             (digits[..2].parse::<i64>().unwrap_or(-1), digits[2..].parse::<i64>().unwrap_or(-1))
                         } else if digits.len() == 2 {
                             (digits.parse::<i64>().unwrap_or(-1), 0)
