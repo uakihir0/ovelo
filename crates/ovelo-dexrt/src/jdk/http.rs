@@ -98,8 +98,21 @@ fn do_fetch(spec: HttpSpec) -> std::result::Result<HttpResp, String> {
     let mut req = ureq::http::Request::builder()
         .method(spec.method.as_str())
         .uri(spec.url.as_str());
+    let has_accept_encoding = spec
+        .headers
+        .iter()
+        .any(|(k, _)| k.eq_ignore_ascii_case("accept-encoding"));
     for (k, v) in &spec.headers {
         req = req.header(k.as_str(), v.as_str());
+    }
+    if !has_accept_encoding {
+        // OkHttp's transport transparently asks for gzip when the
+        // caller did not choose an encoding. ureq can do the same only
+        // by enabling its gzip feature, but that implementation also
+        // strips Content-Encoding/Content-Length before callers can
+        // preserve them on bodyless HEAD/304 responses, so decoding is
+        // owned explicitly below.
+        req = req.header("Accept-Encoding", "gzip");
     }
     let mut resp =
         if spec.body.is_empty() && !matches!(spec.method.as_str(), "POST" | "PUT" | "PATCH") {
@@ -119,7 +132,7 @@ fn do_fetch(spec: HttpSpec) -> std::result::Result<HttpResp, String> {
         .canonical_reason()
         .unwrap_or_default()
         .to_string();
-    let headers = resp
+    let mut headers: Vec<(String, String)> = resp
         .headers()
         .iter()
         .map(|(k, v)| {
@@ -131,23 +144,24 @@ fn do_fetch(spec: HttpSpec) -> std::result::Result<HttpResp, String> {
         .collect();
     // Apps routinely download multi-megabyte indexes and media, and
     // asset bundles legitimately clear a quarter gigabyte (unjumbleapp's
-    // pictures.tar.gz is 557MB). Keep a generous explicit cap; bodies
-    // may still be content-encoded here because the guest HTTP engine
-    // owns compression semantics. The honest ceiling is a full in-memory
-    // buffer — streaming bodies into guest streams is the architectural
-    // answer, until then the cap is memory we can afford on desktop.
+    // pictures.tar.gz is 557MB). Keep a generous explicit cap; the
+    // honest ceiling is a full in-memory buffer — streaming bodies into
+    // guest streams is the architectural answer, until then the cap is
+    // memory we can afford on desktop.
     //
     // HEAD/1xx/204/304 responses have no body by definition even when
     // their entity headers describe the body an equivalent GET would
-    // carry. Reading those headers as a compressed body makes ureq try
-    // to inflate zero bytes and fail the whole response with a spurious
-    // truncated-gzip error (F-Droid's index-v2 HEAD is exactly that
-    // shape), so leave the body empty without touching the reader.
+    // carry. Those headers must survive untouched for guests such as
+    // F-Droid that inspect ETag/Content-Length through HEAD. Only
+    // entity responses are gzip-decoded, at which point the wire
+    // compression and compressed framing headers no longer describe the
+    // body and are hidden just as OkHttp's transparent-gzip layer hides
+    // them.
     let response_has_body = spec.method != "HEAD"
         && !(100..200).contains(&code)
         && code != 204
         && code != 304;
-    let body = if response_has_body {
+    let wire_body = if response_has_body {
         resp.body_mut()
             .with_config()
             .limit(1024 * 1024 * 1024)
@@ -155,6 +169,30 @@ fn do_fetch(spec: HttpSpec) -> std::result::Result<HttpResp, String> {
             .map_err(|e| e.to_string())?
     } else {
         Vec::new()
+    };
+    let gzip_encoded = response_has_body
+        && headers.iter().any(|(k, v)| {
+            k.eq_ignore_ascii_case("content-encoding") && v.trim().eq_ignore_ascii_case("gzip")
+        });
+    let body = if gzip_encoded {
+        use std::io::Read;
+
+        const BODY_LIMIT: u64 = 1024 * 1024 * 1024;
+        let mut decoded = Vec::new();
+        let mut decoder =
+            flate2::read::MultiGzDecoder::new(wire_body.as_slice()).take(BODY_LIMIT + 1);
+        decoder
+            .read_to_end(&mut decoded)
+            .map_err(|e| format!("gzip decompression failed: {e}"))?;
+        if decoded.len() as u64 > BODY_LIMIT {
+            return Err("body exceeds 1073741824 byte limit".into());
+        }
+        headers.retain(|(k, _)| {
+            !k.eq_ignore_ascii_case("content-encoding") && !k.eq_ignore_ascii_case("content-length")
+        });
+        decoded
+    } else {
+        wire_body
     };
     Ok(HttpResp {
         code,
@@ -1692,5 +1730,71 @@ mod tests {
         .expect("HEAD response succeeds without decoding a nonexistent body");
         assert_eq!(resp.code, 200);
         assert!(resp.body.is_empty());
+        let header = |name: &str| {
+            resp.headers
+                .iter()
+                .find(|(k, _)| k.eq_ignore_ascii_case(name))
+                .map(|(_, v)| v.as_str())
+        };
+        assert_eq!(header("content-encoding"), Some("gzip"));
+        assert_eq!(header("content-length"), Some("29"));
+    }
+
+    /// Transparent gzip is a transport concern: entity responses are
+    /// decoded before crossing into the guest, and the wire framing
+    /// headers that no longer describe the decoded body are hidden.
+    #[test]
+    fn gzip_entity_response_is_decoded_and_reframed() {
+        use std::io::{Read, Write};
+
+        let plaintext = b"{\"index\":[1,2,3]}".repeat(128);
+        let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+        encoder.write_all(&plaintext).expect("gzip test body");
+        let compressed = encoder.finish().expect("finish gzip test body");
+
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind test server");
+        let addr = listener.local_addr().expect("test server addr");
+        std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().expect("accept test request");
+            let mut received = Vec::new();
+            let mut buf = [0u8; 1024];
+            while !received.windows(4).any(|w| w == b"\r\n\r\n") {
+                let n = stream.read(&mut buf).expect("read test request");
+                if n == 0 {
+                    break;
+                }
+                received.extend_from_slice(&buf[..n]);
+            }
+            write!(
+                stream,
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Encoding: gzip\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                compressed.len()
+            )
+            .expect("write test response headers");
+            stream
+                .write_all(&compressed)
+                .expect("write compressed test body");
+        });
+
+        let resp = super::do_fetch(super::HttpSpec {
+            method: "GET".into(),
+            url: format!("http://{addr}/index-v2.json"),
+            headers: Vec::new(),
+            body: Vec::new(),
+        })
+        .expect("gzip response decodes");
+        assert_eq!(resp.code, 200);
+        assert_eq!(resp.body, plaintext);
+        assert!(
+            !resp
+                .headers
+                .iter()
+                .any(|(k, _)| {
+                    k.eq_ignore_ascii_case("content-encoding")
+                        || k.eq_ignore_ascii_case("content-length")
+                }),
+            "decoded bodies no longer carry wire compression/framing headers: {:?}",
+            resp.headers
+        );
     }
 }

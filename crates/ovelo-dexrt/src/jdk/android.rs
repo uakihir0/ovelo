@@ -38074,18 +38074,34 @@ fn download_manager_call(
                 }
                 std::thread::spawn(move || {
                     let outcome = (|| -> Result<(i64, i64), String> {
-                        let resp = ureq::get(&uri).call().map_err(|e| e.to_string())?;
-                        let total = resp
+                        let resp = ureq::get(&uri)
+                            .header("Accept-Encoding", "gzip")
+                            .call()
+                            .map_err(|e| e.to_string())?;
+                        let gzip_encoded = resp
                             .headers()
-                            .get("content-length")
-                            .and_then(|v| v.to_str().ok()?.parse::<i64>().ok())
-                            .unwrap_or(-1);
+                            .get("content-encoding")
+                            .and_then(|v| v.to_str().ok())
+                            .is_some_and(|v| v.trim().eq_ignore_ascii_case("gzip"));
+                        let total = if gzip_encoded {
+                            -1
+                        } else {
+                            resp.headers()
+                                .get("content-length")
+                                .and_then(|v| v.to_str().ok()?.parse::<i64>().ok())
+                                .unwrap_or(-1)
+                        };
                         if let Some(parent) = std::path::Path::new(&dest_path).parent() {
                             let _ = std::fs::create_dir_all(parent);
                         }
                         let mut f =
                             std::fs::File::create(&dest_path).map_err(|e| e.to_string())?;
-                        let mut reader = resp.into_body().into_reader();
+                        let wire_reader = resp.into_body().into_reader();
+                        let mut reader: Box<dyn std::io::Read> = if gzip_encoded {
+                            Box::new(flate2::read::MultiGzDecoder::new(wire_reader))
+                        } else {
+                            Box::new(wire_reader)
+                        };
                         let mut sofar = 0i64;
                         let mut buf = [0u8; 65536];
                         loop {
