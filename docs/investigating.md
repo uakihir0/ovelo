@@ -48653,3 +48653,10 @@ batching/fast-path in the insertion machinery (or JIT-tier speedup of
 the hot loop) is the unlock. NOTE the insertions here go through a
 ContentProvider (PackageProvider insert + notify per row) — provider
 change-notification per row may itself be a measurable fraction.
+
+cont.7771 — regression check PASS: Unjumble (game #59) on current binary
+(lane fixes through FileChannel #117 merged): score persistence intact
+(3/3 100%), level 3/4 loads a fresh correctly-decoded image from the
+557MB archive, timer runs, all control buttons crisp. Right-edge level
+counter clipping persists (right-clip family). No regression from the
+recent lane fix batch.
