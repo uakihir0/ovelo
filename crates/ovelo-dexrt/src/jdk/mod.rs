@@ -4363,6 +4363,27 @@ pub(crate) fn call(
     sig: &str,
     args: &[V],
 ) -> Rt<Option<Option<V>>> {
+    let out = call_inner(vm, class, name, sig, args);
+    // cont.7527 defect #32: builtin arms of the host_throw side-channel
+    // (io/crypto/cert/nio/android throw paths) never converted through
+    // the production invoke dispatch — the only two conversion sites
+    // sat in registered-host closure paths, so cert expiry and bounds
+    // failures vanished silently AND leaked into whatever unrelated
+    // registered host call happened next. Convert at the builtin
+    // boundary: an armed throw IS the result of this operation.
+    if let Some(h) = vm.host_throw.take() {
+        return Err(crate::E::Throw(h));
+    }
+    out
+}
+
+fn call_inner(
+    vm: &mut Vm,
+    class: &str,
+    name: &str,
+    sig: &str,
+    args: &[V],
+) -> Rt<Option<Option<V>>> {
     // Desugared `j$.*` mirrors `java.*` — dispatch on the canonical name.
     let canon;
     let class = if class.starts_with("Lj$/") {
