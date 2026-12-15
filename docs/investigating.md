@@ -49107,3 +49107,56 @@ between dialog edit fields (work) and activity edit fields (dead) —
 lane target: focus acquisition + input connection for activity-level
 EditTexts. Fidelity: dialog remnant text bleeds behind the header
 (z-order family), + buttons render as dark navy squares.
+
+cont.7809 (java.util.prefs in-memory backing store): the Preferences
+lane was a void — put*/putInt/etc. landed in the no-op arm and every
+get* answered the caller default, so bundled java.util.prefs users
+(cross-platform Java ports) silently lost every setting while
+nodeExists answered constant-false even for nodes the guest itself
+just created. Implemented an honest vm-scoped in-memory store:
+fw_singletons-keyed map entries "path\x01key" (never process-global —
+the defect #50 memo lesson) plus a created-paths list; node() joins
+the receiver's path with the relative name so child writes scope
+correctly (a child write must not leak into the parent), nodeExists
+flips true only for genuinely created paths, remove drops keys, keys()
+enumerates per-node entries. Failing-first pins: put/get roundtrip,
+int roundtrip, node scoping isolation, nodeExists true/false split,
+remove-then-default — the default-passthrough pin holds throughout.
+Census: ref lane re-confirmed at floor (8.00 allocs, 950ns) —
+evidence gzipped.
+
+## cont.7791 — tasks.org editor title-field regression: collapsing appbar content missing
+
+**Gate evidence**: tasks-create FAILs in r42 and standalone repros —
+`no persisted row for created task`. The mechanism is NOT persistence:
+rows ARE created (visible in the task list), but the typed text lands in
+the DESCRIPTION field while the title stays empty, rendering the row as
+"(No title)" — the gate's `title='ZZVERIFY'` assertion correctly detects
+the wrong field received input.
+
+**Visual bisect evidence**: editor screenshots at matched timestamps —
+the pre-hoist binary (main as of Dec 15 10:17 + the Condition.await
+scheduler fix) renders the editor with a visible boxed "Task name" input
+below the appbar navigation icon; the current binary NEVER renders it —
+not at 16s, not at 34s settled. The description TextField in the body
+renders fine in both. What is missing is exactly the material3
+large/collapsing top app bar's embedded content — the appbar collapses
+to just its navigation icon. This isolates the leaf to the collapsing
+appbar measurement/offset machinery (TopAppBarState heightOffset driven
+layout), not text fields generally — notes.org and K-9 fields render and
+accept input correctly post-cont.7789.
+
+**Timing refuted**: relaxing the typing cadence from 17s to 25s does not
+help on the current binary (still "(No title)"), and the pre-hoist binary
+succeeds at the tight cadence. This is a code regression introduced
+between Dec 15 10:17 (pre-hoist snapshot point, gate-r38-green era) and
+Dec 15 13:00 — candidates include the interpreter-hoisting batch
+(5c6d81bed), the regex unicode-block lane, the StaticLayout UTF-16
+slicing (#1020, though ASCII-invariant by construction), and concurrent
+JDK-contract commits. Bisect pending — reproduction is deterministic at
+~35s per trial with `tap 164 689` at 12s then screenshot.
+
+**Fixture hygiene note**: the tasks.org store fixture rows were wiped
+during investigation (`delete from tasks`); recreated rows are
+test-generated. If tasks-firstboot depends on seeded content the fixture
+may need reseeding.

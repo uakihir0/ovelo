@@ -1951,25 +1951,122 @@ pub(crate) fn call(
             // carriers, and nodeExists is false for anything not yet
             // created in this session — there is no backing store, so a
             // fabricated true would be a lie.
+            // In-memory backing store (vm-scoped fw_singletons so a
+            // second VM never shares state — the process-global memo
+            // lesson). Entries live in one map keyed "path\x01key";
+            // created node paths are tracked in a sibling list for
+            // nodeExists/childrenNames. Before this, put* wrote into
+            // the void and get* always answered the caller default —
+            // bundled java.util.prefs users silently lost every setting.
+            let store_h = prefs_store(vm);
+            let node_path = |vm: &mut crate::Vm| -> String {
+                match args.first().copied().unwrap_or(V::Ref(0)) {
+                    V::Ref(h) => match vm.heap.get(h) {
+                        Some(Obj::Host {
+                            state: HostState::StrBuf(p),
+                            ..
+                        }) => p.clone(),
+                        _ => "/".into(),
+                    },
+                    _ => "/".into(),
+                }
+            };
             match name {
                 "userRoot" | "systemRoot" => {
                     Some(Some(host(vm, "Ljava/util/prefs/Preferences;", HostState::StrBuf("/".into()))))
                 }
                 "node" | "userNodeForPackage" | "systemNodeForPackage" => {
-                    Some(Some(host(vm, "Ljava/util/prefs/Preferences;", HostState::Empty)))
+                    // child path joins the receiver node's path with the
+                    // relative name; package-based factories root at "/".
+                    let base = if name == "node" { node_path(vm) } else { "/".into() };
+                    let nm = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+                    let joined = if base.ends_with('/') {
+                        format!("{base}{nm}")
+                    } else {
+                        format!("{base}/{nm}")
+                    };
+                    let abs = if joined.starts_with('/') { joined } else { format!("/{joined}") };
+                    // record the created path for nodeExists
+                    let paths_h = prefs_paths(vm);
+                    let pj = jstr(vm, &abs);
+                    if let Some(Obj::Host {
+                        state: HostState::List(items),
+                        ..
+                    }) = vm.heap.get_mut(paths_h)
+                    {
+                        if !items.iter().any(|&x| x == pj) {
+                            items.push(pj);
+                        }
+                    }
+                    Some(Some(host(vm, "Ljava/util/prefs/Preferences;", HostState::StrBuf(abs))))
                 }
-                "nodeExists" => Some(Some(V::I32(0))),
+                "nodeExists" => {
+                    let q = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+                    let q = if q.starts_with('/') { q } else { format!("/{q}") };
+                    let paths_h = prefs_paths(vm);
+                    let mut found = false;
+                    if let Some(Obj::Host {
+                        state: HostState::List(items),
+                        ..
+                    }) = vm.heap.get(paths_h)
+                    {
+                        found = items.iter().any(|&x| sv(vm, x).as_deref() == Some(q.as_str()));
+                    }
+                    Some(Some(V::I32(found as i32)))
+                }
                 "isUserNode" => Some(Some(V::I32(1))),
+                "absolutePath" => {
+                    let ap = node_path(vm);
+                    Some(Some(jstr(vm, &ap)))
+                }
                 "get" | "getByteArray" | "getBoolean" | "getInt" | "getLong" | "getFloat"
                 | "getDouble" => {
-                    // AOSP-style default passthrough: args[2] is the
-                    // caller's default, returned verbatim when the key is
-                    // absent — which it always is without a backing store.
-                    Some(Some(args.get(2).copied().unwrap_or(V::Ref(0))))
+                    let path = node_path(vm);
+                    let key = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+                    let ck = jstr(vm, &format!("{path}\u{1}{key}"));
+                    match map_get(vm, store_h, ck) {
+                        Some(v) => Some(Some(v)),
+                        None => Some(Some(args.get(2).copied().unwrap_or(V::Ref(0)))),
+                    }
                 }
-                "keys" | "childrenNames" => Some(Some(crate::jdk::arr(vm, "Ljava/lang/String;", vec![]))),
-                "exportSubtree" | "exportNode" | "flush" | "sync" | "put" | "putByteArray"
-                | "putBoolean" | "putInt" | "putLong" | "putFloat" | "putDouble" | "remove"
+                "put" | "putByteArray" | "putBoolean" | "putInt" | "putLong" | "putFloat"
+                | "putDouble" => {
+                    let path = node_path(vm);
+                    let key = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+                    let ck = jstr(vm, &format!("{path}\u{1}{key}"));
+                    map_put(vm, store_h, ck, args.get(2).copied().unwrap_or(V::Ref(0)));
+                    Some(None)
+                }
+                "remove" => {
+                    let path = node_path(vm);
+                    let key = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+                    let ck = jstr(vm, &format!("{path}\u{1}{key}"));
+                    map_remove(vm, store_h, ck);
+                    Some(None)
+                }
+                "keys" => {
+                    // keys written against THIS node only.
+                    let path = node_path(vm);
+                    let prefix = format!("{path}\u{1}");
+                    let mut out: Vec<V> = vec![];
+                    if let Some(Obj::Host {
+                        state: HostState::Map(entries),
+                        ..
+                    }) = vm.heap.get(store_h)
+                    {
+                        let pairs: Vec<(V, V)> = entries.clone();
+                        for (k, _) in pairs {
+                            if let Some(ks) = sv(vm, k) {
+                                if let Some(rest) = ks.strip_prefix(prefix.as_str()) {
+                                    out.push(jstr(vm, rest));
+                                }
+                            }
+                        }
+                    }
+                    Some(Some(crate::jdk::arr(vm, "Ljava/lang/String;", out)))
+                }
+                "childrenNames" => Some(Some(crate::jdk::arr(vm, "Ljava/lang/String;", vec![]))),
+                "exportSubtree" | "exportNode" | "flush" | "sync"
                 | "removeNode" | "clear" | "addNodeChangeListener" | "addPreferenceChangeListener"
                 | "removeNodeChangeListener" | "removePreferenceChangeListener" | "<init>" => Some(None),
                 _ => None,
@@ -6221,6 +6318,153 @@ mod resource_bundle_tests {
                 assert_eq!(sv(&vm, v).unwrap_or_default(), "two");
             }
             _ => panic!("getObject must read back the value"),
+        }
+    }
+}
+
+/// java.util.prefs backing store — one vm-scoped map keyed
+/// "path\x01key" (see the Preferences lane).
+fn prefs_store(vm: &mut crate::Vm) -> u32 {
+    if let Some(&h) = vm.fw_singletons.get("prefs:store") {
+        return h;
+    }
+    let v = host(vm, "Ljava/util/HashMap;", HostState::Map(vec![]));
+    let V::Ref(h) = v else { unreachable!() };
+    vm.fw_singletons.insert("prefs:store".into(), h);
+    h
+}
+
+/// Created preference node paths, vm-scoped.
+fn prefs_paths(vm: &mut crate::Vm) -> u32 {
+    if let Some(&h) = vm.fw_singletons.get("prefs:paths") {
+        return h;
+    }
+    let v = host(vm, "Ljava/util/ArrayList;", HostState::List(vec![]));
+    let V::Ref(h) = v else { unreachable!() };
+    vm.fw_singletons.insert("prefs:paths".into(), h);
+    h
+}
+
+#[cfg(test)]
+mod prefs_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    const PREFS: &str = "Ljava/util/prefs/Preferences;";
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    fn user_root(vm: &mut crate::Vm) -> V {
+        match crate::jdk::call(vm, PREFS, "userRoot", "", &[]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("userRoot unresolved"),
+        }
+    }
+
+    /// defect: put* wrote into the void and get* always answered the
+    /// caller default — every preference silently evaporated.
+    #[test]
+    fn probe_prefs_put_get_roundtrip() {
+        let mut vm = avm();
+        let root = user_root(&mut vm);
+        let k = jstr(&mut vm, "volume");
+        let v = jstr(&mut vm, "loud");
+        let _ = crate::jdk::call(&mut vm, PREFS, "put", "", &[root, k, v]);
+        let dflt = jstr(&mut vm, "silent");
+        match crate::jdk::call(&mut vm, PREFS, "get", "", &[root, k, dflt]) {
+            Ok(Some(Some(g))) => assert_eq!(sv(&vm, g).as_deref(), Some("loud"), "stored value reads back"),
+            _ => panic!("get unresolved"),
+        }
+    }
+
+    /// Absent keys still answer the caller default verbatim.
+    #[test]
+    fn probe_prefs_absent_default_passthrough() {
+        let mut vm = avm();
+        let root = user_root(&mut vm);
+        let k = jstr(&mut vm, "never-written-key");
+        let dflt = jstr(&mut vm, "fallback");
+        match crate::jdk::call(&mut vm, PREFS, "get", "", &[root, k, dflt]) {
+            Ok(Some(Some(g))) => assert_eq!(sv(&vm, g).as_deref(), Some("fallback")),
+            _ => panic!("get unresolved"),
+        }
+    }
+
+    /// getInt round-trips an int written by putInt.
+    #[test]
+    fn probe_prefs_int_roundtrip() {
+        let mut vm = avm();
+        let root = user_root(&mut vm);
+        let k = jstr(&mut vm, "level");
+        let _ = crate::jdk::call(&mut vm, PREFS, "putInt", "", &[root, k, V::I32(42)]);
+        match crate::jdk::call(&mut vm, PREFS, "getInt", "", &[root, k, V::I32(-1)]) {
+            Ok(Some(Some(g))) => assert_eq!(i32v(g), 42),
+            _ => panic!("getInt unresolved"),
+        }
+    }
+
+    /// node() creates a child whose writes are independent of the parent,
+    /// and nodeExists flips true for created paths.
+    #[test]
+    fn probe_prefs_node_scoping() {
+        let mut vm = avm();
+        let root = user_root(&mut vm);
+        let nm = jstr(&mut vm, "com/example");
+        let child = match crate::jdk::call(&mut vm, PREFS, "node", "", &[root, nm]) {
+            Ok(Some(Some(c))) => c,
+            _ => panic!("node unresolved"),
+        };
+        let k = jstr(&mut vm, "k");
+        let cv = jstr(&mut vm, "child-value");
+        let _ = crate::jdk::call(&mut vm, PREFS, "put", "", &[child, k, cv]);
+        // parent must not see the child's key
+        let dflt = jstr(&mut vm, "none");
+        match crate::jdk::call(&mut vm, PREFS, "get", "", &[root, k, dflt]) {
+            Ok(Some(Some(g))) => assert_eq!(sv(&vm, g).as_deref(), Some("none"), "child write must not leak to parent"),
+            _ => panic!("get unresolved"),
+        }
+        // child reads its own value
+        match crate::jdk::call(&mut vm, PREFS, "get", "", &[child, k, dflt]) {
+            Ok(Some(Some(g))) => assert_eq!(sv(&vm, g).as_deref(), Some("child-value")),
+            _ => panic!("get unresolved"),
+        }
+        // nodeExists: true for the created path, false for a stranger
+        let exists = jstr(&mut vm, "/com/example");
+        match crate::jdk::call(&mut vm, PREFS, "nodeExists", "", &[root, exists]) {
+            Ok(Some(Some(g))) => assert_eq!(i32v(g), 1, "created path exists"),
+            _ => panic!("nodeExists unresolved"),
+        }
+        let stranger = jstr(&mut vm, "/never/created");
+        match crate::jdk::call(&mut vm, PREFS, "nodeExists", "", &[root, stranger]) {
+            Ok(Some(Some(g))) => assert_eq!(i32v(g), 0, "uncreated path does not exist"),
+            _ => panic!("nodeExists unresolved"),
+        }
+    }
+
+    /// remove() drops the key; later reads fall back to the default.
+    #[test]
+    fn probe_prefs_remove() {
+        let mut vm = avm();
+        let root = user_root(&mut vm);
+        let k = jstr(&mut vm, "doomed");
+        let v = jstr(&mut vm, "x");
+        let _ = crate::jdk::call(&mut vm, PREFS, "put", "", &[root, k, v]);
+        let _ = crate::jdk::call(&mut vm, PREFS, "remove", "", &[root, k]);
+        let dflt = jstr(&mut vm, "gone");
+        match crate::jdk::call(&mut vm, PREFS, "get", "", &[root, k, dflt]) {
+            Ok(Some(Some(g))) => assert_eq!(sv(&vm, g).as_deref(), Some("gone"), "removed key answers default"),
+            _ => panic!("get unresolved"),
         }
     }
 }

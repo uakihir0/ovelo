@@ -488,6 +488,598 @@ fn java_hash(s: &str) -> i32 {
         .fold(0i32, |h, c| h.wrapping_mul(31).wrapping_add(c as i32))
 }
 
+/// Opaque MediaStore album id for a synthetic folder album. MediaStore
+/// treats these ids as database keys rather than bucket-path hashCodes:
+/// they are nonnegative and collisions must not merge two folders. FNV-1a
+/// gives a deterministic 64-bit key without depending on Rust's unstable
+/// default hasher; the sign bit is masked for the same app-compat reason
+/// AOSP masks its album ids.
+fn album_id_for(rel_dir: &str) -> i64 {
+    let mut h = 0xcbf2_9ce4_8422_2325u64;
+    for b in rel_dir.to_lowercase().as_bytes() {
+        h ^= u64::from(*b);
+        h = h.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    (h & !(1u64 << 63)) as i64
+}
+
+fn synchsafe32(b: &[u8]) -> Option<usize> {
+    if b.len() < 4 || b.iter().any(|x| x & 0x80 != 0) {
+        return None;
+    }
+    Some(
+        ((b[0] as usize) << 21)
+            | ((b[1] as usize) << 14)
+            | ((b[2] as usize) << 7)
+            | b[3] as usize,
+    )
+}
+
+fn be32_at(b: &[u8], pos: usize) -> Option<usize> {
+    let x = b.get(pos..pos + 4)?;
+    Some(u32::from_be_bytes([x[0], x[1], x[2], x[3]]) as usize)
+}
+
+fn image_ext(bytes: &[u8], mime: &str) -> &'static str {
+    if bytes.starts_with(b"\x89PNG\r\n\x1a\n") || mime.contains("png") {
+        "png"
+    } else if bytes.starts_with(b"\xff\xd8\xff") || mime.contains("jpeg") || mime.contains("jpg")
+    {
+        "jpg"
+    } else if bytes.starts_with(b"GIF8") || mime.contains("gif") {
+        "gif"
+    } else if bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP")
+        || mime.contains("webp")
+    {
+        "webp"
+    } else if bytes.starts_with(b"BM") || mime.contains("bmp") {
+        "bmp"
+    } else {
+        "img"
+    }
+}
+
+fn text_terminator_end(b: &[u8], start: usize, encoding: u8) -> Option<usize> {
+    if start >= b.len() {
+        return None;
+    }
+    if encoding == 1 || encoding == 2 {
+        let mut i = start;
+        while i + 1 < b.len() {
+            if b[i] == 0 && b[i + 1] == 0 {
+                return Some(i + 2);
+            }
+            i += 2;
+        }
+        None
+    } else {
+        b[start..]
+            .iter()
+            .position(|x| *x == 0)
+            .map(|off| start + off + 1)
+    }
+}
+
+fn parse_apic_body(body: &[u8], v22: bool) -> Option<(Vec<u8>, &'static str, u8)> {
+    let encoding = *body.first()?;
+    let mut pos = 1;
+    let mime = if v22 {
+        let fmt = body.get(pos..pos + 3)?;
+        pos += 3;
+        String::from_utf8_lossy(fmt).to_lowercase()
+    } else {
+        let end = body.get(pos..)?.iter().position(|x| *x == 0)? + pos;
+        let mime = String::from_utf8_lossy(body.get(pos..end)?).to_lowercase();
+        pos = end + 1;
+        mime
+    };
+    if mime == "-->" {
+        return None;
+    }
+    let picture_type = *body.get(pos)?;
+    pos += 1;
+    let image_start = text_terminator_end(body, pos, encoding)?;
+    let image = body.get(image_start..)?;
+    if image.is_empty() {
+        return None;
+    }
+    let ext = image_ext(image, &mime);
+    Some((image.to_vec(), ext, picture_type))
+}
+
+fn deunsynchronise_id3_frame(body: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(body.len());
+    let mut i = 0;
+    while i < body.len() {
+        out.push(body[i]);
+        if body[i] == 0xff
+            && i + 2 < body.len()
+            && body[i + 1] == 0
+            && (body[i + 2] == 0 || body[i + 2] >= 0xe0)
+        {
+            i += 2;
+        } else {
+            i += 1;
+        }
+    }
+    out
+}
+
+fn v23_frame_body(body: &[u8], format_flags: u8) -> Option<&[u8]> {
+    // v2.3 compression/encryption use the high two format bits. Their
+    // payloads are not images without the codec/key; grouping only prefixes
+    // one identifier byte and can be stripped.
+    if format_flags & 0xc0 != 0 {
+        return None;
+    }
+    if format_flags & 0x20 != 0 {
+        body.get(1..)
+    } else {
+        Some(body)
+    }
+}
+
+fn v24_frame_body(body: &[u8], format_flags: u8) -> Option<&[u8]> {
+    // Compression and encryption need their codec/key machinery. Treat such
+    // APIC frames as absent rather than interpreting compressed bytes as an
+    // image; grouping bytes and a data-length indicator are metadata and can
+    // be skipped structurally.
+    if format_flags & 0x0c != 0 {
+        return None;
+    }
+    let mut pos = 0usize;
+    if format_flags & 0x40 != 0 {
+        pos = pos.checked_add(1)?;
+    }
+    if format_flags & 0x01 != 0 {
+        pos = pos.checked_add(4)?;
+    }
+    body.get(pos..)
+}
+
+fn id3_albumart(original_data: &[u8]) -> Option<(Vec<u8>, &'static str)> {
+    if original_data.len() < 10 || !original_data.starts_with(b"ID3") {
+        return None;
+    }
+    let major = original_data[3];
+    let flags = original_data[5];
+    if major == 2 && flags & 0x40 != 0 {
+        return None;
+    }
+    let tag_size = synchsafe32(original_data.get(6..10)?)?;
+    let physical_tag_end = (10 + tag_size).min(original_data.len());
+    // ID3v2.2/2.3 unsynchronisation is a whole-tag transform. Reverse it
+    // before even extended-header/frame-size parsing; those sizes describe
+    // the restored byte stream. ID3v2.4 moved unsynchronisation to frame
+    // level precisely so frames remain skippable, so v2.4 is handled per
+    // frame below.
+    let decoded_tag;
+    let (data, tag_end) = if major <= 3 && flags & 0x80 != 0 {
+        let mut decoded = Vec::with_capacity(physical_tag_end);
+        decoded.extend_from_slice(&original_data[..10]);
+        decoded.extend_from_slice(&deunsynchronise_id3_frame(
+            original_data.get(10..physical_tag_end)?,
+        ));
+        decoded_tag = decoded;
+        (&decoded_tag[..], decoded_tag.len())
+    } else {
+        (original_data, physical_tag_end)
+    };
+    let mut pos = 10;
+    if major == 3 && flags & 0x40 != 0 {
+        let ext = be32_at(data, pos)?;
+        pos = pos.checked_add(4)?.checked_add(ext)?;
+    } else if major == 4 && flags & 0x40 != 0 {
+        let ext = synchsafe32(data.get(pos..pos + 4)?)?;
+        pos = pos.checked_add(ext)?;
+    }
+    if pos > tag_end {
+        return None;
+    }
+    let mut fallback = None;
+    if major == 2 {
+        while pos + 6 <= tag_end {
+            let id = data.get(pos..pos + 3)?;
+            if id.iter().all(|x| *x == 0) {
+                break;
+            }
+            let size = ((data[pos + 3] as usize) << 16)
+                | ((data[pos + 4] as usize) << 8)
+                | data[pos + 5] as usize;
+            let body_start = pos + 6;
+            let body_end = body_start.checked_add(size)?.min(tag_end);
+            if id == b"PIC" {
+                if let Some(found) = parse_apic_body(data.get(body_start..body_end)?, true) {
+                    let front = found.2 == 3;
+                    let art = (found.0, found.1);
+                    if front {
+                        return Some(art);
+                    }
+                    if fallback.is_none() {
+                        fallback = Some(art);
+                    }
+                }
+            }
+            pos = body_end;
+        }
+        return fallback;
+    }
+    if major != 3 && major != 4 {
+        return None;
+    }
+    while pos + 10 <= tag_end {
+        let id = data.get(pos..pos + 4)?;
+        if id.iter().all(|x| *x == 0) {
+            break;
+        }
+        if !id.iter().all(|x| x.is_ascii_alphanumeric()) {
+            break;
+        }
+        let size = if major == 4 {
+            synchsafe32(data.get(pos + 4..pos + 8)?)?
+        } else {
+            be32_at(data, pos + 4)?
+        };
+        let format_flags = data.get(pos + 9).copied().unwrap_or(0);
+        let body_start = pos + 10;
+        let body_end = body_start.checked_add(size)?.min(tag_end);
+        if id == b"APIC" {
+            let raw = data.get(body_start..body_end)?;
+            let frame_unsync = major == 4
+                && (flags & 0x80 != 0 || format_flags & 0x02 != 0);
+            let decoded_frame;
+            let encoded_or_plain = if frame_unsync {
+                decoded_frame = deunsynchronise_id3_frame(raw);
+                &decoded_frame[..]
+            } else {
+                raw
+            };
+            let body = if major == 4 {
+                match v24_frame_body(encoded_or_plain, format_flags) {
+                    Some(body) => body,
+                    None => {
+                        pos = body_end;
+                        continue;
+                    }
+                }
+            } else if major == 3 {
+                match v23_frame_body(encoded_or_plain, format_flags) {
+                    Some(body) => body,
+                    None => {
+                        pos = body_end;
+                        continue;
+                    }
+                }
+            } else {
+                encoded_or_plain
+            };
+            if let Some(found) = parse_apic_body(body, false) {
+                let front = found.2 == 3;
+                let art = (found.0, found.1);
+                if front {
+                    return Some(art);
+                }
+                if fallback.is_none() {
+                    fallback = Some(art);
+                }
+            }
+        }
+        pos = body_end;
+    }
+    fallback
+}
+
+fn read_be32_file(f: &mut std::fs::File) -> Option<usize> {
+    use std::io::Read;
+    let mut b = [0u8; 4];
+    f.read_exact(&mut b).ok()?;
+    Some(u32::from_be_bytes(b) as usize)
+}
+
+fn flac_picture_body(f: &mut std::fs::File) -> Option<(Vec<u8>, &'static str, u32)> {
+    use std::io::Read;
+    let picture_type = read_be32_file(f)? as u32;
+    let mime_len = read_be32_file(f)?;
+    if mime_len == 0 || mime_len > 256 {
+        return None;
+    }
+    let mut mimeb = vec![0u8; mime_len];
+    f.read_exact(&mut mimeb).ok()?;
+    let mime = String::from_utf8_lossy(&mimeb).to_lowercase();
+    if mime == "-->" {
+        return None;
+    }
+    let desc_len = read_be32_file(f)?;
+    let skip = desc_len.checked_add(16)?;
+    if skip > i64::MAX as usize {
+        return None;
+    }
+    use std::io::{Seek, SeekFrom};
+    f.seek(SeekFrom::Current(skip as i64)).ok()?;
+    let image_len = read_be32_file(f)?;
+    if image_len == 0 || image_len > 64 * 1024 * 1024 {
+        return None;
+    }
+    let mut image = vec![0u8; image_len];
+    f.read_exact(&mut image).ok()?;
+    let ext = image_ext(&image, &mime);
+    Some((image, ext, picture_type))
+}
+
+fn flac_albumart_file(f: &mut std::fs::File) -> Option<(Vec<u8>, &'static str)> {
+    use std::io::{Read, Seek, SeekFrom};
+    f.seek(SeekFrom::Start(4)).ok()?;
+    let mut fallback = None;
+    loop {
+        let mut hdr = [0u8; 4];
+        if f.read_exact(&mut hdr).is_err() {
+            break;
+        }
+        let block_type = hdr[0] & 0x7f;
+        let len = ((hdr[1] as usize) << 16)
+            | ((hdr[2] as usize) << 8)
+            | hdr[3] as usize;
+        let Ok(body_pos) = f.stream_position() else {
+            break;
+        };
+        let Some(body_end) = body_pos.checked_add(len as u64) else {
+            break;
+        };
+        if block_type == 6 {
+            if let Some(found) = flac_picture_body(f) {
+                let within_block = f.stream_position().is_ok_and(|pos| pos <= body_end);
+                if within_block {
+                    let front = found.2 == 3;
+                    let art = (found.0, found.1);
+                    if front {
+                        return Some(art);
+                    }
+                    if fallback.is_none() {
+                        fallback = Some(art);
+                    }
+                }
+            }
+        }
+        if f.seek(SeekFrom::Start(body_end)).is_err() {
+            break;
+        }
+        if hdr[0] & 0x80 != 0 {
+            break;
+        }
+    }
+    fallback
+}
+
+fn mp4_atom_at(
+    f: &mut std::fs::File,
+    pos: u64,
+    parent_end: u64,
+) -> Option<([u8; 4], u64, u64)> {
+    use std::io::{Read, Seek, SeekFrom};
+    if pos.checked_add(8)? > parent_end {
+        return None;
+    }
+    f.seek(SeekFrom::Start(pos)).ok()?;
+    let mut head = [0u8; 8];
+    f.read_exact(&mut head).ok()?;
+    let size32 = u32::from_be_bytes([head[0], head[1], head[2], head[3]]) as u64;
+    let typ = [head[4], head[5], head[6], head[7]];
+    let mut header = 8u64;
+    let mut size = size32;
+    if size32 == 1 {
+        let mut large = [0u8; 8];
+        f.read_exact(&mut large).ok()?;
+        size = u64::from_be_bytes(large);
+        header = 16;
+    } else if size32 == 0 {
+        size = parent_end.checked_sub(pos)?;
+    }
+    if size < header {
+        return None;
+    }
+    let end = pos.checked_add(size)?;
+    if end > parent_end {
+        return None;
+    }
+    Some((typ, pos.checked_add(header)?, end))
+}
+
+fn mp4_find_atom(
+    f: &mut std::fs::File,
+    mut pos: u64,
+    end: u64,
+    path: &[&[u8; 4]],
+) -> Option<(u64, u64)> {
+    while let Some((typ, content, atom_end)) = mp4_atom_at(f, pos, end) {
+        if typ == **path.first()? {
+            if path.len() == 1 {
+                return Some((content, atom_end));
+            }
+            let extra = if &typ == b"meta" { 4 } else { 0 };
+            let child = content.checked_add(extra)?;
+            if child > atom_end {
+                return None;
+            }
+            return mp4_find_atom(f, child, atom_end, &path[1..]);
+        }
+        pos = atom_end;
+    }
+    None
+}
+
+fn mp4_albumart_file(f: &mut std::fs::File) -> Option<(Vec<u8>, &'static str)> {
+    use std::io::{Read, Seek, SeekFrom};
+    let file_len = f.metadata().ok()?.len();
+    let found = mp4_find_atom(
+        f,
+        0,
+        file_len,
+        &[b"moov", b"udta", b"meta", b"ilst", b"covr", b"data"],
+    )
+    .or_else(|| {
+        mp4_find_atom(
+            f,
+            0,
+            file_len,
+            &[b"moov", b"meta", b"ilst", b"covr", b"data"],
+        )
+    });
+    let (content, end) = found?;
+    let payload = content.checked_add(8)?;
+    if payload >= end {
+        return None;
+    }
+    f.seek(SeekFrom::Start(content)).ok()?;
+    let mut typebuf = [0u8; 4];
+    f.read_exact(&mut typebuf).ok()?;
+    let data_type = u32::from_be_bytes(typebuf) & 0x00ff_ffff;
+    let mut reserved = [0u8; 4];
+    f.read_exact(&mut reserved).ok()?;
+    let len = end.checked_sub(payload)?;
+    if len == 0 || len > 64 * 1024 * 1024 {
+        return None;
+    }
+    let mut image = vec![0u8; len as usize];
+    f.read_exact(&mut image).ok()?;
+    let mime = match data_type {
+        13 => "image/jpeg",
+        14 => "image/png",
+        _ => "",
+    };
+    let ext = image_ext(&image, mime);
+    Some((image, ext))
+}
+
+fn embedded_albumart(path: &std::path::Path) -> Option<(Vec<u8>, &'static str)> {
+    use std::io::Read;
+    let mut f = std::fs::File::open(path).ok()?;
+    let mut head = [0u8; 10];
+    if f.read_exact(&mut head).is_err() {
+        return None;
+    }
+    if head.starts_with(b"ID3") {
+        let tag_size = synchsafe32(&head[6..10])?;
+        if tag_size > 64 * 1024 * 1024 {
+            return None;
+        }
+        let mut data = head.to_vec();
+        data.resize(10 + tag_size, 0);
+        f.read_exact(&mut data[10..]).ok()?;
+        return id3_albumart(&data);
+    }
+    if head.starts_with(b"fLaC") {
+        return flac_albumart_file(&mut f);
+    }
+    if head.get(4..8) == Some(b"ftyp") {
+        return mp4_albumart_file(&mut f);
+    }
+    None
+}
+
+fn folder_cover(dir: &std::path::Path) -> Option<std::path::PathBuf> {
+    const NAMES: &[&str] = &[
+        "cover.jpg",
+        "cover.jpeg",
+        "cover.png",
+        "folder.jpg",
+        "folder.jpeg",
+        "folder.png",
+        "albumart.jpg",
+        "albumart.png",
+        "front.jpg",
+        "front.png",
+    ];
+    let rd = std::fs::read_dir(dir).ok()?;
+    let mut names = std::collections::HashMap::new();
+    for e in rd.flatten() {
+        if e.file_type().map(|t| t.is_file()).unwrap_or(false) {
+            names.insert(e.file_name().to_string_lossy().to_lowercase(), e.path());
+        }
+    }
+    NAMES.iter().find_map(|n| names.get(*n).cloned())
+}
+
+fn guest_external_path(root: &std::path::Path, path: &std::path::Path) -> Option<String> {
+    let rel = path
+        .strip_prefix(root)
+        .ok()?
+        .to_string_lossy()
+        .replace('\\', "/");
+    Some(format!("/storage/emulated/0/{rel}"))
+}
+
+fn cache_albumart(vm: &Vm, album_id: i64, image: &[u8], ext: &str) -> Option<String> {
+    let dir = vm.external_root.join(".ovelo-albumart");
+    std::fs::create_dir_all(&dir).ok()?;
+    let file = dir.join(format!("{album_id}.{ext}"));
+    let current = std::fs::read(&file).ok();
+    if current.as_deref() != Some(image) {
+        std::fs::write(&file, image).ok()?;
+    }
+    guest_external_path(&vm.external_root, &file)
+}
+
+pub(crate) fn albumart_media_path(vm: &Vm, uri: &str) -> Option<String> {
+    if !uri.contains("/audio/albumart/") {
+        return None;
+    }
+    let album_id = uri.rsplit('/').next()?.parse::<i64>().ok()?;
+    let mut dirs = vec![(vm.external_root.clone(), 0usize)];
+    let mut audio = Vec::new();
+    while let Some((d, depth)) = dirs.pop() {
+        if depth >= 64 {
+            continue;
+        }
+        let Ok(rd) = std::fs::read_dir(&d) else {
+            continue;
+        };
+        for e in rd.flatten() {
+            let p = e.path();
+            if e.file_name().to_string_lossy().starts_with('.') {
+                continue;
+            }
+            if p.is_dir() {
+                dirs.push((p, depth + 1));
+                continue;
+            }
+            let ext = p
+                .extension()
+                .and_then(|x| x.to_str())
+                .unwrap_or("")
+                .to_lowercase();
+            if matches!(
+                ext.as_str(),
+                "mp3" | "m4a" | "aac" | "ogg" | "opus" | "flac" | "wav"
+            ) {
+                audio.push(p);
+            }
+        }
+    }
+    audio.sort();
+    let mut cover = None;
+    for p in audio {
+        let rel = p
+            .strip_prefix(&vm.external_root)
+            .ok()?
+            .to_string_lossy()
+            .replace('\\', "/");
+        let rel_dir = rel
+            .rsplit_once('/')
+            .map(|(d, _)| format!("{d}/"))
+            .unwrap_or_default();
+        if album_id_for(&rel_dir) != album_id {
+            continue;
+        }
+        if let Some((image, ext)) = embedded_albumart(&p) {
+            return cache_albumart(vm, album_id, &image, ext);
+        }
+        if cover.is_none() {
+            cover = p.parent().and_then(folder_cover);
+        }
+    }
+    cover.and_then(|p| guest_external_path(&vm.external_root, &p))
+}
+
 /// `ContentResolver.query(content://media/...)` — scan `external_root`
 /// into a Cursor carrying the MediaStore column set. `external/images/
 /// media`, `external/images/thumbnails` (same rows), `external/file`
@@ -684,7 +1276,7 @@ pub(crate) fn media_cursor(vm: &mut Vm, uri: &str, projection: &[String]) -> V {
         // artists/genres); a media rowid would fail that join.
         // `…/{id}/members` lists tracks — those rows keep their own
         // media rowid or playback URIs break.
-        let album_id = java_hash(&rel_dir.to_lowercase()) as i64;
+        let album_id = album_id_for(&rel_dir);
         let artist_id = 1i64;
         let genre_id = 0i64;
         let scoped_id = if uri.contains("/members") {
@@ -723,7 +1315,7 @@ pub(crate) fn media_cursor(vm: &mut Vm, uri: &str, projection: &[String]) -> V {
             // left at the conventional unknown-artist label.
             jstr(vm, "<unknown>"),
             jstr(vm, &bucket),
-            V::I64(java_hash(&rel_dir.to_lowercase()) as i64),
+            V::I64(album_id),
             V::I64(1),
             // `track` = disc*1000 + number (MediaStore encoding);
             // apps filter `track > 0` — 0 drops the row entirely.
@@ -3537,5 +4129,459 @@ mod pct_codec_tests {
         assert_eq!(java_hash(""), 0, "empty string zero");
         assert_eq!(java_hash("abc"), 96354, "spec vector");
         assert_eq!(java_hash("a"), 97);
+    }
+}
+
+#[cfg(test)]
+mod albumart_tests {
+    use super::*;
+    use ovelo_dex::testdex::*;
+
+    fn bare_vm() -> Vm {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    fn synchsafe(n: usize) -> [u8; 4] {
+        [
+            ((n >> 21) & 0x7f) as u8,
+            ((n >> 14) & 0x7f) as u8,
+            ((n >> 7) & 0x7f) as u8,
+            (n & 0x7f) as u8,
+        ]
+    }
+
+    fn mp3_with_apic(image: &[u8]) -> Vec<u8> {
+        let mut payload = vec![0u8];
+        payload.extend_from_slice(b"image/png");
+        payload.push(0);
+        payload.push(3);
+        payload.push(0);
+        payload.extend_from_slice(image);
+        let frame_len = payload.len() + 10;
+        let mut out = b"ID3\x03\x00\x00".to_vec();
+        out.extend_from_slice(&synchsafe(frame_len));
+        out.extend_from_slice(b"APIC");
+        out.extend_from_slice(&(payload.len() as u32).to_be_bytes());
+        out.extend_from_slice(&[0, 0]);
+        out.extend_from_slice(&payload);
+        out.extend_from_slice(&[0xff, 0xfb, 0x90, 0x00]);
+        out
+    }
+
+    #[test]
+    fn album_ids_are_nonnegative_and_do_not_use_bucket_hash_collisions() {
+        let an = album_id_for("music/an/");
+        let c0 = album_id_for("music/c0/");
+        assert!(an >= 0 && c0 >= 0, "album ids must be nonnegative");
+        assert_ne!(an, c0, "music/an/ and music/c0/ collide under the legacy bucket hash");
+        assert_eq!(an, album_id_for("music/an/"), "album ids stable");
+    }
+
+    #[test]
+    fn albumart_uri_extracts_embedded_mp3_cover() {
+        let mut vm = bare_vm();
+        let tmp = std::env::temp_dir().join(format!("ovelo-albumart-{}", std::process::id()));
+        let album = tmp.join("Music").join("Album");
+        std::fs::create_dir_all(&album).unwrap();
+        let png = b"\x89PNG\r\n\x1a\nalbum-cover".to_vec();
+        std::fs::write(album.join("song.mp3"), mp3_with_apic(&png)).unwrap();
+        std::fs::create_dir_all(tmp.join("Pictures")).unwrap();
+        std::fs::write(tmp.join("Pictures").join("decoy.png"), b"\x89PNG\r\n\x1a\ndecoy").unwrap();
+        vm.external_root = tmp.clone();
+        let album_id = album_id_for("music/album/");
+        let uri = format!("content://media/external/audio/albumart/{album_id}");
+        let path = crate::jdk::android::media_uri_path(&vm, &uri)
+            .expect("embedded album art must resolve to a readable path");
+        assert!(!path.ends_with("decoy.png"), "album art must not borrow unrelated media rows");
+        let host_path = crate::jdk::io::fspath(&vm, &path);
+        let bytes = std::fs::read(&host_path).unwrap_or_else(|e| panic!("{} must be readable: {e}", host_path.display()));
+        assert_eq!(bytes, png, "provider must serve the embedded cover bytes");
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    fn first_cursor_row(vm: &Vm, cursor: V) -> Vec<V> {
+        let V::Ref(ch) = cursor else {
+            panic!("cursor must be a ref")
+        };
+        let Some(V::Ref(lh)) = pseudo_get(vm, ch, P_CUR_ROWS) else {
+            panic!("cursor rows missing")
+        };
+        let Some(Obj::Host {
+            state: HostState::List(row_refs),
+            ..
+        }) = vm.heap.get(lh)
+        else {
+            panic!("cursor rows must be a host list")
+        };
+        let V::Ref(first) = row_refs[0] else {
+            panic!("cursor row must be a ref")
+        };
+        match vm.heap.get(first) {
+            Some(Obj::Array { data, .. }) => data.clone(),
+            _ => panic!("cursor row must be an array"),
+        }
+    }
+
+    #[test]
+    fn track_album_id_resolves_embedded_albumart() {
+        let mut vm = bare_vm();
+        let tmp = std::env::temp_dir().join(format!("ovelo-albumart-track-{}", std::process::id()));
+        let album = tmp.join("Music").join("Album");
+        std::fs::create_dir_all(&album).unwrap();
+        let png = b"\x89PNG\r\n\x1a\ntrack-cover".to_vec();
+        std::fs::write(album.join("song.mp3"), mp3_with_apic(&png)).unwrap();
+        vm.external_root = tmp.clone();
+        let cursor = media_cursor(
+            &mut vm,
+            "content://media/external/audio/media",
+            &["album_id".to_string()],
+        );
+        let row = first_cursor_row(&vm, cursor);
+        let V::I64(track_album_id) = row[0] else {
+            panic!("album_id must be numeric")
+        };
+        assert_eq!(track_album_id, album_id_for("music/album/"), "track album id joins album rows");
+        let uri = format!("content://media/external/audio/albumart/{track_album_id}");
+        let path = crate::jdk::android::media_uri_path(&vm, &uri)
+            .expect("track album id must resolve album art");
+        let host_path = crate::jdk::io::fspath(&vm, &path);
+        let bytes = std::fs::read(&host_path).unwrap_or_else(|e| panic!("{} must be readable: {e}", host_path.display()));
+        assert_eq!(bytes, png, "track-derived album id resolves the embedded cover");
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn id3v24_extended_header_size_includes_size_field() {
+        let png = b"\x89PNG\r\n\x1a\next-cover".to_vec();
+        let mut payload = vec![0u8];
+        payload.extend_from_slice(b"image/png");
+        payload.push(0);
+        payload.push(3);
+        payload.push(0);
+        payload.extend_from_slice(&png);
+        let frame_len = payload.len() + 10;
+        let ext_len = 6usize;
+        let mut out = b"ID3\x04\x00\x40".to_vec();
+        out.extend_from_slice(&synchsafe(ext_len + frame_len));
+        out.extend_from_slice(&synchsafe(ext_len));
+        out.extend_from_slice(&[1, 0]);
+        out.extend_from_slice(b"APIC");
+        out.extend_from_slice(&synchsafe(payload.len()));
+        out.extend_from_slice(&[0, 0]);
+        out.extend_from_slice(&payload);
+        let (image, ext) = id3_albumart(&out).expect("v2.4 extended header skipped correctly");
+        assert_eq!(image, png);
+        assert_eq!(ext, "png");
+    }
+
+    #[test]
+    fn embedded_gif_art_remains_decodable() {
+        let gif = b"GIF89a\x01\x00\x01\x00\x80\x00\x00\x00\x00\x00\xff\xff\xff!\xf9\x04\x01\x00\x00\x00\x00,\x00\x00\x00\x00\x01\x00\x01\x00\x00\x02\x02D\x01\x00;";
+        image::load_from_memory(gif).expect("gif album art decoder is enabled");
+
+        let mut bmp = Vec::new();
+        bmp.extend_from_slice(b"BM");
+        bmp.extend_from_slice(&58u32.to_le_bytes());
+        bmp.extend_from_slice(&[0; 4]);
+        bmp.extend_from_slice(&54u32.to_le_bytes());
+        bmp.extend_from_slice(&40u32.to_le_bytes());
+        bmp.extend_from_slice(&1i32.to_le_bytes());
+        bmp.extend_from_slice(&1i32.to_le_bytes());
+        bmp.extend_from_slice(&1u16.to_le_bytes());
+        bmp.extend_from_slice(&24u16.to_le_bytes());
+        bmp.extend_from_slice(&0u32.to_le_bytes());
+        bmp.extend_from_slice(&4u32.to_le_bytes());
+        bmp.extend_from_slice(&[0; 16]);
+        bmp.extend_from_slice(&[0, 0, 0xff, 0]);
+        image::load_from_memory(&bmp).expect("bmp album art decoder is enabled");
+    }
+
+    #[test]
+    fn pic_v22_uses_fixed_three_byte_image_format() {
+        let png = b"\x89PNG\r\n\x1a\nv22-cover".to_vec();
+        let mut payload = vec![0u8];
+        payload.extend_from_slice(b"PNG");
+        payload.push(3);
+        payload.push(0);
+        payload.extend_from_slice(&png);
+        let (image, ext, picture_type) = parse_apic_body(&payload, true).expect("v22 pic parses");
+        assert_eq!(image, png);
+        assert_eq!(ext, "png");
+        assert_eq!(picture_type, 3);
+    }
+
+    #[test]
+    fn apic_utf16_description_uses_aligned_terminator() {
+        let png = b"\x89PNG\r\n\x1a\nutf16-cover".to_vec();
+        let mut payload = vec![1u8];
+        payload.extend_from_slice(b"image/png");
+        payload.push(0);
+        payload.push(3);
+        payload.extend_from_slice(&[0xff, 0xfe, 0x41, 0x00, 0x00, 0x00]);
+        payload.extend_from_slice(&png);
+        let (image, _, picture_type) = parse_apic_body(&payload, false).expect("utf16 apic parses");
+        assert_eq!(image, png);
+        assert_eq!(picture_type, 3);
+    }
+
+    fn unsynchronise_id3_for_test(data: &[u8]) -> Vec<u8> {
+        let mut out = Vec::with_capacity(data.len());
+        let mut i = 0;
+        while i < data.len() {
+            out.push(data[i]);
+            if data[i] == 0xff
+                && i + 1 < data.len()
+                && (data[i + 1] == 0 || data[i + 1] >= 0xe0)
+            {
+                out.push(0);
+            }
+            i += 1;
+        }
+        out
+    }
+
+    fn png_apic_payload(image: &[u8]) -> Vec<u8> {
+        let mut payload = vec![0u8];
+        payload.extend_from_slice(b"image/png");
+        payload.push(0);
+        payload.push(3);
+        payload.push(0);
+        payload.extend_from_slice(image);
+        payload
+    }
+
+    #[test]
+    fn id3v23_global_unsync_preserves_following_frame_positions() {
+        let png = b"\x89PNG\r\n\x1a\nv23-cover".to_vec();
+        let priv_body = [0x10, 0xff, 0xe0, 0x20];
+        let apic = png_apic_payload(&png);
+        let mut frames = Vec::new();
+        frames.extend_from_slice(b"PRIV");
+        frames.extend_from_slice(&(priv_body.len() as u32).to_be_bytes());
+        frames.extend_from_slice(&[0, 0]);
+        frames.extend_from_slice(&priv_body);
+        frames.extend_from_slice(b"APIC");
+        frames.extend_from_slice(&(apic.len() as u32).to_be_bytes());
+        frames.extend_from_slice(&[0, 0]);
+        frames.extend_from_slice(&apic);
+        let encoded_frames = unsynchronise_id3_for_test(&frames);
+        assert!(encoded_frames.len() > frames.len(), "test must exercise inserted unsync bytes");
+        let mut tag = b"ID3\x03\x00\x80".to_vec();
+        tag.extend_from_slice(&synchsafe(encoded_frames.len()));
+        tag.extend_from_slice(&encoded_frames);
+        let (image, ext) = id3_albumart(&tag).expect("v2.3 global unsync preserves frame positions");
+        assert_eq!(image, png);
+        assert_eq!(ext, "png");
+    }
+
+    #[test]
+    fn id3v24_frame_unsync_decodes_apic_body() {
+        let png_tail = b"\x89PNG\r\n\x1a\ncover\xff\xe0tail".to_vec();
+        let plain = png_apic_payload(&png_tail);
+        let encoded = unsynchronise_id3_for_test(&plain);
+        assert!(encoded.len() > plain.len(), "test must exercise inserted unsync bytes");
+        let mut tag = b"ID3\x04\x00\x80".to_vec();
+        tag.extend_from_slice(&synchsafe(encoded.len() + 10));
+        tag.extend_from_slice(b"APIC");
+        tag.extend_from_slice(&synchsafe(encoded.len()));
+        tag.extend_from_slice(&[0, 0]);
+        tag.extend_from_slice(&encoded);
+        let (image, ext) = id3_albumart(&tag).expect("v2.4 frame unsync decodes");
+        assert_eq!(image, png_tail);
+        assert_eq!(ext, "png");
+    }
+
+    #[test]
+    fn id3v24_data_length_indicator_is_stripped_before_apic() {
+        let png = b"\x89PNG\r\n\x1a\ndli-cover".to_vec();
+        let payload = png_apic_payload(&png);
+        let mut body = synchsafe(payload.len()).to_vec();
+        body.extend_from_slice(&payload);
+        let mut tag = b"ID3\x04\x00\x00".to_vec();
+        tag.extend_from_slice(&synchsafe(body.len() + 10));
+        tag.extend_from_slice(b"APIC");
+        tag.extend_from_slice(&synchsafe(body.len()));
+        tag.extend_from_slice(&[0, 1]);
+        tag.extend_from_slice(&body);
+        let (image, ext) = id3_albumart(&tag).expect("data length indicator stripped");
+        assert_eq!(image, png);
+        assert_eq!(ext, "png");
+    }
+
+    #[test]
+    fn id3_unsynchronised_apic_restores_frame_bytes() {
+        assert_eq!(
+            deunsynchronise_id3_frame(&[0xff, 0x00, 0xe0, 0xaa]),
+            vec![0xff, 0xe0, 0xaa],
+            "inserted zero before sync-like byte removed"
+        );
+        assert_eq!(
+            deunsynchronise_id3_frame(&[0xff, 0x00, 0x00, 0x41]),
+            vec![0xff, 0x00, 0x41],
+            "an original zero is preserved after removing the inserted zero"
+        );
+        assert_eq!(
+            deunsynchronise_id3_frame(&[0xff, 0x00, 0x41]),
+            vec![0xff, 0x00, 0x41],
+            "ordinary jpeg byte stuffing is not stripped"
+        );
+    }
+
+    fn flac_with_picture(image: &[u8]) -> Vec<u8> {
+        let mut payload = (3u32).to_be_bytes().to_vec();
+        payload.extend_from_slice(&(9u32).to_be_bytes());
+        payload.extend_from_slice(b"image/png");
+        payload.extend_from_slice(&0u32.to_be_bytes());
+        payload.extend_from_slice(&[0; 16]);
+        payload.extend_from_slice(&(image.len() as u32).to_be_bytes());
+        payload.extend_from_slice(image);
+        let len = payload.len();
+        let mut out = b"fLaC".to_vec();
+        out.extend_from_slice(&[
+            0x86,
+            ((len >> 16) & 0xff) as u8,
+            ((len >> 8) & 0xff) as u8,
+            (len & 0xff) as u8,
+        ]);
+        out.extend_from_slice(&payload);
+        out
+    }
+
+    #[test]
+    fn albumart_uri_extracts_flac_picture_block() {
+        let mut vm = bare_vm();
+        let tmp = std::env::temp_dir().join(format!("ovelo-albumart-flac-{}", std::process::id()));
+        let album = tmp.join("Music").join("FlacAlbum");
+        std::fs::create_dir_all(&album).unwrap();
+        let png = b"\x89PNG\r\n\x1a\nflac-cover".to_vec();
+        std::fs::write(album.join("song.flac"), flac_with_picture(&png)).unwrap();
+        vm.external_root = tmp.clone();
+        let album_id = album_id_for("music/flacalbum/");
+        let uri = format!("content://media/external/audio/albumart/{album_id}");
+        let path = crate::jdk::android::media_uri_path(&vm, &uri)
+            .expect("flac album art must resolve");
+        let bytes = std::fs::read(crate::jdk::io::fspath(&vm, &path)).unwrap();
+        assert_eq!(bytes, png);
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    fn mp4_atom(name: &[u8; 4], payload: &[u8]) -> Vec<u8> {
+        let mut out = ((payload.len() + 8) as u32).to_be_bytes().to_vec();
+        out.extend_from_slice(name);
+        out.extend_from_slice(payload);
+        out
+    }
+
+    fn m4a_with_covr(image: &[u8]) -> Vec<u8> {
+        let mut data = (14u32).to_be_bytes().to_vec();
+        data.extend_from_slice(&[0; 4]);
+        data.extend_from_slice(image);
+        let covr = mp4_atom(b"covr", &mp4_atom(b"data", &data));
+        let ilst = mp4_atom(b"ilst", &covr);
+        let mut meta_payload = vec![0; 4];
+        meta_payload.extend_from_slice(&ilst);
+        let meta = mp4_atom(b"meta", &meta_payload);
+        let udta = mp4_atom(b"udta", &meta);
+        let moov = mp4_atom(b"moov", &udta);
+        let mut out = mp4_atom(b"ftyp", b"M4A \0\0\0\0");
+        out.extend_from_slice(&mp4_atom(b"mdat", &[0; 32]));
+        out.extend_from_slice(&moov);
+        out
+    }
+
+    #[test]
+    fn albumart_uri_extracts_mp4_covr_atom() {
+        let mut vm = bare_vm();
+        let tmp = std::env::temp_dir().join(format!("ovelo-albumart-m4a-{}", std::process::id()));
+        let album = tmp.join("Music").join("M4aAlbum");
+        std::fs::create_dir_all(&album).unwrap();
+        let png = b"\x89PNG\r\n\x1a\nm4a-cover".to_vec();
+        std::fs::write(album.join("song.m4a"), m4a_with_covr(&png)).unwrap();
+        vm.external_root = tmp.clone();
+        let album_id = album_id_for("music/m4aalbum/");
+        let uri = format!("content://media/external/audio/albumart/{album_id}");
+        let path = crate::jdk::android::media_uri_path(&vm, &uri)
+            .expect("mp4 album art must resolve");
+        let bytes = std::fs::read(crate::jdk::io::fspath(&vm, &path)).unwrap();
+        assert_eq!(bytes, png);
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn albumart_uri_uses_folder_cover_when_tracks_have_no_embedded_art() {
+        let mut vm = bare_vm();
+        let tmp = std::env::temp_dir().join(format!("ovelo-albumart-folder-{}", std::process::id()));
+        let album = tmp.join("Music").join("FolderAlbum");
+        std::fs::create_dir_all(&album).unwrap();
+        let png = b"\x89PNG\r\n\x1a\nfolder-cover".to_vec();
+        std::fs::write(album.join("song.mp3"), b"no-id3").unwrap();
+        std::fs::write(album.join("cover.png"), &png).unwrap();
+        vm.external_root = tmp.clone();
+        let album_id = album_id_for("music/folderalbum/");
+        let uri = format!("content://media/external/audio/albumart/{album_id}");
+        let path = crate::jdk::android::media_uri_path(&vm, &uri)
+            .expect("folder cover must resolve");
+        assert_eq!(path, "/storage/emulated/0/Music/FolderAlbum/cover.png");
+        let bytes = std::fs::read(crate::jdk::io::fspath(&vm, &path)).unwrap();
+        assert_eq!(bytes, png);
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn content_resolver_open_input_stream_reads_embedded_albumart() {
+        let mut vm = bare_vm();
+        let tmp = std::env::temp_dir().join(format!("ovelo-albumart-stream-{}", std::process::id()));
+        let album = tmp.join("Music").join("StreamAlbum");
+        std::fs::create_dir_all(&album).unwrap();
+        let png = b"\x89PNG\r\n\x1a\nstream-cover".to_vec();
+        std::fs::write(album.join("song.mp3"), mp3_with_apic(&png)).unwrap();
+        vm.external_root = tmp.clone();
+        let album_id = album_id_for("music/streamalbum/");
+        let uri = format!("content://media/external/audio/albumart/{album_id}");
+        let resolver = host(&mut vm, "Landroid/content/ContentResolver;", HostState::Empty);
+        let uri_v = host(&mut vm, "Landroid/net/Uri;", HostState::StrBuf(uri));
+        let opened = crate::jdk::call(
+            &mut vm,
+            "Landroid/content/ContentResolver;",
+            "openInputStream",
+            "(Landroid/net/Uri;)Ljava/io/InputStream;",
+            &[resolver, uri_v],
+        );
+        let Ok(Some(Some(V::Ref(h)))) = opened else {
+            panic!("openInputStream must resolve embedded album art");
+        };
+        match vm.heap.get(h) {
+            Some(Obj::Host {
+                state: HostState::Bytes(bytes, _),
+                ..
+            }) => assert_eq!(bytes.as_slice(), png.as_slice()),
+            _ => panic!("album art input stream must carry the embedded bytes"),
+        }
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn albumart_uri_without_art_does_not_resolve_unrelated_media() {
+        let mut vm = bare_vm();
+        let tmp = std::env::temp_dir().join(format!("ovelo-albumart-none-{}", std::process::id()));
+        let album = tmp.join("Music").join("PlainAlbum");
+        std::fs::create_dir_all(&album).unwrap();
+        std::fs::write(album.join("song.wav"), b"RIFF").unwrap();
+        std::fs::create_dir_all(tmp.join("Pictures")).unwrap();
+        std::fs::write(tmp.join("Pictures").join("decoy.png"), b"\x89PNG\r\n\x1a\ndecoy").unwrap();
+        vm.external_root = tmp.clone();
+        let album_id = album_id_for("music/plainalbum/");
+        let uri = format!("content://media/external/audio/albumart/{album_id}");
+        assert_eq!(crate::jdk::android::media_uri_path(&vm, &uri), None);
+        let _ = std::fs::remove_dir_all(&tmp);
     }
 }
