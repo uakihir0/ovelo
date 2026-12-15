@@ -47404,6 +47404,17 @@ cont.7589 — klock: setup→SUBMIT chain fires to two-player clock screen (TAP 
 
 cont.7590 — tridenta: accurate material3 notice dialog BUT Accept tap doesn't dismiss (compose dialog-button hit-negative). asciitext/redtrigger sparse shells.
 
+cont.7534 — defect #38 FIXED: Double/Float.parseDouble threw NumberFormatException for java's
+  hex floating-point literals ("0x1.8p1" = 3.0) — rust's parser never accepts the hex form and
+  there was no fallback decoder. Scientific/graphics serialization (and any text protocol
+  carrying exact binary values) hits these. Implemented parse_hex_float: optional sign, 0x/0X
+  prefix, hex mantissa with optional fraction, mandatory binary exponent p/P with sign, type
+  suffix combining through the existing strip path. Malformed shapes (missing exponent, empty
+  mantissa, empty exponent, non-hex digits) still throw — pinned both directions via
+  java_f64_hex_float_literals_parse. The case-exact specials matrix (cont.7377) unaffected.
+  shallow census 5.02 held (1068ns best-yet). Suite 1631 green. Census rotation next:
+  instantiate.
+
 cont.7591 — hsware.neo BPM tap counter VERIFIED: 5 spaced taps → Beat Count exactly 5, BPM 172 (60000/350ms = 171.4 correct arithmetic), Interval ~360 consistent with spacing. Input→counting→arithmetic end-to-end.
 
 cont.7592 — maze_squirrel GAME #57: pre/post capture diff after d-pad taps shows squirrel sprite displacement + HUD counter increment (x5→x6) + acorn graphic change. CONTROL PROOF: identical no-input run yields 100.0% pixel-identical captures — game has zero spontaneous animation, so all change is causally input-driven. Landscape logical mapping ~capture/1.1 works. High-fidelity maze/sprites/HUD rendering.

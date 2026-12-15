@@ -1573,15 +1573,67 @@ fn java_f64(t: &str) -> Result<f64, ()> {
     if let Ok(v) = tr.parse::<f64>() {
         return Ok(v);
     }
+    // Hex floating point (java since 1.5): [sign]0x hexdigits[.hexdigits]p[P]exp
+    // — rust's parser never accepts these, so inputs like "0x1.8p1" (3.0)
+    // must be decoded here or they throw NumberFormatException where java
+    // parses (scientific/graphics serialization uses them).
+    if let Some(v) = parse_hex_float(tr) {
+        return Ok(v);
+    }
     if tr.len() > 1 {
         let (body, suffix) = tr.split_at(tr.len() - 1);
         if matches!(suffix, "f" | "F" | "d" | "D") {
             // Specials can never reach here — the is_special pre-check
             // already routed every nan/inf-prefixed input.
+            if let Some(v) = parse_hex_float(body) {
+                return Ok(v);
+            }
             return body.parse::<f64>().map_err(|_| ());
         }
     }
     Err(())
+}
+
+/// Parse a java hex floating-point literal body: optional sign, `0x`
+/// prefix, hex mantissa with optional fraction, mandatory binary
+/// exponent `p`/`P`. Answers None when the shape does not match.
+fn parse_hex_float(t: &str) -> Option<f64> {
+    let (sign, rest) = match t.as_bytes().first() {
+        Some(b'+') => (1.0f64, &t[1..]),
+        Some(b'-') => (-1.0f64, &t[1..]),
+        _ => (1.0f64, t),
+    };
+    let rest = rest.strip_prefix("0x").or_else(|| rest.strip_prefix("0X"))?;
+    let (mantissa_text, exp_text) = rest.split_once(['p', 'P'])?;
+    if exp_text.is_empty() || mantissa_text.is_empty() {
+        return None;
+    }
+    let exp: i32 = exp_text.parse().ok()?;
+    let (int_part, frac_part) = match mantissa_text.split_once('.') {
+        Some((i, f)) => (i, f),
+        None => (mantissa_text, ""),
+    };
+    if int_part.is_empty() && frac_part.is_empty() {
+        return None;
+    }
+    let mut mantissa = 0.0f64;
+    let mut any = false;
+    for c in int_part.chars() {
+        let d = c.to_digit(16)? as f64;
+        mantissa = mantissa * 16.0 + d;
+        any = true;
+    }
+    let mut scale = 1.0f64 / 16.0;
+    for c in frac_part.chars() {
+        let d = c.to_digit(16)? as f64;
+        mantissa += d * scale;
+        scale /= 16.0;
+        any = true;
+    }
+    if !any {
+        return None;
+    }
+    Some(sign * mantissa * 2f64.powi(exp))
 }
 
 pub(crate) fn hashcode(vm: &mut Vm, args: &[V]) -> V {
@@ -13492,6 +13544,28 @@ mod unicode_block_tests {
         assert_eq!(super::java_f64("1e3").unwrap(), 1000.0);
         // overflow to infinity is legal java (no exception)
         assert_eq!(super::java_f64("1e999").unwrap(), f64::INFINITY);
+    }
+
+    /// Hex floating-point pin: java accepts hexadecimal floating-point
+    /// literals since 1.5 ("0x1.8p1" = 3.0) — rust's parser never does,
+    /// so these inputs threw NumberFormatException where java parses.
+    /// Scientific/graphics serialization uses them.
+    #[test]
+    fn java_f64_hex_float_literals_parse() {
+        assert_eq!(super::java_f64("0x1.0p0").unwrap(), 1.0);
+        assert_eq!(super::java_f64("0x1.8p1").unwrap(), 3.0);
+        assert_eq!(super::java_f64("0x1p4").unwrap(), 16.0);
+        assert_eq!(super::java_f64("-0x1.0p-1").unwrap(), -0.5);
+        assert_eq!(super::java_f64("0x.8p1").unwrap(), 1.0);
+        assert_eq!(super::java_f64("0x10P-4").unwrap(), 1.0);
+        // type suffix combines with the hex form
+        assert_eq!(super::java_f64("0x1.0p0d").unwrap(), 1.0);
+        assert_eq!(super::java_f64("0x1.0p0f").unwrap(), 1.0);
+        // malformed hex forms still throw: missing exponent, empty
+        // mantissa, empty exponent
+        for bad in ["0x1.8", "0x.p1", "0x1p", "0x1.8p", "0xg.0p1"] {
+            assert!(super::java_f64(bad).is_err(), "{bad} must be rejected");
+        }
     }
     #[test]
     fn reflective_invoke_boxes_primitive_boolean_return() {
