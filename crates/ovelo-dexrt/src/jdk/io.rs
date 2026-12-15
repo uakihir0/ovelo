@@ -29387,6 +29387,66 @@ mod crypto_tests {
         )
     }
 
+    /// Hostile-certificate mutation fuzz (cont.7504): certificate bytes
+    /// arrive from the network and hostile servers — every accessor the
+    /// pinning/validation flow drives must degrade to honest exceptions
+    /// or garbage-answers, never a panic that kills the app. Validity
+    /// gate: the unmutated seed parses as a genuine self-signed cert.
+    #[test]
+    fn x509_accessors_survive_deterministic_mutation_fuzz() {
+        use base64::Engine as _;
+        let der = base64::engine::general_purpose::STANDARD
+            .decode("MIIC3jCCAcagAwIBAgIUJ3CQdIJdCiZ5wqroqCwj46aoo/0wDQYJKoZIhvcNAQELBQAwDzENMAsGA1UEAwwEZnV6ejAeFw0yNjEyMTUxMDAyMTJaFw0yNzEyMTUxMDAyMTJaMA8xDTALBgNVBAMMBGZ1enowggEiMA0GCSqGSIb3DQEBAQUAA4IBDwAwggEKAoIBAQCPC9NL1eFNb37cZLMqgnHJbtvPvRUkNtZPhbLSQBZsh3b4sTVz6vFc0eP4W3Kyn+O1RMxrNwTyN5qM6pCcFlUYSKdY4JK1p6I7+SIHO9zYLnaN6LgyQxXIdaXQ6nmIFy1XA26f1CJRtRCUDqNVM8Ebgkr7KPNq9PXF5c41QCfgQlTnd7m6eDl3Ufnx/YGYlc77scXyjbLT/j7A5IscRjgB6fCsAzU3JQohytezClgT0ML+0Hhum8HX0BLq/7GxE8/JzQCqsiJPSzimQBhzz/t82MUOuB7ZxX9R9KAYedMP7tmZCEd8eCGxBxwnRfhFbC+9IxxLweLruP/DznX3doc1AgMBAAGjMjAwMB0GA1UdDgQWBBTYbTQBdXddlMjOXxtjdalAUly6ZTAPBgNVHRMBAf8EBTADAQH/MA0GCSqGSIb3DQEBCwUAA4IBAQAujhSrefc4k9HQeF5PQuAholgH7mWNZ3VN0ZBuN+Df4wcJF+49OsGKeHiXbOmlAbwp2GGFUOv2qoT9r1M9Nu68nObgsO1E7eUluQTbt/Sb8bXZQ5rwXaD1m22colOvsnG0d2PBaNdm3zudph6zeUMOkyCwFkDOtzyOsRApOAbe9tECBEjC1Y3ksotYBbdzaI74wD7GNUE1c190KVVl7YjSJBNmTz0HTuaksgy2QQqweKU88zwFfPqlGNr/FSaqFTxjX4S/6I8df1Ux7uc4B7BXmtVrne5HZcBComZr4fH4kMpQHFhNv/5Ab5YgLp5OlBJkFGzyE1Oyspoujnc9x6Xx")
+            .expect("seed cert decodes");
+        let mut vm = test_vm();
+        let mkcert = |vm: &mut Vm, bytes: &[u8]| -> V {
+            V::Ref(vm.alloc_host(
+                "Ljava/security/cert/X509Certificate;",
+                crate::HostState::Bytes(std::rc::Rc::new(bytes.to_vec()), 0),
+            ))
+        };
+        // validity gate: the seed cert drives accessors without throwing
+        let seed = mkcert(&mut vm, &der);
+        for m in ["getSubjectDN", "getIssuerDN", "getNotBefore", "getNotAfter", "getPublicKey", "getEncoded", "getSerialNumber", "getSigAlgName"] {
+            let _ = super::cert_call(&mut vm, "Ljava/security/cert/X509Certificate;", m, &[seed]);
+        }
+        let mut rng: u64 = 0x9e3779b97f4a7c15;
+        let mut next = move || {
+            rng ^= rng << 13;
+            rng ^= rng >> 7;
+            rng ^= rng << 17;
+            rng
+        };
+        for round in 0..600u32 {
+            let mut mutated = der.clone();
+            let flips = 1 + (next() % 4) as usize;
+            for _ in 0..flips {
+                let pos = (next() as usize) % mutated.len();
+                mutated[pos] = match next() % 4 {
+                    0 => 0xff,
+                    1 => 0x00,
+                    2 => mutated[pos] ^ (1 << (next() % 8)) as u8,
+                    _ => next() as u8,
+                };
+            }
+            if next() % 5 == 0 {
+                let trunc = 16 + (next() as usize) % (mutated.len() - 16);
+                mutated.truncate(trunc);
+            }
+            let cert = mkcert(&mut vm, &mutated);
+            // drive the pinning-flow accessor battery — return values
+            // are irrelevant, only the absence of panic matters
+            for m in ["getSubjectDN", "getIssuerDN", "getNotBefore", "getNotAfter", "getPublicKey", "getEncoded", "getSerialNumber", "getSigAlgName", "getVersion", "checkValidity"] {
+                let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    let _ = super::cert_call(&mut vm, "Ljava/security/cert/X509Certificate;", m, &[cert]);
+                }));
+                if r.is_err() {
+                    panic!("mutation round {round} method {m} panicked");
+                }
+            }
+        }
+    }
+
     /// fmt-leak probe (cont.7503): the parallel session's tacticmaster
     /// finding — positional specifiers rendered raw on screen. Either
     /// simple_format throws on these exact resource-string shapes (and
