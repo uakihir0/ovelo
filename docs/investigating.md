@@ -46357,3 +46357,5 @@ cont.7304 — vitosha.blackjack mixed: correct green felt + correct Deck:104/104
 cont.7305 — GMapsWV LIVE GOOGLE MAPS FLAGSHIP: full production Google Maps rendered in webview — correct Seattle geography (Ballard/Fremont/Magnolia/West Seattle) + correct highway shields 99/5/90/305 + correct POI labels Space Needle/Museum of Flight + correct Directions panel Drive/Walk/Bike/transit + correct attribution. Heaviest production SPA yet — webview pipeline at production grade.
 
 cont.7306 — quaap.primary GAME #39 FULL LOOP: student picker → subject picker → LOS GEHT'S ×2 → 13-level curriculum (correct arithmetic progression) → Stufe 1 live quiz 0+1 → correct-answer tap VERIFIED: problem advances to 2+3 AND score 0→12 AND Blitz!×3 combo appears — scoring arithmetic + problem generation + input end-to-end.
+
+cont.7307 — oceannex mixed negative: correct branding/version but token-field overlaps help text (overlap family specimen).
