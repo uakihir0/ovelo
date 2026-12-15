@@ -829,8 +829,20 @@ pub(crate) fn call(
                     Some(V::Ref(h)) => *h,
                     _ => 0,
                 };
-                let pos = i64v(args.get(2).copied().unwrap_or(V::I64(0))).max(0) as u64;
-                let count = i64v(args.get(3).copied().unwrap_or(V::I64(0))).max(0) as usize;
+                let raw_pos = i64v(args.get(2).copied().unwrap_or(V::I64(0)));
+                let raw_count = i64v(args.get(3).copied().unwrap_or(V::I64(0)));
+                // JDK spec: negative position/count is
+                // IllegalArgumentException, not a clamp — silent clamping
+                // writes bytes at position 0 the caller never intended
+                // (defect #52).
+                if raw_pos < 0 || raw_count < 0 {
+                    return Err(vm.throw_builtin(
+                        "Ljava/lang/IllegalArgumentException;",
+                        &format!("transferFrom position={raw_pos} count={raw_count}"),
+                    ));
+                }
+                let pos = raw_pos as u64;
+                let count = raw_count as usize;
                 let src_file = match args.get(1) {
                     Some(V::Ref(sh)) => match vm.heap.get(*sh) {
                         Some(Obj::Host {
@@ -895,8 +907,19 @@ pub(crate) fn call(
                     Some(V::Ref(h)) => *h,
                     _ => 0,
                 };
-                let pos = i64v(args.get(2).copied().unwrap_or(V::I64(0))).max(0) as u64;
-                let len = i64v(args.get(3).copied().unwrap_or(V::I64(0))).max(0) as usize;
+                let raw_pos = i64v(args.get(2).copied().unwrap_or(V::I64(0)));
+                let raw_len = i64v(args.get(3).copied().unwrap_or(V::I64(0)));
+                // JDK spec: negative position/size throws
+                // IllegalArgumentException — clamping to 0 maps the wrong
+                // file region (defect #52).
+                if raw_pos < 0 || raw_len < 0 {
+                    return Err(vm.throw_builtin(
+                        "Ljava/lang/IllegalArgumentException;",
+                        &format!("map position={raw_pos} size={raw_len}"),
+                    ));
+                }
+                let pos = raw_pos as u64;
+                let len = raw_len as usize;
                 let mut bytes = vec![0u8; len];
                 let mut read_len = 0usize;
                 if let Some(Obj::Host {
@@ -39463,6 +39486,128 @@ mod raf_bounds_tests {
             &[raf, buf],
         );
         assert!(r.is_ok(), "write(byte[]) full-array overload must work");
+    }
+}
+
+#[cfg(test)]
+mod filechannel_neg_tests {
+    use super::*;
+
+    fn test_vm() -> Vm {
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    fn open_channel(vm: &mut Vm) -> V {
+        let path = std::env::temp_dir().join(format!(
+            "ovelo-fc-test-{}-{}.bin",
+            std::process::id(),
+            crate::jdk::now_ms()
+        ));
+        std::fs::write(&path, b"0123456789abcdef").unwrap();
+        let raf = host(vm, "Ljava/io/RandomAccessFile;", HostState::Empty);
+        let pstr = jstr(vm, path.to_str().unwrap());
+        let mode = jstr(vm, "rw");
+        let _ = crate::jdk::call(
+            vm,
+            "Ljava/io/RandomAccessFile;",
+            "<init>",
+            "(Ljava/lang/String;Ljava/lang/String;)V",
+            &[raf, pstr, mode],
+        );
+        match crate::jdk::call(
+            vm,
+            "Ljava/io/RandomAccessFile;",
+            "getChannel",
+            "()Ljava/nio/channels/FileChannel;",
+            &[raf],
+        ) {
+            Ok(Some(Some(ch))) => ch,
+            other => panic!("getChannel must yield a channel: {:?}", other.is_err()),
+        }
+    }
+
+    #[test]
+    fn filechannel_map_negative_position_throws() {
+        let mut vm = test_vm();
+        let ch = open_channel(&mut vm);
+        let mode = host(&mut vm, "Ljava/nio/channels/FileChannel$MapMode;", HostState::Empty);
+        let r = crate::jdk::call(
+            &mut vm,
+            "Ljava/nio/channels/FileChannel;",
+            "map",
+            "(Ljava/nio/channels/FileChannel$MapMode;JJ)Ljava/nio/MappedByteBuffer;",
+            &[ch, mode, V::I64(-1), V::I64(16)],
+        );
+        assert!(r.is_err(), "negative map position must throw IAE");
+    }
+
+    #[test]
+    fn filechannel_map_negative_size_throws() {
+        let mut vm = test_vm();
+        let ch = open_channel(&mut vm);
+        let mode = host(&mut vm, "Ljava/nio/channels/FileChannel$MapMode;", HostState::Empty);
+        let r = crate::jdk::call(
+            &mut vm,
+            "Ljava/nio/channels/FileChannel;",
+            "map",
+            "(Ljava/nio/channels/FileChannel$MapMode;JJ)Ljava/nio/MappedByteBuffer;",
+            &[ch, mode, V::I64(0), V::I64(-8)],
+        );
+        assert!(r.is_err(), "negative map size must throw IAE");
+    }
+
+    #[test]
+    fn filechannel_map_zero_size_at_zero_is_legal() {
+        let mut vm = test_vm();
+        let ch = open_channel(&mut vm);
+        let mode = host(&mut vm, "Ljava/nio/channels/FileChannel$MapMode;", HostState::Empty);
+        let r = crate::jdk::call(
+            &mut vm,
+            "Ljava/nio/channels/FileChannel;",
+            "map",
+            "(Ljava/nio/channels/FileChannel$MapMode;JJ)Ljava/nio/MappedByteBuffer;",
+            &[ch, mode, V::I64(0), V::I64(0)],
+        );
+        assert!(r.is_ok(), "zero-size map at position 0 is legal");
+    }
+
+    #[test]
+    fn filechannel_transferfrom_negative_count_throws() {
+        let mut vm = test_vm();
+        let ch = open_channel(&mut vm);
+        let src = open_channel(&mut vm);
+        let r = crate::jdk::call(
+            &mut vm,
+            "Ljava/nio/channels/FileChannel;",
+            "transferFrom",
+            "(Ljava/nio/channels/ReadableByteChannel;JJ)J",
+            &[ch, src, V::I64(0), V::I64(-3)],
+        );
+        assert!(r.is_err(), "negative transferFrom count must throw IAE");
+    }
+
+    #[test]
+    fn filechannel_transferfrom_negative_position_throws() {
+        let mut vm = test_vm();
+        let ch = open_channel(&mut vm);
+        let src = open_channel(&mut vm);
+        let r = crate::jdk::call(
+            &mut vm,
+            "Ljava/nio/channels/FileChannel;",
+            "transferFrom",
+            "(Ljava/nio/channels/ReadableByteChannel;JJ)J",
+            &[ch, src, V::I64(-2), V::I64(4)],
+        );
+        assert!(r.is_err(), "negative transferFrom position must throw IAE");
     }
 }
 
