@@ -41522,6 +41522,56 @@ mod file_roundtrip_probe_tests {
 }
 
 #[cfg(test)]
+mod bytebuffer_probe_tests2 {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn bbvm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const BB: &str = "Ljava/nio/ByteBuffer;";
+
+    fn bb(vm: &mut crate::Vm, cap: i32) -> V {
+        let r = crate::jdk::call(vm, BB, "allocate", "(I)Ljava/nio/ByteBuffer;", &[V::I32(cap)]);
+        match r {
+            Ok(Some(Some(b))) => b,
+            _ => V::Ref(0),
+        }
+    }
+
+    /// allocate sets capacity and position zero.
+    #[test]
+    fn probe_bb_allocate_state() {
+        let mut vm = bbvm();
+        let b = bb(&mut vm, 16);
+        let cap = crate::jdk::call(&mut vm, BB, "capacity", "()I", &[b]);
+        let pos = crate::jdk::call(&mut vm, BB, "position", "()I", &[b]);
+        assert!(matches!(cap, Ok(Some(Some(V::I32(16))))), "capacity 16");
+        assert!(matches!(pos, Ok(Some(Some(V::I32(0))))), "position 0");
+    }
+
+    /// remaining tracks limit-position.
+    #[test]
+    fn probe_bb_remaining() {
+        let mut vm = bbvm();
+        let b = bb(&mut vm, 8);
+        let _ = crate::jdk::call(&mut vm, BB, "put", "(B)Ljava/nio/ByteBuffer;", &[b, V::I32(1)]);
+        let _ = crate::jdk::call(&mut vm, BB, "flip", "()Ljava/nio/Buffer;", &[b]);
+        let r = crate::jdk::call(&mut vm, BB, "remaining", "()I", &[b]);
+        assert!(matches!(r, Ok(Some(Some(V::I32(1))))), "remaining 1");
+    }
+}
+
 mod datainput_probe_tests {
     use crate::jdk::*;
     use crate::V;

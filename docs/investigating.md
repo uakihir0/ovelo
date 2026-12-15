@@ -48939,3 +48939,5 @@ parameters (`?a=1&a=2`) or using the plural API at all read garbage. Uri
 is one of the most framework-central types; this class of
 singular-implemented/plural-missing asymmetry is worth auditing for
 across the android.net surface.
+
+cont.7791: ByteBuffer allocate-state (capacity/position-zero) and remaining-tracking healthy — the pre-existing bytebuffer_probe_tests already covered put-advance/flip/overflow/underflow/endian/clear. Harness trap hit AGAIN: duplicate mod name bytebuffer_probe_tests (pre-existing at io.rs) — grep for mod names before adding probes.
