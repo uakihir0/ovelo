@@ -707,6 +707,65 @@ fn consume_next_token_dex(vm: &mut Vm, args: &[V]) -> Option<V> {
 /// yields TC_EOF(10). The dex loop re-enters prefetchOrEof per char, but
 /// in-window positions are the identity, so batch-scanning the whitespace
 /// run and consuming the single token char natively is exact.
+
+fn consume_next_token_char_dex(vm: &mut Vm, args: &[V]) -> Option<V> {
+    let midx = vm
+        .find_method_by_sig(LEXER, "consumeNextToken", &["C"])
+        .ok()
+        .flatten()?;
+    vm.invoke_no_host(midx, args.to_vec(), crate::InvokeKind::Virtual)
+        .ok()
+        .flatten()
+}
+
+/// consumeNextToken(C) — the expected-char overload, hottest per-field
+/// lexer call after the scan trio (colon after every key). Same scan loop
+/// as consumeNextToken(); the first non-whitespace char must equal the
+/// expected one. Mismatch and EOF paths end in dex unexpectedToken
+/// throws, so only the happy path commits here — everything else
+/// delegates with position state intact (whitespace-skipping is
+/// idempotent and refill compaction logically neutral), letting the dex
+/// raise the exact exception.
+fn consume_next_token_char_fast(vm: &mut Vm, args: &[V]) -> Option<V> {
+    let h = this(args);
+    let expected = args.get(1).copied().map(i32v).unwrap_or(0);
+    if entry_ensure_have_chars(vm, h).is_err() {
+        return consume_next_token_char_dex(vm, args);
+    }
+    let mut p = lexer_pos(vm, h);
+    let mut refills = 0usize;
+    loop {
+        let pp = match prefetch_step(vm, h, p) {
+            Ok(pp) => pp,
+            Err(()) => return consume_next_token_char_dex(vm, args),
+        };
+        if pp < 0 {
+            return consume_next_token_char_dex(vm, args);
+        }
+        let Some(source) = lexer_source(vm, h) else {
+            return consume_next_token_char_dex(vm, args);
+        };
+        match scan_ws_run(vm, source, pp) {
+            Some(Some(hit)) => {
+                let ch = seq_char(vm, source, hit).map(i32v).unwrap_or(0);
+                if ch == expected {
+                    set_lexer_pos(vm, h, hit + 1);
+                    return Some(V::I32(0));
+                }
+                return consume_next_token_char_dex(vm, args);
+            }
+            Some(None) => {
+                refills += 1;
+                if refills > 1_000_000 {
+                    return consume_next_token_char_dex(vm, args);
+                }
+                p = lexer_source(vm, h).map(|s| seq_len(vm, s)).unwrap_or(0);
+            }
+            None => return consume_next_token_char_dex(vm, args),
+        }
+    }
+}
+
 fn consume_next_token_fast(vm: &mut Vm, args: &[V]) -> Option<V> {
     let h = this(args);
     if entry_ensure_have_chars(vm, h).is_err() {
@@ -767,6 +826,17 @@ fn register_lexer(vm: &mut Vm) {
                 return Ok(can_consume_value_dex(vm, a));
             }
             Ok(can_consume_value_fast(vm, a))
+        })) as crate::HostCall,
+    );
+    let _ = vm.register_host(
+        LEXER,
+        "consumeNextToken",
+        "(C)V",
+        Rc::new(RefCell::new(|vm: &mut Vm, a: &[V]| {
+            if std::env::var_os("OVELO_KSER_NOSKIPWS").is_some() {
+                return Ok(consume_next_token_char_dex(vm, a));
+            }
+            Ok(consume_next_token_char_fast(vm, a))
         })) as crate::HostCall,
     );
     let _ = vm.register_host(

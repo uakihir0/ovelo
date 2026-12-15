@@ -3070,6 +3070,44 @@ fn jni_test_vm_lock() -> std::sync::MutexGuard<'static, ()> {
 }
 
 #[test]
+fn direct_byte_buffer_address_capacity_roundtrip() {
+    // NewDirectByteBuffer pin (cont.7315): the zero-copy channel
+    // between native heap and guest nio — GetDirectBufferAddress must
+    // hand back the exact native pointer and capacity the exact size,
+    // or every direct-buffer consumer (ssl, codecs, sqlite) reads the
+    // wrong memory.
+    use ovelo_dex::testdex::{build, C};
+    let (bytes, _ix) = build(&[C {
+        ext: false,
+        class: "Ltest/T;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![],
+    }]);
+    let mut host_vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let _jni_test_vm_lock = jni_test_vm_lock();
+    with_vm(&mut host_vm, |_v| {
+        let backing = crate::native::guest_malloc(4096);
+        assert_ne!(backing, 0, "guest backing allocated");
+        let h = new_direct_byte_buffer(0, backing as u64, 4096);
+        assert_ne!(h, 0, "buffer object allocated");
+        assert_eq!(
+            get_direct_buffer_address(0, h),
+            backing as u64,
+            "address roundtrips exactly"
+        );
+        assert_eq!(
+            get_direct_buffer_capacity(0, h),
+            4096,
+            "capacity roundtrips exactly"
+        );
+        crate::native::guest_free(backing);
+    });
+}
+
+#[test]
 fn primitive_array_critical_commit_abort_semantics() {
     // GetPrimitiveArrayCritical/ReleasePrimitiveArrayCritical pin
     // (cont.7314): release mode semantics — mode 0 copies back and
