@@ -16243,7 +16243,37 @@ fn uri_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 Some(Some(jstr(vm, part)))
             }
         }
-        "getPort" => Some(Some(V::I32(-1))),
+        "getPort" => {
+            // AOSP contract: the port segment of the authority — after
+            // the last ':' in the host part, before any path; -1 when
+            // absent or non-numeric. userinfo@ is stripped first. The
+            // constant -1 stand-in made every Uri-carried endpoint lose
+            // its port (connection/logging/rewrite logic diverged).
+            let after_scheme = text.split_once("://").map(|(_, x)| x).unwrap_or("");
+            let authority = after_scheme.split(['/', '?', '#']).next().unwrap_or("");
+            let hostpart = authority.rsplit('@').next().unwrap_or(authority);
+            // IPv6 literals bracket the host — a port follows the close
+            // bracket; an unbracketed multi-colon authority is IPv6
+            // without a port.
+            let port_s = if hostpart.starts_with('[') {
+                hostpart
+                    .split_once(']')
+                    .and_then(|(_, rest)| rest.strip_prefix(':'))
+            } else if hostpart.matches(':').count() == 1 {
+                hostpart.split_once(':').map(|(_, p)| p)
+            } else {
+                None
+            };
+            let port = port_s.and_then(|p| {
+                // AOSP parses the int verbatim — no 65535 range check.
+                if !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()) {
+                    p.parse::<i32>().ok()
+                } else {
+                    None
+                }
+            });
+            Some(Some(V::I32(port.unwrap_or(-1))))
+        }
         "isRelative" | "isAbsolute" | "isHierarchical" | "isOpaque" => {
             let r = match name {
                 "isAbsolute" => text.contains(':'),
@@ -35910,6 +35940,37 @@ mod uri_query_tests {
         // fragment must not bleed into the last value
         let u2 = "https://example.com/p?last=v1#section";
         assert_eq!(query_param(&mut vm, u2, "last").as_deref(), Some("v1"));
+    }
+
+    fn uri_port(vm: &mut Vm, uri_text: &str) -> i32 {
+        let src = jstr(vm, uri_text);
+        let uri = crate::jdk::call(vm, "Landroid/net/Uri;", "parse", "", &[src])
+            .ok()
+            .flatten()
+            .flatten()
+            .expect("parse");
+        match crate::jdk::call(vm, "Landroid/net/Uri;", "getPort", "", &[uri]) {
+            Ok(Some(Some(V::I32(p)))) => p,
+            _ => panic!("getPort unresolved"),
+        }
+    }
+
+    #[test]
+    fn uri_get_port_extracts_authority_port() {
+        let mut vm = test_vm();
+        // oracle (AOSP): the port segment of the authority, -1 when
+        // absent or non-numeric — the constant -1 stand-in dropped every
+        // Uri-carried endpoint's port.
+        assert_eq!(uri_port(&mut vm, "http://example.com:8080/x"), 8080);
+        assert_eq!(uri_port(&mut vm, "https://user@example.com:443/p?q=1#f"), 443);
+        // no port answers -1
+        assert_eq!(uri_port(&mut vm, "https://example.com/x"), -1);
+        // non-numeric port answers -1
+        assert_eq!(uri_port(&mut vm, "http://example.com:abc/x"), -1);
+        // IPv6 literal with port
+        assert_eq!(uri_port(&mut vm, "http://[::1]:9000/"), 9000);
+        // unbracketed multi-colon authority is IPv6 without a port
+        assert_eq!(uri_port(&mut vm, "http://::1/"), -1);
     }
 }
 

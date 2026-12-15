@@ -47456,6 +47456,20 @@ cont.7598 — batch: zephyrlogger accurate field icons + correct no-BT degradati
 
 cont.7599 — babydots CAUSAL-VERIFIED interactive: no-input control 100% identical, tap-run 10% pixels changed — new red circle appears exactly at tap location + undo back-arrow appears in appbar. Input causally adds shapes (not counted as game — stimulation toy, no game state).
 
+cont.7537 — defects #40/#41 FIXED (constant-answer stand-in vein, opened after the shuffle
+  find): #40 Collections.indexOfSubList/lastIndexOfSubList answered constant -1 — every
+  sublist search reported a miss even for present contiguous matches (diff/packet-parsing
+  idioms silently never match). Implemented naive scan with value_eq element equality plus
+  the empty-target edge contract (first: 0, last: source size). Pinned via
+  collections_index_of_sublist_finds_contiguous_matches (first/last/miss/empty matrix).
+  #41 android.net.Uri.getPort answered constant -1 — every Uri-carried endpoint lost its
+  port (connection/logging/rewrite logic diverged). Implemented the AOSP authority parse:
+  userinfo strip, IPv6 bracket handling, unbracketed multi-colon is portless IPv6, int
+  verbatim without a range check, -1 when absent/non-numeric. Pinned via
+  uri_get_port_extracts_authority_port (8080/userinfo-443/absent/non-numeric/IPv6 matrix).
+  scalar census 4.00 held (613ns best-yet). Suite 1634 green.
+  Census rotation next: ref.
+
 cont.7600 — gravityplay pause-tap no effect (counters keep drifting post-tap) — landscape input still unverified for this app. babydots/opendrummer shells noted.
 
 cont.7601 — batch: nasaimages correct indigo chrome BUT grid empty/broken-image icon (image-load negative). lincal accurate changelog dialog BUT OK tap no-dismiss (dialog-button hit-negative family). cyclestreets sparse shell.
