@@ -12060,6 +12060,29 @@ mod chk_shim_tests {
             "dependency loaded before dependent (bionic order)"
         );
     }
+
+    /// dlopen token contract pin (cont.7290): the well-known Android
+    /// system libraries must resolve to stable non-null token handles —
+    /// libc.so, libEGL.so, libGLESv2/libvulkan all have shim-mediated
+    /// surfaces whose guests branch on handle nullness. A regression
+    /// returning null makes games conclude EGL is unavailable.
+    #[test]
+    fn sh_dlopen_system_libs_return_stable_token_handles() {
+        for (name, want) in [
+            ("libc.so", 0xE630usize),
+            ("libEGL.so", 0xE610),
+            ("libGLESv2.so", 0xE620),
+        ] {
+            let mut buf = name.as_bytes().to_vec();
+            buf.push(0);
+            let h = super::sh_dlopen(buf.as_ptr() as usize, 2);
+            assert_eq!(h, want, "{name} resolves to its token handle");
+        }
+        // libvulkan is deliberately NOT asserted: it resolves through
+        // the host's libvulkan.dylib (MoltenVK) which is absent on
+        // bare CI machines — null there is correct behavior since
+        // Vulkan is an optional Android feature guests must probe.
+    }
 }
 
 #[cfg(test)]
