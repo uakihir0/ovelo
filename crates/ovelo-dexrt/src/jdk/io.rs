@@ -22129,7 +22129,7 @@ fn rsa_oaep_encrypt(spki_der: &[u8], plaintext: &[u8], sha256: bool) -> Option<V
     };
     // DB = lHash || PS || 0x01 || M
     let mut db = lhash.clone();
-    db.extend(std::iter::repeat(0u8).take(k - plaintext.len() - 2 * hlen - 2));
+    db.extend(std::iter::repeat_n(0u8, k - plaintext.len() - 2 * hlen - 2));
     db.push(0x01);
     db.extend_from_slice(plaintext);
     // random seed
@@ -22623,7 +22623,7 @@ fn is_probable_prime(n: &num_bigint::BigUint, rng: &mut dyn FnMut(&mut [u8])) ->
         d /= BigUint::from(2u32);
         r += 1;
     }
-    let bytes = ((n.bits() + 7) / 8) as usize;
+    let bytes = n.bits().div_ceil(8) as usize;
     'witness: for _ in 0..16 {
         let mut a_bytes = vec![0u8; bytes];
         rng(&mut a_bytes);
@@ -22685,7 +22685,7 @@ fn rsa_generate_keypair(bits: usize) -> Option<(Vec<u8>, Vec<u8>)> {
     };
     let e = BigUint::from(65537u32);
     let gen_prime = |rng: &mut dyn FnMut(&mut [u8])| -> BigUint {
-        let nbytes = (half + 7) / 8;
+        let nbytes = half.div_ceil(8);
         loop {
             let mut b = vec![0u8; nbytes];
             rng(&mut b);
@@ -22761,7 +22761,7 @@ fn pkcs12_kdf_sha1(pass: &[u8], salt: &[u8], iterations: u32, id: u8, len: usize
         if src.is_empty() {
             return Vec::new();
         }
-        let n = V * ((src.len() + V - 1) / V);
+        let n = V * src.len().div_ceil(V);
         let mut out = Vec::with_capacity(n);
         while out.len() < n {
             out.extend_from_slice(src);
@@ -22817,7 +22817,7 @@ fn pkcs12_kdf_sha1(pass: &[u8], salt: &[u8], iterations: u32, id: u8, len: usize
 /// Triple-DES EDE3-CBC decryption with PKCS7 unpad.
 fn tdes_decrypt(key: &[u8], iv: &[u8], ct: &[u8]) -> Option<Vec<u8>> {
     use cipher::{block_padding::Pkcs7, BlockDecryptMut, KeyIvInit};
-    if key.len() != 24 || iv.len() != 8 || ct.is_empty() || ct.len() % 8 != 0 {
+    if key.len() != 24 || iv.len() != 8 || ct.is_empty() || !ct.len().is_multiple_of(8) {
         return None;
     }
     let dec = cbc::Decryptor::<des::TdesEde3>::new_from_slices(key, iv).ok()?;
@@ -22865,50 +22865,22 @@ fn des_key_expand(key: &[u8], triple: bool) -> Option<Vec<u8>> {
 }
 
 fn des_ecb_crypt(key: &[u8], data: &[u8], encrypt: bool, triple: bool) -> Option<Vec<u8>> {
-    use cipher::{BlockDecrypt, BlockEncrypt, KeyInit};
+    use cipher::{block_padding::Pkcs7, BlockDecrypt, BlockEncrypt, KeyInit};
     let key = des_key_expand(key, triple)?;
-    if encrypt {
-        // PKCS7 pad then per-block encrypt.
-        let mut padded = data.to_vec();
-        let pad = 8 - (padded.len() % 8);
-        padded.extend(std::iter::repeat(pad as u8).take(pad));
-        let mut out = padded;
-        for chunk in out.chunks_exact_mut(8) {
-            let block = cipher::generic_array::GenericArray::from_mut_slice(chunk);
-            if triple {
-                let c = des::TdesEde3::new_from_slice(&key).ok()?;
-                c.encrypt_block(block);
-            } else {
-                let c = des::Des::new_from_slice(&key).ok()?;
-                c.encrypt_block(block);
-            }
+    if triple {
+        let c = des::TdesEde3::new_from_slice(&key).ok()?;
+        if encrypt {
+            Some(c.encrypt_padded_vec::<Pkcs7>(data))
+        } else {
+            c.decrypt_padded_vec::<Pkcs7>(data).ok()
         }
-        Some(out)
     } else {
-        if data.is_empty() || data.len() % 8 != 0 {
-            return None;
+        let c = des::Des::new_from_slice(&key).ok()?;
+        if encrypt {
+            Some(c.encrypt_padded_vec::<Pkcs7>(data))
+        } else {
+            c.decrypt_padded_vec::<Pkcs7>(data).ok()
         }
-        let mut out = data.to_vec();
-        for chunk in out.chunks_exact_mut(8) {
-            let block = cipher::generic_array::GenericArray::from_mut_slice(chunk);
-            if triple {
-                let c = des::TdesEde3::new_from_slice(&key).ok()?;
-                c.decrypt_block(block);
-            } else {
-                let c = des::Des::new_from_slice(&key).ok()?;
-                c.decrypt_block(block);
-            }
-        }
-        // strip PKCS7
-        let pad = *out.last()? as usize;
-        if pad == 0 || pad > 8 || out.len() < pad {
-            return None;
-        }
-        if out[out.len() - pad..].iter().any(|&b| b as usize != pad) {
-            return None;
-        }
-        out.truncate(out.len() - pad);
-        Some(out)
     }
 }
 
@@ -22930,7 +22902,7 @@ fn des_cbc_encrypt(key: &[u8], iv: &[u8], data: &[u8], triple: bool) -> Option<V
 fn des_cbc_decrypt(key: &[u8], iv: &[u8], data: &[u8], triple: bool) -> Option<Vec<u8>> {
     use cipher::{block_padding::Pkcs7, BlockDecryptMut, KeyIvInit};
     let key = des_key_expand(key, triple)?;
-    if iv.len() != 8 || data.is_empty() || data.len() % 8 != 0 {
+    if iv.len() != 8 || data.is_empty() || !data.len().is_multiple_of(8) {
         return None;
     }
     if triple {
@@ -22980,7 +22952,7 @@ fn bf_cbc_encrypt(key: &[u8], iv: &[u8], data: &[u8]) -> Option<Vec<u8>> {
 
 fn bf_cbc_decrypt(key: &[u8], iv: &[u8], data: &[u8]) -> Option<Vec<u8>> {
     use cipher::{block_padding::Pkcs7, BlockDecryptMut, KeyIvInit};
-    if iv.len() != 8 || data.is_empty() || data.len() % 8 != 0 || !(4..=56).contains(&key.len()) {
+    if iv.len() != 8 || data.is_empty() || !data.len().is_multiple_of(8) || !(4..=56).contains(&key.len()) {
         return None;
     }
     let dec = cbc::Decryptor::<blowfish::Blowfish>::new_from_slices(key, iv).ok()?;
@@ -22988,40 +22960,15 @@ fn bf_cbc_decrypt(key: &[u8], iv: &[u8], data: &[u8]) -> Option<Vec<u8>> {
 }
 
 fn bf_ecb_crypt(key: &[u8], data: &[u8], encrypt: bool) -> Option<Vec<u8>> {
-    use cipher::{BlockDecrypt, BlockEncrypt, KeyInit};
+    use cipher::{block_padding::Pkcs7, BlockDecrypt, BlockEncrypt, KeyInit};
     if !(4..=56).contains(&key.len()) {
         return None;
     }
+    let c: blowfish::Blowfish = blowfish::Blowfish::new_from_slice(key).ok()?;
     if encrypt {
-        let mut padded = data.to_vec();
-        let pad = 8 - (padded.len() % 8);
-        padded.extend(std::iter::repeat(pad as u8).take(pad));
-        let mut out = padded;
-        let c: blowfish::Blowfish = blowfish::Blowfish::new_from_slice(key).ok()?;
-        for chunk in out.chunks_exact_mut(8) {
-            let block = cipher::generic_array::GenericArray::from_mut_slice(chunk);
-            c.encrypt_block(block);
-        }
-        Some(out)
+        Some(c.encrypt_padded_vec::<Pkcs7>(data))
     } else {
-        if data.is_empty() || data.len() % 8 != 0 {
-            return None;
-        }
-        let mut out = data.to_vec();
-        let c: blowfish::Blowfish = blowfish::Blowfish::new_from_slice(key).ok()?;
-        for chunk in out.chunks_exact_mut(8) {
-            let block = cipher::generic_array::GenericArray::from_mut_slice(chunk);
-            c.decrypt_block(block);
-        }
-        let pad = *out.last()? as usize;
-        if pad == 0 || pad > 8 || out.len() < pad {
-            return None;
-        }
-        if out[out.len() - pad..].iter().any(|&b| b as usize != pad) {
-            return None;
-        }
-        out.truncate(out.len() - pad);
-        Some(out)
+        c.decrypt_padded_vec::<Pkcs7>(data).ok()
     }
 }
 
@@ -23050,7 +22997,7 @@ fn pkcs12_extract(pfx: &[u8], password: &str) -> Option<Vec<(String, bool, Vec<u
     fn int_of(content: &[u8]) -> u32 {
         content.iter().fold(0u32, |a, &b| (a << 8) | b as u32)
     }
-    fn want<'a>(data: &'a [u8], off: usize, tag: u8) -> Option<(&'a [u8], usize)> {
+    fn want(data: &[u8], off: usize, tag: u8) -> Option<(&[u8], usize)> {
         let (t, c, next) = der_read(data, off)?;
         if t == tag { Some((c, next)) } else { None }
     }
@@ -23203,7 +23150,7 @@ fn pkcs12_extract(pfx: &[u8], password: &str) -> Option<Vec<(String, bool, Vec<u
                                     if let Some((0x31, vals, _)) = der_read(attr, after_aoid) {
                                         if let Some((0x1e, bmp, _)) = der_read(vals, 0) {
                                             alias = bmp
-                                                .chunks_exact(2)
+                                                .as_chunks::<2>().0.iter()
                                                 .map(|c| u16::from_be_bytes([c[0], c[1]]))
                                                 .filter(|&u| u != 0)
                                                 .filter_map(|u| char::from_u32(u as u32))
@@ -24174,13 +24121,10 @@ pub(crate) fn cipher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Opti
                     Some(Obj::Host {
                         state: HostState::Cipher { algorithm, .. },
                         ..
-                    }) => {
-                        if algorithm.starts_with("DES") || algorithm.starts_with("BLOWFISH") {
+                    })
+                        if (algorithm.starts_with("DES") || algorithm.starts_with("BLOWFISH")) => {
                             8
-                        } else {
-                            16
                         }
-                    }
                     _ => 16,
                 },
                 _ => 16,
@@ -27528,8 +27472,8 @@ fn deflater_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 .unwrap_or_default();
             let mut acc = prior;
             acc.extend_from_slice(&bytes);
-            let mut s1: u32 = (pseudo_get(vm, this, P_DATA3).map(|v| i32v(v)).unwrap_or(1) as u32) & 0xffff;
-            let mut s2: u32 = ((pseudo_get(vm, this, P_DATA3).map(|v| i32v(v)).unwrap_or(1) as u32) >> 16) & 0xffff;
+            let mut s1: u32 = (pseudo_get(vm, this, P_DATA3).map(i32v).unwrap_or(1) as u32) & 0xffff;
+            let mut s2: u32 = ((pseudo_get(vm, this, P_DATA3).map(i32v).unwrap_or(1) as u32) >> 16) & 0xffff;
             for &b in &bytes {
                 s1 = (s1 + b as u32) % 65521;
                 s2 = (s2 + s1) % 65521;
@@ -27544,16 +27488,16 @@ fn deflater_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             None
         }
         "finished" => {
-            let fin = pseudo_get(vm, this, P_META).map(|v| i32v(v)).unwrap_or(0);
-            let drained = pseudo_get(vm, this, P_KS_MODES).map(|v| i32v(v)).unwrap_or(0);
+            let fin = pseudo_get(vm, this, P_META).map(i32v).unwrap_or(0);
+            let drained = pseudo_get(vm, this, P_KS_MODES).map(i32v).unwrap_or(0);
             Some(V::I32((fin != 0 && drained != 0) as i32))
         }
         "needsInput" => {
-            let fin = pseudo_get(vm, this, P_META).map(|v| i32v(v)).unwrap_or(0);
+            let fin = pseudo_get(vm, this, P_META).map(i32v).unwrap_or(0);
             Some(V::I32((fin == 0) as i32))
         }
         "getAdler" => {
-            let a = pseudo_get(vm, this, P_DATA3).map(|v| i32v(v)).unwrap_or(1);
+            let a = pseudo_get(vm, this, P_DATA3).map(i32v).unwrap_or(1);
             Some(V::I32(a))
         }
         "deflate" => {
@@ -27564,7 +27508,7 @@ fn deflater_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 let input = pseudo_get(vm, this, P_DATA2)
                     .map(|v| array_bytes(vm, v, 0, None))
                     .unwrap_or_default();
-                let nowrap = pseudo_get(vm, this, P_DATA).map(|v| i32v(v)).unwrap_or(0) != 0;
+                let nowrap = pseudo_get(vm, this, P_DATA).map(i32v).unwrap_or(0) != 0;
                 use std::io::Write as _;
                 compressed = if nowrap {
                     let mut enc = flate2::write::DeflateEncoder::new(Vec::new(), flate2::Compression::default());
@@ -27579,7 +27523,7 @@ fn deflater_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 pseudo_set(vm, this, P_META2, arr);
                 pseudo_set(vm, this, P_CIPHER_AAD, V::I32(0));
             }
-            let pos = pseudo_get(vm, this, P_CIPHER_AAD).map(|v| i32v(v)).unwrap_or(0).max(0) as usize;
+            let pos = pseudo_get(vm, this, P_CIPHER_AAD).map(i32v).unwrap_or(0).max(0) as usize;
             let avail_out = args.get(3).map(|v| i32v(*v).max(0) as usize).unwrap_or(usize::MAX);
             let outoff = args.get(2).map(|v| i32v(*v).max(0)).unwrap_or(0) as usize;
             let remaining = compressed.len().saturating_sub(pos);
@@ -32161,7 +32105,7 @@ mod regex_matcher_tests {
         // real slot-backed ByteBuffer.allocate(8)
         let buf = match nio_call(&mut vm, "Ljava/nio/ByteBuffer;", "allocate", &[V::Ref(0), V::I32(8)]) {
             Ok(Some(Some(v))) => v,
-            other => panic!("allocate failed"),
+            _other => panic!("allocate failed"),
         };
         let V::Ref(bufh) = buf else { panic!() };
         let rr = socket_channel_call(&mut vm, "read", &[sc, buf]);
@@ -37964,6 +37908,7 @@ mod coder_result_tests {
     }
 }
 
+#[cfg(test)]
 mod print_writer_file_tests {
     use super::*;
 
@@ -40875,6 +40820,7 @@ mod sotimeout_tests {
     }
 }
 
+#[cfg(test)]
 mod fis_bounds_tests {
     use super::*;
 
@@ -41461,9 +41407,9 @@ mod fis_probe_tests {
         let r = crate::jdk::call(&mut vm, "Ljava/io/FileInputStream;", "<init>", "(Ljava/io/File;)V", &[fis, f]);
         // constructor throws OR the first read throws — both honor the
         // contract surface apps actually catch around.
-        if !matches!(r, Err(_)) {
+        if r.is_ok() {
             let rd = crate::jdk::call(&mut vm, "Ljava/io/FileInputStream;", "read", "()I", &[fis]);
-            assert!(matches!(rd, Err(_)), "missing file must throw FileNotFoundException at open or first read");
+            assert!(rd.is_err(), "missing file must throw FileNotFoundException at open or first read");
         }
     }
 
@@ -41485,6 +41431,7 @@ mod fis_probe_tests {
     }
 }
 
+#[cfg(test)]
 mod file_ops_probe_tests {
     use crate::jdk::*;
     use crate::V;
@@ -41631,6 +41578,7 @@ mod file_ops_probe_tests {
     }
 }
 
+#[cfg(test)]
 mod zip_stream_probe_tests {
     use crate::jdk::*;
     use crate::V;
@@ -41707,6 +41655,7 @@ mod zip_stream_probe_tests {
     }
 }
 
+#[cfg(test)]
 mod buffered_reader_probe_tests {
     use crate::jdk::*;
     use crate::V;
@@ -41793,9 +41742,10 @@ mod buffered_reader_probe_tests {
     }
 }
 
+#[cfg(test)]
 mod locale_probe_tests {
     use crate::jdk::*;
-    use crate::V;
+
 
     fn lvm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -41877,6 +41827,7 @@ mod locale_probe_tests {
     }
 }
 
+#[cfg(test)]
 mod data_stream_probe_tests {
     use crate::jdk::*;
     use crate::V;
@@ -41920,7 +41871,7 @@ mod data_stream_probe_tests {
         let dis = host(&mut vm, "Ljava/io/DataInputStream;", HostState::Empty);
         let _ = crate::jdk::call(&mut vm, "Ljava/io/DataInputStream;", "<init>", "", &[dis, bais]);
         let r = crate::jdk::call(&mut vm, "Ljava/io/DataInputStream;", "readInt", "", &[dis]);
-        assert!(matches!(r, Err(_)), "readInt with 1 byte available must throw EOFException");
+        assert!(r.is_err(), "readInt with 1 byte available must throw EOFException");
     }
 
     /// writeUTF/readUTF roundtrip with modified UTF-8 length prefix.
@@ -41942,6 +41893,7 @@ mod data_stream_probe_tests {
     }
 }
 
+#[cfg(test)]
 mod regex_compile_probe_tests {
     use crate::jdk::*;
     use crate::V;
@@ -41968,7 +41920,7 @@ mod regex_compile_probe_tests {
         for bad in ["[unclosed", "(unclosed", "*leading", "\\"] {
             let pat = jstr(&mut vm, bad);
             let r = crate::jdk::call(&mut vm, "Ljava/util/regex/Pattern;", "compile", "", &[pat]);
-            assert!(matches!(r, Err(_)), "compile({bad:?}) must throw PatternSyntaxException");
+            assert!(r.is_err(), "compile({bad:?}) must throw PatternSyntaxException");
         }
     }
 
@@ -42017,6 +41969,7 @@ mod regex_compile_probe_tests {
     }
 }
 
+#[cfg(test)]
 mod scanner_probe_tests {
     use crate::jdk::*;
     use crate::V;
@@ -42066,7 +42019,7 @@ mod scanner_probe_tests {
         let (mut vm, sc) = scan_vm("only");
         let _ = crate::jdk::call(&mut vm, "Ljava/util/Scanner;", "next", "", &[sc]);
         let r = crate::jdk::call(&mut vm, "Ljava/util/Scanner;", "next", "", &[sc]);
-        assert!(matches!(r, Err(_)), "exhausted next must throw NoSuchElementException");
+        assert!(r.is_err(), "exhausted next must throw NoSuchElementException");
     }
 
     /// nextInt parses integer tokens; hasNextInt discriminates.
@@ -42096,7 +42049,7 @@ mod scanner_probe_tests {
     fn probe_scanner_type_mismatch_throws() {
         let (mut vm, sc) = scan_vm("abc");
         let r = crate::jdk::call(&mut vm, "Ljava/util/Scanner;", "nextInt", "", &[sc]);
-        assert!(matches!(r, Err(_)), "nextInt on non-numeric must throw InputMismatchException");
+        assert!(r.is_err(), "nextInt on non-numeric must throw InputMismatchException");
     }
 
     /// useDelimiter changes the token boundary.
@@ -42113,6 +42066,7 @@ mod scanner_probe_tests {
     }
 }
 
+#[cfg(test)]
 mod file_contract_probe_tests {
     use crate::jdk::*;
     use crate::V;
@@ -42190,6 +42144,7 @@ mod file_contract_probe_tests {
     }
 }
 
+#[cfg(test)]
 mod net_codec_probe_tests {
     use crate::jdk::*;
     use crate::V;
@@ -42238,7 +42193,7 @@ mod net_codec_probe_tests {
         let mut vm = nvm();
         let bad = jstr(&mut vm, "100%zz");
         let r = crate::jdk::call(&mut vm, "Ljava/net/URLDecoder;", "decode", "", &[bad]);
-        assert!(matches!(r, Err(_)), "dangling percent must throw IllegalArgumentException");
+        assert!(r.is_err(), "dangling percent must throw IllegalArgumentException");
     }
 
     /// URL component decomposition: host/port/path/query land in the
@@ -42274,6 +42229,7 @@ mod net_codec_probe_tests {
     }
 }
 
+#[cfg(test)]
 mod stream_contract_probe_tests {
     use crate::jdk::*;
     use crate::V;
@@ -42301,9 +42257,9 @@ mod stream_contract_probe_tests {
         let (mut vm, h) = mk_baos();
         let src = vm.alloc_array("B", vec![V::I32(1), V::I32(2), V::I32(3)]);
         let neg = crate::jdk::call(&mut vm, "Ljava/io/ByteArrayOutputStream;", "write", "([BII)V", &[h, src, V::I32(-1), V::I32(2)]);
-        assert!(matches!(neg, Err(_)), "negative write offset must throw");
+        assert!(neg.is_err(), "negative write offset must throw");
         let over = crate::jdk::call(&mut vm, "Ljava/io/ByteArrayOutputStream;", "write", "([BII)V", &[h, src, V::I32(1), V::I32(5)]);
-        assert!(matches!(over, Err(_)), "overflowing write window must throw");
+        assert!(over.is_err(), "overflowing write window must throw");
     }
 
     /// java contract: write(byte[],off,len) with len 0 is a no-op success,
@@ -42313,7 +42269,7 @@ mod stream_contract_probe_tests {
         let (mut vm, h) = mk_baos();
         let src = vm.alloc_array("B", vec![V::I32(65), V::I32(66), V::I32(67)]);
         let r = crate::jdk::call(&mut vm, "Ljava/io/ByteArrayOutputStream;", "write", "([BII)V", &[h, src, V::I32(0), V::I32(3)]);
-        assert!(matches!(r, Ok(_)), "valid write must succeed");
+        assert!(r.is_ok(), "valid write must succeed");
         let sz = crate::jdk::call(&mut vm, "Ljava/io/ByteArrayOutputStream;", "size", "", &[h]);
         match sz {
             Ok(Some(Some(V::I32(3)))) => {}
@@ -42345,6 +42301,7 @@ mod stream_contract_probe_tests {
     }
 }
 
+#[cfg(test)]
 mod matcher_group_bounds_tests {
     use crate::jdk::*;
     use crate::V;
@@ -42377,9 +42334,9 @@ mod matcher_group_bounds_tests {
     fn matcher_group_bounds_throw() {
         let (mut vm, mh) = matcher_vm();
         let neg = super::matcher_call(&mut vm, "group", &[V::Ref(mh), V::I32(-1)]);
-        assert!(matches!(neg, Err(_)), "group(-1) must throw");
+        assert!(neg.is_err(), "group(-1) must throw");
         let over = super::matcher_call(&mut vm, "group", &[V::Ref(mh), V::I32(3)]);
-        assert!(matches!(over, Err(_)), "group(3) with groupCount 2 must throw");
+        assert!(over.is_err(), "group(3) with groupCount 2 must throw");
     }
 
     /// defect #89 pin: group before any successful match throws
@@ -42405,11 +42362,11 @@ mod matcher_group_bounds_tests {
         }
         // no find() at all
         let r = super::matcher_call(&mut vm, "group", &[V::Ref(mh), V::I32(0)]);
-        assert!(matches!(r, Err(_)), "group before any match must throw IllegalStateException");
+        assert!(r.is_err(), "group before any match must throw IllegalStateException");
         // a failed find leaves the same contract
         let _ = super::matcher_call(&mut vm, "find", &[V::Ref(mh)]);
         let r2 = super::matcher_call(&mut vm, "group", &[V::Ref(mh), V::I32(0)]);
-        assert!(matches!(r2, Err(_)), "group after a failed find must throw IllegalStateException");
+        assert!(r2.is_err(), "group after a failed find must throw IllegalStateException");
     }
 
     /// Regression pin: valid group indices still answer the captures.
@@ -42433,12 +42390,13 @@ mod matcher_group_bounds_tests {
     fn matcher_start_end_bounds_throw() {
         let (mut vm, mh) = matcher_vm();
         let neg = super::matcher_call(&mut vm, "start", &[V::Ref(mh), V::I32(-1)]);
-        assert!(matches!(neg, Err(_)), "start(-1) must throw");
+        assert!(neg.is_err(), "start(-1) must throw");
         let over = super::matcher_call(&mut vm, "end", &[V::Ref(mh), V::I32(3)]);
-        assert!(matches!(over, Err(_)), "end(3) must throw");
+        assert!(over.is_err(), "end(3) must throw");
     }
 }
 
+#[cfg(test)]
 mod reason_phrase_tests {
     use crate::jdk::*;
     use crate::V;
@@ -42480,6 +42438,7 @@ mod reason_phrase_tests {
     }
 }
 
+#[cfg(test)]
 mod bais_bounds_tests {
     use crate::jdk::*;
     use crate::V;
@@ -42530,7 +42489,7 @@ mod bais_bounds_tests {
             "([BII)V",
             &[h, payload, V::I32(-1), V::I32(2)],
         );
-        assert!(matches!(r, Err(_)), "negative constructor offset must throw");
+        assert!(r.is_err(), "negative constructor offset must throw");
         let r2 = crate::jdk::call(
             &mut vm,
             "Ljava/io/ByteArrayInputStream;",
@@ -42538,7 +42497,7 @@ mod bais_bounds_tests {
             "([BII)V",
             &[h, payload, V::I32(3), V::I32(2)],
         );
-        assert!(matches!(r2, Err(_)), "overflowing constructor window must throw");
+        assert!(r2.is_err(), "overflowing constructor window must throw");
     }
 
     /// defect #83 pin: read(byte[],off,len) bounds violations throw
@@ -42554,7 +42513,7 @@ mod bais_bounds_tests {
             "([BII)I",
             &[h, buf, V::I32(-1), V::I32(2)],
         );
-        assert!(matches!(r, Err(_)), "negative read offset must throw");
+        assert!(r.is_err(), "negative read offset must throw");
         let r2 = crate::jdk::call(
             &mut vm,
             "Ljava/io/ByteArrayInputStream;",
@@ -42562,7 +42521,7 @@ mod bais_bounds_tests {
             "([BII)I",
             &[h, buf, V::I32(6), V::I32(3)],
         );
-        assert!(matches!(r2, Err(_)), "overflowing read window must throw");
+        assert!(r2.is_err(), "overflowing read window must throw");
         let r3 = crate::jdk::call(
             &mut vm,
             "Ljava/io/ByteArrayInputStream;",
@@ -42570,7 +42529,7 @@ mod bais_bounds_tests {
             "([BII)I",
             &[h, V::Ref(0), V::I32(0), V::I32(2)],
         );
-        assert!(matches!(r3, Err(_)), "null read buffer must throw");
+        assert!(r3.is_err(), "null read buffer must throw");
     }
 
     /// Regression pin: valid windows still serve the real bytes.
@@ -42599,6 +42558,7 @@ mod bais_bounds_tests {
     }
 }
 
+#[cfg(test)]
 mod available_locales_tests {
     use crate::jdk::*;
 
@@ -42643,6 +42603,7 @@ mod available_locales_tests {
     }
 }
 
+#[cfg(test)]
 mod aes_kat_tests {
     fn hex(s: &str) -> Vec<u8> {
         (0..s.len())
@@ -43071,7 +43032,7 @@ mod aes_kat_tests {
                 &[xform2],
             ) {
                 Ok(Some(Some(v))) => v,
-                other => panic!("getInstance2"),
+                _other => panic!("getInstance2"),
             };
             let iv_arr2 = vm.heap.alloc(crate::Obj::Array {
                 elem: "B".into(),
@@ -43247,7 +43208,7 @@ mod aes_kat_tests {
                 other => panic!("cipher gi {xform}: err={}", other.is_err()),
             };
             let r = super::cipher_call(&mut vm, "init", &[cipher, V::I32(1), key]);
-            assert!(r.is_ok() && !matches!(r, Err(_)), "{alg} generated key must init {xform} without InvalidKeyException");
+            assert!(r.is_ok(), "{alg} generated key must init {xform} without InvalidKeyException");
         }
     }
 
@@ -43460,7 +43421,7 @@ mod aes_kat_tests {
         let oracle_arr = super::byte_arr(&mut vm, &oracle);
         match super::signature_call(&mut vm, "verify", &[sig_obj, oracle_arr]) {
             Ok(Some(Some(V::I32(1)))) => {}
-            other => panic!("dispatch verify of openssl PSS oracle failed: err/val"),
+            _other => panic!("dispatch verify of openssl PSS oracle failed: err/val"),
         }
         // SHA384/512 PSS oracles (cont.7495): the generalization must
         // not regress into wrong-hlen corruption — openssl signatures
@@ -43523,7 +43484,7 @@ mod aes_kat_tests {
             Ok(Some(Some(V::Ref(r)))) => r,
             other => panic!("wrap: err={}", other.is_err()),
         };
-        let wrapped_bytes = super::array_bytes(&mut vm, V::Ref(wrapped), 0, None);
+        let wrapped_bytes = super::array_bytes(&vm, V::Ref(wrapped), 0, None);
         assert_ne!(wrapped_bytes, target_bytes, "wrapped output must be ciphertext");
         assert_eq!(wrapped_bytes.len() % 16, 0, "cbc padding keeps block multiples");
         // decrypt-mode unwrap
@@ -43545,7 +43506,7 @@ mod aes_kat_tests {
                 assert_eq!(*bytes, target_bytes, "unwrapped key material roundtrips byte-exact");
                 assert_eq!(algorithm, "AES");
             }
-            other => panic!("unwrapped object missing"),
+            _other => panic!("unwrapped object missing"),
         }
         // getAlgorithm reporting
         let ty3 = crate::jdk::jstr(&mut vm, "AES/GCM/NoPadding");
@@ -43554,7 +43515,7 @@ mod aes_kat_tests {
             other => panic!("gcm: err={}", other.is_err()),
         };
         if let Ok(Some(Some(s @ V::Ref(_)))) = super::cipher_call(&mut vm, "getAlgorithm", &[c3]) {
-            assert!(crate::jdk::sv(&mut vm, s).unwrap_or_default().contains("GCM"));
+            assert!(crate::jdk::sv(&vm, s).unwrap_or_default().contains("GCM"));
         } else {
             panic!("getAlgorithm failed");
         }
@@ -43692,7 +43653,7 @@ mod aes_kat_tests {
         // JCA: IllegalBlockSizeException — either an error throw or an
         // empty result is a contract violation to be surfaced honestly
         if let Ok(Some(Some(V::Ref(out)))) = &r3 {
-            let outlen = super::array_bytes(&mut vm, V::Ref(*out), 0, None).len();
+            let outlen = super::array_bytes(&vm, V::Ref(*out), 0, None).len();
             assert!(outlen == 20, "NoPadding output must be exactly input length or the call must throw — got {} bytes", outlen);
         }
         // (throwing is also correct JCA behavior — the pin accepts both
@@ -45018,7 +44979,7 @@ mod aes_kat_tests {
         let spec2 = crate::jdk::host(&mut vm, "Ljava/security/spec/X509EncodedKeySpec;", crate::HostState::Empty);
         let garbage = vm.heap.alloc(crate::Obj::Array {
             elem: "B".into(),
-            data: vec![1u8, 2, 3, 4].iter().map(|&b| V::I32(b as i32)).collect(),
+            data: [1u8, 2, 3, 4].iter().map(|&b| V::I32(b as i32)).collect(),
         });
         if super::encoded_keyspec_call(&mut vm, "<init>", &[spec2, V::Ref(garbage)]).is_err() { panic!("spec2"); }
         let ec2 = crate::jdk::jstr(&mut vm, "EC");
@@ -45234,7 +45195,7 @@ mod aes_kat_tests {
         let alias3 = crate::jdk::jstr(&mut vm, "my-ca");
         let iscert = match super::keystore_call(&mut vm, "isCertificateEntry", &[ks, alias3]) {
             Ok(Some(Some(V::I32(x)))) => x,
-            other => panic!("isCertificateEntry"),
+            _other => panic!("isCertificateEntry"),
         };
         assert_eq!(iscert, 1, "cert entry recognized");
 
@@ -45292,7 +45253,7 @@ mod aes_kat_tests {
         let r = crate::jdk::call(&mut vm, "Ljava/security/Signature;", "verify", "([B)Z", &[s, V::Ref(sig_arr)]);
         match r {
             Ok(Some(Some(V::I32(1)))) => {}
-            other => panic!("dispatch-chain verify must succeed — shadowing or wiring regression"),
+            _other => panic!("dispatch-chain verify must succeed — shadowing or wiring regression"),
         }
     }
 
@@ -45448,7 +45409,7 @@ mod aes_kat_tests {
             Some(crate::Obj::Host { state: crate::HostState::Bytes(b, _), .. }) => {
                 assert!(b.len() > 100, "cert present under shared alias");
             }
-            other => panic!("unexpected entry state: {:?}", other.map(|o| std::mem::discriminant(o))),
+            other => panic!("unexpected entry state: {:?}", other.map(std::mem::discriminant)),
         }
 
         // wrong password → IOException, not garbage
@@ -45505,7 +45466,7 @@ mod aes_kat_tests {
     #[test]
     fn cert_getpublickey_feeds_signature_verify_lane() {
         use crate::V;
-        use x509_parser::prelude::FromDer as _;
+
         let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LD;",
@@ -45533,7 +45494,7 @@ mod aes_kat_tests {
                 assert_eq!(algorithm, "RSA", "algorithm extracted from cert");
                 assert!(bytes.len() > 200, "rsa-2048 spki is ~294 bytes, got {}", bytes.len());
             }
-            other => panic!("getPublicKey must yield HostState::Key, got {:?}", other.map(|o| std::mem::discriminant(o))),
+            other => panic!("getPublicKey must yield HostState::Key, got {:?}", other.map(std::mem::discriminant)),
         }
 
         // end-to-end: the extracted key must parse in the signature

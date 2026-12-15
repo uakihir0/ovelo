@@ -548,7 +548,7 @@ pub(crate) fn strict_iso_zoned_datetime(t: &str) -> Option<()> {
                 sign_at = Some(i);
             }
         }
-        let Some(p) = sign_at else { return None };
+        let p = sign_at?;
         let spec = &rest[p + 1..];
         let ok = if let Some((h, m)) = spec.split_once(':') {
             h.len() == 2 && m.len() == 2 && h.bytes().all(|c| c.is_ascii_digit())
@@ -3798,7 +3798,6 @@ fn localdatetime_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
 
 #[cfg(test)]
 mod time_probe_tests {
-    use crate::jdk::*;
     use crate::V;
 
     /// java.time contracts: LocalDate.of validates the day-of-month
@@ -3813,7 +3812,7 @@ mod time_probe_tests {
             "",
             &[V::I32(2023), V::I32(2), V::I32(30)],
         );
-        assert!(matches!(r, Err(_)), "Feb 30 must throw DateTimeException");
+        assert!(r.is_err(), "Feb 30 must throw DateTimeException");
         // Feb 29 2023 (non-leap) must throw; 2024 is leap — legal
         let r2 = crate::jdk::call(
             &mut vm,
@@ -3822,7 +3821,7 @@ mod time_probe_tests {
             "",
             &[V::I32(2023), V::I32(2), V::I32(29)],
         );
-        assert!(matches!(r2, Err(_)), "Feb 29 in a non-leap year must throw");
+        assert!(r2.is_err(), "Feb 29 in a non-leap year must throw");
         let ok = crate::jdk::call(
             &mut vm,
             "Ljava/time/LocalDate;",
@@ -3830,7 +3829,7 @@ mod time_probe_tests {
             "",
             &[V::I32(2024), V::I32(2), V::I32(29)],
         );
-        assert!(matches!(ok, Ok(_)), "Feb 29 2024 is a real date");
+        assert!(ok.is_ok(), "Feb 29 2024 is a real date");
     }
 
     /// LocalTime.of(25, 0) — hour out of range throws.
@@ -3844,7 +3843,7 @@ mod time_probe_tests {
             "",
             &[V::I32(25), V::I32(0)],
         );
-        assert!(matches!(r, Err(_)), "hour 25 must throw");
+        assert!(r.is_err(), "hour 25 must throw");
         let r2 = crate::jdk::call(
             &mut vm,
             "Ljava/time/LocalTime;",
@@ -3852,7 +3851,7 @@ mod time_probe_tests {
             "",
             &[V::I32(23), V::I32(60)],
         );
-        assert!(matches!(r2, Err(_)), "minute 60 must throw");
+        assert!(r2.is_err(), "minute 60 must throw");
     }
 
     /// LocalDate.plusDays arithmetic across a month boundary.

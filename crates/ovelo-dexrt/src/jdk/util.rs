@@ -4917,7 +4917,7 @@ mod currency_tests {
         // take the lock as this thread, then verify the owner state is coherent
         let _ = crate::jdk::call(&mut vm, lc, "lock", "()V", &[lock]);
         let r = crate::jdk::call(&mut vm, lc, "unlock", "()V", &[lock]);
-        assert!(r.is_ok() && !r.is_err(), "owner unlock pairs correctly");
+        assert!(r.is_ok(), "owner unlock pairs correctly");
         // oracle: unlock without ownership throws IllegalMonitorState
         let r = crate::jdk::call(&mut vm, lc, "unlock", "()V", &[lock]);
         assert!(r.is_err(), "unlock of free lock throws");
@@ -5460,7 +5460,7 @@ mod string_tokenizer_probe_tests {
         let (mut vm, st) = stvm("x", ",");
         let _ = crate::jdk::call(&mut vm, "Ljava/util/StringTokenizer;", "nextToken", "", &[st]);
         let r = crate::jdk::call(&mut vm, "Ljava/util/StringTokenizer;", "nextToken", "", &[st]);
-        assert!(matches!(r, Err(_)), "exhausted nextToken must throw");
+        assert!(r.is_err(), "exhausted nextToken must throw");
     }
 
     /// countTokens reflects remaining, not total.
@@ -5481,8 +5481,8 @@ mod string_tokenizer_probe_tests {
     }
 }
 
+#[cfg(test)]
 mod calendar_probe_tests {
-    use crate::jdk::*;
     use crate::V;
 
     fn cvm() -> crate::Vm {
@@ -5579,10 +5579,11 @@ mod calendar_probe_tests {
         let _ = crate::jdk::call(&mut vm, "Ljava/util/Calendar;", "set", "(II)V", &[c, V::I32(2), V::I32(1)]);
         let _ = crate::jdk::call(&mut vm, "Ljava/util/Calendar;", "set", "(II)V", &[c, V::I32(5), V::I32(30)]);
         let r = crate::jdk::call(&mut vm, "Ljava/util/Calendar;", "getTimeInMillis", "", &[c]);
-        assert!(matches!(r, Ok(_)), "strict mode currently rolls leniently (documented gap)");
+        assert!(r.is_ok(), "strict mode currently rolls leniently (documented gap)");
     }
 }
 
+#[cfg(test)]
 mod properties_probe_tests {
     use crate::jdk::*;
     use crate::V;
@@ -5665,6 +5666,7 @@ mod properties_probe_tests {
     }
 }
 
+#[cfg(test)]
 mod resource_bundle_tests {
     use super::*;
 
@@ -5797,13 +5799,14 @@ mod resource_bundle_tests {
         );
         match r {
             Ok(Some(Some(v))) => {
-                assert_eq!(sv(&mut vm, v).unwrap_or_default(), "two");
+                assert_eq!(sv(&vm, v).unwrap_or_default(), "two");
             }
             _ => panic!("getObject must read back the value"),
         }
     }
 }
 
+#[cfg(test)]
 mod util_tests {
     /// defect #44 pin (cont.7609): Timer.schedule(task, Date) must fire
     /// AT THE DATE — the overload was read through the scalar path

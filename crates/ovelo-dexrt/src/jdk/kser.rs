@@ -1658,7 +1658,7 @@ mod tests {
         let r = vm.call_virtual(h, "nextInt", &[V::I32(100)]);
         match r {
             Ok(Some(v)) => assert_eq!(super::i32v(v), 7, "dex body must run — fast-path shadowing breaks seeded determinism"),
-            other => panic!("expected dex result, got err/none"),
+            _other => panic!("expected dex result, got err/none"),
         }
     }
 

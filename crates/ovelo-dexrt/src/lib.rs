@@ -24617,7 +24617,7 @@ fn thrown_exception_classes_have_catchable_parentage() {
 fn pseudo_key_offsets_are_globally_unique() {
     let mut found: std::collections::HashMap<u32, Vec<String>> = std::collections::HashMap::new();
     let base = concat!(env!("CARGO_MANIFEST_DIR"), "/src");
-    let mut scan = |path: &std::path::Path, found: &mut std::collections::HashMap<u32, Vec<String>>| {
+    let scan = |path: &std::path::Path, found: &mut std::collections::HashMap<u32, Vec<String>>| {
         let Ok(text) = std::fs::read_to_string(path) else { return };
         let re = regex_lite_find_pseudo(&text);
         for (name, off) in re {

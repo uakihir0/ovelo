@@ -38558,13 +38558,14 @@ mod nsd_service_info_tests {
         );
         match name {
             Ok(Some(Some(v))) => {
-                assert_eq!(sv(&mut vm, v).unwrap_or_default(), "printer");
+                assert_eq!(sv(&vm, v).unwrap_or_default(), "printer");
             }
             _ => panic!("getServiceName must read back"),
         }
     }
 }
 
+#[cfg(test)]
 mod bitmap_decode_bounds_tests {
     use super::*;
 

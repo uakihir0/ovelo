@@ -7543,7 +7543,6 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
             "Ljava/io/Closeable;",
             OBJ,
         ],
-        "Ljava/io/DataOutput;" | "Ljava/io/DataInput;" => &[OBJ],
         "Ljava/io/FilterInputStream;" => &["Ljava/io/InputStream;", OBJ],
         "Ljava/util/zip/InflaterInputStream;" => {
             &["Ljava/io/FilterInputStream;", "Ljava/io/InputStream;", OBJ]
@@ -9932,6 +9931,7 @@ mod wait_contract_tests {
     }
 }
 
+#[cfg(test)]
 mod fmt_float_tests {
     /// Oracle-verified java Double.toString/Float.toString vectors
     /// (cont.7362): the scientific/decimal threshold at 10^-3/10^7,
