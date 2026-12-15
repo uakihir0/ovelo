@@ -11962,6 +11962,54 @@ mod chk_shim_tests {
             assert_eq!(f(), 7, "internal cross-reference survives load bias");
         }
     }
+
+    /// ELF data relocation pin (cont.7287): global data initializers
+    /// holding pointers (counter_ptr = &global_counter, answer_fp =
+    /// answer) require R_AARCH64_RELATIVE fixups against the load
+    /// bias — reading through them must dereference the RELOCATED
+    /// addresses, not the zero-based link-time ones.
+    #[test]
+    fn elf_loader_applies_data_relocations_with_load_bias() {
+        let elf = include_bytes!("../tests/fixtures/elftest-aarch64.so");
+        let lib = super::load_so("elftest-data", elf).expect("fixture .so loads");
+        unsafe {
+            let read_global: extern "C" fn() -> i32 =
+                std::mem::transmute(lib.sym("read_global").expect("read_global"));
+            assert_eq!(read_global(), 99, "initialized global data readable");
+            let read_through_ptr: extern "C" fn() -> i32 =
+                std::mem::transmute(lib.sym("read_through_ptr").expect("read_through_ptr"));
+            assert_eq!(
+                read_through_ptr(),
+                99,
+                "pointer global relocated to load-biased target"
+            );
+            let call_through_fp: extern "C" fn() -> i32 =
+                std::mem::transmute(lib.sym("call_through_fp").expect("call_through_fp"));
+            assert_eq!(
+                call_through_fp(),
+                42,
+                "function pointer global relocated and callable"
+            );
+        }
+    }
+
+    /// ELF writable-data pin (cont.7287): the data segment must be
+    /// mapped writable — bump_global mutates global_counter and the
+    /// change must be visible through read_global.
+    #[test]
+    fn elf_loader_data_segment_is_writable() {
+        let elf = include_bytes!("../tests/fixtures/elftest-aarch64.so");
+        let lib = super::load_so("elftest-write", elf).expect("fixture .so loads");
+        unsafe {
+            let bump: extern "C" fn() = std::mem::transmute(lib.sym("bump_global").expect("bump"));
+            let read: extern "C" fn() -> i32 =
+                std::mem::transmute(lib.sym("read_global").expect("read_global"));
+            let before = read();
+            bump();
+            bump();
+            assert_eq!(read(), before + 2, "data segment writable, mutations visible");
+        }
+    }
 }
 
 #[cfg(test)]
