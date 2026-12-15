@@ -46586,6 +46586,8 @@ cont.7347 — game batch 2: libresudoku correct compose menu but Play hit-negati
 
 cont.7343 — kser.rs lane opened: token_class_boundaries_exact + escape_json_units_escapes_correctly pins GREEN (+2 tests, suite ~1509): lexer char classes exact (incl DEL edge), JSON escaping spec-correct incl unicode-control escapes and non-ascii passthrough. instantiate census 0.01 (280ns) — evidence instantiate-confirm-cont7342.log.gz, rotation cycle 4 complete, ALL floors holding across 4 full rotations. Remaining zero-test: glue.rs (334 lines, small). Low-density: db 14/3465, util 7/5166, xml 4/2253. Next: scalar rotation cycle 5; candidates: db.rs sql helpers or util.rs surface scan.
 
+cont.7348 — lincal correct changelog dialog. piratedice/clock31 no window (startup negatives).
+
 cont.7344 — db.rs lane deepened: pct_codec_roundtrip_and_spec_vectors + java_hash_matches_spec_vectors pins GREEN (+2 tests, suite ~1511): SAF percent codec exact roundtrip incl utf8/invalid-escape passthrough, java hashCode spec vectors. Next: scalar rotation cycle 5; util/xml low-density lanes remain, plus glue.rs smallest zero-test file.
 
 cont.7346 — xml.rs lane deepened: qname_split_and_ns_resolution + parse_text_xml_event_sequence pins GREEN (+2 tests, suite ~1513): namespace scoping/prefix semantics, balanced event stream with text. scalar census 4.00 (847ns) — evidence scalar-confirm-cont7346.log.gz (first 7344 census attempt died on the in-flight xml.rs compile error; re-measured clean foreground per process rule). Next: ref rotation; util.rs (7 tests/5166 lines) is the sparsest remaining lane.
