@@ -230,6 +230,7 @@ use std::rc::Rc;
 /// Iterator bookkeeping: the collection handle it was minted from and
 /// the last index `next` returned (`-1` before/after a remove). Kept as
 /// pseudo fields so `HostState::Iter` can remain a cheap snapshot.
+const P_UNMOD_BACKING: u32 = u32::MAX - 5333;
 const P_ITER_SOURCE: u32 = u32::MAX - 50;
 const P_ITER_LAST: u32 = u32::MAX - 51;
 const P_ITER_DESC: u32 = u32::MAX - 52;
@@ -2308,10 +2309,42 @@ fn tree_contains_value(vm: &mut Vm, set: u32, needle: V) -> Rt<bool> {
     Ok(false)
 }
 
+/// Mutating method names on the List/Collection surface — unmodifiable
+/// views throw UnsupportedOperationException for these.
+fn list_mutation(name: &str) -> bool {
+    matches!(
+        name,
+        "add" | "addAll" | "set" | "clear" | "removeAll" | "retainAll" | "removeIf"
+            | "replaceAll" | "sort" | "addElement" | "insertElementAt" | "removeElement"
+            | "removeElementAt" | "setElementAt" | "removeAllElements" | "removeRange"
+    ) || name == "remove"
+}
+
+fn unmodifiable_backing(vm: &Vm, h: u32) -> Option<V> {
+    match pseudo_get(vm, h, P_UNMOD_BACKING) {
+        Some(v @ V::Ref(bh)) if bh != 0 => Some(v),
+        _ => None,
+    }
+}
+
 fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     let Some(&V::Ref(h)) = args.first() else {
         return Ok(None);
     };
+    // Unmodifiable-view interception (defect #59): mutations throw
+    // UnsupportedOperationException; reads re-dispatch on the backing so
+    // the view stays live like java's.
+    if let Some(backing) = unmodifiable_backing(vm, h) {
+        if list_mutation(name) {
+            return Err(vm.throw_builtin(
+                "Ljava/lang/UnsupportedOperationException;",
+                "unmodifiable collection",
+            ));
+        }
+        let mut fwd = args.to_vec();
+        fwd[0] = backing;
+        return list_call(vm, name, sig, &fwd);
+    }
     Ok(match name {
         // CopyOnWriteArrayList contract: append only when `equals`-absent,
         // answering whether the element was added. Routed through the
@@ -3525,6 +3558,24 @@ fn map_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
     let Some(&V::Ref(h)) = args.first() else {
         return Ok(None);
     };
+    // Unmodifiable-map interception (defect #59): mutations throw
+    // UnsupportedOperationException; reads re-dispatch on the backing.
+    if let Some(backing) = unmodifiable_backing(vm, h) {
+        if matches!(
+            name,
+            "put" | "putAll" | "clear" | "remove" | "removeObject" | "replace" | "merge"
+                | "compute" | "computeIfAbsent" | "computeIfPresent" | "putIfAbsent"
+                | "replaceAll"
+        ) {
+            return Err(vm.throw_builtin(
+                "Ljava/lang/UnsupportedOperationException;",
+                "unmodifiable map",
+            ));
+        }
+        let mut fwd = args.to_vec();
+        fwd[0] = backing;
+        return map_call(vm, name, sig, &fwd);
+    }
     let class = class_of(vm, args[0]);
     Ok(match name {
         "getProperty" if vm.assignable_desc(&class, "Ljava/util/Properties;") => {
@@ -5106,20 +5157,46 @@ fn collections_static(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
             "Ljava/util/Map;",
             HostState::Map(vec![(args[0], args[1])]),
         ))),
+        // Unmodifiable views must THROW UnsupportedOperationException on
+        // mutation — identity-returning the backing let every mutation
+        // through silently, corrupting internals libraries believed
+        // encapsulated (defect #59). The wrapper carries the backing in
+        // a pseudo key; list_call/map_call intercept: mutations throw,
+        // reads delegate. synchronized*/checked* keep identity answers —
+        // synchronization is a no-op in this runtime and type checks are
+        // advisory, so their contract is unaffected.
         "unmodifiableList"
         | "unmodifiableSet"
         | "unmodifiableCollection"
         | "unmodifiableSortedSet"
-        | "unmodifiableNavigableSet"
-        | "synchronizedList"
+        | "unmodifiableNavigableSet" => {
+            let w = host(
+                vm,
+                "Ljava/util/Collections$UnmodifiableList;",
+                HostState::Empty,
+            );
+            if let V::Ref(wh) = w {
+                pseudo_set(vm, wh, P_UNMOD_BACKING, args[0]);
+            }
+            Some(Some(w))
+        }
+        "unmodifiableSortedMap" | "unmodifiableNavigableMap" | "unmodifiableMap" => {
+            let w = host(
+                vm,
+                "Ljava/util/Collections$UnmodifiableMap;",
+                HostState::Empty,
+            );
+            if let V::Ref(wh) = w {
+                pseudo_set(vm, wh, P_UNMOD_BACKING, args[0]);
+            }
+            Some(Some(w))
+        }
+        "synchronizedList"
         | "synchronizedSet"
         | "synchronizedCollection"
         | "checkedList"
         | "checkedSet"
         | "checkedCollection"
-        | "unmodifiableSortedMap"
-        | "unmodifiableNavigableMap"
-        | "unmodifiableMap"
         | "synchronizedMap"
         | "checkedMap"
         | "checkedNavigableMap"
@@ -13060,6 +13137,136 @@ mod executor_shutdown_tests {
 }
 
 #[cfg(test)]
+mod unmodifiable_tests {
+    use super::*;
+
+    fn test_vm() -> Vm {
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    fn wrap_list(vm: &mut Vm, backing: V) -> V {
+        match crate::jdk::call(
+            vm,
+            "Ljava/util/Collections;",
+            "unmodifiableList",
+            "(Ljava/util/List;)Ljava/util/List;",
+            &[backing],
+        ) {
+            Ok(Some(Some(w))) => w,
+            _ => panic!("unmodifiableList must answer"),
+        }
+    }
+
+    #[test]
+    fn unmodifiable_list_add_throws() {
+        let mut vm = test_vm();
+        let backing = host(&mut vm, "Ljava/util/ArrayList;", HostState::List(vec![V::I32(1)]));
+        let w = wrap_list(&mut vm, backing);
+        let r = crate::jdk::call(
+            &mut vm,
+            "Ljava/util/ArrayList;",
+            "add",
+            "(Ljava/lang/Object;)Z",
+            &[w, V::I32(2)],
+        );
+        assert!(r.is_err(), "add through unmodifiable view must throw UOE");
+    }
+
+    #[test]
+    fn unmodifiable_list_reads_delegate_live() {
+        let mut vm = test_vm();
+        let backing = host(&mut vm, "Ljava/util/ArrayList;", HostState::List(vec![V::I32(10)]));
+        let w = wrap_list(&mut vm, backing);
+        // Read through the view: size == 1.
+        let r = crate::jdk::call(&mut vm, "Ljava/util/ArrayList;", "size", "()I", &[w]);
+        assert!(matches!(r, Ok(Some(Some(V::I32(1))))), "view size delegates");
+        // Mutate the BACKING directly — the live view must reflect it.
+        let _ = crate::jdk::call(
+            &mut vm,
+            "Ljava/util/ArrayList;",
+            "add",
+            "(Ljava/lang/Object;)Z",
+            &[backing, V::I32(20)],
+        );
+        let r2 = crate::jdk::call(&mut vm, "Ljava/util/ArrayList;", "size", "()I", &[w]);
+        assert!(matches!(r2, Ok(Some(Some(V::I32(2))))), "view is live, not a snapshot");
+        // get through the view reads backing content.
+        let r3 = crate::jdk::call(
+            &mut vm,
+            "Ljava/util/ArrayList;",
+            "get",
+            "(I)Ljava/lang/Object;",
+            &[w, V::I32(1)],
+        );
+        assert!(matches!(r3, Ok(Some(Some(V::I32(20))))), "view get delegates");
+    }
+
+    #[test]
+    fn unmodifiable_list_clear_and_remove_throw() {
+        let mut vm = test_vm();
+        let backing = host(&mut vm, "Ljava/util/ArrayList;", HostState::List(vec![V::I32(1)]));
+        let w = wrap_list(&mut vm, backing);
+        for (name, sig, extra) in [
+            ("clear", "()V", vec![]),
+            ("remove", "(I)Ljava/lang/Object;", vec![V::I32(0)]),
+        ] {
+            let mut a = vec![w];
+            a.extend(extra);
+            let r = crate::jdk::call(&mut vm, "Ljava/util/ArrayList;", name, sig, &a);
+            assert!(r.is_err(), "{name} through unmodifiable view must throw");
+        }
+    }
+
+    #[test]
+    fn unmodifiable_map_put_throws_reads_delegate() {
+        let mut vm = test_vm();
+        let k = jstr(&mut vm, "k");
+        let backing = host(
+            &mut vm,
+            "Ljava/util/HashMap;",
+            HostState::Map(vec![(k, V::I32(7))]),
+        );
+        let w = match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/Collections;",
+            "unmodifiableMap",
+            "(Ljava/util/Map;)Ljava/util/Map;",
+            &[backing],
+        ) {
+            Ok(Some(Some(w))) => w,
+            _ => panic!("unmodifiableMap must answer"),
+        };
+        let k2 = jstr(&mut vm, "k2");
+        let r = crate::jdk::call(
+            &mut vm,
+            "Ljava/util/HashMap;",
+            "put",
+            "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;",
+            &[w, k2, V::I32(8)],
+        );
+        assert!(r.is_err(), "put through unmodifiable map must throw UOE");
+        // Read delegation.
+        let k3 = jstr(&mut vm, "k");
+        let r2 = crate::jdk::call(
+            &mut vm,
+            "Ljava/util/HashMap;",
+            "get",
+            "(Ljava/lang/Object;)Ljava/lang/Object;",
+            &[w, k3],
+        );
+        assert!(matches!(r2, Ok(Some(Some(V::I32(7))))), "map view get delegates");
+    }
+}
+
 mod map_merge_tests {
     use ovelo_dex::testdex::*;
 
