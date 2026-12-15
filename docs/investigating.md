@@ -46613,3 +46613,5 @@ cont.7353 — bubble correct menu but PLAY OFFLINE hit-negative (possibly nickna
 >>>>>>> 48f15146c6cc538fc9ff2bc2edd90ce07360861b
 
 cont.7351 — deep census 7.02 (1985ns) evidence deep-throw-confirm-cont7350.log.gz. Rotation position: shallow next.
+
+cont.7354 — nheengare correct Nheengatu dictionary: correct alphabetical indigenous-language wordlist with correct diacritic shaping (anhũ/apuã/aramenhúntu) — diacritic pipeline positive.
