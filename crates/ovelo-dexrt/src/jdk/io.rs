@@ -20152,17 +20152,62 @@ fn ec_spki_der(point65: &[u8]) -> Vec<u8> {
 fn keypair_generator_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     Ok(Some(match name {
         "getInstance" => {
-            let alg = args.get(1).and_then(|v| sv(vm, *v)).unwrap_or_default().to_ascii_uppercase();
-            if alg != "EC" && alg != "ECDSA" {
+            let alg = args.first().and_then(|v| sv(vm, *v)).unwrap_or_default().to_ascii_uppercase();
+            if alg != "EC" && alg != "ECDSA" && alg != "RSA" {
                 return Err(vm.throw_builtin(
                     "Ljava/security/NoSuchAlgorithmException;",
                     "no provider offers asymmetric key generation for this algorithm",
                 ));
             }
-            Some(host(vm, "Ljava/security/KeyPairGenerator;", HostState::Empty))
+            let alg_s = crate::jdk::jstr(vm, &alg);
+            let gen = host(vm, "Ljava/security/KeyPairGenerator;", HostState::Empty);
+            if let V::Ref(h) = gen {
+                pseudo_set(vm, h, P_SIG_FAMILY, alg_s);
+            }
+            Some(gen)
         }
-        "initialize" => None,
+        "initialize" => {
+            if let V::Ref(h) = args.first().copied().unwrap_or(V::Ref(0)) {
+                let bits = args.get(1).map(|v| crate::jdk::i32v(*v)).unwrap_or(2048);
+                if bits > 0 {
+                    pseudo_set(vm, h, P_META2, V::I32(bits));
+                }
+            }
+            None
+        }
         "generateKeyPair" | "genKeyPair" => {
+            let this_alg = args.first().copied().unwrap_or(V::Ref(0));
+            let alg = if let V::Ref(h) = this_alg {
+                pseudo_get(vm, h, P_SIG_FAMILY).and_then(|v| sv(vm, v)).unwrap_or_else(|| "EC".into())
+            } else {
+                "EC".into()
+            };
+            if alg == "RSA" {
+                let bits = if let V::Ref(h) = this_alg {
+                    pseudo_get(vm, h, P_META2).map(|v| crate::jdk::i32v(v) as usize).unwrap_or(2048)
+                } else {
+                    2048
+                };
+                let bits = bits.clamp(512, 4096);
+                let Some((pkcs8, spki)) = rsa_generate_keypair(bits) else {
+                    return Err(vm.throw_builtin(
+                        "Ljava/security/KeyPairGenerator$ generation failed;",
+                        "rsa keygen failure",
+                    ));
+                };
+                let privkey = host(
+                    vm,
+                    "Ljava/security/PrivateKey;",
+                    HostState::Key { algorithm: "RSA".into(), bytes: pkcs8 },
+                );
+                let pubkey = host(
+                    vm,
+                    "Ljava/security/PublicKey;",
+                    HostState::Key { algorithm: "RSA".into(), bytes: spki },
+                );
+                let pair = host(vm, "Ljava/security/KeyPair;", HostState::List(vec![privkey, pubkey]));
+                return Ok(Some(Some(pair)));
+            }
             let mut seed = [0u8; 32];
             let sk = loop {
                 if let Ok(mut f) = std::fs::File::open("/dev/urandom") {
@@ -20233,7 +20278,7 @@ fn keyagreement_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>
     };
     Ok(Some(match name {
         "getInstance" => {
-            let alg = args.get(1).and_then(|v| sv(vm, *v)).unwrap_or_default().to_ascii_uppercase();
+            let alg = args.first().and_then(|v| sv(vm, *v)).unwrap_or_default().to_ascii_uppercase();
             if alg != "ECDH" {
                 return Err(vm.throw_builtin(
                     "Ljava/security/NoSuchAlgorithmException;",
@@ -20326,7 +20371,7 @@ fn encoded_keyspec_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option
 fn keyfactory_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     Ok(Some(match name {
         "getInstance" => {
-            let alg = args.get(1).and_then(|v| sv(vm, *v)).unwrap_or_default();
+            let alg = args.first().and_then(|v| sv(vm, *v)).unwrap_or_default();
             let norm = alg.to_ascii_uppercase();
             if !matches!(norm.as_str(), "RSA" | "EC" | "DSA") {
                 return Err(vm.throw_builtin(
@@ -20708,7 +20753,11 @@ fn signature_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
     };
     Ok(Some(match name {
         "getInstance" => {
-            let alg = args.get(1).and_then(|v| sv(vm, *v)).unwrap_or_default();
+            // static factory: real dex invoke-static passes the algorithm
+            // as args[0] with no receiver placeholder (compact_args only
+            // prepends for virtual kinds) — reading args[1] starved every
+            // real-app factory call of its algorithm string (cont.7411).
+            let alg = args.first().and_then(|v| sv(vm, *v)).unwrap_or_default();
             let norm = alg.to_ascii_uppercase().replace(['-', '_'], "");
             let (digest, family) = match norm.as_str() {
                 "SHA1WITHRSA" => ("SHA1", "RSA"),
@@ -20908,6 +20957,188 @@ fn signature_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
     }))
 }
 
+/// minimal DER encoder for the RSA keygen output — TLVs are assembled
+/// leaf-up; lengths use the short form below 128 and one or two length
+/// bytes above (keys never reach 64k content).
+fn der_tlv(tag: u8, content: &[u8]) -> Vec<u8> {
+    let mut out = vec![tag];
+    if content.len() < 128 {
+        out.push(content.len() as u8);
+    } else if content.len() < 256 {
+        out.push(0x81);
+        out.push(content.len() as u8);
+    } else {
+        out.push(0x82);
+        out.push((content.len() >> 8) as u8);
+        out.push(content.len() as u8);
+    }
+    out.extend_from_slice(content);
+    out
+}
+
+fn der_integer(be: &[u8]) -> Vec<u8> {
+    // strip leading zeros, re-pad if the top bit would read as negative
+    let mut b = be;
+    while b.len() > 1 && b[0] == 0 {
+        b = &b[1..];
+    }
+    if b[0] & 0x80 != 0 {
+        let mut padded = vec![0u8];
+        padded.extend_from_slice(b);
+        der_tlv(0x02, &padded)
+    } else {
+        der_tlv(0x02, b)
+    }
+}
+
+/// Miller-Rabin primality with 16 random bases — error probability
+/// below 2^-32 per the standard bound, and RSA keygen in apps is not
+/// adversarial-input territory.
+fn is_probable_prime(n: &num_bigint::BigUint, rng: &mut dyn FnMut(&mut [u8])) -> bool {
+    use num_bigint::BigUint;
+    if *n < BigUint::from(4u32) {
+        return *n >= BigUint::from(2u32);
+    }
+    // small-prime sieve first — most composites die here cheaply
+    for p in [3u32, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47] {
+        if n.clone() % BigUint::from(p) == BigUint::from(0u32) {
+            return false;
+        }
+    }
+    let one = BigUint::from(1u32);
+    let nm1 = n - &one;
+    let mut d = nm1.clone();
+    let mut r = 0u32;
+    while &d % BigUint::from(2u32) == BigUint::from(0u32) {
+        d /= BigUint::from(2u32);
+        r += 1;
+    }
+    let bytes = ((n.bits() + 7) / 8) as usize;
+    'witness: for _ in 0..16 {
+        let mut a_bytes = vec![0u8; bytes];
+        rng(&mut a_bytes);
+        let a = BigUint::from_bytes_be(&a_bytes) % (n - BigUint::from(3u32)) + BigUint::from(2u32);
+        let mut x = a.modpow(&d, n);
+        if x == one || x == nm1 {
+            continue;
+        }
+        for _ in 0..r.saturating_sub(1) {
+            x = x.modpow(&BigUint::from(2u32), n);
+            if x == nm1 {
+                continue 'witness;
+            }
+        }
+        return false;
+    }
+    true
+}
+
+fn mod_inverse(e: &num_bigint::BigUint, phi: &num_bigint::BigUint) -> Option<num_bigint::BigUint> {
+    use num_bigint::{BigInt, BigUint, Sign};
+    // extended Euclidean over signed integers — the textbook algorithm
+    let to_bi = |u: &BigUint| BigInt::from_biguint(Sign::Plus, u.clone());
+    let (mut old_r, mut r) = (to_bi(e), to_bi(phi));
+    let (mut old_s, mut s) = (BigInt::from(1u32), BigInt::from(0u32));
+    while r != BigInt::from(0u32) {
+        let q = &old_r / &r;
+        let tmp_r = &old_r - &q * &r;
+        old_r = r;
+        r = tmp_r;
+        let tmp_s = &old_s - &q * &s;
+        old_s = s;
+        s = tmp_s;
+    }
+    if old_r != BigInt::from(1u32) {
+        return None;
+    }
+    // reduce into [0, phi)
+    let phi_bi = to_bi(phi);
+    let mut x = old_s % &phi_bi;
+    if x.sign() == Sign::Minus {
+        x += &phi_bi;
+    }
+    x.to_biguint()
+}
+
+/// RSA keypair generation: two random probable primes of half the
+/// requested size, e fixed at 65537. Output is the same byte shape the
+/// KeyFactory lane consumes — PKCS#8 DER for the private key, X.509
+/// SPKI for the public key — so generated keys flow unchanged into
+/// cipher/signature operations.
+fn rsa_generate_keypair(bits: usize) -> Option<(Vec<u8>, Vec<u8>)> {
+    use num_bigint::BigUint;
+    let half = bits / 2;
+    let mut urandom = std::fs::File::open("/dev/urandom").ok()?;
+    use std::io::Read as _;
+    let mut rng = move |buf: &mut [u8]| {
+        let _ = urandom.read_exact(buf);
+    };
+    let e = BigUint::from(65537u32);
+    let gen_prime = |rng: &mut dyn FnMut(&mut [u8])| -> BigUint {
+        let nbytes = (half + 7) / 8;
+        loop {
+            let mut b = vec![0u8; nbytes];
+            rng(&mut b);
+            // force the top bit so the prime is full-size, force odd
+            b[0] |= 0x80;
+            let last = b.len() - 1;
+            b[last] |= 1;
+            let cand = BigUint::from_bytes_be(&b);
+            // gcd(e, p-1) must be 1 — equivalently p % e != 1
+            if &cand % &e == BigUint::from(1u32) {
+                continue;
+            }
+            if is_probable_prime(&cand, rng) {
+                return cand;
+            }
+        }
+    };
+    let p = gen_prime(&mut rng);
+    let q = loop {
+        let q = gen_prime(&mut rng);
+        if q != p {
+            break q;
+        }
+    };
+    let n = &p * &q;
+    let pm1 = &p - BigUint::from(1u32);
+    let qm1 = &q - BigUint::from(1u32);
+    let phi = &pm1 * &qm1;
+    let d = mod_inverse(&e, &phi)?;
+    let dp = &d % &pm1;
+    let dq = &d % &qm1;
+    let qinv = mod_inverse(&q, &p)?;
+
+    // PKCS#1 RSAPrivateKey inside a PKCS#8 PrivateKeyInfo
+    let mut rsa_seq = Vec::new();
+    rsa_seq.extend(der_integer(&[0]));
+    for v in [&n, &e, &d, &p, &q, &dp, &dq, &qinv] {
+        rsa_seq.extend(der_integer(&v.to_bytes_be()));
+    }
+    let rsa_der = der_tlv(0x30, &rsa_seq);
+    // rsaEncryption OID 1.2.840.113549.1.1.1 + NULL params
+    let alg_id = der_tlv(0x30, &{
+        let mut a = der_tlv(0x06, &[0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x01]);
+        a.extend_from_slice(&[0x05, 0x00]);
+        a
+    });
+    let mut pki_content = der_integer(&[0]);
+    pki_content.extend_from_slice(&alg_id);
+    pki_content.extend(der_tlv(0x04, &rsa_der));
+    let pkcs8 = der_tlv(0x30, &pki_content);
+
+    // SPKI: SEQUENCE { algId, BIT STRING (RSAPublicKey SEQUENCE { n, e }) }
+    let mut pub_seq = der_integer(&n.to_bytes_be());
+    pub_seq.extend(der_integer(&e.to_bytes_be()));
+    let pub_der = der_tlv(0x30, &pub_seq);
+    let mut bitstring = vec![0u8];
+    bitstring.extend_from_slice(&pub_der);
+    let mut spki_content = alg_id;
+    spki_content.extend(der_tlv(0x03, &bitstring));
+    let spki = der_tlv(0x30, &spki_content);
+    Some((pkcs8, spki))
+}
+
 /// RSA PKCS#1 v1.5 signing primitive: type-1 padding (deterministic FF
 /// string) then the private operation. Keys arrive as PKCS#8 DER.
 fn rsa_pkcs1_sign(pkcs8_der: &[u8], digest_info: &[u8]) -> Option<Vec<u8>> {
@@ -20953,7 +21184,7 @@ fn secret_key_factory_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Opt
     Ok(Some(match name {
         "getInstance" => {
             let algo = args
-                .get(1)
+                .first()
                 .and_then(|v| sv(vm, *v))
                 .unwrap_or_default();
             let h = host(vm, "Ljavax/crypto/SecretKeyFactory;", HostState::Empty);
@@ -36954,7 +37185,7 @@ mod aes_kat_tests {
 
         // 2. KeyFactory RSA generatePublic
         let rsa_str = crate::jdk::jstr(&mut vm, "RSA");
-        let kf = match super::keyfactory_call(&mut vm, "getInstance", &[V::Ref(0), rsa_str]) {
+        let kf = match super::keyfactory_call(&mut vm, "getInstance", &[rsa_str]) {
             Ok(Some(Some(v))) => v,
             _ => panic!("getInstance RSA unhandled"),
         };
@@ -36965,7 +37196,7 @@ mod aes_kat_tests {
 
         // 3. Signature chain
         let alg_str = crate::jdk::jstr(&mut vm, "SHA256withRSA");
-        let s = match super::signature_call(&mut vm, "getInstance", &[V::Ref(0), alg_str]) {
+        let s = match super::signature_call(&mut vm, "getInstance", &[alg_str]) {
             Ok(Some(Some(v))) => v,
             _ => panic!("getInstance SHA256withRSA unhandled"),
         };
@@ -37115,7 +37346,7 @@ mod aes_kat_tests {
             ("SHA256withECDSAinP1363Format", &p1363_sig, "p1363"),
         ] {
             let alg_str = crate::jdk::jstr(&mut vm, alg);
-            let s = match super::signature_call(&mut vm, "getInstance", &[V::Ref(0), alg_str]) {
+            let s = match super::signature_call(&mut vm, "getInstance", &[alg_str]) {
                 Ok(Some(Some(v))) => v,
                 _ => panic!("getInstance {alg} unhandled"),
             };
@@ -37269,7 +37500,7 @@ mod aes_kat_tests {
         });
         if super::encoded_keyspec_call(&mut vm, "<init>", &[spec, V::Ref(spec_bytes)]).is_err() { panic!("spec init"); }
         let alg_str = crate::jdk::jstr(&mut vm, "EC");
-        let kf = match super::keyfactory_call(&mut vm, "getInstance", &[V::Ref(0), alg_str]) {
+        let kf = match super::keyfactory_call(&mut vm, "getInstance", &[alg_str]) {
             Ok(Some(Some(v))) => v,
             _ => panic!("getInstance EC unhandled"),
         };
@@ -37285,7 +37516,7 @@ mod aes_kat_tests {
         assert_eq!(alg, "EC");
 
         let sig_alg = crate::jdk::jstr(&mut vm, "SHA256withECDSA");
-        let s = match super::signature_call(&mut vm, "getInstance", &[V::Ref(0), sig_alg]) {
+        let s = match super::signature_call(&mut vm, "getInstance", &[sig_alg]) {
             Ok(Some(Some(v))) => v,
             _ => panic!("sig getInstance unhandled"),
         };
@@ -37307,7 +37538,7 @@ mod aes_kat_tests {
 
         // unknown algorithm at getInstance must throw, not construct
         let bad_alg = crate::jdk::jstr(&mut vm, "Ed25519ph-magic");
-        let r = super::keyfactory_call(&mut vm, "getInstance", &[V::Ref(0), bad_alg]);
+        let r = super::keyfactory_call(&mut vm, "getInstance", &[bad_alg]);
         assert!(r.is_err(), "unknown algorithm must throw NoSuchAlgorithmException");
 
         // garbage spec bytes throw InvalidKeySpecException
@@ -37318,7 +37549,7 @@ mod aes_kat_tests {
         });
         if super::encoded_keyspec_call(&mut vm, "<init>", &[spec2, V::Ref(garbage)]).is_err() { panic!("spec2"); }
         let ec2 = crate::jdk::jstr(&mut vm, "EC");
-        let kf2 = match super::keyfactory_call(&mut vm, "getInstance", &[V::Ref(0), ec2]) {
+        let kf2 = match super::keyfactory_call(&mut vm, "getInstance", &[ec2]) {
             Ok(Some(Some(v))) => v,
             _ => panic!("kf2"),
         };
@@ -37565,7 +37796,9 @@ mod aes_kat_tests {
         let sig = hex("269aad39c525bb10e265cb0bb0deae8ca6adfab80d9e75d74d450f4499c2618d5d2019cc82279762f1a653e4654689212919669916593c25d451d3d5785646a216c5cc08214effc55a82c9eb1dd75cb6fc61ee0e72ab2730b50d769d05c39309a6429a135d23c464f3d10febcd0ff29be76a7d31816a8b6d6283567691f372c63171498f6a920fcb54beb20f520e58ca150705e66f5a834c7d0e95e1aa9337575bd78e87bfcdc2944f22f9ac0a104a1f31527aa21fc96777be9472e51d99105959bede48241850b14301d99ffba9a504162ff9df0efa5042c7eaf0daf8843c2ab78678bed41a477fd78f69820f6440d45227c8c5063131e7cc766771c3b9b5c7");
 
         let alg = crate::jdk::jstr(&mut vm, "SHA256withRSA");
-        let s = match crate::jdk::call(&mut vm, "Ljava/security/Signature;", "getInstance", "(Ljava/lang/String;)Ljava/security/Signature;", &[V::Ref(0), alg]) {
+        // real invoke-static shape: exactly the declared parameters, no
+        // receiver placeholder — compact_args only prepends for virtual kinds
+        let s = match crate::jdk::call(&mut vm, "Ljava/security/Signature;", "getInstance", "(Ljava/lang/String;)Ljava/security/Signature;", &[alg]) {
             Ok(Some(Some(v))) => v,
             _ => panic!("dispatch getInstance unhandled — fan-out shadowing regression"),
         };
@@ -37588,6 +37821,85 @@ mod aes_kat_tests {
             Ok(Some(Some(V::I32(1)))) => {}
             other => panic!("dispatch-chain verify must succeed — shadowing or wiring regression"),
         }
+    }
+
+    /// Static-factory invoke-static arg-shape regression pin (cont.7411):
+    /// real dex invoke-static passes parameters with NO receiver slot —
+    /// factory arms reading args.get(1) silently starved every real-app
+    /// call of its algorithm string while the placeholder-shaped unit
+    /// tests kept passing. Drive the factories through crate::jdk::call
+    /// in the real shape and require the algorithm to land.
+    #[test]
+    fn static_factories_receive_algorithm_through_real_invoke_static_shape() {
+        use crate::V;
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+
+        // SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256") — the
+        // vault-derivation lane; must not throw NoSuchAlgorithm.
+        let algo = crate::jdk::jstr(&mut vm, "PBKDF2WithHmacSHA256");
+        let skf = crate::jdk::call(
+            &mut vm,
+            "Ljavax/crypto/SecretKeyFactory;",
+            "getInstance",
+            "(Ljava/lang/String;)Ljavax/crypto/SecretKeyFactory;",
+            &[algo],
+        );
+        assert!(matches!(skf, Ok(Some(Some(V::Ref(_))))), "PBKDF2 factory must construct through real static shape");
+
+        // Signature.getInstance("SHA256withRSA") — unknown-algorithm
+        // throws, so a successful construct proves the string landed.
+        let salg = crate::jdk::jstr(&mut vm, "SHA256withRSA");
+        let sig = crate::jdk::call(
+            &mut vm,
+            "Ljava/security/Signature;",
+            "getInstance",
+            "(Ljava/lang/String;)Ljava/security/Signature;",
+            &[salg],
+        );
+        assert!(matches!(sig, Ok(Some(Some(V::Ref(_))))), "signature factory must construct");
+
+        // KeyPairGenerator.getInstance("RSA") — would throw
+        // NoSuchAlgorithmException if the algorithm string were lost.
+        let kalg = crate::jdk::jstr(&mut vm, "RSA");
+        let kg = crate::jdk::call(
+            &mut vm,
+            "Ljava/security/KeyPairGenerator;",
+            "getInstance",
+            "(Ljava/lang/String;)Ljava/security/KeyPairGenerator;",
+            &[kalg],
+        );
+        assert!(matches!(kg, Ok(Some(Some(V::Ref(_))))), "rsa keypair generator must construct");
+
+        // KeyAgreement.getInstance("ECDH")
+        let ealg = crate::jdk::jstr(&mut vm, "ECDH");
+        let ka = crate::jdk::call(
+            &mut vm,
+            "Ljavax/crypto/KeyAgreement;",
+            "getInstance",
+            "(Ljava/lang/String;)Ljavax/crypto/KeyAgreement;",
+            &[ealg],
+        );
+        assert!(matches!(ka, Ok(Some(Some(V::Ref(_))))), "ECDH key agreement must construct");
+
+        // KeyFactory.getInstance("EC") — validate by algorithm gating
+        let falg = crate::jdk::jstr(&mut vm, "EC");
+        let kf = crate::jdk::call(
+            &mut vm,
+            "Ljava/security/KeyFactory;",
+            "getInstance",
+            "(Ljava/lang/String;)Ljava/security/KeyFactory;",
+            &[falg],
+        );
+        assert!(matches!(kf, Ok(Some(Some(V::Ref(_))))), "EC key factory must construct");
     }
 
     /// RSA decryption oracle (cont.7407): an openssl pkeyutl
@@ -37657,7 +37969,7 @@ mod aes_kat_tests {
             bytes: pub2_spki.clone(),
         });
         let alg = crate::jdk::jstr(&mut vm, "ECDH");
-        let ka = match super::keyagreement_call(&mut vm, "getInstance", &[V::Ref(0), alg]) {
+        let ka = match super::keyagreement_call(&mut vm, "getInstance", &[alg]) {
             Ok(Some(Some(v))) => v,
             _ => panic!("getInstance ECDH unhandled"),
         };
@@ -37674,7 +37986,7 @@ mod aes_kat_tests {
 
         // generated keypairs satisfy DH symmetry: both directions agree
         let kalg = crate::jdk::jstr(&mut vm, "EC");
-        let kg = match super::keypair_generator_call(&mut vm, "getInstance", &[V::Ref(0), kalg]) {
+        let kg = match super::keypair_generator_call(&mut vm, "getInstance", &[kalg]) {
             Ok(Some(Some(v))) => v,
             _ => panic!("keypair getInstance"),
         };
@@ -37683,7 +37995,7 @@ mod aes_kat_tests {
             _ => panic!("gen1"),
         };
         let kg2alg = crate::jdk::jstr(&mut vm, "EC");
-        let kg2 = match super::keypair_generator_call(&mut vm, "getInstance", &[V::Ref(0), kg2alg]) {
+        let kg2 = match super::keypair_generator_call(&mut vm, "getInstance", &[kg2alg]) {
             Ok(Some(Some(v))) => v,
             _ => panic!("keypair getInstance2"),
         };
@@ -37702,7 +38014,7 @@ mod aes_kat_tests {
                 _ => panic!("getPublic"),
             };
             let algv = crate::jdk::jstr(vm, "ECDH");
-            let ka = match super::keyagreement_call(vm, "getInstance", &[V::Ref(0), algv]) {
+            let ka = match super::keyagreement_call(vm, "getInstance", &[algv]) {
                 Ok(Some(Some(v))) => v,
                 _ => panic!("ka"),
             };
@@ -37767,7 +38079,7 @@ mod aes_kat_tests {
             bytes: pkcs8.clone(),
         });
         let alg = crate::jdk::jstr(&mut vm, "SHA256withRSA");
-        let s = match super::signature_call(&mut vm, "getInstance", &[V::Ref(0), alg]) {
+        let s = match super::signature_call(&mut vm, "getInstance", &[alg]) {
             Ok(Some(Some(v))) => v,
             _ => panic!("getInstance"),
         };
@@ -37792,7 +38104,7 @@ mod aes_kat_tests {
             bytes: spki,
         });
         let alg2 = crate::jdk::jstr(&mut vm, "SHA256withRSA");
-        let s2 = match super::signature_call(&mut vm, "getInstance", &[V::Ref(0), alg2]) {
+        let s2 = match super::signature_call(&mut vm, "getInstance", &[alg2]) {
             Ok(Some(Some(v))) => v,
             _ => panic!("gi2"),
         };
@@ -37820,7 +38132,7 @@ mod aes_kat_tests {
             bytes: ec_priv,
         });
         let ealg = crate::jdk::jstr(&mut vm, "SHA256withECDSA");
-        let es = match super::signature_call(&mut vm, "getInstance", &[V::Ref(0), ealg]) {
+        let es = match super::signature_call(&mut vm, "getInstance", &[ealg]) {
             Ok(Some(Some(v))) => v,
             _ => panic!("ec gi"),
         };
@@ -37845,7 +38157,7 @@ mod aes_kat_tests {
             bytes: ec_pub,
         });
         let ealg2 = crate::jdk::jstr(&mut vm, "SHA256withECDSA");
-        let es2 = match super::signature_call(&mut vm, "getInstance", &[V::Ref(0), ealg2]) {
+        let es2 = match super::signature_call(&mut vm, "getInstance", &[ealg2]) {
             Ok(Some(Some(v))) => v,
             _ => panic!("ec gi2"),
         };
@@ -37864,6 +38176,123 @@ mod aes_kat_tests {
             _ => panic!("ec verify"),
         };
         assert_eq!(ok2, 1, "self-signed ECDSA signature verifies");
+    }
+
+    /// RSA keygen end-to-end (cont.7411): a generated keypair must
+    /// sign+verify and encrypt+decrypt through the real dispatch lanes.
+    /// 1024 bits keeps the test fast; the Miller-Rabin path is size-
+    /// independent. Also pins initialize() keysize handling.
+    #[test]
+    fn rsa_keypair_generation_roundtrips_through_crypto_lanes() {
+        use crate::V;
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let alg = crate::jdk::jstr(&mut vm, "RSA");
+        let kg = match super::keypair_generator_call(&mut vm, "getInstance", &[alg]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("getInstance"),
+        };
+        if super::keypair_generator_call(&mut vm, "initialize", &[kg, V::I32(1024)]).is_err() { panic!("initialize"); }
+        let pair = match super::keypair_generator_call(&mut vm, "generateKeyPair", &[kg]) {
+            Ok(Some(Some(v))) => v,
+            other => panic!("generateKeyPair: {:?}", other.is_err()),
+        };
+        let privkey = match super::keypair_call(&mut vm, "getPrivate", &[pair]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("getPrivate"),
+        };
+        let pubkey = match super::keypair_call(&mut vm, "getPublic", &[pair]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("getPublic"),
+        };
+        // sign with private, verify with public
+        let salg = crate::jdk::jstr(&mut vm, "SHA256withRSA");
+        let s = match super::signature_call(&mut vm, "getInstance", &[salg]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("sig gi"),
+        };
+        if super::signature_call(&mut vm, "initSign", &[s, privkey]).is_err() { panic!("initSign"); }
+        let msg = b"generated key test";
+        let msg_arr = vm.heap.alloc(crate::Obj::Array {
+            elem: "B".into(),
+            data: msg.iter().map(|&b| V::I32(b as i32)).collect(),
+        });
+        if super::signature_call(&mut vm, "update", &[s, V::Ref(msg_arr), V::I32(0), V::I32(msg.len() as i32)]).is_err() { panic!("upd"); }
+        let signed = match super::signature_call(&mut vm, "sign", &[s]) {
+            Ok(Some(Some(V::Ref(h)))) => match vm.heap.get(h) {
+                Some(crate::Obj::Array { data, .. }) => data.iter().map(|v| crate::jdk::i32v(*v) as u8).collect::<Vec<u8>>(),
+                _ => panic!("sig arr"),
+            },
+            other => panic!("sign failed: {:?}", other.is_err()),
+        };
+        assert_eq!(signed.len(), 128, "1024-bit RSA signature is 128 bytes");
+
+        let salg2 = crate::jdk::jstr(&mut vm, "SHA256withRSA");
+        let s2 = match super::signature_call(&mut vm, "getInstance", &[salg2]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("gi2"),
+        };
+        if super::signature_call(&mut vm, "initVerify", &[s2, pubkey]).is_err() { panic!("initVerify"); }
+        let msg_arr2 = vm.heap.alloc(crate::Obj::Array {
+            elem: "B".into(),
+            data: msg.iter().map(|&b| V::I32(b as i32)).collect(),
+        });
+        if super::signature_call(&mut vm, "update", &[s2, V::Ref(msg_arr2), V::I32(0), V::I32(msg.len() as i32)]).is_err() { panic!("upd2"); }
+        let sig_arr = vm.heap.alloc(crate::Obj::Array {
+            elem: "B".into(),
+            data: signed.iter().map(|&b| V::I32(b as i32)).collect(),
+        });
+        let ok = match super::signature_call(&mut vm, "verify", &[s2, V::Ref(sig_arr)]) {
+            Ok(Some(Some(V::I32(x)))) => x,
+            other => panic!("verify failed: {:?}", other.is_err()),
+        };
+        assert_eq!(ok, 1, "generated-key signature verifies");
+
+        // encrypt with public key, decrypt with private — full RSA lane
+        let xform = crate::jdk::jstr(&mut vm, "RSA/ECB/PKCS1Padding");
+        let cipher = match super::cipher_call(&mut vm, "getInstance", &[xform]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("cipher gi"),
+        };
+        if super::cipher_call(&mut vm, "init", &[cipher, V::I32(1), pubkey]).is_err() { panic!("cipher init enc"); }
+        let plain = b"keygen cipher test";
+        let plain_arr = vm.heap.alloc(crate::Obj::Array {
+            elem: "B".into(),
+            data: plain.iter().map(|&b| V::I32(b as i32)).collect(),
+        });
+        let ct = match super::cipher_call(&mut vm, "doFinal", &[cipher, V::Ref(plain_arr), V::I32(0), V::I32(plain.len() as i32)]) {
+            Ok(Some(Some(V::Ref(h)))) => match vm.heap.get(h) {
+                Some(crate::Obj::Array { data, .. }) => data.iter().map(|v| crate::jdk::i32v(*v) as u8).collect::<Vec<u8>>(),
+                _ => panic!("ct arr"),
+            },
+            other => panic!("encrypt failed: {:?}", other.is_err()),
+        };
+        let xform2 = crate::jdk::jstr(&mut vm, "RSA/ECB/PKCS1Padding");
+        let cipher2 = match super::cipher_call(&mut vm, "getInstance", &[xform2]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("cipher gi2"),
+        };
+        if super::cipher_call(&mut vm, "init", &[cipher2, V::I32(2), privkey]).is_err() { panic!("cipher init dec"); }
+        let ct_arr = vm.heap.alloc(crate::Obj::Array {
+            elem: "B".into(),
+            data: ct.iter().map(|&b| V::I32(b as i32)).collect(),
+        });
+        let back = match super::cipher_call(&mut vm, "doFinal", &[cipher2, V::Ref(ct_arr), V::I32(0), V::I32(ct.len() as i32)]) {
+            Ok(Some(Some(V::Ref(h)))) => match vm.heap.get(h) {
+                Some(crate::Obj::Array { data, .. }) => data.iter().map(|v| crate::jdk::i32v(*v) as u8).collect::<Vec<u8>>(),
+                _ => panic!("pt arr"),
+            },
+            other => panic!("decrypt failed: {:?}", other.is_err()),
+        };
+        assert_eq!(back, plain, "generated-key cipher roundtrip");
     }
 
 }

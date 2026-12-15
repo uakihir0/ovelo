@@ -8447,7 +8447,9 @@ pub(crate) fn call(
             "of" => Some(Some(host(
                 vm,
                 "Landroid/content/pm/PackageManager$ResolveInfoFlags;",
-                HostState::Slot(args.get(1).copied().unwrap_or(V::I64(0))),
+                // static factory — the long arrives at args[0] on real
+                // invoke-static; reading args[1] zeroed every flag value
+                HostState::Slot(args.first().copied().unwrap_or(V::I64(0))),
             ))),
             "getValue" => Some(Some(slot_of(vm, match args.first() {
                 Some(V::Ref(h)) => *h,
