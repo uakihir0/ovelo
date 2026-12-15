@@ -1692,6 +1692,27 @@ fn line_starts(lines: &[(String, f32)]) -> Vec<i64> {
         .collect()
 }
 
+
+/// Slice `text` by UTF-16 unit indices [lo, hi) — the index space every
+/// Android text API speaks. Chars overlapping the range are included;
+/// astral chars count two units, so naive char-index slicing corrupts
+/// any text containing emoji (cont.7355).
+pub(crate) fn utf16_slice(text: &str, lo: i64, hi: i64) -> String {
+    let mut out = String::new();
+    let mut pos = 0i64;
+    for c in text.chars() {
+        let next = pos + c.len_utf16() as i64;
+        if pos < hi && next > lo {
+            out.push(c);
+        }
+        pos = next;
+        if pos >= hi {
+            break;
+        }
+    }
+    out
+}
+
 // Selection positions live on the spannable object itself — Android
 // implements them as marker spans, but the only observable surface the
 // statics expose is the (start, end) pair, so storing the pair directly
@@ -2199,9 +2220,12 @@ fn builder_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                 args.get(1).copied().map(i64v).unwrap_or(0),
                 args.get(2).copied().map(i64v).unwrap_or(0),
             );
-            let chars: Vec<char> = text.chars().collect();
-            let slice: String = if hi > 0 && lo < hi && (hi as usize) <= chars.len() {
-                chars[lo as usize..hi as usize].iter().collect()
+            // start/end arrive as UTF-16 unit indices — slicing a
+            // char vector with them corrupts any text containing
+            // astral characters (emoji shift every index after them).
+            let total_units: i64 = text.chars().map(|c| c.len_utf16() as i64).sum();
+            let slice: String = if hi > 0 && lo < hi && hi <= total_units {
+                utf16_slice(&text, lo, hi)
             } else {
                 text
             };
@@ -3409,4 +3433,21 @@ mod line_starts_tests {
             "astral char advances by UTF-16 unit count"
         );
     }
+
+    /// utf16_slice pin (cont.7355): the StaticLayout builder receives
+    /// start/end as UTF-16 unit indices; slicing must respect astral
+    /// chars counting two units or emoji corrupt text ranges.
+    #[test]
+    fn utf16_slice_respects_unit_indices() {
+        use super::utf16_slice;
+        // "a\u{1F600}bc" — units: a=1, emoji=2, b=1, c=1 (total 5)
+        let s = "a\u{1F600}bc";
+        assert_eq!(utf16_slice(s, 0, 5), s, "full range");
+        assert_eq!(utf16_slice(s, 0, 1), "a", "BMP prefix");
+        assert_eq!(utf16_slice(s, 1, 3), "\u{1F600}", "astral spans two units");
+        assert_eq!(utf16_slice(s, 3, 5), "bc", "after astral starts at unit 3");
+        assert_eq!(utf16_slice(s, 0, 3), "a\u{1F600}", "partial end includes overlap");
+        assert_eq!(utf16_slice(s, 4, 5), "c", "tail");
+    }
 }
+
