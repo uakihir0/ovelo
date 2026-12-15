@@ -22855,6 +22855,135 @@ pub(crate) fn cipher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Opti
                 Some(hv)
             }
         }
+        "getAlgorithm" => {
+            // JCA: the transformation string as passed to getInstance —
+            // apps branch on it for provider/feature detection.
+            match args.first() {
+                Some(V::Ref(h)) => match vm.heap.get(*h) {
+                    Some(Obj::Host {
+                        state: HostState::Cipher { algorithm, .. },
+                        ..
+                    }) => {
+                        let a = algorithm.clone();
+                        Some(jstr(vm, &a))
+                    }
+                    _ => Some(jstr(vm, "")),
+                },
+                _ => Some(jstr(vm, "")),
+            }
+        }
+        "getOutputSize" => {
+            // JCA intent: upper bound of output for input of the given
+            // length, accounting for buffered-but-unprocessed input.
+            // Block ciphers with padding round UP to the next block and
+            // (encrypting) always carry one extra padding block; stream
+            // modes are length-preserving; GCM adds the 16-byte tag.
+            let input_len = args.get(1).map(|v| i32v(*v).max(0) as usize).unwrap_or(0);
+            let out = match args.first() {
+                Some(V::Ref(h)) => match vm.heap.get(*h) {
+                    Some(Obj::Host {
+                        state: HostState::Cipher { algorithm, buffer, encrypt, .. },
+                        ..
+                    }) => {
+                        let total = input_len + buffer.len();
+                        let streamish = algorithm.contains("CTR")
+                            || algorithm.contains("CFB")
+                            || algorithm.contains("OFB")
+                            || algorithm.starts_with("ARCFOUR")
+                            || algorithm.starts_with("RC4")
+                            || algorithm.to_lowercase().starts_with("chacha");
+                        if streamish {
+                            total
+                        } else if algorithm.contains("GCM") {
+                            // block-rounded plus tag when encrypting
+                            let rounded = ((total / 16) + 1) * 16;
+                            if *encrypt { rounded + 16 } else { rounded }
+                        } else {
+                            let bs: usize = if algorithm.starts_with("DES") || algorithm.starts_with("BLOWFISH") { 8 } else { 16 };
+                            if *encrypt {
+                                ((total / bs) + 1) * bs
+                            } else {
+                                // decrypt: at most the padded size, never negative
+                                (total / bs) * bs
+                            }
+                        }
+                    }
+                    _ => input_len,
+                },
+                _ => input_len,
+            };
+            Some(V::I32(out.min(i32::MAX as usize) as i32))
+        }
+        "wrap" => {
+            // Cipher.wrap(Key): encrypt the key's encoded form under this
+            // cipher — the standard key-storage pattern. The encrypted
+            // bytes come out of the same doFinal implementation used for
+            // data, so wrapping inherits every mode's oracle-verified
+            // correctness.
+            let cipher = match args.first() {
+                Some(V::Ref(h)) => *h,
+                _ => 0,
+            };
+            let key_bytes = match args.get(1) {
+                Some(V::Ref(kh)) => match vm.heap.get(*kh) {
+                    Some(Obj::Host {
+                        state: HostState::Key { bytes, .. },
+                        ..
+                    }) => bytes.clone(),
+                    _ => Vec::new(),
+                },
+                _ => Vec::new(),
+            };
+            if cipher == 0 || key_bytes.is_empty() {
+                return Err(vm.throw_builtin(
+                    "Ljava/security/InvalidKeyException;",
+                    "wrap requires an initialized cipher and an encodable key",
+                ));
+            }
+            let arr = byte_arr(vm, &key_bytes);
+            let _ = cipher_call(vm, "update", &[V::Ref(cipher), arr]);
+            match cipher_call(vm, "doFinal", &[V::Ref(cipher)]) {
+                Ok(Some(Some(v @ V::Ref(_)))) => Some(v),
+                _ => None,
+            }
+        }
+        "unwrap" => {
+            // Cipher.unwrap(wrappedKey, algorithm, type): decrypt and
+            // reconstitute as a Key of the named algorithm. type 3 ==
+            // SECRET_KEY (the only form this runtime synthesizes — key
+            // storage apps never unwrap private keys through soft ciphers).
+            let cipher = match args.first() {
+                Some(V::Ref(h)) => *h,
+                _ => 0,
+            };
+            let wrapped = args.get(1).map(|v| array_bytes(vm, *v, 0, None)).unwrap_or_default();
+            let algorithm = args.get(2).and_then(|v| sv(vm, *v)).unwrap_or_else(|| "AES".to_string());
+            if cipher == 0 || wrapped.is_empty() {
+                return Err(vm.throw_builtin(
+                    "Ljava/security/InvalidKeyException;",
+                    "unwrap requires an initialized cipher and wrapped key bytes",
+                ));
+            }
+            let arr = byte_arr(vm, &wrapped);
+            let _ = cipher_call(vm, "update", &[V::Ref(cipher), arr]);
+            match cipher_call(vm, "doFinal", &[V::Ref(cipher)]) {
+                Ok(Some(Some(V::Ref(out)))) => {
+                    let plain = array_bytes(vm, V::Ref(out), 0, None);
+                    Some(host(
+                        vm,
+                        "Ljavax/crypto/spec/SecretKeySpec;",
+                        HostState::Key {
+                            algorithm,
+                            bytes: plain,
+                        },
+                    ))
+                }
+                _ => return Err(vm.throw_builtin(
+                    "Ljava/security/InvalidKeyException;",
+                    "wrapped key does not decrypt to valid key material",
+                )),
+            }
+        }
         "getBlockSize" => {
             let bs = match args.first() {
                 Some(V::Ref(h)) => match vm.heap.get(*h) {
@@ -38787,6 +38916,150 @@ mod aes_kat_tests {
             other => panic!("verify failed: err={}", other.is_err()),
         };
         assert_eq!(ok, 1, "NONEwithECDSA roundtrip — no double hashing");
+    }
+
+    /// Cipher.wrap/unwrap roundtrip (cont.7434): the key-storage
+    /// pattern — a secret key encrypted under a cipher must come back
+    /// byte-identical with its algorithm tag through the dispatch.
+    /// getAlgorithm/getOutputSize carry JCA reporting contracts.
+    #[test]
+    fn cipher_wrap_unwrap_roundtrip_and_reporting() {
+        use crate::V;
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let ty = crate::jdk::jstr(&mut vm, "AES/CBC/PKCS5Padding");
+        let cipher = match crate::jdk::call(&mut vm, "Ljavax/crypto/Cipher;", "getInstance", "(Ljava/lang/String;)Ljavax/crypto/Cipher;", &[ty]) {
+            Ok(Some(Some(v))) => v,
+            other => panic!("getInstance: err={}", other.is_err()),
+        };
+        // wrapping key
+        let wk = crate::jdk::host(&mut vm, "Ljavax/crypto/spec/SecretKeySpec;", crate::HostState::Key {
+            algorithm: "AES".into(),
+            bytes: (0u8..16).collect(),
+        });
+        let iv = crate::jdk::host(&mut vm, "Ljavax/crypto/spec/IvParameterSpec;", crate::HostState::Bytes(std::rc::Rc::new(vec![9u8; 16]), 0));
+        let _ = crate::jdk::call(&mut vm, "Ljavax/crypto/Cipher;", "init", "(ILjava/security/Key;Ljava/security/spec/AlgorithmParameterSpec;)V", &[cipher, V::I32(1), wk, iv]);
+        // key to be wrapped
+        let target_bytes: Vec<u8> = (32u8..48).collect();
+        let target = crate::jdk::host(&mut vm, "Ljavax/crypto/spec/SecretKeySpec;", crate::HostState::Key {
+            algorithm: "AES".into(),
+            bytes: target_bytes.clone(),
+        });
+        let wrapped = match super::cipher_call(&mut vm, "wrap", &[cipher, target]) {
+            Ok(Some(Some(V::Ref(r)))) => r,
+            other => panic!("wrap: err={}", other.is_err()),
+        };
+        let wrapped_bytes = super::array_bytes(&mut vm, V::Ref(wrapped), 0, None);
+        assert_ne!(wrapped_bytes, target_bytes, "wrapped output must be ciphertext");
+        assert_eq!(wrapped_bytes.len() % 16, 0, "cbc padding keeps block multiples");
+        // decrypt-mode unwrap
+        let ty2 = crate::jdk::jstr(&mut vm, "AES/CBC/PKCS5Padding");
+        let cipher2 = match crate::jdk::call(&mut vm, "Ljavax/crypto/Cipher;", "getInstance", "(Ljava/lang/String;)Ljavax/crypto/Cipher;", &[ty2]) {
+            Ok(Some(Some(v))) => v,
+            other => panic!("getInstance2: err={}", other.is_err()),
+        };
+        let iv2 = crate::jdk::host(&mut vm, "Ljavax/crypto/spec/IvParameterSpec;", crate::HostState::Bytes(std::rc::Rc::new(vec![9u8; 16]), 0));
+        let _ = crate::jdk::call(&mut vm, "Ljavax/crypto/Cipher;", "init", "(ILjava/security/Key;Ljava/security/spec/AlgorithmParameterSpec;)V", &[cipher2, V::I32(2), wk, iv2]);
+        let wrapped_arr = super::byte_arr(&mut vm, &wrapped_bytes);
+        let alg_str = crate::jdk::jstr(&mut vm, "AES");
+        let unwrapped = match super::cipher_call(&mut vm, "unwrap", &[cipher2, wrapped_arr, alg_str, V::I32(3)]) {
+            Ok(Some(Some(V::Ref(r)))) => r,
+            other => panic!("unwrap: err={}", other.is_err()),
+        };
+        match vm.heap.get(unwrapped) {
+            Some(crate::Obj::Host { state: crate::HostState::Key { algorithm, bytes }, .. }) => {
+                assert_eq!(*bytes, target_bytes, "unwrapped key material roundtrips byte-exact");
+                assert_eq!(algorithm, "AES");
+            }
+            other => panic!("unwrapped object missing"),
+        }
+        // getAlgorithm reporting
+        let ty3 = crate::jdk::jstr(&mut vm, "AES/GCM/NoPadding");
+        let c3 = match crate::jdk::call(&mut vm, "Ljavax/crypto/Cipher;", "getInstance", "(Ljava/lang/String;)Ljavax/crypto/Cipher;", &[ty3]) {
+            Ok(Some(Some(v))) => v,
+            other => panic!("gcm: err={}", other.is_err()),
+        };
+        if let Ok(Some(Some(s @ V::Ref(_)))) = super::cipher_call(&mut vm, "getAlgorithm", &[c3]) {
+            assert!(crate::jdk::sv(&mut vm, s).unwrap_or_default().contains("GCM"));
+        } else {
+            panic!("getAlgorithm failed");
+        }
+        // getOutputSize: cbc encrypt rounds up +1 block, stream preserves
+        let size_cbc = super::cipher_call(&mut vm, "getOutputSize", &[cipher, V::I32(30)]);
+        if let Ok(Some(Some(V::I32(n)))) = size_cbc {
+            assert_eq!(n, 32, "cbc encrypt of 30 fresh input bytes pads to two blocks");
+        }
+        let ty4 = crate::jdk::jstr(&mut vm, "AES/CTR/NoPadding");
+        let c4 = match crate::jdk::call(&mut vm, "Ljavax/crypto/Cipher;", "getInstance", "(Ljava/lang/String;)Ljavax/crypto/Cipher;", &[ty4]) {
+            Ok(Some(Some(v))) => v,
+            other => panic!("ctr: err={}", other.is_err()),
+        };
+        if let Ok(Some(Some(V::I32(n)))) = super::cipher_call(&mut vm, "getOutputSize", &[c4, V::I32(30)]) {
+            assert_eq!(n, 30, "ctr is length-preserving");
+        } else {
+            panic!("ctr getOutputSize");
+        }
+    }
+
+    /// Deterministic mutation fuzz over the DER/keystore parsers
+    /// (cont.7434): 600 pseudo-random byte mutations of structurally
+    /// valid TLV prefixes — the der_tlv_lens overflow class of defect
+    /// hides in exactly this mutation neighborhood. Deterministic
+    /// xorshift PRNG keeps the fuzz reproducible; a panic anywhere in
+    /// the loop fails the pin.
+    #[test]
+    fn der_parsers_survive_deterministic_mutation_fuzz() {
+        // a structurally valid-ish nested TLV seed: SEQUENCE{SEQUENCE{INT,OCTETSTRING}}
+        let seed: Vec<u8> = vec![
+            0x30, 0x20, // outer seq len 32
+            0x30, 0x1c, // inner seq len 28
+            0x02, 0x01, 0x03, // int 3
+            0x04, 0x10, // octet string len 16
+            0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08,
+            0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e, 0x0f, 0x10,
+            0x06, 0x03, 0x2b, 0x65, 0x70, // oid
+            0x00, // filler
+        ];
+        let mut rng: u64 = 0x853c49e6748fea9b;
+        let mut next = move || {
+            rng ^= rng << 13;
+            rng ^= rng >> 7;
+            rng ^= rng << 17;
+            rng
+        };
+        for _ in 0..600 {
+            let mut blob = seed.clone();
+            // 1-3 mutations: random byte flips + occasional truncation
+            let flips = 1 + (next() % 3) as usize;
+            for _ in 0..flips {
+                let pos = (next() as usize) % blob.len();
+                let val = next() as u8;
+                blob[pos] = val;
+            }
+            if next() % 4 == 0 {
+                let cut = 1 + (next() as usize) % blob.len();
+                blob.truncate(cut);
+            }
+            // never panics — return values are irrelevant
+            let _ = super::pkcs12_extract(&blob, "pw");
+            let _ = super::der_read(&blob, 0);
+            for off in [0usize, 1, 2, blob.len().saturating_sub(1)] {
+                let _ = super::der_tlv_lens(&blob, off);
+            }
+            if let Some((hlen, total)) = super::der_tlv_lens(&blob, 0) {
+                // in-bounds results only
+                assert!(hlen <= total, "header longer than total is impossible");
+                let _ = blob.get(..total.min(blob.len()));
+            }
+        }
     }
 
     /// Malformed-input robustness pins (cont.7433): truncated,
