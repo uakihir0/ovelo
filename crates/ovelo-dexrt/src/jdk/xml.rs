@@ -1720,7 +1720,7 @@ pub(crate) fn pull_call(
                             .unwrap_or_default();
                         format!("End({nm})")
                     }
-                    Some(XmlEvent::Text(t)) => format!("Text({:?})", &t.chars().take(20).collect::<String>()),
+                    Some(XmlEvent::Text(t)) => format!("Text({:?})", t.chars().take(20).collect::<String>()),
                     Some(XmlEvent::StartDocument) => "StartDoc".to_string(),
                     Some(XmlEvent::EndDocument) => "EndDoc".to_string(),
                     None => "EOF".to_string(),

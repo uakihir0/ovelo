@@ -6822,7 +6822,7 @@ mod tests {
         );
         match g {
             Ok(Some(Some(V::Ref(rh)))) if rh != 0 => {
-                assert_eq!(sv(&mut vm, V::Ref(rh)).as_deref(), Some("'wdth' 75"));
+                assert_eq!(sv(&vm, V::Ref(rh)).as_deref(), Some("'wdth' 75"));
             }
             _ => panic!("getFontVariationSettings must round-trip"),
         }
