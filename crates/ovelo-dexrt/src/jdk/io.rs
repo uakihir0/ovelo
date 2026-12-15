@@ -21328,6 +21328,106 @@ fn tdes_decrypt(key: &[u8], iv: &[u8], ct: &[u8]) -> Option<Vec<u8>> {
     dec.decrypt_padded_vec_mut::<Pkcs7>(ct).ok()
 }
 
+/// DES/3DES for the javax.crypto.Cipher lane (cont.7423): JCA exposes
+/// "DES" and "DESede" transformations — legacy enterprise/banking apps
+/// still encrypt with them. PKCS7 padding over 8-byte blocks. 16-byte
+/// DESede keys replicate K1 into K3 (two-key triple-DES leniency).
+fn des_key_expand(key: &[u8], triple: bool) -> Option<Vec<u8>> {
+    if triple {
+        match key.len() {
+            24 => Some(key.to_vec()),
+            16 => {
+                let mut k = key.to_vec();
+                k.extend_from_slice(&key[..8]);
+                Some(k)
+            }
+            _ => None,
+        }
+    } else if key.len() == 8 {
+        Some(key.to_vec())
+    } else {
+        None
+    }
+}
+
+fn des_ecb_crypt(key: &[u8], data: &[u8], encrypt: bool, triple: bool) -> Option<Vec<u8>> {
+    use cipher::{BlockDecrypt, BlockEncrypt, KeyInit};
+    let key = des_key_expand(key, triple)?;
+    if encrypt {
+        // PKCS7 pad then per-block encrypt.
+        let mut padded = data.to_vec();
+        let pad = 8 - (padded.len() % 8);
+        padded.extend(std::iter::repeat(pad as u8).take(pad));
+        let mut out = padded;
+        for chunk in out.chunks_exact_mut(8) {
+            let block = cipher::generic_array::GenericArray::from_mut_slice(chunk);
+            if triple {
+                let c = des::TdesEde3::new_from_slice(&key).ok()?;
+                c.encrypt_block(block);
+            } else {
+                let c = des::Des::new_from_slice(&key).ok()?;
+                c.encrypt_block(block);
+            }
+        }
+        Some(out)
+    } else {
+        if data.is_empty() || data.len() % 8 != 0 {
+            return None;
+        }
+        let mut out = data.to_vec();
+        for chunk in out.chunks_exact_mut(8) {
+            let block = cipher::generic_array::GenericArray::from_mut_slice(chunk);
+            if triple {
+                let c = des::TdesEde3::new_from_slice(&key).ok()?;
+                c.decrypt_block(block);
+            } else {
+                let c = des::Des::new_from_slice(&key).ok()?;
+                c.decrypt_block(block);
+            }
+        }
+        // strip PKCS7
+        let pad = *out.last()? as usize;
+        if pad == 0 || pad > 8 || out.len() < pad {
+            return None;
+        }
+        if out[out.len() - pad..].iter().any(|&b| b as usize != pad) {
+            return None;
+        }
+        out.truncate(out.len() - pad);
+        Some(out)
+    }
+}
+
+fn des_cbc_encrypt(key: &[u8], iv: &[u8], data: &[u8], triple: bool) -> Option<Vec<u8>> {
+    use cipher::{block_padding::Pkcs7, BlockEncryptMut, KeyIvInit};
+    let key = des_key_expand(key, triple)?;
+    if iv.len() != 8 {
+        return None;
+    }
+    if triple {
+        let enc = cbc::Encryptor::<des::TdesEde3>::new_from_slices(&key, iv).ok()?;
+        Some(enc.encrypt_padded_vec_mut::<Pkcs7>(data))
+    } else {
+        let enc = cbc::Encryptor::<des::Des>::new_from_slices(&key, iv).ok()?;
+        Some(enc.encrypt_padded_vec_mut::<Pkcs7>(data))
+    }
+}
+
+fn des_cbc_decrypt(key: &[u8], iv: &[u8], data: &[u8], triple: bool) -> Option<Vec<u8>> {
+    use cipher::{block_padding::Pkcs7, BlockDecryptMut, KeyIvInit};
+    let key = des_key_expand(key, triple)?;
+    if iv.len() != 8 || data.is_empty() || data.len() % 8 != 0 {
+        return None;
+    }
+    if triple {
+        let dec = cbc::Decryptor::<des::TdesEde3>::new_from_slices(&key, iv).ok()?;
+        dec.decrypt_padded_vec_mut::<Pkcs7>(data).ok()
+    } else {
+        let dec = cbc::Decryptor::<des::Des>::new_from_slices(&key, iv).ok()?;
+        dec.decrypt_padded_vec_mut::<Pkcs7>(data).ok()
+    }
+}
+
 /// PKCS#12 PFX extraction (cont.7418): parse the openssl-modern shape —
 /// PBES2 with PBKDF2 + AES-CBC for both the shrouded keybag and the
 /// encryptedData cert container. Legacy 3DES/RC2 PBE honest-rejects
@@ -22220,6 +22320,25 @@ pub(crate) fn cipher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Opti
                 Some(hv)
             }
         }
+        "getBlockSize" => {
+            let bs = match args.first() {
+                Some(V::Ref(h)) => match vm.heap.get(*h) {
+                    Some(Obj::Host {
+                        state: HostState::Cipher { algorithm, .. },
+                        ..
+                    }) => {
+                        if algorithm.starts_with("DES") {
+                            8
+                        } else {
+                            16
+                        }
+                    }
+                    _ => 16,
+                },
+                _ => 16,
+            };
+            Some(V::I32(bs))
+        }
         "init" => {
             let encrypt = matches!(args.get(1), Some(V::I32(m)) if *m == 1);
             let key = match args.get(2).copied() {
@@ -22239,6 +22358,10 @@ pub(crate) fn cipher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Opti
                             matches!(key.len(), 16 | 24 | 32)
                         } else if algorithm.to_lowercase().contains("chacha") {
                             key.len() == 32
+                        } else if algorithm.starts_with("DESEDE") {
+                            matches!(key.len(), 16 | 24)
+                        } else if algorithm.starts_with("DES") {
+                            key.len() == 8
                         } else {
                             true
                         }
@@ -22283,21 +22406,30 @@ pub(crate) fn cipher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Opti
                 // CBC/CTR/CFB/OFB. ChaCha keyed off the non-GCM fallback got
                 // a 16-byte IV whose trailing bytes are never used, so the
                 // getIV bytes could not decrypt the stream elsewhere.
-                let nonce12 = match args.first() {
+                // DES/3DES block size is 8 bytes — a 16-byte IV makes
+                // every DES-CBC init invalid.
+                let iv_len = match args.first() {
                     Some(V::Ref(h)) => match vm.heap.get(*h) {
                         Some(Obj::Host {
                             state: HostState::Cipher { algorithm, .. },
                             ..
                         }) => {
-                            algorithm.contains("GCM")
+                            if algorithm.starts_with("DES") {
+                                8usize
+                            } else if algorithm.contains("GCM")
                                 || algorithm.to_lowercase().contains("chacha")
+                            {
+                                12
+                            } else {
+                                16
+                            }
                         }
-                        _ => false,
+                        _ => 16,
                     },
-                    _ => false,
+                    _ => 16,
                 };
                 use std::io::Read;
-                let mut rnd = vec![0u8; if nonce12 { 12 } else { 16 }];
+                let mut rnd = vec![0u8; iv_len];
                 // Same rule as key generation — never encrypt under a
                 // predictable zero IV when the random source fails.
                 if std::fs::File::open("/dev/urandom")
@@ -22449,6 +22581,31 @@ pub(crate) fn cipher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Opti
                     ),
                     _ => (Vec::new(), Vec::new(), true, Vec::new(), String::new(), true),
                 };
+                // DES/3DES (cont.7423): legacy enterprise/banking cipher.
+                // Modes CBC (iv required) and ECB; PKCS5/PKCS7 are the
+                // same padding at 8-byte block size.
+                if algo.starts_with("DES") {
+                    let triple = algo.starts_with("DESEDE");
+                    let ecb = algo.contains("ECB") || !algo.contains("CBC");
+                    let out = if ecb {
+                        des_ecb_crypt(&key, &data, encrypt, triple)
+                    } else if encrypt {
+                        des_cbc_encrypt(&key, &iv, &data, triple)
+                    } else {
+                        des_cbc_decrypt(&key, &iv, &data, triple)
+                    };
+                    return match out {
+                        Some(bytes) => Ok(Some(Some(byte_arr(vm, &bytes)))),
+                        None if encrypt => Err(vm.throw_builtin(
+                            "Ljavax/crypto/IllegalBlockSizeException;",
+                            "DES encryption failed — bad key/iv",
+                        )),
+                        None => Err(vm.throw_builtin(
+                            "Ljavax/crypto/BadPaddingException;",
+                            "DES decryption failed — bad padding or key",
+                        )),
+                    };
+                }
                 // RSA/ECB/PKCS1Padding — public-key encryption of small
                 // payloads (license schemes, session-key transport).
                 // Decryption requires private material Android apps
@@ -37583,6 +37740,131 @@ mod aes_kat_tests {
         }
     }
 
+
+    /// DES/3DES Cipher lane oracle (cont.7423): openssl enc vectors
+    /// for "attack at dawn!" under the reference keys. Legacy enterprise
+    /// and banking apps still encrypt with DESede/CBC/PKCS5Padding —
+    /// without the lane getInstance built a hollow object whose doFinal
+    /// fed the plaintext to the AES path or nothing at all.
+    #[test]
+    fn des_cipher_matches_openssl_oracles() {
+        use crate::V;
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let key3 = hex("0123456789abcdeffedcba987654321089abcdef01234567");
+        let key1 = hex("0123456789abcdef");
+        let iv8 = hex("0102030405060708");
+        // (transformation, key, expect-hex) — openssl enc -des-ede3-cbc/-des-ede3/-des-cbc/-des-ecb
+        for (xform, key, expect) in [
+            ("DESede/CBC/PKCS5Padding", key3.clone(), "e971f60f0aa5b5501646259602bc194f"),
+            ("DESede/ECB/PKCS5Padding", key3.clone(), "ab3223711a71fec94a2d3a3e1790fc17"),
+            ("DES/CBC/PKCS5Padding", key1.clone(), "369b630873f9c9d6c44d6a83b5fea11c"),
+            ("DES/ECB/PKCS5Padding", key1.clone(), "cf5fd8d4b8923c32745dacbef86c867d"),
+        ] {
+            // build key + iv host objects
+            let key_h = crate::jdk::host(&mut vm, "Ljavax/crypto/spec/SecretKeySpec;", crate::HostState::Key {
+                algorithm: xform.split('/').next().unwrap().to_string(),
+                bytes: key,
+            });
+            let iv_arr = vm.heap.alloc(crate::Obj::Array {
+                elem: "B".into(),
+                data: iv8.iter().map(|&b| V::I32(b as i32)).collect(),
+            });
+            let xform_v = crate::jdk::jstr(&mut vm, xform);
+            let cipher = match crate::jdk::call(
+                &mut vm,
+                "Ljavax/crypto/Cipher;",
+                "getInstance",
+                "(Ljava/lang/String;)Ljavax/crypto/Cipher;",
+                &[xform_v],
+            ) {
+                Ok(Some(Some(v))) => v,
+                other => panic!("getInstance {xform}: err={}", other.is_err()),
+            };
+            // encrypt init (mode 1) with iv for CBC modes
+            let init_args = if xform.contains("CBC") {
+                vec![cipher, V::I32(1), key_h, V::Ref(iv_arr)]
+            } else {
+                vec![cipher, V::I32(1), key_h]
+            };
+            super::cipher_call(&mut vm, "init", &init_args).map_err(|_| "init").unwrap();
+            let pt_arr = vm.heap.alloc(crate::Obj::Array {
+                elem: "B".into(),
+                data: b"attack at dawn!".iter().map(|&b| V::I32(b as i32)).collect(),
+            });
+            let ct = match super::cipher_call(&mut vm, "doFinal", &[cipher, V::Ref(pt_arr)]) {
+                Ok(Some(Some(V::Ref(h)))) => match vm.heap.get(h) {
+                    Some(crate::Obj::Array { data, .. }) => data.iter().map(|v| crate::jdk::i32v(*v) as u8).collect::<Vec<u8>>(),
+                    _ => panic!("ct bytes"),
+                },
+                other => panic!("doFinal {xform} failed: err={}", other.is_err()),
+            };
+            assert_eq!(ct, hex(expect), "{xform} ciphertext must match openssl");
+            // roundtrip: decrypt back to the plaintext
+            let xform2 = crate::jdk::jstr(&mut vm, xform);
+            let cipher2 = match crate::jdk::call(
+                &mut vm,
+                "Ljavax/crypto/Cipher;",
+                "getInstance",
+                "(Ljava/lang/String;)Ljavax/crypto/Cipher;",
+                &[xform2],
+            ) {
+                Ok(Some(Some(v))) => v,
+                other => panic!("getInstance2"),
+            };
+            let iv_arr2 = vm.heap.alloc(crate::Obj::Array {
+                elem: "B".into(),
+                data: iv8.iter().map(|&b| V::I32(b as i32)).collect(),
+            });
+            let init2 = if xform.contains("CBC") {
+                vec![cipher2, V::I32(2), key_h, V::Ref(iv_arr2)]
+            } else {
+                vec![cipher2, V::I32(2), key_h]
+            };
+            super::cipher_call(&mut vm, "init", &init2).map_err(|_| "init2").unwrap();
+            let ct_arr = vm.heap.alloc(crate::Obj::Array {
+                elem: "B".into(),
+                data: ct.iter().map(|&b| V::I32(b as i32)).collect(),
+            });
+            let rt = match super::cipher_call(&mut vm, "doFinal", &[cipher2, V::Ref(ct_arr)]) {
+                Ok(Some(Some(V::Ref(h)))) => match vm.heap.get(h) {
+                    Some(crate::Obj::Array { data, .. }) => data.iter().map(|v| crate::jdk::i32v(*v) as u8).collect::<Vec<u8>>(),
+                    _ => panic!("rt bytes"),
+                },
+                other => panic!("decrypt {xform} failed: err={}", other.is_err()),
+            };
+            assert_eq!(rt, b"attack at dawn!", "{xform} roundtrip");
+        }
+        // getBlockSize is 8 for the DES family
+        let xform_v = crate::jdk::jstr(&mut vm, "DESede/CBC/PKCS5Padding");
+        if let Ok(Some(Some(c))) = crate::jdk::call(&mut vm, "Ljavax/crypto/Cipher;", "getInstance", "(Ljava/lang/String;)Ljavax/crypto/Cipher;", &[xform_v]) {
+            if let Ok(Some(Some(V::I32(bs)))) = super::cipher_call(&mut vm, "getBlockSize", &[c]) {
+                assert_eq!(bs, 8, "DES block size");
+            }
+        }
+    }
+
+    /// 16-byte two-key DESede replicates K1 into K3 — openssl enc
+    /// -des-ede-cbc equivalence: encrypting under the 16-byte key
+    /// K1‖K2 must equal encrypting under the 24-byte K1‖K2‖K1.
+    #[test]
+    fn desede_two_key_replication_matches_three_key() {
+        let k16 = hex("0123456789abcdeffedcba9876543210");
+        let mut k24 = k16.clone();
+        k24.extend_from_slice(&k16[..8]);
+        let iv = hex("0102030405060708");
+        let a = super::des_cbc_encrypt(&k16, &iv, b"consistency check", true).expect("16-byte encrypt");
+        let b = super::des_cbc_encrypt(&k24, &iv, b"consistency check", true).expect("24-byte encrypt");
+        assert_eq!(a, b, "two-key replication must equal three-key form");
+    }
 
     /// Inflater.getAdler pin (cont.7374): was hardcoded 0 — any app
     /// verifying decompressed data via the adler checksum read garbage.
