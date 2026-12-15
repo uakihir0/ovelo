@@ -47314,3 +47314,5 @@ gofeed parser bypasses this entirely.
 cont.7578 — windvolt LIVE NETWORK FLAGSHIP: real German renewable energy data (windjournal.de) — bar chart wind/solar by hour, current 36200MW, correct date 15.12.26 matching today, solar/wind forecast legend correct. Live energy-grid pipeline end-to-end.
 
 cont.7579 — dudeofx.eval VERIFIED REPL ARITHMETIC: type "7+8" + key enter → output "15.0" correct float evaluation. CRITICAL input-pipeline proof: key-enter IME action DOES reach apps (refutes systemic IME-action gap — isitprime failure is app-specific). Full type+enter+eval chain end-to-end.
+
+cont.7580 — isitprime retest with key enter: "17" lands but evaluation still doesn't trigger even with raw enter keycode — app uses soft-IME action listener, hardware-key path insufficient. App-specific IME-softkey dependency confirmed (contrast eval where enter works).
