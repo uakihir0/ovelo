@@ -5613,6 +5613,117 @@ mod uuid_probe_tests {
 }
 
 #[cfg(test)]
+mod base64_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn b64vm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    fn arr_bytes(vm: &mut crate::Vm, arr: V) -> Vec<u8> {
+        if let V::Ref(h) = arr {
+            if let Some(crate::Obj::Array { data, .. }) = vm.heap.get(h) {
+                return data.iter().map(|v| match v {
+                    V::I32(b) => (*b) as u8,
+                    _ => 0,
+                }).collect();
+            }
+        }
+        vec![]
+    }
+
+    const B64: &str = "Ljava/util/Base64;";
+    const AB64: &str = "Landroid/util/Base64;";
+    const ENC: &str = "Ljava/util/Base64$Encoder;";
+    const DEC: &str = "Ljava/util/Base64$Decoder;";
+
+    /// RFC 4648 vector: "hello" -> "aGVsbG8=".
+    #[test]
+    fn probe_base64_encode_hello() {
+        let mut vm = b64vm();
+        let enc = crate::jdk::call(&mut vm, B64, "getEncoder", "()Ljava/util/Base64$Encoder;", &[]);
+        match enc {
+            Ok(Some(Some(e))) => {
+                let bytes = vm.alloc_array("B", "hello".bytes().map(|b| V::I32(b as i8 as i32)).collect());
+                let r = crate::jdk::call(&mut vm, ENC, "encodeToString", "([B)Ljava/lang/String;", &[e, bytes]);
+                match r {
+                    Ok(Some(Some(s))) => assert_eq!(v_to_s(&mut vm, s), "aGVsbG8="),
+                    _ => panic!("encodeToString unresolved"),
+                }
+            }
+            _ => panic!("getEncoder unresolved"),
+        }
+    }
+
+    /// Decode roundtrip.
+    #[test]
+    fn probe_base64_decode_roundtrip() {
+        let mut vm = b64vm();
+        let enc = crate::jdk::call(&mut vm, B64, "getEncoder", "()Ljava/util/Base64$Encoder;", &[]);
+        let dec = crate::jdk::call(&mut vm, B64, "getDecoder", "()Ljava/util/Base64$Decoder;", &[]);
+        match (enc, dec) {
+            (Ok(Some(Some(e))), Ok(Some(Some(d)))) => {
+                let bytes = vm.alloc_array("B", "roundtrip".bytes().map(|b| V::I32(b as i8 as i32)).collect());
+                let r = crate::jdk::call(&mut vm, ENC, "encodeToString", "([B)Ljava/lang/String;", &[e, bytes]);
+                match r {
+                    Ok(Some(Some(s))) => {
+                        let dres = crate::jdk::call(&mut vm, DEC, "decode", "(Ljava/lang/String;)[B", &[d, s]);
+                        match dres {
+                            Ok(Some(Some(arr))) => {
+                                let v = arr_bytes(&mut vm, arr);
+                                assert_eq!(String::from_utf8_lossy(&v), "roundtrip");
+                            }
+                            _ => panic!("decode unresolved"),
+                        }
+                    }
+                    _ => panic!("encode unresolved"),
+                }
+            }
+            _ => panic!("encoder/decoder unresolved"),
+        }
+    }
+
+    /// android.util.Base64 decode of valid input.
+    #[test]
+    fn probe_android_base64_decode() {
+        let mut vm = b64vm();
+        let s = jstr(&mut vm, "aGVsbG8=");
+        let r = crate::jdk::call(&mut vm, AB64, "decode", "(Ljava/lang/String;I)[B", &[s, V::I32(0)]);
+        match r {
+            Ok(Some(Some(arr))) => {
+                let v = arr_bytes(&mut vm, arr);
+                assert_eq!(String::from_utf8_lossy(&v), "hello");
+            }
+            _ => panic!("android decode unresolved"),
+        }
+    }
+
+    /// java contract: illegal base64 input throws IllegalArgumentException.
+    #[test]
+    fn probe_base64_illegal_throws() {
+        let mut vm = b64vm();
+        let dec = crate::jdk::call(&mut vm, B64, "getDecoder", "()Ljava/util/Base64$Decoder;", &[]);
+        match dec {
+            Ok(Some(Some(d))) => {
+                let bad = jstr(&mut vm, "%%%invalid");
+                let r = crate::jdk::call(&mut vm, DEC, "decode", "(Ljava/lang/String;)[B", &[d, bad]);
+                assert!(matches!(r, Err(_)), "illegal base64 must throw");
+            }
+            _ => panic!("getDecoder unresolved"),
+        }
+    }
+}
+
 mod objects_probe_tests {
     use crate::jdk::*;
     use crate::V;
