@@ -2679,6 +2679,153 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
         }
         return Ok(out);
     }
+    // subList view mutation write-through: java's sublist holds NO data —
+    // every mutation lands in the backing list at the window offset and
+    // shifts the window end. The read-through re-sync above means any
+    // mutation left in the view's local snapshot is erased on the next
+    // access, so structural ops MUST write through here or they vanish
+    // wholesale — compose's layout child lists mutate through exactly
+    // such views and lost every child (tasks.org editor regression,
+    // cont.7791). `set`/`clear` carry their own inline write-through
+    // already and are excluded.
+    if pseudo_get(vm, h, P_SUBLIST_PARENT).is_some_and(|v| matches!(v, V::Ref(p) if p != 0))
+        && matches!(
+            name,
+            "add" | "addAll" | "addElement" | "remove" | "removeObject" | "removeRange"
+        )
+    {
+        let V::Ref(parent) = pseudo_get(vm, h, P_SUBLIST_PARENT).unwrap() else {
+            unreachable!()
+        };
+        let start = pseudo_get(vm, h, P_SUBLIST_START)
+            .map(i32v)
+            .unwrap_or_default()
+            .max(0) as usize;
+        let end = pseudo_get(vm, h, P_SUBLIST_END)
+            .map(i32v)
+            .unwrap_or_default()
+            .max(0) as usize;
+        let vlen = end.saturating_sub(start);
+        match name {
+            "add" | "addElement" => {
+                if args.len() > 2 && params(sig).first() == Some(&"I") {
+                    let ii = i32v(args[1]);
+                    if ii < 0 || ii as usize > vlen {
+                        return Err(vm.throw_builtin(
+                            "Ljava/lang/IndexOutOfBoundsException;",
+                            &format!("add index {ii}, size {vlen}"),
+                        ));
+                    }
+                    let pi = start + ii as usize;
+                    if let Some(pl) = list_mut(vm, parent) {
+                        let pi = pi.min(pl.len());
+                        pl.insert(pi, args[2]);
+                    }
+                    pseudo_set(vm, h, P_SUBLIST_END, V::I32((end + 1) as i32));
+                    return Ok(Some(None));
+                }
+                let pi = end;
+                if let Some(pl) = list_mut(vm, parent) {
+                    let pi = pi.min(pl.len());
+                    pl.insert(pi, args[1]);
+                }
+                pseudo_set(vm, h, P_SUBLIST_END, V::I32((end + 1) as i32));
+                return Ok(Some(Some(V::I32(1))));
+            }
+            "addAll" => {
+                let src: Vec<V> = match args.last().copied().unwrap_or(V::Ref(0)) {
+                    V::Ref(sh) => list_snapshot(vm, sh).unwrap_or_default(),
+                    _ => vec![],
+                };
+                let indexed = args.len() > 2 && params(sig).first() == Some(&"I");
+                let at = if indexed {
+                    let ii = i32v(args[1]);
+                    if ii < 0 || ii as usize > vlen {
+                        return Err(vm.throw_builtin(
+                            "Ljava/lang/IndexOutOfBoundsException;",
+                            &format!("addAll index {ii}, size {vlen}"),
+                        ));
+                    }
+                    start + ii as usize
+                } else {
+                    end
+                };
+                let n = src.len();
+                if let Some(pl) = list_mut(vm, parent) {
+                    let at = at.min(pl.len());
+                    for (off, v) in src.into_iter().enumerate() {
+                        pl.insert(at + off, v);
+                    }
+                }
+                pseudo_set(vm, h, P_SUBLIST_END, V::I32((end + n) as i32));
+                return Ok(Some(Some(V::I32((n > 0) as i32))));
+            }
+            "remove" if params(sig).first() == Some(&"I") => {
+                let ii = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
+                if ii < 0 || ii as usize >= vlen {
+                    return Err(vm.throw_builtin(
+                        "Ljava/lang/IndexOutOfBoundsException;",
+                        &format!("remove index {ii}, size {vlen}"),
+                    ));
+                }
+                let pi = start + ii as usize;
+                let mut old = V::Ref(0);
+                if let Some(pl) = list_mut(vm, parent) {
+                    if pi < pl.len() {
+                        old = pl.remove(pi);
+                    }
+                }
+                pseudo_set(vm, h, P_SUBLIST_END, V::I32((end - 1) as i32));
+                return Ok(Some(Some(old)));
+            }
+            "remove" if params(sig).is_empty() => {
+                // Queue.remove() no-arg overload — not a view op; defer.
+            }
+            "remove" | "removeObject" => {
+                let target = args.get(1).copied().unwrap_or(V::Ref(0));
+                let window: Vec<V> = list_ref(vm, parent)
+                    .map(|pl| {
+                        let hi = end.min(pl.len());
+                        if start < hi {
+                            pl[start..hi].to_vec()
+                        } else {
+                            Vec::new()
+                        }
+                    })
+                    .unwrap_or_default();
+                for (off, e) in window.iter().enumerate() {
+                    if elem_eq(vm, *e, target)? {
+                        let pi = start + off;
+                        if let Some(pl) = list_mut(vm, parent) {
+                            if pi < pl.len() {
+                                pl.remove(pi);
+                            }
+                        }
+                        pseudo_set(vm, h, P_SUBLIST_END, V::I32((end - 1) as i32));
+                        return Ok(Some(Some(V::I32(1))));
+                    }
+                }
+                return Ok(Some(Some(V::I32(0))));
+            }
+            "removeRange" => {
+                let a = i32v(args.get(1).copied().unwrap_or(V::I32(0))).max(0) as usize;
+                let b = i32v(args.get(2).copied().unwrap_or(V::I32(0))).max(0) as usize;
+                if a < b && b <= vlen {
+                    let pa = start + a;
+                    let pb = start + b;
+                    if let Some(pl) = list_mut(vm, parent) {
+                        let pb = pb.min(pl.len());
+                        if pa < pb {
+                            pl.drain(pa..pb);
+                        }
+                    }
+                    pseudo_set(vm, h, P_SUBLIST_END, V::I32((end - (b - a)) as i32));
+                }
+                return Ok(Some(None));
+            }
+            _ => {}
+        }
+    }
     Ok(match name {
         // CopyOnWriteArrayList contract: append only when `equals`-absent,
         // answering whether the element was added. Routed through the
@@ -15737,6 +15884,63 @@ mod sublist_probe_tests {
             let _ = crate::jdk::call(vm, AL, "add", "(Ljava/lang/Object;)Z", &[l, v]);
         }
         l
+    }
+
+    /// Regression pin (cont.7791): mutations through a subList view must
+    /// write through to the backing list AND survive subsequent reads —
+    /// the read-through re-sync used to erase view-local additions
+    /// wholesale, starving compose layout child lists of every child
+    /// (tasks.org editor title field missing).
+    #[test]
+    fn probe_sublist_add_write_through_coherent() {
+        let mut vm = svm();
+        let parent = host(&mut vm, AL, HostState::List(vec![]));
+        for x in ["a", "b", "c", "d"] {
+            let xx = jstr(&mut vm, x);
+            let _ = crate::jdk::call(&mut vm, AL, "add", "(Ljava/lang/Object;)Z", &[parent, xx]);
+        }
+        let sub = host(&mut vm, AL, HostState::List(vec![]));
+        if let V::Ref(sh) = sub {
+            pseudo_set(&mut vm, sh, P_SUBLIST_PARENT, parent);
+            pseudo_set(&mut vm, sh, P_SUBLIST_START, V::I32(1));
+            pseudo_set(&mut vm, sh, P_SUBLIST_END, V::I32(3));
+        }
+        // append through the view — must land in the backing list at the
+        // window end and expand the window.
+        let z = jstr(&mut vm, "z");
+        let r = crate::jdk::call(&mut vm, AL, "add", "(Ljava/lang/Object;)Z", &[sub, z]);
+        assert!(matches!(r, Ok(Some(Some(V::I32(1))))), "view add answers true");
+        // subsequent reads must still see the addition (not re-sync-erased)
+        let n = crate::jdk::call(&mut vm, AL, "size", "()I", &[sub]);
+        assert!(matches!(n, Ok(Some(Some(V::I32(3))))), "view size 3 after add");
+        // backing list carries the insertion at the window end: a b c z d
+        let pn = crate::jdk::call(&mut vm, AL, "size", "()I", &[parent]);
+        assert!(matches!(pn, Ok(Some(Some(V::I32(5))))), "parent grew to 5");
+        let at2 = crate::jdk::call(&mut vm, AL, "get", "(I)Ljava/lang/Object;", &[parent, V::I32(3)]);
+        let got = match at2 {
+            Ok(Some(Some(v))) => sv(&vm, v).unwrap_or_default(),
+            _ => String::new(),
+        };
+        assert_eq!(got, "z", "insertion landed at window end in backing list");
+        // indexed add through the view lands at the translated offset.
+        let y = jstr(&mut vm, "y");
+        let _ = crate::jdk::call(&mut vm, AL, "add", "(ILjava/lang/Object;)V", &[sub, V::I32(0), y]);
+        let at1 = crate::jdk::call(&mut vm, AL, "get", "(I)Ljava/lang/Object;", &[parent, V::I32(1)]);
+        let got1 = match at1 {
+            Ok(Some(Some(v))) => sv(&vm, v).unwrap_or_default(),
+            _ => String::new(),
+        };
+        assert_eq!(got1, "y", "indexed view add landed at window start");
+        // remove through the view shrinks window and backing together.
+        let _ = crate::jdk::call(&mut vm, AL, "remove", "(I)Ljava/lang/Object;", &[sub, V::I32(0)]);
+        let n2 = crate::jdk::call(&mut vm, AL, "size", "()I", &[sub]);
+        assert!(matches!(n2, Ok(Some(Some(V::I32(3))))), "view back to 3 after remove");
+        let gone = crate::jdk::call(&mut vm, AL, "get", "(I)Ljava/lang/Object;", &[parent, V::I32(1)]);
+        let got2 = match gone {
+            Ok(Some(Some(v))) => sv(&vm, v).unwrap_or_default(),
+            _ => String::new(),
+        };
+        assert_eq!(got2, "b", "removal shifted backing window content back");
     }
 
     /// java contract: addAll(negativeIndex, c) throws
