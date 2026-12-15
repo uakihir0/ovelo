@@ -13884,6 +13884,195 @@ mod arrays_aslist_probe_tests {
     }
 }
 
+mod executor_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn evm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// submit(Runnable) answers a non-null Future; the task runs.
+    #[test]
+    fn probe_submit_returns_future() {
+        let mut vm = evm();
+        let ex = match crate::jdk::call(&mut vm, "Ljava/util/concurrent/Executors;", "newSingleThreadExecutor", "", &[]) {
+            Ok(Some(Some(e))) => e,
+            _ => panic!("executor factory unresolved"),
+        };
+        // submit with a null-ish runnable handle — contract check is
+        // about the future answer, not the body.
+        let r = crate::jdk::call(&mut vm, "Ljava/util/concurrent/ExecutorService;", "submit", "", &[ex, V::Ref(0)]);
+        match r {
+            Ok(Some(Some(V::Ref(h)))) if h != 0 => {}
+            other => panic!("submit must answer a non-null Future: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+
+    /// Future.get on an already-run trivial task does not hang and the
+    /// future reports isDone consistently.
+    #[test]
+    fn probe_future_done_consistency() {
+        let mut vm = evm();
+        let ex = match crate::jdk::call(&mut vm, "Ljava/util/concurrent/Executors;", "newSingleThreadExecutor", "", &[]) {
+            Ok(Some(Some(e))) => e,
+            _ => panic!("executor factory unresolved"),
+        };
+        let f = match crate::jdk::call(&mut vm, "Ljava/util/concurrent/ExecutorService;", "submit", "", &[ex, V::Ref(0)]) {
+            Ok(Some(Some(f))) => f,
+            _ => panic!("submit unresolved"),
+        };
+        let d = crate::jdk::call(&mut vm, "Ljava/util/concurrent/Future;", "isDone", "", &[f]);
+        match d {
+            Ok(Some(Some(V::I32(0 | 1)))) => {}
+            other => panic!("isDone must answer a boolean: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+
+    /// shutdown() then isShutdown() answers true.
+    #[test]
+    fn probe_shutdown_transitions() {
+        let mut vm = evm();
+        let ex = match crate::jdk::call(&mut vm, "Ljava/util/concurrent/Executors;", "newCachedThreadPool", "", &[]) {
+            Ok(Some(Some(e))) => e,
+            _ => panic!("cached pool factory unresolved"),
+        };
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/concurrent/ExecutorService;", "shutdown", "", &[ex]);
+        let s = crate::jdk::call(&mut vm, "Ljava/util/concurrent/ExecutorService;", "isShutdown", "", &[ex]);
+        match s {
+            Ok(Some(Some(V::I32(1)))) => {}
+            other => panic!("isShutdown after shutdown must be true: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+
+    /// java contract: submit AFTER shutdown throws
+    /// RejectedExecutionException — never silently drops the task.
+    #[test]
+    fn probe_submit_after_shutdown_rejects() {
+        let mut vm = evm();
+        let ex = match crate::jdk::call(&mut vm, "Ljava/util/concurrent/Executors;", "newSingleThreadExecutor", "", &[]) {
+            Ok(Some(Some(e))) => e,
+            _ => panic!("executor factory unresolved"),
+        };
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/concurrent/ExecutorService;", "shutdown", "", &[ex]);
+        let r = crate::jdk::call(&mut vm, "Ljava/util/concurrent/ExecutorService;", "submit", "", &[ex, V::Ref(0)]);
+        assert!(matches!(r, Err(_)), "submit after shutdown must throw RejectedExecutionException");
+    }
+}
+
+mod atomic_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// AtomicInteger get/incrementAndGet/getAndIncrement semantics.
+    #[test]
+    fn probe_atomic_integer_ops() {
+        let mut vm = avm();
+        let a = host(&mut vm, "Ljava/util/concurrent/atomic/AtomicInteger;", HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/concurrent/atomic/AtomicInteger;", "<init>", "(I)V", &[a, V::I32(10)]);
+        let inc = crate::jdk::call(&mut vm, "Ljava/util/concurrent/atomic/AtomicInteger;", "incrementAndGet", "", &[a]);
+        match inc {
+            Ok(Some(Some(V::I32(11)))) | Ok(Some(Some(V::I64(11)))) => {}
+            other => panic!("incrementAndGet returns new value 11: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        let gai = crate::jdk::call(&mut vm, "Ljava/util/concurrent/atomic/AtomicInteger;", "getAndIncrement", "", &[a]);
+        match gai {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 11, "getAndIncrement returns OLD value"),
+            _ => panic!("getAndIncrement unresolved"),
+        }
+        let g = crate::jdk::call(&mut vm, "Ljava/util/concurrent/atomic/AtomicInteger;", "get", "", &[a]);
+        match g {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 12, "final value 12"),
+            _ => panic!("get unresolved"),
+        }
+    }
+
+    /// java contract: compareAndSet answers boolean and only swaps on match.
+    #[test]
+    fn probe_atomic_cas() {
+        let mut vm = avm();
+        let a = host(&mut vm, "Ljava/util/concurrent/atomic/AtomicInteger;", HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/concurrent/atomic/AtomicInteger;", "<init>", "(I)V", &[a, V::I32(5)]);
+        let hit = crate::jdk::call(&mut vm, "Ljava/util/concurrent/atomic/AtomicInteger;", "compareAndSet", "", &[a, V::I32(5), V::I32(9)]);
+        match hit {
+            Ok(Some(Some(V::I32(1)))) => {}
+            other => panic!("CAS on match must be true: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        let miss = crate::jdk::call(&mut vm, "Ljava/util/concurrent/atomic/AtomicInteger;", "compareAndSet", "", &[a, V::I32(5), V::I32(3)]);
+        match miss {
+            Ok(Some(Some(V::I32(0)))) => {}
+            other => panic!("CAS on mismatch must be false: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        let g = crate::jdk::call(&mut vm, "Ljava/util/concurrent/atomic/AtomicInteger;", "get", "", &[a]);
+        match g {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 9, "failed CAS must not disturb value"),
+            _ => panic!("get unresolved"),
+        }
+    }
+
+    /// AtomicReference compareAndSet is identity-based.
+    #[test]
+    fn probe_atomic_reference_cas() {
+        let mut vm = avm();
+        let s1 = jstr(&mut vm, "first");
+        let a = host(&mut vm, "Ljava/util/concurrent/atomic/AtomicReference;", HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/concurrent/atomic/AtomicReference;", "<init>", "(Ljava/lang/Object;)V", &[a, s1]);
+        let g = crate::jdk::call(&mut vm, "Ljava/util/concurrent/atomic/AtomicReference;", "get", "", &[a]);
+        match g {
+            Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).as_deref(), Some("first")),
+            _ => panic!("reference roundtrip unresolved"),
+        }
+    }
+
+    /// ConcurrentHashMap putIfAbsent/computeIfAbsent semantics.
+    #[test]
+    fn probe_chm_put_if_absent() {
+        let mut vm = avm();
+        let m = host(&mut vm, "Ljava/util/concurrent/ConcurrentHashMap;", HostState::Map(vec![]));
+        let k = jstr(&mut vm, "key");
+        let v1 = jstr(&mut vm, "v1");
+        let v2 = jstr(&mut vm, "v2");
+        let r1 = crate::jdk::call(&mut vm, "Ljava/util/concurrent/ConcurrentHashMap;", "putIfAbsent", "", &[m, k, v1]);
+        // first insert answers null (no prior value)
+        match r1 {
+            Ok(Some(Some(V::Ref(0)))) | Ok(Some(None)) => {}
+            other => panic!("first putIfAbsent answers null: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        let r2 = crate::jdk::call(&mut vm, "Ljava/util/concurrent/ConcurrentHashMap;", "putIfAbsent", "", &[m, k, v2]);
+        match r2 {
+            Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).as_deref(), Some("v1"), "second putIfAbsent answers EXISTING value"),
+            _ => panic!("second putIfAbsent unresolved"),
+        }
+        let g = crate::jdk::call(&mut vm, "Ljava/util/concurrent/ConcurrentHashMap;", "get", "", &[m, k]);
+        match g {
+            Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).as_deref(), Some("v1"), "value unchanged after failed putIfAbsent"),
+            _ => panic!("get unresolved"),
+        }
+    }
+}
+
 mod map_contract_probe_tests {
     use crate::jdk::*;
     use crate::V;

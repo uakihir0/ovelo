@@ -3993,6 +3993,7 @@ pub(crate) fn call(
                                         if sig == "()Ljava/lang/Object;" {
                                             break;
                                         }
+                                        if crate::dbg_flag("OVELO_LOCKSPIN") { static NN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0); if NN.fetch_add(1, std::sync::atomic::Ordering::Relaxed).is_multiple_of(200) { eprintln!("[sleepin] futget"); } }
                                         std::thread::sleep(std::time::Duration::from_millis(1));
                                     }
                                 }
@@ -4301,6 +4302,7 @@ pub(crate) fn call(
                                         match vm.park_drain_within(4) {
                                             Ok(()) => {}
                                             Err(crate::E::Vm(e)) if e.cause().starts_with("ovelo.park") => {
+                                                if crate::dbg_flag("OVELO_LOCKSPIN") { static NN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0); if NN.fetch_add(1, std::sync::atomic::Ordering::Relaxed).is_multiple_of(200) { eprintln!("[sleepin] lockread"); } }
                                                 std::thread::sleep(std::time::Duration::from_millis(1));
                                             }
                                             Err(e) => return Err(e),
@@ -4345,6 +4347,7 @@ pub(crate) fn call(
                                     match vm.park_drain_within(4) {
                                         Ok(()) => {}
                                         Err(crate::E::Vm(e)) if e.cause().starts_with("ovelo.park") => {
+                                            if crate::dbg_flag("OVELO_LOCKSPIN") { static NN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0); if NN.fetch_add(1, std::sync::atomic::Ordering::Relaxed).is_multiple_of(200) { eprintln!("[sleepin] lockwrite"); } }
                                             std::thread::sleep(std::time::Duration::from_millis(1));
                                         }
                                         Err(e) => return Err(e),
@@ -4468,6 +4471,12 @@ pub(crate) fn call(
                             let saved = pseudo_get(vm, lockh, P_LOCK_HOLDS).map(i32v).unwrap_or(1);
                             pseudo_set(vm, lockh, P_LOCK_OWNER, V::I64(0));
                             pseudo_set(vm, lockh, P_LOCK_HOLDS, V::I32(0));
+                            if crate::dbg_flag("OVELO_LOCKSPIN") {
+                                let rr = vm.cur_runnable;
+                                let rcls = if rr != 0 { vm.dbg_class_of(rr) } else { "none".into() };
+                                let lcls = vm.dbg_class_of(lockh);
+                                eprintln!("[condawait] entry lock=h{lockh}({lcls}) cond=h{this} cur={cur_tid:#x} runnable=h{rr}({rcls}) main={}", vm.cur_thread == vm.main_thread_h);
+                            }
                             let deadline = now_ms() + 5_000;
                             loop {
                                 let sig = pseudo_get(vm, this, P_COND_SIGNALED).map(i32v).unwrap_or(0);
@@ -4480,6 +4489,7 @@ pub(crate) fn call(
                                 }
                                 let ran = vm.drain_nested_runnables(16);
                                 if ran == 0 {
+                                    if crate::dbg_flag("OVELO_LOCKSPIN") { static NN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0); if NN.fetch_add(1, std::sync::atomic::Ordering::Relaxed).is_multiple_of(200) { eprintln!("[sleepin] condwait"); } }
                                     std::thread::sleep(std::time::Duration::from_millis(1));
                                 }
                             }
@@ -4506,6 +4516,7 @@ pub(crate) fn call(
                                 match vm.park_drain_within(4) {
                                     Ok(()) => {}
                                     Err(crate::E::Vm(e)) if e.cause().starts_with("ovelo.park") => {
+                                        if crate::dbg_flag("OVELO_LOCKSPIN") { static NN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0); if NN.fetch_add(1, std::sync::atomic::Ordering::Relaxed).is_multiple_of(200) { eprintln!("[sleepin] condreacq"); } }
                                         std::thread::sleep(std::time::Duration::from_millis(1));
                                     }
                                     Err(e) => return Err(e),
