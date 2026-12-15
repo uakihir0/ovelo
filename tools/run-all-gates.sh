@@ -66,6 +66,7 @@ run kser-stream bash tools/kser-stream-verify.sh
 # the ClassLoader identity-singleton fix — a fresh object per call made
 # moduleByClassLoader never hit, re-parsing builtins per lookup.
 run primtypeof bash tools/primtypeof-verify.sh
+run pushback bash tools/pushback-verify.sh
 run coroshapes bash tools/coroshapes-verify.sh
 run fossbrowser bash tools/fossbrowser-verify.sh
 echo "=== gate summary ==="

@@ -3371,6 +3371,7 @@ mod charseq_bounds_tests {
     }
 }
 
+#[cfg(test)]
 mod date_format_symbols_tests {
     use super::*;
     use ovelo_dex::testdex::{build, C};
