@@ -11513,6 +11513,44 @@ mod chk_shim_tests {
         assert!(saw_entry, "/tmp must enumerate at least one entry");
         assert_eq!(super::sh_closedir(d), 0);
     }
+
+    /// epoll timeout conversion pin (cont.7274): the shim converts the
+    /// Linux millisecond timeout into a Darwin timespec for kevent —
+    /// a garbage conversion either returns instantly (busy-looping the
+    /// guest's event loop) or blocks far too long. A 150ms timeout on
+    /// an empty epoll must return 0 after roughly that long, and a 0
+    /// timeout must return immediately.
+    #[test]
+    fn sh_epoll_wait_timeout_conversion_is_millisecond_scale() {
+        let epfd = super::sh_epoll_create1(0);
+        assert!(epfd >= 0);
+        let mut out = [0u8; 16];
+        let start = std::time::Instant::now();
+        let n = super::sh_epoll_wait(epfd, out.as_mut_ptr() as usize, 1, 150);
+        let elapsed = start.elapsed();
+        assert_eq!(n, 0, "empty epoll surfaces nothing");
+        assert!(
+            elapsed.as_millis() >= 100,
+            "150ms timeout must actually block, elapsed {elapsed:?}"
+        );
+        assert!(
+            elapsed.as_millis() < 1500,
+            "ms must not become seconds, elapsed {elapsed:?}"
+        );
+        let start2 = std::time::Instant::now();
+        let n0 = super::sh_epoll_wait(epfd, out.as_mut_ptr() as usize, 1, 0);
+        assert_eq!(n0, 0);
+        assert!(
+            start2.elapsed().as_millis() < 500,
+            "zero timeout must poll, not block"
+        );
+        unsafe {
+            extern "C" {
+                fn close(fd: i32) -> i32;
+            }
+            close(epfd);
+        }
+    }
 }
 
 #[cfg(test)]
