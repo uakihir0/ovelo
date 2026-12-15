@@ -46367,3 +46367,5 @@ cont.7309 — easydice correct empty-state (select-dice prompt + RESET/ROLL cont
 cont.7310 — OPMT menu render positive (correct colorful waves canvas) but PLAY WITH COMPUTER hit-negative (canvas menu family). learndigits negative: mostly blank with cut-off text (measure family).
 
 cont.7311 — soundbored2 positive: correct corkboard texture + correct sound-effect icon grid (drum/cricket/trombone/airhorn) + correct meme image — bitmap pipeline correct.
+
+cont.7312 — hacs hackerspace-access positive: correct German Übersicht + correct door-buzzer control buttons + correct Unknown-state degradation.
