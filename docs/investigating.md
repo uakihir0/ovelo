@@ -47166,3 +47166,5 @@ cont.7521 — defect #29 FIXED: IntProgression.isEmpty fast path ignored step di
 cont.7522 — width-aware Unsafe accessor pin: unsafe_width_accessors_spread_and_reconstruct_little_endian covers the protobuf-critical memory contract with zero prior direct coverage (the K-9 datastore corruption family fix was probe-verified only): little-endian spread of multi-byte puts across byte-array slots, word-read reconstruction, the exact read-modify-write single-byte pattern Android32/64MemoryAccessor performs, and 8-byte width roundtrip. lang.rs test coverage now 61.
 
 cont.7544 — mentalmath: Start delivered but no transition (mode/operation selectors unselected — icons missing, can't select; callback-no-effect or gating, inconclusive). Wave: dnshero contentful; geauxweather dark.
+
+cont.7523 — instantiate census 0.01 (247ns) evidence inst-confirm-cont7522.log.gz; http.rs base64 oracle pin (RFC 4648 vectors + urlsafe substitution-only relationship + padding shape) — thinnest jdk file coverage improving. Suite 1613 green.
