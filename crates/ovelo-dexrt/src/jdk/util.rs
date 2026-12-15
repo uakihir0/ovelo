@@ -1783,7 +1783,13 @@ pub(crate) fn call(
                     // slot ("en-US" form) — read it directly rather than
                     // through string resolution, which treats the same
                     // slot as opaque text.
-                    let arg = args.get(1).copied().unwrap_or(V::Ref(0));
+                    // getInstance is STATIC — real invoke-static passes
+                    // the code/locale at args[0] with no receiver
+                    // placeholder. Reading args[1] starved every lookup
+                    // to the region-parse fallback, so Currency.
+                    // getInstance("JPY") silently answered USD (defect
+                    // #70, same shape as defects #18/#69).
+                    let arg = args.first().copied().unwrap_or(V::Ref(0));
                     let arg_s = match arg {
                         V::Ref(h) => match vm.heap.get(h) {
                             Some(Obj::Str(t)) => Some(t.clone()),
@@ -4727,7 +4733,7 @@ mod currency_tests {
     }
 
     fn instance(vm: &mut Vm, arg: V) -> V {
-        crate::jdk::call(vm, "Ljava/util/Currency;", "getInstance", "", &[V::Ref(0), arg])
+        crate::jdk::call(vm, "Ljava/util/Currency;", "getInstance", "", &[arg])
             .ok()
             .flatten()
             .flatten()
