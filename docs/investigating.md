@@ -47409,3 +47409,5 @@ cont.7591 — hsware.neo BPM tap counter VERIFIED: 5 spaced taps → Beat Count 
 cont.7592 — maze_squirrel GAME #57: pre/post capture diff after d-pad taps shows squirrel sprite displacement + HUD counter increment (x5→x6) + acorn graphic change. CONTROL PROOF: identical no-input run yields 100.0% pixel-identical captures — game has zero spontaneous animation, so all change is causally input-driven. Landscape logical mapping ~capture/1.1 works. High-fidelity maze/sprites/HUD rendering.
 
 cont.7593 — CORRECTION: maze_squirrel was already counted playable at cont.7049 (#26). cont.7592 is NOT a new game — it is new evidence resolving the cont.7386 open loop: movement input NOW causally verified via no-input control (100% pixel-identical) vs tap-run diff. Game count stays 56.
+
+cont.7594 — accelerace steering negative: hold-left vs hold-right runs produce pixel-identical yellow player-car centroids (x=219.6 both, n=441 both) — lateral hold input has no steering effect. Live neon render positive (trees/dashed lane/7-seg displays/pause), gameplay input unverified-negative.
