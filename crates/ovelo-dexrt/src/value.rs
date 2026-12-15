@@ -429,6 +429,9 @@ pub struct InflaterState {
     pub zlib_header: bool,
     /// Whether the deflate stream reached its end.
     pub finished: bool,
+    /// Running Adler-32 of the uncompressed output (java.util.zip
+    /// .Inflater.getAdler) — packed as (b << 16) | a, initial 1.
+    pub adler: u32,
 }
 
 impl std::fmt::Debug for InflaterState {
