@@ -27326,18 +27326,27 @@ fn server_socket_channel_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<
         }
         "accept" => {
             let this = h_of(args.first().copied().unwrap_or(V::Ref(0)));
-            let (queue, closed) = match vm.heap.get(this) {
+            let (queue, closed, bound) = match vm.heap.get(this) {
                 Some(Obj::Host {
                     state: HostState::ServerSocket(state),
                     ..
                 }) => {
                     let st = state.borrow();
-                    (st.accepted.clone(), st.closed.clone())
+                    (st.accepted.clone(), st.closed.clone(), st.bound)
                 }
                 _ => {
                     return Err(vm.throw_builtin("Ljava/io/IOException;", "socket is closed"));
                 }
             };
+            // java contract: accept on an unbound channel throws
+            // NotYetBoundException immediately — an unbound channel has no
+            // acceptor thread, so parking here would spin forever.
+            if !bound {
+                return Err(vm.throw_builtin(
+                    "Ljava/nio/channels/NotYetBoundException;",
+                    "channel not bound",
+                ));
+            }
             loop {
                 let next = queue.lock().unwrap().pop_front();
                 if let Some(stream) = next {
@@ -27520,18 +27529,23 @@ fn server_socket_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
         }
         "accept" => {
             let this = h_of(args.first().copied().unwrap_or(V::Ref(0)));
-            let (queue, timeout, closed) = match vm.heap.get(this) {
+            let (queue, timeout, closed, bound) = match vm.heap.get(this) {
                 Some(Obj::Host {
                     state: HostState::ServerSocket(state),
                     ..
                 }) => {
                     let st = state.borrow();
-                    (st.accepted.clone(), st.accept_timeout_ms, st.closed.clone())
+                    (st.accepted.clone(), st.accept_timeout_ms, st.closed.clone(), st.bound)
                 }
                 _ => {
                     return Err(vm.throw_builtin("Ljava/io/IOException;", "socket is closed"));
                 }
             };
+            // Unbound sockets have no acceptor thread — parking spins
+            // forever, where java throws SocketException immediately.
+            if !bound {
+                return Err(vm.throw_builtin("Ljava/net/SocketException;", "Socket is not bound"));
+            }
             let deadline = if timeout > 0 {
                 Some(std::time::Instant::now() + std::time::Duration::from_millis(timeout))
             } else {
@@ -31384,6 +31398,27 @@ mod regex_matcher_tests {
         }
         let _ = abs;
         server_socket_channel_call(&mut vm, "close", &[ch]).ok();
+    }
+
+    /// Unbound accept must throw immediately, not park forever — the
+    /// unbound socket has no acceptor thread, so a parking accept spins
+    /// for eternity where java throws NotYetBound/SocketException.
+    #[test]
+    fn unbound_accept_throws_instead_of_parking() {
+        let mut vm = test_dex_vm();
+        vm.granted_permissions.insert("android.permission.INTERNET".into());
+        // plain ServerSocket, never bound
+        let srv = vm.alloc_host("Ljava/net/ServerSocket;", HostState::Empty);
+        call(&mut vm, "Ljava/net/ServerSocket;", "<init>", "()V", &[V::Ref(srv)]).ok();
+        let start = std::time::Instant::now();
+        let r = server_socket_call(&mut vm, "accept", &[V::Ref(srv)]);
+        assert!(r.is_err(), "unbound accept must throw");
+        assert!(start.elapsed() < std::time::Duration::from_millis(500), "must not park");
+        // channel shape: NotYetBoundException
+        let Some(Some(ch)) = server_socket_channel_call(&mut vm, "open", &[]).ok().flatten() else { panic!() };
+        let r2 = server_socket_channel_call(&mut vm, "accept", &[ch]);
+        assert!(r2.is_err(), "unbound channel accept must throw");
+        assert!(start.elapsed() < std::time::Duration::from_millis(500), "channel must not park either");
     }
 
     #[test]

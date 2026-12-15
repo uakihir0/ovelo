@@ -7155,6 +7155,11 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
         // SelectableChannel → AbstractSelectableChannel → the concrete
         // channel; flattened to the interfaces that matter for routing.
         "Ljava/nio/channels/Channel;" | "Ljava/nio/channels/InterruptibleChannel;" => &[OBJ],
+        // channel exception hierarchy — ClosedChannelException is an
+        // IOException subclass (apps catch it in their IO handler), the
+        // state exceptions are IllegalStateException family.
+        "Ljava/nio/channels/ClosedChannelException;" => &["Ljava/io/IOException;", "Ljava/lang/Exception;", OBJ],
+        "Ljava/nio/channels/NotYetBoundException;" | "Ljava/nio/channels/NotYetConnectedException;" | "Ljava/nio/channels/AlreadyConnectedException;" | "Ljava/nio/channels/ConnectionPendingException;" => &["Ljava/lang/IllegalStateException;", "Ljava/lang/RuntimeException;", "Ljava/lang/Exception;", OBJ],
         "Ljava/nio/channels/NetworkChannel;" => &["Ljava/nio/channels/Channel;", OBJ],
         "Ljava/nio/channels/spi/AbstractInterruptibleChannel;" => &["Ljava/nio/channels/Channel;", "Ljava/nio/channels/InterruptibleChannel;", OBJ],
         "Ljava/nio/channels/SelectableChannel;" => &["Ljava/nio/channels/spi/AbstractInterruptibleChannel;", "Ljava/nio/channels/Channel;", OBJ],
