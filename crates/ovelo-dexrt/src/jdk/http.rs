@@ -157,10 +157,8 @@ fn do_fetch(spec: HttpSpec) -> std::result::Result<HttpResp, String> {
     // compression and compressed framing headers no longer describe the
     // body and are hidden just as OkHttp's transparent-gzip layer hides
     // them.
-    let response_has_body = spec.method != "HEAD"
-        && !(100..200).contains(&code)
-        && code != 204
-        && code != 304;
+    let response_has_body =
+        spec.method != "HEAD" && !(100..200).contains(&code) && code != 204 && code != 304;
     let wire_body = if response_has_body {
         resp.body_mut()
             .with_config()
@@ -170,10 +168,18 @@ fn do_fetch(spec: HttpSpec) -> std::result::Result<HttpResp, String> {
     } else {
         Vec::new()
     };
-    let gzip_encoded = response_has_body
-        && headers.iter().any(|(k, v)| {
-            k.eq_ignore_ascii_case("content-encoding") && v.trim().eq_ignore_ascii_case("gzip")
-        });
+    let gzip_encoded = response_has_body && {
+        let content_encodings: Vec<&str> = headers
+            .iter()
+            .filter(|(k, _)| k.eq_ignore_ascii_case("content-encoding"))
+            .flat_map(|(_, v)| v.split(','))
+            .map(str::trim)
+            .collect();
+        matches!(
+            content_encodings.as_slice(),
+            [encoding] if encoding.eq_ignore_ascii_case("gzip")
+        )
+    };
     let body = if gzip_encoded {
         use std::io::Read;
 
@@ -1795,6 +1801,68 @@ mod tests {
                 }),
             "decoded bodies no longer carry wire compression/framing headers: {:?}",
             resp.headers
+        );
+    }
+
+    /// Content-Encoding is a list. If any coding besides gzip is present
+    /// the host cannot transparently decode the complete representation;
+    /// stripping the headers after decoding only the gzip layer would
+    /// deliver corrupt bytes as if they were the final entity.
+    #[test]
+    fn mixed_content_encodings_pass_through_undecoded() {
+        use std::io::{Read, Write};
+
+        let plaintext = b"mixed-encoding-body";
+        let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+        encoder.write_all(plaintext).expect("gzip test body");
+        let compressed = encoder.finish().expect("finish gzip test body");
+
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind test server");
+        let addr = listener.local_addr().expect("test server addr");
+        let server_compressed = compressed.clone();
+        std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().expect("accept test request");
+            let mut received = Vec::new();
+            let mut buf = [0u8; 1024];
+            while !received.windows(4).any(|w| w == b"\r\n\r\n") {
+                let n = stream.read(&mut buf).expect("read test request");
+                if n == 0 {
+                    break;
+                }
+                received.extend_from_slice(&buf[..n]);
+            }
+            write!(
+                stream,
+                "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Encoding: gzip\r\nContent-Encoding: br\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                server_compressed.len()
+            )
+            .expect("write test response headers");
+            stream
+                .write_all(&server_compressed)
+                .expect("write compressed test body");
+        });
+
+        let resp = super::do_fetch(super::HttpSpec {
+            method: "GET".into(),
+            url: format!("http://{addr}/payload"),
+            headers: Vec::new(),
+            body: Vec::new(),
+        })
+        .expect("mixed-encoding response passes through");
+        assert_eq!(resp.code, 200);
+        assert_eq!(resp.body, compressed);
+        let encodings: Vec<&str> = resp
+            .headers
+            .iter()
+            .filter(|(k, _)| k.eq_ignore_ascii_case("content-encoding"))
+            .map(|(_, v)| v.as_str())
+            .collect();
+        assert_eq!(encodings, ["gzip", "br"]);
+        assert!(
+            resp.headers
+                .iter()
+                .any(|(k, _)| k.eq_ignore_ascii_case("content-length")),
+            "undecoded wire body keeps its compressed framing header"
         );
     }
 }

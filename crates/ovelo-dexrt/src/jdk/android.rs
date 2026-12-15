@@ -38078,11 +38078,22 @@ fn download_manager_call(
                             .header("Accept-Encoding", "gzip")
                             .call()
                             .map_err(|e| e.to_string())?;
-                        let gzip_encoded = resp
-                            .headers()
-                            .get("content-encoding")
-                            .and_then(|v| v.to_str().ok())
-                            .is_some_and(|v| v.trim().eq_ignore_ascii_case("gzip"));
+                        let mut valid_encodings = true;
+                        let mut content_encodings = Vec::new();
+                        for hv in resp.headers().get_all("content-encoding").iter() {
+                            if let Ok(value) = hv.to_str() {
+                                content_encodings
+                                    .extend(value.split(',').map(str::trim).map(str::to_string));
+                            } else {
+                                valid_encodings = false;
+                                break;
+                            }
+                        }
+                        let gzip_encoded = valid_encodings
+                            && matches!(
+                                content_encodings.as_slice(),
+                                [encoding] if encoding.eq_ignore_ascii_case("gzip")
+                            );
                         let total = if gzip_encoded {
                             -1
                         } else {
