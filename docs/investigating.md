@@ -49277,3 +49277,17 @@ connection re-read its own configuration as true. Both flags now round
 trip through pseudo state with the contract-correct true defaults
 (implementation-evident defect; pin covers the round trip and default
 split). Suite 2207 green; full workspace verification green.
+
+cont.7815 (defect: java 9/10 immutable factories were mutable): List.of
+/Set.of/Map.of/copyOf minted bare mutable carriers — guests mutating
+an "immutable" collection succeeded silently, and nothing NPE'd on
+null elements or threw IAE on duplicates at construction. Guests
+probing immutability to elide defensive copies corrupted what they
+believed was frozen state. Now: null elements/keys/values NPE at
+construction, Set/Map duplicates throw IllegalArgumentException, and
+the result rides the defect-#59 unmodifiable-wrapper machinery so
+every structural mutation throws UnsupportedOperationException while
+reads delegate live. Failing-first pins: mutation rejection, read
+liveness, null-element NPE, duplicate IAE for both Set.of and Map.of.
+Census: scalar lane re-confirmed at floor (4.00 allocs, 891ns).
+Suite 2212 green.
