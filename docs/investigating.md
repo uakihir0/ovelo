@@ -47469,3 +47469,9 @@ cont.7537 — defects #40/#41 FIXED (constant-answer stand-in vein, opened after
   uri_get_port_extracts_authority_port (8080/userinfo-443/absent/non-numeric/IPv6 matrix).
   scalar census 4.00 held (613ns best-yet). Suite 1634 green.
   Census rotation next: ref.
+
+cont.7600 — gravityplay pause-tap no effect (counters keep drifting post-tap) — landscape input still unverified for this app. babydots/opendrummer shells noted.
+
+cont.7601 — batch: nasaimages correct indigo chrome BUT grid empty/broken-image icon (image-load negative). lincal accurate changelog dialog BUT OK tap no-dismiss (dialog-button hit-negative family). cyclestreets sparse shell.
+
+cont.7602 — batch: it.diab accurate compose shell BUT FAB tap no effect — compose-FAB hit-negative specimen 4 (tasks/AntennaPod/secuso/diab). peppercarrot correct chrome BUT all comic thumbnails broken-image (image-grid load negative, same as nasaimages). roboyard blank.
