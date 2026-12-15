@@ -48564,3 +48564,5 @@ verified post-fix is real too — the fix is partially correct; only the
 wake path is suspect.
 
 cont.7764: defects #115/#116 closed — array-range validation: (a) FileOutputStream/SAF-file write(byte[],off,len) silently clamped negative/overflowing windows and wrote the WRONG BYTES into files (data corruption class) — now throws IndexOutOfBoundsException before any byte lands; (b) PushbackReader.unread(char[],off,len) same family. Valid-window regression probes pin the exact byte window round trip. Suite 1940.
+
+cont.7765: defect #117 closed — FileChannel positional write with a negative position clamped to zero and silently overwrote the START of the file (data corruption class, positional-write twin of #52 which covered read/position/transferFrom). Now throws IllegalArgumentException. Positional-read verified already correct from the #52 era. instantiate census re-confirmed 0.01 allocs/272ns (evidence inst-confirm-cont7765.log.gz). Suite 1942.

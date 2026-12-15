@@ -1088,7 +1088,18 @@ pub(crate) fn call(
                         ..
                     }) => {
                         if positional {
-                            let at = i64v(args.get(2).copied().unwrap_or(V::I64(0))).max(0) as u64;
+                            // java: a negative position is
+                            // IllegalArgumentException — clamping to zero
+                            // silently overwrote the file START (defect
+                            // #117, positional-write twin of #52).
+                            let raw_at = i64v(args.get(2).copied().unwrap_or(V::I64(0)));
+                            if raw_at < 0 {
+                                return Err(vm.throw_builtin(
+                                    "Ljava/lang/IllegalArgumentException;",
+                                    &format!("negative position: {raw_at}"),
+                                ));
+                            }
+                            let at = raw_at as u64;
                             let cur = f.stream_position().unwrap_or(0);
                             let _ = f.seek(SeekFrom::Start(at));
                             let ok = f.write_all(&bytes).is_ok();
@@ -40635,6 +40646,48 @@ mod filechannel_neg_tests {
             Ok(Some(Some(ch))) => ch,
             other => panic!("getChannel must yield a channel: {:?}", other.is_err()),
         }
+    }
+
+    fn alloc_bb(vm: &mut Vm, cap: i32) -> V {
+        match crate::jdk::call(vm, "Ljava/nio/ByteBuffer;", "allocate", "(I)Ljava/nio/ByteBuffer;", &[V::I32(cap)]) {
+            Ok(Some(Some(b))) => b,
+            _ => panic!("allocate unresolved"),
+        }
+    }
+
+    /// java contract: positional write with a negative position throws
+    /// IllegalArgumentException — clamping to zero silently overwrites
+    /// the START of the file (data corruption).
+    #[test]
+    fn filechannel_positional_write_negative_throws() {
+        let mut vm = test_vm();
+        let ch = open_channel(&mut vm);
+        let bb = alloc_bb(&mut vm, 4);
+        let _ = crate::jdk::call(&mut vm, "Ljava/nio/ByteBuffer;", "put", "(B)Ljava/nio/ByteBuffer;", &[bb, V::I32(88)]);
+        let r = crate::jdk::call(
+            &mut vm,
+            "Ljava/nio/channels/FileChannel;",
+            "write",
+            "(Ljava/nio/ByteBuffer;J)I",
+            &[ch, bb, V::I64(-1)],
+        );
+        assert!(r.is_err(), "positional write negative must throw IAE");
+    }
+
+    /// java contract: positional read with a negative position throws.
+    #[test]
+    fn filechannel_positional_read_negative_throws() {
+        let mut vm = test_vm();
+        let ch = open_channel(&mut vm);
+        let bb = alloc_bb(&mut vm, 4);
+        let r = crate::jdk::call(
+            &mut vm,
+            "Ljava/nio/channels/FileChannel;",
+            "read",
+            "(Ljava/nio/ByteBuffer;J)I",
+            &[ch, bb, V::I64(-1)],
+        );
+        assert!(r.is_err(), "positional read negative must throw IAE");
     }
 
     #[test]
