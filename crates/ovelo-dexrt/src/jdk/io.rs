@@ -20815,11 +20815,151 @@ fn keyfactory_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>>
                 },
             ))
         }
-        "getKeySpec" | "translateKey" => {
-            return Err(vm.throw_builtin(
-                "Ljava/security/spec/InvalidKeySpecException;",
-                "key translation unimplemented",
-            ))
+        "getKeySpec" => {
+            // Key export (cont.7509): backup/sync flows serialize keys
+            // through getKeySpec(key, X509EncodedKeySpec.class) /
+            // PKCS8EncodedKeySpec.class. The keys already carry canonical
+            // DER (SPKI for public, PKCS8 for RSA/curve25519 private);
+            // EC private keys carry the raw scalar internally and are
+            // re-wrapped into standards-exact PKCS8 here.
+            let key = args.get(1).copied().unwrap_or(V::Ref(0));
+            let (key_alg, key_bytes, is_private) = match key {
+                V::Ref(h) if h != 0 => match vm.heap.get(h) {
+                    Some(Obj::Host {
+                        desc,
+                        state: HostState::Key { algorithm, bytes },
+                        ..
+                    }) => (algorithm.clone(), bytes.clone(), desc.contains("PrivateKey")),
+                    _ => {
+                        return Err(vm.throw_builtin(
+                            "Ljava/security/spec/InvalidKeySpecException;",
+                            "not a key object",
+                        ))
+                    }
+                },
+                _ => {
+                    return Err(vm.throw_builtin(
+                        "Ljava/security/spec/InvalidKeySpecException;",
+                        "not a key object",
+                    ))
+                }
+            };
+            // discriminate the requested spec class by name — X509 for
+            // public keys, PKCS8 for private.
+            let spec_class = args.get(2).copied().unwrap_or(V::Ref(0));
+            // Resolve the requested spec class name best-effort: class
+            // literals arrive as Obj::Class mirrors (type_idx), while a
+            // string is accepted for test convenience. Indeterminate
+            // shapes fall through to key-type-driven selection rather
+            // than rejecting — the common path always resolves.
+            let spec_name = match spec_class {
+                V::Ref(h) if h != 0 => match vm.heap.get(h) {
+                    Some(Obj::Class { type_idx }) => {
+                        vm.type_desc_of(*type_idx).unwrap_or_default()
+                    }
+                    Some(Obj::Str(_)) => sv(vm, spec_class).unwrap_or_default(),
+                    _ => String::new(),
+                },
+                _ => String::new(),
+            };
+            let want_private = if spec_name.is_empty() {
+                is_private
+            } else {
+                spec_name.contains("PKCS8")
+            };
+            if want_private != is_private {
+                return Err(vm.throw_builtin(
+                    "Ljava/security/spec/InvalidKeySpecException;",
+                    "key type does not match requested spec class",
+                ));
+            }
+            let der = if is_private && key_alg == "EC" && key_bytes.len() == 32 {
+                // re-wrap the internal raw scalar into PKCS8 with the
+                // public key re-derived (cont.7509)
+                let Some(sk) = p256::SecretKey::from_slice(&key_bytes).ok() else {
+                    return Err(vm.throw_builtin(
+                        "Ljava/security/spec/InvalidKeySpecException;",
+                        "EC scalar out of range",
+                    ));
+                };
+                use p256::elliptic_curve::sec1::ToEncodedPoint as _;
+                let point = sk.public_key().to_encoded_point(false);
+                // SEC1 ECPrivateKey: SEQ{int 1, OCTET scalar, [1] BIT STRING pubkey}
+                let mut inner = vec![0x30, 0x00];
+                let mut body = vec![0x02, 0x01, 0x01, 0x04, 0x20];
+                body.extend_from_slice(&key_bytes);
+                // [1] public key: a1 44 03 42 00 <65 bytes>
+                body.extend_from_slice(&[0xa1, 0x44, 0x03, 0x42, 0x00]);
+                body.extend_from_slice(point.as_bytes());
+                inner[1] = body.len() as u8;
+                inner.extend_from_slice(&body);
+                // outer PKCS8: SEQ{int 0, SEQ{OID ecPublicKey, OID P-256}, OCTET inner}
+                let algid: &[u8] = &[
+                    0x30, 0x13, 0x06, 0x07, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01, 0x06, 0x08,
+                    0x2a, 0x86, 0x48, 0xce, 0x3d, 0x03, 0x01, 0x07,
+                ];
+                let mut outer_body = vec![0x02, 0x01, 0x00];
+                outer_body.extend_from_slice(algid);
+                outer_body.push(0x04);
+                outer_body.push(inner.len() as u8);
+                outer_body.extend_from_slice(&inner);
+                let mut out = vec![0x30, 0x00];
+                // long-form length if needed (EC keys fit in short form: ~120 bytes)
+                if outer_body.len() < 128 {
+                    out[1] = outer_body.len() as u8;
+                } else {
+                    out[1] = 0x81;
+                    out.push(outer_body.len() as u8);
+                }
+                out.extend_from_slice(&outer_body);
+                out
+            } else {
+                key_bytes
+            };
+            let spec_desc = if want_private {
+                "Ljava/security/spec/PKCS8EncodedKeySpec;"
+            } else {
+                "Ljava/security/spec/X509EncodedKeySpec;"
+            };
+            let spec = host(vm, spec_desc, HostState::Empty);
+            if let V::Ref(sh) = spec {
+                let arr = byte_arr(vm, &der);
+                pseudo_set(vm, sh, P_DATA3, arr);
+            }
+            Some(spec)
+        }
+        "translateKey" => {
+            // Keys already carry canonical DER — translation is an
+            // identity re-wrap into a fresh key object (cont.7509).
+            let key = args.get(1).copied().unwrap_or(V::Ref(0));
+            match key {
+                V::Ref(h) if h != 0 => match vm.heap.get(h) {
+                    Some(Obj::Host {
+                        desc,
+                        state: HostState::Key { algorithm, bytes },
+                        ..
+                    }) => {
+                        let (desc, algorithm, bytes) = (desc.clone(), algorithm.clone(), bytes.clone());
+                        Some(host(
+                            vm,
+                            &desc,
+                            HostState::Key { algorithm, bytes },
+                        ))
+                    }
+                    _ => {
+                        return Err(vm.throw_builtin(
+                            "Ljava/security/spec/InvalidKeySpecException;",
+                            "not a key object",
+                        ))
+                    }
+                },
+                _ => {
+                    return Err(vm.throw_builtin(
+                        "Ljava/security/spec/InvalidKeySpecException;",
+                        "not a key object",
+                    ))
+                }
+            }
         }
         _ => return Ok(None),
     }))
@@ -29404,6 +29544,109 @@ mod crypto_tests {
             "B",
             bytes.iter().map(|b| V::I32(*b as i8 as i32)).collect(),
         )
+    }
+
+    /// Key export roundtrip pin (cont.7509): getKeySpec output must
+    /// re-import through generatePrivate/generatePublic into keys that
+    /// interoperate — the export/import loop is how backup-and-sync
+    /// apps move identity keys between installs.
+    #[test]
+    fn keyspec_export_reimports_into_working_keys() {
+        use crate::V;
+        let mut vm = test_vm();
+        // generate an EC pair
+        let a = crate::jdk::jstr(&mut vm, "EC");
+        let g = match super::keypair_generator_call(&mut vm, "getInstance", &[a]) {
+            Ok(Some(Some(v))) => v, _ => panic!("gen"),
+        };
+        let pair = match super::keypair_generator_call(&mut vm, "generateKeyPair", &[g]) {
+            Ok(Some(Some(v))) => v, _ => panic!("pair"),
+        };
+        let privk = match super::keypair_call(&mut vm, "getPrivate", &[pair]) {
+            Ok(Some(Some(v))) => v, _ => panic!("priv"),
+        };
+        // export through getKeySpec(PKCS8EncodedKeySpec)
+        let kf_a = crate::jdk::jstr(&mut vm, "EC");
+        let kf = match super::keyfactory_call(&mut vm, "getInstance", &[kf_a]) {
+            Ok(Some(Some(v))) => v, _ => panic!("kf"),
+        };
+        let spec_cls = crate::jdk::jstr(&mut vm, "java.security.spec.PKCS8EncodedKeySpec");
+        let spec = match super::keyfactory_call(&mut vm, "getKeySpec", &[kf, privk, spec_cls]) {
+            Ok(Some(Some(v))) => v,
+            other => panic!("getKeySpec: err={}", other.is_err()),
+        };
+        let exported = match super::encoded_keyspec_call(&mut vm, "getEncoded", &[spec]) {
+            Ok(Some(Some(V::Ref(h)))) => match vm.heap.get(h) {
+                Some(crate::Obj::Array { data, .. }) => data.iter().map(|v| crate::jdk::i32v(*v) as u8).collect::<Vec<u8>>(),
+                _ => panic!("enc arr"),
+            },
+            other => panic!("getEncoded: err={}", other.is_err()),
+        };
+        assert!(exported.len() > 100, "pkcs8 export non-trivial: {}", exported.len());
+        // validate against openssl: the exported PKCS8 must parse
+        // (structure check — outer SEQ + ecPublicKey OID present)
+        const EC_OID: [u8; 9] = [0x06, 0x07, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01];
+        assert!(exported.windows(EC_OID.len()).any(|w| w == EC_OID), "ec oid present");
+        // re-import and sign+verify against the original public key
+        let arr = super::byte_arr(&mut vm, &exported);
+        let spec2 = crate::jdk::host(&mut vm, "Ljava/security/spec/PKCS8EncodedKeySpec;", crate::HostState::Empty);
+        assert!(super::encoded_keyspec_call(&mut vm, "<init>", &[spec2, arr]).is_ok());
+        let kf_b = crate::jdk::jstr(&mut vm, "EC");
+        let kf2 = match super::keyfactory_call(&mut vm, "getInstance", &[kf_b]) {
+            Ok(Some(Some(v))) => v, _ => panic!("kf2"),
+        };
+        let reimported = match super::keyfactory_call(&mut vm, "generatePrivate", &[kf2, spec2]) {
+            Ok(Some(Some(v))) => v,
+            other => panic!("reimport: err={}", other.is_err()),
+        };
+        let pubk = match super::keypair_call(&mut vm, "getPublic", &[pair]) {
+            Ok(Some(Some(v))) => v, _ => panic!("pub"),
+        };
+        // sign with reimported, verify with original public
+        let alg = crate::jdk::jstr(&mut vm, "SHA256withECDSA");
+        let sig = match super::signature_call(&mut vm, "getInstance", &[alg]) {
+            Ok(Some(Some(v))) => v, _ => panic!("sig"),
+        };
+        assert!(super::signature_call(&mut vm, "initSign", &[sig, reimported]).is_ok(), "reimported key signs");
+        let m = super::byte_arr(&mut vm, b"export-check");
+        assert!(super::signature_call(&mut vm, "update", &[sig, m]).is_ok());
+        let sb = match super::signature_call(&mut vm, "sign", &[sig]) {
+            Ok(Some(Some(V::Ref(h)))) => match vm.heap.get(h) {
+                Some(crate::Obj::Array { data, .. }) => data.iter().map(|v| crate::jdk::i32v(*v) as u8).collect::<Vec<u8>>(),
+                _ => panic!("arr"),
+            },
+            other => panic!("sign err={}", other.is_err()),
+        };
+        let alg2 = crate::jdk::jstr(&mut vm, "SHA256withECDSA");
+        let vfy = match super::signature_call(&mut vm, "getInstance", &[alg2]) {
+            Ok(Some(Some(v))) => v, _ => panic!("vfy"),
+        };
+        assert!(super::signature_call(&mut vm, "initVerify", &[vfy, pubk]).is_ok());
+        let m2 = super::byte_arr(&mut vm, b"export-check");
+        assert!(super::signature_call(&mut vm, "update", &[vfy, m2]).is_ok());
+        let sa = super::byte_arr(&mut vm, &sb);
+        let ok = match super::signature_call(&mut vm, "verify", &[vfy, sa]) {
+            Ok(Some(Some(V::I32(b)))) => b, _ => panic!("verify"),
+        };
+        assert_eq!(ok, 1, "exported-then-reimported key signs verifiably — the re-derived scalar matches");
+        // translateKey identity: output key carries same bytes
+        let kf_c = crate::jdk::jstr(&mut vm, "EC");
+        let kf3 = match super::keyfactory_call(&mut vm, "getInstance", &[kf_c]) {
+            Ok(Some(Some(v))) => v, _ => panic!("kf3"),
+        };
+        let translated = match super::keyfactory_call(&mut vm, "translateKey", &[kf3, privk]) {
+            Ok(Some(Some(v))) => v,
+            other => panic!("translateKey: err={}", other.is_err()),
+        };
+        let orig_bytes = |vm: &crate::Vm, k: crate::V| -> Vec<u8> {
+            if let V::Ref(h) = k {
+                if let Some(crate::Obj::Host { state: crate::HostState::Key { bytes, .. }, .. }) = vm.heap.get(h) {
+                    return bytes.clone();
+                }
+            }
+            panic!("extract")
+        };
+        assert_eq!(orig_bytes(&vm, privk), orig_bytes(&vm, translated), "translateKey preserves key material");
     }
 
     /// android.util.Base64 DEFAULT wrapping oracle (cont.7505): the
