@@ -48094,3 +48094,5 @@ negative, especially when the symptom is absence-of-behavior.
 cont.7708 — BalanceTheBall game canvas renders correctly (dark surface, black ellipse target, tilt instructions, Tap-to-reset) — tilt input structurally unverifiable (no accelerometer injection); simpletimetracker blank (104u).
 
 cont.7708b — Indigenous (IndieWeb reader) correct onboarding (red theme, endpoint-explanation copy, ADD ACCOUNT); listmaker contentful (384u).
+
+cont.7709 — Tangram CHAIN VERIFIED: clickview RANDOM PUZZLE hit=true → game board renders correctly (Goal silhouette, Exit control, all 7 tans in the tray with x2 count badges, correct vector piece geometry). Drag-based gameplay input untested (needs hold+drag fidelity); rendering+navigation verified. unjumbleapp contentful (248u).
