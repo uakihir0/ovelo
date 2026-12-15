@@ -6505,8 +6505,20 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 };
                 let (mut off, mut want) = (0usize, usize::MAX);
                 if args.len() > 3 {
-                    off = i64v(args[2]).max(0) as usize;
-                    want = i64v(args[3]).max(0) as usize;
+                    // Reader contract: IndexOutOfBoundsException for
+                    // off<0, len<0, or off+len beyond the destination
+                    // array — silent clamping drops characters mid-copy
+                    // (defect #55).
+                    let raw_off = i64v(args[2]);
+                    let raw_len = i64v(args[3]);
+                    if raw_off < 0 || raw_len < 0 || raw_len > read_dst_len as i64 - raw_off {
+                        return Err(vm.throw_builtin(
+                            "Ljava/lang/IndexOutOfBoundsException;",
+                            &format!("reader read off={raw_off} len={raw_len} array.length={read_dst_len}"),
+                        ));
+                    }
+                    off = raw_off as usize;
+                    want = raw_len as usize;
                 }
                 want = want.min(read_dst_len.saturating_sub(off));
                 let avail = data.len() - *pos;
@@ -39862,6 +39874,57 @@ mod fis_bounds_tests {
                 // '0','1','2','3' land at positions 2..6.
                 assert_eq!(i64v(data[2]), '0' as i64, "pos2");
                 assert_eq!(i64v(data[5]), '3' as i64, "pos5");
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod reader_bounds_tests {
+    use super::*;
+
+    #[test]
+    fn stringreader_read_bounds_contract() {
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let chars: Vec<u16> = "abcdefgh".encode_utf16().collect();
+        let rd = host(
+            &mut vm,
+            "Ljava/io/StringReader;",
+            HostState::Chars(std::rc::Rc::new(chars), 0, 0),
+        );
+        let buf = arr(&mut vm, "[C", vec![V::I32(0); 8]);
+        for (off, len) in [(-1i32, 2i32), (0, -1), (6, 4)] {
+            let r = crate::jdk::call(
+                &mut vm,
+                "Ljava/io/StringReader;",
+                "read",
+                "([CII)I",
+                &[rd, buf, V::I32(off), V::I32(len)],
+            );
+            assert!(r.is_err(), "off={off} len={len} must throw IndexOutOfBounds");
+        }
+        // Exact fit reads the real chars.
+        let r = crate::jdk::call(
+            &mut vm,
+            "Ljava/io/StringReader;",
+            "read",
+            "([CII)I",
+            &[rd, buf, V::I32(2), V::I32(4)],
+        );
+        assert!(matches!(r, Ok(Some(Some(V::I32(4))))), "must read 4 chars");
+        if let V::Ref(bh) = buf {
+            if let Some(Obj::Array { data, .. }) = vm.heap.get(bh) {
+                assert_eq!(i64v(data[2]), 'a' as i64, "pos2");
+                assert_eq!(i64v(data[5]), 'd' as i64, "pos5");
             }
         }
     }
