@@ -46216,3 +46216,5 @@ cont.7279 — host_sockopt_translates_linux_sol_socket_matrix + sh_setsockopt_re
 cont.7279 — lingva correct compose render + correct error degradation (Uh oh backend error — Lingva instances often down in real world too). nocknock/networktoggle dense positives.
 
 cont.7280 — kechi correct board render (pink/blue pieces correct) but piece taps hit-negative (honest). toodoo/anonaddy/hacs dense positives.
+
+cont.7281 — hugassist FLAGSHIP webview render: production HuggingChat welcome fully rendered (correct logo+badge+typography) + LIVE JS animation evidence (logo changed between frames) — AI-chat webview trilogy complete (ChatGPT/Gemini/HuggingChat). Honest: in-webview Start-chatting tap negative (webview hit family).
