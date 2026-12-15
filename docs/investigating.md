@@ -46445,3 +46445,5 @@ cont.7300 — sh_dl_iterate_phdr_reports_loaded_guest_libs pin GREEN first-try (
 cont.7320 — pianoli correct landscape rainbow piano keyboard render (correct spectrum white keys + correct interleaved black keys + correct gear). Honest caveat: key-press visual/audio feedback unverifiable in static capture.
 
 cont.7321 — secuso tapemeasure (family #30) onboarding correct (correct phone bitmap + correct explanation + correct pager) — family consistency confirmed.
+
+cont.7322 — tri.peaks mixed: NEW GAME fires to correct green felt + correct 10♠ card BUT severe layout collapse (elements piled/overlapping — measure-collapse family). Game state live, fidelity broken — NOT playable.
