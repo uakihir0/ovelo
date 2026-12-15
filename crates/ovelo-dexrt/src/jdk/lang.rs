@@ -5343,10 +5343,19 @@ pub(crate) fn class_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<
             // wander into a dead Object branch instead of terminating.
             let is_iface =
                 !d.is_empty() && !d.starts_with('[') && class_is_interface(vm, &d);
-            let sup = host_supers(&d)
-                .first()
-                .map(|x| (*x).to_string())
-                .or_else(|| vm.super_desc(&d));
+            // The dex superclass is exact where a definition exists; the
+            // host table is a flat CONFORMANCE list (interfaces interleaved
+            // with the class chain, most-specific first — String's first
+            // entry is CharSequence), so the superclass is its first
+            // non-interface entry, not its first entry. Answering
+            // CharSequence for String corrupted kotlin-reflect's java type
+            // graphs (reflectrepro gp probes, cont.7263).
+            let sup = vm.super_desc(&d).or_else(|| {
+                host_supers(&d)
+                    .iter()
+                    .find(|x| !class_is_interface(vm, x))
+                    .map(|x| (*x).to_string())
+            });
             match sup {
                 _ if is_iface => Some(Some(V::Ref(0))),
                 Some(sup) => Some(Some(class_obj(vm, sup))),
