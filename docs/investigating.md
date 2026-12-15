@@ -49020,3 +49020,17 @@ cont.7799: SparseArray contract probes all healthy — get/get-default/miss-null
 cont.7800: Math contract probes all healthy — floorDiv/floorMod negative-sign semantics, addExact/multiplyExact overflow ArithmeticException, round half-up (±2.5), min/max NaN propagation, abs(MIN_VALUE) wrap.
 
 cont.7801: Integer/Long contract probes all healthy — parseInt radix, invalid/overflow NFE, decode 0x/#/octal prefixes, toString radix, parseLong MIN_VALUE, toHexString unsigned rendering.
+
+cont.7792 — Fossify Notes create-note chain VERIFIED end-to-end:
+clickview "New note" (hit=true, ActionMenuItemView) → dialog opened →
+typed "test memo" landed in the title field → tapview OK → dialog
+closed and a NEW NOTE TAB titled "test memo" appeared selected in the
+main tab row (screenshots hash-tagged). Two input-harness findings:
+(1) clickview "OK" matched the ButtonBarLayout CONTAINER (aggregated
+text match) instead of the MaterialButton child — hit=false; tapview
+matched the actual button. clickview container-text matching is a
+harness-level footgun for dialog buttons. (2) end-to-end latency is
+brutal: ~25s per input event chain-wide. Fidelity defects: left tab
+label clipped ("neral note"), tab text low-contrast lavender on white
+(theme color fidelity), dialog shows a spurious paste-clipboard icon
+overlapping CANCEL and a stray "<"/">" divider glyph.
