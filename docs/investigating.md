@@ -49406,3 +49406,10 @@ machinery (defect #90 era) already discriminated correctly; the pin
 now insures the behavior permanently. Census: shallow-throw lane
 re-confirmed at floor (5.02 allocs, 1051ns) — all five lanes
 re-confirmed this era. Suite 2224 green.
+
+cont.7821 (prefs childrenNames completed): the in-memory Preferences
+implementation's childrenNames answered constant-empty — preference
+tree enumeration (settings export, migration scans) saw a forest with
+no branches. Now enumerates the first path segment of registered
+descendants under the receiver's path, deduplicated. Probe extended
+into the node-scoping pin. Suite green.
