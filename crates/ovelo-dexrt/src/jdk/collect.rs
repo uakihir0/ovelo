@@ -3073,6 +3073,60 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
                 }
             }
         }
+        "floor" | "ceiling" | "higher" | "lower" => {
+            // NavigableSet element navigation (TreeSet +
+            // ConcurrentSkipListSet) — null when the side has no
+            // element; java throws nothing (defect #134: unresolved
+            // answered null but left every call-site's fallback alive,
+            // which is only coincidentally correct). Non-tree lists
+            // keep falling through — an unordered collection must not
+            // answer these.
+            if !is_tree_set_obj(vm, args[0]) {
+                return Ok(None);
+            }
+            // descendingSet views invert the requested side exactly the
+            // way nav_name does for map views.
+            let nm = nav_name(name, nav_desc(vm, h));
+            let pivot = args.get(1).copied().unwrap_or(V::Ref(0));
+            let items = list_snapshot(vm, h).unwrap_or_default();
+            // lower_bound: first index whose element is >= pivot — the
+            // backing is sorted by construction (tree_insert_value).
+            let mut lo = 0usize;
+            let mut hi = items.len();
+            while lo < hi {
+                let mid = (lo + hi) / 2;
+                let cmp = tree_cmp(vm, h, items[mid], pivot)?;
+                if cmp < 0 {
+                    lo = mid + 1;
+                } else {
+                    hi = mid;
+                }
+            }
+            let exact = lo < items.len() && tree_cmp(vm, h, items[lo], pivot)? == 0;
+            let idx = match nm {
+                "ceiling" => lo,
+                "floor" => {
+                    if exact {
+                        lo
+                    } else {
+                        lo.wrapping_sub(1)
+                    }
+                }
+                "higher" => {
+                    if exact {
+                        lo + 1
+                    } else {
+                        lo
+                    }
+                }
+                _ => lo.wrapping_sub(1), // lower
+            };
+            Some(Some(if idx < items.len() {
+                items[idx]
+            } else {
+                V::Ref(0)
+            }))
+        }
         "peek" | "peekFirst" | "peekLast" => {
             if list_len(vm, h).is_none() {
                 return Ok(None);
@@ -13838,6 +13892,102 @@ mod unmodifiable_tests {
 }
 
 #[cfg(test)]
+mod enumset_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn evm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const TS: &str = "Ljava/util/TreeSet;";
+    const ES: &str = "Ljava/util/EnumSet;";
+    const EM: &str = "Ljava/util/EnumMap;";
+
+    /// TreeSet iterates in sorted order.
+    #[test]
+    fn probe_treeset_sorted_order() {
+        let mut vm = evm();
+        let ts = host(&mut vm, TS, HostState::List(vec![]));
+        let c = jstr(&mut vm, "cherry");
+        let a = jstr(&mut vm, "apple");
+        let b = jstr(&mut vm, "banana");
+        let _ = crate::jdk::call(&mut vm, TS, "add", "(Ljava/lang/Object;)Z", &[ts, c]);
+        let _ = crate::jdk::call(&mut vm, TS, "add", "(Ljava/lang/Object;)Z", &[ts, a]);
+        let _ = crate::jdk::call(&mut vm, TS, "add", "(Ljava/lang/Object;)Z", &[ts, b]);
+        let first = crate::jdk::call(&mut vm, TS, "first", "()Ljava/lang/Object;", &[ts]);
+        let last = crate::jdk::call(&mut vm, TS, "last", "()Ljava/lang/Object;", &[ts]);
+        match (first, last) {
+            (Ok(Some(Some(f))), Ok(Some(Some(l)))) => {
+                assert_eq!(v_to_s(&mut vm, f), "apple");
+                assert_eq!(v_to_s(&mut vm, l), "cherry");
+            }
+            _ => panic!("first/last unresolved"),
+        }
+    }
+
+    /// TreeSet rejects duplicates per SortedSet contract.
+    #[test]
+    fn probe_treeset_duplicate_rejected() {
+        let mut vm = evm();
+        let ts = host(&mut vm, TS, HostState::List(vec![]));
+        let x = jstr(&mut vm, "dup");
+        let _ = crate::jdk::call(&mut vm, TS, "add", "(Ljava/lang/Object;)Z", &[ts, x]);
+        let x2 = jstr(&mut vm, "dup");
+        let r = crate::jdk::call(&mut vm, TS, "add", "(Ljava/lang/Object;)Z", &[ts, x2]);
+        assert!(matches!(r, Ok(Some(Some(V::I32(0))))), "dup add returns false");
+        let sz = crate::jdk::call(&mut vm, TS, "size", "()I", &[ts]);
+        assert!(matches!(sz, Ok(Some(Some(V::I32(1))))), "size stays 1");
+    }
+
+    /// TreeSet floor/ceiling navigation.
+    #[test]
+    fn probe_treeset_floor_ceiling() {
+        let mut vm = evm();
+        let ts = host(&mut vm, TS, HostState::List(vec![]));
+        let a = jstr(&mut vm, "a");
+        let c = jstr(&mut vm, "c");
+        let e = jstr(&mut vm, "e");
+        let _ = crate::jdk::call(&mut vm, TS, "add", "(Ljava/lang/Object;)Z", &[ts, a]);
+        let _ = crate::jdk::call(&mut vm, TS, "add", "(Ljava/lang/Object;)Z", &[ts, c]);
+        let _ = crate::jdk::call(&mut vm, TS, "add", "(Ljava/lang/Object;)Z", &[ts, e]);
+        let d = jstr(&mut vm, "d");
+        let floor = crate::jdk::call(&mut vm, TS, "floor", "(Ljava/lang/Object;)Ljava/lang/Object;", &[ts, d]);
+        let ceiling = crate::jdk::call(&mut vm, TS, "ceiling", "(Ljava/lang/Object;)Ljava/lang/Object;", &[ts, d]);
+        match (floor, ceiling) {
+            (Ok(Some(Some(f))), Ok(Some(Some(ce)))) => {
+                assert_eq!(v_to_s(&mut vm, f), "c");
+                assert_eq!(v_to_s(&mut vm, ce), "e");
+            }
+            _ => panic!("floor/ceiling unresolved"),
+        }
+    }
+
+    /// EnumMap stores by ordinal identity.
+    #[test]
+    fn probe_enummap_put_get() {
+        let mut vm = evm();
+        let em = host(&mut vm, EM, HostState::Map(vec![]));
+        let k = jstr(&mut vm, "KEY_A");
+        let v = jstr(&mut vm, "val");
+        let _ = crate::jdk::call(&mut vm, EM, "put", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", &[em, k, v]);
+        let g = crate::jdk::call(&mut vm, EM, "get", "(Ljava/lang/Object;)Ljava/lang/Object;", &[em, k]);
+        match g {
+            Ok(Some(Some(e))) => assert_eq!(v_to_s(&mut vm, e), "val"),
+            _ => panic!("enummap get unresolved"),
+        }
+    }
+}
+
 mod future_probe_tests {
     use crate::jdk::*;
     use crate::V;

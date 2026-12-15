@@ -48997,3 +48997,5 @@ cont.7794: File path contract probes all healthy — getName/getParent/isAbsolut
 cont.7795: reference/thread contract probes all healthy — WeakReference referent get/clear-null, Thread currentThread/getName/interrupted. Harness lesson banked: host-object ctor probes need the receiver as args[0] with referent at args[1]; passing only the referent makes slot_put a no-op and the probe vacuous.
 
 cont.7796: DecimalFormat contract probes all healthy — #,##0 grouping, 0.00 padding, #.## optional decimals, negative sign.
+
+cont.7797: defect #134 closed — NavigableSet element navigation (floor/ceiling/higher/lower) on TreeSet/ConcurrentSkipListSet was unimplemented: calls fell through list_call's default and answered unresolved/null. Implemented via lower_bound binary search over the sorted-by-construction backing, with nav_name inversion for descendingSet views and null for empty sides (java throws nothing). TreeSet sorted-order/dup-reject and EnumMap put/get probe-verified healthy. Census: shallow-throw re-confirmed 5.02/1318ns.
