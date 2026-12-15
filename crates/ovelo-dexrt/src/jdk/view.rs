@@ -25045,7 +25045,7 @@ pub(crate) fn view_click_by_text(vm: &mut Vm, needle: &str) -> ovelo_error::Resu
     // Find the first matching clickable view again (same ordering the
     // center resolver used: on-screen smallest-y first is approximated
     // here by taking the first scan hit with a listener).
-    fn scan(vm: &mut Vm, h: u32, depth: usize, needle: &str, out: &mut Vec<u32>) {
+    fn scan(vm: &mut Vm, h: u32, depth: usize, needle: &str, out: &mut Vec<(usize, u32)>) {
         if depth > 40 {
             return;
         }
@@ -25062,13 +25062,13 @@ pub(crate) fn view_click_by_text(vm: &mut Vm, needle: &str) -> ovelo_error::Resu
                 .unwrap_or_default();
             let mut matched = false;
             if !txt.is_empty() && txt.to_ascii_lowercase().contains(needle) {
-                out.push(h);
+                out.push((depth, h));
                 matched = true;
             }
             if !matched && is_edit_text(vm, h) {
                 if let Some(hint) = raw_view_hint(vm, h) {
                     if !hint.is_empty() && hint.to_ascii_lowercase().contains(needle) {
-                        out.push(h);
+                        out.push((depth, h));
                         matched = true;
                     }
                 }
@@ -25080,7 +25080,7 @@ pub(crate) fn view_click_by_text(vm: &mut Vm, needle: &str) -> ovelo_error::Resu
                 .and_then(|v| text_value_string(vm, v))
                 .unwrap_or_default();
             if !cd.is_empty() && cd.to_ascii_lowercase().contains(needle) {
-                out.push(h);
+                out.push((depth, h));
                 matched = true;
             }
             if !matched {
@@ -25107,7 +25107,7 @@ pub(crate) fn view_click_by_text(vm: &mut Vm, needle: &str) -> ovelo_error::Resu
                 let mut agg = String::new();
                 deep_text(vm, h, 0, &mut agg);
                 if agg.to_ascii_lowercase().contains(needle) {
-                    out.push(h);
+                    out.push((depth, h));
                 }
             }
         }
@@ -25120,11 +25120,23 @@ pub(crate) fn view_click_by_text(vm: &mut Vm, needle: &str) -> ovelo_error::Resu
         }
     }
     let needle = needle.to_ascii_lowercase();
-    let mut matches: Vec<u32> = Vec::new();
+    let mut matches: Vec<(usize, u32)> = Vec::new();
     for r in key_scan_roots(vm).iter().rev().copied().collect::<Vec<_>>() {
         scan(vm, r, 0, &needle, &mut matches);
     }
-    let Some(&target) = matches.first() else {
+    // Prefer the deepest match: containers whose class name merely
+    // contains "Button" (ButtonBarLayout) aggregate their children's
+    // text and would otherwise shadow the real button inside them
+    // (Fossify Notes new-note dialog, cont.7792). Scan order is
+    // pre-order, so among equal depths the earliest hit wins — same
+    // as the historic first-match behavior for flat hierarchies.
+    let Some(&(best_depth, _)) = matches
+        .iter()
+        .max_by_key(|(d, _)| *d)
+    else {
+        return Ok(false);
+    };
+    let Some(&(_, target)) = matches.iter().find(|(d, _)| *d == best_depth) else {
         return Ok(false);
     };
     if crate::dbg_flag("OVELO_INPUTDBG") {
