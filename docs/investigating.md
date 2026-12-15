@@ -47353,3 +47353,18 @@ cont.7531 — defect #35 FIXED: String.indexOf with a negative fromIndex started
 cont.7583 — fontstylr VERIFIED unicode-transform pipeline: type "abc" → correct per-style outputs (Gothic Fraktur/Script/Gl1tch3d/Bold/SQUARED) with copy buttons — algorithmic text transformation end-to-end. Honest caveat: exotic unicode glyphs partially tofu/fallback — font-coverage gap specimen.
 
 cont.7584 — org.tasks MAJOR APP: onboarding chain verified — Continue without sync fires → correct My Tasks main (empty inbox illustration, correct bottom bar). Honest negative: + FAB tap no effect — compose FAB hit-negative family (AntennaPod/secuso consistent).
+
+cont.7532 — defect #36 FIXED: java.lang.reflect.Array.get/set answered a SILENT NULL (get) or
+  silently dropped the write (set) for negative and over-length indexes — the usize cast made
+  negative huge and the lookup simply missed. Reflective array walkers (Gson/Jackson/kotlinx
+  array adapters) corrupt or lose data instead of surfacing the contract violation. Java
+  throws ArrayIndexOutOfBoundsException; fixed both arms with the length extracted before the
+  heap borrow (borrow-safe), pinned via reflect_array_get_set_throw_on_out_of_bounds_index
+  (negative get + at-length get + negative set throw; valid read intact). Suite 1628 green.
+  ref census 8.00 held (790ns). Fixture-harness lesson banked: python replace anchors that
+  include statements OUTSIDE the re-emitted replacement silently delete them — the original
+  reflect_array_statics test lost its setInt call this way and only the write assertion
+  caught it. Anchor replacements must re-emit the full anchor text.
+  Next: deep census; the negative-index audit vein continues (valueOf(char[],off,count)
+  clamping vs throwing noted as a lenient-but-caller-bug corner, not fixed — java throws
+  IndexOutOfBounds there, low value since input is always a caller bug).
