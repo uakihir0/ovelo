@@ -47658,3 +47658,5 @@ cont.7649 (this session, defect #53): ByteArrayOutputStream.write(byte[],off,len
 cont.7647 — qonvert negative-ish: keypad taps pixel-identical (clean timing) + tapview "7" no-match — custom keypad input blocked. Hi-fi converter UI renders though.
 
 cont.7648 — secuso solitaire: tapview NEXT advances pager partially but final page renders half-scrolled (content horizontally clipped mid-transition — viewpager-stall evidence) and OKAY never fires. Blocked by viewpager-stall family. shoppinglistcalc dark moderate. Coordinate-conversion measurement: capture 428x880, black chrome rows 0-25, content y 26-880 (height 854) → correct conversion logical_y=(py-26)*780/854, logical_x=px*360/428. Refinement marginal vs prior heuristic; qonvert keypad failure is genuine hit-negative not coordinate error.
+
+cont.7649 — tobiasbielefeld.solitaire: stuck at solid splash at 9s negative.
