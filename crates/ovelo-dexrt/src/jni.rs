@@ -3070,6 +3070,45 @@ fn jni_test_vm_lock() -> std::sync::MutexGuard<'static, ()> {
 }
 
 #[test]
+fn static_int_field_roundtrip_through_jni() {
+    // static field pin (cont.7324): GetStaticIntField/SetStaticIntField
+    // carry native configuration into class-level state (feature flags,
+    // native library version counters). Typed conversion must be exact
+    // or dex-side sget sees corrupted values.
+    use ovelo_dex::testdex::{build, C};
+    let (bytes, _ix) = build(&[C {
+        ext: false,
+        class: "Ltest/T;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[("I", "counter")],
+        ifields: &[],
+        methods: vec![],
+    }]);
+    let mut host_vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let _jni_test_vm_lock = jni_test_vm_lock();
+    with_vm(&mut host_vm, |_v| {
+        let mut v = vm();
+        let ci = v.type_index_of("Ltest/T;").unwrap();
+        let g = v
+            .find_field_by_name(ci, "counter", true, Some("I"))
+            .expect("static field resolves");
+        v.jni_fids.push(g);
+        let fid = v.jni_fids.len() as u64;
+        drop(v);
+        assert_eq!(get_static_int_field(0, 0, fid), 0, "fresh static zero");
+        set_static_int_field(0, 0, fid, 77);
+        assert_eq!(get_static_int_field(0, 0, fid) as i32, 77, "roundtrip");
+        set_static_int_field(0, 0, fid, i32::MIN as u64);
+        assert_eq!(
+            get_static_int_field(0, 0, fid) as i32,
+            i32::MIN,
+            "i32::MIN bit-exact"
+        );
+    });
+}
+
+#[test]
 fn call_static_double_method_bit_exact_roundtrip() {
     // double jvalue pin (cont.7323): JNI doubles cross as bit patterns
     // in jvalue.d — NaN payloads, negative zero, and subnormals must
