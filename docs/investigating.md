@@ -46509,3 +46509,5 @@ cont.7319 — call_static_long_method_marshals_wide_args pin GREEN first-try (jn
 cont.7333 — bookstash high-fidelity compose render positive (correct dark theme + correct tab counts + correct empty state + correct 5-tab nav with badge) but Discover bottom-nav tap hit-negative — compose nav-hit negative specimen (consistent with compose hit family).
 
 cont.7334 — balancetheball correct physics-game render (correct ball+target+instructions, tilt-untestable on desktop). concertdiary correct high-fidelity render (correct branding + correct empty state). fennec_fdroid (Firefox) no window captured — heavyweight browser startup negative specimen.
+
+cont.7335 — meteocool mixed: onboarding chain fires (CONTINUE → correct Location Access page) but bitmap-placement artifact (mascot overlaps ALLOW button) and post-onboarding map webview renders blank-white — webview-blank negative specimen (unlike Google Maps/YouTube which render; meteocool uses tile-canvas JS possibly hitting unimplemented webview surface).
