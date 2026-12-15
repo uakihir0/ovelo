@@ -47975,3 +47975,5 @@ precisely (transformLatest whose body collects an infinite inner flow).
 concurrently and gate scripts pkill -f "ovelo run" indiscriminately,
 plus input focus contamination. Gates and probes are mutually exclusive
 in BOTH directions — even passive probes die. r41 must run clean.
+
+cont.7690 — large-app stall wave 2: Element (im.vector.app, Matrix client) reproducibly stalls even EARLIER — boot reaches "activity im.vector.app.features.MainActivity" but never prints "dexes verified" (40s timeout, cold-boot ruled out, zero windows). Stall-point gradient: small apps boot fine; Thunderbird/DAVdroid stall POST-verify; Element stalls PRE/DURING-verify. Consistent with an interpreter/verification scaling wall on large multi-dex apps. VLC remains the notable large-app counterexample (boots fully). Element ALSO shows Manifest signing-certificate parse failure at boot (benign per prior art). Note: APK files in ~/ovelo-work/apks are being deleted by concurrent-session cleanup (same interference class as /tmp wipes) — store copies unaffected.
