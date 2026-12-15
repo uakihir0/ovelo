@@ -5520,6 +5520,7 @@ mod uuid_probe_tests {
     }
 }
 
+#[cfg(test)]
 mod objects_probe_tests {
     use crate::jdk::*;
     use crate::V;
