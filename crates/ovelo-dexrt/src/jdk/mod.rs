@@ -9217,7 +9217,9 @@ fn jul_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
                 // Name or integer parse — the documented contract answers
                 // the standard level objects for their names and accepts
                 // numeric strings directly.
-                let t = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+                // static method — real invoke-static passes the string at
+                // args[0] with no receiver placeholder (cont.7411 audit)
+                let t = sv(vm, args.first().copied().unwrap_or(V::Ref(0))).unwrap_or_default();
                 let v = match t.as_str() {
                     "SEVERE" => 1000,
                     "WARNING" => 900,
