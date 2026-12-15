@@ -49200,3 +49200,11 @@ to GMT explicitly (a zoned-math validation in itself). Probe pins:
 January long / Jan short / Thursday for epoch 0 in GMT. Suite 2204
 green (one flaky-looking transient failure in the first run did not
 reproduce in the verification rerun — watching).
+
+cont.7813 (defect: FileLock.isValid constant-true): release()/close()
+were no-ops and isValid answered true unconditionally — a released
+file lock kept claiming exclusive ownership of the region, so
+multi-access coordination code (database files, lock-file protocols)
+believed stale guards. release/close now invalidate the lock and
+isValid reads the real state (failing-first pin: fresh lock valid,
+released lock invalid). Suite green.
