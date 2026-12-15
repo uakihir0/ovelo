@@ -3070,6 +3070,20 @@ fn jni_test_vm_lock() -> std::sync::MutexGuard<'static, ()> {
 }
 
 #[test]
+fn sig_return_extracts_return_descriptor() {
+    // sig_return pin (cont.7306): JNI signatures carry the return type
+    // after the ')' — boxing, register widths, and CallXxxMethod
+    // dispatch all key off this extraction. Object descriptors keep
+    // their full L...; shape, arrays keep brackets, void is "V".
+    assert_eq!(sig_return("(I)C"), "C");
+    assert_eq!(sig_return("()V"), "V");
+    assert_eq!(sig_return("(Ljava/lang/String;)Ljava/lang/Object;"), "Ljava/lang/Object;");
+    assert_eq!(sig_return("(J)[B"), "[B");
+    assert_eq!(sig_return("(ID)[[I"), "[[I");
+    assert_eq!(sig_return("broken-no-paren"), "V", "malformed falls back to void");
+}
+
+#[test]
 fn cstr_ro_reads_nul_terminated_bytes_and_null_is_empty() {
     // cstr_ro pin (cont.7305): the workhorse behind every native shim
     // string argument — a bad read here corrupts dlopen paths, JNI
