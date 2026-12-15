@@ -48431,3 +48431,5 @@ fixes landed — Arrays.toString elements through v_to_s plus Collections
 wrapper delegation — verifying the diagnostic-driven-fix loop end-to-end.
 
 cont.7757: probe-verified healthy veins (no defects — regression pins): String java-11 surface (repeat/isBlank/strip incl. negative-repeat IAE), java.time (LocalDate parse/plusDays month-rollover/isBefore, invalid-date DateTimeParseException, LocalTime, Instant epoch roundtrip), BigDecimal/BigInteger exact arithmetic (0.1+0.2=0.3 exactness, 1.1² scale, nonterminating-divide ArithmeticException, compareTo scale-blind vs equals scale-aware, bigint beyond-i64 addition). Suite 1934.
+
+cont.7758: defect #112 closed — Stream.limit/skip silently clamped negative counts to zero instead of throwing IllegalArgumentException; java validates eagerly at the method call regardless of stream laziness. Both the lazy-chain composition site and the eager lane now throw. Probes pin the negative-throws contract plus positive-limit regression guard. Optional vein found already saturated (prior-era probes cover null contracts/empty-get/Objects). Suite green post-merge.

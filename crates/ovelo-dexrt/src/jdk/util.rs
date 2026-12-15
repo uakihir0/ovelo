@@ -2442,6 +2442,18 @@ pub(crate) fn call(
                             "takeWhile" => Some((CHAIN_TAKEWHILE, args.get(1).copied().unwrap_or(V::Ref(0)), in_kind)),
                             "dropWhile" => Some((CHAIN_DROPWHILE, args.get(1).copied().unwrap_or(V::Ref(0)), in_kind)),
                             "limit" | "skip" => {
+                                // java: negative maxSize/n is
+                                // IllegalArgumentException at the METHOD
+                                // CALL — streams validate eagerly, not at
+                                // terminal evaluation (defect #112).
+                                let n = i64num(args.get(1).copied().unwrap_or(V::I64(0)));
+                                if n < 0 {
+                                    vm.host_throw_builtin(
+                                        "Ljava/lang/IllegalArgumentException;",
+                                        &format!("{name} negative count: {n}"),
+                                    );
+                                    return Ok(None);
+                                }
                                 let op = if name == "limit" { CHAIN_LIMIT } else { CHAIN_SKIP };
                                 Some((op, args.get(1).copied().unwrap_or(V::I64(0)), in_kind))
                             }
@@ -2546,13 +2558,27 @@ pub(crate) fn call(
                             }
                         }
                         "limit" => {
-                            let n =
-                                i64num(args.get(1).copied().unwrap_or(V::I64(0))).max(0) as usize;
+                            let raw = i64num(args.get(1).copied().unwrap_or(V::I64(0)));
+                            if raw < 0 {
+                                vm.host_throw_builtin(
+                                    "Ljava/lang/IllegalArgumentException;",
+                                    &format!("limit negative count: {raw}"),
+                                );
+                                return Ok(None);
+                            }
+                            let n = raw as usize;
                             Some(Some(stream_like(vm, class, this, items.into_iter().take(n).collect())))
                         }
                         "skip" => {
-                            let n =
-                                i64num(args.get(1).copied().unwrap_or(V::I64(0))).max(0) as usize;
+                            let raw = i64num(args.get(1).copied().unwrap_or(V::I64(0)));
+                            if raw < 0 {
+                                vm.host_throw_builtin(
+                                    "Ljava/lang/IllegalArgumentException;",
+                                    &format!("skip negative count: {raw}"),
+                                );
+                                return Ok(None);
+                            }
+                            let n = raw as usize;
                             Some(Some(stream_like(vm, class, this, items.into_iter().skip(n).collect())))
                         }
                         // Primitive-specialized terminals were missing
@@ -5799,6 +5825,62 @@ mod resource_bundle_tests {
             }
             _ => panic!("getObject must read back the value"),
         }
+    }
+}
+
+mod stream_contract_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn svm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    fn list_stream(vm: &mut crate::Vm) -> V {
+        let l = host(vm, "Ljava/util/ArrayList;", HostState::List(vec![]));
+        let item = jstr(vm, "a");
+        let _ = crate::jdk::call(vm, "Ljava/util/ArrayList;", "add", "(Ljava/lang/Object;)Z", &[l, item]);
+        let r = crate::jdk::call(vm, "Ljava/util/ArrayList;", "stream", "()Ljava/util/stream/Stream;", &[l]);
+        match r {
+            Ok(Some(Some(s))) => s,
+            other => panic!("stream unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+
+    /// java contract: Stream.limit(-1) throws IllegalArgumentException.
+    #[test]
+    fn probe_stream_limit_negative_throws() {
+        let mut vm = svm();
+        let st = list_stream(&mut vm);
+        let r = crate::jdk::call(&mut vm, "Ljava/util/stream/Stream;", "limit", "(J)Ljava/util/stream/Stream;", &[st, V::I64(-1)]);
+        assert!(matches!(r, Err(_)), "limit(-1) must throw IAE");
+    }
+
+    /// java contract: Stream.skip(-1) throws IllegalArgumentException.
+    #[test]
+    fn probe_stream_skip_negative_throws() {
+        let mut vm = svm();
+        let st = list_stream(&mut vm);
+        let r = crate::jdk::call(&mut vm, "Ljava/util/stream/Stream;", "skip", "(J)Ljava/util/stream/Stream;", &[st, V::I64(-1)]);
+        assert!(matches!(r, Err(_)), "skip(-1) must throw IAE");
+    }
+
+    /// positive limit still works — regression guard.
+    #[test]
+    fn probe_stream_limit_positive() {
+        let mut vm = svm();
+        let st = list_stream(&mut vm);
+        let r = crate::jdk::call(&mut vm, "Ljava/util/stream/Stream;", "limit", "(J)Ljava/util/stream/Stream;", &[st, V::I64(5)]);
+        assert!(matches!(r, Ok(Some(Some(_)))), "positive limit fine");
     }
 }
 
