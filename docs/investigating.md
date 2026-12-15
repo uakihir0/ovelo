@@ -46661,3 +46661,6 @@ cont.7367 — tsukanov counter hit-negative: correct chrome + count 0 but center
 
 cont.7368 — phosphor correct no-camera degradation with accurate monospaced phosphor aesthetic.
 cont.7369 — starpath permission-introspection positive: accurate per-permission status dashboard (Notification Access OFF ✗ / Notifications ON ✓ / Battery unrestricted ✓ / Delivery BLOCKED ✗ with correct Zepp/Gadgetbridge remediation / Background Listener ✓) — introspection family accumulates.
+
+cont.7370 — lunadial correct live clock/date (correct day-of-week alignment).
+cont.7371 — contactsimport correct 3-step wizard + accurate contact-account introspection (My Contacts 0) — honest note: tab title overlap (measure family).
