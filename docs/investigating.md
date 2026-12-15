@@ -46282,3 +46282,6 @@ cont.7292 — elf_loader_dedups_repeated_soname_loads pin GREEN (+1 test, native
 cont.7291 — justchess menu chain positive (Single Player → Black/White chooser correct, honest text overlap) but board NEGATIVE: after White the screen shows decorative piece bitmaps + NEW GAME but NO chessboard — board canvas missing (canvas-family); NEW GAME tap no-op. NOT playable.
 
 cont.7292 — openbeauty (Open Beauty Facts, MAJOR) deep onboarding chain positive: welcome pager correct → SKIP fires to correct analytics consent (DECLINE/GRANT) → DECLINE fires to correct main screen — correct barcode-cosmetics logo + correct tagline + correct bottom nav Scan/Compare/Home/History/Your lists + correct search bar. Onboarding end-to-end.
+
+cont.7293 — anuto tower-defense NEGATIVE: correct HUD chrome (MENU/2X/NEXT WAVE + tower context menu STRATEGY/LOCK TARGET/ENHANCE/UPGRADE/SELL) but game field canvas black (game-surface family); tutorial chain flaky. NOT playable.
+cont.7294 — quelltext memory menu correct (speaker/grid icons + paper-card bitmaps + difficulty dots) but card tap no-op (custom-canvas hit family candidate).
