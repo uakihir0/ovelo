@@ -46291,3 +46291,5 @@ cont.7293 — anuto tower-defense NEGATIVE: correct HUD chrome (MENU/2X/NEXT WAV
 cont.7294 — quelltext memory menu correct (speaker/grid icons + paper-card bitmaps + difficulty dots) but card tap no-op (custom-canvas hit family candidate).
 
 cont.7295 — blockpuzzle DEEP CHAIN positive: starfield menu (correct particle animation) → STONE WARS fires to correct story screen → Continue fires to correct navigation (correct game-state introspection Position/Gravitation/Planet) → Liberate planet fires to correct GAMEPLAY — 10x10 grid + correct piece tray + Score HUD. Honest caveat: swipe-drag piece interaction ambiguous — tray pieces changed across frames but Score stayed 0; placement unconfirmed — NOT counted playable.
+
+cont.7296 — iitc_mobile onboarding chain positive: correct welcome → SKIP fires to correct IITC splash (correct logo render). Honest caveat: intel map webview behind splash not observed within window (login-gated in practice).
