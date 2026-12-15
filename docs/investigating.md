@@ -49307,3 +49307,16 @@ reads delegate live. Failing-first pins: mutation rejection, read
 liveness, null-element NPE, duplicate IAE for both Set.of and Map.of.
 Census: scalar lane re-confirmed at floor (4.00 allocs, 891ns).
 Suite 2212 green.
+
+cont.7799 — moneytracker ADD INCOME chain: clickview hits and the
+full Add-income form opens (correct current date 2026-12-15, time,
+Default account row, Price/Title/Notes fields, save FAB). CRITICAL
+FIDELITY PIN: the category field displays
+"androidx/appcompat/widget/AppCompatAutoCompleteTextView@2c..." — a
+raw object toString as user-visible text. Same family as UnicodePad's
+l$b@460a font-name leak but now blocking a form field in a finance
+app. Either the dex toString override is not being invoked through
+the stringification path, or a view object itself is being fed as
+text upstream. Lane target: audit the object→string conversion paths
+(adapter getView text binding + setText non-String values) for
+default-Object-toString fallthrough.
