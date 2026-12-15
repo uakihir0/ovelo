@@ -49174,3 +49174,19 @@ JDK-contract commits. Bisect pending — reproduction is deterministic at
 during investigation (`delete from tasks`); recreated rows are
 test-generated. If tasks-firstboot depends on seeded content the fixture
 may need reseeding.
+
+cont.7796 — breadth sweep of 12 popular apps (stddev-classified):
+11/12 render content windows. HIGH FIDELITY: ProtonVPN welcome
+(branded purple button, two-tone logo text), Aegis welcome (logo
+artwork, import button), Aurora Store onboarding (menu rows + icons,
+Skip/Next), OpenDocument Reader main, OpenCalculator full Material3
+keypad. PARTIAL: etar header correct but month grid empty (content
+fill), retromusic/pulsemusic bottom-nav shell with empty content —
+NOTE media players may be CORRECT empty states since MediaStore
+indexing of shared-storage seed files is unverified (seed tones exist
+in emulated/0/Music since a prior session). fedilab.openmaps NOWIN.
+OpenCalculator input chain: clickview hits on Material3 buttons all
+hit=true (7/+/3/=), expression "7+3" accumulates in display — but the
+evaluation result never appears (either deep-dex evaluation defect or
+extreme latency); ripple/press-state overlays render as stuck white
+rectangles (fidelity defect).
