@@ -2671,22 +2671,54 @@ pub(crate) fn call(
                 };
                 Some(Some(V::I32(v)))
             }
+            // doInput/useCaches are real readable state like doOutput —
+            // the no-op+constant-true pair contradicted the guest's own
+            // setter call when it re-read the flag.
+            "setDoInput" => {
+                if let Some(V::Ref(h)) = args.first() {
+                    pseudo_set(vm, *h, P_CONN_DOINPUT, args.get(1).copied().unwrap_or(V::I32(1)));
+                }
+                Some(None)
+            }
+            "setUseCaches" => {
+                if let Some(V::Ref(h)) = args.first() {
+                    pseudo_set(vm, *h, P_CONN_USECACHES, args.get(1).copied().unwrap_or(V::I32(1)));
+                }
+                Some(None)
+            }
             "connect"
             | "disconnect"
-            | "setDoInput"
             | "setConnectTimeout"
             | "setReadTimeout"
             | "setChunkedStreamingMode"
             | "setFixedLengthStreamingMode"
-            | "setUseCaches"
             | "setIfModifiedSince"
             | "setInstanceFollowRedirects" => Some(None),
             // follow-redirects defaults true per the URLConnection
             // contract; the runtime's own fetch follows them regardless.
-            "getFollowRedirects" | "getInstanceFollowRedirects" | "getUseCaches" => {
+            "getFollowRedirects" | "getInstanceFollowRedirects" => {
                 Some(Some(V::I32(1)))
             }
-            "getDoInput" => Some(Some(V::I32(1))),
+            "getUseCaches" => {
+                let v = match args.first().copied() {
+                    Some(V::Ref(h)) => match pseudo_get(vm, h, P_CONN_USECACHES) {
+                        Some(V::I32(x)) => x,
+                        _ => 1,
+                    },
+                    _ => 1,
+                };
+                Some(Some(V::I32(v)))
+            }
+            "getDoInput" => {
+                let v = match args.first().copied() {
+                    Some(V::Ref(h)) => match pseudo_get(vm, h, P_CONN_DOINPUT) {
+                        Some(V::I32(x)) => x,
+                        _ => 1,
+                    },
+                    _ => 1,
+                };
+                Some(Some(V::I32(v)))
+            }
             // HostnameVerifier beans — mint opaque verifier objects;
             // verification itself is rustls's job below the java
             // surface, so these are pure tokens for the API contract.
@@ -27547,6 +27579,8 @@ const P_INET_HOST: u32 = u32::MAX - 919;
 const P_INET_PORT: u32 = u32::MAX - 920;
 const P_STREAM_MARK: u32 = u32::MAX - 6102;
 const P_FILELOCK_VALID: u32 = u32::MAX - 7005;
+const P_CONN_DOINPUT: u32 = u32::MAX - 7006;
+const P_CONN_USECACHES: u32 = u32::MAX - 7007;
 const P_PUSHBACK: u32 = u32::MAX - 6121;
 const P_SOCKET_TLS: u32 = u32::MAX - 921;
 const P_SOCKET_PEER: u32 = u32::MAX - 922;
@@ -41535,6 +41569,57 @@ mod file_roundtrip_probe_tests {
         let b2 = crate::jdk::call(&mut vm, "Ljava/io/FileInputStream;", "read", "()I", &[fis]);
         assert!(matches!(b1, Ok(Some(Some(V::I32(65))))) && matches!(b2, Ok(Some(Some(V::I32(66))))),
             "append preserves: {:?}/{:?}", matches!(b1, Ok(Some(Some(V::I32(65))))), matches!(b2, Ok(Some(Some(V::I32(66))))));
+    }
+}
+
+#[cfg(test)]
+mod urlconnection_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    const UC: &str = "Ljava/net/URLConnection;";
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// defect: setDoInput(false)/setUseCaches(false) were void no-ops
+    /// while the getters answered constant true — the guest's own
+    /// configuration contradicted itself on re-read.
+    #[test]
+    fn probe_doinput_usecaches_roundtrip() {
+        let mut vm = avm();
+        let c = host(&mut vm, UC, HostState::Empty);
+        // defaults are true per the URLConnection contract
+        match crate::jdk::call(&mut vm, UC, "getDoInput", "", &[c]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "doInput defaults true"),
+            _ => panic!("getDoInput unresolved"),
+        }
+        let _ = crate::jdk::call(&mut vm, UC, "setDoInput", "", &[c, V::I32(0)]);
+        match crate::jdk::call(&mut vm, UC, "getDoInput", "", &[c]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "setDoInput(false) reads back"),
+            _ => panic!("getDoInput unresolved"),
+        }
+        let _ = crate::jdk::call(&mut vm, UC, "setUseCaches", "", &[c, V::I32(0)]);
+        match crate::jdk::call(&mut vm, UC, "getUseCaches", "", &[c]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "setUseCaches(false) reads back"),
+            _ => panic!("getUseCaches unresolved"),
+        }
+        // a fresh connection still defaults true
+        let c2 = host(&mut vm, UC, HostState::Empty);
+        match crate::jdk::call(&mut vm, UC, "getUseCaches", "", &[c2]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "useCaches defaults true"),
+            _ => panic!("getUseCaches unresolved"),
+        }
     }
 }
 

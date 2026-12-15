@@ -622,12 +622,36 @@ pub(crate) fn call(
             V::Ref(sh) => {
                 // Host collections in this runtime are List-backed
                 // regardless of the interface they pose as, so the one
-                // extraction covers List/Set/Queue carriers.
+                // extraction covers List/Set/Queue carriers. The copy
+                // is genuinely immutable (java 10 contract): null
+                // elements NPE and mutation throws UOE — same wrapper
+                // mechanism as the java 9 factories.
                 let items = match vm.heap.get(sh) {
                     Some(Obj::Host { state: HostState::List(l), .. }) => l.clone(),
                     _ => vec![],
                 };
-                Some(Some(host(vm, class, HostState::List(items))))
+                for it in &items {
+                    if matches!(it, V::Ref(0) | V::I32(0)) {
+                        return Err(vm.throw_builtin(
+                            "Ljava/lang/NullPointerException;",
+                            "copyOf null element",
+                        ));
+                    }
+                }
+                let backing = host(vm, class, HostState::List(items));
+                let w = host(
+                    vm,
+                    if class == "Ljava/util/Set;" {
+                        "Ljava/util/Collections$UnmodifiableSet;"
+                    } else {
+                        "Ljava/util/Collections$UnmodifiableList;"
+                    },
+                    HostState::Empty,
+                );
+                if let V::Ref(wh) = w {
+                    pseudo_set(vm, wh, P_UNMOD_BACKING, backing);
+                }
+                Some(Some(w))
             }
             _ => Some(Some(host(vm, class, HostState::List(vec![])))),
         }
@@ -637,16 +661,79 @@ pub(crate) fn call(
         // state serves both: read-only semantics hold because guests
         // reach mutation through the instance arms, and an immutable
         // distinction has not been needed by any consumer so far.
-        Some(Some(host(vm, class, HostState::List(args.to_vec()))))
+        // java 9 immutable factories: null elements NPE at construction,
+        // Set duplicates throw IAE, and the result genuinely rejects
+        // mutation — the bare mutable List let guests corrupt what they
+        // believed was frozen state.
+        let nullish = |v: V| matches!(v, V::Ref(0) | V::I32(0));
+        for a in args {
+            if nullish(*a) {
+                return Err(vm.throw_builtin(
+                    "Ljava/lang/NullPointerException;",
+                    "immutable factory null element",
+                ));
+            }
+        }
+        if class == "Ljava/util/Set;" {
+            for i in 0..args.len() {
+                for j in (i + 1)..args.len() {
+                    if value_eq(vm, args[i], args[j]) {
+                        return Err(vm.throw_builtin(
+                            "Ljava/lang/IllegalArgumentException;",
+                            "duplicate element",
+                        ));
+                    }
+                }
+            }
+        }
+        let backing = host(vm, class, HostState::List(args.to_vec()));
+        let w = host(
+            vm,
+            if class == "Ljava/util/Set;" {
+                "Ljava/util/Collections$UnmodifiableSet;"
+            } else {
+                "Ljava/util/Collections$UnmodifiableList;"
+            },
+            HostState::Empty,
+        );
+        if let V::Ref(wh) = w {
+            pseudo_set(vm, wh, P_UNMOD_BACKING, backing);
+        }
+        Some(Some(w))
     } else if class == "Ljava/util/Map;" && name == "of" {
-        // Map.of(k1, v1, k2, v2, …) — alternating key/value arguments.
+        // Map.of(k1, v1, k2, v2, …) — alternating key/value arguments;
+        // null keys/values NPE, duplicate keys IAE, mutation UOE.
+        let nullish = |v: V| matches!(v, V::Ref(0) | V::I32(0));
         let mut pairs = Vec::new();
         let mut i = 0;
         while i + 1 < args.len() {
+            if nullish(args[i]) || nullish(args[i + 1]) {
+                return Err(vm.throw_builtin(
+                    "Ljava/lang/NullPointerException;",
+                    "immutable factory null key/value",
+                ));
+            }
+            for &(pk, _) in &pairs {
+                if value_eq(vm, pk, args[i]) {
+                    return Err(vm.throw_builtin(
+                        "Ljava/lang/IllegalArgumentException;",
+                        "duplicate key",
+                    ));
+                }
+            }
             pairs.push((args[i], args[i + 1]));
             i += 2;
         }
-        Some(Some(host(vm, class, HostState::Map(pairs))))
+        let backing = host(vm, class, HostState::Map(pairs));
+        let w = host(
+            vm,
+            "Ljava/util/Collections$UnmodifiableMap;",
+            HostState::Empty,
+        );
+        if let V::Ref(wh) = w {
+            pseudo_set(vm, wh, P_UNMOD_BACKING, backing);
+        }
+        Some(Some(w))
     } else if class == "Ljava/security/SecureRandom;" {
         if name == "generateSeed" {
             // Self-seeding entropy read straight from the OS source — same
@@ -17083,6 +17170,104 @@ mod atomic_probe_tests {
         let g = crate::jdk::call(&mut vm, "Ljava/util/concurrent/ConcurrentHashMap;", "get", "", &[m, k]);
         match g {
             Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).as_deref(), Some("v1"), "value unchanged after failed putIfAbsent"),
+            _ => panic!("get unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod immutable_factory_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// defect: List.of mutations silently succeeded — java's immutable
+    /// factories throw UnsupportedOperationException on every mutating
+    /// call, and guests probing immutability (defensive-copy elision)
+    /// corrupted what they believed was frozen state.
+    #[test]
+    fn probe_list_of_rejects_mutation() {
+        let mut vm = avm();
+        let a = jstr(&mut vm, "a");
+        let b = jstr(&mut vm, "b");
+        let l = match crate::jdk::call(&mut vm, "Ljava/util/List;", "of", "", &[a, b]) {
+            Ok(Some(Some(l))) => l,
+            _ => panic!("List.of unresolved"),
+        };
+        let c = jstr(&mut vm, "c");
+        let r = crate::jdk::call(&mut vm, "Ljava/util/List;", "add", "", &[l, c]);
+        assert!(r.is_err(), "add on List.of must throw UOE");
+    }
+
+    /// List.of reads still work through the immutable wrapper.
+    #[test]
+    fn probe_list_of_reads_live() {
+        let mut vm = avm();
+        let a = jstr(&mut vm, "x");
+        let l = match crate::jdk::call(&mut vm, "Ljava/util/List;", "of", "", &[a]) {
+            Ok(Some(Some(l))) => l,
+            _ => panic!("List.of unresolved"),
+        };
+        match crate::jdk::call(&mut vm, "Ljava/util/List;", "size", "", &[l]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1),
+            _ => panic!("size unresolved"),
+        }
+        match crate::jdk::call(&mut vm, "Ljava/util/List;", "get", "", &[l, V::I32(0)]) {
+            Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).as_deref(), Some("x")),
+            _ => panic!("get unresolved"),
+        }
+    }
+
+    /// java: null elements NPE at construction time.
+    #[test]
+    fn probe_list_of_null_element_throws() {
+        let mut vm = avm();
+        let a = jstr(&mut vm, "a");
+        let r = crate::jdk::call(&mut vm, "Ljava/util/List;", "of", "", &[a, V::Ref(0)]);
+        assert!(r.is_err(), "null element must NPE");
+    }
+
+    /// java: Set.of with duplicates throws IllegalArgumentException.
+    #[test]
+    fn probe_set_of_duplicate_throws() {
+        let mut vm = avm();
+        let a = jstr(&mut vm, "dup");
+        let a2 = jstr(&mut vm, "dup");
+        let r = crate::jdk::call(&mut vm, "Ljava/util/Set;", "of", "", &[a, a2]);
+        assert!(r.is_err(), "duplicate element must throw IAE");
+    }
+
+    /// Map.of duplicate keys throw; mutation through the view throws.
+    #[test]
+    fn probe_map_of_contracts() {
+        let mut vm = avm();
+        let k = jstr(&mut vm, "k");
+        let k2 = jstr(&mut vm, "k");
+        let v1 = jstr(&mut vm, "v1");
+        let v2 = jstr(&mut vm, "v2");
+        let dup = crate::jdk::call(&mut vm, "Ljava/util/Map;", "of", "", &[k, v1, k2, v2]);
+        assert!(dup.is_err(), "duplicate key must throw IAE");
+        let ka = jstr(&mut vm, "ka");
+        let m = match crate::jdk::call(&mut vm, "Ljava/util/Map;", "of", "", &[ka, v1]) {
+            Ok(Some(Some(m))) => m,
+            _ => panic!("Map.of unresolved"),
+        };
+        let r = crate::jdk::call(&mut vm, "Ljava/util/Map;", "put", "", &[m, ka, v2]);
+        assert!(r.is_err(), "put on Map.of must throw UOE");
+        match crate::jdk::call(&mut vm, "Ljava/util/Map;", "get", "", &[m, ka]) {
+            Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).as_deref(), Some("v1"), "reads live"),
             _ => panic!("get unresolved"),
         }
     }
