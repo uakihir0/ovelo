@@ -1299,4 +1299,54 @@ mod tests {
         assert!(matches!(V::default_for("Ljava/lang/String;"), V::Ref(0)));
         assert!(matches!(V::default_for("[I"), V::Ref(0)));
     }
+
+    /// PaintState::draw_argb pin (cont.7336): untinted paint draws its
+    /// own color verbatim; a color-filter tint contributes its RGB
+    /// with alpha MULTIPLIED by the paint alpha (PorterDuff SRC_IN
+    /// semantics) — the alpha arithmetic is the classic off-by-one
+    /// (255 vs 256 divisor) corruption source.
+    #[test]
+    fn paint_draw_argb_tint_alpha_multiplies() {
+        use super::PaintState;
+        let p = PaintState {
+            argb: 0xFF112233u32 as i32,
+            tint_argb: None,
+            text_size: 0.0,
+            text_scale_x: 1.0,
+            align: 0,
+            style: 0,
+            stroke_w: 0.0,
+            fake_bold: false,
+            blend_mode: 0,
+        };
+        assert_eq!(p.draw_argb(), 0xFF112233u32 as i32, "untinted verbatim");
+        // full-alpha tint over full-alpha paint: tint color, alpha intact
+        let tinted = PaintState { tint_argb: Some(0xFF00FF00u32 as i32), ..PaintState {
+            argb: 0xFF112233u32 as i32,
+            tint_argb: None,
+            text_size: 0.0,
+            text_scale_x: 1.0,
+            align: 0,
+            style: 0,
+            stroke_w: 0.0,
+            fake_bold: false,
+            blend_mode: 0,
+        } };
+        assert_eq!(tinted.draw_argb(), 0xFF00FF00u32 as i32, "full-alpha tint");
+        // half-alpha paint + full-alpha tint: alpha halves (128*255/255=128)
+        let half = PaintState { argb: 0x80112233u32 as i32, tint_argb: Some(0xFF00FF00u32 as i32), ..PaintState {
+            argb: 0,
+            tint_argb: None,
+            text_size: 0.0,
+            text_scale_x: 1.0,
+            align: 0,
+            style: 0,
+            stroke_w: 0.0,
+            fake_bold: false,
+            blend_mode: 0,
+        } };
+        let got = half.draw_argb() as u32;
+        assert_eq!(got >> 24, 128, "alpha multiplied");
+        assert_eq!(got & 0x00FFFFFF, 0x00FF00, "rgb from tint");
+    }
 }

@@ -46549,3 +46549,5 @@ cont.7333 — aot_compiled_sub_mul_operand_order + aot_compiled_shift_semantics 
 cont.7334 — full-suite revalidation GREEN: 1477 passed 0 failed 19 ignored after all aot/jni additions merged with concurrent session work. Suite approaching 1500. Next: ref rotation; value.rs surface exploration for remaining unpinned helpers.
 
 cont.7335 — value.rs lane opened: default_for_returns_descriptor_typed_zero pin GREEN first-try (+1 test, suite ~1498): typed zero per descriptor — widths correct (I64 for J), refs null. Next: ref rotation; SocketState/InflaterState are deeper value.rs surfaces (need fd/state harness), PaintState.draw_argb cheap candidate.
+
+cont.7336 — paint_draw_argb_tint_alpha_multiplies pin GREEN first-try (value.rs +1, suite ~1499): untinted verbatim, full-alpha tint, alpha multiplication 128 exact, RGB from tint. Next: ref rotation; suite ~1500 milestone imminent — remaining lanes: InflaterState deflate streaming, SocketState read/write, or back to res.rs expansion.
