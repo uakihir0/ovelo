@@ -46818,3 +46818,5 @@ cont.7410 — SIGNATURE.SIGN LANE COMPLETED: initSign/sign implemented end-to-en
 cont.7415 — lightning browser mixed: text input into address bar works correctly (example.com echoed) but page content blank after ENTER (webview-render negative family specimen — input pipeline fine, webview surface gap).
 
 cont.7416 — GAME #47: ugaday verified — type 50 + PUT THE NUMBER fires → correct comparison feedback "Undershoot!" (secret > 50) — input+comparison+feedback full game loop end-to-end.
+
+cont.7417 — fossify filemanager partial: correct chrome + correct bottom nav but file listing empty with persistent loading spinner (async-loading stall specimen).
