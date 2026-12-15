@@ -46216,3 +46216,5 @@ cont.7279 — host_sockopt_translates_linux_sol_socket_matrix + sh_setsockopt_re
 cont.7279 — lingva correct compose render + correct error degradation (Uh oh backend error — Lingva instances often down in real world too). nocknock/networktoggle dense positives.
 
 cont.7280 — sh_socket_translates_inet6_domain_and_type_flags pin GREEN (+1 test, native.rs ~1447 total): AF_INET6 10→30 domain rewrite + SOCK_NONBLOCK/SOCK_CLOEXEC type-flag masking before host socket() with fcntl application. shallow census re-confirmed isolated: 5.02 allocs/throw — evidence shallow-throw-confirm-cont7280.log.gz. Next: instantiate rotation; socket lane remaining — linux_sockaddr_from_host reverse conversion (getsockname/accept path), bind/accept roundtrip.
+
+cont.7280 — kechi correct board render (pink/blue pieces correct) but piece taps hit-negative (honest). toodoo/anonaddy/hacs dense positives.
