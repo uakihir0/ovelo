@@ -47143,3 +47143,5 @@ cont.7516 — scalar census 4.00 (638ns) evidence scalar-confirm-cont7516.log.gz
 cont.7536 — wave: veldsoft colors.overflow broken (tiny EXIT, canvas board missing — consistent with veldsoft canvas-board family being bitmap-dependent); boxbreathing dense; svarka dense; aat contentful.
 
 cont.7517 — glue.rs test coverage zero→2: the chromium support-library glue (androidx.webkit feature chain) was the last zero-pin jdk module. factory_advertises_only_emulated_features_and_chain_mints pins the honesty contract — FORCE_DARK cosmetic emulation advertised while SERVICE_WORKER/WEB_MESSAGE/NAVIGATION_CLIENT stay unadvertised (an app taking its fallback beats a silent no-op), chain mints verified. settings_boundary_cosmetic_round_trip pins the converter→boundary minting path. Suite green.
+
+cont.7537 — wave: vectorcamera exact camera chrome over black preview (correct no-camera degenerate); pitchpipe instrument icons half-clipped left (measure); simplecooking/ttleditor dense positive.
