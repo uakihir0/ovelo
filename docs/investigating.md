@@ -49553,6 +49553,16 @@ Async-suffixed variants alias through the existing suffix strip.
 Structural pins: value flows through orTimeout chains, thenCombine
 mints a fresh future. Suite 2238+ green.
 
+cont.7808 — NewPipe regression check PASSES on current main: live
+feed with fresh network data (thumbnails, LIVE badges, viewer counts
+up to 74070, "Politics Chat, December 15, 2026" timestamp). sweep5
+honest accounting: koler/devtoys are BLANK WHITE despite stddev ~68 —
+the noise texture in empty window backgrounds inflates the stddev
+classifier; blank-window noise is itself a rendering artifact worth
+noting (real content should be clean white). nanji settings renders
+(toggle thumbs are black-blob circles — tint family), ithaka board
+reached (cont.7807).
+
 cont.7829 (feature/defect: nio Path structure + SECURITY-relevant
 normalize): Path.normalize was identity — every ".." survived, so apps
 collapsing untrusted zip-entry or download paths got NO traversal
