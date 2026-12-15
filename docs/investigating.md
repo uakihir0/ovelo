@@ -46363,3 +46363,5 @@ cont.7307 — oceannex mixed negative: correct branding/version but token-field 
 cont.7308 — oeffi (MAJOR transit) chain positive: region picker correct with network logos DB/BVG/VBB/VGN → BVG selection commits to correct Nearby Stations screen with correct no-location degradation (Cannot acquire device location — correct hardware-less behavior) + correct attribution footer.
 
 cont.7309 — easydice correct empty-state (select-dice prompt + RESET/ROLL controls).
+
+cont.7310 — OPMT menu render positive (correct colorful waves canvas) but PLAY WITH COMPUTER hit-negative (canvas menu family). learndigits negative: mostly blank with cut-off text (measure family).
