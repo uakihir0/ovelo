@@ -46589,3 +46589,5 @@ cont.7343 — kser.rs lane opened: token_class_boundaries_exact + escape_json_un
 cont.7348 — lincal correct changelog dialog. piratedice/clock31 no window (startup negatives).
 
 cont.7344 — db.rs lane deepened: pct_codec_roundtrip_and_spec_vectors + java_hash_matches_spec_vectors pins GREEN (+2 tests, suite ~1511): SAF percent codec exact roundtrip incl utf8/invalid-escape passthrough, java hashCode spec vectors. Next: scalar rotation cycle 5; util/xml low-density lanes remain, plus glue.rs smallest zero-test file.
+
+cont.7349 — GAME #42: kanaquiz verified — correct hiragana render (お) → correct-answer tap fires → quiz advances to next kana (え) + Score label appears. Quiz progression loop end-to-end.
