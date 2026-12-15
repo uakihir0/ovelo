@@ -49385,3 +49385,20 @@ Documented approximation: java defers validation to compute time
 same exception type, earlier. Failing-first pins cover the boundary
 both directions. Census: deep-throw lane re-confirmed at floor
 (7.02 allocs, 2472ns). Suite 2219 green.
+
+cont.7802 — privacyfriendly2048 deepened to GAMEPLAY: clickview SKIP
+dismisses intro → main menu renders (4x4 tile preview with correct
+color scheme, START NEW GAME enabled / CONTINUE GAME correctly
+grey-disabled) → clickview START NEW GAME opens the board → swipes
+moved tiles and a MERGE HAPPENED: Points=4/Record=4 visible, one "4"
+tile on the grid. Swipe input → game logic → scoring chain verified.
+Fidelity defects: most tiles render as grey boxes WITHOUT their
+numbers (tile text/color missing — only one tile shows its digit),
+score header overlaps the 2048 title. Regression sweep on games:
+unjumble intact (score 3/3 persisted across runs — data persistence
+proof), bouncy/andstatus2048/simplefileexplorer windows render.
+VectorCamera UI chrome renders crisp white vector icons (NOT blobs —
+untinted vectors are fine, supporting the tint hypothesis). NOTE:
+cardswithcats is blank white despite high stddev — the stddev
+classifier is fooled by noise texture, treat small stddev deltas with
+suspicion.
