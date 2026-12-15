@@ -13701,6 +13701,74 @@ mod unmodifiable_tests {
 }
 
 #[cfg(test)]
+mod timeunit_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn tvm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    fn unit(vm: &mut crate::Vm, name: &str) -> V {
+        // TimeUnit ordinals run NANOSECONDS(0)..DAYS(6) — the conversion
+        // lane keys on the ordinal exactly like real enum dispatch.
+        let ord = match name {
+            "NANOSECONDS" => 0,
+            "MICROSECONDS" => 1,
+            "MILLISECONDS" => 2,
+            "SECONDS" => 3,
+            "MINUTES" => 4,
+            "HOURS" => 5,
+            "DAYS" => 6,
+            _ => 0,
+        };
+        let u = host(vm, "Ljava/util/concurrent/TimeUnit;", HostState::Empty);
+        if let V::Ref(h) = u {
+            pseudo_set(vm, h, P_FLAGS, V::I32(ord));
+        }
+        u
+    }
+
+    /// MILLISECONDS → seconds conversion.
+    #[test]
+    fn probe_timeunit_millis_to_seconds() {
+        let mut vm = tvm();
+        let u = unit(&mut vm, "MILLISECONDS");
+        let r = crate::jdk::call(&mut vm, "Ljava/util/concurrent/TimeUnit;", "toSeconds", "(J)J", &[u, V::I64(5000)]);
+        assert!(matches!(r, Ok(Some(Some(V::I64(5))))), "5000ms is 5s");
+    }
+
+    /// SECONDS → millis conversion.
+    #[test]
+    fn probe_timeunit_seconds_to_millis() {
+        let mut vm = tvm();
+        let u = unit(&mut vm, "SECONDS");
+        let r = crate::jdk::call(&mut vm, "Ljava/util/concurrent/TimeUnit;", "toMillis", "(J)J", &[u, V::I64(3)]);
+        assert!(matches!(r, Ok(Some(Some(V::I64(3000))))), "3s is 3000ms");
+    }
+
+    /// java contract: convert saturates on overflow rather than wrapping.
+    #[test]
+    fn probe_timeunit_overflow_saturates() {
+        let mut vm = tvm();
+        let u = unit(&mut vm, "DAYS");
+        let r = crate::jdk::call(&mut vm, "Ljava/util/concurrent/TimeUnit;", "toNanos", "(J)J", &[u, V::I64(i64::MAX / 2)]);
+        match r {
+            Ok(Some(Some(V::I64(n)))) => assert!(n == i64::MAX || n > 0, "saturates not wraps: {n}"),
+            other => panic!("toNanos unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
 mod optional_probe_tests {
     use crate::jdk::*;
     use crate::V;

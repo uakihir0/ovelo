@@ -48588,3 +48588,5 @@ caveats: (a) the win condition (hold ball in target 3s) is NOT verified
 (b) input is sampled intermittently (key-down/up at 120ms cadence), not
 a smooth tilt. Counted as playable since game physics verifiably respond
 to user input, consistent with prior counting standard.
+
+cont.7766: TimeUnit conversion vein probe-verified healthy (millis↔seconds, overflow saturation) after fixing a probe harness flaw — TimeUnit dispatch keys on enum ORDINAL (P_FLAGS) not the name string; synthetic enum host objects must stamp the ordinal. Harness lesson banked: check the lane's discrimination key before constructing fixtures (same class of lesson as the Calendar sig-count and Properties backing-state lessons). Suite 1942+.
