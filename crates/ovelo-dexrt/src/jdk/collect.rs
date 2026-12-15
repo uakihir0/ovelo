@@ -13838,6 +13838,113 @@ mod unmodifiable_tests {
 }
 
 #[cfg(test)]
+mod vector_legacy_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn vvm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const VEC: &str = "Ljava/util/Vector;";
+    const STK: &str = "Ljava/util/Stack;";
+    const HT: &str = "Ljava/util/Hashtable;";
+    const ENUM: &str = "Ljava/util/Enumeration;";
+
+    /// Vector elementAt/addElement legacy API roundtrip.
+    #[test]
+    fn probe_vector_legacy_api() {
+        let mut vm = vvm();
+        let v = host(&mut vm, VEC, HostState::List(vec![]));
+        let x = jstr(&mut vm, "x");
+        let _ = crate::jdk::call(&mut vm, VEC, "addElement", "(Ljava/lang/Object;)V", &[v, x]);
+        let r = crate::jdk::call(&mut vm, VEC, "elementAt", "(I)Ljava/lang/Object;", &[v, V::I32(0)]);
+        match r {
+            Ok(Some(Some(e))) => assert_eq!(v_to_s(&mut vm, e), "x"),
+            _ => panic!("elementAt unresolved"),
+        }
+    }
+
+    /// Enumeration hasMoreElements/nextElement walk.
+    #[test]
+    fn probe_vector_enumeration() {
+        let mut vm = vvm();
+        let v = host(&mut vm, VEC, HostState::List(vec![]));
+        let x = jstr(&mut vm, "x");
+        let _ = crate::jdk::call(&mut vm, VEC, "addElement", "(Ljava/lang/Object;)V", &[v, x]);
+        let en = crate::jdk::call(&mut vm, VEC, "elements", "()Ljava/util/Enumeration;", &[v]);
+        match en {
+            Ok(Some(Some(e))) => {
+                let hm = crate::jdk::call(&mut vm, ENUM, "hasMoreElements", "()Z", &[e]);
+                assert!(matches!(hm, Ok(Some(Some(V::I32(1))))), "has more");
+                let nx = crate::jdk::call(&mut vm, ENUM, "nextElement", "()Ljava/lang/Object;", &[e]);
+                match nx {
+                    Ok(Some(Some(el))) => assert_eq!(v_to_s(&mut vm, el), "x"),
+                    _ => panic!("nextElement unresolved"),
+                }
+                let hm2 = crate::jdk::call(&mut vm, ENUM, "hasMoreElements", "()Z", &[e]);
+                assert!(matches!(hm2, Ok(Some(Some(V::I32(0))))), "exhausted");
+            }
+            _ => panic!("elements unresolved"),
+        }
+    }
+
+    /// Stack peek returns top without removing.
+    #[test]
+    fn probe_stack_peek() {
+        let mut vm = vvm();
+        let st = host(&mut vm, STK, HostState::List(vec![]));
+        let x = jstr(&mut vm, "top");
+        let _ = crate::jdk::call(&mut vm, STK, "push", "(Ljava/lang/Object;)Ljava/lang/Object;", &[st, x]);
+        let _ = crate::jdk::call(&mut vm, STK, "peek", "()Ljava/lang/Object;", &[st]);
+        let sz = crate::jdk::call(&mut vm, STK, "size", "()I", &[st]);
+        assert!(matches!(sz, Ok(Some(Some(V::I32(1))))), "peek does not remove");
+    }
+
+    /// java contract: Stack.pop/peek on empty throws EmptyStackException.
+    #[test]
+    fn probe_stack_empty_pop_throws() {
+        let mut vm = vvm();
+        let st = host(&mut vm, STK, HostState::List(vec![]));
+        let r = crate::jdk::call(&mut vm, STK, "pop", "()Ljava/lang/Object;", &[st]);
+        assert!(matches!(r, Err(_)), "empty pop must throw EmptyStackException");
+    }
+
+    /// Hashtable legacy put/get roundtrip.
+    #[test]
+    fn probe_hashtable_roundtrip() {
+        let mut vm = vvm();
+        let h = host(&mut vm, HT, HostState::Map(vec![]));
+        let k = jstr(&mut vm, "k");
+        let v = jstr(&mut vm, "v");
+        let _ = crate::jdk::call(&mut vm, HT, "put", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", &[h, k, v]);
+        let g = crate::jdk::call(&mut vm, HT, "get", "(Ljava/lang/Object;)Ljava/lang/Object;", &[h, k]);
+        match g {
+            Ok(Some(Some(e))) => assert_eq!(v_to_s(&mut vm, e), "v"),
+            _ => panic!("get unresolved"),
+        }
+    }
+
+    /// Hashtable rejects null values (unlike HashMap).
+    #[test]
+    fn probe_hashtable_null_value_throws() {
+        let mut vm = vvm();
+        let h = host(&mut vm, HT, HostState::Map(vec![]));
+        let k = jstr(&mut vm, "k");
+        let r = crate::jdk::call(&mut vm, HT, "put", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", &[h, k, V::Ref(0)]);
+        assert!(matches!(r, Err(_)), "hashtable null value must throw");
+    }
+}
+
 mod deque_probe_tests {
     use crate::jdk::*;
     use crate::V;
