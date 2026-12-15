@@ -47205,3 +47205,37 @@ cont.7563 — superfreeze onboarding correct; shareviahttp correct PICK FILES ch
 cont.7564 — boardgameclock DEEP CHAIN partial: SKIP→NEW GAME→setup form (Game Name/Mode/CHESS CLOCK/1h 0m 0s/Round 5m correct w/ overlap defects)→CONFIRM→player-list screen all correct. "Add a player" fires but expansion content blank — chain stalls at player creation. 4-level navigation verified, final step negative.
 
 cont.7565 — passwordgenerator: template cards render but titles clipped to single glyph + card taps no effect — card hit-negative/content-clip negative.
+DEFERRED architectural leaf: Go runtimes issue raw `svc` instructions with
+LINUX syscall numbers (futex et al.) — unlike libc-using JNI libs whose
+syscalls all happen inside host libSystem shims. On macOS arm64 a raw svc
+cannot be intercepted from userspace and Linux numbers alias onto wrong
+mach/BSD syscalls. Executing a full gomobile runtime therefore needs svc
+interposition — e.g. scanning loaded images for `svc` opcodes and patching
+them into emulation traps (a major project), or a hypervisor. Until then
+feeder feed parsing cannot complete natively. What IS needed to resume:
+implement svc patching in the ELF loader or accept a pure-Kotlin fallback
+feed parser shim keyed on gofeedandroid.parseBodyBytes.
+
+## cont.7496 — gofeed host parser implemented; feeder parse chain now reaches jsoup post-processing
+
+Two-part fix for the feeder parse path:
+
+1. `jdk/gofeed.rs` — full host implementation of the gomobile JNI bridge
+   (`gofeedandroid.Gofeedandroid.parseBodyBytes/parseBodyString`): RSS 2.0
+   and Atom parsing with quick-xml (incl. GeneralRef entity events —
+   quick-xml 0.41 splits entities out of Text events, silently eating
+   angle brackets without the arm), RFC822/RFC3339 date normalization to
+   gofeed's exact RFC3339 output shape, CDATA, enclosures, categories,
+   authors. Emits byte-exact gofeed JSON schema (moshi on the app side
+   deserializes it). 4 unit tests pinned.
+2. jni.rs: libgojni added to the inherent skip list — the Go runtime
+   boots on load and dies at the svc wall, killing the process before
+   guest code runs; with the JNI surface host-implemented, skipping is
+   strictly better. Verified: feeder no longer dies at load, the search
+   chain runs the host parse end to end.
+
+NEW LEAF (the parse chain now advances further): post-parse HTML handling
+dies with `check-cast Ljava/util/stream/Stream; -> Lorg/jsoup/select/Elements;`
+— jsoup/Streams type confusion in feeder's HtmlToPlainText conversion.
+Both the xkcd search and the Feeder News sync hit it identically — the
+parse itself no longer fails (no more "End of input").
