@@ -10380,6 +10380,65 @@ mod strbuf_utf16_tests {
 }
 
 #[cfg(test)]
+mod unsafe_width_tests {
+    use crate::value::{Obj, V};
+    use crate::Vm;
+    use ovelo_dex::testdex::*;
+
+    fn empty_vm() -> Vm {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// cont.7522: width-aware Unsafe accessors pin the protobuf-critical
+    /// memory contract — Android32/64MemoryAccessor implements single-byte
+    /// access as read-modify-write of a whole word, so multi-byte puts must
+    /// spread little-endian across consecutive byte slots and reads must
+    /// reconstruct. The pre-fix single-slot storage zeroed every varint/tag
+    /// byte packed above bit 8 (the K-9 datastore corruption family).
+    #[test]
+    fn unsafe_width_accessors_spread_and_reconstruct_little_endian() {
+        let mut vm = empty_vm();
+        let arr = match crate::jdk::arr(&mut vm, "B", vec![V::I32(0); 8]) {
+            V::Ref(h) => h,
+            _ => panic!("array handle"),
+        };
+        // putInt 0x01020304 at offset 0 — protobuf writes varint bytes this way
+        super::unsafe_write_width(&mut vm, arr, 0, V::I32(0x01020304), 4);
+        // byte-wise slots must hold the little-endian spread
+        if let Some(Obj::Array { data, .. }) = vm.heap.get(arr) {
+            let bytes: Vec<u8> = data[..4].iter().map(|v| super::i64v(*v) as u8).collect();
+            assert_eq!(bytes, vec![0x04, 0x03, 0x02, 0x01], "little-endian spread across slots");
+        } else {
+            panic!("array backing");
+        }
+        // read reconstructs the original word
+        let got = super::unsafe_read_width(&mut vm, arr, 0, 4);
+        assert_eq!(super::i64v(got) as u32, 0x01020304, "read reconstructs");
+        // overlapping single-byte write then word read — the RMW pattern
+        // protobuf's memory accessor actually performs
+        super::unsafe_write_width(&mut vm, arr, 1, V::I32(0x7f), 1);
+        let got = super::unsafe_read_width(&mut vm, arr, 0, 4);
+        assert_eq!(super::i64v(got) as u32, 0x0102_7f04, "single-byte RMW lands in the right slot");
+        // 8-byte width roundtrip
+        super::unsafe_write_width(&mut vm, arr, 0, V::I64(0x0102030405060708u64 as i64), 8);
+        let got = super::unsafe_read_width(&mut vm, arr, 0, 8);
+        match got {
+            V::I64(x) => assert_eq!(x as u64, 0x0102030405060708, "long roundtrip"),
+            _ => panic!("width 8 must read back as long"),
+        }
+    }
+}
+
+#[cfg(test)]
 mod string_stream_tests {
     use crate::value::{HostState, Obj, V};
     use crate::Vm;
