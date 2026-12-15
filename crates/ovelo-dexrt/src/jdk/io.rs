@@ -6144,12 +6144,22 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                     })));
                 }
                 let len = first_array_len.unwrap_or(0);
-                let off = args.get(2).map(|v| i64v(*v).max(0) as usize).unwrap_or(0);
-                let want = args
+                // Java IndexOutOfBounds contract (defect #53 family) —
+                // a clamped read writes bytes at array position 0 the
+                // caller never intended.
+                let raw_off = args.get(2).map(|v| i64v(*v)).unwrap_or(0);
+                let raw_len = args
                     .get(3)
-                    .map(|v| i64v(*v).max(0) as usize)
-                    .unwrap_or(len.saturating_sub(off))
-                    .min(len.saturating_sub(off));
+                    .map(|v| i64v(*v))
+                    .unwrap_or(len as i64 - raw_off);
+                if raw_off < 0 || raw_len < 0 || raw_len > len as i64 - raw_off {
+                    return Err(vm.throw_builtin(
+                        "Ljava/lang/IndexOutOfBoundsException;",
+                        &format!("read off={raw_off} len={raw_len} array.length={len}"),
+                    ));
+                }
+                let off = raw_off as usize;
+                let want = (raw_len as usize).min(len.saturating_sub(off));
                 let mut buf = vec![0u8; want];
                 let n = socket_read_paced(vm, &shared, &mut buf)?;
                 if n == 0 && want != 0 {
@@ -6171,11 +6181,23 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 match args.get(1) {
                     Some(&V::Ref(bh)) => {
                         if let Some(Obj::Array { data: src, .. }) = vm.heap.get(bh) {
-                            let off = args.get(2).map(|v| i64v(*v).max(0) as usize).unwrap_or(0);
-                            let want = args
+                            // Java IndexOutOfBounds contract (defect #53
+                            // family) — clamping silently writes the wrong
+                            // bytes onto the wire.
+                            let raw_off = args.get(2).map(|v| i64v(*v)).unwrap_or(0);
+                            let arr_len = src.len() as i64;
+                            let raw_len = args
                                 .get(3)
-                                .map(|v| i64v(*v).max(0) as usize)
-                                .unwrap_or(src.len());
+                                .map(|v| i64v(*v))
+                                .unwrap_or(arr_len - raw_off);
+                            if raw_off < 0 || raw_len < 0 || raw_len > arr_len - raw_off {
+                                return Err(vm.throw_builtin(
+                                    "Ljava/lang/IndexOutOfBoundsException;",
+                                    &format!("socket write off={raw_off} len={raw_len} array.length={arr_len}"),
+                                ));
+                            }
+                            let off = raw_off as usize;
+                            let want = raw_len as usize;
                             chunk = src
                                 .iter()
                                 .skip(off)
@@ -6344,12 +6366,22 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                     })));
                 }
                 let len = first_array_len.unwrap_or(0);
-                let off = args.get(2).map(|v| i64v(*v).max(0) as usize).unwrap_or(0);
-                let want = args
+                // Java IndexOutOfBounds contract (defect #53 family) —
+                // a clamped read writes bytes at array position 0 the
+                // caller never intended.
+                let raw_off = args.get(2).map(|v| i64v(*v)).unwrap_or(0);
+                let raw_len = args
                     .get(3)
-                    .map(|v| i64v(*v).max(0) as usize)
-                    .unwrap_or(len.saturating_sub(off))
-                    .min(len.saturating_sub(off));
+                    .map(|v| i64v(*v))
+                    .unwrap_or(len as i64 - raw_off);
+                if raw_off < 0 || raw_len < 0 || raw_len > len as i64 - raw_off {
+                    return Err(vm.throw_builtin(
+                        "Ljava/lang/IndexOutOfBoundsException;",
+                        &format!("read off={raw_off} len={raw_len} array.length={len}"),
+                    ));
+                }
+                let off = raw_off as usize;
+                let want = (raw_len as usize).min(len.saturating_sub(off));
                 let mut buf = vec![0u8; want];
                 let n = match vm.heap.get_mut(this) {
                     Some(Obj::Host {
@@ -39778,6 +39810,60 @@ mod baos_bounds_tests {
             &[b, buf],
         );
         assert!(r.is_ok(), "write(byte[]) full overload must work");
+    }
+}
+
+#[cfg(test)]
+mod fis_bounds_tests {
+    use super::*;
+
+    #[test]
+    fn fileinputstream_read_bounds_contract() {
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let path = std::env::temp_dir().join(format!(
+            "ovelo-fis-test-{}-{}.bin",
+            std::process::id(),
+            crate::jdk::now_ms()
+        ));
+        std::fs::write(&path, b"0123456789abcdef").unwrap();
+        let fis = host(&mut vm, "Ljava/io/FileInputStream;", HostState::File(std::fs::File::open(&path).unwrap()));
+        let buf = arr(&mut vm, "[B", vec![V::I32(0); 8]);
+        // Negative off / negative len / overflow all throw.
+        for (off, len) in [(-1i32, 2i32), (0, -1), (6, 4)] {
+            let r = crate::jdk::call(
+                &mut vm,
+                "Ljava/io/FileInputStream;",
+                "read",
+                "([BII)I",
+                &[fis, buf, V::I32(off), V::I32(len)],
+            );
+            assert!(r.is_err(), "off={off} len={len} must throw IndexOutOfBounds");
+        }
+        // Exact fit reads real bytes at the right positions.
+        let r = crate::jdk::call(
+            &mut vm,
+            "Ljava/io/FileInputStream;",
+            "read",
+            "([BII)I",
+            &[fis, buf, V::I32(2), V::I32(4)],
+        );
+        assert!(matches!(r, Ok(Some(Some(V::I32(4))))), "must read 4 bytes");
+        if let V::Ref(bh) = buf {
+            if let Some(Obj::Array { data, .. }) = vm.heap.get(bh) {
+                // '0','1','2','3' land at positions 2..6.
+                assert_eq!(i64v(data[2]), '0' as i64, "pos2");
+                assert_eq!(i64v(data[5]), '3' as i64, "pos5");
+            }
+        }
     }
 }
 
