@@ -18293,6 +18293,25 @@ fn base64_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                 (flavor == "url", true)
             };
             let mut enc = b64_encode_flags(&data, url_safe, padding);
+            if flavor.is_empty() && flags & 2 == 0 && !enc.is_empty() {
+                // android.util.Base64 DEFAULT wraps: 76-char lines with
+                // '\n' terminators INCLUDING a trailing newline — the
+                // infamous Android gotcha every developer hits when
+                // forgetting NO_WRAP (cont.7505). java.util flavors
+                // carry their own wrapping rules below.
+                let mut wrapped = String::new();
+                let mut col = 0;
+                for c in enc.chars() {
+                    if col == 76 {
+                        wrapped.push('\n');
+                        col = 0;
+                    }
+                    wrapped.push(c);
+                    col += 1;
+                }
+                wrapped.push('\n');
+                enc = wrapped;
+            }
             if flavor == "mime" {
                 // oracle: 76-char lines separated by CRLF, no trailing
                 // CRLF even when the output ends exactly at 76.
@@ -29387,6 +29406,35 @@ mod crypto_tests {
         )
     }
 
+    /// android.util.Base64 DEFAULT wrapping oracle (cont.7505): the
+    /// platform contract wraps DEFAULT output at 76 chars with '\n'
+    /// terminators INCLUDING a trailing newline — apps that forget
+    /// NO_WRAP and ship the output to a server depend on the exact
+    /// shape, and NO_WRAP must stay single-line.
+    #[test]
+    fn android_base64_default_wraps_and_no_wrap_stays_linear() {
+        let mut vm = test_vm();
+        let data: Vec<u8> = (0u8..=255).cycle().take(120).collect();
+        let arr_v = super::byte_arr(&mut vm, &data);
+        // DEFAULT (flags=0): wrapped at 76 with trailing newline
+        let r0 = crate::jdk::call(&mut vm, "Landroid/util/Base64;", "encodeToString", "([BI)Ljava/lang/String;", &[arr_v, V::I32(0)])
+            .ok().flatten().flatten().expect("encodeToString DEFAULT");
+        let s0 = crate::jdk::sv(&vm, r0).unwrap_or_default();
+        assert!(s0.ends_with('\n'), "DEFAULT output must end with newline: {:?}", &s0[s0.len()-4..]);
+        let body = &s0[..s0.len()-1];
+        let lines: Vec<&str> = body.split('\n').collect();
+        assert_eq!(lines[0].len(), 76, "first line exactly 76 chars");
+        assert!(lines.iter().all(|l| l.len() <= 76), "no line exceeds 76");
+        // NO_WRAP (flags=2): single line, no newline anywhere
+        let arr_v2 = super::byte_arr(&mut vm, &data);
+        let r2 = crate::jdk::call(&mut vm, "Landroid/util/Base64;", "encodeToString", "([BI)Ljava/lang/String;", &[arr_v2, V::I32(2)])
+            .ok().flatten().flatten().expect("encodeToString NO_WRAP");
+        let s2 = crate::jdk::sv(&vm, r2).unwrap_or_default();
+        assert!(!s2.contains('\n'), "NO_WRAP must be linear");
+        // same alphabet content modulo the line feeds
+        assert_eq!(s0.replace('\n', ""), s2, "wrapping is purely presentational");
+    }
+
     /// Hostile-certificate mutation fuzz (cont.7504): certificate bytes
     /// arrive from the network and hostile servers — every accessor the
     /// pinning/validation flow drives must degrade to honest exceptions
@@ -34844,7 +34892,9 @@ mod base64_tests {
         .flatten()
         .flatten()
         .expect("static encodeToString");
-        assert_eq!(sv(&vm, static_out).as_deref(), Some("aGk="));
+        // Android DEFAULT wraps output — even a 4-char result carries
+        // the trailing newline (cont.7505 platform contract).
+        assert_eq!(sv(&vm, static_out).as_deref(), Some("aGk=\n"));
 
         // java.util.Base64 instance form: encoder.encodeToString(byte[]).
         let encoder = crate::jdk::call(
