@@ -540,9 +540,14 @@ mod macos {
                         }
                     }
                     WebViewRequest::SetJavaScriptEnabled(enabled) => {
-                        let prefs = unsafe { wv.configuration().defaultWebpagePreferences() };
+                        let configuration = unsafe { wv.configuration() };
+                        let page_prefs = unsafe { configuration.defaultWebpagePreferences() };
                         unsafe {
-                            prefs.setAllowsContentJavaScript(enabled);
+                            page_prefs.setAllowsContentJavaScript(enabled);
+                        }
+                        #[allow(deprecated)]
+                        unsafe {
+                            configuration.preferences().setJavaScriptEnabled(enabled);
                         }
                     }
                     WebViewRequest::SetTextZoom(zoom) => {
