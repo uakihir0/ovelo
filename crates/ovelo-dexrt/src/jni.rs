@@ -3446,6 +3446,25 @@ fn exception_occurred_check_clear_lifecycle() {
 }
 
 #[test]
+fn split_params_parses_mixed_descriptor_lists() {
+    // split_params pin (cont.7317): jvalue marshalling indexes the
+    // parsed parameter list — a mis-split here shifts every argument
+    // in every JNI call (worse than a total failure because most
+    // calls still "work"). Arrays of references must keep their
+    // brackets, primitives must split individually.
+    assert_eq!(split_params("(I)C"), vec!["I"]);
+    assert_eq!(split_params("()V"), Vec::<String>::new());
+    assert_eq!(split_params("(Ljava/lang/String;I)V"), vec!["Ljava/lang/String;", "I"]);
+    assert_eq!(split_params("([I[J)V"), vec!["[I", "[J"]);
+    assert_eq!(
+        split_params("([[Ljava/lang/String;Ljava/lang/Object;)V"),
+        vec!["[[Ljava/lang/String;", "Ljava/lang/Object;"]
+    );
+    assert_eq!(split_params("(ZBSIJFD)V"), vec!["Z", "B", "S", "I", "J", "F", "D"]);
+    assert_eq!(split_params("malformed"), Vec::<String>::new(), "no parens → empty");
+}
+
+#[test]
 fn sig_return_extracts_return_descriptor() {
     // sig_return pin (cont.7306): JNI signatures carry the return type
     // after the ')' — boxing, register widths, and CallXxxMethod
