@@ -3494,6 +3494,7 @@ mod format_probe_tests2 {
     }
 }
 
+#[cfg(test)]
 mod charseq_bounds_tests {
     use super::*;
 

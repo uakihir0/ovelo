@@ -41504,6 +41504,7 @@ mod files_probe_tests {
     }
 }
 
+#[cfg(test)]
 mod array_range_probe_tests {
     use crate::jdk::*;
     use crate::V;

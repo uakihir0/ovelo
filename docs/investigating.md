@@ -48657,3 +48657,20 @@ ContentProvider (PackageProvider insert + notify per row) — provider
 change-notification per row may itself be a measurable fraction.
 
 cont.7772: indexed-access contract family verified closed in collections — get/remove/indexed-add all correctly throw IndexOutOfBounds on negative/beyond-size (pinned); indexed add at exact size is legal append per java. The silent-clamp family scan across collect.rs is now exhausted; remaining max(0) hits are internal normalization or spec-correct (skipBytes/skip negative-is-noop per InputStream spec, Vector.setSize pad semantics).
+
+cont.7771 — regression check PASS: Unjumble (game #59) on current binary
+(lane fixes through FileChannel #117 merged): score persistence intact
+(3/3 100%), level 3/4 loads a fresh correctly-decoded image from the
+557MB archive, timer runs, all control buttons crisp. Right-edge level
+counter clipping persists (right-clip family). No regression from the
+recent lane fix batch.
+
+cont.7772 — cointrend PROGRESS: previously dead-clinit now renders full
+structured chrome (Powered-by/Last-update header, Trending Coins, Top
+Coins, Market/Favorites/Search/Settings bottom nav with correct icons)
+— but data fetch still fails with the error snackbar. The reflection
+clinit defect no longer kills the UI; the remaining failure is the
+network fetch itself. CoinGecko API via retrofit/okhttp — consistent
+with the okhttp TLS modes=[] pin (cont.7756): fixing the empty
+ConnectionSpec version list should unblock cointrend end-to-end. A
+clean visual demonstration of what the okhttp fix unlocks.
