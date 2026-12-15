@@ -49413,3 +49413,12 @@ tree enumeration (settings export, migration scans) saw a forest with
 no branches. Now enumerates the first path segment of registered
 descendants under the receiver's path, deduplicated. Probe extended
 into the node-scoping pin. Suite green.
+
+cont.7822 (defect: immutable-factory varargs form nested the array):
+List.of(E...) passes ONE array argument through dex dispatch, and the
+lane treated it as a single element — the resulting "list of 11+
+elements" contained one array object instead of its elements. The
+fixed arity overloads bind ahead of varargs for direct argument lists,
+so a single array-typed parameter in the signature is always the
+varargs form — the lane now unpacks it (failing-first pin: two-element
+array reads back as size 2). Suite green.
