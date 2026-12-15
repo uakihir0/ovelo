@@ -49516,3 +49516,15 @@ while active. Tap-to-switch → countdown state machine → live display
 end-to-end. Counts as a working app (utility, not game). Fidelity
 notes: gear icon rasterizes noisy/pixelated, pause icon bars render
 but chunky; layout/contrast correct otherwise.
+
+cont.7827 (feature: InputStream.transferTo/readNBytes/readAllBytes —
+java 9 copy idioms): transferTo was entirely missing — the universal
+copy idiom of modern apps (resource extraction, cache writes, response
+body capture) unresolved-null. Implemented by re-dispatching reads
+through the receiver's OWN read lane in 8KB chunks (subclass/wrapper
+behavior — buffered chunking, cipher filtering, inflater inflation —
+stays exact instead of being reimplemented per type), single-byte
+fallback for arrayless streams. readNBytes: negative length IAE,
+EOF-truncated tail. readAllBytes full drain. Pins: 20KB transfer with
+byte-exact sink verification, exact/partial readNBytes boundary,
+negative-length throw, 5KB drain. Suite green.
