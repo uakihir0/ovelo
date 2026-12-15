@@ -47937,3 +47937,37 @@ cont.7688: defect #80 closed — ResourceBundle.getStringArray was a constant-em
 cont.7689: defect #82 closed — Locale/NumberFormat getAvailableLocales was a constant-empty stand-in starving every locale availability scan; now answers a 28-locale working set of live Locale hosts. Pin available_locales_non_empty_and_wellformed green, suite 1734. Also closed the static-argument-starvation family scan: audited all remaining getInstance/valueOf/parse/format/decode args[1] reads — every one is either a virtual receiver lane (args[0]=receiver, correct) or a no-arg factory; no starving instance remains.
 
 cont.7690: defect #83 closed — ByteArrayInputStream silent-clamp pair: the (byte[],off,len) constructor and read(byte[],off,len) both max(0)-clamped negative offsets and silently truncated overflowing windows instead of throwing IndexOutOfBoundsException, corrupting stream content for bad ranges; null read buffer now NPEs. Failing-first pins bais_constructor_negative_offset_throws/bais_read_bounds_violations_throw/bais_valid_window_reads_real_bytes green, suite 1718. ref census re-confirmed 8.00 allocs/1021ns (evidence ref-confirm-cont7690.log.gz).
+
+## cont.7603 — paging leaf isolation: every primitive exonerated, generation-switching machinery indicted
+
+Systematic fixture discrimination of the paging re-emission leaf
+(cont.7602), all in reflectrepro with exact library versions
+(Room 2.8.4, paging 3.3.6):
+
+- kotlinx combine of 30 stateIn(Eagerly) flows: re-emits on source
+  update — EXONERATED (feeder's 32-flow viewState combine is fine)
+- kotlinx scan / mapLatest / transformLatest: all re-emit — EXONERATED
+- PagingSource.invalidate() callback dispatch (InvalidateCallbackTracker
+  ReentrantLock iteration): fires — EXONERATED
+- Room invalidation reaching the paging source: post-insert invalid=true
+  — EXONERATED (the generated Room paging source observer fires)
+- Yet the Pager never emits generation2 — confirmed for both the
+  Room-backed pager and a hand-rolled source manually invalidated
+
+The leaf is therefore inside PageFetcher's generation-switching
+pipeline itself: refreshEvents (a trivial StateFlow wrapper — likely
+fine) -> the scan-style generation state machine (PageFetcher$flow$1$2)
+-> paging-internal simple* operators (simpleMapLatest/simpleChannelFlow
+— paging reimplements these rather than using kotlinx's) -> the
+per-generation PageFetcherSnapshot collection. Sharp hypothesis under
+test: generation switching is a cancel-and-restart of a NESTED flow
+collection — if ovelo's coroutine cancellation does not propagate into
+children parked in an inner flow collection, the transformLatest-style
+operator waits forever for the old child and the switch stalls — the
+exact symptom. Nested-cancel probe in flight mirrors this shape
+precisely (transformLatest whose body collects an infinite inner flow).
+
+**Environment lesson**: gate r40 invalidated — fixture probes ran
+concurrently and gate scripts pkill -f "ovelo run" indiscriminately,
+plus input focus contamination. Gates and probes are mutually exclusive
+in BOTH directions — even passive probes die. r41 must run clean.
