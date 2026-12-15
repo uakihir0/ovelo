@@ -7190,13 +7190,6 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
         // audit pin found these gaps: intermediate instanceof/casts
         // (SecretKey, Runnable-adjacent types, stream Closeable) failed
         // for host objects even though java guarantees them.
-        "Ljava/lang/Class;" => &[
-            "Ljava/lang/reflect/Type;",
-            "Ljava/lang/reflect/GenericDeclaration;",
-            "Ljava/lang/reflect/AnnotatedElement;",
-            "Ljava/io/Serializable;",
-            OBJ,
-        ],
         "Ljava/lang/invoke/MethodHandle;" | "Ljava/net/InterfaceAddress;" | "Ljava/nio/charset/CoderResult;"
         | "Ljava/util/prefs/Preferences;" | "Ljavax/net/ssl/SSLParameters;" | "Ljavax/net/ssl/KeyManagerFactory;"
         | "Ljavax/net/ssl/TrustManagerFactory;" => &[OBJ],
