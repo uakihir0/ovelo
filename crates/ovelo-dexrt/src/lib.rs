@@ -24421,6 +24421,66 @@ fn exception_throw_alloc_census() {
 // reference-aware key lane — measures resolution cost when the arg
 // is a ref and the key embeds the runtime descriptor.
 #[test]
+// Host-class parentage audit pin (cont.7439): every java/javax/org
+// class the runtime materializes as a host object must resolve a
+// superclass chain to java/lang/Object — guest instanceof/check-cast
+// and reflective getSuperclass walk host_supers, and a missing chain
+// silently breaks type tests apps depend on (a CipherInputStream that
+// is not an InputStream dies at the first assignment). Android
+// framework classes are excluded: their hierarchy is dex/framework-
+// table driven through a different resolution path.
+#[test]
+fn materialized_host_classes_chain_to_object() {
+    let base = concat!(env!("CARGO_MANIFEST_DIR"), "/src");
+    fn walk(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+        for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                walk(&p, out);
+            } else if p.extension().is_some_and(|x| x == "rs") {
+                out.push(p);
+            }
+        }
+    }
+    let mut files = Vec::new();
+    walk(std::path::Path::new(base), &mut files);
+    let mut classes: std::collections::HashSet<String> = std::collections::HashSet::new();
+    for f in &files {
+        let Ok(text) = std::fs::read_to_string(f) else { continue };
+        // host(vm, "L...;" materialization literals
+        let mut rest = text.as_str();
+        while let Some(pos) = rest.find("host(vm, \"") {
+            let after = &rest[pos + 10..];
+            if let Some(end) = after.find('"') {
+                let desc = &after[..end];
+                if (desc.starts_with("Ljava/") || desc.starts_with("Ljavax/") || desc.starts_with("Lorg/"))
+                    && desc.ends_with(';')
+                    && !desc.contains('$')  // inner-class synthesis is chains-through-outer, checked via the outer
+                {
+                    classes.insert(desc.to_string());
+                }
+                rest = &after[end..];
+            } else {
+                break;
+            }
+        }
+    }
+    assert!(classes.len() > 60, "audit must find the real host-class population, got {}", classes.len());
+    // host_supers entries are FLAT TRANSITIVE closures (desc_is_a uses
+    // contains semantics), so the check is direct: Object must appear
+    // in the closure of the class itself.
+    let mut missing: Vec<String> = Vec::new();
+    for d in &classes {
+        let supers = crate::jdk::host_supers(d);
+        let chain: &[&str] = if supers.is_empty() { crate::Vm::builtin_supers(d) } else { supers };
+        if !chain.contains(&"Ljava/lang/Object;") {
+            missing.push(d.clone());
+        }
+    }
+    missing.sort();
+    assert!(missing.is_empty(), "host classes without Object parentage (instanceof/cast breaks): {:?}", missing);
+}
+
 // Exception-parentage audit pin (cont.7438): every exception class the
 // runtime throws must have a superclass chain reaching Throwable —
 // guest `catch (Exception e)` resolution walks host_supers, and a
@@ -24471,24 +24531,26 @@ fn thrown_exception_classes_have_catchable_parentage() {
         }
     }
     assert!(descriptors.len() > 40, "audit must find the real throw population, got {}", descriptors.len());
+    // End-to-end semantics: assignable_desc is exactly what catch
+    // resolution consults — a thrown type must resolve as assignable
+    // to java.lang.Exception (or Throwable/Error for the error family)
+    // or guests cannot catch it no matter what the tables look like.
+    let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+        ext: false,
+        class: "LD;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![],
+    }]);
+    let vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
     let mut missing: Vec<&String> = Vec::new();
     for d in &descriptors {
-        // walk the chain — must reach java/lang/Throwable within a sane depth
-        let mut cur = d.clone();
-        let mut ok = false;
-        for _ in 0..16 {
-            if cur == "Ljava/lang/Throwable;" {
-                ok = true;
-                break;
-            }
-            let supers = crate::jdk::host_supers(&cur);
-            let chain = if supers.is_empty() { crate::Vm::builtin_supers(&cur) } else { supers };
-            match chain.first() {
-                Some(next) => cur = next.to_string(),
-                None => break,
-            }
-        }
-        if !ok {
+        let catchable = vm.assignable_desc(d, "Ljava/lang/Exception;")
+            || vm.assignable_desc(d, "Ljava/lang/Throwable;")
+            || vm.assignable_desc(d, "Ljava/lang/Error;");
+        if !catchable {
             missing.push(d);
         }
     }
