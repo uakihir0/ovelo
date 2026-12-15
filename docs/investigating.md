@@ -48762,6 +48762,20 @@ trace the dispatch/resume path of the exact coroutine suspended after
 
 cont.7777: StringBuilder mutation contract family probe-verified healthy — setLength negative throws / grow pads / insert beyond+negative throw / delete reversed throws / charAt negative throws / replace inverted throws. All already correct; pinned permanently. Journal heredoc lesson: backticks in entries execute under bash when the delimiter is unquoted — use quoted heredoc delimiters or avoid backticks.
 
+cont.7778 — uhabits boot crash pin: ClassCastException check-cast
+Ljava/util/stream/Stream; -> Ljava/lang/String; inside commons-lang3
+StringUtils.join(Object[],String,int,int), called from uhabits
+Repository.buildSelectQuery (SQLiteHabitList.loadRecords ← HabitsApplication
+onCreate). A live java.util.stream.Stream instance sits in a slot typed
+String — upstream type corruption in the host streams pipeline
+(map/toArray/collect producing a Stream where a String element belongs).
+The intro renders beautifully (Welcome page, vector logo) but the app
+dies in Application.onCreate before habits load, so the intro pager never
+responds to swipes. NOTE: intro swipe-verification earlier (cont.7775 era)
+was page-flip only — the app was already dead underneath. Lane target:
+host streams terminal-operations type fidelity. Repro: probe
+org.isoron.uhabits, crash is in first 3s.
+
 cont.7778: defects #127/#128 closed — CountDownLatch(negative) silently clamped to zero making the latch permanently open (callers awaiting init gates never blocked), Semaphore(negative) silently accepted corrupting bounded-resource idioms; both now IllegalArgumentException per java. Healthy pinned: latch countdown semantics, zero floor on overcount, semaphore acquire/release roundtrip, tryAcquire-empty false. Suite 2002.
 
 cont.7779: atomic contract probes added (cas failure no-write, AtomicBoolean getAndSet prior-value, incrementAndGet wrap at i32::MAX) — all healthy, atomics already correct. One flaky full-suite failure observed in a single run then green on rerun twice — parallel-test interaction suspected (known hazard), test unidentified; watching for recurrence. Suite 2005.
