@@ -47753,3 +47753,5 @@ cont.7667 — sicmu PARTIAL: CLOSE chain fires (tapview match consistent frame),
 cont.7667b — CORRECTION: spotco.maps was already webview-verified at cont.5782/cont.6974 — cont.7665 is a re-verification not a new flagship. New evidence this window is the interaction negative (cont.7666): swipe delivered, zero pan response.
 
 cont.7668 — REGRESSION CENSUS wave 1 (current build): voyagerfiles u190, bitac u173, yetcalc u203, dicer u206, hsware.neo u208, expreval u223 — all flagship positives still render contentfully, NO regressions detected. dudeofx.eval sparse u96 (uncertain which eval variant was verified). archerystats clickview retry negative — "Start" never indexed despite 5.5s idle-wait (frames continuously generating = animation churn).
+
+cont.7669 — REGRESSION CENSUS wave 2 (games, current build): gurgle u240, connectfourstudio u250, numericriddle u167, clicc u238, dodatheexploda u246, opensudoku u151 — ALL flagship games still render contentfully. Zero regressions across 12 flagship apps/games on current build. The F-Droid stall stands out as app-specific worker-dataflow defect rather than a global regression.
