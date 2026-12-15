@@ -586,11 +586,98 @@ fn feed_json(f: &Feed) -> String {
 /// Parse feed bytes (RSS or Atom) and produce the gofeed JSON shape.
 /// Returns None when the input is not a recognizable feed — mirroring
 /// gofeed's failure (the JNI binding then returns null).
+/// JSONFeed (jsonfeed.org v1/v1.1) — gofeed handles it natively, and
+/// feeder accepts JSON feeds, so the host parser must too. Dates are
+/// RFC3339 already; content_html is the rich content and content_text
+/// the plain fallback, mirroring gofeed's mapping.
+fn parse_jsonfeed(text: &str) -> Option<Feed> {
+    let v: serde_json::Value = serde_json::from_str(text).ok()?;
+    let obj = v.as_object()?;
+    let version = obj.get("version")?.as_str()?;
+    if !version.contains("jsonfeed.org") {
+        return None;
+    }
+    let gs = |o: &serde_json::Map<String, serde_json::Value>, k: &str| -> Option<String> {
+        o.get(k).and_then(|x| x.as_str()).map(|s| s.to_string())
+    };
+    let mut feed = Feed {
+        title: gs(obj, "title"),
+        description: gs(obj, "description"),
+        link: gs(obj, "home_page_url"),
+        feed_type: "json",
+        feed_version: version.to_string(),
+        ..Default::default()
+    };
+    if feed.link.is_none() {
+        feed.link = gs(obj, "feed_url");
+    }
+    feed.image_url = gs(obj, "icon").or_else(|| gs(obj, "favicon"));
+    // authors array (v1.1) or singular author (v1)
+    let author_name = |a: &serde_json::Value| -> Option<String> {
+        a.get("name").and_then(|x| x.as_str()).map(|s| s.to_string())
+    };
+    if let Some(authors) = obj.get("authors").and_then(|x| x.as_array()) {
+        feed.author = authors.first().and_then(author_name);
+    }
+    if feed.author.is_none() {
+        feed.author = obj.get("author").and_then(author_name);
+    }
+    if let Some(items) = obj.get("items").and_then(|x| x.as_array()) {
+        for iv in items {
+            let Some(io) = iv.as_object() else { continue };
+            let mut it = Item::default();
+            it.guid = gs(io, "id");
+            it.title = gs(io, "title");
+            it.content = gs(io, "content_html");
+            it.description = gs(io, "content_text").or_else(|| gs(io, "summary"));
+            it.link = gs(io, "url").or_else(|| gs(io, "external_url"));
+            it.published = gs(io, "date_published");
+            it.updated = gs(io, "date_modified");
+            if let Some(authors) = io.get("authors").and_then(|x| x.as_array()) {
+                it.author = authors.first().and_then(author_name);
+            }
+            if it.author.is_none() {
+                it.author = io.get("author").and_then(author_name).or_else(|| feed.author.clone());
+            }
+            if let Some(tags) = io.get("tags").and_then(|x| x.as_array()) {
+                for t in tags {
+                    if let Some(ts) = t.as_str() {
+                        it.categories.push(ts.to_string());
+                    }
+                }
+            }
+            if let Some(atts) = io.get("attachments").and_then(|x| x.as_array()) {
+                for a in atts {
+                    let url = a.get("url").and_then(|x| x.as_str()).unwrap_or("").to_string();
+                    if url.is_empty() {
+                        continue;
+                    }
+                    let len = a
+                        .get("size_in_bytes")
+                        .and_then(|x| x.as_u64())
+                        .map(|n| n.to_string())
+                        .unwrap_or_default();
+                    let ty = a.get("mime_type").and_then(|x| x.as_str()).unwrap_or("").to_string();
+                    it.enclosures.push((url, len, ty));
+                }
+            }
+            feed.items.push(it);
+        }
+    }
+    if feed.title.is_some() || !feed.items.is_empty() {
+        Some(feed)
+    } else {
+        None
+    }
+}
+
 pub(crate) fn parse_feed_bytes(bytes: &[u8]) -> Option<Vec<u8>> {
     let text = String::from_utf8_lossy(bytes);
     let trimmed = text.trim_start();
     let feed = if trimmed.starts_with("<?xml") || trimmed.starts_with('<') {
         parse_rss(&text).or_else(|| parse_atom(&text))
+    } else if trimmed.starts_with('{') {
+        parse_jsonfeed(&text)
     } else {
         None
     }?;
@@ -729,4 +816,43 @@ mod tests {
             Some("2025-12-01T10:00:00Z".to_string())
         );
     }
+    #[test]
+    fn jsonfeed_parses_items() {
+        let jf = r#"{
+  "version": "https://jsonfeed.org/version/1.1",
+  "title": "Example JSON Feed",
+  "home_page_url": "https://example.com",
+  "description": "a json feed",
+  "authors": [{"name": "Jane Doe"}],
+  "items": [
+    {
+      "id": "item-1",
+      "url": "https://example.com/1",
+      "title": "First Post",
+      "content_html": "<p>Rich</p>",
+      "date_published": "2025-12-10T08:00:00Z",
+      "tags": ["tech", "news"],
+      "attachments": [{"url": "https://example.com/a.mp3", "mime_type": "audio/mpeg", "size_in_bytes": 1234}]
+    },
+    {
+      "id": "item-2",
+      "content_text": "plain only",
+      "date_modified": "2025-12-11T09:00:00Z"
+    }
+  ]
+}"#;
+        let json = parse_feed_bytes(jf.as_bytes()).unwrap();
+        let s = String::from_utf8(json).unwrap();
+        assert!(s.contains("\"title\":\"Example JSON Feed\""), "{s}");
+        assert!(s.contains("\"title\":\"First Post\""), "{s}");
+        assert!(s.contains("\"content\":\"<p>Rich</p>\""), "{s}");
+        assert!(s.contains("\"description\":\"plain only\""), "content_text fallback: {s}");
+        assert!(s.contains("\"guid\":\"item-1\""), "{s}");
+        assert!(s.contains("tech"), "categories: {s}");
+        assert!(s.contains("audio/mpeg"), "enclosures: {s}");
+        assert!(s.contains("Jane Doe"), "author: {s}");
+        assert!(s.contains("2025-12-10T08:00:00Z"), "published passthrough: {s}");
+        assert!(s.contains("\"feedType\":\"json\""), "{s}");
+    }
 }
+
