@@ -14022,6 +14022,7 @@ mod timeunit_probe_tests {
     }
 }
 
+#[cfg(test)]
 mod optional_probe_tests {
     use crate::jdk::*;
     use crate::V;

@@ -13990,7 +13990,7 @@ mod reflection_array_probe_tests {
             _ => panic!("forName unresolved"),
         };
         let r2 = crate::jdk::call(&mut vm, "Ljava/lang/reflect/Array;", "newInstance", "(Ljava/lang/Class;I)Ljava/lang/Object;", &[cls, V::I32(-1)]);
-        assert!(matches!(r2, Err(_)), "negative length must throw");
+        assert!(r2.is_err(), "negative length must throw");
     }
 
     /// multi-dimensional newInstance: [3][2] nested arrays.
@@ -14041,10 +14041,11 @@ mod reflection_array_probe_tests {
         let mut vm = rvm();
         let s = jstr(&mut vm, "not an array");
         let r = crate::jdk::call(&mut vm, "Ljava/lang/reflect/Array;", "getLength", "(Ljava/lang/Object;)I", &[s]);
-        assert!(matches!(r, Err(_)), "non-array getLength must throw");
+        assert!(r.is_err(), "non-array getLength must throw");
     }
 }
 
+#[cfg(test)]
 mod enum_probe_tests {
     use crate::jdk::*;
     use crate::V;
