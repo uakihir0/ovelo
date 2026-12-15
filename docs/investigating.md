@@ -47040,3 +47040,5 @@ cont.7502 — RSASSA-PSS generalized to the full hash family: SHA384/SHA512 PSS 
 cont.7506 — wave: truewatcher.tower canvas render (wireframe perspective structure with red node markers on gradient); vatbub.scoreboard exact onboarding arrows; satstat reproduces instrument canvas positive; samremote blank (u=74).
 
 cont.7507 — wave: woheller69 omweather/Cirrus exact onboarding (family #16 render); swatchbeatclock reproduces positive; thirukuraldaily live; mozilla fennec_fdroid window never appeared (heavyweight startup negative); gridle reproduces.
+
+cont.7508 — com.bbzone.isitprime: direct keyboard input lands exactly ("17" displays in input box) but evaluation doesn't trigger on enter key — likely IME-action dependency (no soft-keyboard IME in runtime); honest partial.
