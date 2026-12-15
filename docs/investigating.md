@@ -46730,6 +46730,12 @@ cont.7376 — FALSE-DEFECT LESSON (audit error, corrected same-session): the nio
 
 cont.7389 — cardswithcats (dozingcat) blank-negative root-caused: Flutter app (libflutter.so) — Flutter-engine surface family, lane-owned. Not a regression.
 
+cont.7377 — ref census 8.00 (961ns) evidence ref-confirm-cont7377.log.gz. Full suite 1539 green incl LE pin. DEFECT FIXED: java_f64 accepted case-insensitive nan/inf/infinity via rust's parser — java only accepts exact "NaN"/"Infinity" (signed), so parseDouble("inf")/parseDouble("NAN") must throw NumberFormatException but silently returned values, flipping input-validation branches. Pre-check routes specials through case-exact matching. Hex-float literals (0x1.0p3) remain a documented divergence — legal java input, cold edge, not implemented. Pin java_f64_specials_are_case_exact.
+
+cont.7378 — DEFECT FIXED: Math.*Exact family (addExact/subtractExact/multiplyExact/negateExact/incrementExact/decrementExact/toIntExact) was plain wrapping arithmetic with no ArithmeticException — the entire java contract of these methods is the overflow throw. Silent corruption hit crypto/financial/wire-format overflow detection. Implemented checked arithmetic in correct width (int overloads overflow at 32 bits, long at 64; toIntExact narrowing check placed BEFORE the width split since its arg is always wide — first placement was unreachable, caught pre-merge). Pin math_exact_family_throws_on_overflow green. Also java_f64 case-exact specials pin green (cont.7377 completes). Defect count this era: 15.
+
+cont.7379 — deep census 7.02 (2070ns) evidence deep-confirm-cont7379.log.gz. Full suite 1541 green (math_exact + java_f64 + LE pins). Negative audits banked (do not re-litigate): TimeUnit conversion saturates correctly via i128 clamp; Integer/Long decode+parse radix/overflow/whitespace semantics correct; Math.round half-up vs rint half-even correct; readUTF MUTF-8 roundtrip pinned; binarySearch insertion-point encoding correct; BitSet lane deep.
+
 cont.7390 — GAME #44: numberguesser verified — type 50 into field + GUESS fires → Tries 5→4 correct decrement + correct comparison feedback "(50) Is greater than / 50 < X" (secret > 50) — text-input + comparison-logic + counter full game loop end-to-end.
 
 cont.7391 — brainstonz (veldsoft) board-render positive: correct 4x4 symbol grid on wooden texture — further evidence for bitmap-tile-board-renders discriminator (ithaka/klondike/minesweeper positive vs vector chess/dame/ludo negative). Cell tap interaction unverified.
