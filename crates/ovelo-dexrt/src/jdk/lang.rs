@@ -13540,6 +13540,73 @@ mod type_variable_tests {
 }
 
 #[cfg(test)]
+mod strbuf_contract_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn sb_vm() -> (crate::Vm, V) {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let sb = host(&mut vm, "Ljava/lang/StringBuilder;", HostState::StrBuf("abcdef".into()));
+        (vm, sb)
+    }
+
+    #[test]
+    fn probe_strbuf_insert_negative_offset_throws() {
+        let (mut vm, sb) = sb_vm();
+        let x = jstr(&mut vm, "X");
+        let r = crate::jdk::call(&mut vm, "Ljava/lang/StringBuilder;", "insert", "", &[sb, V::I32(-1), x]);
+        assert!(matches!(r, Err(_)), "insert(-1) must throw");
+    }
+
+    #[test]
+    fn probe_strbuf_insert_overrun_offset_throws() {
+        let (mut vm, sb) = sb_vm();
+        let x = jstr(&mut vm, "X");
+        let r = crate::jdk::call(&mut vm, "Ljava/lang/StringBuilder;", "insert", "", &[sb, V::I32(99), x]);
+        assert!(matches!(r, Err(_)), "insert past end must throw");
+    }
+
+    #[test]
+    fn probe_strbuf_set_char_at_bounds() {
+        let (mut vm, sb) = sb_vm();
+        let r = crate::jdk::call(&mut vm, "Ljava/lang/StringBuilder;", "setCharAt", "", &[sb, V::I32(6), V::I32('x' as i32)]);
+        assert!(matches!(r, Err(_)), "setCharAt(len) must throw");
+        let r2 = crate::jdk::call(&mut vm, "Ljava/lang/StringBuilder;", "setCharAt", "", &[sb, V::I32(-1), V::I32('x' as i32)]);
+        assert!(matches!(r2, Err(_)), "setCharAt(-1) must throw");
+    }
+
+    #[test]
+    fn probe_strbuf_replace_inverted_throws() {
+        let (mut vm, sb) = sb_vm();
+        let x = jstr(&mut vm, "X");
+        let r = crate::jdk::call(&mut vm, "Ljava/lang/StringBuilder;", "replace", "", &[sb, V::I32(4), V::I32(2), x]);
+        assert!(matches!(r, Err(_)), "replace inverted range must throw");
+    }
+
+    #[test]
+    fn probe_strbuf_char_at_bounds() {
+        let (mut vm, sb) = sb_vm();
+        let r = crate::jdk::call(&mut vm, "Ljava/lang/StringBuilder;", "charAt", "", &[sb, V::I32(6)]);
+        assert!(matches!(r, Err(_)), "charAt(len) must throw");
+    }
+
+    #[test]
+    fn probe_strbuf_delete_char_at_bounds() {
+        let (mut vm, sb) = sb_vm();
+        let r = crate::jdk::call(&mut vm, "Ljava/lang/StringBuilder;", "deleteCharAt", "", &[sb, V::I32(-1)]);
+        assert!(matches!(r, Err(_)), "deleteCharAt(-1) must throw");
+    }
+}
+
 mod string_contract_probe_tests {
     use crate::jdk::*;
     use crate::V;
