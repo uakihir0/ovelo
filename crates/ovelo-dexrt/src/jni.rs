@@ -3070,6 +3070,71 @@ fn jni_test_vm_lock() -> std::sync::MutexGuard<'static, ()> {
 }
 
 #[test]
+fn virtual_dispatch_through_jni_resolves_override() {
+    // virtual dispatch pin (cont.7322): JNI CallIntMethod with a mid
+    // resolved on a base class must dispatch to the receiver's ACTUAL
+    // override — the same dynamic-dispatch rule as dex invoke-virtual.
+    // Native code calling back into overridden guest methods (the
+    // standard Android callback pattern) breaks silently otherwise.
+    use ovelo_dex::testdex::{build, C, M};
+    let mk = |val: u16| M {
+        name: "who",
+        lits: &[],
+        ret: "I",
+        params: &[],
+        is_virtual: true,
+        regs: 2,
+        ins: 1,
+        outs: 0,
+        insns: vec![
+            0x12 | ((val << 12) & 0xF000), // const/4 v0, #val (nibble lit)
+            0x000f,                        // return v0
+        ],
+        tries: vec![],
+    };
+    let (bytes, _ix) = build(&[
+        C {
+            ext: false,
+            class: "LBase;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![mk(1)],
+        },
+        C {
+            ext: false,
+            class: "LSub;",
+            sup: Some("LBase;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![mk(2)],
+        },
+    ]);
+    let mut host_vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let _jni_test_vm_lock = jni_test_vm_lock();
+    with_vm(&mut host_vm, |_v| {
+        let mut v = vm();
+        let base_ci = v.type_index_of("LBase;").unwrap();
+        let sub_ci = v.type_index_of("LSub;").unwrap();
+        let g = v
+            .find_method_on_chain_sig(base_ci, "who", &[])
+            .expect("resolution ok")
+            .expect("who resolves on base");
+        v.jni_mids.push(g);
+        let mid = v.jni_mids.len() as u64;
+        let obj = v.heap.alloc(Obj::Instance {
+            class_idx: sub_ci,
+            fields: hashbrown::HashMap::new(),
+        }) as u64;
+        drop(v);
+        let got = call_int_method_a(0, obj, mid, 0);
+        assert_eq!(got, 2, "base mid dispatches to the subclass override");
+    });
+}
+
+#[test]
 fn interpreter_throw_inside_jni_call_becomes_pending() {
     // exception propagation pin (cont.7321): when dex bytecode throws
     // mid-invocation (here a real div-by-zero ArithmeticException),
