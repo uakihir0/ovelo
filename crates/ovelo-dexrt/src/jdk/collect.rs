@@ -13457,6 +13457,113 @@ mod unmodifiable_tests {
 }
 
 #[cfg(test)]
+mod list_copy_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn list_vm() -> (crate::Vm, V) {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let l = host(
+            &mut vm,
+            "Ljava/util/ArrayList;",
+            HostState::List(vec![V::I32(10), V::I32(20), V::I32(30)]),
+        );
+        (vm, l)
+    }
+
+    #[test]
+    fn probe_list_get_negative_and_overrun() {
+        let (mut vm, l) = list_vm();
+        let neg = crate::jdk::call(&mut vm, "Ljava/util/ArrayList;", "get", "", &[l, V::I32(-1)]);
+        assert!(matches!(neg, Err(_)), "list.get(-1) must throw");
+        let over = crate::jdk::call(&mut vm, "Ljava/util/ArrayList;", "get", "", &[l, V::I32(3)]);
+        assert!(matches!(over, Err(_)), "list.get(size) must throw");
+    }
+
+    #[test]
+    fn probe_list_set_negative_and_overrun() {
+        let (mut vm, l) = list_vm();
+        let neg = crate::jdk::call(&mut vm, "Ljava/util/ArrayList;", "set", "", &[l, V::I32(-1), V::I32(0)]);
+        assert!(matches!(neg, Err(_)), "list.set(-1) must throw");
+        let over = crate::jdk::call(&mut vm, "Ljava/util/ArrayList;", "set", "", &[l, V::I32(3), V::I32(0)]);
+        assert!(matches!(over, Err(_)), "list.set(size) must throw");
+    }
+
+    #[test]
+    fn probe_list_add_index_bounds() {
+        let (mut vm, l) = list_vm();
+        // the indexed overload is sig-discriminated: (ILjava/lang/Object;)V
+        let sig = "(ILjava/lang/Object;)V";
+        let neg = crate::jdk::call(&mut vm, "Ljava/util/ArrayList;", "add", sig, &[l, V::I32(-1), V::I32(0)]);
+        assert!(matches!(neg, Err(_)), "list.add(-1, v) must throw");
+        // add(size, v) is legal (append position)
+        let ok = crate::jdk::call(&mut vm, "Ljava/util/ArrayList;", "add", sig, &[l, V::I32(3), V::I32(40)]);
+        assert!(matches!(ok, Ok(_)), "list.add(size, v) is the legal append");
+        let over = crate::jdk::call(&mut vm, "Ljava/util/ArrayList;", "add", sig, &[l, V::I32(9), V::I32(0)]);
+        assert!(matches!(over, Err(_)), "list.add(beyond size) must throw");
+    }
+
+    #[test]
+    fn probe_list_remove_index_bounds() {
+        let (mut vm, l) = list_vm();
+        let neg = crate::jdk::call(&mut vm, "Ljava/util/ArrayList;", "remove", "(I)", &[l, V::I32(-1)]);
+        // remove(-1) must throw — but note remove(Object) overload confusion;
+        // this probes the index form through the lane
+        if matches!(neg, Ok(Some(Some(V::I32(_)))) | Ok(Some(Some(V::Ref(_)))) ) {
+            // answered an element for a negative index — defect
+            panic!("remove(-1) answered an element");
+        }
+    }
+
+    #[test]
+    fn probe_arrays_copy_of_negative_length() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let a = vm.alloc_array("I", vec![V::I32(1), V::I32(2), V::I32(3)]);
+        let r = crate::jdk::call(&mut vm, "Ljava/util/Arrays;", "copyOf", "", &[a, V::I32(-1)]);
+        assert!(matches!(r, Err(_)), "copyOf negative length must throw (NegativeArraySizeException)");
+    }
+
+    #[test]
+    fn probe_arrays_copy_of_range_inverted() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let a = vm.alloc_array("I", vec![V::I32(1), V::I32(2), V::I32(3)]);
+        let r = crate::jdk::call(&mut vm, "Ljava/util/Arrays;", "copyOfRange", "", &[a, V::I32(2), V::I32(1)]);
+        assert!(matches!(r, Err(_)), "copyOfRange inverted must throw");
+        let neg = crate::jdk::call(&mut vm, "Ljava/util/Arrays;", "copyOfRange", "", &[a, V::I32(-1), V::I32(2)]);
+        assert!(matches!(neg, Err(_)), "copyOfRange negative from must throw");
+        // note: copyOfRange `to` MAY exceed array length in java (zero padding)
+        let pad = crate::jdk::call(&mut vm, "Ljava/util/Arrays;", "copyOfRange", "", &[a, V::I32(1), V::I32(5)]);
+        assert!(matches!(pad, Ok(_)), "copyOfRange padding past end is legal in java");
+    }
+}
+
 mod atomic_array_bounds_tests {
     use crate::jdk::*;
     use crate::V;

@@ -2369,6 +2369,44 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
             Some(jdynstr(vm, &t.repeat(n as usize)))
         }
         "getBytes" => {
+            // The deprecated 4-int form getBytes(srcBegin, srcEnd, dst,
+            // dstBegin) copies low-bytes into the caller's array and
+            // returns void — java throws StringIndexOutOfBoundsException
+            // for a bad source range. Misreading it as the charset form
+            // dropped the copy AND the validation (probe pin).
+            if args.len() >= 5 {
+                let src_begin = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
+                let src_end = i32v(args.get(2).copied().unwrap_or(V::I32(0)));
+                let dst_begin = i32v(args.get(4).copied().unwrap_or(V::I32(0)));
+                let units = ovelo_dex::utf16_units(&t);
+                let n = units.len() as i32;
+                if src_begin < 0 || src_begin > src_end || src_end > n {
+                    return Err(vm.throw_builtin(
+                        "Ljava/lang/StringIndexOutOfBoundsException;",
+                        &format!("srcBegin {src_begin} srcEnd {src_end} len {n}"),
+                    ));
+                }
+                if let V::Ref(dh) = args.get(3).copied().unwrap_or(V::Ref(0)) {
+                    let mut warn = false;
+                    if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(dh) {
+                        for (i, u) in units[src_begin as usize..src_end as usize].iter().enumerate() {
+                            let di = dst_begin as usize + i;
+                            if dst_begin < 0 || di >= data.len() {
+                                warn = true;
+                                break;
+                            }
+                            data[di] = V::I32(*u as u8 as i8 as i32);
+                        }
+                    }
+                    if warn {
+                        return Err(vm.throw_builtin(
+                            "Ljava/lang/IndexOutOfBoundsException;",
+                            "dst overflow",
+                        ));
+                    }
+                }
+                return Ok(None);
+            }
             let cs = args
                 .get(1)
                 .and_then(|v| sv(vm, *v))
@@ -13502,6 +13540,141 @@ mod type_variable_tests {
 }
 
 #[cfg(test)]
+mod strbuf_contract_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn sb_vm() -> (crate::Vm, V) {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let sb = host(&mut vm, "Ljava/lang/StringBuilder;", HostState::StrBuf("abcdef".into()));
+        (vm, sb)
+    }
+
+    #[test]
+    fn probe_strbuf_insert_negative_offset_throws() {
+        let (mut vm, sb) = sb_vm();
+        let x = jstr(&mut vm, "X");
+        let r = crate::jdk::call(&mut vm, "Ljava/lang/StringBuilder;", "insert", "", &[sb, V::I32(-1), x]);
+        assert!(matches!(r, Err(_)), "insert(-1) must throw");
+    }
+
+    #[test]
+    fn probe_strbuf_insert_overrun_offset_throws() {
+        let (mut vm, sb) = sb_vm();
+        let x = jstr(&mut vm, "X");
+        let r = crate::jdk::call(&mut vm, "Ljava/lang/StringBuilder;", "insert", "", &[sb, V::I32(99), x]);
+        assert!(matches!(r, Err(_)), "insert past end must throw");
+    }
+
+    #[test]
+    fn probe_strbuf_set_char_at_bounds() {
+        let (mut vm, sb) = sb_vm();
+        let r = crate::jdk::call(&mut vm, "Ljava/lang/StringBuilder;", "setCharAt", "", &[sb, V::I32(6), V::I32('x' as i32)]);
+        assert!(matches!(r, Err(_)), "setCharAt(len) must throw");
+        let r2 = crate::jdk::call(&mut vm, "Ljava/lang/StringBuilder;", "setCharAt", "", &[sb, V::I32(-1), V::I32('x' as i32)]);
+        assert!(matches!(r2, Err(_)), "setCharAt(-1) must throw");
+    }
+
+    #[test]
+    fn probe_strbuf_replace_inverted_throws() {
+        let (mut vm, sb) = sb_vm();
+        let x = jstr(&mut vm, "X");
+        let r = crate::jdk::call(&mut vm, "Ljava/lang/StringBuilder;", "replace", "", &[sb, V::I32(4), V::I32(2), x]);
+        assert!(matches!(r, Err(_)), "replace inverted range must throw");
+    }
+
+    #[test]
+    fn probe_strbuf_char_at_bounds() {
+        let (mut vm, sb) = sb_vm();
+        let r = crate::jdk::call(&mut vm, "Ljava/lang/StringBuilder;", "charAt", "", &[sb, V::I32(6)]);
+        assert!(matches!(r, Err(_)), "charAt(len) must throw");
+    }
+
+    #[test]
+    fn probe_strbuf_delete_char_at_bounds() {
+        let (mut vm, sb) = sb_vm();
+        let r = crate::jdk::call(&mut vm, "Ljava/lang/StringBuilder;", "deleteCharAt", "", &[sb, V::I32(-1)]);
+        assert!(matches!(r, Err(_)), "deleteCharAt(-1) must throw");
+    }
+}
+
+mod string_contract_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn svm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn probe_substring_negative_and_overrun() {
+        let mut vm = svm();
+        let t = jstr(&mut vm, "abcdef");
+        let neg = crate::jdk::call(&mut vm, "Ljava/lang/String;", "substring", "", &[t, V::I32(-1)]);
+        assert!(matches!(neg, Err(_)), "substring(-1) must throw, got {:?}", matches!(neg, Ok(_)));
+        let over = crate::jdk::call(&mut vm, "Ljava/lang/String;", "substring", "", &[t, V::I32(2), V::I32(9)]);
+        assert!(matches!(over, Err(_)), "substring overrun must throw");
+        let inv = crate::jdk::call(&mut vm, "Ljava/lang/String;", "substring", "", &[t, V::I32(4), V::I32(2)]);
+        assert!(matches!(inv, Err(_)), "substring inverted must throw");
+    }
+
+    #[test]
+    fn probe_char_at_boundary() {
+        let mut vm = svm();
+        let t = jstr(&mut vm, "abc");
+        let at_end = crate::jdk::call(&mut vm, "Ljava/lang/String;", "charAt", "", &[t, V::I32(3)]);
+        assert!(matches!(at_end, Err(_)), "charAt(len) must throw");
+        let neg = crate::jdk::call(&mut vm, "Ljava/lang/String;", "charAt", "", &[t, V::I32(-1)]);
+        assert!(matches!(neg, Err(_)), "charAt(-1) must throw");
+    }
+
+    #[test]
+    fn probe_get_bytes_bounds() {
+        let mut vm = svm();
+        let t = jstr(&mut vm, "hello");
+        // String.getBytes(srcBegin, srcEnd, dst, dstBegin) — negative/overrun throw
+        let dst = vm.alloc_array("B", vec![V::I32(0); 8]);
+        let r = crate::jdk::call(
+            &mut vm,
+            "Ljava/lang/String;",
+            "getBytes",
+            "",
+            &[t, V::I32(-1), V::I32(2), dst, V::I32(0)],
+        );
+        assert!(matches!(r, Err(_)), "getBytes negative srcBegin must throw");
+    }
+
+    #[test]
+    fn probe_string_indexof_contracts() {
+        let mut vm = svm();
+        let t = jstr(&mut vm, "hello");
+        // indexOf with fromIndex beyond length answers -1, not a throw
+        let r = crate::jdk::call(&mut vm, "Ljava/lang/String;", "indexOf", "", &[t, V::I32('l' as i32), V::I32(99)]);
+        match r {
+            Ok(Some(Some(V::I32(-1)))) => {}
+            other => panic!("indexOf past-end must answer -1: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
 mod unicode_block_tests {
     use super::*;
     use ovelo_dex::testdex::{build, C, M};
