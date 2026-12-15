@@ -47438,3 +47438,5 @@ cont.7595 — batch: de1984 correct teal chrome+bottom nav BUT severe text scram
 cont.7596 — paynoway: asset-webview gap specimen 3 (file:///android_asset/www connection unsuccessful — same family as piholedroid/luke.kfz). Confirms structural gap affects Cordova-style asset-www apps broadly. routingapp contentful shell. translator no window.
 
 cont.7597 — fish.rings INCONCLUSIVE via control technique: pre/post diff ratio identical (0.3082) WITH and WITHOUT input — startup shuffle animation dominates the window, input effect undetectable. Control technique correctly rejects false positive. Negative on rotation input (unverified).
+
+cont.7598 — batch: zephyrlogger accurate field icons + correct no-BT degradation BUT appbar text overlap. tagdrop contentful. recordtimedroid sparse shell. translit blank.
