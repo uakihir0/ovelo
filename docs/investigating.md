@@ -49358,3 +49358,17 @@ Lane target: View focus acquisition on touch/click for EditText
 (requestFocus on ACTION_DOWN / performClick) + InputConnection
 rebinding to the newly focused field. Until fixed, multi-field forms
 cannot be filled beyond the first field in ANY app.
+
+cont.7818 (deferred lane closed: strict-mode Calendar validation):
+setLenient(false) calendars now reject out-of-range fields with
+IllegalArgumentException instead of rolling over through civil
+normalization (Jan-32-becomes-Feb-1 silently corrupted every strict
+consumer — date pickers validating user input being the canonical
+one). Coverage: MONTH 0-11, DAY_OF_MONTH 1-31, DAY_OF_WEEK 1-7,
+AM_PM 0-1, HOUR 0-11, HOUR_OF_DAY 0-23, MINUTE/SECOND 0-59,
+MILLISECOND 0-999, both the field-set and the multi-arg date forms.
+Documented approximation: java defers validation to compute time
+(first get); validating at set time rejects the same set with the
+same exception type, earlier. Failing-first pins cover the boundary
+both directions. Census: deep-throw lane re-confirmed at floor
+(7.02 allocs, 2472ns). Suite 2219 green.

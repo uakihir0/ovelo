@@ -900,10 +900,42 @@ fn cal_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
         }
         "set" => {
             let p = params(sig);
+            // Strict mode (setLenient(false)): out-of-range fields throw
+            // IllegalArgumentException instead of rolling over through
+            // the civil normalization. java defers the validation to
+            // compute time (the first get); validating at set time is
+            // the documented approximation — same exception type and
+            // rejection set, earlier trigger point.
+            let strict = matches!(pseudo_get(vm, h, P_LENIENT), Some(V::I32(0)));
+            let check = |vm: &mut Vm, f: i32, v: i64| -> crate::Rt<()> {
+                if !strict {
+                    return Ok(());
+                }
+                let bad = match f {
+                    2 => !(0..=11).contains(&v),          // MONTH
+                    5 => !(1..=31).contains(&v),          // DAY_OF_MONTH
+                    7 => !(1..=7).contains(&v),           // DAY_OF_WEEK
+                    9 => !(0..=1).contains(&v),           // AM_PM
+                    10 => !(0..=11).contains(&v),         // HOUR
+                    11 => !(0..=23).contains(&v),         // HOUR_OF_DAY
+                    12 | 13 => !(0..=59).contains(&v),    // MINUTE/SECOND
+                    14 => !(0..=999).contains(&v),        // MILLISECOND
+                    _ => false,
+                };
+                if bad {
+                    Err(vm.throw_builtin(
+                        "Ljava/lang/IllegalArgumentException;",
+                        &format!("strict calendar: field {f} value {v} out of range"),
+                    ))
+                } else {
+                    Ok(())
+                }
+            };
             if p.len() == 2 {
                 // set(field, value)
                 let f = i32v(args[1]);
                 let v = i64v(args[2]);
+                check(vm, f, v)?;
                 let off = tz_offset_for(vm, h, ms);
                 let (y, mo, d, hh, mi, s, msec) = ms_fields(ms + off);
                 let (mut y2, mut mo2, mut d2, mut h2, mut mi2, mut s2, mut ms2) =
@@ -928,10 +960,14 @@ fn cal_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
                 set_millis(vm, h, wall - tz_offset_for(vm, h, wall));
             } else if p.len() == 4 {
                 // set(y, m, d) — local wall time in the calendar's zone.
+                check(vm, 2, i64v(args[2]))?;
+                check(vm, 5, i64v(args[3]))?;
                 let wall =
                     civil_ms(i64v(args[1]), i64v(args[2]) + 1, i64v(args[3]));
                 set_millis(vm, h, wall - tz_offset_for(vm, h, wall));
             } else {
+                check(vm, 2, i64v(args.get(2).copied().unwrap_or(V::I64(0))))?;
+                check(vm, 5, i64v(args.get(3).copied().unwrap_or(V::I64(0))))?;
                 // set(y,m,d,h,mi[,s]) — read through get() so a short
                 // overload can never index past the arg list.
                 let g = |i: usize| args.get(i).map(|v| i64v(*v)).unwrap_or(0);
@@ -5114,6 +5150,34 @@ mod tests {
     /// defect #71 pin: Calendar.getInstance(TimeZone) must carry the
     /// zone like the constructor overloads — ignoring it resolved
     /// field extraction against the HOST zone instead.
+    #[test]
+    fn probe_calendar_strict_validation() {
+        // deferred lane closed: with setLenient(false), out-of-range
+        // field values must throw instead of silently normalizing
+        // (Jan-32-into-Feb-1 rollover) — date-picker input validation
+        // depends on the rejection.
+        let mut vm = tvm();
+        let cal = match crate::jdk::call(&mut vm, "Ljava/util/Calendar;", "getInstance", "", &[]) {
+            Ok(Some(Some(c))) => c,
+            _ => panic!("getInstance unresolved"),
+        };
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/Calendar;", "setLenient", "", &[cal, V::I32(0)]);
+        // MONTH=2, value 12 is out of range (0-11)
+        let r = crate::jdk::call(&mut vm, "Ljava/util/Calendar;", "set", "(II)V", &[cal, V::I32(2), V::I32(12)]);
+        assert!(r.is_err(), "strict MONTH 12 must throw");
+        // in-range still accepted
+        let ok = crate::jdk::call(&mut vm, "Ljava/util/Calendar;", "set", "(II)V", &[cal, V::I32(2), V::I32(11)]);
+        assert!(ok.is_ok(), "MONTH 11 is legal");
+        // MINUTE 60 throws, DAY_OF_MONTH 0 throws
+        let r2 = crate::jdk::call(&mut vm, "Ljava/util/Calendar;", "set", "(II)V", &[cal, V::I32(12), V::I32(60)]);
+        assert!(r2.is_err(), "strict MINUTE 60 must throw");
+        let r3 = crate::jdk::call(&mut vm, "Ljava/util/Calendar;", "set", "(II)V", &[cal, V::I32(5), V::I32(0)]);
+        assert!(r3.is_err(), "strict DAY_OF_MONTH 0 must throw");
+        // multi-arg set(y,m,d) validates too
+        let r4 = crate::jdk::call(&mut vm, "Ljava/util/Calendar;", "set", "(III)V", &[cal, V::I32(2024), V::I32(13), V::I32(1)]);
+        assert!(r4.is_err(), "strict multi-arg month 13 must throw");
+    }
+
     #[test]
     fn probe_calendar_display_name_month() {
         // defect: Calendar.getDisplayName answered constant null —
