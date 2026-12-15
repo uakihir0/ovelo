@@ -13389,6 +13389,7 @@ mod unmodifiable_tests {
     }
 }
 
+#[cfg(test)]
 mod map_merge_tests {
     use ovelo_dex::testdex::*;
 
