@@ -19660,8 +19660,15 @@ pub(crate) fn keygenerator_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Optio
                 _ => ("AES".into(), String::new(), 256),
             };
             use std::io::Read;
-            let key_bytes = if alg.eq_ignore_ascii_case("AES") && matches!(key_bits, 128 | 192 | 256) {
+            let upper_alg = alg.to_ascii_uppercase().replace(['-', '_'], "");
+            let key_bytes = if upper_alg == "AES" && matches!(key_bits, 128 | 192 | 256) {
                 key_bits as usize / 8
+            } else if upper_alg.starts_with("DESEDE") {
+                // a 32-byte fallback fails cipher init's 16|24 validation —
+                // generated DESede keys were unusable for their one purpose
+                24
+            } else if upper_alg == "DES" {
+                8
             } else {
                 32
             };
@@ -38426,6 +38433,63 @@ mod aes_kat_tests {
             other => panic!("decrypt failed: err={}", other.is_err()),
         };
         assert_eq!(rt, b"attack at dawn!", "PBE roundtrip");
+    }
+
+    /// KeyGenerator algorithm-aware sizing (cont.7429): DESede keys
+    /// must be 24 bytes and DES keys 8 — the 32-byte generic fallback
+    /// produced keys that Cipher.init then rejected as invalid, making
+    /// generated legacy keys unusable for their one purpose.
+    #[test]
+    fn keygenerator_des_sizes_feed_cipher_init() {
+        use crate::V;
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        for (alg, want_len, xform) in [
+            ("DESede", 24usize, "DESede/CBC/PKCS5Padding"),
+            ("DES", 8, "DES/ECB/PKCS5Padding"),
+            ("AES", 32, "AES/CBC/PKCS5Padding"),
+        ] {
+            let alg_v = crate::jdk::jstr(&mut vm, alg);
+            let kg = match crate::jdk::call(
+                &mut vm,
+                "Ljavax/crypto/KeyGenerator;",
+                "getInstance",
+                "(Ljava/lang/String;)Ljavax/crypto/KeyGenerator;",
+                &[alg_v],
+            ) {
+                Ok(Some(Some(v))) => v,
+                other => panic!("keygenerator {alg}: err={}", other.is_err()),
+            };
+            let key = match super::keygenerator_call(&mut vm, "generateKey", &[kg]) {
+                Ok(Some(Some(v))) => v,
+                other => panic!("generateKey {alg}: err={}", other.is_err()),
+            };
+            let klen = match key {
+                V::Ref(kh) => match vm.heap.get(kh) {
+                    Some(crate::Obj::Host { state: crate::HostState::Key { bytes, .. }, .. }) => bytes.len(),
+                    _ => panic!("key host"),
+                },
+                _ => panic!("key ref"),
+            };
+            assert_eq!(klen, want_len, "{alg} key length");
+            // the generated key must be ACCEPTED by cipher init — the
+            // end-to-end contract key generation exists for
+            let xv = crate::jdk::jstr(&mut vm, xform);
+            let cipher = match crate::jdk::call(&mut vm, "Ljavax/crypto/Cipher;", "getInstance", "(Ljava/lang/String;)Ljavax/crypto/Cipher;", &[xv]) {
+                Ok(Some(Some(v))) => v,
+                other => panic!("cipher gi {xform}: err={}", other.is_err()),
+            };
+            let r = super::cipher_call(&mut vm, "init", &[cipher, V::I32(1), key]);
+            assert!(r.is_ok() && !matches!(r, Err(_)), "{alg} generated key must init {xform} without InvalidKeyException");
+        }
     }
 
     /// Ed25519 oracle (cont.7428): pyca/cryptography vector — seed
