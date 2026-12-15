@@ -1088,7 +1088,18 @@ pub(crate) fn call(
                         ..
                     }) => {
                         if positional {
-                            let at = i64v(args.get(2).copied().unwrap_or(V::I64(0))).max(0) as u64;
+                            // java: a negative position is
+                            // IllegalArgumentException — clamping to zero
+                            // silently overwrote the file START (defect
+                            // #117, positional-write twin of #52).
+                            let raw_at = i64v(args.get(2).copied().unwrap_or(V::I64(0)));
+                            if raw_at < 0 {
+                                return Err(vm.throw_builtin(
+                                    "Ljava/lang/IllegalArgumentException;",
+                                    &format!("negative position: {raw_at}"),
+                                ));
+                            }
+                            let at = raw_at as u64;
                             let cur = f.stream_position().unwrap_or(0);
                             let _ = f.seek(SeekFrom::Start(at));
                             let ok = f.write_all(&bytes).is_ok();
@@ -6952,6 +6963,19 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
         } else if let Some(&V::Ref(bh)) = args.get(1) {
             if let Some(Obj::Array { data, .. }) = vm.heap.get(bh) {
                 let all: Vec<u16> = data.iter().map(|v| i32v(*v) as u16).collect();
+                // java: unread(char[], off, len) throws
+                // IndexOutOfBoundsException for negative off/len or an
+                // overflowing window (defect #115).
+                if args.len() > 3 {
+                    let ro = i32v(args[2]);
+                    let rl = i32v(args[3]);
+                    if ro < 0 || rl < 0 || ro as i64 + rl as i64 > all.len() as i64 {
+                        return Err(vm.throw_builtin(
+                            "Ljava/lang/IndexOutOfBoundsException;",
+                            &format!("unread off {ro}, len {rl}, array {}", all.len()),
+                        ));
+                    }
+                }
                 let (off, len) = if args.len() > 3 {
                     (i32v(args[2]).max(0) as usize, i32v(args[3]).max(0) as usize)
                 } else {
@@ -7368,6 +7392,24 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                     Some(&V::Ref(h)) => h,
                     _ => 0,
                 };
+                // java: write(byte[], off, len) throws
+                // IndexOutOfBoundsException for negative off/len or an
+                // overflowing window — clamping silently rewrote the
+                // wrong bytes into the file (defect #116).
+                let arr_len = match vm.heap.get(arr_h) {
+                    Some(Obj::Array { data, .. }) => data.len() as i64,
+                    _ => 0,
+                };
+                if args.len() > 3 {
+                    let ro = i64v(args[2]);
+                    let rl = i64v(args[3]);
+                    if ro < 0 || rl < 0 || ro + rl > arr_len {
+                        return Err(vm.throw_builtin(
+                            "Ljava/lang/IndexOutOfBoundsException;",
+                            &format!("write off {ro}, len {rl}, array {arr_len}"),
+                        ));
+                    }
+                }
                 let (off, len) = if args.len() > 3 {
                     (i64v(args[2]).max(0) as usize, i64v(args[3]).max(0) as usize)
                 } else {
@@ -9677,6 +9719,23 @@ fn matcher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             Some(Some(V::I32(found as i32)))
         }
         "find" => {
+            // java: find(start) throws IndexOutOfBoundsException for a
+            // negative start or one beyond the input length — the clamp
+            // to zero silently restarted searches (defect #113).
+            if args.len() > 1 {
+                let raw = i32v(args[1]);
+                let ulen = if text.is_ascii() {
+                    text.len() as i32
+                } else {
+                    ovelo_dex::utf16_units(&text).len() as i32
+                };
+                if raw < 0 || raw > ulen {
+                    return Err(vm.throw_builtin(
+                        "Ljava/lang/IndexOutOfBoundsException;",
+                        &format!("find start {raw}, length {ulen}"),
+                    ));
+                }
+            }
             let from = if args.len() > 1 {
                 // find(int) input is UTF-16 units — convert to scalar.
                 let u = i32v(args[1]).max(0) as usize;
@@ -40589,6 +40648,48 @@ mod filechannel_neg_tests {
         }
     }
 
+    fn alloc_bb(vm: &mut Vm, cap: i32) -> V {
+        match crate::jdk::call(vm, "Ljava/nio/ByteBuffer;", "allocate", "(I)Ljava/nio/ByteBuffer;", &[V::I32(cap)]) {
+            Ok(Some(Some(b))) => b,
+            _ => panic!("allocate unresolved"),
+        }
+    }
+
+    /// java contract: positional write with a negative position throws
+    /// IllegalArgumentException — clamping to zero silently overwrites
+    /// the START of the file (data corruption).
+    #[test]
+    fn filechannel_positional_write_negative_throws() {
+        let mut vm = test_vm();
+        let ch = open_channel(&mut vm);
+        let bb = alloc_bb(&mut vm, 4);
+        let _ = crate::jdk::call(&mut vm, "Ljava/nio/ByteBuffer;", "put", "(B)Ljava/nio/ByteBuffer;", &[bb, V::I32(88)]);
+        let r = crate::jdk::call(
+            &mut vm,
+            "Ljava/nio/channels/FileChannel;",
+            "write",
+            "(Ljava/nio/ByteBuffer;J)I",
+            &[ch, bb, V::I64(-1)],
+        );
+        assert!(r.is_err(), "positional write negative must throw IAE");
+    }
+
+    /// java contract: positional read with a negative position throws.
+    #[test]
+    fn filechannel_positional_read_negative_throws() {
+        let mut vm = test_vm();
+        let ch = open_channel(&mut vm);
+        let bb = alloc_bb(&mut vm, 4);
+        let r = crate::jdk::call(
+            &mut vm,
+            "Ljava/nio/channels/FileChannel;",
+            "read",
+            "(Ljava/nio/ByteBuffer;J)I",
+            &[ch, bb, V::I64(-1)],
+        );
+        assert!(r.is_err(), "positional read negative must throw IAE");
+    }
+
     #[test]
     fn filechannel_map_negative_position_throws() {
         let mut vm = test_vm();
@@ -41243,6 +41344,297 @@ mod json_stringer_tests {
     }
 }
 
+
+#[cfg(test)]
+mod file_roundtrip_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn fvm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// Write-then-read through FileOutputStream/FileInputStream inside
+    /// the guest sandbox: the full lifecycle real apps depend on.
+    #[test]
+    fn probe_file_write_read_roundtrip() {
+        let mut vm = fvm();
+        let path = jstr(&mut vm, "rt-test.bin");
+        let fos = host(&mut vm, "Ljava/io/FileOutputStream;", HostState::Empty);
+        let r0 = crate::jdk::call(&mut vm, "Ljava/io/FileOutputStream;", "<init>", "(Ljava/lang/String;)V", &[fos, path]);
+        assert!(r0.is_ok(), "ctor");
+        let payload = vm.alloc_array("B", vec![V::I32(104), V::I32(105)]);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/FileOutputStream;", "write", "([B)V", &[fos, payload]);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/FileOutputStream;", "close", "", &[fos]);
+        let path2 = jstr(&mut vm, "rt-test.bin");
+        let fis = host(&mut vm, "Ljava/io/FileInputStream;", HostState::Empty);
+        let r1 = crate::jdk::call(&mut vm, "Ljava/io/FileInputStream;", "<init>", "(Ljava/lang/String;)V", &[fis, path2]);
+        assert!(r1.is_ok(), "fis ctor");
+        let b1 = crate::jdk::call(&mut vm, "Ljava/io/FileInputStream;", "read", "()I", &[fis]);
+        let b2 = crate::jdk::call(&mut vm, "Ljava/io/FileInputStream;", "read", "()I", &[fis]);
+        let b3 = crate::jdk::call(&mut vm, "Ljava/io/FileInputStream;", "read", "()I", &[fis]);
+        assert!(matches!(b1, Ok(Some(Some(V::I32(104))))), "first byte h");
+        assert!(matches!(b2, Ok(Some(Some(V::I32(105))))), "second byte i");
+        assert!(matches!(b3, Ok(Some(Some(V::I32(-1))))), "eof -1");
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/FileInputStream;", "close", "", &[fis]);
+    }
+
+    /// java contract: read past EOF keeps returning -1 (not zero, not throw).
+    #[test]
+    fn probe_fis_eof_persistent() {
+        let mut vm = fvm();
+        let path = jstr(&mut vm, "rt-test.bin");
+        let fis = host(&mut vm, "Ljava/io/FileInputStream;", HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/FileInputStream;", "<init>", "(Ljava/lang/String;)V", &[fis, path]);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/FileInputStream;", "read", "()I", &[fis]);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/FileInputStream;", "read", "()I", &[fis]);
+        let e1 = crate::jdk::call(&mut vm, "Ljava/io/FileInputStream;", "read", "()I", &[fis]);
+        let e2 = crate::jdk::call(&mut vm, "Ljava/io/FileInputStream;", "read", "()I", &[fis]);
+        assert!(matches!(e1, Ok(Some(Some(V::I32(-1))))));
+        assert!(matches!(e2, Ok(Some(Some(V::I32(-1))))), "eof persistent");
+    }
+
+    /// append mode: second writer with append=true preserves content.
+    #[test]
+    fn probe_fos_append_mode() {
+        let mut vm = fvm();
+        let path = jstr(&mut vm, "rt-append.bin");
+        let fos = host(&mut vm, "Ljava/io/FileOutputStream;", HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/FileOutputStream;", "<init>", "(Ljava/lang/String;)V", &[fos, path]);
+        let payload = vm.alloc_array("B", vec![V::I32(65)]);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/FileOutputStream;", "write", "([B)V", &[fos, payload]);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/FileOutputStream;", "close", "", &[fos]);
+        let path2 = jstr(&mut vm, "rt-append.bin");
+        let fos2 = host(&mut vm, "Ljava/io/FileOutputStream;", HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/FileOutputStream;", "<init>", "(Ljava/lang/String;Z)V", &[fos2, path2, V::I32(1)]);
+        let payload2 = vm.alloc_array("B", vec![V::I32(66)]);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/FileOutputStream;", "write", "([B)V", &[fos2, payload2]);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/FileOutputStream;", "close", "", &[fos2]);
+        // read back: should be A,B
+        let path3 = jstr(&mut vm, "rt-append.bin");
+        let fis = host(&mut vm, "Ljava/io/FileInputStream;", HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/FileInputStream;", "<init>", "(Ljava/lang/String;)V", &[fis, path3]);
+        let b1 = crate::jdk::call(&mut vm, "Ljava/io/FileInputStream;", "read", "()I", &[fis]);
+        let b2 = crate::jdk::call(&mut vm, "Ljava/io/FileInputStream;", "read", "()I", &[fis]);
+        assert!(matches!(b1, Ok(Some(Some(V::I32(65))))) && matches!(b2, Ok(Some(Some(V::I32(66))))),
+            "append preserves: {:?}/{:?}", matches!(b1, Ok(Some(Some(V::I32(65))))), matches!(b2, Ok(Some(Some(V::I32(66))))));
+    }
+}
+
+#[cfg(test)]
+mod array_range_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// java contract: FileOutputStream.write(byte[], negativeOff, len)
+    /// throws IndexOutOfBoundsException.
+    #[test]
+    fn probe_fos_write_array_negative_off_throws() {
+        let mut vm = avm();
+        let path = jstr(&mut vm, "rt-range.bin");
+        let fos = host(&mut vm, "Ljava/io/FileOutputStream;", HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/FileOutputStream;", "<init>", "(Ljava/lang/String;)V", &[fos, path]);
+        let arr = vm.alloc_array("B", vec![V::I32(1), V::I32(2), V::I32(3)]);
+        let r = crate::jdk::call(&mut vm, "Ljava/io/FileOutputStream;", "write", "([BII)V", &[fos, arr, V::I32(-1), V::I32(1)]);
+        assert!(r.is_err(), "write negative off must throw");
+    }
+
+    /// write with off+len beyond array length throws.
+    #[test]
+    fn probe_fos_write_array_overflow_throws() {
+        let mut vm = avm();
+        let path = jstr(&mut vm, "rt-range.bin");
+        let fos = host(&mut vm, "Ljava/io/FileOutputStream;", HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/FileOutputStream;", "<init>", "(Ljava/lang/String;)V", &[fos, path]);
+        let arr = vm.alloc_array("B", vec![V::I32(1), V::I32(2), V::I32(3)]);
+        let r = crate::jdk::call(&mut vm, "Ljava/io/FileOutputStream;", "write", "([BII)V", &[fos, arr, V::I32(1), V::I32(5)]);
+        assert!(r.is_err(), "write overflowing len must throw");
+    }
+
+    /// valid ranged write lands exactly the window bytes.
+    #[test]
+    fn probe_fos_write_array_valid_window() {
+        let mut vm = avm();
+        let path = jstr(&mut vm, "rt-range.bin");
+        let fos = host(&mut vm, "Ljava/io/FileOutputStream;", HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/FileOutputStream;", "<init>", "(Ljava/lang/String;)V", &[fos, path]);
+        let arr = vm.alloc_array("B", vec![V::I32(9), V::I32(8), V::I32(7)]);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/FileOutputStream;", "write", "([BII)V", &[fos, arr, V::I32(1), V::I32(2)]);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/FileOutputStream;", "close", "", &[fos]);
+        let path2 = jstr(&mut vm, "rt-range.bin");
+        let fis = host(&mut vm, "Ljava/io/FileInputStream;", HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/FileInputStream;", "<init>", "(Ljava/lang/String;)V", &[fis, path2]);
+        let b1 = crate::jdk::call(&mut vm, "Ljava/io/FileInputStream;", "read", "()I", &[fis]);
+        let b2 = crate::jdk::call(&mut vm, "Ljava/io/FileInputStream;", "read", "()I", &[fis]);
+        let b3 = crate::jdk::call(&mut vm, "Ljava/io/FileInputStream;", "read", "()I", &[fis]);
+        assert!(matches!(b1, Ok(Some(Some(V::I32(8))))), "window start");
+        assert!(matches!(b2, Ok(Some(Some(V::I32(7))))), "window end");
+        assert!(matches!(b3, Ok(Some(Some(V::I32(-1))))), "no extra bytes");
+    }
+
+    /// PushbackReader.unread(char[], negativeOff, len) throws.
+    #[test]
+    fn probe_pushback_unread_negative_off_throws() {
+        let mut vm = avm();
+        let t = jstr(&mut vm, "xy");
+        let sr = host(&mut vm, "Ljava/io/StringReader;", HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/StringReader;", "<init>", "(Ljava/lang/String;)V", &[sr, t]);
+        let pr = host(&mut vm, "Ljava/io/PushbackReader;", HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/PushbackReader;", "<init>", "(Ljava/io/Reader;)V", &[pr, sr]);
+        let arr = vm.alloc_array("C", vec![V::I32(97)]);
+        let r = crate::jdk::call(&mut vm, "Ljava/io/PushbackReader;", "unread", "([CII)V", &[pr, arr, V::I32(-1), V::I32(1)]);
+        assert!(r.is_err(), "unread negative off must throw");
+    }
+}
+
+#[cfg(test)]
+mod bb_indexed_write_probe_tests {
+    use crate::V;
+
+    const BB: &str = "Ljava/nio/ByteBuffer;";
+
+    fn bbvm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    fn alloc_bb(vm: &mut crate::Vm, cap: i32) -> V {
+        match crate::jdk::call(vm, BB, "allocate", "(I)Ljava/nio/ByteBuffer;", &[V::I32(cap)]) {
+            Ok(Some(Some(b))) => b,
+            _ => panic!("allocate unresolved"),
+        }
+    }
+
+    /// java contract: indexed putInt with a negative index throws
+    /// IndexOutOfBoundsException — silently writing at position zero
+    /// corrupts the buffer header/lead bytes.
+    #[test]
+    fn probe_bb_indexed_put_negative_throws() {
+        let mut vm = bbvm();
+        let b = alloc_bb(&mut vm, 16);
+        let r = crate::jdk::call(&mut vm, BB, "putInt", "(II)Ljava/nio/ByteBuffer;", &[b, V::I32(-1), V::I32(42)]);
+        assert!(r.is_err(), "putInt(-1, v) must throw");
+    }
+
+    /// indexed put beyond capacity throws too.
+    #[test]
+    fn probe_bb_indexed_put_overflow_throws() {
+        let mut vm = bbvm();
+        let b = alloc_bb(&mut vm, 8);
+        let r = crate::jdk::call(&mut vm, BB, "putInt", "(II)Ljava/nio/ByteBuffer;", &[b, V::I32(6), V::I32(42)]);
+        assert!(r.is_err(), "putInt at 6 in cap-8 needs 4 bytes — overflow");
+    }
+
+    /// indexed get with negative index throws.
+    #[test]
+    fn probe_bb_indexed_get_negative_throws() {
+        let mut vm = bbvm();
+        let b = alloc_bb(&mut vm, 16);
+        let r = crate::jdk::call(&mut vm, BB, "getInt", "(I)I", &[b, V::I32(-4)]);
+        assert!(r.is_err(), "getInt(-4) must throw");
+    }
+
+    /// valid indexed write+read round trips.
+    #[test]
+    fn probe_bb_indexed_valid_roundtrip() {
+        let mut vm = bbvm();
+        let b = alloc_bb(&mut vm, 16);
+        let _ = crate::jdk::call(&mut vm, BB, "putInt", "(II)Ljava/nio/ByteBuffer;", &[b, V::I32(4), V::I32(42)]);
+        let r = crate::jdk::call(&mut vm, BB, "getInt", "(I)I", &[b, V::I32(4)]);
+        assert!(matches!(r, Ok(Some(Some(V::I32(42))))), "indexed roundtrip");
+    }
+}
+
+#[cfg(test)]
+mod matcher_index_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn mvm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    fn matcher(vm: &mut crate::Vm, pat: &str, input: &str) -> V {
+        let p_str = jstr(vm, pat);
+        let r = crate::jdk::call(vm, "Ljava/util/regex/Pattern;", "compile", "", &[p_str]);
+        let p = match r {
+            Ok(Some(Some(p))) => p,
+            _ => panic!("compile unresolved"),
+        };
+        let inp = jstr(vm, input);
+        let r2 = crate::jdk::call(vm, "Ljava/util/regex/Pattern;", "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[p, inp]);
+        match r2 {
+            Ok(Some(Some(m))) => m,
+            _ => panic!("matcher unresolved"),
+        }
+    }
+
+    /// java contract: Matcher.find(negative) throws IndexOutOfBounds.
+    #[test]
+    fn probe_matcher_find_negative_throws() {
+        let mut vm = mvm();
+        let m = matcher(&mut vm, "a", "aaa");
+        let r = crate::jdk::call(&mut vm, "Ljava/util/regex/Matcher;", "find", "(I)Z", &[m, V::I32(-1)]);
+        assert!(r.is_err(), "find(-1) must throw");
+    }
+
+    /// java contract: Matcher.find(beyond length) throws too.
+    #[test]
+    fn probe_matcher_find_beyond_length_throws() {
+        let mut vm = mvm();
+        let m = matcher(&mut vm, "a", "aaa");
+        let r = crate::jdk::call(&mut vm, "Ljava/util/regex/Matcher;", "find", "(I)Z", &[m, V::I32(4)]);
+        assert!(r.is_err(), "find(len+1) must throw");
+    }
+
+    /// find(at length) is legal and false; find(in range) works.
+    #[test]
+    fn probe_matcher_find_valid_positions() {
+        let mut vm = mvm();
+        let m = matcher(&mut vm, "a", "aaa");
+        let r = crate::jdk::call(&mut vm, "Ljava/util/regex/Matcher;", "find", "(I)Z", &[m, V::I32(3)]);
+        assert!(matches!(r, Ok(Some(Some(V::I32(0))))), "at-length is legal, no match");
+    }
+}
 
 #[cfg(test)]
 mod stream_charset_probe_tests {

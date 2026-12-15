@@ -48526,6 +48526,8 @@ input injection follows.
 
 cont.7761: defect #112 merge conflict resolution recovered a destructive regex deletion (dropping the duplicate optional probe mod spanned from the original mod through the duplicate, wiping intermediate test mods — the parallel session's intact lineage healed it in the union merge; lesson: verify regex deletions by test-count comparison before committing). Stream terminal ops probe-verified healthy (count, findFirst present/empty). Enum contracts healthy (name/ordinal/compareTo ordinal ordering). shallow census re-confirmed 5.02 allocs/1099ns (evidence shallow-confirm-cont7761.log.gz). Suite 1918+.
 
+cont.7762: defect #113 closed — Matcher.find(start) clamped negative starts to zero and accepted beyond-length positions instead of throwing IndexOutOfBoundsException (silent search restarts). Now validated against the UTF-16 unit length; at-length stays legal-and-false per java. ByteBuffer indexed read/write contracts probe-verified ALREADY correct (negative and overflow indexed putInt/getInt throw, valid roundtrip) — the suspicious .max(0) in the scan was a different lane. File IO lifecycle probes healthy (write/read roundtrip, EOF persistence, append mode). Suite 1935.
+
 cont.7762 — F-Droid stall is INPUT-INDEPENDENT: a second probe with
 onboarding tap injection stalls at the exact same line — 'Database
 integrity check passed' then total silence. The onboarding-gate theory
@@ -48560,3 +48562,7 @@ for lock-suspended workers needs repair. This would ALSO explain any
 post-fix regressions in Room-heavy apps. NOTE the K-9 NOWIN improvement
 verified post-fix is real too — the fix is partially correct; only the
 wake path is suspect.
+
+cont.7764: defects #115/#116 closed — array-range validation: (a) FileOutputStream/SAF-file write(byte[],off,len) silently clamped negative/overflowing windows and wrote the WRONG BYTES into files (data corruption class) — now throws IndexOutOfBoundsException before any byte lands; (b) PushbackReader.unread(char[],off,len) same family. Valid-window regression probes pin the exact byte window round trip. Suite 1940.
+
+cont.7765: defect #117 closed — FileChannel positional write with a negative position clamped to zero and silently overwrote the START of the file (data corruption class, positional-write twin of #52 which covered read/position/transferFrom). Now throws IllegalArgumentException. Positional-read verified already correct from the #52 era. instantiate census re-confirmed 0.01 allocs/272ns (evidence inst-confirm-cont7765.log.gz). Suite 1942.
