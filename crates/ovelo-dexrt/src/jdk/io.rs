@@ -107,6 +107,24 @@ pub(crate) fn call(
         keypair_generator_call(vm, name, args)?
     } else if class == "Ljava/security/KeyStore;" {
         keystore_call(vm, name, args)?
+    } else if class == "Ljava/security/KeyStore$PrivateKeyEntry;"
+        || class == "Ljava/security/KeyStore$SecretKeyEntry;"
+    {
+        // typed wrappers produced by KeyStore.getEntry — the wrapped key
+        // object sits in P_META
+        match name {
+            "getPrivateKey" | "getSecretKey" => Some(match args.first() {
+                Some(V::Ref(h)) => pseudo_get(vm, *h, P_META).unwrap_or(V::Ref(0)),
+                _ => V::Ref(0),
+            }),
+            "getCertificate" | "getCertificateChain" => Some(arr(
+                vm,
+                "Ljava/security/cert/Certificate;",
+                vec![],
+            )),
+            _ => None,
+        }
+        .map(Some)
     } else if class == "Ljava/security/MessageDigest;" {
         digest_call(vm, name, args)?
     } else if class == "Ljava/security/DigestInputStream;" {
@@ -33848,11 +33866,109 @@ pub(crate) fn keystore_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Op
             }
             None
         }
-        "getEntry"
-        | "getCertificateAlias"
-        | "getCreationDate"
-        | "getCertificateChain" => Some(V::Ref(0)),
-        "store" => None,
+        "getCertificateAlias" => {
+            // reverse lookup: iterate entries comparing cert identity —
+            // reference equality first, then DER bytes for independently
+            // parsed copies of the same certificate (trust-store
+            // composition re-parses certs per store)
+            let out = match (args.first().copied(), args.get(2).copied().or(args.get(1).copied())) {
+                (Some(V::Ref(h)), Some(cert)) => {
+                    let entries: Vec<(V, V)> = match vm.heap.get(h) {
+                        Some(Obj::Host {
+                            state: HostState::Map(entries),
+                            ..
+                        }) => entries.clone(),
+                        _ => vec![],
+                    };
+                    let mut found: Option<String> = None;
+                    for (k, v) in entries {
+                        let same = match (v, cert) {
+                            (V::Ref(a), V::Ref(b)) if a == b => true,
+                            (V::Ref(a), V::Ref(b)) => {
+                                let der_of = |vm: &Vm, h: u32| -> Option<Vec<u8>> {
+                                    match vm.heap.get(h) {
+                                        Some(Obj::Host {
+                                            state: HostState::Bytes(b, _),
+                                            ..
+                                        }) => Some((**b).clone()),
+                                        _ => None,
+                                    }
+                                };
+                                match (der_of(vm, a), der_of(vm, b)) {
+                                    (Some(x), Some(y)) => !x.is_empty() && x == y,
+                                    _ => false,
+                                }
+                            }
+                            _ => false,
+                        };
+                        if same {
+                            found = sv(vm, k);
+                            break;
+                        }
+                    }
+                    match found {
+                        Some(name) => jstr(vm, &name),
+                        None => V::Ref(0),
+                    }
+                }
+                _ => V::Ref(0),
+            };
+            Some(out)
+        }
+        "store" => {
+            // JCA store() serializes the memory-backed formats; the system
+            // store flushes its persistence image. Both are honest no-op-
+            // equivalents here EXCEPT the system flush, which is real.
+            if let Some(V::Ref(h)) = args.first() {
+                let is_system = vm.fw_singletons.get("Ljava/security/KeyStore;") == Some(h);
+                if is_system {
+                    keystore_persist(vm, *h);
+                }
+            }
+            None
+        }
+        "getEntry" => {
+            // KeyStore.getEntry(alias) — the AndroidKeyStore master-key
+            // read path casts the result to PrivateKeyEntry or SecretKeyEntry
+            // and calls getPrivateKey/getSecretKey on it. Build the typed
+            // wrapper around the stored key object.
+            let hit = match (args.first().copied(), args.get(1).copied().and_then(|v| sv(vm, v))) {
+                (Some(V::Ref(h)), Some(alias)) => keystore_lookup(vm, h, &alias),
+                _ => None,
+            };
+            match hit {
+                Some(keyv @ V::Ref(kh)) if kh != 0 => {
+                    let desc = match vm.heap.get(kh) {
+                        Some(Obj::Host { desc, .. }) => desc.clone(),
+                        _ => String::new(),
+                    };
+                    let entry_class = if desc.contains("PrivateKey") {
+                        "Ljava/security/KeyStore$PrivateKeyEntry;"
+                    } else {
+                        "Ljava/security/KeyStore$SecretKeyEntry;"
+                    };
+                    let entry = host(vm, entry_class, HostState::Empty);
+                    if let V::Ref(eh) = entry {
+                        pseudo_set(vm, eh, P_META, keyv);
+                    }
+                    Some(entry)
+                }
+                _ => Some(V::Ref(0)),
+            }
+        }
+        "getCreationDate" => Some(V::Ref(0)),
+        "getCertificateChain" => {
+            // single-cert chain for cert entries — apps iterating chains
+            // for trust composition need at least the leaf
+            let hit = match (args.first().copied(), args.get(1).copied().and_then(|v| sv(vm, v))) {
+                (Some(V::Ref(h)), Some(alias)) => keystore_lookup(vm, h, &alias),
+                _ => None,
+            };
+            match hit {
+                Some(cert) => Some(arr(vm, "Ljava/security/cert/Certificate;", vec![cert])),
+                _ => Some(arr(vm, "Ljava/security/cert/Certificate;", vec![])),
+            }
+        }
         _ => return Ok(None),
     }))
 }
@@ -37929,6 +38045,113 @@ mod aes_kat_tests {
             &[falg],
         );
         assert!(matches!(kf, Ok(Some(Some(V::Ref(_))))), "EC key factory must construct");
+    }
+
+    /// KeyStore.getEntry typed wrapper (cont.7416b): the AndroidKeyStore
+    /// master-key read path — getEntry returns a SecretKeyEntry whose
+    /// getSecretKey yields the stored key object itself.
+    #[test]
+    fn keystore_getentry_wraps_key_in_typed_entry() {
+        use crate::V;
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let ty = crate::jdk::jstr(&mut vm, "BKS");
+        let ks = match super::keystore_call(&mut vm, "getInstance", &[ty]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("ks"),
+        };
+        let key = crate::jdk::host(&mut vm, "Ljavax/crypto/SecretKey;", crate::HostState::Key {
+            algorithm: "AES".into(),
+            bytes: vec![7u8; 16],
+        });
+        let alias = crate::jdk::jstr(&mut vm, "master");
+        if super::keystore_call(&mut vm, "setKeyEntry", &[ks, alias, key]).is_err() { panic!("setKeyEntry"); }
+        let alias2 = crate::jdk::jstr(&mut vm, "master");
+        let entry = match super::keystore_call(&mut vm, "getEntry", &[ks, alias2]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("getEntry"),
+        };
+        let V::Ref(eh) = entry else { panic!("entry not ref") };
+        assert!(eh != 0, "stored alias yields non-null entry");
+        let desc = match vm.heap.get(eh) {
+            Some(crate::Obj::Host { desc, .. }) => desc.clone(),
+            _ => panic!("entry host"),
+        };
+        assert!(desc.contains("SecretKeyEntry"), "secret keys wrap in SecretKeyEntry, got {desc}");
+        // getSecretKey returns the original key object
+        let back = match crate::jdk::io::call(&mut vm, "Ljava/security/KeyStore$SecretKeyEntry;", "getSecretKey", "", &[entry]) {
+            Ok(Some(Some(v))) => v,
+            other => panic!("getSecretKey dispatch: err={}", other.is_err()),
+        };
+        assert_eq!(back, key, "entry unwraps the original key object");
+
+        // absent alias → null entry
+        let noalias = crate::jdk::jstr(&mut vm, "absent");
+        let none_entry = match super::keystore_call(&mut vm, "getEntry", &[ks, noalias]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("getEntry2"),
+        };
+        assert!(matches!(none_entry, V::Ref(0)), "absent alias yields null entry");
+    }
+
+    /// getCertificateAlias reverse lookup (cont.7416): reference-equal
+    /// certs AND independently-parsed copies of the same DER must both
+    /// resolve — trust compositions re-parse per store.
+    #[test]
+    fn keystore_getcertificatealias_resolves_by_reference_and_der() {
+        use crate::V;
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let ty = crate::jdk::jstr(&mut vm, "BKS");
+        let ks = match super::keystore_call(&mut vm, "getInstance", &[ty]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("ks"),
+        };
+        let der = vec![0x30, 0x41, 1, 2, 3];
+        let cert = crate::jdk::host(&mut vm, "Ljava/security/cert/X509Certificate;", crate::HostState::Bytes(std::rc::Rc::new(der.clone()), 0));
+        let alias = crate::jdk::jstr(&mut vm, "my-ca");
+        if super::keystore_call(&mut vm, "setCertificateEntry", &[ks, alias, cert]).is_err() { panic!("set"); }
+
+        // by reference
+        let q1 = crate::jdk::jstr(&mut vm, "x");
+        let _ = q1;
+        let got = match super::keystore_call(&mut vm, "getCertificateAlias", &[ks, cert]) {
+            Ok(Some(Some(v))) => super::sv(&vm, v),
+            _ => panic!("alias query"),
+        };
+        assert_eq!(got.as_deref(), Some("my-ca"), "reference-equal cert resolves");
+
+        // by equal DER in a different object
+        let cert2 = crate::jdk::host(&mut vm, "Ljava/security/cert/X509Certificate;", crate::HostState::Bytes(std::rc::Rc::new(der), 0));
+        let got2 = match super::keystore_call(&mut vm, "getCertificateAlias", &[ks, cert2]) {
+            Ok(Some(Some(v))) => super::sv(&vm, v),
+            _ => panic!("alias query2"),
+        };
+        assert_eq!(got2.as_deref(), Some("my-ca"), "DER-equal cert resolves");
+
+        // unknown cert → null
+        let cert3 = crate::jdk::host(&mut vm, "Ljava/security/cert/X509Certificate;", crate::HostState::Bytes(std::rc::Rc::new(vec![9, 9, 9]), 0));
+        let got3 = match super::keystore_call(&mut vm, "getCertificateAlias", &[ks, cert3]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("alias query3"),
+        };
+        assert!(matches!(got3, V::Ref(0)), "unknown cert yields null");
     }
 
     /// KeyStore instance independence (cont.7414, defect #19): JCA
