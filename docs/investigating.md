@@ -49044,3 +49044,10 @@ cont.7804: regex flag contract probes all healthy — CASE_INSENSITIVE folding, 
 cont.7805: StringJoiner contract probes all healthy — custom delimiter, prefix/suffix wrap, empty renders prefix+suffix.
 
 cont.7806: CyclicBarrier implemented — real rendezvous via the queue_waiters park machinery: awaiters park until the party count fills, the last arriver runs the optional barrierAction, bumps the generation and wakes all; cyclic reset = arrived count back to zero. Ctor validates parties>0 (IAE), getParties/getNumberWaiting/isBroken/reset covered. Arrival index counts down to 0 per java. Suite 2168.
+
+cont.7793 — clickview deepest-match fix VERIFIED: Fossify Notes
+create-note chain now completes with clickview alone (no tapview
+workaround) — "New note" → type title → clickview OK hits the
+MaterialButton (not the ButtonBarLayout container) → "test memo" tab
+created. Root cause of the container shadowing: class-name substring
+"Button" matched ButtonBarLayout + aggregated child-text matching.
