@@ -823,6 +823,103 @@ fn consume_next_token_fast(vm: &mut Vm, args: &[V]) -> Option<V> {
     Some(V::I32(out))
 }
 
+
+fn peek_next_token_dex(vm: &mut Vm, args: &[V]) -> Option<V> {
+    let midx = vm
+        .find_method_by_sig(LEXER, "peekNextToken", &[])
+        .ok()
+        .flatten()?;
+    vm.invoke_no_host(midx, args.to_vec(), crate::InvokeKind::Virtual)
+        .ok()
+        .flatten()
+}
+
+/// peekNextToken is byte-identical to the consumeNextToken scan loop
+/// except the cursor commits AT the token char rather than past it —
+/// javap: `putfield currentPosition` with p (not p+1), then
+/// charToTokenClass of the char there. EOF commits -1, returns TC_EOF.
+fn peek_next_token_fast(vm: &mut Vm, args: &[V]) -> Option<V> {
+    let h = this(args);
+    if entry_ensure_have_chars(vm, h).is_err() {
+        return peek_next_token_dex(vm, args);
+    }
+    let mut p = lexer_pos(vm, h);
+    let mut refills = 0usize;
+    let out = loop {
+        let pp = match prefetch_step(vm, h, p) {
+            Ok(pp) => pp,
+            Err(()) => return peek_next_token_dex(vm, args),
+        };
+        if pp < 0 {
+            set_lexer_pos(vm, h, pp);
+            break 10;
+        }
+        let Some(source) = lexer_source(vm, h) else {
+            return peek_next_token_dex(vm, args);
+        };
+        match scan_ws_run(vm, source, pp) {
+            Some(Some(hit)) => {
+                let ch = seq_char(vm, source, hit).map(i32v).unwrap_or(0);
+                let tc = token_class(ch);
+                if tc == 3 {
+                    p = hit + 1;
+                    continue;
+                }
+                set_lexer_pos(vm, h, hit);
+                break tc;
+            }
+            Some(None) => {
+                refills += 1;
+                if refills > 1_000_000 {
+                    return peek_next_token_dex(vm, args);
+                }
+                p = lexer_source(vm, h).map(|s| seq_len(vm, s)).unwrap_or(0);
+            }
+            None => return peek_next_token_dex(vm, args),
+        }
+    };
+    Some(V::I32(out))
+}
+
+fn try_consume_comma_dex(vm: &mut Vm, args: &[V]) -> Option<V> {
+    let midx = vm
+        .find_method_by_sig(LEXER, "tryConsumeComma", &[])
+        .ok()
+        .flatten()?;
+    vm.invoke_no_host(midx, args.to_vec(), crate::InvokeKind::Virtual)
+        .ok()
+        .flatten()
+}
+
+/// tryConsumeComma — javap: p = skipWhitespaces(); false when p >= len or
+/// p == -1; on ',' currentPosition++ and true. The skip is the whole scan
+/// cost and is already the host protocol; the comma test is pure window
+/// logic — no refills occur after the skip commits.
+fn try_consume_comma_fast(vm: &mut Vm, args: &[V]) -> Option<V> {
+    let h = this(args);
+    let p = match ws_scan_protocol(vm, h) {
+        Ok(p) => p,
+        Err(()) => return try_consume_comma_dex(vm, args),
+    };
+    set_lexer_pos(vm, h, p);
+    if p < 0 {
+        return Some(V::I32(0));
+    }
+    let Some(source) = lexer_source(vm, h) else {
+        return try_consume_comma_dex(vm, args);
+    };
+    let len = seq_len(vm, source);
+    if p >= len {
+        return Some(V::I32(0));
+    }
+    let ch = seq_char(vm, source, p).map(i32v).unwrap_or(0);
+    if ch == 44 {
+        set_lexer_pos(vm, h, p + 1);
+        return Some(V::I32(1));
+    }
+    Some(V::I32(0))
+}
+
 fn register_lexer(vm: &mut Vm) {
     let _ = vm.register_host(
         LEXER,
@@ -874,6 +971,32 @@ fn register_lexer(vm: &mut Vm) {
                 return Ok(skip_whitespaces_dex(vm, a));
             }
             Ok(skip_whitespaces_stream_fast(vm, a))
+        })) as crate::HostCall,
+    );
+    let _ = vm.register_host(
+        LEXER,
+        "peekNextToken",
+        "()B",
+        Rc::new(RefCell::new(|vm: &mut Vm, a: &[V]| {
+            if std::env::var_os("OVELO_KSER_NOSKIPWS").is_some()
+                || std::env::var_os("OVELO_KSER_NOPKNT").is_some()
+            {
+                return Ok(peek_next_token_dex(vm, a));
+            }
+            Ok(peek_next_token_fast(vm, a))
+        })) as crate::HostCall,
+    );
+    let _ = vm.register_host(
+        LEXER,
+        "tryConsumeComma",
+        "()Z",
+        Rc::new(RefCell::new(|vm: &mut Vm, a: &[V]| {
+            if std::env::var_os("OVELO_KSER_NOSKIPWS").is_some()
+                || std::env::var_os("OVELO_KSER_NOTCC").is_some()
+            {
+                return Ok(try_consume_comma_dex(vm, a));
+            }
+            Ok(try_consume_comma_fast(vm, a))
         })) as crate::HostCall,
     );
     let _ = vm.register_host(
