@@ -11615,6 +11615,57 @@ mod chk_shim_tests {
         );
         unsafe { close(fd) };
     }
+
+    /// memmove_chk overlap semantics pin (cont.7277): the chk variant
+    /// must still use true memmove — overlapping copies in EITHER
+    /// direction must arrive byte-exact. A memcpy substitution would
+    /// corrupt forward-overlapping moves, a defect class that scrambles
+    /// guest heap compaction.
+    #[test]
+    fn sh_memmove_chk_preserves_overlap_semantics() {
+        let mut buf = *b"abcdefghij0123456789";
+        let base = buf.as_mut_ptr() as usize;
+        // Forward overlap: dst = src+2, copy 10 bytes
+        unsafe {
+            super::sh_memmove_chk(
+                (base + 2) as *mut c_void,
+                base as *const c_void,
+                10,
+                buf.len(),
+            );
+        }
+        assert_eq!(&buf[2..12], b"abcdefghij", "forward overlap exact");
+        // Backward overlap: dst = src-2 on a fresh buffer
+        let mut buf2 = *b"abcdefghij0123456789";
+        let base2 = buf2.as_mut_ptr() as usize;
+        unsafe {
+            super::sh_memmove_chk(
+                base2 as *mut c_void,
+                (base2 + 2) as *const c_void,
+                10,
+                buf2.len(),
+            );
+        }
+        assert_eq!(&buf2[0..10], b"cdefghij01", "backward overlap exact");
+    }
+
+    /// memcpy_chk in-bound copy pin (cont.7277): within the declared
+    /// capacity the copy must be byte-exact and return the destination.
+    #[test]
+    fn sh_memcpy_chk_within_capacity_copies_exact() {
+        let src = *b"0123456789abcdef";
+        let mut dst = [0u8; 16];
+        let rc = unsafe {
+            super::sh_memcpy_chk(
+                dst.as_mut_ptr() as *mut c_void,
+                src.as_ptr() as *const c_void,
+                16,
+                16,
+            )
+        };
+        assert_eq!(rc, dst.as_mut_ptr() as *mut c_void, "returns dst");
+        assert_eq!(dst, src, "byte-exact copy within capacity");
+    }
 }
 
 #[cfg(test)]
