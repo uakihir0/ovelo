@@ -3224,6 +3224,18 @@ pub(crate) fn guest_list_backing(
             _ => None,
         })
         .collect();
+    // Collection elements are always references, so a primitive array
+    // can never be a guest collection's element store. androidx ArraySet
+    // carries its int[] hashes array next to the Object[] element array —
+    // picking the hashes array read element slots as raw ints and the
+    // downstream check-cast died on primitives like I32(30538) (feeder
+    // EmojiCompat flush kill chain, cont.7405). Obfuscation renames the
+    // size field, so the hole-scoring discriminator never engages and the
+    // pick order was hashmap-order luck — matching the flaky reproduction.
+    cands.retain(|x| !matches!(
+        vm.heap.get(*x),
+        Some(Obj::Array { elem, .. }) if !elem.starts_with('L') && !elem.starts_with('[')
+    ));
     // A guest collection never keeps its element store inside a sibling
     // host collection object: guest element stores are dex arrays (or
     // the minted mutation store handled above). Host collections in
