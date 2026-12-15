@@ -49562,3 +49562,15 @@ classifier; blank-window noise is itself a rendering artifact worth
 noting (real content should be clean white). nanji settings renders
 (toggle thumbs are black-blob circles — tint family), ithaka board
 reached (cont.7807).
+
+cont.7829 (feature/defect: nio Path structure + SECURITY-relevant
+normalize): Path.normalize was identity — every ".." survived, so apps
+collapsing untrusted zip-entry or download paths got NO traversal
+defense from the operation java contracts as lexical sanitization.
+Now exact: dot segments drop, ".." cancels the previous real segment,
+relative paths never climb above their start, absolute paths clamp at
+root. Also implemented: getNameCount/getName/subpath segment accessors
+and startsWith/endsWith as SEGMENT-WISE prefix/suffix (the naive
+string-prefix misread "/alpha" as starting with "/a"). Pins cover the
+cancellation matrix, segment access, and the segment-wise boundary.
+Suite green.
