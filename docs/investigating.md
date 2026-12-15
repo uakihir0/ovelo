@@ -46509,3 +46509,5 @@ cont.7319 — call_static_long_method_marshals_wide_args pin GREEN first-try (jn
 cont.7333 — bookstash high-fidelity compose render positive (correct dark theme + correct tab counts + correct empty state + correct 5-tab nav with badge) but Discover bottom-nav tap hit-negative — compose nav-hit negative specimen (consistent with compose hit family).
 
 cont.7320 — instance_field_roundtrip_through_jni pin GREEN first-try (jni.rs +1, suite ~1485): instance field contract — fresh zero, bit-exact roundtrip incl sign bit, negatives, cross-instance isolation. Next: ref rotation; candidates: exception-in-called-method pending semantics, virtual dispatch through JNI (override resolution), or double/float jvalue conversion.
+
+cont.7334 — balancetheball correct physics-game render (correct ball+target+instructions, tilt-untestable on desktop). concertdiary correct high-fidelity render (correct branding + correct empty state). fennec_fdroid (Firefox) no window captured — heavyweight browser startup negative specimen.
