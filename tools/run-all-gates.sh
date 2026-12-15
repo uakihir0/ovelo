@@ -2,7 +2,7 @@
 # run-all-gates.sh — every deterministic end-to-end regression gate in
 # sequence (cont.318). Run on an otherwise-idle machine: the canonical
 # sweep is wall-clock sensitive (cont.306 addendum). Expect 35-50 minutes
-# (17 gates as of cont.7069; machine contention stretches it further).
+# (18 gates as of cont.7321; machine contention stretches it further).
 #
 # usage: tools/run-all-gates.sh
 # exit nonzero if any gate fails; prints a summary at the end
@@ -58,6 +58,10 @@ run tasks-create bash tools/tasks-create-verify.sh
 run calendar-write bash tools/calendar-write-verify.sh
 run tasks-firstboot bash tools/tasks-firstboot-verify.sh
 run reviewer bash tools/reviewer-verify.sh
+# kotlinx-serialization stream-decode exactness (cont.7320 blind-spot
+# closure): corruption in the lexer refill machinery passes every UI gate
+# but breaks real JSON parsing — exact-content assertion required.
+run kser-stream bash tools/kser-stream-verify.sh
 run fossbrowser bash tools/fossbrowser-verify.sh
 echo "=== gate summary ==="
 printf "%b\n" "$results"
