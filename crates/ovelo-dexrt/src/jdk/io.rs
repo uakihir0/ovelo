@@ -41371,14 +41371,14 @@ mod file_roundtrip_probe_tests {
         let path = jstr(&mut vm, "rt-test.bin");
         let fos = host(&mut vm, "Ljava/io/FileOutputStream;", HostState::Empty);
         let r0 = crate::jdk::call(&mut vm, "Ljava/io/FileOutputStream;", "<init>", "(Ljava/lang/String;)V", &[fos, path]);
-        assert!(matches!(r0, Ok(_)), "ctor");
+        assert!(r0.is_ok(), "ctor");
         let payload = vm.alloc_array("B", vec![V::I32(104), V::I32(105)]);
         let _ = crate::jdk::call(&mut vm, "Ljava/io/FileOutputStream;", "write", "([B)V", &[fos, payload]);
         let _ = crate::jdk::call(&mut vm, "Ljava/io/FileOutputStream;", "close", "", &[fos]);
         let path2 = jstr(&mut vm, "rt-test.bin");
         let fis = host(&mut vm, "Ljava/io/FileInputStream;", HostState::Empty);
         let r1 = crate::jdk::call(&mut vm, "Ljava/io/FileInputStream;", "<init>", "(Ljava/lang/String;)V", &[fis, path2]);
-        assert!(matches!(r1, Ok(_)), "fis ctor");
+        assert!(r1.is_ok(), "fis ctor");
         let b1 = crate::jdk::call(&mut vm, "Ljava/io/FileInputStream;", "read", "()I", &[fis]);
         let b2 = crate::jdk::call(&mut vm, "Ljava/io/FileInputStream;", "read", "()I", &[fis]);
         let b3 = crate::jdk::call(&mut vm, "Ljava/io/FileInputStream;", "read", "()I", &[fis]);
@@ -41430,6 +41430,7 @@ mod file_roundtrip_probe_tests {
     }
 }
 
+#[cfg(test)]
 mod array_range_probe_tests {
     use crate::jdk::*;
     use crate::V;
@@ -41457,7 +41458,7 @@ mod array_range_probe_tests {
         let _ = crate::jdk::call(&mut vm, "Ljava/io/FileOutputStream;", "<init>", "(Ljava/lang/String;)V", &[fos, path]);
         let arr = vm.alloc_array("B", vec![V::I32(1), V::I32(2), V::I32(3)]);
         let r = crate::jdk::call(&mut vm, "Ljava/io/FileOutputStream;", "write", "([BII)V", &[fos, arr, V::I32(-1), V::I32(1)]);
-        assert!(matches!(r, Err(_)), "write negative off must throw");
+        assert!(r.is_err(), "write negative off must throw");
     }
 
     /// write with off+len beyond array length throws.
@@ -41469,7 +41470,7 @@ mod array_range_probe_tests {
         let _ = crate::jdk::call(&mut vm, "Ljava/io/FileOutputStream;", "<init>", "(Ljava/lang/String;)V", &[fos, path]);
         let arr = vm.alloc_array("B", vec![V::I32(1), V::I32(2), V::I32(3)]);
         let r = crate::jdk::call(&mut vm, "Ljava/io/FileOutputStream;", "write", "([BII)V", &[fos, arr, V::I32(1), V::I32(5)]);
-        assert!(matches!(r, Err(_)), "write overflowing len must throw");
+        assert!(r.is_err(), "write overflowing len must throw");
     }
 
     /// valid ranged write lands exactly the window bytes.
@@ -41504,12 +41505,12 @@ mod array_range_probe_tests {
         let _ = crate::jdk::call(&mut vm, "Ljava/io/PushbackReader;", "<init>", "(Ljava/io/Reader;)V", &[pr, sr]);
         let arr = vm.alloc_array("C", vec![V::I32(97)]);
         let r = crate::jdk::call(&mut vm, "Ljava/io/PushbackReader;", "unread", "([CII)V", &[pr, arr, V::I32(-1), V::I32(1)]);
-        assert!(matches!(r, Err(_)), "unread negative off must throw");
+        assert!(r.is_err(), "unread negative off must throw");
     }
 }
 
+#[cfg(test)]
 mod bb_indexed_write_probe_tests {
-    use crate::jdk::*;
     use crate::V;
 
     const BB: &str = "Ljava/nio/ByteBuffer;";
@@ -41542,7 +41543,7 @@ mod bb_indexed_write_probe_tests {
         let mut vm = bbvm();
         let b = alloc_bb(&mut vm, 16);
         let r = crate::jdk::call(&mut vm, BB, "putInt", "(II)Ljava/nio/ByteBuffer;", &[b, V::I32(-1), V::I32(42)]);
-        assert!(matches!(r, Err(_)), "putInt(-1, v) must throw");
+        assert!(r.is_err(), "putInt(-1, v) must throw");
     }
 
     /// indexed put beyond capacity throws too.
@@ -41551,7 +41552,7 @@ mod bb_indexed_write_probe_tests {
         let mut vm = bbvm();
         let b = alloc_bb(&mut vm, 8);
         let r = crate::jdk::call(&mut vm, BB, "putInt", "(II)Ljava/nio/ByteBuffer;", &[b, V::I32(6), V::I32(42)]);
-        assert!(matches!(r, Err(_)), "putInt at 6 in cap-8 needs 4 bytes — overflow");
+        assert!(r.is_err(), "putInt at 6 in cap-8 needs 4 bytes — overflow");
     }
 
     /// indexed get with negative index throws.
@@ -41560,7 +41561,7 @@ mod bb_indexed_write_probe_tests {
         let mut vm = bbvm();
         let b = alloc_bb(&mut vm, 16);
         let r = crate::jdk::call(&mut vm, BB, "getInt", "(I)I", &[b, V::I32(-4)]);
-        assert!(matches!(r, Err(_)), "getInt(-4) must throw");
+        assert!(r.is_err(), "getInt(-4) must throw");
     }
 
     /// valid indexed write+read round trips.
@@ -41574,6 +41575,7 @@ mod bb_indexed_write_probe_tests {
     }
 }
 
+#[cfg(test)]
 mod matcher_index_probe_tests {
     use crate::jdk::*;
     use crate::V;
@@ -41612,7 +41614,7 @@ mod matcher_index_probe_tests {
         let mut vm = mvm();
         let m = matcher(&mut vm, "a", "aaa");
         let r = crate::jdk::call(&mut vm, "Ljava/util/regex/Matcher;", "find", "(I)Z", &[m, V::I32(-1)]);
-        assert!(matches!(r, Err(_)), "find(-1) must throw");
+        assert!(r.is_err(), "find(-1) must throw");
     }
 
     /// java contract: Matcher.find(beyond length) throws too.
@@ -41621,7 +41623,7 @@ mod matcher_index_probe_tests {
         let mut vm = mvm();
         let m = matcher(&mut vm, "a", "aaa");
         let r = crate::jdk::call(&mut vm, "Ljava/util/regex/Matcher;", "find", "(I)Z", &[m, V::I32(4)]);
-        assert!(matches!(r, Err(_)), "find(len+1) must throw");
+        assert!(r.is_err(), "find(len+1) must throw");
     }
 
     /// find(at length) is legal and false; find(in range) works.
@@ -41634,6 +41636,7 @@ mod matcher_index_probe_tests {
     }
 }
 
+#[cfg(test)]
 mod stream_charset_probe_tests {
     use crate::jdk::*;
     use crate::V;
