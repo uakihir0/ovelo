@@ -1683,7 +1683,10 @@ fn line_starts(lines: &[(String, f32)]) -> Vec<i64> {
         .iter()
         .map(|(t, _)| {
             let s = at;
-            at += t.chars().count() as i64;
+            // Android text positions are UTF-16 unit indices — astral
+            // chars (emoji) count TWO. chars().count() shifted every
+            // cursor/hit-test position after emoji (cont.7354).
+            at += t.chars().map(|c| c.len_utf16() as i64).sum::<i64>();
             s
         })
         .collect()
@@ -1904,7 +1907,7 @@ fn layout_call(vm: &mut Vm, _class: &str, name: &str, sig: &str, args: &[V]) -> 
             if name != "getLineStart" {
                 v += lines
                     .get(ix)
-                    .map(|l| l.0.chars().count() as i64)
+                    .map(|l| l.0.chars().map(|c| c.len_utf16() as i64).sum::<i64>())
                     .unwrap_or(0);
             }
             V::I32(v as i32)
@@ -2080,7 +2083,10 @@ fn layout_call(vm: &mut Vm, _class: &str, name: &str, sig: &str, args: &[V]) -> 
             // highlight (cont.860).
             let lines = layout_lines(vm, this);
             let starts = line_starts(&lines);
-            let total: usize = lines.iter().map(|l| l.0.chars().count()).sum::<usize>()
+            let total: usize = lines
+                .iter()
+                .map(|l| l.0.chars().map(|c| c.len_utf16()).sum::<usize>())
+                .sum::<usize>()
                 + lines.len().saturating_sub(1);
             let mut a = (args.get(1).map(|v| i64v(*v)).unwrap_or(0)).max(0) as usize;
             let mut b = (args.get(2).map(|v| i64v(*v)).unwrap_or(0)).max(0) as usize;
@@ -2092,7 +2098,7 @@ fn layout_call(vm: &mut Vm, _class: &str, name: &str, sig: &str, args: &[V]) -> 
                 if b > a {
                     for (li, line) in lines.iter().enumerate() {
                         let ls = starts.get(li).copied().unwrap_or(0) as usize;
-                        let ll = line.0.chars().count();
+                        let ll: usize = line.0.chars().map(|c| c.len_utf16()).sum();
                         // selection covers [max(a,ls), min(b,ls+ll)) in this
                         // line — extend to the line end when the range runs
                         // past it (newline inclusive).
@@ -3383,5 +3389,24 @@ mod line_starts_tests {
         // multibyte chars count as CHARS not bytes
         let uni = vec![("éé".to_string(), 0.0f32), ("a".to_string(), 0.0f32)];
         assert_eq!(line_starts(&uni), vec![0, 2], "char count not byte count");
+    }
+
+    /// FAILING-FIRST candidate (cont.7354): astral characters — Android
+    /// text positions are UTF-16 unit indices, so a line containing
+    /// an emoji (1 char = 2 UTF-16 units) must advance the next line's
+    /// start by TWO. chars().count() undercounts and shifts every
+    /// cursor/hit-test position after emoji in multiline text.
+    #[test]
+    fn line_starts_counts_utf16_units_for_astral() {
+        use super::line_starts;
+        let lines = vec![
+            ("\u{1F600}".to_string(), 0.0f32), // emoji: 1 char, 2 units
+            ("a".to_string(), 0.0f32),
+        ];
+        assert_eq!(
+            line_starts(&lines),
+            vec![0, 2],
+            "astral char advances by UTF-16 unit count"
+        );
     }
 }
