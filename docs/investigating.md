@@ -48354,3 +48354,5 @@ content://media/external/audio/albumart/ — the albumart content-provider
 backing is missing (musicplayer log).
 
 cont.7753: capture-fallthrough family scan completed — exotic collection surfaces (Vector/LinkedList/ArrayDeque/CopyOnWriteArrayList/LinkedBlockingQueue/HashSet/TreeSet/Stack) all healthy; the blocking-queue capture was the family's only instance.
+
+cont.7754: defect #108 closed — PrintStream/PrintWriter output into a ByteArrayOutputStream capture sink silently dropped to stderr; push_strbuf handled StrBuf and File sinks but not HostState::Bytes. The new PrintStream(baos) composition pattern (logging capture, byte composition) now lands in the capture buffer. ByteBuffer probes healthy (position/remaining tracking, overflow/underflow throws, flip semantics, big-endian default, clear reuse). Print probes pin: newline appending, decimal int form, no-throw contract, printf composition. ref census re-confirmed 8.00 allocs/896ns (evidence ref-confirm-cont7713.log.gz). Suite 1891.

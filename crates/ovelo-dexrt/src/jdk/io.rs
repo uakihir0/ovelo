@@ -5235,6 +5235,27 @@ fn push_strbuf(vm: &mut Vm, this: u32, t: &str) -> bool {
         }
         return true;
     }
+    // ByteArrayOutputStream-backed capture — the ubiquitous
+    // `new PrintStream(baos)` composition pattern. Missing it dropped
+    // every printed byte to stderr instead of the capture buffer
+    // (defect #108).
+    let is_bytes = matches!(
+        vm.heap.get(w),
+        Some(Obj::Host {
+            state: HostState::Bytes(_, _),
+            ..
+        })
+    );
+    if is_bytes {
+        if let Some(Obj::Host {
+            state: HostState::Bytes(data, _),
+            ..
+        }) = vm.heap.get_mut(w)
+        {
+            std::rc::Rc::make_mut(data).extend_from_slice(t.as_bytes());
+        }
+        return true;
+    }
     false
 }
 
@@ -41141,6 +41162,191 @@ mod json_stringer_tests {
 
 
 #[cfg(test)]
+mod print_stream_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn psvm() -> (crate::Vm, V, V) {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let sink = host(&mut vm, "Ljava/io/ByteArrayOutputStream;", HostState::Bytes(std::rc::Rc::new(Vec::new()), 0));
+        let ps = host(&mut vm, "Ljava/io/PrintStream;", HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/PrintStream;", "<init>", "(Ljava/io/OutputStream;)V", &[ps, sink]);
+        (vm, ps, sink)
+    }
+
+    fn sink_text(vm: &crate::Vm, sink: V) -> String {
+        if let V::Ref(h) = sink {
+            if let Some(crate::value::Obj::Host { state: crate::value::HostState::Bytes(b, _), .. }) = vm.heap.get(h) {
+                return String::from_utf8_lossy(b.as_ref()).to_string();
+            }
+        }
+        String::new()
+    }
+
+    /// println writes the value plus a newline.
+    #[test]
+    fn probe_println_appends_newline() {
+        let (mut vm, ps, sink) = psvm();
+        let s = jstr(&mut vm, "hello");
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/PrintStream;", "println", "(Ljava/lang/String;)V", &[ps, s]);
+        let t = sink_text(&vm, sink);
+        assert!(t.starts_with("hello"), "content written: {t:?}");
+        assert!(t.len() > 5, "newline appended: {t:?}");
+    }
+
+    /// print(int) writes the decimal form, not the byte.
+    #[test]
+    fn probe_print_int_decimal() {
+        let (mut vm, ps, sink) = psvm();
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/PrintStream;", "print", "(I)V", &[ps, V::I32(65)]);
+        let t = sink_text(&vm, sink);
+        assert_eq!(t, "65", "print(int) is decimal text, never the raw byte 'A'");
+    }
+
+    /// java contract: PrintStream swallows IOException — checkError is
+    /// the error surface, never a throw.
+    #[test]
+    fn probe_printstream_no_throw_contract() {
+        let (mut vm, ps, _sink) = psvm();
+        // printing to a valid stream must not throw even in odd shapes
+        let s = jstr(&mut vm, "");
+        let r = crate::jdk::call(&mut vm, "Ljava/io/PrintStream;", "println", "(Ljava/lang/String;)V", &[ps, s]);
+        assert!(matches!(r, Ok(_)), "println never throws per java contract");
+    }
+
+    /// format %s through the print lane composes.
+    #[test]
+    fn probe_printf_composition() {
+        let (mut vm, ps, sink) = psvm();
+        let f = jstr(&mut vm, "x=%d");
+        let arr = vm.alloc_array("Ljava/lang/Object;", vec![V::I32(7)]);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/PrintStream;", "format", "(Ljava/lang/String;[Ljava/lang/Object;)Ljava/io/PrintStream;", &[ps, f, arr]);
+        let t = sink_text(&vm, sink);
+        assert!(t.contains("x=7"), "printf composition lands in sink: {t:?}");
+    }
+}
+
+mod bytebuffer_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    const BB: &str = "Ljava/nio/ByteBuffer;";
+
+    fn bbvm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    fn alloc_bb(vm: &mut crate::Vm, cap: i32) -> V {
+        match crate::jdk::call(vm, BB, "allocate", "(I)Ljava/nio/ByteBuffer;", &[V::I32(cap)]) {
+            Ok(Some(Some(b))) => b,
+            _ => panic!("allocate unresolved"),
+        }
+    }
+
+    /// put advances position; remaining decreases.
+    #[test]
+    fn probe_bb_position_tracking() {
+        let mut vm = bbvm();
+        let b = alloc_bb(&mut vm, 8);
+        let _ = crate::jdk::call(&mut vm, BB, "put", "(B)Ljava/nio/ByteBuffer;", &[b, V::I32(65)]);
+        let p = crate::jdk::call(&mut vm, BB, "position", "()I", &[b]);
+        match p {
+            Ok(Some(Some(V::I32(1)))) => {}
+            other => panic!("position must be 1 after one put: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        let r = crate::jdk::call(&mut vm, BB, "remaining", "()I", &[b]);
+        match r {
+            Ok(Some(Some(V::I32(7)))) | Ok(Some(Some(V::I64(7)))) => {}
+            other => panic!("remaining must be 7: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+
+    /// java contract: put past capacity throws BufferOverflowException.
+    #[test]
+    fn probe_bb_overflow_throws() {
+        let mut vm = bbvm();
+        let b = alloc_bb(&mut vm, 1);
+        let _ = crate::jdk::call(&mut vm, BB, "put", "(B)Ljava/nio/ByteBuffer;", &[b, V::I32(1)]);
+        let r = crate::jdk::call(&mut vm, BB, "put", "(B)Ljava/nio/ByteBuffer;", &[b, V::I32(2)]);
+        assert!(matches!(r, Err(_)), "overflow put must throw BufferOverflowException");
+    }
+
+    /// flip sets limit=position, position=0; get then reads written data.
+    #[test]
+    fn probe_bb_flip_semantics() {
+        let mut vm = bbvm();
+        let b = alloc_bb(&mut vm, 8);
+        let _ = crate::jdk::call(&mut vm, BB, "put", "(B)Ljava/nio/ByteBuffer;", &[b, V::I32(72)]);
+        let _ = crate::jdk::call(&mut vm, BB, "flip", "()Ljava/nio/Buffer;", &[b]);
+        let p = crate::jdk::call(&mut vm, BB, "position", "()I", &[b]);
+        match p {
+            Ok(Some(Some(V::I32(0)))) => {}
+            other => panic!("flip zeroes position: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        let g = crate::jdk::call(&mut vm, BB, "get", "()B", &[b]);
+        match g {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v) as u8, 72, "get after flip reads what was put"),
+            _ => panic!("get unresolved"),
+        }
+    }
+
+    /// java contract: get past limit throws BufferUnderflowException.
+    #[test]
+    fn probe_bb_underflow_throws() {
+        let mut vm = bbvm();
+        let b = alloc_bb(&mut vm, 4);
+        let _ = crate::jdk::call(&mut vm, BB, "flip", "()Ljava/nio/Buffer;", &[b]);
+        let r = crate::jdk::call(&mut vm, BB, "get", "()B", &[b]);
+        assert!(matches!(r, Err(_)), "get with nothing written must throw BufferUnderflowException");
+    }
+
+    /// putInt writes big-endian by default; getInt reads it back.
+    #[test]
+    fn probe_bb_endian_default() {
+        let mut vm = bbvm();
+        let b = alloc_bb(&mut vm, 8);
+        let _ = crate::jdk::call(&mut vm, BB, "putInt", "(I)Ljava/nio/ByteBuffer;", &[b, V::I32(0x01020304)]);
+        let _ = crate::jdk::call(&mut vm, BB, "flip", "()Ljava/nio/Buffer;", &[b]);
+        let g = crate::jdk::call(&mut vm, BB, "get", "()B", &[b]);
+        match g {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "big-endian default: first byte is MSB"),
+            _ => panic!("get unresolved"),
+        }
+    }
+
+    /// clear resets position and limit for reuse.
+    #[test]
+    fn probe_bb_clear_reuses() {
+        let mut vm = bbvm();
+        let b = alloc_bb(&mut vm, 4);
+        let _ = crate::jdk::call(&mut vm, BB, "put", "(B)Ljava/nio/ByteBuffer;", &[b, V::I32(1)]);
+        let _ = crate::jdk::call(&mut vm, BB, "clear", "()Ljava/nio/Buffer;", &[b]);
+        let r = crate::jdk::call(&mut vm, BB, "remaining", "()I", &[b]);
+        match r {
+            Ok(Some(Some(V::I32(4)))) | Ok(Some(Some(V::I64(4)))) => {}
+            other => panic!("clear restores full capacity: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
 mod fis_probe_tests {
     use crate::jdk::*;
     use crate::V;
