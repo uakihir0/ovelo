@@ -49456,6 +49456,18 @@ android/os/SELinux.getContext/getFileContext DEX_UNSUPPORTED. Termux
 depends on hidden-API reflection internals + native bootstrap
 execution; deprioritized (edge-system internals, low generalization).
 
+cont.7804 — TINT-BLOB MECHANISM REFINED (waterreminder evidence): the
+blob is not always black — waterreminder shows a solid MAGENTA rounded
+square where an icon belongs. The tint flood paints the TINT COLOR
+across the drawable's whole rectangular bounds; the vector alpha mask
+never constrains it. Black blobs elsewhere are simply black-tinted
+icons. So the defect is precise: SRC_IN-style masking step missing or
+misordered in the tint path — the flood escapes the vector shape.
+Contrast evidence stands: untinted vectors/bitmaps render correctly
+(vectorcamera white icons, birday dove, aegis logo). One targeted fix
+in the tint-mask path unblobs the most visible cross-app fidelity
+defect family.
+
 cont.7824 (gofeed lane coverage deepened — podcast surface): the
 feed parsers (RSS/Atom/JSONFeed — every podcast/reader app's input)
 were thinly pinned. New pins: the RFC822 date-shape matrix (weekday
