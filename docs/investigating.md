@@ -46489,3 +46489,5 @@ cont.7313 — object_array_init_fill_and_element_roundtrip pin GREEN first-try (
 cont.7329 — gita correct high-density database render: correct complete Bhagavad Gita chapter enumeration with correct real chapter titles (Arjuna's Dilemma through Cosmic Form) — offline text database positive. Honest: raw list without app bar chrome.
 
 cont.7314 — primitive_array_critical_commit_abort_semantics pin GREEN first-try (jni.rs +1, suite ~1478): critical-section release modes — mode 0 copies back, JNI_ABORT(2) discards writes. Implementation verified correct on both paths. Next: instantiate rotation; candidates: instance field roundtrip (needs object instantiation harness — slightly deeper), CallStaticIntMethod invocation chain, or NewDirectByteBuffer address/capacity contract.
+
+cont.7330 — MyHackerspace LIVE SpaceAPI flagship: real hackerspace data end-to-end — correct FIXME Lausanne logo bitmap + correct open/closed status + correct Last change date + correct real postal address (Chemin du Closel 3, Renens) + correct coordinates + correct contact enumeration. SpaceAPI network pipeline verified live.
