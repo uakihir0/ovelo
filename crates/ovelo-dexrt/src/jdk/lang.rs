@@ -13690,6 +13690,114 @@ mod strbuf_contract_probe_tests {
     }
 }
 
+mod number_parse_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn npvm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    fn parse_int(vm: &mut crate::Vm, s: &str) -> crate::Rt<Option<Option<V>>> {
+        let js = jstr(vm, s);
+        crate::jdk::call(vm, "Ljava/lang/Integer;", "parseInt", "(Ljava/lang/String;)I", &[js])
+    }
+
+    /// java contract: parseInt rejects empty, trailing junk, overflow —
+    /// all NumberFormatException.
+    #[test]
+    fn probe_parseint_rejects() {
+        let mut vm = npvm();
+        for bad in ["", "12x", "2147483648", "1 2", "--5", "+", "abc"] {
+            let r = parse_int(&mut vm, bad);
+            assert!(matches!(r, Err(_)), "parseInt({bad:?}) must throw NumberFormatException");
+        }
+    }
+
+    /// valid forms: sign, leading zeros, bounds.
+    #[test]
+    fn probe_parseint_valid() {
+        let mut vm = npvm();
+        for (input, want) in [("42", 42),("-42", -42),("007", 7),("+9", 9),("2147483647", i32::MAX),("-2147483648", i32::MIN)] {
+            let r = parse_int(&mut vm, input);
+            match r {
+                Ok(Some(Some(v))) => assert_eq!(i32v(v), want, "parseInt({input})"),
+                _ => panic!("parseInt({input}) must parse"),
+            }
+        }
+    }
+
+    /// java contract: parseInt(" 42") throws — leading whitespace is NOT
+    /// trimmed (unlike Integer.decode in some versions or trim-first
+    /// habits).
+    #[test]
+    fn probe_parseint_whitespace_throws() {
+        let mut vm = npvm();
+        let r = parse_int(&mut vm, " 42");
+        assert!(matches!(r, Err(_)), "leading whitespace must throw");
+    }
+
+    /// parseLong overflow boundary.
+    #[test]
+    fn probe_parselong_overflow() {
+        let mut vm = npvm();
+        let js = jstr(&mut vm, "9223372036854775807");
+        let r = crate::jdk::call(&mut vm, "Ljava/lang/Long;", "parseLong", "(Ljava/lang/String;)J", &[js]);
+        match r {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v), i64::MAX),
+            _ => panic!("Long.MAX parses"),
+        }
+        let js2 = jstr(&mut vm, "9223372036854775808");
+        let r2 = crate::jdk::call(&mut vm, "Ljava/lang/Long;", "parseLong", "(Ljava/lang/String;)J", &[js2]);
+        assert!(matches!(r2, Err(_)), "Long.MAX+1 must throw");
+    }
+
+    /// parseDouble handles scientific notation, NaN, Infinity literals.
+    #[test]
+    fn probe_parsedouble_forms() {
+        let mut vm = npvm();
+        for (input, check) in [("1.5e3", 1500.0), ("2.5E-2", 0.025)] {
+            let js = jstr(&mut vm, input);
+            let r = crate::jdk::call(&mut vm, "Ljava/lang/Double;", "parseDouble", "(Ljava/lang/String;)D", &[js]);
+            match r {
+                Ok(Some(Some(V::F64(v)))) => assert!((v - check).abs() < 1e-9, "parseDouble({input}) = {check}"),
+                _ => panic!("parseDouble({input}) unresolved"),
+            }
+        }
+        let js = jstr(&mut vm, "NaN");
+        let r = crate::jdk::call(&mut vm, "Ljava/lang/Double;", "parseDouble", "(Ljava/lang/String;)D", &[js]);
+        match r {
+            Ok(Some(Some(V::F64(v)))) => assert!(v.is_nan(), "NaN literal parses to NaN"),
+            _ => panic!("NaN literal must parse"),
+        }
+    }
+
+    /// Integer.parseInt(s, radix) hex/binary.
+    #[test]
+    fn probe_parseint_radix() {
+        let mut vm = npvm();
+        let js = jstr(&mut vm, "ff");
+        let r = crate::jdk::call(&mut vm, "Ljava/lang/Integer;", "parseInt", "(Ljava/lang/String;I)I", &[js, V::I32(16)]);
+        match r {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 255, "hex parse"),
+            _ => panic!("radix parse unresolved"),
+        }
+        // digit invalid for radix must throw
+        let js2 = jstr(&mut vm, "2");
+        let r2 = crate::jdk::call(&mut vm, "Ljava/lang/Integer;", "parseInt", "(Ljava/lang/String;I)I", &[js2, V::I32(2)]);
+        assert!(matches!(r2, Err(_)), "'2' in binary must throw");
+    }
+}
+
 mod string_format_probe_tests {
     use crate::jdk::*;
     use crate::V;
