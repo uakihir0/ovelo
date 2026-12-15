@@ -1698,6 +1698,46 @@ fn line_starts(lines: &[(String, f32)]) -> Vec<i64> {
 }
 
 
+
+
+/// Length in UTF-16 units — what every java CharSequence.length()
+/// must return. chars().count() undercounts astral text (cont.7358).
+pub(crate) fn utf16_len(s: &str) -> i32 {
+    s.chars().map(|c| c.len_utf16()).sum::<usize>() as i32
+}
+
+/// Caret offset (UTF-16 units) nearest to horizontal position `x`
+/// within one line — walks real per-glyph advances; astral chars
+/// advance the offset by TWO units (cont.7357).
+pub(crate) fn offset_for_x(line: &str, x: f32, size: f32) -> i64 {
+    let mut acc = 0f32;
+    let mut rel = 0i64;
+    for ch in line.chars() {
+        let cw = gfx::measure_text(&ch.to_string(), size);
+        if x < acc + cw / 2.0 {
+            break;
+        }
+        acc += cw;
+        rel += ch.len_utf16() as i64;
+    }
+    rel
+}
+
+/// Horizontal caret position for UTF-16 unit offset `rel` within one
+/// line — astral chars consume two units of `rel` for one glyph width.
+pub(crate) fn x_for_offset(line: &str, rel: i64, size: f32) -> f32 {
+    let mut xpos = 0f32;
+    let mut consumed = 0i64;
+    for ch in line.chars() {
+        if consumed >= rel.max(0) {
+            break;
+        }
+        xpos += gfx::measure_text(&ch.to_string(), size);
+        consumed += ch.len_utf16() as i64;
+    }
+    xpos
+}
+
 /// Slice `text` by UTF-16 unit indices [lo, hi) — the index space every
 /// Android text API speaks. Chars overlapping the range are included;
 /// astral chars count two units, so naive char-index slicing corrupts
@@ -1974,18 +2014,10 @@ fn layout_call(vm: &mut Vm, _class: &str, name: &str, sig: &str, args: &[V]) -> 
             // the measured advances and picks the closer edge; a uniform
             // width lands the caret on wrong characters for proportional
             // text.
-            let mut acc = 0f32;
-            let mut rel = 0i64;
-            if let Some(line) = lines.get(li) {
-                for ch in line.0.chars() {
-                    let cw = gfx::measure_text(&ch.to_string(), size);
-                    if x < acc + cw / 2.0 {
-                        break;
-                    }
-                    acc += cw;
-                    rel += 1;
-                }
-            }
+            let rel = lines
+                .get(li)
+                .map(|line| offset_for_x(&line.0, x, size))
+                .unwrap_or(0);
             let out = (base + rel) as i32;
             if crate::dbg_flag("OVELO_TEXTMEAS") {
                 eprintln!(
@@ -2011,12 +2043,10 @@ fn layout_call(vm: &mut Vm, _class: &str, name: &str, sig: &str, args: &[V]) -> 
             // Sum real per-glyph advances of the first `rel` glyphs of the
             // line — the uniform size*0.55 approximation misplaced every
             // caret/cursor-handle x for proportional text.
-            let mut xpos = 0f32;
-            if let Some(line) = lines.get(li) {
-                for ch in line.0.chars().take(rel.max(0) as usize) {
-                    xpos += gfx::measure_text(&ch.to_string(), size);
-                }
-            }
+            let xpos = lines
+                .get(li)
+                .map(|line| x_for_offset(&line.0, rel, size))
+                .unwrap_or(0.0);
             V::F32(xpos)
         }
         "getParagraphDirection" => V::I32(1),
@@ -3487,6 +3517,49 @@ mod line_starts_tests {
         assert_eq!(utf16_slice(s, 3, 5), "bc", "after astral starts at unit 3");
         assert_eq!(utf16_slice(s, 0, 3), "a\u{1F600}", "partial end includes overlap");
         assert_eq!(utf16_slice(s, 4, 5), "c", "tail");
+    }
+
+
+    /// Hit-testing pins (cont.7357): caret arithmetic must speak UTF-16
+    /// units — astral chars count two units for one glyph width in both
+    /// directions (x→offset and offset→x).
+    #[test]
+    fn hit_testing_counts_utf16_units() {
+        use super::{offset_for_x, x_for_offset};
+        use crate::jdk::gfx;
+        let size = 20.0f32;
+        // offset_for_x: clicking past an emoji lands at unit 2+, not 1+
+        let line = "\u{1F600}ab";
+        let w_emoji = gfx::measure_text("\u{1F600}", size);
+        let w_a = gfx::measure_text("a", size);
+        // click beyond the emoji midpoint but before 'a' midpoint
+        let off = offset_for_x(line, w_emoji + w_a * 0.4, size);
+        assert_eq!(off, 2, "past emoji = 2 UTF-16 units, got {off}");
+        // click past both emoji and a
+        let off = offset_for_x(line, w_emoji + w_a + 0.1, size);
+        assert_eq!(off, 3, "emoji(2) + a(1) = 3 units, got {off}");
+        // x_for_offset: offset 2 (after emoji) = exactly one emoji width
+        let x = x_for_offset(line, 2, size);
+        assert!((x - w_emoji).abs() < 0.01, "offset 2 x = emoji width: {x} vs {w_emoji}");
+        // offset 3 adds one 'a'
+        let x = x_for_offset(line, 3, size);
+        assert!((x - (w_emoji + w_a)).abs() < 0.01, "offset 3 x: {x}");
+        // BMP sanity: plain ascii behaves char=unit
+        assert_eq!(offset_for_x("abc", 1000.0, size), 3, "ascii end");
+        assert!(x_for_offset("abc", 2, size) > x_for_offset("abc", 1, size));
+    }
+
+
+    /// utf16_len pin (cont.7358): CharSequence.length() is a UTF-16
+    /// unit count by java contract — astral chars count two.
+    #[test]
+    fn utf16_len_counts_units() {
+        use super::utf16_len;
+        assert_eq!(utf16_len("hello"), 5);
+        assert_eq!(utf16_len(""), 0);
+        assert_eq!(utf16_len("\u{1F600}"), 2, "one emoji = two units");
+        assert_eq!(utf16_len("a\u{1F600}b"), 4);
+        assert_eq!(utf16_len("éé"), 2, "BMP non-ascii still one unit each");
     }
 }
 
