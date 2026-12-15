@@ -5832,6 +5832,7 @@ mod resource_bundle_tests {
     }
 }
 
+#[cfg(test)]
 mod stream_contract_probe_tests {
     use crate::jdk::*;
     use crate::V;
@@ -5866,7 +5867,7 @@ mod stream_contract_probe_tests {
         let mut vm = svm();
         let st = list_stream(&mut vm);
         let r = crate::jdk::call(&mut vm, "Ljava/util/stream/Stream;", "limit", "(J)Ljava/util/stream/Stream;", &[st, V::I64(-1)]);
-        assert!(matches!(r, Err(_)), "limit(-1) must throw IAE");
+        assert!(r.is_err(), "limit(-1) must throw IAE");
     }
 
     /// java contract: Stream.skip(-1) throws IllegalArgumentException.
@@ -5875,7 +5876,7 @@ mod stream_contract_probe_tests {
         let mut vm = svm();
         let st = list_stream(&mut vm);
         let r = crate::jdk::call(&mut vm, "Ljava/util/stream/Stream;", "skip", "(J)Ljava/util/stream/Stream;", &[st, V::I64(-1)]);
-        assert!(matches!(r, Err(_)), "skip(-1) must throw IAE");
+        assert!(r.is_err(), "skip(-1) must throw IAE");
     }
 
     /// count reflects the stream size.
