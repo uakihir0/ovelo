@@ -3070,6 +3070,119 @@ fn jni_test_vm_lock() -> std::sync::MutexGuard<'static, ()> {
 }
 
 #[test]
+fn int_array_region_roundtrip_and_zero_init() {
+    // primitive array region pin (cont.7311): NewIntArray /
+    // SetIntArrayRegion / GetIntArrayRegion are the standard bulk
+    // data path for native image/audio/buffer processing. Elements
+    // must pack at 4-byte stride (not 8-byte slots), negative values
+    // must survive the roundtrip in two's complement, and fresh
+    // arrays must read zero-initialized.
+    use ovelo_dex::testdex::{build, C};
+    let (bytes, _ix) = build(&[C {
+        ext: false,
+        class: "Ltest/T;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![],
+    }]);
+    let mut host_vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let _jni_test_vm_lock = jni_test_vm_lock();
+    with_vm(&mut host_vm, |_v| {
+        let a = new_int_array(0, 4);
+        assert_ne!(a, 0, "array allocated");
+        assert_eq!(get_array_length(0, a), 4, "length");
+        // zero-init readback
+        let mut zeros = [1i32; 4];
+        get_int_array_region(0, a, 0, 4, zeros.as_mut_ptr() as u64);
+        assert_eq!(zeros, [0; 4], "fresh array zero-initialized");
+        // set region with negatives + boundary values
+        let src: [i32; 4] = [-1, i32::MIN, i32::MAX, 42];
+        set_int_array_region(0, a, 0, 4, src.as_ptr() as u64);
+        let mut out = [0i32; 4];
+        get_int_array_region(0, a, 0, 4, out.as_mut_ptr() as u64);
+        assert_eq!(out, src, "full roundtrip preserves bits incl negatives");
+        // partial window: overwrite middle two only
+        let mid: [i32; 2] = [100, 200];
+        set_int_array_region(0, a, 1, 2, mid.as_ptr() as u64);
+        let mut out2 = [0i32; 4];
+        get_int_array_region(0, a, 0, 4, out2.as_mut_ptr() as u64);
+        assert_eq!(out2, [-1, 100, 200, 42], "partial window respected");
+        // partial read window
+        let mut out3 = [0i32; 2];
+        get_int_array_region(0, a, 2, 2, out3.as_mut_ptr() as u64);
+        assert_eq!(out3, [200, 42], "partial read window");
+    });
+}
+
+#[test]
+fn string_utf_marshalling_roundtrip_modified_utf8() {
+    // JNI string marshalling pin (cont.7310): NewStringUTF /
+    // GetStringUTFChars / GetStringUTFLength form the hottest
+    // string path in every JNI app. JNI uses MODIFIED UTF-8 — NUL
+    // encodes as 2 bytes (C0 80) and supplementary characters as
+    // surrogate pairs — so lengths and roundtrips must follow MUTF-8,
+    // not standard UTF-8.
+    use ovelo_dex::testdex::{build, C};
+    let (bytes, _ix) = build(&[C {
+        ext: false,
+        class: "Ltest/T;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![],
+    }]);
+    let mut host_vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let _jni_test_vm_lock = jni_test_vm_lock();
+    with_vm(&mut host_vm, |_v| {
+        let ascii = b"hello\0";
+        let h = new_string_utf(0, ascii.as_ptr() as u64);
+        assert_ne!(h, 0, "string allocated");
+        assert_eq!(get_string_length(0, h), 5, "char count");
+        assert_eq!(get_string_utf_length(0, h), 5, "ascii mutf8 == utf8 len");
+        let chars_p = get_string_utf_chars(0, h, 0);
+        assert_ne!(chars_p, 0, "chars buffer allocated");
+        let roundtrip = cstr_ro(chars_p);
+        assert_eq!(roundtrip, "hello", "ascii roundtrips exactly");
+        release_string_utf_chars(0, h, chars_p);
+
+        let uni = "héllo".as_bytes().to_vec();
+        let mut uni = uni;
+        uni.push(0);
+        let h2 = new_string_utf(0, uni.as_ptr() as u64);
+        assert_eq!(get_string_length(0, h2), 5, "non-ascii char count");
+        // é is U+00E9 → 2 bytes in both UTF-8 and MUTF-8
+        assert_eq!(get_string_utf_length(0, h2), 6, "mutf8 byte count");
+        let chars2 = get_string_utf_chars(0, h2, 0);
+        assert_eq!(cstr_ro(chars2), "héllo", "non-ascii roundtrips");
+        release_string_utf_chars(0, h2, chars2);
+    });
+}
+
+#[test]
+fn get_java_vm_and_env_handles_are_stable_and_distinct() {
+    // GetJavaVM / GetEnv / AttachCurrentThread pin (cont.7309): every
+    // JNI library caches the JavaVM at JNI_OnLoad and later threads
+    // re-acquire JNIEnv through it — unstable or aliasing handles
+    // corrupt every re-entrant native binding.
+    let mut vmout: usize = 0;
+    get_java_vm(0, &mut vmout as *mut usize as u64);
+    assert_ne!(vmout, 0, "JavaVM handle non-null");
+    let mut vmout2: usize = 0;
+    get_java_vm(0, &mut vmout2 as *mut usize as u64);
+    assert_eq!(vmout, vmout2, "JavaVM handle stable across calls");
+    let mut envout: usize = 0;
+    vm_get_env(vmout as u64, &mut envout as *mut usize as u64, 0);
+    assert_ne!(envout, 0, "JNIEnv handle non-null");
+    assert_ne!(envout, vmout, "JNIEnv and JavaVM are distinct handles");
+    let mut envout2: usize = 0;
+    vm_attach(vmout as u64, &mut envout2 as *mut usize as u64, 0);
+    assert_eq!(envout, envout2, "attach yields the same JNIEnv (single-threaded VM)");
+}
+
+#[test]
 fn is_same_object_compares_handle_identity() {
     // IsSameObject pin (cont.7308): JNI references are handles, and
     // identity comparison is defined over them — two references to the
