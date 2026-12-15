@@ -856,6 +856,75 @@ pub(crate) fn call(
                 }
                 Some(Some(args[0]))
             }
+            "merge" => {
+                // java: append the other joiner's content using OUR
+                // delimiter — empty other is a no-op; empty self adopts
+                // the other's content directly.
+                let other_body = match args.get(1).copied() {
+                    Some(V::Ref(oh)) => match vm.heap.get(oh) {
+                        Some(Obj::Host {
+                            state: HostState::StrBuf(b),
+                            ..
+                        }) => b.clone(),
+                        _ => String::new(),
+                    },
+                    _ => String::new(),
+                };
+                if !other_body.is_empty() {
+                    let delim = pseudo_get(vm, h, P_DATA)
+                        .and_then(|v| sv(vm, v))
+                        .unwrap_or_else(|| ",".into());
+                    if let Some(Obj::Host {
+                        state: HostState::StrBuf(b),
+                        ..
+                    }) = vm.heap.get_mut(h)
+                    {
+                        if !b.is_empty() {
+                            b.push_str(&delim);
+                        }
+                        b.push_str(&other_body);
+                    }
+                }
+                Some(Some(args[0]))
+            }
+            "setEmptyValue" => {
+                pseudo_set(vm, h, P_COMPONENT, args.get(1).copied().unwrap_or(V::Ref(0)));
+                Some(Some(args[0]))
+            }
+            "length" => {
+                // java: length of toString() — prefix + body + suffix,
+                // or emptyValue when empty.
+                let body_len = match vm.heap.get(h) {
+                    Some(Obj::Host {
+                        state: HostState::StrBuf(b),
+                        ..
+                    }) => b.chars().count(),
+                    _ => 0,
+                };
+                let total = if body_len == 0 {
+                    match pseudo_get(vm, h, P_COMPONENT).and_then(|v| sv(vm, v)) {
+                        Some(ev) => ev.chars().count(),
+                        None => {
+                            let pre = pseudo_get(vm, h, P_JOINER_PREFIX)
+                                .and_then(|v| sv(vm, v))
+                                .unwrap_or_default();
+                            let suf = pseudo_get(vm, h, P_JOINER_SUFFIX)
+                                .and_then(|v| sv(vm, v))
+                                .unwrap_or_default();
+                            pre.chars().count() + suf.chars().count()
+                        }
+                    }
+                } else {
+                    let pre = pseudo_get(vm, h, P_JOINER_PREFIX)
+                        .and_then(|v| sv(vm, v))
+                        .unwrap_or_default();
+                    let suf = pseudo_get(vm, h, P_JOINER_SUFFIX)
+                        .and_then(|v| sv(vm, v))
+                        .unwrap_or_default();
+                    pre.chars().count() + body_len + suf.chars().count()
+                };
+                Some(Some(V::I32(total as i32)))
+            }
             "toString" => {
                 let body = match vm.heap.get(h) {
                     Some(Obj::Host {
@@ -864,6 +933,13 @@ pub(crate) fn call(
                     }) => b.clone(),
                     _ => String::new(),
                 };
+                // emptyValue replaces the entire output for an empty
+                // joiner (java) — not just the body.
+                if body.is_empty() {
+                    if let Some(ev) = pseudo_get(vm, h, P_COMPONENT).and_then(|v| sv(vm, v)) {
+                        return Ok(Some(Some(jstr(vm, &ev))));
+                    }
+                }
                 let pre = pseudo_get(vm, h, P_JOINER_PREFIX)
                     .and_then(|v| sv(vm, v))
                     .unwrap_or_default();
@@ -14950,6 +15026,66 @@ mod joiner_probe_tests {
     }
 
     /// Prefix/suffix wrap the body.
+    #[test]
+    /// merge appends the other's content with OUR delimiter; empty
+    /// other is a no-op.
+    #[test]
+    fn probe_joiner_merge() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let mk = |vm: &mut crate::Vm| {
+            let j = host(vm, "Ljava/util/StringJoiner;", HostState::StrBuf(String::new()));
+            let d = jstr(vm, "|");
+            let _ = crate::jdk::call(vm, "Ljava/util/StringJoiner;", "<init>", "", &[j, d]);
+            j
+        };
+        let a = mk(&mut vm);
+        let b = mk(&mut vm);
+        let x = jstr(&mut vm, "x");
+        let y = jstr(&mut vm, "y");
+        let z = jstr(&mut vm, "z");
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/StringJoiner;", "add", "", &[a, x]);
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/StringJoiner;", "add", "", &[b, y]);
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/StringJoiner;", "add", "", &[b, z]);
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/StringJoiner;", "merge", "", &[a, b]);
+        match crate::jdk::call(&mut vm, "Ljava/util/StringJoiner;", "toString", "", &[a]) {
+            Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).as_deref(), Some("x|y|z"), "merged with own delimiter"),
+            _ => panic!("toString unresolved"),
+        }
+    }
+
+    /// setEmptyValue replaces the empty joiner's whole output.
+    #[test]
+    fn probe_joiner_empty_value() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let j = host(&mut vm, "Ljava/util/StringJoiner;", HostState::StrBuf(String::new()));
+        let d = jstr(&mut vm, ",");
+        let ev = jstr(&mut vm, "EMPTY");
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/StringJoiner;", "<init>", "", &[j, d]);
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/StringJoiner;", "setEmptyValue", "", &[j, ev]);
+        match crate::jdk::call(&mut vm, "Ljava/util/StringJoiner;", "toString", "", &[j]) {
+            Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).as_deref(), Some("EMPTY"), "empty value output"),
+            _ => panic!("toString unresolved"),
+        }
+    }
+
     #[test]
     fn probe_joiner_prefix_suffix() {
         let mut vm = jvm();

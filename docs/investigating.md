@@ -49564,3 +49564,15 @@ and startsWith/endsWith as SEGMENT-WISE prefix/suffix (the naive
 string-prefix misread "/alpha" as starting with "/a"). Pins cover the
 cancellation matrix, segment access, and the segment-wise boundary.
 Suite green.
+
+cont.7830 (feature: StringJoiner merge/setEmptyValue/length): the
+joiner backing Collectors.joining had constructor/add/toString only —
+merge was missing entirely and emptyValue semantics absent. merge now
+appends the other's content with OUR delimiter (empty other no-op,
+empty self adopts content without a leading delimiter), emptyValue
+replaces the whole output of an empty joiner, length counts the full
+toString shape. Pins for merge content/delimiter and emptyValue
+replacement. Test-authoring trap re-hit and fixed: inserting a probe
+before a `fn` whose `#[test]` attribute sits ABOVE the anchor detaches
+the attribute from the original test — always anchor on the attribute
+line itself, not the fn line.
