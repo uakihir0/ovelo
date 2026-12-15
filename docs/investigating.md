@@ -46981,3 +46981,5 @@ cont.7436 — Parser fuzz matrix completed across every hostile-input binary for
 
 cont.7483 — com.github.trivialloop.scorehub: FLAGSHIP database render — exact board-game box art bitmaps (7 Wonders/Akropolis/Belote/Cactus/Cribbage/Escoba) in sortable list; deep chain partially verified: game tap → detail nav FIRES, ADD PLAYER → dialog with color-wheel FIRES; honest caveat: player-name field entry fails (hint text not tapview-resolvable, coordinate type untested) so START GAME chain incomplete.
 cont.7484 — com.helddertierwelt.mentalmath: settings UI renders but radio buttons/labels missing (blank circles — measure/label family); neumorphic.calculator blank (u=73).
+
+cont.7485 — scorehub follow-up: coordinate-tap field focus + type Alice + ADD tapview all fire per inputdbg but player NOT added — dialog text-field input defective (same family as zola.bmi field-refocus); chain capped at dialog-open.
