@@ -46876,3 +46876,5 @@ cont.7419 — LEGACY 3DES PKCS12 implemented: RFC 7292 appendix B.2 KDF (SHA1, B
 cont.7437 — billthefarmer diary partial: correct toolbar chrome but collapsed date field + blank text body (measure-collapse specimen).
 
 cont.7438 — circo icon-pack viewer correct icon+name list rendering.
+
+cont.7439 — regexcrossword correct chrome + hint toast but board canvas blank (board-render family). nyan correct starfield canvas but cat sprite missing (sprite-render negative).
