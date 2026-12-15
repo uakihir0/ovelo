@@ -49334,6 +49334,17 @@ text upstream. Lane target: audit the object→string conversion paths
 (adapter getView text binding + setText non-String values) for
 default-Object-toString fallthrough.
 
+cont.7817 (feature: Exchanger — the synchronizer family closes): the
+last unimplemented java.util.concurrent primitive. Two-party
+rendezvous: first arriver parks with its item in the slot, second
+takes it/deposits/wakes; non-suspendable callers leniently
+self-exchange rather than deadlocking the cooperative drain (the same
+leniency posture as the barrier lanes). Probe pins the pairing
+mechanics via a simulated waiting partner: item handoff both ways,
+slot clearing. j.u.c synchronization primitives are now complete:
+Semaphore, CountDownLatch, CyclicBarrier, Phaser, Exchanger,
+ReentrantLock/ReadWrite, StampedLock-shaped atomics. Suite green.
+
 cont.7800 — EDITTEXT FOCUS-DOES-NOT-FOLLOW-CLICK pin (cross-app):
 moneytracker Price field received typed "42" — but ONLY because Price
 is the auto-focused first field when the Add-income form opens.
@@ -49360,3 +49371,17 @@ the only certain facts are (1) autofocus field receives input,
 (2) no second field has ever been observed receiving input in any app,
 (3) clickview's performClick bypasses the ACTION_DOWN focus path
 entirely by design (use tapview for focus-sensitive chains).
+
+cont.7818 (deferred lane closed: strict-mode Calendar validation):
+setLenient(false) calendars now reject out-of-range fields with
+IllegalArgumentException instead of rolling over through civil
+normalization (Jan-32-becomes-Feb-1 silently corrupted every strict
+consumer — date pickers validating user input being the canonical
+one). Coverage: MONTH 0-11, DAY_OF_MONTH 1-31, DAY_OF_WEEK 1-7,
+AM_PM 0-1, HOUR 0-11, HOUR_OF_DAY 0-23, MINUTE/SECOND 0-59,
+MILLISECOND 0-999, both the field-set and the multi-arg date forms.
+Documented approximation: java defers validation to compute time
+(first get); validating at set time rejects the same set with the
+same exception type, earlier. Failing-first pins cover the boundary
+both directions. Census: deep-throw lane re-confirmed at floor
+(7.02 allocs, 2472ns). Suite 2219 green.
