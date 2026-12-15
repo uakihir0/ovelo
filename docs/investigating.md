@@ -48194,3 +48194,5 @@ cont.7740 — yetcalc INPUT CHAIN VERIFIED: clickview 7/8/9 all hit=true and dis
 cont.7741 — OpenKeychain onboarding renders its detailed robot-mascot vector artwork accurately (green circle, intricate line-art) with CREATE MY KEY/USE SECURITY TOKEN options — major security-app boot; layout caveats: options right-aligned oddly, bottom text clipped.
 
 cont.7742 — AndStatus high-fidelity onboarding (ampersand logo, correct copy, version string v.62.03). GET STARTED clickview hit=true and the screen transitions — but the destination is empty dark chrome (async-load family or chained-page inflation failure). tiddloid u=181, syncopoli u=136, fireflyiii u=125, woheller69-browser NOWIN.
+
+cont.7743 — census batch: plees_tracker high-fidelity material3 dashboard (purple theme, stat cards 0-Sleeps/0:00-Daily, correct empty-state guidance) but Start FAB is compose-rendered — clickview hit=false, chain blocked on compose-hit family. klingonassistant correct red theme + guidance text (black empty body pending search). coinos u=224, odyssey u=180 contentful, debitum u=162.
