@@ -46088,6 +46088,8 @@ cont.7257 — bahnvorhersage high-fidelity FLAGSHIP: correct ICE pixel-art bitma
 
 cont.7258 — thirukuraldaily Tamil complex-script shaping positive: correct திருக்குறள் logotype + correct Kural 510 verse with correct conjunct ligatures. dadosd/uturn dense positives.
 
+cont.7259 — rutmath 2-step CHAIN VERIFIED: EXERCISES fired player-selection screen (correct Empty state+patterned background) → FAB fired correct nickname-input dialog with OK/Cancel. Navigation+dialog chain end-to-end. stargw applist dense positive again.
+
 cont.7259 — clock_nanosleep_abstime_past_deadline_returns_immediately pin GREEN (+1 test, native.rs 1420 total): TIMER_ABSTIME arithmetic — past deadline returns 0 without sleeping, nsec ≥ 1e9 EINVAL, null req EINVAL. deep-throw census re-confirmed isolated: 7.02 allocs/throw (2084ns) — evidence deep-throw-confirm-cont7259.log.gz. Next: shallow census rotation; native lane continues — getrandom shim, syscall translation.
 
 ## cont.7259 kotlin-reflect circular-lazy root FIXED — phantom kotlin/Any mirror was the type-graph cycle
