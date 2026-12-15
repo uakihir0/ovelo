@@ -46501,3 +46501,5 @@ cont.7317 — split_params_parses_mixed_descriptor_lists pin GREEN first-try (jn
 cont.7331 — bitcointicker LIVE market data flagship: correct live EUR/USD BTC price + correct 24h change with correct negative indicator + correct full time-range slider + correct live update timestamp. Honest: price-history chart canvas empty + LOW/HIGH dashes (chart-data partial missing).
 
 cont.7332 — secuso ludo (family #30) negative: onboarding SKIP+NEW GAME fire but game-setup screen renders content-missing (back arrow + Start Game visible, form content absent) — board/content-canvas gap extends across secuso board games (minesweeper positive vs memory/dame/ludo negative — tile-based canvas renders, custom board canvases don't). Lane: discriminator hypothesis — working canvases use bitmap tiles, missing ones use vector/path drawing.
+
+cont.7333 — bookstash high-fidelity compose render positive (correct dark theme + correct tab counts + correct empty state + correct 5-tab nav with badge) but Discover bottom-nav tap hit-negative — compose nav-hit negative specimen (consistent with compose hit family).
