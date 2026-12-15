@@ -5154,7 +5154,89 @@ fn iter_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
             }
             Some(None)
         }
-        "set" | "add" => Some(None),
+        "set" | "add" => {
+            // ListIterator mutation — these were constant no-op stubs.
+            // add(e) inserts immediately before the element the next
+            // next() would return (at the cursor); set(e) replaces the
+            // element the last next()/previous() returned and throws
+            // IllegalStateException when there is none.
+            let last = match pseudo_get(vm, h, P_ITER_LAST) {
+                Some(V::I32(n)) => n,
+                _ => -1,
+            };
+            let src = match pseudo_get(vm, h, P_ITER_SOURCE) {
+                Some(V::Ref(s)) => s,
+                _ => 0,
+            };
+            let live = src != 0
+                && matches!(
+                    vm.heap.get(src),
+                    Some(Obj::Host {
+                        state: HostState::List(_),
+                        desc,
+                        ..
+                    }) if !is_cow_desc(desc)
+                );
+            if !live {
+                return Err(vm.throw_builtin(
+                    "Ljava/lang/UnsupportedOperationException;",
+                    "listIterator mutation without a live backing",
+                ));
+            }
+            if name == "set" {
+                if last < 0 {
+                    return Err(vm.throw_builtin(
+                        "Ljava/lang/IllegalStateException;",
+                        "set before next/previous",
+                    ));
+                }
+                let at = last as usize;
+                if let Some(Obj::Host {
+                    state: HostState::List(l),
+                    ..
+                }) = vm.heap.get_mut(src)
+                {
+                    if at < l.len() {
+                        l[at] = args.get(1).copied().unwrap_or(V::Ref(0));
+                    }
+                }
+            } else {
+                // add: insert at the cursor position — everything at/after
+                // shifts up, and the cursor advances past the insert.
+                let pos = match vm.heap.get(h) {
+                    Some(Obj::Host {
+                        state: HostState::Iter(_, p),
+                        ..
+                    }) => *p,
+                    _ => 0,
+                };
+                let v = args.get(1).copied().unwrap_or(V::Ref(0));
+                let mut new_len = 0usize;
+                if let Some(Obj::Host {
+                    state: HostState::List(l),
+                    ..
+                }) = vm.heap.get_mut(src)
+                {
+                    let at = pos.min(l.len());
+                    l.insert(at, v);
+                    new_len = l.len();
+                }
+                if let Some(Obj::Host {
+                    state: HostState::Iter(_, p),
+                    ..
+                }) = vm.heap.get_mut(h)
+                {
+                    *p += 1;
+                }
+                // own insertion — re-stamp like remove does.
+                if new_len > 0 {
+                    pseudo_set(vm, h, P_ITER_EXP_SIZE, V::I32(new_len as i32));
+                }
+                // java: after add, set/remove throw IllegalStateException.
+                pseudo_set(vm, h, P_ITER_LAST, V::I32(-1));
+            }
+            Some(None)
+        }
         "getKey" => Some(Some(
             slot_of(vm, h)
                 .or_else(|| pseudo_get(vm, h, P_COMPONENT))
@@ -13501,6 +13583,94 @@ mod unmodifiable_tests {
 }
 
 #[cfg(test)]
+mod list_iter_mutation_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    /// ListIterator.set replaces the element next() returned; add inserts
+    /// at the cursor. Both were constant no-op stubs.
+    #[test]
+    fn list_iterator_set_and_add_mutate_backing() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let l = host(
+            &mut vm,
+            "Ljava/util/ArrayList;",
+            HostState::List(vec![V::I32(10), V::I32(20), V::I32(30)]),
+        );
+        let it = crate::jdk::call(&mut vm, "Ljava/util/ArrayList;", "listIterator", "", &[l]);
+        let itv = match it {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("listIterator unresolved"),
+        };
+        // consume one element, then set it
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/ListIterator;", "next", "", &[itv]);
+        let r = crate::jdk::call(&mut vm, "Ljava/util/ListIterator;", "set", "", &[itv, V::I32(99)]);
+        assert!(matches!(r, Ok(_)), "set after next must succeed");
+        if let V::Ref(lh) = l {
+            if let Some(crate::Obj::Host {
+                state: HostState::List(items),
+                ..
+            }) = vm.heap.get(lh)
+            {
+                assert_eq!(items[0], V::I32(99), "set replaced the last-returned element");
+            }
+        }
+        // add inserts at the cursor (before element 20)
+        let r2 = crate::jdk::call(&mut vm, "Ljava/util/ListIterator;", "add", "", &[itv, V::I32(15)]);
+        assert!(matches!(r2, Ok(_)), "add must succeed");
+        if let V::Ref(lh) = l {
+            if let Some(crate::Obj::Host {
+                state: HostState::List(items),
+                ..
+            }) = vm.heap.get(lh)
+            {
+                assert_eq!(items.len(), 4);
+                assert_eq!(items[1], V::I32(15), "add inserted at the cursor");
+                assert_eq!(items[2], V::I32(20), "rest shifted up");
+            }
+        }
+        // iteration continues past the insert without a false CME
+        let hn = crate::jdk::call(&mut vm, "Ljava/util/ListIterator;", "hasNext", "", &[itv]);
+        assert!(matches!(hn, Ok(Some(Some(V::I32(1))))), "own insertion must not trip the fail-fast check");
+    }
+
+    /// java contract: set before any next() throws IllegalStateException.
+    #[test]
+    fn list_iterator_set_before_next_throws() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let l = host(
+            &mut vm,
+            "Ljava/util/ArrayList;",
+            HostState::List(vec![V::I32(10)]),
+        );
+        let it = crate::jdk::call(&mut vm, "Ljava/util/ArrayList;", "listIterator", "", &[l]);
+        let itv = match it {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("listIterator unresolved"),
+        };
+        let r = crate::jdk::call(&mut vm, "Ljava/util/ListIterator;", "set", "", &[itv, V::I32(0)]);
+        assert!(matches!(r, Err(_)), "set before next must throw IllegalStateException");
+    }
+}
+
 mod cme_probe_tests {
     use crate::jdk::*;
     use crate::V;
