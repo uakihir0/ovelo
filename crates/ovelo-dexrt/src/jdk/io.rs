@@ -28873,7 +28873,7 @@ mod sdf_tests {
         let fmt = host(
             &mut vm,
             "Ljava/text/SimpleDateFormat;",
-            crate::value::HostState::Empty,
+            crate::HostState::Empty,
         );
         let pat = jstr(&mut vm, "HH:mm");
         let _ = call(
@@ -29007,7 +29007,7 @@ mod sdf_tests {
         let fmt = host(
             &mut vm,
             "Ljava/text/SimpleDateFormat;",
-            crate::value::HostState::Empty,
+            crate::HostState::Empty,
         );
         let pat = jstr(&mut vm, "yyyy-MM-dd HH:mm Z");
         let _ = call(
@@ -29082,7 +29082,7 @@ mod sdf_tests {
         let fmt = host(
             &mut vm,
             "Ljava/text/SimpleDateFormat;",
-            crate::value::HostState::Empty,
+            crate::HostState::Empty,
         );
         let pat = jstr(&mut vm, "EEE, dd MMM yyyy HH:mm Z");
         let _ = call(
@@ -35074,6 +35074,103 @@ mod aes_kat_tests {
         };
         assert_eq!(out, "\u{30ac}", "katakana dakuten composition");
         let _ = V::I32(0);
+    }
+
+
+    /// CRC32 oracle pin (cont.7372): the standard check value —
+    /// CRC32("123456789") = 0xCBF43926 — through the getInstance/update/
+    /// getValue dispatch path. Zip integrity verification app-wide
+    /// depends on this exact bit arithmetic (seed/seed-out inversion).
+    #[test]
+    fn crc32_standard_check_vector() {
+        use crate::V;
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let arr = vm.heap.alloc(crate::Obj::Array {
+            elem: "B".into(),
+            data: b"123456789".iter().map(|&b| crate::V::I32(b as i32)).collect(),
+        });
+        let this = crate::jdk::host(&mut vm, "Ljava/util/zip/CRC32;", crate::HostState::Empty);
+        super::crc32_call(&mut vm, "<init>", &[this]);
+        super::crc32_call(&mut vm, "update", &[this, V::Ref(arr), V::I32(0), V::I32(9)]);
+        let v = super::crc32_call(&mut vm, "getValue", &[this]);
+        let got = match v {
+            Some(Some(V::I64(x))) => x as u64,
+            other => panic!("getValue must produce I64: got unit/other"),
+        };
+        assert_eq!(got, 0xCBF43926, "CRC32 standard check value");
+        // reset then empty input yields 0
+        super::crc32_call(&mut vm, "reset", &[this]);
+        let v = super::crc32_call(&mut vm, "getValue", &[this]);
+        match v {
+            Some(Some(V::I64(0))) => {}
+            _ => panic!("reset+empty must yield 0"),
+        }
+    }
+
+
+    /// SHA-256 oracle pin (cont.7373): FIPS 180-4 example vector —
+    /// SHA-256("abc") = ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad —
+    /// through the getInstance/update/digest dispatch. The update
+    /// byte-extraction and final hex-free byte output must be exact or
+    /// every signature verification and integrity check is corrupt.
+    #[test]
+    fn sha256_fips_oracle_through_dispatch() {
+        use crate::V;
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let alg = crate::jdk::jstr(&mut vm, "SHA-256");
+        let md = match super::digest_call(&mut vm, "getInstance", &[alg]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("getInstance SHA-256 must succeed"),
+        };
+        let arr = vm.heap.alloc(crate::Obj::Array {
+            elem: "B".into(),
+            data: b"abc".iter().map(|&b| crate::V::I32(b as i32)).collect(),
+        });
+        super::digest_call(&mut vm, "update", &[md, V::Ref(arr), V::I32(0), V::I32(3)]).ok();
+        let out = match super::digest_call(&mut vm, "digest", &[md]) {
+            Ok(Some(Some(V::Ref(h)))) => match vm.heap.get(h) {
+                Some(crate::Obj::Array { data, .. }) => data
+                    .iter()
+                    .map(|v| crate::jdk::i32v(*v) as u8)
+                    .collect::<Vec<u8>>(),
+                _ => panic!("digest must be byte array"),
+            },
+            other => panic!("digest must produce array"),
+        };
+        let want = hex("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+        assert_eq!(out, want, "SHA-256 FIPS oracle");
+        // digest resets state — a second digest of no input is the
+        // empty-string hash e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+        let out2 = match super::digest_call(&mut vm, "digest", &[md]) {
+            Ok(Some(Some(V::Ref(h)))) => match vm.heap.get(h) {
+                Some(crate::Obj::Array { data, .. }) => data
+                    .iter()
+                    .map(|v| crate::jdk::i32v(*v) as u8)
+                    .collect::<Vec<u8>>(),
+                _ => panic!("digest2"),
+            },
+            _ => panic!("digest2 outer"),
+        };
+        let want2 = hex("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
+        assert_eq!(out2, want2, "digest must reset state (empty-input hash)");
     }
 
 }

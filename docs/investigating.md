@@ -46711,6 +46711,9 @@ cont.7371b — documented divergence: Pattern.compile CANON_EQ (128) flag is par
 cont.7383 — hikar correct landscape chrome + correct status telemetry but main terrain/GL view black (GL-surface negative family).
 cont.7384 — onpc mixed: correct receiver chrome + correct not-connected state but heavy overlap (search dialog layering specimen).
 
+cont.7372 — shallow-throw census 5.02 (1237ns) evidence shallow-confirm-cont7372.log.gz. CRC32 oracle pin green: standard check value 0xCBF43926 for "123456789" through crc32_call dispatch incl reset semantics — zip integrity verification app-wide depends on the seed inversion arithmetic.
+cont.7373 — SHA-256 oracle pin green: FIPS 180-4 "abc" vector through getInstance/update/digest dispatch, plus digest-resets-state empty-input vector (e3b0c442...). Filter-name lesson: the shallow census test is exception_throw_alloc_census (not exception_shallow_throw_alloc_census) — a wrong filter compiles the world and runs 0 tests silently; verify "1 passed" in census logs before accepting the bench line.
+
 cont.7385 — accelerace live-render positive: continuous neon racer gameplay renders correctly (accurate centerline/trees/enemy car/player car glow/pause/score HUD) — tap input triggers countdown restart (state change evidence) but steering direction control unverified/ambiguous — render positive, gameplay not counted.
 
 cont.7386 — maze_squirrel live-render positive: accurate maze tiles/squirrel sprite/collectibles/HUD counters/pause — high-fidelity game render. Movement unverified: tap on tiles and swipe both failed to move the squirrel (control scheme unresolved — render positive, gameplay not counted).
