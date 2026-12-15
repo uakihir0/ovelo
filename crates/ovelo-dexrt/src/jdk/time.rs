@@ -4898,3 +4898,46 @@ mod tests {
     }
 
 }
+
+#[cfg(test)]
+mod civil_tests {
+    /// civil calendar conversion pin (cont.7352): days_from_civil and
+    /// civil_from_days must roundtrip across the full proleptic range
+    /// and hit known epoch anchors — every LocalDate/Instant/timestamp
+    /// computation in every app derives from these two functions.
+    #[test]
+    fn civil_conversion_roundtrips_and_anchors() {
+        use super::{civil_from_days, days_from_civil};
+        assert_eq!(days_from_civil(1970, 1, 1), 0, "epoch anchor");
+        assert_eq!(days_from_civil(2000, 1, 1), 10957, "y2k anchor");
+        assert_eq!(days_from_civil(1970, 3, 1), 59, "non-leap feb 28+1");
+        assert_eq!(days_from_civil(1972, 3, 1), 365 + 365 + 31 + 29, "leap year mar1 = 790");
+        // simpler leap check: 1972-02-29 exists, 1970-02-29 doesn't affect sequential days
+        assert_eq!(
+            days_from_civil(1972, 3, 1) - days_from_civil(1972, 2, 1),
+            29,
+            "leap february has 29 days"
+        );
+        assert_eq!(
+            days_from_civil(1971, 3, 1) - days_from_civil(1971, 2, 1),
+            28,
+            "non-leap february has 28"
+        );
+        for (y, m, d) in [
+            (1970, 1, 1),
+            (2000, 2, 29),
+            (1900, 3, 1),
+            (2100, 12, 31),
+            (1999, 12, 31),
+            (2024, 2, 29),
+            (1, 1, 1),
+        ] {
+            let z = days_from_civil(y, m, d);
+            assert_eq!(
+                civil_from_days(z),
+                (y, m, d),
+                "roundtrip {y}-{m}-{d}"
+            );
+        }
+    }
+}

@@ -46611,3 +46611,5 @@ cont.7352 — veldsoft ithaka chain positive: SINGLE PLAYER fires → correct 4-
 >>>>>>> 48f15146c6cc538fc9ff2bc2edd90ce07360861b
 
 cont.7351 — deep census 7.02 (1985ns) evidence deep-throw-confirm-cont7350.log.gz. Rotation position: shallow next.
+
+cont.7352 — civil_conversion_roundtrips_and_anchors pin GREEN (time.rs deepened, suite ~1518): epoch anchors, leap/non-leap february lengths, roundtrips across proleptic range incl 2000-02-29 and year 1. First-run failure was my fixture's hand-computed anchor arithmetic (nonsense sum), corrected to 790 — honest diagnosis, engine correct. Next: shallow rotation; continuing integration/pure pin discovery at saturation — text.rs line_starts/layout helpers next candidates.
