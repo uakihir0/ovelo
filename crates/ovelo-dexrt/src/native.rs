@@ -11184,6 +11184,20 @@ mod chk_shim_tests {
         assert_eq!(super::sh_getrandom(0, 8, 0), -1, "null buffer fails");
         assert_eq!(super::sh_getrandom(0, 0, 0), 0, "zero length is trivially fine");
     }
+
+    /// syscall translation pin (cont.7261): aarch64 SYS_getrandom
+    /// (278) must route into the getrandom shim — the getrandom crate
+    /// probes this raw syscall path rather than the libc function.
+    /// Unknown syscall numbers fail with ENOSYS, not a crash.
+    #[test]
+    fn syscall_routes_getrandom_and_rejects_unknown() {
+        let mut buf = [0u8; 16];
+        let rc = super::sh_syscall(278, buf.as_mut_ptr() as usize, 16, 0);
+        assert_eq!(rc, 16, "SYS_getrandom fills via the syscall path");
+        assert!(buf.iter().any(|&x| x != 0), "entropy, not zeros");
+        let rc2 = super::sh_syscall(9999, 0, 0, 0);
+        assert_eq!(rc2, -1, "unknown syscall fails");
+    }
 }
 
 #[cfg(test)]
