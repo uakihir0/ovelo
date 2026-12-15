@@ -47176,6 +47176,13 @@ cont.7547 — mentalmath final verdict: callback-no-effect (mode unselectable �
 cont.7548 — privacyfriendlydicer GAME #54: OKAY wizard→main; ROLL THE DICE fires → 5 dice re-roll to new pip faces AND "Sum: 20" EXACTLY matches visible pips (5+1+4+4+6=20) — random-roll + correct arithmetic end-to-end. Honest caveat: mild label overlap (measure family), pip rendering correct.
 cont.7524 — ArrayAsSequence.charAt contract tightening: out-of-range access now throws IndexOutOfBoundsException per the CharSequence contract instead of answering a silent zero that would corrupt lexer state invisibly (mis-indexing is exactly the entry.json corruption family shape — fail loud, not corrupt quiet). The internal `get` buffer accessor stays lenient by design. Pin array_as_sequence_charat_throws_out_of_bounds covers in-range exactness + at-length/negative/far throws. Also noted-but-deferred divergence (documented, not blindly implemented): parse_text_xml silently truncates malformed XML (quick_xml Err exits the loop and EndDocument is appended) where real XmlPullParser throws XmlPullParserException — fixing needs error plumbing through the event consumer; no app evidence yet. Suite 1614 green.
 
+cont.7549 — privacyfriendlysudoku BLOCKED: ViewPager horizontal scroll transition NEVER settles (frozen mid-scroll across captures, both NEXT taps and swipe) — onboarding unwinnable; NEW specimen: viewpager-scroll-stall family. Lane-worthy.
+
+cont.7550 — pixelartist: correct chrome (green appbar/pencil cursor/color picker) BUT canvas swipes draw nothing — drawing-input negative 2nd app (Paintroid family).
+cont.7551 — keepnc: correct Nextcloud login render (account-gated dead end, render positive).
+cont.7552 — faketraveler: severe measure-collapse (all content squashed top band).
+cont.7553 — ameixamonochrome: menu correct w/ icons; Icons tap fires but grid content blank white card — adapter-content negative.
+cont.7554 — swiftp_free / ru.netstatus.app: blank launches.
 cont.7525 — scalar census 4.00 (727ns) evidence scalar-confirm-cont7525.log.gz. xml qname/namespace oracle pin: split_qname shapes, the xml-prefix spec binding, unbound-prefix empty resolution, inner-scope shadowing — the namespace resolution contract every XML-consuming app depends on. Suite 1615 green.
 
 cont.7525b — ref census 8.00 (750ns — best yet) evidence ref-confirm-cont7525.log.gz. xml end-to-end namespaced stream pin: element/attr namespace resolution, entity decoding, CDATA literal flow, document bracketing, SAX2 reverse-order prefix unmapping — the full event-stream contract pinned against hand-computed expectations. Suite growing.
