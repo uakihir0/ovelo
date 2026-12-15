@@ -24365,6 +24365,85 @@ fn exception_throw_alloc_census() {
 // reference-aware key lane — measures resolution cost when the arg
 // is a ref and the key embeds the runtime descriptor.
 #[test]
+// Pseudo-key collision audit pin (cont.7437): every P_* constant is a
+// u32::MAX-offset field key shared across ALL host objects — a collision
+// between two lanes silently corrupts cross-module state (a cipher's
+// buffer read as a stream position). The audit scans the crate source
+// itself so any future colliding key fails the suite at addition time.
+#[test]
+fn pseudo_key_offsets_are_globally_unique() {
+    let mut found: std::collections::HashMap<u32, Vec<String>> = std::collections::HashMap::new();
+    let base = concat!(env!("CARGO_MANIFEST_DIR"), "/src");
+    let mut scan = |path: &std::path::Path, found: &mut std::collections::HashMap<u32, Vec<String>>| {
+        let Ok(text) = std::fs::read_to_string(path) else { return };
+        let re = regex_lite_find_pseudo(&text);
+        for (name, off) in re {
+            found.entry(off).or_default().push(format!("{}:{}", path.file_name().unwrap().to_string_lossy(), name));
+        }
+    };
+    fn walk(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+        for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                walk(&p, out);
+            } else if p.extension().is_some_and(|x| x == "rs") {
+                out.push(p);
+            }
+        }
+    }
+    let mut files = Vec::new();
+    walk(std::path::Path::new(base), &mut files);
+    for f in &files {
+        scan(f, &mut found);
+    }
+    assert!(found.len() > 150, "audit must find the real key population, got {}", found.len());
+    // Collision means one offset claimed by DISTINCT names — the same
+    // key re-declared in sibling function scopes is the intentional
+    // sharing pattern, not corruption.
+    let collisions: Vec<_> = found
+        .iter()
+        .filter(|(_, v)| {
+            let mut names: Vec<_> = v.iter().map(|s| s.split(':').nth(1).unwrap_or("?")).collect();
+            names.sort();
+            names.dedup();
+            names.len() > 1
+        })
+        .collect();
+    assert!(collisions.is_empty(), "pseudo-key collisions: {:?}", collisions.iter().take(4).collect::<Vec<_>>());
+}
+
+// Extracted so the pin reads clearly: find `const P_XXX: u32 = u32::MAX - N`
+// declarations without pulling a regex dependency into the crate.
+fn regex_lite_find_pseudo(text: &str) -> Vec<(String, u32)> {
+    let mut out = Vec::new();
+    for line in text.lines() {
+        let line = line.trim();
+        if !line.contains("const P_") || !line.contains("u32::MAX") {
+            continue;
+        }
+        let Some(cs) = line.find("const P_") else { continue };
+        let rest = &line[cs + 6..];
+        let name_end = rest.find([':', ' ']).unwrap_or(rest.len());
+        let name = &rest[..name_end];
+        let Some(ms) = line.find("u32::MAX") else { continue };
+        let after = &line[ms + 8..];
+        let off: u32 = if let Some(minus) = after.find('-') {
+            let digits: String = after[minus + 1..]
+                .chars()
+                .take_while(|c| c.is_ascii_digit() || *c == ' ')
+                .filter(|c| c.is_ascii_digit())
+                .collect();
+            digits.parse().unwrap_or(0)
+        } else {
+            0
+        };
+        if !name.is_empty() && name.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_') {
+            out.push((name.to_string(), off));
+        }
+    }
+    out
+}
+
 fn virtual_ref_dispatch_alloc_census() {
     let cls = C {
         ext: false,
