@@ -49488,3 +49488,13 @@ the two-arg replace never creates entries (java). Failing-first pins
 for the mismatch/match boundaries both directions. Census:
 instantiate lane re-confirmed at floor (0.01 allocs, 257ns). Suite
 2231 green.
+
+cont.7826 (feature: String.lines/formatted — java 11/15 surface gap):
+two heavily-used modern String methods were missing entirely (falling
+through to the unresolved-null lane, killing any modern-java app
+touching them): lines() — the text-processing idiom — now splits on
+\n, \r\n AND lone \r exactly per spec (trailing terminator yields no
+final empty line, empty input yields an empty stream), and formatted()
+— the instance-form String.format — routes through the same
+simple_format machinery. Pins cover the line-terminator matrix, empty
+input, and the format roundtrip. Suite green.
