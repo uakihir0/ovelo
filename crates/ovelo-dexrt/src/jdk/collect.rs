@@ -5235,7 +5235,51 @@ fn collections_static(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
             };
             Some(Some(V::I32(idx)))
         }
-        "indexOfSubList" | "lastIndexOfSubList" => Some(Some(V::I32(-1))),
+        "indexOfSubList" | "lastIndexOfSubList" => {
+            // Contract: the first/last index where target appears as a
+            // contiguous subsequence of source, -1 when absent; an empty
+            // target matches everywhere (first: 0, last: source size).
+            // The constant -1 stand-in reported every search as a miss —
+            // diff/packet-parsing idioms silently never match.
+            let src = match args[0] {
+                V::Ref(h) => list_snapshot(vm, h).unwrap_or_default(),
+                _ => vec![],
+            };
+            let tgt = match args[1] {
+                V::Ref(h) => list_snapshot(vm, h).unwrap_or_default(),
+                _ => vec![],
+            };
+            let mut hits: Vec<usize> = Vec::new();
+            if tgt.len() <= src.len() {
+                for start in 0..=(src.len() - tgt.len()) {
+                    let mut eq = true;
+                    for (k, tv) in tgt.iter().enumerate() {
+                        if !value_eq(vm, src[start + k], *tv) {
+                            eq = false;
+                            break;
+                        }
+                    }
+                    if eq {
+                        hits.push(start);
+                    }
+                }
+            }
+            // Empty target never enters the loop when source is shorter
+            // — but java answers 0 / source size for it regardless.
+            let empty_hit = tgt.is_empty();
+            let ans = if name == "indexOfSubList" {
+                if empty_hit {
+                    0i32
+                } else {
+                    hits.first().map(|x| *x as i32).unwrap_or(-1)
+                }
+            } else if empty_hit {
+                src.len() as i32
+            } else {
+                hits.last().map(|x| *x as i32).unwrap_or(-1)
+            };
+            Some(Some(V::I32(ans)))
+        }
         "min" | "max" => {
             let comparator = match args.get(1) {
                 Some(V::Ref(c)) if *c != 0 => *c,
@@ -11568,6 +11612,71 @@ mod tests {
             methods: vec![],
         }]);
         Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn collections_index_of_sublist_finds_contiguous_matches() {
+        let mut vm = mkvm();
+        // oracle: indexOfSubList answers the first index where the target
+        // appears contiguously; the constant -1 stand-in reported every
+        // search as a miss.
+        let mk = |vm: &mut Vm, xs: Vec<V>| {
+            host(vm, "Ljava/util/ArrayList;", HostState::List(xs))
+        };
+        let src = mk(&mut vm, vec![V::I32(1), V::I32(2), V::I32(3), V::I32(2), V::I32(3)]);
+        let tgt = mk(&mut vm, vec![V::I32(2), V::I32(3)]);
+        let first = call(
+            &mut vm,
+            "Ljava/util/Collections;",
+            "indexOfSubList",
+            "(Ljava/util/List;Ljava/util/List;)I",
+            &[src, tgt],
+        );
+        assert!(
+            matches!(first, Ok(Some(Some(V::I32(1))))),
+            "oracle: first contiguous match at index 1"
+        );
+        let src2 = mk(&mut vm, vec![V::I32(1), V::I32(2), V::I32(3), V::I32(2), V::I32(3)]);
+        let tgt2 = mk(&mut vm, vec![V::I32(2), V::I32(3)]);
+        let last = call(
+            &mut vm,
+            "Ljava/util/Collections;",
+            "lastIndexOfSubList",
+            "(Ljava/util/List;Ljava/util/List;)I",
+            &[src2, tgt2],
+        );
+        assert!(
+            matches!(last, Ok(Some(Some(V::I32(3))))),
+            "oracle: last contiguous match at index 3"
+        );
+        // miss answers -1
+        let src3 = mk(&mut vm, vec![V::I32(1), V::I32(2)]);
+        let tgt3 = mk(&mut vm, vec![V::I32(9)]);
+        let miss = call(
+            &mut vm,
+            "Ljava/util/Collections;",
+            "indexOfSubList",
+            "(Ljava/util/List;Ljava/util/List;)I",
+            &[src3, tgt3],
+        );
+        assert!(
+            matches!(miss, Ok(Some(Some(V::I32(-1))))),
+            "oracle: a miss answers -1"
+        );
+        // empty target matches at 0
+        let src4 = mk(&mut vm, vec![V::I32(1)]);
+        let tgt4 = mk(&mut vm, vec![]);
+        let empty = call(
+            &mut vm,
+            "Ljava/util/Collections;",
+            "indexOfSubList",
+            "(Ljava/util/List;Ljava/util/List;)I",
+            &[src4, tgt4],
+        );
+        assert!(
+            matches!(empty, Ok(Some(Some(V::I32(0))))),
+            "oracle: empty target matches at index 0"
+        );
     }
 
     #[test]
