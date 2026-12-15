@@ -2099,12 +2099,15 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
             // Two overloads: regionMatches(to, other, oo, len) and
             // regionMatches(ignoreCase, to, other, oo, len). Kotlin's
             // `startsWith`/`contains` with ignoreCase use the latter.
+            // Negative len is vacuous truth in java: the comparison loop
+            // runs zero iterations, so in-range offsets answer true. The
+            // usize cast would otherwise make len huge and answer false.
             let (ic, to, oo, len, other_idx) = if args.len() >= 6 {
                 (
                     i32v(args[1]) != 0,
                     i32v(args[2]) as usize,
                     i32v(args[4]) as usize,
-                    i32v(args[5]) as usize,
+                    i32v(args[5]).max(0) as usize,
                     3,
                 )
             } else {
@@ -2112,7 +2115,7 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
                     false,
                     i32v(args[1]) as usize,
                     i32v(args[3]) as usize,
-                    i32v(args[4]) as usize,
+                    i32v(args[4]).max(0) as usize,
                     2,
                 )
             };
@@ -10455,6 +10458,56 @@ mod string_stream_tests {
             methods: vec![],
         }]);
         Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn region_matches_negative_len_is_vacuous_truth() {
+        let mut vm = empty_vm();
+        let text = crate::jdk::jstr(&mut vm, "abcdef");
+        let other = crate::jdk::jstr(&mut vm, "abcdef");
+        // oracle (OpenJDK): negative len runs the comparison loop zero
+        // times — the region is empty and empty regions always match
+        // when the offsets themselves are in range. Casting len to usize
+        // made it huge and answered false instead.
+        let neg = crate::jdk::call(
+            &mut vm,
+            "Ljava/lang/String;",
+            "regionMatches",
+            "(ILjava/lang/String;II)Z",
+            &[text, V::I32(0), other, V::I32(0), V::I32(-3)],
+        );
+        assert!(
+            matches!(neg, Ok(Some(Some(V::I32(1))))),
+            "oracle: negative len is vacuous truth for in-range offsets"
+        );
+        // len 0 likewise matches any in-range offsets.
+        let text2 = crate::jdk::jstr(&mut vm, "abcdef");
+        let other2 = crate::jdk::jstr(&mut vm, "xyzxyz");
+        let zero = crate::jdk::call(
+            &mut vm,
+            "Ljava/lang/String;",
+            "regionMatches",
+            "(ILjava/lang/String;II)Z",
+            &[text2, V::I32(2), other2, V::I32(4), V::I32(0)],
+        );
+        assert!(
+            matches!(zero, Ok(Some(Some(V::I32(1))))),
+            "oracle: len 0 is vacuous truth"
+        );
+        // Positive len still compares — sanity anchor.
+        let text3 = crate::jdk::jstr(&mut vm, "abcdef");
+        let other3 = crate::jdk::jstr(&mut vm, "xxcdxx");
+        let pos = crate::jdk::call(
+            &mut vm,
+            "Ljava/lang/String;",
+            "regionMatches",
+            "(ILjava/lang/String;II)Z",
+            &[text3, V::I32(2), other3, V::I32(2), V::I32(2)],
+        );
+        assert!(
+            matches!(pos, Ok(Some(Some(V::I32(1))))),
+            "oracle: matching region answers true"
+        );
     }
 
     #[test]
