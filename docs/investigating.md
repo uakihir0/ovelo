@@ -48042,3 +48042,5 @@ unexpectedly the collect crashes exactly as observed.
 Next: capture the exception message + cause chain (run in flight).
 
 cont.7700 — Wikipedia onboarding chain hit-frame-blocked: taps at the arrow control coordinates land but never advance (hit-frame displacement family, consistent with NewPipe bottom-nav mis-taps). Icon-only controls (arrow buttons without text) additionally cannot be clickview-targeted. The two structural unlocks pending in the lane remain: hit-frame coordinate computation + icon-glyph/content-description indexing.
+
+cont.7701 — small-app quick-census wave (fast-booting tier): SmartCookieWeb onboarding renders correctly (phone illustration, ad/tracker-blocking copy, page dots); Aard2 dictionary boots directly to functional shell (Dictionaries tab, correct format help .zip StarDict/.dsl Lingvo DSL, Select Dictionary Folder button); cosmos.candle sparse (empty white + bottom nav + pink FAB — content-free shell). libchecker nocap in 18s window. Long tail continues.
