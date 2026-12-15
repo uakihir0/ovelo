@@ -803,6 +803,13 @@ impl<'a> Parser<'a> {
                 Ast::EolLenient(self.unix)
             }),
             Some('\\') => self.parse_escape(),
+            // java contract: a quantifier with nothing to repeat is a
+            // compile-time "dangling meta character" error, never a
+            // literal — Pattern.compile("*x") throws in the JDK and
+            // apps validate user patterns through that throw.
+            Some('*') | Some('+') | Some('?') => {
+                Err("dangling meta character".into())
+            }
             Some(c) => Ok(self.lit_char(c)),
             None => Err("unexpected end".into()),
         }

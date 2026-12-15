@@ -9032,6 +9032,20 @@ fn pattern_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                 pat
             };
             let mangled = format!("{prefix}{pat}");
+            // java contract: compile validates NOW and throws
+            // PatternSyntaxException for malformed input — apps
+            // try/catch compile to validate user-supplied patterns, and
+            // silent acceptance meant invalid patterns "compiled" then
+            // never matched (defect #106). Zero regression risk: the
+            // match-time engine is the same compiler, so anything this
+            // rejects already matched nothing.
+            if super::rx::Rx::compile(&mangled).is_err() {
+                vm.host_throw_builtin(
+                    "Ljava/util/regex/PatternSyntaxException;",
+                    &format!("syntax error in pattern: {orig_pat}"),
+                );
+                return Some(None);
+            }
             let obj = host(vm, "Ljava/util/regex/Pattern;", HostState::Regex(mangled));
             // `Pattern.pattern()`/`toString()` must echo the ORIGINAL
             // regex — the flag prefix and LITERAL quoting are compile
@@ -41127,6 +41141,81 @@ mod json_stringer_tests {
 
 
 #[cfg(test)]
+mod regex_compile_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn rvm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// java contract: Pattern.compile of an invalid regex throws
+    /// PatternSyntaxException at COMPILE time — apps use try/catch around
+    /// compile to validate user-supplied patterns.
+    #[test]
+    fn probe_invalid_regex_throws_at_compile() {
+        let mut vm = rvm();
+        for bad in ["[unclosed", "(unclosed", "*leading", "\\"] {
+            let pat = jstr(&mut vm, bad);
+            let r = crate::jdk::call(&mut vm, "Ljava/util/regex/Pattern;", "compile", "", &[pat]);
+            assert!(matches!(r, Err(_)), "compile({bad:?}) must throw PatternSyntaxException");
+        }
+    }
+
+    /// valid patterns compile fine and match correctly.
+    #[test]
+    fn probe_valid_regex_matches() {
+        let mut vm = rvm();
+        let pat = jstr(&mut vm, "a+b");
+        let r = crate::jdk::call(&mut vm, "Ljava/util/regex/Pattern;", "compile", "", &[pat]);
+        let p = match r {
+            Ok(Some(Some(p))) => p,
+            _ => panic!("valid compile unresolved"),
+        };
+        let input = jstr(&mut vm, "xxaaabyy");
+        let m = crate::jdk::call(&mut vm, "Ljava/util/regex/Pattern;", "matcher", "", &[p, input]);
+        let m = match m {
+            Ok(Some(Some(m))) => m,
+            _ => panic!("matcher unresolved"),
+        };
+        let f = crate::jdk::call(&mut vm, "Ljava/util/regex/Matcher;", "find", "", &[m]);
+        match f {
+            Ok(Some(Some(V::I32(1)))) => {}
+            other => panic!("find must hit: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+
+    /// java contract: matches(String, CharSequence) static convenience —
+    /// full-match semantics, not find.
+    #[test]
+    fn probe_pattern_matches_static_fullmatch() {
+        let mut vm = rvm();
+        let pat = jstr(&mut vm, "a+");
+        let yes = jstr(&mut vm, "aaa");
+        let r = crate::jdk::call(&mut vm, "Ljava/util/regex/Pattern;", "matches", "", &[pat, yes]);
+        match r {
+            Ok(Some(Some(V::I32(1)))) => {}
+            other => panic!("matches full hit must be true: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        let pat2 = jstr(&mut vm, "a+");
+        let no = jstr(&mut vm, "xaa");
+        let r2 = crate::jdk::call(&mut vm, "Ljava/util/regex/Pattern;", "matches", "", &[pat2, no]);
+        match r2 {
+            Ok(Some(Some(V::I32(0)))) => {}
+            other => panic!("matches partial must be false (full-match semantics): {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
 mod scanner_probe_tests {
     use crate::jdk::*;
     use crate::V;
