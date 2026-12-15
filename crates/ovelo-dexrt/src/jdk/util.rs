@@ -1994,7 +1994,7 @@ pub(crate) fn call(
                         ..
                     }) = vm.heap.get_mut(paths_h)
                     {
-                        if !items.iter().any(|&x| x == pj) {
+                        if !items.contains(&pj) {
                             items.push(pj);
                         }
                     }
@@ -2065,7 +2065,36 @@ pub(crate) fn call(
                     }
                     Some(Some(crate::jdk::arr(vm, "Ljava/lang/String;", out)))
                 }
-                "childrenNames" => Some(Some(crate::jdk::arr(vm, "Ljava/lang/String;", vec![]))),
+                "childrenNames" => {
+                    // Immediate child names under this node's path, from
+                    // the created-paths registry: "/com/example" under
+                    // "/" yields "com" (one path segment only).
+                    let base = node_path(vm);
+                    let base_prefix = if base.ends_with('/') { base.clone() } else { format!("{base}/") };
+                    let paths_h = prefs_paths(vm);
+                    let mut out: Vec<V> = vec![];
+                    let mut seen: Vec<String> = vec![];
+                    if let Some(Obj::Host {
+                        state: HostState::List(items),
+                        ..
+                    }) = vm.heap.get(paths_h)
+                    {
+                        let snapshot: Vec<V> = items.clone();
+                        for it in snapshot {
+                            if let Some(p) = sv(vm, it) {
+                                if let Some(rest) = p.strip_prefix(base_prefix.as_str()) {
+                                    if let Some(seg) = rest.split('/').next() {
+                                        if !seg.is_empty() && !seen.iter().any(|x| x == seg) {
+                                            seen.push(seg.to_string());
+                                            out.push(jstr(vm, seg));
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Some(Some(crate::jdk::arr(vm, "Ljava/lang/String;", out)))
+                }
                 "exportSubtree" | "exportNode" | "flush" | "sync"
                 | "removeNode" | "clear" | "addNodeChangeListener" | "addPreferenceChangeListener"
                 | "removeNodeChangeListener" | "removePreferenceChangeListener" | "<init>" => Some(None),
@@ -6438,6 +6467,19 @@ mod prefs_probe_tests {
         match crate::jdk::call(&mut vm, PREFS, "get", "", &[child, k, dflt]) {
             Ok(Some(Some(g))) => assert_eq!(sv(&vm, g).as_deref(), Some("child-value")),
             _ => panic!("get unresolved"),
+        }
+        // childrenNames lists the first segment of created descendants
+        match crate::jdk::call(&mut vm, PREFS, "childrenNames", "", &[root]) {
+            Ok(Some(Some(v))) => {
+                if let crate::V::Ref(ah) = v {
+                    if let Some(crate::Obj::Array { data, .. }) = vm.heap.get(ah) {
+                        assert!(data.len() == 1, "one child segment, got {}", data.len());
+                    } else {
+                        panic!("childrenNames not an array");
+                    }
+                }
+            }
+            _ => panic!("childrenNames unresolved"),
         }
         // nodeExists: true for the created path, false for a stranger
         let exists = jstr(&mut vm, "/com/example");

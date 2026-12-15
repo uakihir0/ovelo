@@ -49402,3 +49402,40 @@ untinted vectors are fine, supporting the tint hypothesis). NOTE:
 cardswithcats is blank white despite high stddev — the stddev
 classifier is fooled by noise texture, treat small stddev deltas with
 suspicion.
+
+cont.7819 (fuzz insurance expansion + formatter healthy pins): the JSON
+parser — untrusted network input's most common format — now has the
+deterministic mutation-fuzz insurance the binary parsers got:
+truncations, structural-token byte-flips, slice duplications, and
+deep-nesting injections across 600 xorshift-seeded rounds, any host
+panic failing the pin outright (parse errors are legitimate outcomes,
+panics are crashes). Formatter healthy pins banked: width/zero-pad
+oracle matrix, explicit argument indexes (%2$s %1$s reordering), null
+rendering as the literal string — all pass first-try, confirming the
+formatter lane's depth. Suite green.
+
+cont.7820 (CopyOnWriteArrayList snapshot contract pinned healthy): the
+listener-list pattern — iterate while observers add/remove themselves
+— was verified correct end-to-end: mid-iteration mutation neither
+throws CME nor leaks late additions into the draining iterator, while
+fresh iterators see everything. The is_cow_desc guard in the CME
+machinery (defect #90 era) already discriminated correctly; the pin
+now insures the behavior permanently. Census: shallow-throw lane
+re-confirmed at floor (5.02 allocs, 1051ns) — all five lanes
+re-confirmed this era. Suite 2224 green.
+
+cont.7821 (prefs childrenNames completed): the in-memory Preferences
+implementation's childrenNames answered constant-empty — preference
+tree enumeration (settings export, migration scans) saw a forest with
+no branches. Now enumerates the first path segment of registered
+descendants under the receiver's path, deduplicated. Probe extended
+into the node-scoping pin. Suite green.
+
+cont.7822 (defect: immutable-factory varargs form nested the array):
+List.of(E...) passes ONE array argument through dex dispatch, and the
+lane treated it as a single element — the resulting "list of 11+
+elements" contained one array object instead of its elements. The
+fixed arity overloads bind ahead of varargs for direct argument lists,
+so a single array-typed parameter in the signature is always the
+varargs form — the lane now unpacks it (failing-first pin: two-element
+array reads back as size 2). Suite green.

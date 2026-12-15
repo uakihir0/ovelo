@@ -665,8 +665,24 @@ pub(crate) fn call(
         // Set duplicates throw IAE, and the result genuinely rejects
         // mutation — the bare mutable List let guests corrupt what they
         // believed was frozen state.
+        // Varargs overload: of(E...) passes ONE array argument — the
+        // elements live inside it. The fixed arity overloads (up to
+        // ten) bind ahead of varargs for direct argument lists, so a
+        // single array-typed parameter in the signature is always the
+        // varargs form.
+        let elems: Vec<V> = if args.len() == 1 && sig.starts_with("([") {
+            match args[0] {
+                V::Ref(ah) => match vm.heap.get(ah) {
+                    Some(Obj::Array { data, .. }) => data.clone(),
+                    _ => args.to_vec(),
+                },
+                _ => args.to_vec(),
+            }
+        } else {
+            args.to_vec()
+        };
         let nullish = |v: V| matches!(v, V::Ref(0) | V::I32(0));
-        for a in args {
+        for a in &elems {
             if nullish(*a) {
                 return Err(vm.throw_builtin(
                     "Ljava/lang/NullPointerException;",
@@ -675,9 +691,9 @@ pub(crate) fn call(
             }
         }
         if class == "Ljava/util/Set;" {
-            for i in 0..args.len() {
-                for j in (i + 1)..args.len() {
-                    if value_eq(vm, args[i], args[j]) {
+            for i in 0..elems.len() {
+                for j in (i + 1)..elems.len() {
+                    if value_eq(vm, elems[i], elems[j]) {
                         return Err(vm.throw_builtin(
                             "Ljava/lang/IllegalArgumentException;",
                             "duplicate element",
@@ -686,7 +702,7 @@ pub(crate) fn call(
                 }
             }
         }
-        let backing = host(vm, class, HostState::List(args.to_vec()));
+        let backing = host(vm, class, HostState::List(elems));
         let w = host(
             vm,
             if class == "Ljava/util/Set;" {
@@ -17377,6 +17393,87 @@ mod atomic_probe_tests {
 }
 
 #[cfg(test)]
+mod cow_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    const COW: &str = "Ljava/util/concurrent/CopyOnWriteArrayList;";
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// THE CopyOnWrite contract: iteration over a snapshot — mutating
+    /// the list mid-iteration neither throws CME nor changes what the
+    /// iterator yields. This is the listener-list pattern every event
+    /// dispatcher relies on.
+    #[test]
+    fn probe_cow_snapshot_iteration_no_cme() {
+        let mut vm = avm();
+        let l = host(&mut vm, COW, HostState::List(vec![]));
+        let a = jstr(&mut vm, "a");
+        let b = jstr(&mut vm, "b");
+        let c = jstr(&mut vm, "c");
+        let _ = crate::jdk::call(&mut vm, COW, "add", "", &[l, a]);
+        let _ = crate::jdk::call(&mut vm, COW, "add", "", &[l, b]);
+        let it = match crate::jdk::call(&mut vm, COW, "iterator", "", &[l]) {
+            Ok(Some(Some(i))) => i,
+            _ => panic!("iterator unresolved"),
+        };
+        // mutate the backing list AFTER the iterator exists
+        let _ = crate::jdk::call(&mut vm, COW, "add", "", &[l, c]);
+        // draining the iterator must not throw and must yield the
+        // two snapshot elements only — never the late addition.
+        let mut seen = vec![];
+        loop {
+            match crate::jdk::call(&mut vm, "Ljava/util/Iterator;", "hasNext", "", &[it]) {
+                Ok(Some(Some(v))) => {
+                    if i32v(v) == 0 {
+                        break;
+                    }
+                }
+                Err(_) => panic!("COW iteration must never throw CME"),
+                _ => panic!("hasNext unresolved"),
+            }
+            match crate::jdk::call(&mut vm, "Ljava/util/Iterator;", "next", "", &[it]) {
+                Ok(Some(Some(v))) => seen.push(sv(&vm, v).unwrap_or_default()),
+                Err(_) => panic!("next must not throw for COW"),
+                _ => panic!("next unresolved"),
+            }
+        }
+        assert_eq!(seen, vec!["a".to_string(), "b".to_string()], "snapshot semantics — late add invisible");
+        // a fresh iterator sees the addition
+        let it2 = match crate::jdk::call(&mut vm, COW, "iterator", "", &[l]) {
+            Ok(Some(Some(i))) => i,
+            _ => panic!("iterator unresolved"),
+        };
+        let mut n = 0;
+        loop {
+            match crate::jdk::call(&mut vm, "Ljava/util/Iterator;", "hasNext", "", &[it2]) {
+                Ok(Some(Some(v))) => {
+                    if i32v(v) == 0 {
+                        break;
+                    }
+                }
+                _ => panic!("hasNext unresolved"),
+            }
+            let _ = crate::jdk::call(&mut vm, "Ljava/util/Iterator;", "next", "", &[it2]);
+            n += 1;
+        }
+        assert_eq!(n, 3, "fresh iterator sees all three");
+    }
+}
+
+#[cfg(test)]
 mod exchanger_probe_tests {
     use crate::jdk::*;
     use crate::V;
@@ -17598,6 +17695,30 @@ mod immutable_factory_probe_tests {
         let a2 = jstr(&mut vm, "dup");
         let r = crate::jdk::call(&mut vm, "Ljava/util/Set;", "of", "", &[a, a2]);
         assert!(r.is_err(), "duplicate element must throw IAE");
+    }
+
+    /// The varargs overload of(E...) passes ONE array argument —
+    /// elements must unpack from it, not treat the array as an element.
+    #[test]
+    fn probe_list_of_varargs_array_unpacks() {
+        let mut vm = avm();
+        let a = jstr(&mut vm, "e1");
+        let b = jstr(&mut vm, "e2");
+        let arr = crate::jdk::arr(&mut vm, "Ljava/lang/Object;", vec![a, b]);
+        let l = match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/List;",
+            "of",
+            "([Ljava/lang/Object;)Ljava/util/List;",
+            &[arr],
+        ) {
+            Ok(Some(Some(l))) => l,
+            _ => panic!("List.of varargs unresolved"),
+        };
+        match crate::jdk::call(&mut vm, "Ljava/util/List;", "size", "", &[l]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 2, "array unpacked to two elements"),
+            _ => panic!("size unresolved"),
+        }
     }
 
     /// Map.of duplicate keys throw; mutation through the view throws.
