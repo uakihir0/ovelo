@@ -6152,11 +6152,39 @@ pub(crate) fn class_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<
                 None => Some(Some(V::Ref(0))),
             }
         }
+        "getDeclaringClass" | "getEnclosingClass" => {
+            // java: a member class (named segment after the last '$')
+            // declares+encloses to the outer; an anonymous/local class
+            // (digit-leading segment) declares to nothing but still
+            // encloses to the outer. Null for top-level classes
+            // (defect #136: both answered constant null, breaking
+            // reflective inner-class instantiation — Gson/Jackson
+            // constructors lookup the enclosing instance type).
+            let cd = class_desc_of(
+                vm,
+                match args[0] {
+                    V::Ref(h) => h,
+                    _ => 0,
+                },
+            )
+            .unwrap_or_default();
+            let outer_named = cd.rsplit_once('$').and_then(|(o, inner)| {
+                if o.len() > 1 && !inner.is_empty() {
+                    Some((o.to_string(), !inner.starts_with(|c: char| c.is_ascii_digit())))
+                } else {
+                    None
+                }
+            });
+            let answer = match outer_named {
+                None => V::Ref(0),
+                Some((_, named)) if name == "getDeclaringClass" && !named => V::Ref(0),
+                Some((o, _)) => class_obj(vm, format!("{o};")),
+            };
+            Some(Some(answer))
+        }
         "getProtectionDomain"
         | "getEnclosingMethod"
         | "getEnclosingConstructor"
-        | "getEnclosingClass"
-        | "getDeclaringClass"
         | "getModule"
         | "getNestHost"
         | "describeConstable"
@@ -14645,7 +14673,7 @@ mod string_bytes_probe_tests {
         let t = jstr(&mut vm, "x");
         let cs = jstr(&mut vm, "NOT-A-CHARSET");
         let r = crate::jdk::call(&mut vm, STR, "getBytes", "(Ljava/lang/String;)[B", &[t, cs]);
-        assert!(matches!(r, Err(_)), "unknown charset must throw");
+        assert!(r.is_err(), "unknown charset must throw");
     }
 
     /// java contract: equals(null) is false, not throw.
@@ -14687,6 +14715,7 @@ mod string_bytes_probe_tests {
     }
 }
 
+#[cfg(test)]
 mod string_split_probe_tests {
     use crate::jdk::*;
     use crate::V;
@@ -14817,7 +14846,7 @@ mod integer_probe_tests {
         let mut vm = ivm();
         let s = jstr(&mut vm, "notanumber");
         let r = crate::jdk::call(&mut vm, I, "parseInt", "(Ljava/lang/String;)I", &[s]);
-        assert!(matches!(r, Err(_)), "invalid parseInt must throw NFE");
+        assert!(r.is_err(), "invalid parseInt must throw NFE");
     }
 
     /// parseInt overflows throw NFE.
@@ -14826,7 +14855,7 @@ mod integer_probe_tests {
         let mut vm = ivm();
         let s = jstr(&mut vm, "99999999999");
         let r = crate::jdk::call(&mut vm, I, "parseInt", "(Ljava/lang/String;)I", &[s]);
-        assert!(matches!(r, Err(_)), "overflow parseInt must throw NFE");
+        assert!(r.is_err(), "overflow parseInt must throw NFE");
     }
 
     /// decode honors 0x and # prefixes.
@@ -14889,8 +14918,91 @@ mod integer_probe_tests {
     }
 }
 
-mod math_contract_probe_tests {
+#[cfg(test)]
+mod class_nesting_probe_tests {
     use crate::jdk::*;
+    use crate::V;
+
+    fn cvm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const CLS: &str = "Ljava/lang/Class;";
+
+    fn desc_of_mirror(vm: &mut crate::Vm, mirror: V) -> String {
+        let r = crate::jdk::call(vm, CLS, "getName", "()Ljava/lang/String;", &[mirror]);
+        match r {
+            Ok(Some(Some(n))) => v_to_s(vm, n),
+            _ => String::new(),
+        }
+    }
+
+    /// Member class declares+encloses to the outer.
+    #[test]
+    fn probe_member_class_declaring() {
+        let mut vm = cvm();
+        let inner = class_obj(&mut vm, "Lpkg/Outer$Inner;".to_string());
+        let d = crate::jdk::call(&mut vm, CLS, "getDeclaringClass", "()Ljava/lang/Class;", &[inner]);
+        match d {
+            Ok(Some(Some(m))) => assert_eq!(desc_of_mirror(&mut vm, m), "pkg.Outer"),
+            _ => panic!("getDeclaringClass unresolved"),
+        }
+        let e = crate::jdk::call(&mut vm, CLS, "getEnclosingClass", "()Ljava/lang/Class;", &[inner]);
+        match e {
+            Ok(Some(Some(m))) => assert_eq!(desc_of_mirror(&mut vm, m), "pkg.Outer"),
+            _ => panic!("getEnclosingClass unresolved"),
+        }
+    }
+
+    /// Anonymous class (digit segment) declares nothing but encloses.
+    #[test]
+    fn probe_anonymous_class() {
+        let mut vm = cvm();
+        let anon = class_obj(&mut vm, "Lpkg/Outer$1;".to_string());
+        let d = crate::jdk::call(&mut vm, CLS, "getDeclaringClass", "()Ljava/lang/Class;", &[anon]);
+        assert!(matches!(d, Ok(Some(Some(V::Ref(0))))), "anonymous declares null");
+        let e = crate::jdk::call(&mut vm, CLS, "getEnclosingClass", "()Ljava/lang/Class;", &[anon]);
+        match e {
+            Ok(Some(Some(m))) => assert_eq!(desc_of_mirror(&mut vm, m), "pkg.Outer"),
+            _ => panic!("getEnclosingClass unresolved"),
+        }
+    }
+
+    /// Top-level class has neither.
+    #[test]
+    fn probe_toplevel_class_null() {
+        let mut vm = cvm();
+        let top = class_obj(&mut vm, "Lpkg/Top;".to_string());
+        let d = crate::jdk::call(&mut vm, CLS, "getDeclaringClass", "()Ljava/lang/Class;", &[top]);
+        let e = crate::jdk::call(&mut vm, CLS, "getEnclosingClass", "()Ljava/lang/Class;", &[top]);
+        assert!(matches!(d, Ok(Some(Some(V::Ref(0))))), "top declares null");
+        assert!(matches!(e, Ok(Some(Some(V::Ref(0))))), "top encloses null");
+    }
+
+    /// Deeply nested member resolves the immediate outer.
+    #[test]
+    fn probe_deep_nested() {
+        let mut vm = cvm();
+        let deep = class_obj(&mut vm, "LA$B$C;".to_string());
+        let d = crate::jdk::call(&mut vm, CLS, "getDeclaringClass", "()Ljava/lang/Class;", &[deep]);
+        match d {
+            Ok(Some(Some(m))) => assert_eq!(desc_of_mirror(&mut vm, m), "A$B"),
+            _ => panic!("deep getDeclaringClass unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod math_contract_probe_tests {
     use crate::V;
 
     fn mvm() -> crate::Vm {
@@ -14907,7 +15019,6 @@ mod math_contract_probe_tests {
     }
 
     const M: &str = "Ljava/lang/Math;";
-    const SM: &str = "Ljava/lang/StrictMath;";
 
     /// floorDiv rounds toward -inf: -7/2 = -4 (not -3 truncating).
     #[test]
@@ -14930,7 +15041,7 @@ mod math_contract_probe_tests {
     fn probe_addexact_overflow_throws() {
         let mut vm = mvm();
         let r = crate::jdk::call(&mut vm, M, "addExact", "(II)I", &[V::I32(i32::MAX), V::I32(1)]);
-        assert!(matches!(r, Err(_)), "addExact overflow must throw");
+        assert!(r.is_err(), "addExact overflow must throw");
     }
 
     /// multiplyExact overflows long too.
@@ -14938,7 +15049,7 @@ mod math_contract_probe_tests {
     fn probe_multiplyexact_long_overflow() {
         let mut vm = mvm();
         let r = crate::jdk::call(&mut vm, M, "multiplyExact", "(JJ)J", &[V::I64(i64::MAX), V::I64(2)]);
-        assert!(matches!(r, Err(_)), "multiplyExact overflow must throw");
+        assert!(r.is_err(), "multiplyExact overflow must throw");
     }
 
     /// round halves go up: round(2.5)=3, round(-2.5)=-2.
@@ -14977,6 +15088,7 @@ mod math_contract_probe_tests {
     }
 }
 
+#[cfg(test)]
 mod reference_probe_tests {
     use crate::jdk::*;
     use crate::V;
@@ -14995,7 +15107,6 @@ mod reference_probe_tests {
     }
 
     const WR: &str = "Ljava/lang/ref/WeakReference;";
-    const SR: &str = "Ljava/lang/ref/SoftReference;";
     const TH: &str = "Ljava/lang/Thread;";
 
     /// WeakReference.get returns referent.
@@ -15059,6 +15170,7 @@ mod reference_probe_tests {
     }
 }
 
+#[cfg(test)]
 mod system_probe_tests {
     use crate::jdk::*;
     use crate::V;

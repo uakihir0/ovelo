@@ -3472,6 +3472,7 @@ mod decimalformat_probe_tests {
     }
 }
 
+#[cfg(test)]
 mod simpledateformat_probe_tests {
     use crate::jdk::*;
     use crate::V;

@@ -41523,7 +41523,6 @@ mod file_roundtrip_probe_tests {
 
 #[cfg(test)]
 mod bytebuffer_probe_tests2 {
-    use crate::jdk::*;
     use crate::V;
 
     fn bbvm() -> crate::Vm {
@@ -41572,6 +41571,234 @@ mod bytebuffer_probe_tests2 {
     }
 }
 
+#[cfg(test)]
+mod regex_flags_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn rfvm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const PAT: &str = "Ljava/util/regex/Pattern;";
+    const MAT: &str = "Ljava/util/regex/Matcher;";
+
+    fn pat(vm: &mut crate::Vm, re: &str, flags: i32) -> V {
+        let rs = jstr(vm, re);
+        match crate::jdk::call(vm, PAT, "compile", "(Ljava/lang/String;I)Ljava/util/regex/Pattern;", &[rs, V::I32(flags)]) {
+            Ok(Some(Some(p))) => p,
+            _ => V::Ref(0),
+        }
+    }
+
+    fn matches(vm: &mut crate::Vm, re: &str, flags: i32, input: &str) -> bool {
+        let p = pat(vm, re, flags);
+        let inp = jstr(vm, input);
+        let m = crate::jdk::call(vm, PAT, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[p, inp]);
+        match m {
+            Ok(Some(Some(mm))) => {
+                matches!(crate::jdk::call(vm, MAT, "matches", "()Z", &[mm]), Ok(Some(Some(V::I32(1)))))
+            }
+            _ => false,
+        }
+    }
+
+    /// CASE_INSENSITIVE (flag 2) folds case.
+    #[test]
+    fn probe_case_insensitive() {
+        let mut vm = rfvm();
+        assert!(matches(&mut vm, "hello", 2, "HELLO"), "case-insensitive matches");
+        assert!(!matches(&mut vm, "hello", 0, "HELLO"), "sensitive rejects");
+    }
+
+    /// DOTALL (flag 32) makes '.' match newlines.
+    #[test]
+    fn probe_dotall() {
+        let mut vm = rfvm();
+        assert!(!matches(&mut vm, "a.b", 0, "a
+b"), "dot excludes newline by default");
+        assert!(matches(&mut vm, "a.b", 32, "a
+b"), "dotall includes newline");
+    }
+
+    /// MULTILINE (flag 8) anchors per line.
+    #[test]
+    fn probe_multiline() {
+        let mut vm = rfvm();
+        // multiline: ^ anchors at a line start, not only input start.
+        let p = pat(&mut vm, "^xyz", 8);
+        let inp = jstr(&mut vm, "abc\nxyz");
+        let m = crate::jdk::call(&mut vm, PAT, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[p, inp]);
+        match m {
+            Ok(Some(Some(mm))) => {
+                let f = crate::jdk::call(&mut vm, MAT, "find", "()Z", &[mm]);
+                assert!(matches!(f, Ok(Some(Some(V::I32(1))))), "multiline ^ finds line 2");
+            }
+            _ => panic!("matcher unresolved"),
+        }
+        // same without the flag fails
+        let p2 = pat(&mut vm, "^xyz", 0);
+        let inp2 = jstr(&mut vm, "abc\nxyz");
+        let m2 = crate::jdk::call(&mut vm, PAT, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[p2, inp2]);
+        match m2 {
+            Ok(Some(Some(mm))) => {
+                let f = crate::jdk::call(&mut vm, MAT, "find", "()Z", &[mm]);
+                assert!(matches!(f, Ok(Some(Some(V::I32(0))))), "no multiline flag: ^ only at start");
+            }
+            _ => panic!("matcher unresolved"),
+        }
+    }
+
+    /// quoteReplacement escapes $ and backslash in replacements.
+    #[test]
+    fn probe_quote_replacement() {
+        let mut vm = rfvm();
+        let dollar = jstr(&mut vm, "$5");
+        let q = crate::jdk::call(&mut vm, MAT, "quoteReplacement", "(Ljava/lang/String;)Ljava/lang/String;", &[dollar]);
+        match q {
+            Ok(Some(Some(quoted))) => {
+                let p = pat(&mut vm, "x", 0);
+                let inp = jstr(&mut vm, "x");
+                let m = crate::jdk::call(&mut vm, PAT, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[p, inp]);
+                match m {
+                    Ok(Some(Some(mm))) => {
+                        let r = crate::jdk::call(&mut vm, MAT, "replaceAll", "(Ljava/lang/String;)Ljava/lang/String;", &[mm, quoted]);
+                        match r {
+                            Ok(Some(Some(out))) => assert_eq!(v_to_s(&mut vm, out), "$5"),
+                            _ => panic!("replaceAll unresolved"),
+                        }
+                    }
+                    _ => panic!("matcher unresolved"),
+                }
+            }
+            _ => panic!("quoteReplacement unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod uri_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn uvm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const URI: &str = "Ljava/net/URI;";
+
+    fn uri(vm: &mut crate::Vm, spec: &str) -> V {
+        let sp = jstr(vm, spec);
+        match crate::jdk::call(vm, URI, "create", "(Ljava/lang/String;)Ljava/net/URI;", &[sp]) {
+            Ok(Some(Some(u))) => u,
+            _ => V::Ref(0),
+        }
+    }
+
+    /// RFC 3986 5.3 normal resolution.
+    #[test]
+    fn probe_uri_resolve_relative() {
+        let mut vm = uvm();
+        let base = uri(&mut vm, "http://a/b/c/d;p?q");
+        let rel = uri(&mut vm, "g");
+        let r = crate::jdk::call(&mut vm, URI, "resolve", "(Ljava/net/URI;)Ljava/net/URI;", &[base, rel]);
+        match r {
+            Ok(Some(Some(u))) => {
+                let t = crate::jdk::call(&mut vm, URI, "toString", "()Ljava/lang/String;", &[u]);
+                match t {
+                    Ok(Some(Some(s))) => assert_eq!(v_to_s(&mut vm, s), "http://a/b/c/g"),
+                    _ => panic!("toString unresolved"),
+                }
+            }
+            _ => panic!("resolve unresolved"),
+        }
+    }
+
+    /// Absolute reference resolves to itself.
+    #[test]
+    fn probe_uri_resolve_absolute() {
+        let mut vm = uvm();
+        let base = uri(&mut vm, "http://a/b/c");
+        let abs = uri(&mut vm, "http://x/y");
+        let r = crate::jdk::call(&mut vm, URI, "resolve", "(Ljava/net/URI;)Ljava/net/URI;", &[base, abs]);
+        match r {
+            Ok(Some(Some(u))) => {
+                let t = crate::jdk::call(&mut vm, URI, "toString", "()Ljava/lang/String;", &[u]);
+                match t {
+                    Ok(Some(Some(s))) => assert_eq!(v_to_s(&mut vm, s), "http://x/y"),
+                    _ => panic!("toString unresolved"),
+                }
+            }
+            _ => panic!("resolve unresolved"),
+        }
+    }
+
+    /// Component extraction: scheme/host/path/query/fragment.
+    #[test]
+    fn probe_uri_components() {
+        let mut vm = uvm();
+        let u = uri(&mut vm, "http://user@host:8080/p/a?x=1#frag");
+        let get = |vm: &mut crate::Vm, name: &str| -> String {
+            let r = crate::jdk::call(vm, URI, name, "()Ljava/lang/String;", &[u]);
+            match r {
+                Ok(Some(Some(v))) => v_to_s(vm, v),
+                _ => String::new(),
+            }
+        };
+        assert_eq!(get(&mut vm, "getScheme"), "http");
+        assert_eq!(get(&mut vm, "getHost"), "host");
+        assert_eq!(get(&mut vm, "getPath"), "/p/a");
+        assert_eq!(get(&mut vm, "getQuery"), "x=1");
+        assert_eq!(get(&mut vm, "getFragment"), "frag");
+    }
+
+    /// normalize pops dot-segments.
+    #[test]
+    fn probe_uri_normalize() {
+        let mut vm = uvm();
+        let u = uri(&mut vm, "http://a/b/../c/./d");
+        let r = crate::jdk::call(&mut vm, URI, "normalize", "()Ljava/net/URI;", &[u]);
+        match r {
+            Ok(Some(Some(n))) => {
+                let t = crate::jdk::call(&mut vm, URI, "toString", "()Ljava/lang/String;", &[n]);
+                match t {
+                    Ok(Some(Some(s))) => assert_eq!(v_to_s(&mut vm, s), "http://a/c/d"),
+                    _ => panic!("toString unresolved"),
+                }
+            }
+            _ => panic!("normalize unresolved"),
+        }
+    }
+
+    /// create rejects malformed input with IAE (wrapped URISyntax).
+    #[test]
+    fn probe_uri_create_invalid_throws() {
+        let mut vm = uvm();
+        let bad = jstr(&mut vm, "ht tp://bad space");
+        let r = crate::jdk::call(&mut vm, URI, "create", "(Ljava/lang/String;)Ljava/net/URI;", &[bad]);
+        assert!(r.is_err(), "invalid URI must throw");
+    }
+}
+
+#[cfg(test)]
 mod file_path_probe_tests {
     use crate::jdk::*;
     use crate::V;
@@ -41641,6 +41868,7 @@ mod file_path_probe_tests {
     }
 }
 
+#[cfg(test)]
 mod datainput_probe_tests {
     use crate::jdk::*;
     use crate::V;
@@ -41711,7 +41939,7 @@ mod datainput_probe_tests {
         let dis = host(&mut vm, DIS, HostState::Empty);
         let _ = crate::jdk::call(&mut vm, DIS, "<init>", "(Ljava/io/InputStream;)V", &[dis, bais]);
         let r = crate::jdk::call(&mut vm, DIS, "readInt", "()I", &[dis]);
-        assert!(matches!(r, Err(_)), "read past EOF must throw EOFException");
+        assert!(r.is_err(), "read past EOF must throw EOFException");
     }
 
     /// writeUTF/readUTF roundtrip with length prefix.
@@ -41738,6 +41966,7 @@ mod datainput_probe_tests {
     }
 }
 
+#[cfg(test)]
 mod regex_group_probe_tests {
     use crate::jdk::*;
     use crate::V;

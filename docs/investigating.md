@@ -49034,3 +49034,13 @@ brutal: ~25s per input event chain-wide. Fidelity defects: left tab
 label clipped ("neral note"), tab text low-contrast lavender on white
 (theme color fidelity), dialog shows a spurious paste-clipboard icon
 overlapping CANCEL and a stray "<"/">" divider glyph.
+
+cont.7802: defect #136 closed — Class.getDeclaringClass/getEnclosingClass answered constant null for every class, breaking reflective non-static-inner-class instantiation (serializer libraries resolve the enclosing instance type this way). Now derived from descriptor '$' nesting: named segment → declaring+enclosing outer; digit-leading (anonymous/local) → declaring null + enclosing outer; top-level → both null. Constant-answer audit findings otherwise benign (ThreadGroup root-model constants, lock diagnostic queue lengths, StackTraceElement -1s). Suite 2151.
+
+cont.7803: URI contract probes all healthy — RFC 3986 relative/absolute resolve, component extraction (scheme/host/path/query/fragment), dot-segment normalize, create-invalid IAE.
+
+cont.7804: regex flag contract probes all healthy — CASE_INSENSITIVE folding, DOTALL newline, MULTILINE line anchors (both directions), quoteReplacement $-escaping through replaceAll. Harness lesson: python triple-quoted strings interpret \n — use \\n or raw strings when emitting Rust source.
+
+cont.7805: StringJoiner contract probes all healthy — custom delimiter, prefix/suffix wrap, empty renders prefix+suffix.
+
+cont.7806: CyclicBarrier implemented — real rendezvous via the queue_waiters park machinery: awaiters park until the party count fills, the last arriver runs the optional barrierAction, bumps the generation and wakes all; cyclic reset = arrived count back to zero. Ctor validates parties>0 (IAE), getParties/getNumberWaiting/isBroken/reset covered. Arrival index counts down to 0 per java. Suite 2168.

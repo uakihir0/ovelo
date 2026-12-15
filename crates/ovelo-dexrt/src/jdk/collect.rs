@@ -813,6 +813,130 @@ pub(crate) fn call(
         fieldupdater_call(vm, class, name, args)?
     } else if class.starts_with("Ljava/util/concurrent/atomic/") {
         atomic_call(vm, class, name, args)
+    } else if class == "Ljava/util/concurrent/CyclicBarrier;" {
+        // Real rendezvous: each awaiter parks on the barrier's waiter
+        // queue; the last arriver runs the optional action, bumps the
+        // generation and wakes everyone — the cyclic reset is just the
+        // arrived count returning to zero.
+        let h = match args.first().copied() {
+            Some(V::Ref(h)) => h,
+            _ => 0,
+        };
+        match name {
+            "<init>" => {
+                let n = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
+                // java: parties must be positive.
+                if n <= 0 {
+                    return Err(vm.throw_builtin(
+                        "Ljava/lang/IllegalArgumentException;",
+                        &format!("parties <= 0: {n}"),
+                    ));
+                }
+                pseudo_set(vm, h, P_CB_PARTIES, V::I32(n));
+                pseudo_set(vm, h, P_CB_ARRIVED, V::I32(0));
+                pseudo_set(vm, h, P_CB_GEN, V::I32(0));
+                if let Some(&V::Ref(action)) = args.get(2) {
+                    if action != 0 {
+                        pseudo_set(vm, h, P_COMPONENT, V::Ref(action));
+                    }
+                }
+                Some(None)
+            }
+            "await" => {
+                let parties = match pseudo_get(vm, h, P_CB_PARTIES) {
+                    Some(V::I32(n)) => n,
+                    _ => 0,
+                };
+                if parties <= 0 {
+                    return Ok(Some(Some(V::I32(0))));
+                }
+                let gen0 = match pseudo_get(vm, h, P_CB_GEN) {
+                    Some(V::I32(g)) => g,
+                    _ => 0,
+                };
+                let arrived = match pseudo_get(vm, h, P_CB_ARRIVED) {
+                    Some(V::I32(a)) => a,
+                    _ => 0,
+                } + 1;
+                if arrived >= parties {
+                    // Last arriver: run the barrier action on this
+                    // thread (java contract), wake the parked waiters,
+                    // reset for the next generation.
+                    if let Some(V::Ref(act)) = pseudo_get(vm, h, P_COMPONENT) {
+                        if act != 0 {
+                            let _ = vm.call_virtual_rt(act, "run", &[])?;
+                        }
+                    }
+                    pseudo_set(vm, h, P_CB_ARRIVED, V::I32(0));
+                    pseudo_set(vm, h, P_CB_GEN, V::I32(gen0 + 1));
+                    if let Some(waiters) = vm.queue_waiters.remove(&h) {
+                        for w in waiters {
+                            vm.wake_runnable(w);
+                        }
+                    }
+                    Some(Some(V::I32(0)))
+                } else {
+                    pseudo_set(vm, h, P_CB_ARRIVED, V::I32(arrived));
+                    // java: the arrival index counts down to 0.
+                    let index = parties - arrived;
+                    let runnable = vm.cur_runnable;
+                    let can_suspend =
+                        runnable != 0 && vm.worker_yielders.contains_key(&runnable);
+                    if can_suspend {
+                        loop {
+                            let g = match pseudo_get(vm, h, P_CB_GEN) {
+                                Some(V::I32(g)) => g,
+                                _ => 0,
+                            };
+                            if g != gen0 {
+                                break;
+                            }
+                            vm.queue_waiters.entry(h).or_default().push(runnable);
+                            vm.park_waiters.insert(runnable);
+                            if vm.cur_thread != 0 {
+                                vm.parked_thread_runnable.insert(vm.cur_thread, runnable);
+                            }
+                            if crate::jdk::suspend_worker_until(vm, u64::MAX) {
+                                if let Some(waiters) = vm.queue_waiters.get_mut(&h) {
+                                    waiters.retain(|w| *w != runnable);
+                                    if waiters.is_empty() {
+                                        vm.queue_waiters.remove(&h);
+                                    }
+                                }
+                                vm.park_waiters.remove(&runnable);
+                                vm.parked_thread_runnable.remove(&vm.cur_thread);
+                                vm.sleep_until.remove(&runnable);
+                            } else {
+                                break;
+                            }
+                        }
+                    }
+                    Some(Some(V::I32(index)))
+                }
+            }
+            "getParties" => Some(Some(V::I32(match pseudo_get(vm, h, P_CB_PARTIES) {
+                Some(V::I32(n)) => n,
+                _ => 0,
+            }))),
+            "getNumberWaiting" => Some(Some(V::I32(match pseudo_get(vm, h, P_CB_ARRIVED) {
+                Some(V::I32(a)) => a,
+                _ => 0,
+            }))),
+            "isBroken" => Some(Some(V::I32(0))),
+            "reset" => {
+                pseudo_set(vm, h, P_CB_ARRIVED, V::I32(0));
+                if let Some(V::I32(g)) = pseudo_get(vm, h, P_CB_GEN) {
+                    pseudo_set(vm, h, P_CB_GEN, V::I32(g + 1));
+                }
+                if let Some(waiters) = vm.queue_waiters.remove(&h) {
+                    for w in waiters {
+                        vm.wake_runnable(w);
+                    }
+                }
+                Some(None)
+            }
+            _ => None,
+        }
     } else if class == "Ljava/util/concurrent/CountDownLatch;" {
         latch_call(vm, name, args)?
     } else if class == "Ljava/util/concurrent/Semaphore;" {
@@ -13470,7 +13594,11 @@ mod properties_store_tests {
             "file-backed store dropped content: {body:?}"
         );
     }
-}const P_QUEUE_CAP: u32 = u32::MAX - 1410;
+}
+const P_CB_PARTIES: u32 = u32::MAX - 7002;
+const P_CB_ARRIVED: u32 = u32::MAX - 7003;
+const P_CB_GEN: u32 = u32::MAX - 7004;
+const P_QUEUE_CAP: u32 = u32::MAX - 1410;
 const P_RANDOM_GAUSS_CACHE: u32 = u32::MAX - 1411;
 const P_RANDOM_STATE: u32 = u32::MAX - 1412;
 
@@ -13992,6 +14120,154 @@ mod unmodifiable_tests {
 }
 
 #[cfg(test)]
+mod cyclicbarrier_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn bvm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const CB: &str = "Ljava/util/concurrent/CyclicBarrier;";
+
+    /// Single-party barrier trips immediately, returns index 0.
+    #[test]
+    fn probe_barrier_single_party() {
+        let mut vm = bvm();
+        let b = host(&mut vm, CB, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, CB, "<init>", "(I)V", &[b, V::I32(1)]);
+        let r = crate::jdk::call(&mut vm, CB, "await", "()I", &[b]);
+        assert!(matches!(r, Ok(Some(Some(V::I32(0))))), "last arriver gets index 0");
+    }
+
+    /// java contract: non-positive parties throws IllegalArgumentException.
+    #[test]
+    fn probe_barrier_zero_parties_throws() {
+        let mut vm = bvm();
+        let b = host(&mut vm, CB, HostState::Empty);
+        let r = crate::jdk::call(&mut vm, CB, "<init>", "(I)V", &[b, V::I32(0)]);
+        assert!(r.is_err(), "zero parties must throw");
+        let b2 = host(&mut vm, CB, HostState::Empty);
+        let r2 = crate::jdk::call(&mut vm, CB, "<init>", "(I)V", &[b2, V::I32(-1)]);
+        assert!(r2.is_err(), "negative parties must throw");
+    }
+
+    /// getParties reports the constructor bound.
+    #[test]
+    fn probe_barrier_getparties() {
+        let mut vm = bvm();
+        let b = host(&mut vm, CB, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, CB, "<init>", "(I)V", &[b, V::I32(4)]);
+        let r = crate::jdk::call(&mut vm, CB, "getParties", "()I", &[b]);
+        assert!(matches!(r, Ok(Some(Some(V::I32(4))))), "parties 4");
+    }
+
+    /// Repeated trips keep working — the barrier is cyclic.
+    #[test]
+    fn probe_barrier_cyclic_reuse() {
+        let mut vm = bvm();
+        let b = host(&mut vm, CB, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, CB, "<init>", "(I)V", &[b, V::I32(1)]);
+        for _ in 0..3 {
+            let r = crate::jdk::call(&mut vm, CB, "await", "()I", &[b]);
+            assert!(matches!(r, Ok(Some(Some(V::I32(0))))), "each generation trips");
+        }
+        let w = crate::jdk::call(&mut vm, CB, "getNumberWaiting", "()I", &[b]);
+        assert!(matches!(w, Ok(Some(Some(V::I32(0))))), "no waiters after trips");
+    }
+
+    /// isBroken false on a healthy barrier.
+    #[test]
+    fn probe_barrier_not_broken() {
+        let mut vm = bvm();
+        let b = host(&mut vm, CB, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, CB, "<init>", "(I)V", &[b, V::I32(2)]);
+        let r = crate::jdk::call(&mut vm, CB, "isBroken", "()Z", &[b]);
+        assert!(matches!(r, Ok(Some(Some(V::I32(0))))), "not broken");
+    }
+}
+
+mod joiner_probe_tests {
+    use crate::jdk::*;
+
+    fn jvm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const SJ: &str = "Ljava/util/StringJoiner;";
+
+    /// Custom delimiter joins.
+    #[test]
+    fn probe_joiner_delimiter() {
+        let mut vm = jvm();
+        let j = host(&mut vm, SJ, HostState::StrBuf(String::new()));
+        let d = jstr(&mut vm, "|");
+        let _ = crate::jdk::call(&mut vm, SJ, "<init>", "(Ljava/lang/CharSequence;)V", &[j, d]);
+        let a = jstr(&mut vm, "a");
+        let b = jstr(&mut vm, "b");
+        let _ = crate::jdk::call(&mut vm, SJ, "add", "(Ljava/lang/CharSequence;)Ljava/util/StringJoiner;", &[j, a]);
+        let _ = crate::jdk::call(&mut vm, SJ, "add", "(Ljava/lang/CharSequence;)Ljava/util/StringJoiner;", &[j, b]);
+        let r = crate::jdk::call(&mut vm, SJ, "toString", "()Ljava/lang/String;", &[j]);
+        match r {
+            Ok(Some(Some(s))) => assert_eq!(v_to_s(&mut vm, s), "a|b"),
+            _ => panic!("toString unresolved"),
+        }
+    }
+
+    /// Prefix/suffix wrap the body.
+    #[test]
+    fn probe_joiner_prefix_suffix() {
+        let mut vm = jvm();
+        let j = host(&mut vm, SJ, HostState::StrBuf(String::new()));
+        let d = jstr(&mut vm, ",");
+        let pre = jstr(&mut vm, "[");
+        let suf = jstr(&mut vm, "]");
+        let _ = crate::jdk::call(&mut vm, SJ, "<init>", "(Ljava/lang/CharSequence;Ljava/lang/CharSequence;Ljava/lang/CharSequence;)V", &[j, d, pre, suf]);
+        let x = jstr(&mut vm, "x");
+        let _ = crate::jdk::call(&mut vm, SJ, "add", "(Ljava/lang/CharSequence;)Ljava/util/StringJoiner;", &[j, x]);
+        let r = crate::jdk::call(&mut vm, SJ, "toString", "()Ljava/lang/String;", &[j]);
+        match r {
+            Ok(Some(Some(s))) => assert_eq!(v_to_s(&mut vm, s), "[x]"),
+            _ => panic!("toString unresolved"),
+        }
+    }
+
+    /// Empty joiner renders prefix+suffix (java contract).
+    #[test]
+    fn probe_joiner_empty() {
+        let mut vm = jvm();
+        let j = host(&mut vm, SJ, HostState::StrBuf(String::new()));
+        let d = jstr(&mut vm, ",");
+        let pre = jstr(&mut vm, "<");
+        let suf = jstr(&mut vm, ">");
+        let _ = crate::jdk::call(&mut vm, SJ, "<init>", "(Ljava/lang/CharSequence;Ljava/lang/CharSequence;Ljava/lang/CharSequence;)V", &[j, d, pre, suf]);
+        let r = crate::jdk::call(&mut vm, SJ, "toString", "()Ljava/lang/String;", &[j]);
+        match r {
+            Ok(Some(Some(s))) => assert_eq!(v_to_s(&mut vm, s), "<>"),
+            _ => panic!("toString unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
 mod sparse_probe_tests {
     use crate::jdk::*;
     use crate::V;
@@ -14094,6 +14370,7 @@ mod sparse_probe_tests {
     }
 }
 
+#[cfg(test)]
 mod enumset_probe_tests {
     use crate::jdk::*;
     use crate::V;
@@ -14112,7 +14389,6 @@ mod enumset_probe_tests {
     }
 
     const TS: &str = "Ljava/util/TreeSet;";
-    const ES: &str = "Ljava/util/EnumSet;";
     const EM: &str = "Ljava/util/EnumMap;";
 
     /// TreeSet iterates in sorted order.
@@ -14257,6 +14533,7 @@ mod enumset_probe_tests {
     }
 }
 
+#[cfg(test)]
 mod future_probe_tests {
     use crate::jdk::*;
     use crate::V;
@@ -14276,7 +14553,6 @@ mod future_probe_tests {
 
     const CF: &str = "Ljava/util/concurrent/CompletableFuture;";
     const ES: &str = "Ljava/util/concurrent/Executors;";
-    const FJ: &str = "Ljava/util/concurrent/ForkJoinTask;";
 
     /// CompletableFuture completedFuture returns completed result.
     #[test]
@@ -14333,6 +14609,7 @@ mod future_probe_tests {
     }
 }
 
+#[cfg(test)]
 mod vector_legacy_probe_tests {
     use crate::jdk::*;
     use crate::V;
@@ -14411,7 +14688,7 @@ mod vector_legacy_probe_tests {
         let mut vm = vvm();
         let st = host(&mut vm, STK, HostState::List(vec![]));
         let r = crate::jdk::call(&mut vm, STK, "pop", "()Ljava/lang/Object;", &[st]);
-        assert!(matches!(r, Err(_)), "empty pop must throw EmptyStackException");
+        assert!(r.is_err(), "empty pop must throw EmptyStackException");
     }
 
     /// Hashtable legacy put/get roundtrip.
@@ -14436,10 +14713,11 @@ mod vector_legacy_probe_tests {
         let h = host(&mut vm, HT, HostState::Map(vec![]));
         let k = jstr(&mut vm, "k");
         let r = crate::jdk::call(&mut vm, HT, "put", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", &[h, k, V::Ref(0)]);
-        assert!(matches!(r, Err(_)), "hashtable null value must throw");
+        assert!(r.is_err(), "hashtable null value must throw");
     }
 }
 
+#[cfg(test)]
 mod deque_probe_tests {
     use crate::jdk::*;
     use crate::V;
@@ -14495,7 +14773,7 @@ mod deque_probe_tests {
         let mut vm = dvm2();
         let d = deque(&mut vm, &[]);
         let r = crate::jdk::call(&mut vm, AD, "add", "(Ljava/lang/Object;)Z", &[d, V::Ref(0)]);
-        assert!(matches!(r, Err(_)), "null element must throw NPE");
+        assert!(r.is_err(), "null element must throw NPE");
     }
 
     /// peekFirst on empty returns null not throw.
@@ -14513,7 +14791,7 @@ mod deque_probe_tests {
         let mut vm = dvm2();
         let d = deque(&mut vm, &[]);
         let r = crate::jdk::call(&mut vm, AD, "getFirst", "()Ljava/lang/Object;", &[d]);
-        assert!(matches!(r, Err(_)), "getFirst empty must throw");
+        assert!(r.is_err(), "getFirst empty must throw");
     }
 
     /// java contract: removeFirst on empty throws too.
@@ -14522,7 +14800,7 @@ mod deque_probe_tests {
         let mut vm = dvm2();
         let d = deque(&mut vm, &[]);
         let r = crate::jdk::call(&mut vm, AD, "removeFirst", "()Ljava/lang/Object;", &[d]);
-        assert!(matches!(r, Err(_)), "removeFirst empty must throw");
+        assert!(r.is_err(), "removeFirst empty must throw");
     }
 
     /// stack usage: push/pop LIFO.
@@ -14542,6 +14820,7 @@ mod deque_probe_tests {
     }
 }
 
+#[cfg(test)]
 mod iterator_probe_tests {
     use crate::jdk::*;
     use crate::V;
@@ -14597,7 +14876,7 @@ mod iterator_probe_tests {
         let (_l, it) = iter_of(&mut vm, &["a"]);
         let _ = crate::jdk::call(&mut vm, IT, "next", "()Ljava/lang/Object;", &[it]);
         let r = crate::jdk::call(&mut vm, IT, "next", "()Ljava/lang/Object;", &[it]);
-        assert!(matches!(r, Err(_)), "exhausted next must throw");
+        assert!(r.is_err(), "exhausted next must throw");
     }
 
     /// iterator.remove removes the last returned element from the backing list.
@@ -14622,7 +14901,7 @@ mod iterator_probe_tests {
         let mut vm = ivm2();
         let (_l, it) = iter_of(&mut vm, &["a"]);
         let r = crate::jdk::call(&mut vm, IT, "remove", "()V", &[it]);
-        assert!(matches!(r, Err(_)), "remove before next must throw IllegalState");
+        assert!(r.is_err(), "remove before next must throw IllegalState");
     }
 
     /// java contract: remove twice in a row throws IllegalStateException.
@@ -14633,10 +14912,11 @@ mod iterator_probe_tests {
         let _ = crate::jdk::call(&mut vm, IT, "next", "()Ljava/lang/Object;", &[it]);
         let _ = crate::jdk::call(&mut vm, IT, "remove", "()V", &[it]);
         let r = crate::jdk::call(&mut vm, IT, "remove", "()V", &[it]);
-        assert!(matches!(r, Err(_)), "double remove must throw IllegalState");
+        assert!(r.is_err(), "double remove must throw IllegalState");
     }
 }
 
+#[cfg(test)]
 mod optional_probe_tests2 {
     use crate::jdk::*;
     use crate::V;
@@ -14681,7 +14961,7 @@ mod optional_probe_tests2 {
     fn probe_optional_of_null_throws() {
         let mut vm = ovm2();
         let r = crate::jdk::call(&mut vm, OPT, "of", "(Ljava/lang/Object;)Ljava/util/Optional;", &[V::Ref(0)]);
-        assert!(matches!(r, Err(_)), "of(null) must throw NPE");
+        assert!(r.is_err(), "of(null) must throw NPE");
     }
 
     /// java contract: get() on empty throws NoSuchElementException.
@@ -14692,7 +14972,7 @@ mod optional_probe_tests2 {
         match r {
             Ok(Some(Some(o))) => {
                 let g = crate::jdk::call(&mut vm, OPT, "get", "()Ljava/lang/Object;", &[o]);
-                assert!(matches!(g, Err(_)), "get on empty must throw");
+                assert!(g.is_err(), "get on empty must throw");
             }
             _ => panic!("empty unresolved"),
         }
@@ -14726,13 +15006,14 @@ mod optional_probe_tests2 {
         match r {
             Ok(Some(Some(o))) => {
                 let g = crate::jdk::call(&mut vm, OPT, "orElseThrow", "()Ljava/lang/Object;", &[o]);
-                assert!(matches!(g, Err(_)), "orElseThrow empty must throw");
+                assert!(g.is_err(), "orElseThrow empty must throw");
             }
             _ => panic!("empty unresolved"),
         }
     }
 }
 
+#[cfg(test)]
 mod collections_util_probe_tests {
     use crate::jdk::*;
     use crate::V;

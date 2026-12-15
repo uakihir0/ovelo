@@ -5499,7 +5499,7 @@ mod bitset_probe_tests {
         let mut vm = bvm2();
         let b = host(&mut vm, BS, HostState::Empty);
         let r = crate::jdk::call(&mut vm, BS, "set", "(I)V", &[b, V::I32(-1)]);
-        assert!(matches!(r, Err(_)), "negative index must throw");
+        assert!(r.is_err(), "negative index must throw");
     }
 
     /// high bits beyond 64 work — multi-word storage.
@@ -5513,6 +5513,7 @@ mod bitset_probe_tests {
     }
 }
 
+#[cfg(test)]
 mod uuid_probe_tests {
     use crate::jdk::*;
     use crate::V;
@@ -5717,13 +5718,14 @@ mod base64_probe_tests {
             Ok(Some(Some(d))) => {
                 let bad = jstr(&mut vm, "%%%invalid");
                 let r = crate::jdk::call(&mut vm, DEC, "decode", "(Ljava/lang/String;)[B", &[d, bad]);
-                assert!(matches!(r, Err(_)), "illegal base64 must throw");
+                assert!(r.is_err(), "illegal base64 must throw");
             }
             _ => panic!("getDecoder unresolved"),
         }
     }
 }
 
+#[cfg(test)]
 mod objects_probe_tests {
     use crate::jdk::*;
     use crate::V;
