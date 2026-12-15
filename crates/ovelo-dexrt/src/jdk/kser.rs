@@ -1526,6 +1526,47 @@ mod tests {
         assert_eq!(pos2, 0, "escape keys must delegate with pristine cursor state, got {pos2}");
     }
 
+    /// cont.7518b: JsonToStringWriter growth contract — writes beyond
+    /// the backing capacity must grow the array preserving prior content
+    /// and advancing size exactly; serialized JSON corrupts silently
+    /// when the growth arithmetic drops or duplicates units.
+    #[test]
+    fn writer_growth_preserves_content_and_size() {
+        use ovelo_dex::testdex::{build, C};
+        use crate::value::{V, Obj};
+        let writer = C {
+            ext: false,
+            class: "Lkotlinx/serialization/json/internal/JsonToStringWriter;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[("[C", "array"), ("I", "size")],
+            methods: vec![],
+        };
+        let (bytes, _) = build(&[writer]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let w = vm.alloc_instance_raw("Lkotlinx/serialization/json/internal/JsonToStringWriter;").unwrap();
+        // tiny initial backing — forces growth on the second write
+        let backing = crate::jdk::arr(&mut vm, "C", vec![V::I32(0); 4]);
+        vm.set_object_field(w, "Lkotlinx/serialization/json/internal/JsonToStringWriter;", "array", backing);
+        vm.set_object_field(w, "Lkotlinx/serialization/json/internal/JsonToStringWriter;", "size", V::I32(0));
+        super::writer_write_str(&mut vm, w, "ab");
+        super::writer_write_str(&mut vm, w, "cdefgh");
+        let size = vm.get_object_field(w, "Lkotlinx/serialization/json/internal/JsonToStringWriter;", "size").map(super::i32v).unwrap_or(-1);
+        assert_eq!(size, 8, "size must accumulate exactly across growth");
+        // content preserved across the growth copy
+        let arr_v = vm.get_object_field(w, "Lkotlinx/serialization/json/internal/JsonToStringWriter;", "array").unwrap();
+        if let V::Ref(ah) = arr_v {
+            if let Some(Obj::Array { data, .. }) = vm.heap.get(ah) {
+                let got: String = data[..8].iter().map(|v| char::from_u32(super::i32v(*v) as u32).unwrap_or('\0')).collect();
+                assert_eq!(got, "abcdefgh", "content must survive growth intact");
+                assert!(data.len() >= 8, "backing grew");
+            } else {
+                panic!("array backing");
+            }
+        }
+    }
+
     #[test]
     fn escape_json_units_escapes_correctly() {
         use super::escape_json_units;
