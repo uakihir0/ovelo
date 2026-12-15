@@ -3070,6 +3070,60 @@ fn jni_test_vm_lock() -> std::sync::MutexGuard<'static, ()> {
 }
 
 #[test]
+fn call_static_int_method_invokes_dex_bytecode_through_jni() {
+    // JNI invocation chain pin (cont.7318): the deepest JNI path —
+    // jvalue unmarshalling, mid resolution, interpreter dispatch of
+    // real dex bytecode, and result wrapping. The method computes
+    // arg+1 in actual dex instructions, so the whole chain must be
+    // correct end-to-end, not just the plumbing.
+    use ovelo_dex::testdex::{build, C, M};
+    let (bytes, _ix) = build(&[C {
+        ext: false,
+        class: "Ltest/T;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "addone",
+            lits: &[],
+            ret: "I",
+            params: &["I"],
+            is_virtual: false,
+            regs: 2,
+            ins: 1,
+            outs: 0,
+            insns: vec![
+                0x1012, // const/4 v0, #1
+                0x0090, 0x0001, // add-int v0, v1, v0
+                0x000f, // return v0
+            ],
+            tries: vec![],
+        }],
+    }]);
+    let mut host_vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let _jni_test_vm_lock = jni_test_vm_lock();
+    with_vm(&mut host_vm, |_v| {
+        let mut v = vm();
+        let ci = v.type_index_of("Ltest/T;").unwrap();
+        let g = v
+            .find_method_on_chain_sig(ci, "addone", &["I"])
+            .expect("resolution ok")
+            .expect("addone resolves");
+        v.jni_mids.push(g);
+        let mid = v.jni_mids.len() as u64;
+        drop(v);
+        let jvalues: [u64; 1] = [41];
+        let got = call_static_int_method_a(0, 0, mid, jvalues.as_ptr() as u64);
+        assert_eq!(got, 42, "dex bytecode executed through JNI chain");
+        // negative argument — two's complement through jvalue read
+        let jvalues2: [u64; 1] = [-5i64 as u64];
+        let got2 = call_static_int_method_a(0, 0, mid, jvalues2.as_ptr() as u64);
+        assert_eq!(got2 as i32, -4, "negative args marshal correctly");
+    });
+}
+
+#[test]
 fn throw_new_sets_pending_with_message_and_descriptor() {
     // ThrowNew pin (cont.7316): the native error-reporting path —
     // the pending throwable must carry the caller's detail message
