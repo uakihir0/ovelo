@@ -48100,3 +48100,5 @@ cont.7708b — Indigenous (IndieWeb reader) correct onboarding (red theme, endpo
 cont.7709 — Tangram CHAIN VERIFIED: clickview RANDOM PUZZLE hit=true → game board renders correctly (Goal silhouette, Exit control, all 7 tans in the tray with x2 count badges, correct vector piece geometry). Drag-based gameplay input untested (needs hold+drag fidelity); rendering+navigation verified. unjumbleapp contentful (248u).
 
 cont.7710 — Tangram drag-input NEGATIVE (clean protocol): swipes correctly delivered as a0+interpolated a2 move events (inputdbg verified, both 600ms/900ms durations) yet zero visual change even in the piece tray (pre/post pixel-identical) — pieces never even pick up. Consistent with the custom-canvas game input-deafness family (breakout/accelerace/wortmuehle). Chain-to-board verified in cont.7709 but game not playable; not counted. Family reconfirmed as top structural blocker for the games tier.
+
+cont.7711 — census tail: pielauncher blank-ish (108u — pie-menu launcher needs interaction), WeechatAndroid blank (109u — needs server config). Journal at cont.7711, pushed through main.
