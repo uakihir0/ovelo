@@ -38082,18 +38082,23 @@ fn download_manager_call(
                         let mut content_encodings = Vec::new();
                         for hv in resp.headers().get_all("content-encoding").iter() {
                             if let Ok(value) = hv.to_str() {
-                                content_encodings
-                                    .extend(value.split(',').map(str::trim).map(str::to_string));
+                                content_encodings.push(value.to_string());
                             } else {
                                 valid_encodings = false;
                                 break;
                             }
                         }
-                        let gzip_encoded = valid_encodings
-                            && matches!(
-                                content_encodings.as_slice(),
-                                [encoding] if encoding.eq_ignore_ascii_case("gzip")
-                            );
+                        let encoding = if valid_encodings {
+                            super::http::entity_encoding(
+                                content_encodings.iter().map(String::as_str),
+                            )
+                        } else {
+                            super::http::EntityEncoding::Unsupported
+                        };
+                        if encoding == super::http::EntityEncoding::Unsupported {
+                            return Err("unsupported content-encoding".into());
+                        }
+                        let gzip_encoded = encoding == super::http::EntityEncoding::Gzip;
                         let total = if gzip_encoded {
                             -1
                         } else {
