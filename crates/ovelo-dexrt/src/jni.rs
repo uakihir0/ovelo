@@ -3070,6 +3070,62 @@ fn jni_test_vm_lock() -> std::sync::MutexGuard<'static, ()> {
 }
 
 #[test]
+fn is_same_object_compares_handle_identity() {
+    // IsSameObject pin (cont.7308): JNI references are handles, and
+    // identity comparison is defined over them — two references to the
+    // same object compare equal even if the reference values differ,
+    // and distinct objects never compare equal. Our handle space is
+    // direct (ref == object), so identity IS equality — pin both
+    // directions so a future indirect-handle redesign is forced to
+    // preserve the semantic.
+    assert_eq!(is_same_object(0, 7, 7), 1, "same handle is same object");
+    assert_eq!(is_same_object(0, 7, 8), 0, "distinct handles differ");
+    assert_eq!(is_same_object(0, 0, 0), 1, "null is same as null");
+    assert_eq!(is_same_object(0, 0, 5), 0, "null differs from live");
+}
+
+#[test]
+fn exception_occurred_check_clear_lifecycle() {
+    // JNI exception lifecycle pin (cont.7307): after a native frame
+    // raises, the guest inspects with ExceptionOccurred/ExceptionCheck
+    // and clears with ExceptionClear before continuing — a broken
+    // lifecycle makes every error-handling JNI path (nearly all of
+    // libandroid_runtime) either leak phantom exceptions or swallow
+    // real ones.
+    use ovelo_dex::testdex::{build, C};
+    let (bytes, _ix) = build(&[C {
+        ext: false,
+        class: "Ltest/T;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![],
+    }]);
+    let mut host_vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let _jni_test_vm_lock = jni_test_vm_lock();
+    with_vm(&mut host_vm, |_v| {
+        assert_eq!(exception_check(0), 0, "no exception pending initially");
+        assert_eq!(exception_occurred(0), 0, "occurred reads null when clean");
+        let mut v = vm();
+        let thrown = crate::jdk::jstr(&mut v, "marker");
+        let V::Ref(thrown_h) = thrown else { panic!("string ref") };
+        set_current_pending_exc(&mut v, thrown_h);
+        drop(v);
+        assert_eq!(exception_check(0), 1, "check observes pending");
+        assert_eq!(
+            exception_occurred(0),
+            u64::from(thrown_h),
+            "occurred returns the exact pending object"
+        );
+        assert_eq!(exception_check(0), 1, "occurred does not consume");
+        exception_clear(0);
+        assert_eq!(exception_check(0), 0, "clear drops pending state");
+        assert_eq!(exception_occurred(0), 0, "post-clear occurred is null");
+    });
+}
+
+#[test]
 fn sig_return_extracts_return_descriptor() {
     // sig_return pin (cont.7306): JNI signatures carry the return type
     // after the ')' — boxing, register widths, and CallXxxMethod
