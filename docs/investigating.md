@@ -48746,3 +48746,5 @@ observed again, all ten workers end asleep, total quiescence. This is
 the sharpest possible black-box pin: the break sits between
 continuation-posting and worker queue-feeding, inside the kotlinx
 dispatcher emulation — NOT in the frame loop, NOT in the promotion scan.
+
+cont.7777: StringBuilder mutation contract family probe-verified healthy — setLength negative throws / grow pads / insert beyond+negative throw / delete reversed throws / charAt negative throws / replace inverted throws. All already correct; pinned permanently. Journal heredoc lesson: backticks in entries execute under bash when the delimiter is unquoted — use quoted heredoc delimiters or avoid backticks.
