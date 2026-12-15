@@ -12813,6 +12813,7 @@ mod secure_random_entropy_tests {
     }
 }
 
+#[cfg(test)]
 mod java_string_cmp_tests {
     /// java string ordering pin (cont.7349): String.compareTo orders
     /// by UTF-16 UNIT, not byte — astral characters (lead surrogates
@@ -12932,6 +12933,7 @@ mod uuid_fromstring_tests {
     }
 }
 
+#[cfg(test)]
 mod executor_shutdown_tests {
     use ovelo_dex::testdex::*;
 
@@ -13057,6 +13059,7 @@ mod executor_shutdown_tests {
     }
 }
 
+#[cfg(test)]
 mod map_merge_tests {
     use ovelo_dex::testdex::*;
 

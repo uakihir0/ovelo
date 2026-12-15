@@ -11106,6 +11106,7 @@ impl NativeLib {
 }
 
 #[cfg(all(test, target_os = "macos", target_arch = "aarch64"))]
+#[cfg(test)]
 mod va_printf_tests {
     /// The dispatcher is callable directly once the register capture
     /// format is fabricated: snprintf(buf, n, "ffi_type_%s", "void")
@@ -12634,6 +12635,7 @@ mod pipe_tests {
 }
 
 #[cfg(all(test, target_os = "linux"))]
+#[cfg(test)]
 mod mem_probe_tests {
     use super::*;
 

@@ -2503,7 +2503,36 @@ pub(crate) fn v_to_s(vm: &mut Vm, v: V) -> String {
                             v_to_s(vm, *inner)
                         }
                     }
-                    HostState::Millis(ms) => time::date_to_string(*ms),
+                    HostState::Millis(ms) => {
+                        // java.time temporals render ISO-8601 (their
+                        // toString contract — Room round-trips depend on
+                        // it: feeder writes pubDate with toString and
+                        // re-parses with ZonedDateTime.parse, cont.7502).
+                        // Everything else keeps the legacy wall format.
+                        if desc == "Ljava/time/ZonedDateTime;" {
+                            let off = pseudo_get(vm, h, time::P_ZONED_OFF)
+                                .map(|v| match v {
+                                    V::I64(x) => x,
+                                    V::I32(x) => x as i64,
+                                    _ => 0,
+                                })
+                                .unwrap_or(0);
+                            let (y, mo, d, hh, mi, sec, _) = time::ms_fields(*ms);
+                            let zone = if off == 0 {
+                                "Z".to_string()
+                            } else {
+                                let sign = if off < 0 { '-' } else { '+' };
+                                let a = off.abs();
+                                format!("{sign}{:02}:{:02}", a / 3_600_000, (a / 60_000) % 60)
+                            };
+                            format!("{y:04}-{mo:02}-{d:02}T{hh:02}:{mi:02}:{sec:02}{zone}")
+                        } else if desc == "Ljava/time/Instant;" {
+                            let (y, mo, d, hh, mi, sec, _) = time::ms_fields(*ms);
+                            format!("{y:04}-{mo:02}-{d:02}T{hh:02}:{mi:02}:{sec:02}Z")
+                        } else {
+                            time::date_to_string(*ms)
+                        }
+                    }
                     HostState::List(l) => {
                         let parts: Vec<String> = l.iter().map(|e| shallow_s(vm, *e)).collect();
                         format!("[{}]", parts.join(", "))

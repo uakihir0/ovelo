@@ -519,6 +519,58 @@ pub(crate) fn parse_date(t: &str) -> i64 {
     parse_date_off(t).0
 }
 
+/// Strict ISO-8601 zoned-date-time validation per ISO_ZONED_DATE_TIME:
+/// local datetime + mandatory zone designator (Z or ±HH[:MM]) with an
+/// optional `[Region/Id]` suffix. java.time throws DateTimeParseException
+/// for anything else — leniency here fabricated epoch dates that apps
+/// store in their databases (cont.7502: feeder's pubDate fell out as
+/// 1970-01-01 because parse of garbage "succeeded" instead of throwing
+/// into the app's real fallback path).
+pub(crate) fn strict_iso_zoned_datetime(t: &str) -> Option<()> {
+    // strip optional [region] suffix
+    let core = match t.find('[') {
+        Some(i) if t.ends_with(']') => &t[..i],
+        Some(_) => return None,
+        None => t,
+    };
+    // split date/time at T
+    let (dpart, rest) = core.split_once('T')?;
+    strict_iso_local_date(dpart)?;
+    // peel the zone designator off the time part
+    let (tpart, zvalid) = if let Some(stripped) = rest.strip_suffix('Z') {
+        (stripped, true)
+    } else {
+        // ±HH:MM / ±HHMM / ±HH — find the LAST +/- after position 0
+        let bytes = rest.as_bytes();
+        let mut sign_at = None;
+        for (i, c) in bytes.iter().enumerate() {
+            if (*c == b'+' || *c == b'-') && i > 0 {
+                sign_at = Some(i);
+            }
+        }
+        let Some(p) = sign_at else { return None };
+        let spec = &rest[p + 1..];
+        let ok = if let Some((h, m)) = spec.split_once(':') {
+            h.len() == 2 && m.len() == 2 && h.bytes().all(|c| c.is_ascii_digit())
+                && m.bytes().all(|c| c.is_ascii_digit())
+        } else {
+            (spec.len() == 2 || spec.len() == 4) && spec.bytes().all(|c| c.is_ascii_digit())
+        };
+        if !ok {
+            return None;
+        }
+        // bounds: HH <= 18 per ISO
+        let hh: i64 = spec[..2].parse().ok()?;
+        if hh > 18 {
+            return None;
+        }
+        (&rest[..p], true)
+    };
+    let _ = zvalid;
+    strict_iso_local_time(tpart)?;
+    Some(())
+}
+
 /// ISO-8601 parse returning (local_wall_millis, zone_offset_ms). The
 /// trailing `Z` / `+HH:MM` / `+HHMM` / `+HH` zone designator is peeled
 /// before field parsing — otherwise it corrupts the seconds field
@@ -1332,7 +1384,19 @@ fn zoneddatetime_call_as(vm: &mut Vm, zclass: &str, name: &str, args: &[V]) -> R
             }
             _ => {
                 let t = sv(vm, args.first().copied().unwrap_or(V::Ref(0))).unwrap_or_default();
-                let (ms, off) = parse_date_off(&t);
+                let t = t.trim();
+                // java.time contract: malformed or unparseable text throws
+                // DateTimeParseException. The lenient parse_date_off path
+                // fabricated epoch dates (1970-01-01) for garbage input,
+                // which feeder then stored as every article's pubDate —
+                // real devices throw and the app falls back to now().
+                if strict_iso_zoned_datetime(t).is_none() {
+                    return Err(vm.throw_builtin(
+                        "Ljava/time/format/DateTimeParseException;",
+                        &format!("Text '{t}' could not be parsed"),
+                    ));
+                }
+                let (ms, off) = parse_date_off(t);
                 let zh = host(vm, zclass, HostState::Millis(ms));
                 if let V::Ref(zhh) = zh {
                     pseudo_set(vm, zhh, P_ZONED_OFF, V::I64(off));
