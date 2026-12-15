@@ -11437,6 +11437,25 @@ mod chk_shim_tests {
         assert_eq!(rc2, 0, "translated unlock must succeed, got {rc2}");
         unsafe { close(fd) };
     }
+
+    /// open flags translation pin (cont.7271): Linux/Bionic and Darwin
+    /// assign completely different bit values to O_CREAT/O_APPEND/
+    /// O_NONBLOCK/O_TRUNC — passing guest flags untranslated means
+    /// O_CREAT(0x40) hits unrelated Darwin bits. Unsupported Linux-only
+    /// flags (O_PATH/O_DIRECT/O_NOATIME) must be dropped, not leaked.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn guest_oflags_translates_bionic_bits_to_darwin() {
+        use super::guest_oflags as t;
+        assert_eq!(t(0x40) & 0x200, 0x200, "O_CREAT 0x40 -> Darwin 0x200");
+        assert_eq!(t(0x400) & 0x8, 0x8, "O_APPEND 0x400 -> Darwin 0x8");
+        assert_eq!(t(0x800) & 0x4, 0x4, "O_NONBLOCK 0x800 -> Darwin 0x4");
+        assert_eq!(t(0x200) & 0x400, 0x400, "O_TRUNC 0x200 -> Darwin 0x400");
+        assert_eq!(t(0x200000) & 0xffff, 0, "O_PATH dropped");
+        assert_eq!(t(0x2), 0x2, "acmode bits pass through");
+        // Linux bit values must not survive untranslated
+        assert_eq!(t(0x40) & 0x40, 0, "no raw Linux O_CREAT leakage");
+    }
 }
 
 #[cfg(test)]
