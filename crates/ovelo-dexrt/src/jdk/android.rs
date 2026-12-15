@@ -5233,8 +5233,13 @@ pub(crate) fn call(
                 const NO_YEAR: i64 = 0x8;
                 const SHOW_DATE: i64 = 0x10;
                 const NO_MONTH_DAY: i64 = 0x20;
-                const ABBREV_MONTH: i64 = 0x10000;
+                const FORMAT_24HOUR: i64 = 0x80;
                 const UTC: i64 = 0x2000;
+                const ABBREV_TIME: i64 = 0x4000;
+                const ABBREV_WEEKDAY: i64 = 0x8000;
+                const ABBREV_MONTH: i64 = 0x10000;
+                const ABBREV_ALL: i64 = 0x80000;
+                const DAY_MS: i64 = 86_400_000;
                 let fmt_h = match args.get(1) {
                     Some(V::Ref(h)) => *h,
                     _ => 0,
@@ -5242,8 +5247,11 @@ pub(crate) fn call(
                 // call_builtin compacts wide args before dispatch (one
                 // entry per parameter), so the range args sit at 2/3/4.
                 let start_ms = args.get(2).copied().map(i64v).unwrap_or(0);
-                let end_ms = args.get(3).copied().map(i64v).unwrap_or(start_ms);
-                let flags = args.get(4).copied().map(i64v).unwrap_or(0);
+                let mut end_ms = args.get(3).copied().map(i64v).unwrap_or(start_ms);
+                let mut flags = args.get(4).copied().map(i64v).unwrap_or(0);
+                if flags & ABBREV_ALL != 0 {
+                    flags |= ABBREV_MONTH | ABBREV_TIME | ABBREV_WEEKDAY;
+                }
                 let wallof = |ms: i64| -> i64 {
                     if flags & UTC != 0 {
                         ms
@@ -5251,6 +5259,70 @@ pub(crate) fn call(
                         ms + time::host_tz_offset_ms(ms)
                     }
                 };
+                let wall_to_instant = |wall: i64| -> i64 {
+                    if flags & UTC != 0 {
+                        return wall;
+                    }
+                    let mut instant = wall - time::host_tz_offset_ms(wall);
+                    for _ in 0..2 {
+                        let next = wall - time::host_tz_offset_ms(instant);
+                        if next == instant {
+                            break;
+                        }
+                        instant = next;
+                    }
+                    instant
+                };
+                // AOSP treats an exclusive end exactly at midnight as belonging
+                // to the previous display day when no time is shown. With time
+                // shown, the rollback happens only for the following day's
+                // midnight and only when the start does not itself display as
+                // midnight — otherwise both dates are needed to disambiguate.
+                let start_wall = wallof(start_ms);
+                let end_wall = wallof(end_ms);
+                let (_, _, _, end_h, end_min, end_s, end_msfrac) = time::ms_fields(end_wall);
+                if end_h == 0 && end_min == 0 && end_s == 0 && end_msfrac == 0 {
+                    let show_time = flags & SHOW_TIME != 0;
+                    let ends_day_after_start =
+                        end_wall.div_euclid(DAY_MS) - start_wall.div_euclid(DAY_MS) == 1;
+                    let (_, _, _, start_h, start_min, _, _) = time::ms_fields(start_wall);
+                    let start_displays_midnight = start_h == 0 && start_min == 0;
+                    if (!show_time && start_ms != end_ms)
+                        || (ends_day_after_start && !start_displays_midnight)
+                    {
+                        let midnight_wall = end_wall.div_euclid(DAY_MS) * DAY_MS;
+                        end_ms = wall_to_instant(midnight_wall - DAY_MS);
+                    }
+                }
+                let (sy, smo, sd, _, _, _, _) = time::ms_fields(wallof(start_ms));
+                let (ey, emo, ed, _, _, _, _) = time::ms_fields(wallof(end_ms));
+                let same_day = (sy, smo, sd) == (ey, emo, ed);
+                let mut fmt_flags = flags;
+                if !same_day {
+                    fmt_flags |= SHOW_DATE;
+                }
+                if smo == emo && fmt_flags & NO_MONTH_DAY != 0 {
+                    fmt_flags &= !(SHOW_WEEKDAY | SHOW_TIME);
+                }
+                if fmt_flags & (SHOW_TIME | SHOW_DATE | SHOW_WEEKDAY) == 0 {
+                    fmt_flags |= SHOW_DATE;
+                }
+                let show_date = fmt_flags & SHOW_DATE != 0;
+                let show_time = fmt_flags & SHOW_TIME != 0;
+                let show_weekday = fmt_flags & SHOW_WEEKDAY != 0;
+                let show_md = fmt_flags & NO_MONTH_DAY == 0;
+                // AOSP automatic-year semantics: explicit FORMAT_SHOW_YEAR wins
+                // even over FORMAT_NO_YEAR; otherwise the year is shown when the
+                // endpoints cross years or when the range is outside the current
+                // year in the display timezone.
+                let now_ms = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|d| d.as_millis() as i64)
+                    .unwrap_or(0);
+                let (current_year, ..) = time::ms_fields(wallof(now_ms));
+                let show_year = show_date
+                    && (fmt_flags & SHOW_YEAR != 0
+                        || (fmt_flags & NO_YEAR == 0 && (sy != ey || sy != current_year)));
                 let full_months = [
                     "January", "February", "March", "April", "May", "June", "July", "August",
                     "September", "October", "November", "December",
@@ -5264,94 +5336,143 @@ pub(crate) fn call(
                 ];
                 let month_name = |mo: i64| -> &'static str {
                     let idx = (mo.clamp(1, 12) - 1) as usize;
-                    if flags & ABBREV_MONTH != 0 {
+                    if fmt_flags & ABBREV_MONTH != 0 {
                         abbr_months[idx]
                     } else {
                         full_months[idx]
                     }
                 };
+                let weekday_name = |ms: i64| -> &'static str {
+                    let days = wallof(ms).div_euclid(DAY_MS);
+                    let full = wdays[((days + 4).rem_euclid(7)) as usize];
+                    if fmt_flags & ABBREV_WEEKDAY != 0 {
+                        &full[..3]
+                    } else {
+                        full
+                    }
+                };
                 // Date piece for one instant following AOSP's en ordering:
                 // optional weekday prefix, month-day unless suppressed,
                 // year when requested.
-                let piece = |ms: i64, with_year: bool, with_md: bool| -> String {
+                let date_piece = |ms: i64, with_year: bool| -> String {
                     let (y, mo, d, _, _, _, _) = time::ms_fields(wallof(ms));
-                    let days = wallof(ms).div_euclid(86_400_000);
-                    let wd = wdays[((days + 4).rem_euclid(7)) as usize];
                     let mut out = String::new();
-                    if flags & SHOW_WEEKDAY != 0 {
-                        out.push_str(&format!("{wd}, "));
+                    if show_weekday {
+                        out.push_str(&format!("{}, ", weekday_name(ms)));
                     }
-                    if with_md {
-                        out.push_str(&format!("{} {}", month_name(mo), d));
-                    }
+                    out.push_str(&format!("{} {}", month_name(mo), d));
                     if with_year {
-                        if with_md {
-                            out.push_str(&format!(", {y}"));
-                        } else {
-                            out.push_str(&format!("{y}"));
-                        }
+                        out.push_str(&format!(", {y}"));
                     }
                     out
                 };
-                let show_md = flags & NO_MONTH_DAY == 0;
-                let (sy, smo, sd, _, _, _, _) = time::ms_fields(wallof(start_ms));
-                let (ey, emo, ed, _, _, _, _) = time::ms_fields(wallof(end_ms));
-                // AOSP automatic-year semantics: explicit FORMAT_SHOW_YEAR wins
-                // even over FORMAT_NO_YEAR; otherwise the year is shown when the
-                // endpoints cross years or when the range is outside the current
-                // year in the display timezone.
-                let now_ms = std::time::SystemTime::now()
-                    .duration_since(std::time::UNIX_EPOCH)
-                    .map(|d| d.as_millis() as i64)
-                    .unwrap_or(0);
-                let (current_year, ..) = time::ms_fields(wallof(now_ms));
-                let show_year = flags & SHOW_YEAR != 0
-                    || (flags & NO_YEAR == 0 && (sy != ey || sy != current_year));
-                let same_day = (sy, smo, sd) == (ey, emo, ed);
-                let mut show_date = flags & SHOW_DATE != 0;
-                if !same_day || (flags & (SHOW_TIME | SHOW_DATE | SHOW_WEEKDAY)) == 0 {
-                    show_date = true;
-                }
-                let mut text = if same_day {
-                    piece(start_ms, show_year && show_date, show_md && show_date)
-                } else if (sy, smo) == (ey, emo) && show_md {
+                let month_piece = |ms: i64, with_year: bool| -> String {
+                    let (y, mo, _, _, _, _, _) = time::ms_fields(wallof(ms));
+                    let mut out = String::new();
+                    if show_weekday {
+                        out.push_str(&format!("{}, ", weekday_name(ms)));
+                    }
+                    out.push_str(month_name(mo));
+                    if with_year {
+                        out.push_str(&format!(" {y}"));
+                    }
+                    out
+                };
+                let endpoint_piece = |ms: i64, with_year: bool| -> String {
+                    if show_md {
+                        date_piece(ms, with_year)
+                    } else {
+                        month_piece(ms, with_year)
+                    }
+                };
+                let mut text = if !show_date {
+                    if show_weekday {
+                        weekday_name(start_ms).to_string()
+                    } else {
+                        String::new()
+                    }
+                } else if !show_md {
+                    if (sy, smo) == (ey, emo) {
+                        month_piece(start_ms, show_year)
+                    } else if sy == ey {
+                        let mut out = format!(
+                            "{} – {}",
+                            month_piece(start_ms, false),
+                            month_piece(end_ms, false)
+                        );
+                        if show_year {
+                            out.push_str(&format!(" {sy}"));
+                        }
+                        out
+                    } else {
+                        format!(
+                            "{} – {}",
+                            month_piece(start_ms, show_year),
+                            month_piece(end_ms, show_year)
+                        )
+                    }
+                } else if same_day {
+                    date_piece(start_ms, show_year)
+                } else if sy != ey {
+                    format!(
+                        "{} – {}",
+                        date_piece(start_ms, show_year),
+                        date_piece(end_ms, show_year)
+                    )
+                } else if show_weekday {
+                    format!(
+                        "{} – {}",
+                        date_piece(start_ms, false),
+                        date_piece(end_ms, show_year)
+                    )
+                } else if smo == emo {
                     // Same month: "December 12 – 14, 2026".
                     let mut out = format!("{} {} – {}", month_name(smo), sd, ed);
                     if show_year {
                         out.push_str(&format!(", {sy}"));
                     }
-                    if flags & SHOW_WEEKDAY != 0 {
-                        out = format!("{} – {}", piece(start_ms, false, true), out);
-                    }
                     out
-                } else if sy == ey && show_md {
+                } else {
                     // Same year: "Dec 12 – Jan 2" then the year once.
-                    let a = piece(start_ms, false, true);
-                    let b = piece(end_ms, false, true);
+                    let a = {
+                        let (_, mo, d, _, _, _, _) = time::ms_fields(wallof(start_ms));
+                        format!("{} {}", month_name(mo), d)
+                    };
+                    let b = {
+                        let (_, mo, d, _, _, _, _) = time::ms_fields(wallof(end_ms));
+                        format!("{} {}", month_name(mo), d)
+                    };
                     let mut out = format!("{a} – {b}");
                     if show_year {
                         out.push_str(&format!(", {sy}"));
                     }
                     out
-                } else {
-                    format!(
-                        "{} – {}",
-                        piece(start_ms, show_year, show_md),
-                        piece(end_ms, show_year, show_md)
-                    )
                 };
-                if flags & SHOW_TIME != 0 {
+                if show_time {
+                    let on_hour = |ms: i64| {
+                        let (_, _, _, _, mi, s, _) = time::ms_fields(wallof(ms));
+                        mi == 0 && s == 0
+                    };
+                    let abbreviate_hours = fmt_flags & ABBREV_TIME != 0
+                        && fmt_flags & FORMAT_24HOUR == 0
+                        && on_hour(start_ms)
+                        && on_hour(end_ms);
                     let hm = |ms: i64| -> String {
                         let (_, _, _, hh, mi, _, _) = time::ms_fields(wallof(ms));
-                        let h12 = {
-                            let h = hh % 12;
-                            if h == 0 {
-                                12
+                        if fmt_flags & FORMAT_24HOUR != 0 {
+                            format!("{hh:02}:{mi:02}")
+                        } else {
+                            let h12 = {
+                                let h = hh % 12;
+                                if h == 0 { 12 } else { h }
+                            };
+                            let ampm = if hh < 12 { "AM" } else { "PM" };
+                            if abbreviate_hours {
+                                format!("{h12} {ampm}")
                             } else {
-                                h
+                                format!("{}:{:02} {}", h12, mi, ampm)
                             }
-                        };
-                        format!("{}:{:02} {}", h12, mi, if hh < 12 { "AM" } else { "PM" })
+                        }
                     };
                     text = if same_day {
                         let times = if start_ms == end_ms {
@@ -5365,7 +5486,13 @@ pub(crate) fn call(
                             format!("{text}, {times}")
                         }
                     } else {
-                        format!("{}, {} – {}, {}", piece(start_ms, show_year, show_md), hm(start_ms), piece(end_ms, show_year, show_md), hm(end_ms))
+                        format!(
+                            "{}, {} – {}, {}",
+                            endpoint_piece(start_ms, show_year),
+                            hm(start_ms),
+                            endpoint_piece(end_ms, show_year),
+                            hm(end_ms)
+                        )
                     };
                 }
                 // Append into the Formatter's buffer exactly as its own
@@ -37611,11 +37738,11 @@ mod date_utils_range_tests {
         const UTC: i32 = 0x2000;
         let mut vm = test_vm();
         assert_eq!(
-            format_range(&mut vm, 1_705_017_600_000, 1_705_190_400_000, UTC),
+            format_range(&mut vm, 1_705_017_600_000, 1_705_190_400_000 + 12 * 3_600_000, UTC),
             "January 12 – 14, 2024"
         );
         assert_eq!(
-            format_range(&mut vm, 1_705_017_600_000, 1_705_190_400_000, UTC | NO_YEAR),
+            format_range(&mut vm, 1_705_017_600_000, 1_705_190_400_000 + 12 * 3_600_000, UTC | NO_YEAR),
             "January 12 – 14"
         );
     }
@@ -37628,7 +37755,7 @@ mod date_utils_range_tests {
         let mut vm = test_vm();
         // Explicit SHOW_YEAR wins even when NO_YEAR is also set.
         assert_eq!(
-            format_range(&mut vm, 1_705_017_600_000, 1_705_190_400_000, UTC | NO_YEAR | SHOW_YEAR),
+            format_range(&mut vm, 1_705_017_600_000, 1_705_190_400_000 + 12 * 3_600_000, UTC | NO_YEAR | SHOW_YEAR),
             "January 12 – 14, 2024"
         );
         // A range in the display zone's current year omits the year unless asked.
@@ -37638,8 +37765,135 @@ mod date_utils_range_tests {
             .unwrap_or(0);
         let (current_year, ..) = time::ms_fields(now_ms);
         let start = time::civil_ms(current_year, 1, 12);
-        let end = time::civil_ms(current_year, 1, 14);
+        let end = time::civil_ms(current_year, 1, 14) + 12 * 3_600_000;
         assert_eq!(format_range(&mut vm, start, end, UTC), "January 12 – 14");
+    }
+
+    #[test]
+    fn no_month_day_month_only_ranges_follow_aosp() {
+        const NO_MONTH_DAY: i32 = 0x20;
+        const UTC: i32 = 0x2000;
+        const ABBREV_ALL: i32 = 0x80000;
+        let mut vm = test_vm();
+        let now_ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis() as i64)
+            .unwrap_or(0);
+        let (current_year, ..) = time::ms_fields(now_ms);
+        let this_year = time::civil_ms(current_year, 1, 19) + 3 * 3_600_000;
+        assert_eq!(
+            format_range(&mut vm, this_year, this_year + 3_600_000, NO_MONTH_DAY | UTC),
+            "January"
+        );
+        let jan_2009 = time::civil_ms(2009, 1, 19) + 12 * 3_600_000;
+        let apr_2009 = time::civil_ms(2009, 4, 22) + 12 * 3_600_000;
+        assert_eq!(
+            format_range(&mut vm, jan_2009, apr_2009, NO_MONTH_DAY | UTC),
+            "January – April 2009"
+        );
+        let feb_2012 = time::civil_ms(2012, 2, 9) + 12 * 3_600_000;
+        assert_eq!(
+            format_range(&mut vm, jan_2009, feb_2012, NO_MONTH_DAY | ABBREV_ALL | UTC),
+            "Jan 2009 – Feb 2012"
+        );
+    }
+
+    #[test]
+    fn abbrev_weekday_and_clock_flags_follow_aosp() {
+        const SHOW_TIME: i32 = 0x1;
+        const SHOW_WEEKDAY: i32 = 0x2;
+        const SHOW_DATE: i32 = 0x10;
+        const FORMAT_24HOUR: i32 = 0x80;
+        const UTC: i32 = 0x2000;
+        const ABBREV_TIME: i32 = 0x4000;
+        const ABBREV_WEEKDAY: i32 = 0x8000;
+        const ABBREV_ALL: i32 = 0x80000;
+        let mut vm = test_vm();
+        let fixed = time::civil_ms(2009, 1, 19) + 3 * 3_600_000 + 30 * 60_000;
+        assert_eq!(format_range(&mut vm, fixed, fixed, SHOW_TIME | UTC), "3:30 AM");
+        assert_eq!(
+            format_range(&mut vm, fixed, fixed, SHOW_TIME | FORMAT_24HOUR | UTC),
+            "03:30"
+        );
+        let on_hour = time::civil_ms(2009, 1, 19) + 3 * 3_600_000;
+        assert_eq!(
+            format_range(&mut vm, on_hour, on_hour, SHOW_TIME | ABBREV_TIME | UTC),
+            "3 AM"
+        );
+        assert_eq!(format_range(&mut vm, fixed, fixed, SHOW_WEEKDAY | UTC), "Monday");
+        assert_eq!(
+            format_range(&mut vm, fixed, fixed, SHOW_WEEKDAY | ABBREV_WEEKDAY | UTC),
+            "Mon"
+        );
+        let jan = time::civil_ms(2009, 1, 19) + 12 * 3_600_000;
+        let jan22 = time::civil_ms(2009, 1, 22) + 12 * 3_600_000;
+        let apr = time::civil_ms(2009, 4, 22) + 12 * 3_600_000;
+        assert_eq!(format_range(&mut vm, jan, jan22, UTC), "January 19 – 22, 2009");
+        assert_eq!(
+            format_range(&mut vm, jan, apr, SHOW_DATE | ABBREV_ALL | UTC),
+            "Jan 19 – Apr 22, 2009"
+        );
+        assert_eq!(
+            format_range(&mut vm, jan, apr, SHOW_WEEKDAY | UTC),
+            "Monday, January 19 – Wednesday, April 22, 2009"
+        );
+    }
+
+    #[test]
+    fn midnight_end_date_only_rolls_back_one_display_day() {
+        const SHOW_DATE: i32 = 0x10;
+        const UTC: i32 = 0x2000;
+        let mut vm = test_vm();
+        assert_eq!(
+            format_range(&mut vm, 1_172_534_400_000, 1_172_793_600_000, SHOW_DATE | UTC),
+            "February 27 – March 1, 2007"
+        );
+        assert_eq!(
+            format_range(&mut vm, 1_172_548_800_000, 1_172_793_600_000, SHOW_DATE | UTC),
+            "February 27 – March 1, 2007"
+        );
+        assert_eq!(
+            format_range(&mut vm, 1_172_534_400_000, 1_172_793_600_001, SHOW_DATE | UTC),
+            "February 27 – March 2, 2007"
+        );
+        assert_eq!(
+            format_range(&mut vm, 1_140_998_400_000, 1_172_793_600_000, SHOW_DATE | UTC),
+            "February 27, 2006 – March 1, 2007"
+        );
+    }
+
+    #[test]
+    fn midnight_end_with_time_follows_aosp_disambiguation() {
+        const SHOW_TIME: i32 = 0x1;
+        const SHOW_DATE: i32 = 0x10;
+        const FORMAT_24HOUR: i32 = 0x80;
+        const UTC: i32 = 0x2000;
+        let flags = SHOW_DATE | SHOW_TIME | FORMAT_24HOUR | UTC;
+        let mut vm = test_vm();
+        assert_eq!(
+            format_range(&mut vm, 1_172_548_800_000, 1_172_620_800_000, flags),
+            "February 27, 2007, 04:00 – 00:00"
+        );
+        assert_eq!(
+            format_range(&mut vm, 1_172_534_400_000, 1_172_620_800_000, flags),
+            "February 27, 2007, 00:00 – February 28, 2007, 00:00"
+        );
+        assert_eq!(
+            format_range(&mut vm, 1_172_548_800_000, 1_172_620_800_001, flags),
+            "February 27, 2007, 04:00 – February 28, 2007, 00:00"
+        );
+        assert_eq!(
+            format_range(&mut vm, 1_172_548_800_000, 1_172_707_200_000, flags),
+            "February 27, 2007, 04:00 – March 1, 2007, 00:00"
+        );
+        assert_eq!(
+            format_range(&mut vm, 1_172_534_459_999, 1_172_620_800_000, flags),
+            "February 27, 2007, 00:00 – February 28, 2007, 00:00"
+        );
+        assert_eq!(
+            format_range(&mut vm, 1_172_534_460_000, 1_172_620_800_000, flags),
+            "February 27, 2007, 00:01 – 00:00"
+        );
     }
 }
 
