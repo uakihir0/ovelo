@@ -3070,6 +3070,51 @@ fn jni_test_vm_lock() -> std::sync::MutexGuard<'static, ()> {
 }
 
 #[test]
+fn string_utf_marshalling_roundtrip_modified_utf8() {
+    // JNI string marshalling pin (cont.7310): NewStringUTF /
+    // GetStringUTFChars / GetStringUTFLength form the hottest
+    // string path in every JNI app. JNI uses MODIFIED UTF-8 — NUL
+    // encodes as 2 bytes (C0 80) and supplementary characters as
+    // surrogate pairs — so lengths and roundtrips must follow MUTF-8,
+    // not standard UTF-8.
+    use ovelo_dex::testdex::{build, C};
+    let (bytes, _ix) = build(&[C {
+        ext: false,
+        class: "Ltest/T;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![],
+    }]);
+    let mut host_vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let _jni_test_vm_lock = jni_test_vm_lock();
+    with_vm(&mut host_vm, |_v| {
+        let ascii = b"hello\0";
+        let h = new_string_utf(0, ascii.as_ptr() as u64);
+        assert_ne!(h, 0, "string allocated");
+        assert_eq!(get_string_length(0, h), 5, "char count");
+        assert_eq!(get_string_utf_length(0, h), 5, "ascii mutf8 == utf8 len");
+        let chars_p = get_string_utf_chars(0, h, 0);
+        assert_ne!(chars_p, 0, "chars buffer allocated");
+        let roundtrip = cstr_ro(chars_p);
+        assert_eq!(roundtrip, "hello", "ascii roundtrips exactly");
+        release_string_utf_chars(0, h, chars_p);
+
+        let uni = "héllo".as_bytes().to_vec();
+        let mut uni = uni;
+        uni.push(0);
+        let h2 = new_string_utf(0, uni.as_ptr() as u64);
+        assert_eq!(get_string_length(0, h2), 5, "non-ascii char count");
+        // é is U+00E9 → 2 bytes in both UTF-8 and MUTF-8
+        assert_eq!(get_string_utf_length(0, h2), 6, "mutf8 byte count");
+        let chars2 = get_string_utf_chars(0, h2, 0);
+        assert_eq!(cstr_ro(chars2), "héllo", "non-ascii roundtrips");
+        release_string_utf_chars(0, h2, chars2);
+    });
+}
+
+#[test]
 fn get_java_vm_and_env_handles_are_stable_and_distinct() {
     // GetJavaVM / GetEnv / AttachCurrentThread pin (cont.7309): every
     // JNI library caches the JavaVM at JNI_OnLoad and later threads
