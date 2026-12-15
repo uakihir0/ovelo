@@ -27116,11 +27116,31 @@ fn socket_state_of(vm: &Vm, h: u32) -> Option<std::rc::Rc<std::cell::RefCell<Soc
 /// shape) need exactly this surface.
 fn socket_channel_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     Ok(match name {
-        "open" => Some(Some(host(
-            vm,
-            "Ljava/nio/channels/SocketChannel;",
-            socket_shared(),
-        ))),
+        "open" => {
+            // open() is unconnected; open(addr) connects eagerly per the
+            // java contract (a failed open(addr) throws before returning).
+            let ch = host(vm, "Ljava/nio/channels/SocketChannel;", socket_shared());
+            if let Some((host_name, port)) = args.first().copied().and_then(|a| inet_host_port(vm, a)) {
+                let addr = format!("{host_name}:{port}");
+                match std::net::TcpStream::connect(&addr) {
+                    Ok(stream) => {
+                        let _ = stream.set_nodelay(true);
+                        if let Some(shared) = socket_state_of(vm, h_of(ch)) {
+                            let mut st = shared.borrow_mut();
+                            st.plain = Some(stream);
+                            st.is_tls = false;
+                        }
+                    }
+                    Err(e) => {
+                        return Err(vm.throw_builtin(
+                            "Ljava/net/ConnectException;",
+                            &format!("connect failed: {e}"),
+                        ));
+                    }
+                }
+            }
+            Some(Some(ch))
+        }
         "connect" => {
             let this = h_of(args.first().copied().unwrap_or(V::Ref(0)));
             let Some((host_name, port)) = args.get(1).copied().and_then(|a| inet_host_port(vm, a))
