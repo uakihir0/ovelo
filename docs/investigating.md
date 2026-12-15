@@ -46719,3 +46719,5 @@ cont.7385 — accelerace live-render positive: continuous neon racer gameplay re
 cont.7386 — maze_squirrel live-render positive: accurate maze tiles/squirrel sprite/collectibles/HUD counters/pause — high-fidelity game render. Movement unverified: tap on tiles and swipe both failed to move the squirrel (control scheme unresolved — render positive, gameplay not counted).
 
 cont.7387 — quaap computationaldemonology hit-negative: correct intro render but PROTECT button tap does not fire (bottom-edge button hit-negative specimen).
+
+cont.7388 — fencing.scores measure-collapse negative: correct table structure but columns severely squashed (measure family specimen).
