@@ -21007,6 +21007,54 @@ fn rsa_oaep_decrypt(pkcs8_der: &[u8], ciphertext: &[u8], sha256: bool) -> Option
     Some(dbv[sep + 1..].to_vec())
 }
 
+/// Ed25519 verification (RFC 8032): the SPKI is a fixed 12-byte
+/// prefix (302a300506032b6570032100) wrapping the raw 32-byte public
+/// key; signatures are 64 bytes over the raw message — no prehash.
+fn ed25519_verify_sig(spki_der: &[u8], sig: &[u8], message: &[u8]) -> bool {
+    use ed25519_dalek::Verifier as _;
+    const SPKI_PREFIX: [u8; 12] = [
+        0x30, 0x2a, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x03, 0x21, 0x00,
+    ];
+    let key_bytes: &[u8] = if spki_der.len() == 44 && spki_der[..12] == SPKI_PREFIX {
+        &spki_der[12..]
+    } else if spki_der.len() == 32 {
+        spki_der
+    } else {
+        return false;
+    };
+    let Ok(key_arr): Result<&[u8; 32], _> = key_bytes.try_into() else {
+        return false;
+    };
+    let Ok(vk) = ed25519_dalek::VerifyingKey::from_bytes(key_arr) else {
+        return false;
+    };
+    let Ok(sig_arr): Result<&[u8; 64], _> = sig.try_into() else {
+        return false;
+    };
+    let signature = ed25519_dalek::Signature::from_bytes(sig_arr);
+    vk.verify(message, &signature).is_ok()
+}
+
+/// Ed25519 signing: the PKCS#8 is a fixed 16-byte prefix
+/// (302e020100300506032b657004220420) wrapping the 32-byte seed.
+fn ed25519_sign_msg(pkcs8_der: &[u8], message: &[u8]) -> Option<Vec<u8>> {
+    use ed25519_dalek::Signer as _;
+    const PKCS8_PREFIX: [u8; 16] = [
+        0x30, 0x2e, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x04, 0x22, 0x04,
+        0x20,
+    ];
+    let seed: &[u8] = if pkcs8_der.len() == 48 && pkcs8_der[..16] == PKCS8_PREFIX {
+        &pkcs8_der[16..]
+    } else if pkcs8_der.len() == 32 {
+        pkcs8_der
+    } else {
+        return None;
+    };
+    let seed_arr: &[u8; 32] = seed.try_into().ok()?;
+    let sk = ed25519_dalek::SigningKey::from_bytes(seed_arr);
+    Some(sk.sign(message).to_bytes().to_vec())
+}
+
 /// ECDSA P-256 verification: the SPKI carries the uncompressed point,
 /// the signature arrives DER-encoded for the classic java algorithms or
 /// as fixed-width r‖s for the P1363 variants (jwt ES256 wire format).
@@ -21061,6 +21109,9 @@ fn signature_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
                 "SHA256WITHECDSAINP1363FORMAT" => ("SHA256", "ECDSA-P1363"),
                 "SHA384WITHECDSAINP1363FORMAT" => ("SHA384", "ECDSA-P1363"),
                 "SHA512WITHECDSAINP1363FORMAT" => ("SHA512", "ECDSA-P1363"),
+                // Ed25519 signs the MESSAGE directly — no prehash, so the
+                // digest pseudo is a non-hashing sentinel.
+                "ED25519" => ("NONE", "ED25519"),
                 _ => {
                     return Err(vm.throw_builtin(
                         "Ljava/security/NoSuchAlgorithmException;",
@@ -21153,6 +21204,10 @@ fn signature_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
             let family = pseudo_get(vm, this, P_SIG_FAMILY)
                 .and_then(|v| sv(vm, v))
                 .unwrap_or_else(|| "RSA".to_string());
+            if family == "ED25519" {
+                let ok = ed25519_verify_sig(&key_der, &sig, &data);
+                return Ok(Some(Some(V::I32(ok as i32))));
+            }
             if family.starts_with("ECDSA") {
                 let ok = ecdsa_p256_verify(&key_der, &sig, &hash, family == "ECDSA-P1363");
                 return Ok(Some(Some(V::I32(ok as i32))));
@@ -21207,6 +21262,18 @@ fn signature_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
                     sha2::Sha512::digest(&data).to_vec()
                 }
             };
+            if family == "ED25519" {
+                // Ed25519 signs the accumulated message directly — the
+                // digest pseudo is the NONE sentinel and the computed
+                // hash above is irrelevant by design.
+                let Some(sig) = ed25519_sign_msg(&key_bytes, &data) else {
+                    return Err(vm.throw_builtin(
+                        "Ljava/security/SignatureException;",
+                        "Ed25519 signing key invalid",
+                    ));
+                };
+                return Ok(Some(Some(byte_arr(vm, &sig))));
+            }
             if family.starts_with("ECDSA") {
                 // EC private keys carry the raw scalar (keypair-generator
                 // representation); sign with RFC 6979 deterministic k
@@ -38359,6 +38426,86 @@ mod aes_kat_tests {
             other => panic!("decrypt failed: err={}", other.is_err()),
         };
         assert_eq!(rt, b"attack at dawn!", "PBE roundtrip");
+    }
+
+    /// Ed25519 oracle (cont.7428): pyca/cryptography vector — seed
+    /// 000102…1f signs "ed25519 signed message" deterministically
+    /// (Ed25519 is nonce-deterministic by design, so signatures ARE
+    /// byte-exact oracles). SPKI/PKCS#8 are fixed-prefix wrappers
+    /// around the raw key material.
+    #[test]
+    fn ed25519_sign_verify_matches_cryptography_oracle() {
+        use crate::V;
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let pkcs8 = hex("302e020100300506032b657004220420000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f");
+        let spki = hex("302a300506032b657003210003a107bff3ce10be1d70dd18e74bc09967e4d6309ba50d5f1ddc8664125531b8");
+        let oracle = hex("8c246b675cbe9331c49e02a46aa4ca07c4a1de65ff57e1d0dd0dd3309ad355d6a01242c20403fd39d14cc8eb3f9f025a98b6a30b6944d90f18cd4aef1bcbb403");
+        let msg = b"ed25519 signed message";
+        // primitive sign produces the deterministic oracle signature
+        let sig = super::ed25519_sign_msg(&pkcs8, msg).expect("sign");
+        assert_eq!(sig, oracle, "ed25519 deterministic oracle");
+        // primitive verify accepts it
+        assert!(super::ed25519_verify_sig(&spki, &sig, msg), "verify own signature");
+        // wrong message rejects
+        assert!(!super::ed25519_verify_sig(&spki, &sig, b"wrong"), "wrong message must reject");
+        // full dispatch: Signature.getInstance("Ed25519") initSign/update/sign
+        let key_h = crate::jdk::host(&mut vm, "Ljava/security/Key;", crate::HostState::Key {
+            algorithm: "Ed25519".to_string(),
+            bytes: pkcs8.clone(),
+        });
+        let alg = crate::jdk::jstr(&mut vm, "Ed25519");
+        let s = match crate::jdk::call(&mut vm, "Ljava/security/Signature;", "getInstance", "(Ljava/lang/String;)Ljava/security/Signature;", &[alg]) {
+            Ok(Some(Some(v))) => v,
+            other => panic!("getInstance Ed25519: err={}", other.is_err()),
+        };
+        super::signature_call(&mut vm, "initSign", &[s, key_h]).map_err(|_| "initSign").unwrap();
+        let msg_arr = vm.heap.alloc(crate::Obj::Array {
+            elem: "B".into(),
+            data: msg.iter().map(|&b| V::I32(b as i32)).collect(),
+        });
+        super::signature_call(&mut vm, "update", &[s, V::Ref(msg_arr), V::I32(0), V::I32(msg.len() as i32)]).map_err(|_| "update").unwrap();
+        let signed = match super::signature_call(&mut vm, "sign", &[s]) {
+            Ok(Some(Some(V::Ref(h)))) => match vm.heap.get(h) {
+                Some(crate::Obj::Array { data, .. }) => data.iter().map(|v| crate::jdk::i32v(*v) as u8).collect::<Vec<u8>>(),
+                _ => panic!("sig bytes"),
+            },
+            other => panic!("sign failed: err={}", other.is_err()),
+        };
+        assert_eq!(signed, oracle, "dispatch-level ed25519 oracle");
+        // verify through dispatch
+        let pub_h = crate::jdk::host(&mut vm, "Ljava/security/Key;", crate::HostState::Key {
+            algorithm: "Ed25519".to_string(),
+            bytes: spki.clone(),
+        });
+        let alg2 = crate::jdk::jstr(&mut vm, "Ed25519");
+        let s2 = match crate::jdk::call(&mut vm, "Ljava/security/Signature;", "getInstance", "(Ljava/lang/String;)Ljava/security/Signature;", &[alg2]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("gi2"),
+        };
+        super::signature_call(&mut vm, "initVerify", &[s2, pub_h]).map_err(|_| "initVerify").unwrap();
+        let msg_arr2 = vm.heap.alloc(crate::Obj::Array {
+            elem: "B".into(),
+            data: msg.iter().map(|&b| V::I32(b as i32)).collect(),
+        });
+        super::signature_call(&mut vm, "update", &[s2, V::Ref(msg_arr2), V::I32(0), V::I32(msg.len() as i32)]).map_err(|_| "update2").unwrap();
+        let sig_arr = vm.heap.alloc(crate::Obj::Array {
+            elem: "B".into(),
+            data: oracle.iter().map(|&b| V::I32(b as i32)).collect(),
+        });
+        let ok = match super::signature_call(&mut vm, "verify", &[s2, V::Ref(sig_arr)]) {
+            Ok(Some(Some(V::I32(v)))) => v,
+            other => panic!("verify failed: err={}", other.is_err()),
+        };
+        assert_eq!(ok, 1, "dispatch verify must accept the oracle signature");
     }
 
     /// SHA3/Keccak digest oracles (cont.7427): SHA3-256/SHA3-512 are
