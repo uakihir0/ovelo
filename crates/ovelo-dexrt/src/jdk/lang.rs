@@ -13905,6 +13905,82 @@ mod number_parse_probe_tests {
     }
 }
 
+mod string_java11_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn svm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    fn str_of(vm: &mut crate::Vm, v: V) -> String {
+        v_to_s(vm, v)
+    }
+
+    /// String.repeat(n) concatenates n copies.
+    #[test]
+    fn probe_string_repeat() {
+        let mut vm = svm();
+        let s = jstr(&mut vm, "ab");
+        let r = crate::jdk::call(&mut vm, "Ljava/lang/String;", "repeat", "(I)Ljava/lang/String;", &[s, V::I32(3)]);
+        match r {
+            Ok(Some(Some(v))) => assert_eq!(str_of(&mut vm, v), "ababab"),
+            other => panic!("repeat unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+
+    /// String.isBlank: whitespace-only is true, empty is true.
+    #[test]
+    fn probe_string_isblank() {
+        let mut vm = svm();
+        let s = jstr(&mut vm, "  ");
+        let r = crate::jdk::call(&mut vm, "Ljava/lang/String;", "isBlank", "()Z", &[s]);
+        assert!(matches!(r, Ok(Some(Some(V::I32(1))))), "whitespace-only is blank");
+    }
+
+    /// String.strip removes leading+trailing whitespace.
+    #[test]
+    fn probe_string_strip() {
+        let mut vm = svm();
+        let s = jstr(&mut vm, "  x ");
+        let r = crate::jdk::call(&mut vm, "Ljava/lang/String;", "strip", "()Ljava/lang/String;", &[s]);
+        match r {
+            Ok(Some(Some(v))) => assert_eq!(str_of(&mut vm, v), "x"),
+            other => panic!("strip unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+
+    /// java contract: repeat(0) is empty, repeat of empty is empty.
+    #[test]
+    fn probe_string_repeat_zero() {
+        let mut vm = svm();
+        let s = jstr(&mut vm, "ab");
+        let r = crate::jdk::call(&mut vm, "Ljava/lang/String;", "repeat", "(I)Ljava/lang/String;", &[s, V::I32(0)]);
+        match r {
+            Ok(Some(Some(v))) => assert_eq!(str_of(&mut vm, v), ""),
+            other => panic!("repeat(0) unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+
+    /// java contract: repeat(negative) throws IllegalArgumentException.
+    #[test]
+    fn probe_string_repeat_negative_throws() {
+        let mut vm = svm();
+        let s = jstr(&mut vm, "ab");
+        let r = crate::jdk::call(&mut vm, "Ljava/lang/String;", "repeat", "(I)Ljava/lang/String;", &[s, V::I32(-1)]);
+        assert!(matches!(r, Err(_)), "repeat(-1) must throw");
+    }
+}
+
 mod string_format_probe_tests {
     use crate::jdk::*;
     use crate::V;

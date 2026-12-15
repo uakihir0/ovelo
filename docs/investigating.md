@@ -48429,3 +48429,5 @@ path. Lane repro guide: log array length at the tlsVersions builder call
 vs the spec field read. This pin was only possible because both cosmetic
 fixes landed — Arrays.toString elements through v_to_s plus Collections
 wrapper delegation — verifying the diagnostic-driven-fix loop end-to-end.
+
+cont.7757: probe-verified healthy veins (no defects — regression pins): String java-11 surface (repeat/isBlank/strip incl. negative-repeat IAE), java.time (LocalDate parse/plusDays month-rollover/isBefore, invalid-date DateTimeParseException, LocalTime, Instant epoch roundtrip), BigDecimal/BigInteger exact arithmetic (0.1+0.2=0.3 exactness, 1.1² scale, nonterminating-divide ArithmeticException, compareTo scale-blind vs equals scale-aware, bigint beyond-i64 addition). Suite 1934.

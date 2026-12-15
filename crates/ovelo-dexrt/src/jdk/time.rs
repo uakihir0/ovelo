@@ -3799,6 +3799,124 @@ fn localdatetime_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
 }
 
 #[cfg(test)]
+mod java_time_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn tvm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// LocalDate.parse extracts y/m/d correctly.
+    #[test]
+    fn probe_localdate_parse() {
+        let mut vm = tvm();
+        let c = "Ljava/time/LocalDate;";
+        let t = jstr(&mut vm, "2024-02-29");
+        let r = crate::jdk::call(&mut vm, c, "parse", "(Ljava/lang/CharSequence;)Ljava/time/LocalDate;", &[t]);
+        let d = match r {
+            Ok(Some(Some(v))) => v,
+            other => panic!("parse unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        let y = crate::jdk::call(&mut vm, c, "getYear", "", &[d]);
+        let m = crate::jdk::call(&mut vm, c, "getMonthValue", "", &[d]);
+        let dd = crate::jdk::call(&mut vm, c, "getDayOfMonth", "", &[d]);
+        assert!(matches!(y, Ok(Some(Some(V::I32(2024))))), "year");
+        assert!(matches!(m, Ok(Some(Some(V::I32(2))))), "month");
+        assert!(matches!(dd, Ok(Some(Some(V::I32(29))))), "day — leap year valid");
+    }
+
+    /// java contract: plusDays rolls across month boundaries.
+    #[test]
+    fn probe_localdate_plusdays_rollover() {
+        let mut vm = tvm();
+        let c = "Ljava/time/LocalDate;";
+        let t = jstr(&mut vm, "2024-01-31");
+        let r = crate::jdk::call(&mut vm, c, "parse", "", &[t]);
+        let d = match r {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("parse unresolved"),
+        };
+        let r2 = crate::jdk::call(&mut vm, c, "plusDays", "(J)Ljava/time/LocalDate;", &[d, V::I64(1)]);
+        let d2 = match r2 {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("plusDays unresolved"),
+        };
+        let m = crate::jdk::call(&mut vm, c, "getMonthValue", "", &[d2]);
+        let dd = crate::jdk::call(&mut vm, c, "getDayOfMonth", "", &[d2]);
+        assert!(matches!(m, Ok(Some(Some(V::I32(2))))) && matches!(dd, Ok(Some(Some(V::I32(1))))),
+            "jan 31 + 1 day = feb 1");
+    }
+
+    /// java contract: parsing an invalid date (feb 30) throws
+    /// DateTimeParseException, not a silent clamp.
+    #[test]
+    fn probe_localdate_invalid_throws() {
+        let mut vm = tvm();
+        let c = "Ljava/time/LocalDate;";
+        let t = jstr(&mut vm, "2024-02-30");
+        let r = crate::jdk::call(&mut vm, c, "parse", "", &[t]);
+        assert!(matches!(r, Err(_)), "feb 30 must throw");
+    }
+
+    /// LocalTime.parse round trip.
+    #[test]
+    fn probe_localtime_parse() {
+        let mut vm = tvm();
+        let c = "Ljava/time/LocalTime;";
+        let t = jstr(&mut vm, "13:45:30");
+        let r = crate::jdk::call(&mut vm, c, "parse", "", &[t]);
+        let tm = match r {
+            Ok(Some(Some(v))) => v,
+            other => panic!("parse unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        let h = crate::jdk::call(&mut vm, c, "getHour", "", &[tm]);
+        assert!(matches!(h, Ok(Some(Some(V::I32(13))))), "hour 13");
+    }
+
+    /// Instant epoch conversions: ofEpochMilli → toEpochMilli identity.
+    #[test]
+    fn probe_instant_epoch_roundtrip() {
+        let mut vm = tvm();
+        let c = "Ljava/time/Instant;";
+        let r = crate::jdk::call(&mut vm, c, "ofEpochMilli", "(J)Ljava/time/Instant;", &[V::I64(1700000000000)]);
+        let i = match r {
+            Ok(Some(Some(v))) => v,
+            other => panic!("ofEpochMilli unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        let back = crate::jdk::call(&mut vm, c, "toEpochMilli", "", &[i]);
+        assert!(matches!(back, Ok(Some(Some(V::I64(1700000000000))))), "epoch roundtrip");
+    }
+
+    /// java contract: LocalDate comparison — isBefore ordering.
+    #[test]
+    fn probe_localdate_isbefore() {
+        let mut vm = tvm();
+        let c = "Ljava/time/LocalDate;";
+        let t1 = jstr(&mut vm, "2024-01-01");
+        let t2 = jstr(&mut vm, "2024-06-01");
+        let d1 = match crate::jdk::call(&mut vm, c, "parse", "", &[t1]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!(),
+        };
+        let d2 = match crate::jdk::call(&mut vm, c, "parse", "", &[t2]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!(),
+        };
+        let r = crate::jdk::call(&mut vm, c, "isBefore", "(Ljava/time/chrono/ChronoLocalDate;)Z", &[d1, d2]);
+        assert!(matches!(r, Ok(Some(Some(V::I32(1))))), "jan before jun");
+    }
+}
+
 mod time_probe_tests {
     use crate::jdk::*;
     use crate::V;
