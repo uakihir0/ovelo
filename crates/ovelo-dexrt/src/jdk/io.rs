@@ -20651,7 +20651,7 @@ fn keyfactory_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>>
         "getInstance" => {
             let alg = args.first().and_then(|v| sv(vm, *v)).unwrap_or_default();
             let norm = alg.to_ascii_uppercase();
-            if !matches!(norm.as_str(), "RSA" | "EC" | "DSA") {
+            if !matches!(norm.as_str(), "RSA" | "EC" | "ECDSA" | "DSA" | "XDH" | "X25519" | "ED25519" | "EDDSA") {
                 return Err(vm.throw_builtin(
                     "Ljava/security/NoSuchAlgorithmException;",
                     &format!("KeyFactory {alg} not available"),
@@ -20672,6 +20672,29 @@ fn keyfactory_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>>
                     .unwrap_or_default(),
                 _ => Vec::new(),
             };
+            // Curve25519 SPKIs are fixed-shape 44-byte blobs — detect
+            // by prefix (x509-parser's PublicKey enum does not decode
+            // them, cont.7493).
+            const SPKI_X25519: [u8; 12] = [
+                0x30, 0x2a, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x6e, 0x03, 0x21, 0x00,
+            ];
+            const SPKI_ED25519: [u8; 12] = [
+                0x30, 0x2a, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x03, 0x21, 0x00,
+            ];
+            if der.len() == 44 && der[..12] == SPKI_X25519 {
+                return Ok(Some(Some(host(
+                    vm,
+                    "Ljava/security/PublicKey;",
+                    HostState::Key { algorithm: "XDH".into(), bytes: der },
+                ))));
+            }
+            if der.len() == 44 && der[..12] == SPKI_ED25519 {
+                return Ok(Some(Some(host(
+                    vm,
+                    "Ljava/security/PublicKey;",
+                    HostState::Key { algorithm: "EdDSA".into(), bytes: der },
+                ))));
+            }
             let parsed_alg = x509_parser::x509::SubjectPublicKeyInfo::from_der(&der)
                 .ok()
                 .and_then(|(_, spki)| {
@@ -20708,6 +20731,56 @@ fn keyfactory_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>>
                     .unwrap_or_default(),
                 _ => Vec::new(),
             };
+            // Curve25519 fixed-shape detection (cont.7493): the sign/
+            // agreement lanes extract seed/scalar from these prefixes
+            // internally, so the imported key carries the DER as-is.
+            const PKCS8_X25519: [u8; 16] = [
+                0x30, 0x2e, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x6e, 0x04, 0x22,
+                0x04, 0x20,
+            ];
+            const PKCS8_ED25519: [u8; 16] = [
+                0x30, 0x2e, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x04, 0x22,
+                0x04, 0x20,
+            ];
+            if der.len() == 48 && der[..16] == PKCS8_X25519 {
+                return Ok(Some(Some(host(
+                    vm,
+                    "Ljava/security/PrivateKey;",
+                    HostState::Key { algorithm: "XDH".into(), bytes: der },
+                ))));
+            }
+            if der.len() == 48 && der[..16] == PKCS8_ED25519 {
+                return Ok(Some(Some(host(
+                    vm,
+                    "Ljava/security/PrivateKey;",
+                    HostState::Key { algorithm: "EdDSA".into(), bytes: der },
+                ))));
+            }
+            // EC P-256 private import (cont.7493 — defect #26, found by
+            // the failing-first pin): the sign lane consumes the raw
+            // 32-byte scalar, so the PKCS8 wrapper must be unwrapped —
+            // outer SEQ{version, algid, OCTET STRING{inner SEQ{
+            // version=1, OCTET STRING scalar}}}.
+            const EC_OID: [u8; 9] = [0x06, 0x07, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01];
+            if der.windows(EC_OID.len()).any(|w| w == EC_OID) {
+                // the scalar follows the inner `02 01 01 04 20` pattern
+                // (version INTEGER 1, OCTET STRING length 32)
+                const INNER: [u8; 5] = [0x02, 0x01, 0x01, 0x04, 0x20];
+                if let Some(pos) = der.windows(INNER.len()).position(|w| w == INNER) {
+                    let scalar = &der[pos + INNER.len()..];
+                    if scalar.len() >= 32 && p256::SecretKey::from_slice(&scalar[..32]).is_ok() {
+                        return Ok(Some(Some(host(
+                            vm,
+                            "Ljava/security/PrivateKey;",
+                            HostState::Key { algorithm: "EC".into(), bytes: scalar[..32].to_vec() },
+                        ))));
+                    }
+                }
+                return Err(vm.throw_builtin(
+                    "Ljava/security/spec/InvalidKeySpecException;",
+                    "EC private key bytes malformed — scalar not recoverable",
+                ));
+            }
             if pkcs8_rsa_private_key(&der).is_none() {
                 return Err(vm.throw_builtin(
                     "Ljava/security/spec/InvalidKeySpecException;",
@@ -41740,6 +41813,200 @@ fn pbkdf2_derivation_correct_through_real_dispatch_chain() {
             _ => panic!("verify2"),
         };
         assert_eq!(bad, 0, "wrong key must not verify");
+    }
+
+    /// KeyFactory asymmetric import pin (cont.7493): apps RECEIVE peer
+    /// keys as bytes — the factory must import EC private keys (scalar
+    /// extraction), Ed25519/X25519 keys both directions, or every JWT
+    /// signing and E2E handshake with externally supplied keys dies at
+    /// generatePrivate/generatePublic.
+    #[test]
+    fn keyfactory_imports_ec_ed25519_x25519_keys_end_to_end() {
+        use crate::V;
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+
+        // openssl-generated EC P-256 keypair (oracle material)
+        let ec_pkcs8 = hex("308187020100301306072a8648ce3d020106082a8648ce3d030107046d306b02010104203e785ed83a6a44a0026749a9d4bbf6d108639ca3ce0ed84c41dbccac517223d4a14403420004c04dcfb61fb7c18fb4c476dfbe07dc8de3087df9cf9c315656856d98eacdc72ce269fea5c818c8e37cbd399e3962a1f3029f39aa2fef90eda7cc2a5ec623b15b");
+        let ec_spki = hex("3059301306072a8648ce3d020106082a8648ce3d03010703420004c04dcfb61fb7c18fb4c476dfbe07dc8de3087df9cf9c315656856d98eacdc72ce269fea5c818c8e37cbd399e3962a1f3029f39aa2fef90eda7cc2a5ec623b15b");
+
+        let import_priv = |vm: &mut crate::Vm, alg: &str, der: &[u8]| -> crate::V {
+            let arr = super::byte_arr(vm, der);
+            let spec = crate::jdk::host(vm, "Ljava/security/spec/PKCS8EncodedKeySpec;", crate::HostState::Empty);
+            if super::encoded_keyspec_call(vm, "<init>", &[spec, arr]).is_err() { panic!("spec init"); }
+            let a = crate::jdk::jstr(vm, alg);
+            let kf = match super::keyfactory_call(vm, "getInstance", &[a]) {
+                Ok(Some(Some(v))) => v,
+                _ => panic!("getInstance {alg}"),
+            };
+            match super::keyfactory_call(vm, "generatePrivate", &[kf, spec]) {
+                Ok(Some(Some(v))) => v,
+                other => panic!("generatePrivate {alg}: err={}", other.is_err()),
+            }
+        };
+        let import_pub = |vm: &mut crate::Vm, alg: &str, der: &[u8]| -> crate::V {
+            let arr = super::byte_arr(vm, der);
+            let spec = crate::jdk::host(vm, "Ljava/security/spec/X509EncodedKeySpec;", crate::HostState::Empty);
+            if super::encoded_keyspec_call(vm, "<init>", &[spec, arr]).is_err() { panic!("spec init"); }
+            let a = crate::jdk::jstr(vm, alg);
+            let kf = match super::keyfactory_call(vm, "getInstance", &[a]) {
+                Ok(Some(Some(v))) => v,
+                _ => panic!("getInstance {alg}"),
+            };
+            match super::keyfactory_call(vm, "generatePublic", &[kf, spec]) {
+                Ok(Some(Some(v))) => v,
+                other => panic!("generatePublic {alg}: err={}", other.is_err()),
+            }
+        };
+
+        // EC private import: imported key must SIGN and the public half verify
+        let ec_priv = import_priv(&mut vm, "EC", &ec_pkcs8);
+        let ec_pub = import_pub(&mut vm, "EC", &ec_spki);
+        let alg = crate::jdk::jstr(&mut vm, "SHA256withECDSA");
+        let sig = match super::signature_call(&mut vm, "getInstance", &[alg]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("sig"),
+        };
+        assert!(super::signature_call(&mut vm, "initSign", &[sig, ec_priv]).is_ok(), "imported EC key must initSign");
+        let m = super::byte_arr(&mut vm, b"import-check");
+        assert!(super::signature_call(&mut vm, "update", &[sig, m]).is_ok());
+        let sigbytes = match super::signature_call(&mut vm, "sign", &[sig]) {
+            Ok(Some(Some(V::Ref(h)))) => match vm.heap.get(h) {
+                Some(crate::Obj::Array { data, .. }) => data.iter().map(|v| crate::jdk::i32v(*v) as u8).collect::<Vec<u8>>(),
+                _ => panic!("sigarr"),
+            },
+            other => panic!("sign with imported key: err={}", other.is_err()),
+        };
+        let alg2 = crate::jdk::jstr(&mut vm, "SHA256withECDSA");
+        let vfy = match super::signature_call(&mut vm, "getInstance", &[alg2]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("vfy"),
+        };
+        assert!(super::signature_call(&mut vm, "initVerify", &[vfy, ec_pub]).is_ok());
+        let m2 = super::byte_arr(&mut vm, b"import-check");
+        assert!(super::signature_call(&mut vm, "update", &[vfy, m2]).is_ok());
+        let sa = super::byte_arr(&mut vm, &sigbytes);
+        let ok = match super::signature_call(&mut vm, "verify", &[vfy, sa]) {
+            Ok(Some(Some(V::I32(b)))) => b,
+            _ => panic!("verify"),
+        };
+        assert_eq!(ok, 1, "imported-EC-key signature roundtrip");
+
+        // Ed25519/X25519: keygen produces DER — re-import through the factory
+        // and the imported keys must interoperate identically (cont.7492 loop).
+        let gen_ed = |vm: &mut crate::Vm| -> (Vec<u8>, Vec<u8>) {
+            let a = crate::jdk::jstr(vm, "Ed25519");
+            let g = match super::keypair_generator_call(vm, "getInstance", &[a]) {
+                Ok(Some(Some(v))) => v, _ => panic!("gen"),
+            };
+            let pair = match super::keypair_generator_call(vm, "generateKeyPair", &[g]) {
+                Ok(Some(Some(v))) => v, _ => panic!("pair"),
+            };
+            let extract = |vm: &crate::Vm, key: crate::V| -> Vec<u8> {
+                if let V::Ref(h) = key {
+                    if let Some(crate::Obj::Host { state: crate::HostState::Key { bytes, .. }, .. }) = vm.heap.get(h) {
+                        return bytes.clone();
+                    }
+                }
+                panic!("key extract")
+            };
+            let privk = match super::keypair_call(vm, "getPrivate", &[pair]) {
+                Ok(Some(Some(v))) => v, _ => panic!("priv"),
+            };
+            let pubk = match super::keypair_call(vm, "getPublic", &[pair]) {
+                Ok(Some(Some(v))) => v, _ => panic!("pub"),
+            };
+            let pb = extract(vm, privk);
+            let qb = extract(vm, pubk);
+            (pb, qb)
+        };
+        let (ed_priv_der, ed_pub_der) = gen_ed(&mut vm);
+        let ed_priv = import_priv(&mut vm, "Ed25519", &ed_priv_der);
+        let ed_pub = import_pub(&mut vm, "Ed25519", &ed_pub_der);
+        let alg3 = crate::jdk::jstr(&mut vm, "Ed25519");
+        let s3 = match super::signature_call(&mut vm, "getInstance", &[alg3]) {
+            Ok(Some(Some(v))) => v, _ => panic!("s3"),
+        };
+        assert!(super::signature_call(&mut vm, "initSign", &[s3, ed_priv]).is_ok(), "imported ed25519 sign");
+        let m3 = super::byte_arr(&mut vm, b"reimported");
+        assert!(super::signature_call(&mut vm, "update", &[s3, m3]).is_ok());
+        let sb3 = match super::signature_call(&mut vm, "sign", &[s3]) {
+            Ok(Some(Some(V::Ref(h)))) => match vm.heap.get(h) {
+                Some(crate::Obj::Array { data, .. }) => data.iter().map(|v| crate::jdk::i32v(*v) as u8).collect::<Vec<u8>>(),
+                _ => panic!("arr"),
+            },
+            other => panic!("sign3 err={}", other.is_err()),
+        };
+        let alg4 = crate::jdk::jstr(&mut vm, "Ed25519");
+        let v4 = match super::signature_call(&mut vm, "getInstance", &[alg4]) {
+            Ok(Some(Some(v))) => v, _ => panic!("v4"),
+        };
+        assert!(super::signature_call(&mut vm, "initVerify", &[v4, ed_pub]).is_ok());
+        let m4 = super::byte_arr(&mut vm, b"reimported");
+        assert!(super::signature_call(&mut vm, "update", &[v4, m4]).is_ok());
+        let sa4 = super::byte_arr(&mut vm, &sb3);
+        let ok4 = match super::signature_call(&mut vm, "verify", &[v4, sa4]) {
+            Ok(Some(Some(V::I32(b)))) => b, _ => panic!("vfy4"),
+        };
+        assert_eq!(ok4, 1, "reimported ed25519 roundtrip");
+
+        // X25519: import both sides of a generated pair, derive with symmetry
+        let gen_x = |vm: &mut crate::Vm| -> (Vec<u8>, Vec<u8>) {
+            let a = crate::jdk::jstr(vm, "X25519");
+            let g = match super::keypair_generator_call(vm, "getInstance", &[a]) {
+                Ok(Some(Some(v))) => v, _ => panic!("gen"),
+            };
+            let pair = match super::keypair_generator_call(vm, "generateKeyPair", &[g]) {
+                Ok(Some(Some(v))) => v, _ => panic!("pair"),
+            };
+            let extract = |vm: &crate::Vm, key: crate::V| -> Vec<u8> {
+                if let V::Ref(h) = key {
+                    if let Some(crate::Obj::Host { state: crate::HostState::Key { bytes, .. }, .. }) = vm.heap.get(h) {
+                        return bytes.clone();
+                    }
+                }
+                panic!("key extract")
+            };
+            let privk = match super::keypair_call(vm, "getPrivate", &[pair]) {
+                Ok(Some(Some(v))) => v, _ => panic!("priv"),
+            };
+            let pubk = match super::keypair_call(vm, "getPublic", &[pair]) {
+                Ok(Some(Some(v))) => v, _ => panic!("pub"),
+            };
+            (extract(vm, privk), extract(vm, pubk))
+        };
+        let (xa_priv, xa_pub) = gen_x(&mut vm);
+        let (xb_priv, xb_pub) = gen_x(&mut vm);
+        let ia_priv = import_priv(&mut vm, "XDH", &xa_priv);
+        let ia_pub = import_pub(&mut vm, "XDH", &xa_pub);
+        let ib_priv = import_priv(&mut vm, "X25519", &xb_priv);
+        let ib_pub = import_pub(&mut vm, "X25519", &xb_pub);
+        let derive = |vm: &mut crate::Vm, privk: crate::V, pubk: crate::V| -> Vec<u8> {
+            let a = crate::jdk::jstr(vm, "X25519");
+            let ka = match super::keyagreement_call(vm, "getInstance", &[a]) {
+                Ok(Some(Some(v))) => v, _ => panic!("ka"),
+            };
+            assert!(super::keyagreement_call(vm, "init", &[ka, privk]).is_ok());
+            assert!(super::keyagreement_call(vm, "doPhase", &[ka, pubk, V::I32(1)]).is_ok());
+            match super::keyagreement_call(vm, "generateSecret", &[ka]) {
+                Ok(Some(Some(V::Ref(h)))) => match vm.heap.get(h) {
+                    Some(crate::Obj::Array { data, .. }) => data.iter().map(|v| crate::jdk::i32v(*v) as u8).collect(),
+                    _ => panic!("arr"),
+                },
+                _ => panic!("secret"),
+            }
+        };
+        let d1 = derive(&mut vm, ia_priv, ib_pub);
+        let d2 = derive(&mut vm, ib_priv, ia_pub);
+        assert_eq!(d1, d2, "imported-x25519 DH symmetry");
     }
 
     /// ECDH P-256 interop oracle (cont.7408): openssl pkeyutl -derive
