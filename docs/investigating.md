@@ -49449,3 +49449,9 @@ degradation to empty, remove/clear persistence — all pass first-try,
 confirming the implementation's health and insuring it permanently.
 This opens the framework-crate coverage lane (bundle/choreographer/
 guest have thin coverage too).
+
+cont.7803 — termux unsuitable target: dies in Application.onCreate
+chained reflection failures — HiddenApiBypass.invoke unresolved,
+android/os/SELinux.getContext/getFileContext DEX_UNSUPPORTED. Termux
+depends on hidden-API reflection internals + native bootstrap
+execution; deprioritized (edge-system internals, low generalization).
