@@ -6613,6 +6613,111 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             return Ok(Some(Some(V::I32(1))));
         }
     }
+    // PushbackReader semantics. The class is host-emulated, so there is
+    // no dex-visible field for the pushback buffer — keep it as a host
+    // Chars object in P_PUSHBACK (pos = consume cursor). Contract: an
+    // unread region is re-read FIRST, in its original order; several
+    // unreads compose as nested prepends (unread is a stack at region
+    // granularity). Before this, unread fell through to a no-op stub and
+    // every pushed-back character silently vanished — tagsoup's HTML
+    // scanner peeks at the first char and unreads it, so the input lost
+    // its leading '<' and the first tag leaked into the text as literal
+    // garbage (feeder article snippets).
+    fn pushback_pending(vm: &Vm, this: u32) -> Option<(u32, Vec<u16>)> {
+        let h = match pseudo_get(vm, this, P_PUSHBACK) {
+            Some(V::Ref(h)) if h != 0 => h,
+            _ => return None,
+        };
+        match vm.heap.get(h) {
+            Some(Obj::Host {
+                state: HostState::Chars(data, pos, _),
+                ..
+            }) if *pos < data.len() => Some((h, data[*pos..].to_vec())),
+            _ => None,
+        }
+    }
+    fn pushback_write(vm: &mut Vm, this: u32, chars: Vec<u16>) {
+        let h = match pseudo_get(vm, this, P_PUSHBACK) {
+            Some(V::Ref(h)) if h != 0 => h,
+            _ => {
+                let h = host(vm, "Ljava/io/PushbackReader;", HostState::Chars(std::rc::Rc::new(Vec::new()), 0, 0));
+                let h = match h {
+                    V::Ref(h) => h,
+                    _ => return,
+                };
+                pseudo_set(vm, this, P_PUSHBACK, V::Ref(h));
+                h
+            }
+        };
+        if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(h) {
+            *state = HostState::Chars(std::rc::Rc::new(chars), 0, 0);
+        }
+    }
+    if name == "unread" {
+        let mut region: Vec<u16> = Vec::new();
+        if args.len() == 2 {
+            // unread(int)
+            region.push(i32v(args[1]) as u16);
+        } else if let Some(&V::Ref(bh)) = args.get(1) {
+            if let Some(Obj::Array { data, .. }) = vm.heap.get(bh) {
+                let all: Vec<u16> = data.iter().map(|v| i32v(*v) as u16).collect();
+                let (off, len) = if args.len() > 3 {
+                    (i32v(args[2]).max(0) as usize, i32v(args[3]).max(0) as usize)
+                } else {
+                    (0, all.len())
+                };
+                region = all
+                    .iter()
+                    .skip(off.min(all.len()))
+                    .take(len)
+                    .copied()
+                    .collect();
+            }
+        }
+        let mut merged = region;
+        if let Some((_, existing)) = pushback_pending(vm, this) {
+            merged.extend(existing);
+        }
+        pushback_write(vm, this, merged);
+        return Ok(Some(None));
+    }
+    if name == "read" {
+        if let Some((_, pending)) = pushback_pending(vm, this) {
+            if args.len() == 1 {
+                let first = pending[0];
+                pushback_write(vm, this, pending[1..].to_vec());
+                return Ok(Some(Some(V::I32(first as i32))));
+            }
+            // read(char[][,off,len]) — a short read of just the pending
+            // chars satisfies the Reader contract (callers must loop).
+            let buf = match args.get(1) {
+                Some(&V::Ref(h)) => h,
+                _ => 0,
+            };
+            let (off, want) = if args.len() > 3 {
+                (
+                    i32v(args[2]).max(0) as usize,
+                    i32v(args[3]).max(0) as usize,
+                )
+            } else {
+                (0, usize::MAX)
+            };
+            let n = pending.len().min(want);
+            if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(buf) {
+                for (i, ch) in pending.iter().take(n).enumerate() {
+                    let idx = off + i;
+                    if idx < data.len() {
+                        data[idx] = V::I32(*ch as i32);
+                    }
+                }
+            }
+            pushback_write(vm, this, pending[n.min(pending.len())..].to_vec());
+            return Ok(Some(Some(V::I32(n.max(1) as i32))));
+        }
+    }
+    if name == "ready" && pushback_pending(vm, this).is_some() {
+        return Ok(Some(Some(V::I32(1))));
+    }
     if matches!(
         name,
         "read"
@@ -26792,6 +26897,7 @@ pub(crate) fn stream_arg_path(vm: &Vm, v: V) -> Option<String> {
 const P_INET_HOST: u32 = u32::MAX - 919;
 const P_INET_PORT: u32 = u32::MAX - 920;
 const P_STREAM_MARK: u32 = u32::MAX - 6102;
+const P_PUSHBACK: u32 = u32::MAX - 6121;
 const P_SOCKET_TLS: u32 = u32::MAX - 921;
 const P_SOCKET_PEER: u32 = u32::MAX - 922;
 const P_SESSION_PEER_CERTS: u32 = u32::MAX - 923;
