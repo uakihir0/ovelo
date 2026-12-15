@@ -48620,6 +48620,8 @@ async-fill shells.
 
 cont.7769: multidimensional Array.newInstance probe-verified healthy (nested dims allocate correctly). Method.invoke lane audited — already heavily engineered (InvocationTargetException wrapping, primitive boxing, mirror dispatch exact-overload resolution). Full workspace suite re-verified: 2122 passed 0 failed.
 
+cont.7770: defect #120 closed — subList writes hit only the view's private snapshot and never landed in the backing list (java: subList is a write-through VIEW). set() now forwards into the backing list at the window offset while keeping the snapshot in sync. Remaining documented limitation: direct backing-list mutations after sublist creation still desync the snapshot reads (full read-through would require view redirection at every read lane — deferred as low-value versus implementation risk). Arrays copy/fill contracts probe-verified healthy (copyOf padding, negative-length throw, copyOfRange window/inverted-throw, fill). Suite 1965.
+
 cont.7769 — CRITICAL CONTRAST for the F-Droid regression pin: fdroidclassic
 (the classic fork) insertion pipeline RUNS on the same binary — 4079 log
 lines of continuous InstalledAppProviderSer insertAppIntoDb progress over

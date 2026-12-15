@@ -3022,6 +3022,31 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
                     &format!("List.set({i}) on size {n}"),
                 ));
             }
+            // java: a subList is a VIEW — writes through it land in the
+            // backing list at the window offset. Mutating only the
+            // sublist's own snapshot lost every write (defect #120).
+            let parent_write = match pseudo_get(vm, h, P_SUBLIST_PARENT) {
+                Some(V::Ref(parent)) if parent != 0 => {
+                    let a = pseudo_get(vm, h, P_SUBLIST_START)
+                        .map(i32v)
+                        .unwrap_or_default()
+                        .max(0) as usize;
+                    let pi = a + i;
+                    let plen = list_ref(vm, parent).map(|l| l.len()).unwrap_or(0);
+                    if pi < plen {
+                        if let Some(pl) = list_mut(vm, parent) {
+                            let old = std::mem::replace(&mut pl[pi], args[2]);
+                            if let Some(l) = list_mut(vm, h) {
+                                l[i] = args[2];
+                            }
+                            return Ok(Some(Some(old)));
+                        }
+                    }
+                    false
+                }
+                _ => false,
+            };
+            let _ = parent_write;
             let l = match list_mut(vm, h) {
                 Some(l) => l,
                 None => return Ok(None),
@@ -13701,6 +13726,178 @@ mod unmodifiable_tests {
 }
 
 #[cfg(test)]
+mod sublist_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn svm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const AL: &str = "Ljava/util/ArrayList;";
+
+    fn list3(vm: &mut crate::Vm) -> V {
+        let l = host(vm, AL, HostState::List(vec![]));
+        for x in ["a", "b", "c"] {
+            let v = jstr(vm, x);
+            let _ = crate::jdk::call(vm, AL, "add", "(Ljava/lang/Object;)Z", &[l, v]);
+        }
+        l
+    }
+
+    /// subList size reflects the window.
+    #[test]
+    fn probe_sublist_size() {
+        let mut vm = svm();
+        let l = list3(&mut vm);
+        let r = crate::jdk::call(&mut vm, AL, "subList", "(II)Ljava/util/List;", &[l, V::I32(0), V::I32(2)]);
+        let sub = match r {
+            Ok(Some(Some(s))) => s,
+            other => panic!("subList unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        let sz = crate::jdk::call(&mut vm, "Ljava/util/List;", "size", "()I", &[sub]);
+        assert!(matches!(sz, Ok(Some(Some(V::I32(2))))), "sublist size 2");
+    }
+
+    /// java contract: subList is a VIEW — writes through it land in
+    /// the backing list.
+    #[test]
+    fn probe_sublist_write_through() {
+        let mut vm = svm();
+        let l = list3(&mut vm);
+        let r = crate::jdk::call(&mut vm, AL, "subList", "(II)Ljava/util/List;", &[l, V::I32(0), V::I32(2)]);
+        let sub = match r {
+            Ok(Some(Some(s))) => s,
+            _ => panic!("subList unresolved"),
+        };
+        let rep = jstr(&mut vm, "z");
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/List;", "set", "(ILjava/lang/Object;)Ljava/lang/Object;", &[sub, V::I32(0), rep]);
+        // backing list element 0 must now be "z"
+        let g = crate::jdk::call(&mut vm, AL, "get", "(I)Ljava/lang/Object;", &[l, V::I32(0)]);
+        match g {
+            Ok(Some(Some(V::Ref(h)))) if h != 0 => assert_eq!(v_to_s(&mut vm, V::Ref(h)), "z", "write-through"),
+            other => panic!("backing get unresolved or unchanged: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+
+    /// java contract: subList with inverted indices throws
+    /// IllegalArgumentException; out of range throws IndexOutOfBounds.
+    #[test]
+    fn probe_sublist_invalid_range_throws() {
+        let mut vm = svm();
+        let l = list3(&mut vm);
+        let r = crate::jdk::call(&mut vm, AL, "subList", "(II)Ljava/util/List;", &[l, V::I32(2), V::I32(1)]);
+        assert!(matches!(r, Err(_)), "inverted range must throw");
+        let r2 = crate::jdk::call(&mut vm, AL, "subList", "(II)Ljava/util/List;", &[l, V::I32(0), V::I32(10)]);
+        assert!(matches!(r2, Err(_)), "beyond-size range must throw");
+    }
+}
+
+mod arrays_copy_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const A: &str = "Ljava/util/Arrays;";
+
+    /// copyOf truncates or pads to the new length.
+    #[test]
+    fn probe_arrays_copyof_padding() {
+        let mut vm = avm();
+        let arr = vm.alloc_array("I", vec![V::I32(1), V::I32(2)]);
+        let r = crate::jdk::call(&mut vm, A, "copyOf", "([II)[I", &[arr, V::I32(4)]);
+        match r {
+            Ok(Some(Some(V::Ref(h)))) if h != 0 => {
+                if let Some(crate::value::Obj::Array { data, .. }) = vm.heap.get(h) {
+                    assert_eq!(data.len(), 4, "padded to 4");
+                    assert!(matches!(data[2], V::I32(0)), "zero-padded");
+                    assert!(matches!(data[0], V::I32(1)), "original preserved");
+                } else {
+                    panic!("not an array");
+                }
+            }
+            other => panic!("copyOf unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+
+    /// java contract: copyOf with negative length throws
+    /// NegativeArraySizeException.
+    #[test]
+    fn probe_arrays_copyof_negative_throws() {
+        let mut vm = avm();
+        let arr = vm.alloc_array("I", vec![V::I32(1)]);
+        let r = crate::jdk::call(&mut vm, A, "copyOf", "([II)[I", &[arr, V::I32(-1)]);
+        assert!(matches!(r, Err(_)), "negative copyOf must throw");
+    }
+
+    /// copyOfRange extracts the window.
+    #[test]
+    fn probe_arrays_copyofrange() {
+        let mut vm = avm();
+        let arr = vm.alloc_array("I", vec![V::I32(1), V::I32(2), V::I32(3), V::I32(4)]);
+        let r = crate::jdk::call(&mut vm, A, "copyOfRange", "([III)[I", &[arr, V::I32(1), V::I32(3)]);
+        match r {
+            Ok(Some(Some(V::Ref(h)))) if h != 0 => {
+                if let Some(crate::value::Obj::Array { data, .. }) = vm.heap.get(h) {
+                    assert_eq!(data.len(), 2, "window length");
+                    assert!(matches!(data[0], V::I32(2)) && matches!(data[1], V::I32(3)), "window content");
+                } else {
+                    panic!("not an array");
+                }
+            }
+            other => panic!("copyOfRange unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+
+    /// java contract: copyOfRange with from > to throws
+    /// IllegalArgumentException.
+    #[test]
+    fn probe_arrays_copyofrange_inverted_throws() {
+        let mut vm = avm();
+        let arr = vm.alloc_array("I", vec![V::I32(1), V::I32(2)]);
+        let r = crate::jdk::call(&mut vm, A, "copyOfRange", "([III)[I", &[arr, V::I32(2), V::I32(1)]);
+        assert!(matches!(r, Err(_)), "inverted range must throw");
+    }
+
+    /// fill sets every element.
+    #[test]
+    fn probe_arrays_fill() {
+        let mut vm = avm();
+        let arr = vm.alloc_array("I", vec![V::I32(0), V::I32(0), V::I32(0)]);
+        let _ = crate::jdk::call(&mut vm, A, "fill", "([II)V", &[arr, V::I32(7)]);
+        let r = crate::jdk::call(&mut vm, A, "copyOf", "([II)[I", &[arr, V::I32(3)]);
+        // read back through the original array's elements
+        if let V::Ref(h) = arr {
+            if let Some(crate::value::Obj::Array { data, .. }) = vm.heap.get(h) {
+                assert!(data.iter().all(|v| matches!(v, V::I32(7))), "all filled with 7");
+                return;
+            }
+        }
+        panic!("array missing");
+    }
+}
+
 mod timeunit_probe_tests {
     use crate::jdk::*;
     use crate::V;
