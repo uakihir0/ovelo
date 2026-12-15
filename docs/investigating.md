@@ -46565,3 +46565,5 @@ cont.7342 — diatronome chromatic tuner canvas flagship: correct curved cents s
 cont.7343 — gauguin mixed: live game timer verified counting up (00:04→00:06 across probes — realtime timer pipeline #3) + correct calcudoku rules text BUT severe layer collision (help text overlaps grid, grid lines render behind text) — overlap family specimen; grid cells/cages not distinguishable.
 
 cont.7339 — json_parser_number_formats pin GREEN first-try (suite crossed 1500 → ~1503): exponent/negative-exponent/fractional formats. deep census 7.02 (2102ns) — evidence deep-throw-confirm-cont7339.log.gz. Latin-1 audit complete: uri_query_encode and db.rs hex are ASCII-only (safe), Properties.load ISO-8859-1 is spec-correct — the JsonParser was the only true defect in the byte-as-char class. Next: shallow rotation; candidates: JSON nesting depth behavior, whitespace tolerance, or pivot to next-largest unpinned surface.
+
+cont.7344 — reteclock desk-clock positive: correct large-form time + correct full date (Mon Dec 14 2026 — correct weekday) + correct live seconds display — wall-clock pipeline correct.
