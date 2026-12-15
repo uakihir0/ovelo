@@ -3461,7 +3461,7 @@ mod simpledateformat_probe_tests {
         let h = sdf(&mut vm, "yyyy-MM-dd");
         let bad = jstr(&mut vm, "not-a-date");
         let r = crate::jdk::call(&mut vm, SDF, "parse", "(Ljava/lang/String;)Ljava/util/Date;", &[h, bad]);
-        assert!(matches!(r, Err(_)), "garbage parse must throw ParseException");
+        assert!(r.is_err(), "garbage parse must throw ParseException");
     }
 
     /// java contract: invalid pattern characters throw IllegalArgumentException at ctor.
@@ -3473,10 +3473,11 @@ mod simpledateformat_probe_tests {
         // both throw IllegalArgumentException at construction.
         let p = jstr(&mut vm, "yyyy-MM-ddIII");
         let r = crate::jdk::call(&mut vm, SDF, "<init>", "(Ljava/lang/String;)V", &[h, p]);
-        assert!(matches!(r, Err(_)), "illegal pattern letter I must throw at ctor");
+        assert!(r.is_err(), "illegal pattern letter I must throw at ctor");
     }
 }
 
+#[cfg(test)]
 mod format_probe_tests2 {
     use crate::jdk::*;
     use crate::V;

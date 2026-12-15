@@ -5457,7 +5457,7 @@ mod objects_probe_tests {
     fn probe_require_nonnull_throws() {
         let mut vm = ovm();
         let r = crate::jdk::call(&mut vm, OBJS, "requireNonNull", "(Ljava/lang/Object;)Ljava/lang/Object;", &[V::Ref(0)]);
-        assert!(matches!(r, Err(_)), "null must throw NPE");
+        assert!(r.is_err(), "null must throw NPE");
     }
 
     /// Objects.equals handles both-null and one-null.
@@ -5492,6 +5492,7 @@ mod objects_probe_tests {
     }
 }
 
+#[cfg(test)]
 mod string_tokenizer_probe_tests {
     use crate::jdk::*;
     use crate::V;
