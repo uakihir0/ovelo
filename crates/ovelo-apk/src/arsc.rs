@@ -615,6 +615,72 @@ fn parse_package(
 
 #[cfg(test)]
 mod tests {
+
+    /// Deterministic mutation fuzz over the string-pool parser
+    /// (cont.7435): the pool is the arithmetic-dense core of arsc —
+    /// offset tables, length-prefixed strings in two encodings —
+    /// and resources.arsc is attacker-controlled bytes in every
+    /// sideloaded apk. 600 xorshift-seeded mutations must return
+    /// Err or Ok, never panic and never abort on capacity.
+    #[test]
+    fn string_pool_survives_deterministic_mutation_fuzz() {
+        // minimal valid utf8 pool: one string "hello"
+        let mut seed = Vec::new();
+        seed.extend(1u16.to_le_bytes()); // type: string pool
+        seed.extend(28u16.to_le_bytes()); // header size
+        seed.extend(40u32.to_le_bytes()); // chunk size
+        seed.extend(1u32.to_le_bytes()); // string count
+        seed.extend(0u32.to_le_bytes()); // style count
+        seed.extend(super::UTF8_FLAG.to_le_bytes()); // utf8
+        seed.extend(32u32.to_le_bytes()); // strings start (after 1 offset)
+        seed.extend(0u32.to_le_bytes()); // styles start
+        seed.extend(0u32.to_le_bytes()); // offset[0] = 0
+        seed.push(5); // utf16 len
+        seed.push(5); // utf8 len
+        seed.extend(b"hello");
+        seed.push(0);
+        assert_eq!(seed.len(), 40);
+        // the seed itself must parse (validates the fixture)
+        let (pool, _) = super::StringPool::parse(&seed, 0).expect("valid pool parses");
+        assert_eq!(pool.get(0), Some("hello"));
+
+        let mut rng: u64 = 0xbf58476d1ce4e5b9;
+        let mut next = move || {
+            rng ^= rng << 13;
+            rng ^= rng >> 7;
+            rng ^= rng << 17;
+            rng
+        };
+        for _ in 0..600 {
+            let mut blob = seed.clone();
+            // extend with noise tail so out-of-pool reads have somewhere
+            // in-bounds to land (arithmetic-visible mutations)
+            if next() % 2 == 0 {
+                blob.extend(vec![0x41u8; (next() % 64) as usize]);
+            }
+            let flips = 1 + (next() % 3) as usize;
+            for _ in 0..flips {
+                let pos = (next() as usize) % blob.len();
+                blob[pos] = match next() % 4 {
+                    0 => 0xff,
+                    1 => 0x00,
+                    2 => next() as u8,
+                    _ => blob[pos] ^ (1 << (next() % 8)),
+                };
+            }
+            if next() % 3 == 0 {
+                let cut = 1 + (next() as usize) % blob.len();
+                blob.truncate(cut);
+            }
+            // never panics, never aborts — result content irrelevant
+            if let Ok((pool, _end)) = super::StringPool::parse(&blob, 0) {
+                // parsed pools must yield without panic too
+                for idx in 0..pool.len().min(8) {
+                    let _ = pool.get(idx as u32);
+                }
+            }
+        }
+    }
     use super::*;
 
     fn str_pool_utf8(strings: &[&str]) -> Vec<u8> {

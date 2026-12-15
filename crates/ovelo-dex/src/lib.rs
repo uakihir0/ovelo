@@ -1578,4 +1578,55 @@ mod tests {
         d[off..off + 2].copy_from_slice(&99u16.to_le_bytes());
         assert!(DexFile::open(d).is_err());
     }
+
+    /// Deterministic mutation fuzz over the dex parser (cont.7436):
+    /// dex bytecode is attacker-controlled in every installed apk;
+    /// header size/offset fields drive all section slicing. 600
+    /// xorshift-seeded mutations of a valid testdex output must return
+    /// Err or Ok — never panic.
+    #[cfg(feature = "testkit")]
+    #[test]
+    fn dex_parser_survives_deterministic_mutation_fuzz() {
+        let (seed, _) = crate::testdex::build(&[crate::testdex::C {
+            ext: false,
+            class: "LFuzz;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        // fixture validity gate
+        assert!(crate::DexFile::open(seed.clone()).is_ok(), "valid dex parses");
+        let mut rng: u64 = 0x94d049bb133111eb;
+        let mut next = move || {
+            rng ^= rng << 13;
+            rng ^= rng >> 7;
+            rng ^= rng << 17;
+            rng
+        };
+        for _ in 0..600 {
+            let mut blob = seed.clone();
+            let flips = 1 + (next() % 4) as usize;
+            for _ in 0..flips {
+                let pos = (next() as usize) % blob.len();
+                blob[pos] = match next() % 4 {
+                    0 => 0xff,
+                    1 => 0x00,
+                    2 => next() as u8,
+                    _ => blob[pos] ^ (1 << (next() % 8)),
+                };
+            }
+            if next() % 3 == 0 {
+                let cut = 32 + (next() as usize) % blob.len().saturating_sub(32).max(1);
+                blob.truncate(cut.min(blob.len()));
+            }
+            // never panics — content irrelevant
+            if let Ok(dex) = crate::DexFile::open(blob) {
+                // parsed dex files must tolerate inspection too
+                let _ = dex.version;
+            }
+        }
+    }
+
 }
