@@ -46238,3 +46238,5 @@ provider setup, or a silently-swallowed exception in the obfuscated chain
 fix — the host_supers flat list is interfaces-first (String→CharSequence as
 "superclass" corrupted java type graphs); now scans for the first
 non-interface entry and prefers exact dex super_desc.
+
+cont.7282 — sh_alooper_poll_once_surfaces_readable_fd_with_ident pin GREEN (+1 test, native.rs ~1450 total): ALooper emulation end-to-end — registered pipe fd surfaces ident(7)/fd/events/data out-params correctly. Android native event-loop dispatch lane opened. scalar census re-confirmed isolated: 4.00 allocs/call — evidence scalar-confirm-cont7282.log.gz. Next: ref rotation; lanes: alooper timeout(-3)/wake(-1) return-value pins, asset manager, or ELF-loader fixture harness build.
