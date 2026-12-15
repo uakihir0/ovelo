@@ -19780,7 +19780,13 @@ pub(crate) fn keystore_put(vm: &mut Vm, store: V, alias: &str, key: V) {
             keep.push((av, key));
             *entries = keep;
         }
-        keystore_persist(vm, h);
+        // persistence is a system-keystore semantic — memory-backed store
+        // writes must not leak into the on-disk AndroidKeyStore image or
+        // they would reappear in the system store after a restart
+        let is_system = vm.fw_singletons.get("Ljava/security/KeyStore;") == Some(&h);
+        if is_system {
+            keystore_persist(vm, h);
+        }
     }
 }
 
