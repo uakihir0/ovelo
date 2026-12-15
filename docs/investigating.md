@@ -48054,3 +48054,5 @@ cont.7703 — BatteryIndicator HIGH-FIDELITY: accurate battery status screen —
 cont.7704 — ShizuWall FUNCTIONAL: enumerates the actual installed-package inventory correctly (real store apps listed: /data/data/com.android.talk, 10-bit Clock Widget, 12345-Learn Counting, 1toX, 2026 Football Fixtures each with info icons+toggles) beneath a correct Setup-required banner — PackageManager introspection pipeline verified end-to-end against the real store. baldphone renders contentfully (452u) in same wave; beatbridge mostly blank (104u); nfcmessageboard+minimalcalendarwidget+openmaps+libchecker nocap in 18s fast windows.
 
 cont.7705 — census wave continues: Lyrion (LMS music client) renders correct dark settings shell (server discovery, interface, orientation — left-clip family visible); decredaddressscanner contentful (286u); baldie wave earlier. Long-tail census ongoing at ~2 apps/40s for the fast-booting tier.
+
+cont.7706 — Shattered Pixel Dungeon present-but-blank at 25s (libGDX GL surface family — expected negative pending GL pipeline work); tictactoe/emmanuelmess nocap. Store note: shatteredpixel IS installed — popular-game tier present in inventory.
