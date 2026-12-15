@@ -49261,3 +49261,11 @@ gate green end-to-end (typed title persists); lib 2199+1 green.
 coherent in BOTH directions or neither — a read-only refresh layered on
 a snapshot design is worse than either consistent world, the same shape
 as the pthread_attr all-or-nothing lesson (cont.7745-era).
+
+cont.7814 (defect: URLConnection doInput/useCaches self-contradiction):
+setDoInput/setUseCaches sat in the void no-op arm while the getters
+answered constant-true — a guest setting doInput=false for a POST-only
+connection re-read its own configuration as true. Both flags now round
+trip through pseudo state with the contract-correct true defaults
+(implementation-evident defect; pin covers the round trip and default
+split). Suite 2207 green; full workspace verification green.
