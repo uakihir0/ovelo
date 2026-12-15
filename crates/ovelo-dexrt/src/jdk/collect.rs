@@ -6994,11 +6994,48 @@ fn hash_inner(vm: &Vm, v: V) -> V {
                 }
                 V::I32(acc)
             }
-            Some(Obj::Array { data, .. }) => {
+            Some(Obj::Array { elem, data }) => {
+                // Arrays.hashCode per-element folding is spec-exact by
+                // array type: boolean contributes 1231/1237 (not 1/0),
+                // long folds (int)(x ^ (x>>>32)), float/double hash
+                // their ieee bit patterns — content-keyed collections
+                // of primitive arrays (byte[][] caches, keys) split or
+                // merge buckets exactly as the JDK does.
+                let elem = elem.clone();
                 let data = data.clone();
                 let mut acc = 1i32;
                 for it in data {
-                    acc = acc.wrapping_mul(31).wrapping_add(hash_i32(vm, it));
+                    let c = match elem.as_str() {
+                        "Z" => {
+                            if i32v(it) != 0 { 1231 } else { 1237 }
+                        }
+                        "J" => {
+                            let l = match it {
+                                V::I64(l) => l,
+                                other => i32v(other) as i64,
+                            };
+                            (l ^ (l >> 32)) as i32
+                        }
+                        "F" => match it {
+                            V::F32(f) => f.to_bits() as i32,
+                            other => i32v(other),
+                        },
+                        "D" => match it {
+                            V::F64(d) => {
+                                let b = d.to_bits() as i64;
+                                (b ^ (b >> 32)) as i32
+                            }
+                            V::I64(bits) => {
+                                let b = bits;
+                                (b ^ (b >> 32)) as i32
+                            }
+                            other => i32v(other),
+                        },
+                        // byte/short/char/int widen to the int value;
+                        // reference arrays recurse through hashCode.
+                        _ => hash_i32(vm, it),
+                    };
+                    acc = acc.wrapping_mul(31).wrapping_add(c);
                 }
                 V::I32(acc)
             }
@@ -16844,6 +16881,78 @@ mod atomic_probe_tests {
             Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).as_deref(), Some("v1"), "value unchanged after failed putIfAbsent"),
             _ => panic!("get unresolved"),
         }
+    }
+}
+
+#[cfg(test)]
+mod arrays_hashcode_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    const ARR: &str = "Ljava/util/Arrays;";
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    fn hash1(vm: &mut crate::Vm, a: V) -> i32 {
+        match crate::jdk::call(vm, ARR, "hashCode", "", &[a]) {
+            Ok(Some(Some(v))) => i32v(v),
+            _ => panic!("Arrays.hashCode unresolved"),
+        }
+    }
+
+    /// Spec oracle: Arrays.hashCode(boolean[]) uses 1231 for true and
+    /// 1237 for false — not the stored 1/0.
+    #[test]
+    fn probe_boolean_array_hash_spec() {
+        let mut vm = avm();
+        let a = crate::jdk::arr(&mut vm, "Z", vec![V::I32(1)]);
+        // acc = 1; acc = 31*1 + 1231 = 1262
+        assert_eq!(hash1(&mut vm, a), 1262, "boolean true hashes as 1231");
+        let b = crate::jdk::arr(&mut vm, "Z", vec![V::I32(0)]);
+        assert_eq!(hash1(&mut vm, b), 1268, "boolean false hashes as 1237");
+    }
+
+    /// Spec oracle: Arrays.hashCode(long[]) folds high bits —
+    /// (int)(x ^ (x >>> 32)) — so distinct-high-bit longs differ.
+    #[test]
+    fn probe_long_array_hash_high_bits() {
+        let mut vm = avm();
+        let hi = crate::jdk::arr(&mut vm, "J", vec![V::I64(1i64 << 33)]);
+        let lo = crate::jdk::arr(&mut vm, "J", vec![V::I64(0)]);
+        assert_ne!(hash1(&mut vm, hi), hash1(&mut vm, lo), "high bits must fold into the hash");
+        // oracle: x = 1<<33 = 0x200000000; x^(x>>>32) = 0x200000002 -> int 2
+        // acc = 31*1 + 2 = 33
+        assert_eq!(hash1(&mut vm, hi), 33);
+    }
+
+    /// Spec oracle: Arrays.hashCode(float[]) uses floatToIntBits.
+    #[test]
+    fn probe_float_array_hash_bits() {
+        let mut vm = avm();
+        let a = crate::jdk::arr(&mut vm, "F", vec![V::F32(1.5)]);
+        // floatToIntBits(1.5f) = 0x3FC00000 = 1069547520; acc = 31 + that
+        let expect = 31i32.wrapping_add(1069547520);
+        assert_eq!(hash1(&mut vm, a), expect);
+    }
+
+    /// int[] keeps the plain element value (regression guard).
+    #[test]
+    fn probe_int_array_hash_spec() {
+        let mut vm = avm();
+        let a = crate::jdk::arr(&mut vm, "I", vec![V::I32(5), V::I32(7)]);
+        // acc = 1; 31+5=36; 36*31+7 = 1123
+        assert_eq!(hash1(&mut vm, a), 1123);
     }
 }
 

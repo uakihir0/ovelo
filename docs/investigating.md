@@ -49190,3 +49190,29 @@ hit=true (7/+/3/=), expression "7+3" accumulates in display — but the
 evaluation result never appears (either deep-dex evaluation defect or
 extreme latency); ripple/press-state overlays render as stuck white
 rectangles (fidelity defect).
+
+cont.7811 (defect: Arrays.hashCode primitive-type folding): the
+content hash rolled `31*acc + hash_i32(element)` uniformly, but the
+JDK spec folds by array type — boolean elements contribute 1231/1237
+(not the stored 1/0, which made `[true]` and `[1]`-shaped contents
+collide across types and collapse buckets), float/double contribute
+their ieee bit patterns (a float element previously hashed as ZERO
+through the catch-all), long folds high bits into low rather than
+truncating them away. Content-keyed collections of primitive arrays
+(byte[][] caches, typed-array map keys) split/merge buckets exactly
+as the JDK now. Failing-first pins: boolean 1231/1237 oracles,
+floatToIntBits oracle, long high-bit distinguishability — int[]
+regression-guarded. Suite 2203 green.
+
+cont.7812 (defect: Calendar.getDisplayName constant-null): the
+month/weekday/am-pm display names calendar UIs label their headers
+with answered null unconditionally — every MONTH/DAY_OF_WEEK label
+driven through the Calendar API (rather than SimpleDateFormat) came
+out blank. Implemented with the runtime's lenient-English name tables
+but the calendar's REAL zoned wall time — the probe oracle initially
+failed as "December" because epoch 0 is December 1969 in negative
+zones, which is the CORRECT zoned answer; the oracle was re-pinned
+to GMT explicitly (a zoned-math validation in itself). Probe pins:
+January long / Jan short / Thursday for epoch 0 in GMT. Suite 2204
+green (one flaky-looking transient failure in the first run did not
+reproduce in the verification rerun — watching).
