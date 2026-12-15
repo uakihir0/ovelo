@@ -28917,7 +28917,7 @@ fn inet_address_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Opt
     })
 }
 
-fn inet_host_from_name(vm: &mut Vm, host_name: &str) -> V {
+pub(crate) fn inet_host_from_name(vm: &mut Vm, host_name: &str) -> V {
     let numeric_backing = if host_name.eq_ignore_ascii_case("localhost") {
         "127.0.0.1".into()
     } else {
@@ -38288,7 +38288,7 @@ mod zip_out_tests {
 /// string, resolved through libc getifaddrs — the real host values, or
 /// the loopback defaults when the address is the loopback fallback.
 #[allow(unsafe_code)]
-fn host_iface_prefix_broadcast(addr: &str) -> (i32, Option<String>) {
+pub(crate) fn host_iface_prefix_broadcast(addr: &str) -> (i32, Option<String>) {
     unsafe {
         let mut ifas: *mut libc::ifaddrs = std::ptr::null_mut();
         if libc::getifaddrs(&mut ifas) != 0 {
