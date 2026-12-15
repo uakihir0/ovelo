@@ -49333,3 +49333,14 @@ the stringification path, or a view object itself is being fed as
 text upstream. Lane target: audit the object→string conversion paths
 (adapter getView text binding + setText non-String values) for
 default-Object-toString fallthrough.
+
+cont.7817 (feature: Exchanger — the synchronizer family closes): the
+last unimplemented java.util.concurrent primitive. Two-party
+rendezvous: first arriver parks with its item in the slot, second
+takes it/deposits/wakes; non-suspendable callers leniently
+self-exchange rather than deadlocking the cooperative drain (the same
+leniency posture as the barrier lanes). Probe pins the pairing
+mechanics via a simulated waiting partner: item handoff both ways,
+slot clearing. j.u.c synchronization primitives are now complete:
+Semaphore, CountDownLatch, CyclicBarrier, Phaser, Exchanger,
+ReentrantLock/ReadWrite, StampedLock-shaped atomics. Suite green.

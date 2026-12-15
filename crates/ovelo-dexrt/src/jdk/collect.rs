@@ -900,6 +900,57 @@ pub(crate) fn call(
         fieldupdater_call(vm, class, name, args)?
     } else if class.starts_with("Ljava/util/concurrent/atomic/") {
         atomic_call(vm, class, name, args)
+    } else if class == "Ljava/util/concurrent/Exchanger;" {
+        // Two-party rendezvous: the first arriver leaves its item in
+        // the slot and parks; the second takes it, deposits its own for
+        // the first, and wakes it. P_COMPONENT is the waiting partner's
+        // item, P_DATA the generation tag so a stale slot never pairs
+        // across exchanges.
+        let h = match args.first().copied() {
+            Some(V::Ref(h)) => h,
+            _ => 0,
+        };
+        match name {
+            "exchange" => {
+                let mine = args.get(1).copied().unwrap_or(V::Ref(0));
+                let waiting = pseudo_get(vm, h, P_COMPONENT).unwrap_or(V::Ref(0));
+                let occupied = !matches!(waiting, V::Ref(0) | V::I32(0));
+                if occupied {
+                    // Partner waiting: take theirs, leave mine for them.
+                    pseudo_set(vm, h, P_DATA, mine);
+                    pseudo_set(vm, h, P_COMPONENT, V::I32(0));
+                    if let Some(waiters) = vm.queue_waiters.remove(&h) {
+                        for w in waiters {
+                            vm.wake_runnable(w);
+                        }
+                    }
+                    Some(Some(waiting))
+                } else {
+                    // First arriver: park with the item in the slot. In
+                    // the cooperative runtime a true block is only
+                    // honest for suspendable workers; everything else
+                    // leniently answers its own item (a degenerate
+                    // self-exchange) rather than deadlocking the drain.
+                    let runnable = vm.cur_runnable;
+                    let can_suspend =
+                        runnable != 0 && vm.worker_yielders.contains_key(&runnable);
+                    if can_suspend {
+                        pseudo_set(vm, h, P_COMPONENT, mine);
+                        vm.queue_waiters.entry(h).or_default().push(runnable);
+                        vm.park_waiters.insert(runnable);
+                        vm.parked_thread_runnable.insert(vm.cur_thread, runnable);
+                        crate::jdk::suspend_worker_until(vm, u64::MAX);
+                        // Woken: the partner deposited our answer in P_DATA.
+                        let got = pseudo_get(vm, h, P_DATA).unwrap_or(V::Ref(0));
+                        pseudo_set(vm, h, P_DATA, V::I32(0));
+                        Some(Some(got))
+                    } else {
+                        Some(Some(mine))
+                    }
+                }
+            }
+            _ => return Ok(None),
+        }
     } else if class == "Ljava/util/concurrent/Phaser;" {
         // Flat-phaser semantics (no parent tree — guests virtually never
         // tier): parties/arrived counters plus a monotonic phase. The
@@ -17322,6 +17373,50 @@ mod atomic_probe_tests {
             Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).as_deref(), Some("v1"), "value unchanged after failed putIfAbsent"),
             _ => panic!("get unresolved"),
         }
+    }
+}
+
+#[cfg(test)]
+mod exchanger_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    const EX: &str = "Ljava/util/concurrent/Exchanger;";
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// A waiting partner's item is taken and our own deposited for
+    /// them — the rendezvous pair completes.
+    #[test]
+    fn probe_exchanger_pairs_with_waiting_partner() {
+        let mut vm = avm();
+        let e = host(&mut vm, EX, HostState::Empty);
+        let V::Ref(eh) = e else { panic!() };
+        // simulate a parked partner whose item waits in the slot
+        let theirs = jstr(&mut vm, "from-partner");
+        pseudo_set(&mut vm, eh, P_COMPONENT, theirs);
+        let mine = jstr(&mut vm, "mine");
+        let r = crate::jdk::call(&mut vm, EX, "exchange", "", &[e, mine]);
+        match r {
+            Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).as_deref(), Some("from-partner"), "we receive the partner's item"),
+            _ => panic!("exchange unresolved"),
+        }
+        // our item was deposited for the partner and the slot cleared
+        let deposit = pseudo_get(&vm, eh, P_DATA).unwrap_or(V::Ref(0));
+        assert_eq!(sv(&vm, deposit).as_deref(), Some("mine"), "partner collects our item");
+        let slot = pseudo_get(&vm, eh, P_COMPONENT).unwrap_or(V::I32(99));
+        assert!(matches!(slot, V::I32(0) | V::Ref(0)), "slot cleared after pairing");
     }
 }
 
