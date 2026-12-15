@@ -31169,7 +31169,7 @@ pub(crate) fn media_uri_path(vm: &Vm, uri: &str) -> Option<String> {
         // them through the media table can collide with an unrelated image
         // (ovelo's seeded forest.png) and make Glide show it as cover art.
         if uri.contains("/audio/albumart/") {
-            return None;
+            return db::albumart_media_path(vm, uri);
         }
         if let Some(id) = uri.rsplit('/').next().and_then(|t| t.parse::<i64>().ok()) {
             for (data, i) in &vm.media_ids {
