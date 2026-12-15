@@ -47749,3 +47749,5 @@ cont.7666 — spotco.maps interaction negative: swipe input delivered (inputdbg 
 cont.7667 — sicmu PARTIAL: CLOSE chain fires (tapview match consistent frame), music player main renders with real media metadata (seed-tone durations 0:10), but seed-tone tapview no-match (list rows unindexed) and playback not verified; red selection triangle appears on row 2 — some selection state arrived but playback start unproven.
 
 cont.7667b — CORRECTION: spotco.maps was already webview-verified at cont.5782/cont.6974 — cont.7665 is a re-verification not a new flagship. New evidence this window is the interaction negative (cont.7666): swipe delivered, zero pan response.
+
+cont.7668 — REGRESSION CENSUS wave 1 (current build): voyagerfiles u190, bitac u173, yetcalc u203, dicer u206, hsware.neo u208, expreval u223 — all flagship positives still render contentfully, NO regressions detected. dudeofx.eval sparse u96 (uncertain which eval variant was verified). archerystats clickview retry negative — "Start" never indexed despite 5.5s idle-wait (frames continuously generating = animation churn).
