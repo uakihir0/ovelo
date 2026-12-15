@@ -326,6 +326,14 @@ impl ApplicationHandler for HostWindow {
             }
             WindowEvent::CursorMoved { position, .. } => {
                 self.cursor = (position.x, position.y);
+                // Drag tracking (cont.7501): without move events a held
+                // pointer never scrolls — compose lists, viewport pans and
+                // every swipe gesture were dead under real mouse input
+                // (scripted swipes synthesize moves themselves, which is
+                // why the gates never noticed).
+                if self.pointer_down {
+                    self.input_q.push_back(self.motion(MotionAction::Move));
+                }
                 if self.pointer_down {
                     self.input_q.push_back(self.motion(MotionAction::Move));
                 }
