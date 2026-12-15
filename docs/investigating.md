@@ -46954,3 +46954,8 @@ cont.7433 — DEFECT #23 fixed: der_tlv_lens `off + 2` addition overflowed on us
 cont.7464 — de.cyberit.wasgeht: high-fidelity German events city picker — exact Städte-Auswahl chrome, exact Umkreis seekbar, city chips (Aachen/Augsburg/Berlin/Bielefeld), full GDPR cookie consent dialog rendered correctly.
 cont.7465 — com.simonimal.minimalcurconv: input+navigation chain VERIFIED — all three fields focusable via tapview, text entry lands, GO fires navigation to Convert result screen with carried values (100/EUR visible); honest caveat: conversion result blank — typed inputs landed in currency-name fields per app flow, amount entry on second screen untested.
 cont.7466 — org.billthefarmer.scope (family 27th): exact oscilloscope graticule canvas with correct timebase chrome and toolbar.
+
+cont.7467 — com.halftab.breakthrough: gorgeous landscape canvas menu (exact logotype, animated stickman character, parallax background) — tapview None for START (canvas menu family), coordinate tap produced no navigation; character motion is idle animation.
+cont.7468 — fr.fdesousa.bikesharinghub: exact chrome (tabs/search/map) + welcome dialog, honest caveat: severe text overlap in dialog (welcome title overlapping body — measure-overlap family).
+cont.7469 — com.minar.randomix: high-fidelity splash (exact gradient, exact vector emblem).
+cont.7470 — ch.seto.kanjirecog: drawing-input negative specimen #2 — exact chrome (UNDO/CLEAR/Strokes/DONE) but swipe on canvas does NOT register (Strokes stays 0, no ink) — same family as Paintroid canvas-draw negative; drag/paint input path gap confirmed across apps.
