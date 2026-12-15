@@ -3070,6 +3070,21 @@ fn jni_test_vm_lock() -> std::sync::MutexGuard<'static, ()> {
 }
 
 #[test]
+fn is_same_object_compares_handle_identity() {
+    // IsSameObject pin (cont.7308): JNI references are handles, and
+    // identity comparison is defined over them — two references to the
+    // same object compare equal even if the reference values differ,
+    // and distinct objects never compare equal. Our handle space is
+    // direct (ref == object), so identity IS equality — pin both
+    // directions so a future indirect-handle redesign is forced to
+    // preserve the semantic.
+    assert_eq!(is_same_object(0, 7, 7), 1, "same handle is same object");
+    assert_eq!(is_same_object(0, 7, 8), 0, "distinct handles differ");
+    assert_eq!(is_same_object(0, 0, 0), 1, "null is same as null");
+    assert_eq!(is_same_object(0, 0, 5), 0, "null differs from live");
+}
+
+#[test]
 fn exception_occurred_check_clear_lifecycle() {
     // JNI exception lifecycle pin (cont.7307): after a native frame
     // raises, the guest inspects with ExceptionOccurred/ExceptionCheck
