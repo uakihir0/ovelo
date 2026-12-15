@@ -49506,3 +49506,13 @@ while active. Tap-to-switch → countdown state machine → live display
 end-to-end. Counts as a working app (utility, not game). Fidelity
 notes: gear icon rasterizes noisy/pixelated, pause icon bars render
 but chunky; layout/contrast correct otherwise.
+
+cont.7807 — sweep5 all-12-render + chain probes: ithaka board game —
+clickview SINGLE PLAYER GAME opens the GAME BOARD with correct
+colored piece artwork (blue/orange/pink/green skate-icon circles) —
+pieces overlap each other (layout compression defect) and left-edge
+text clipped. bagaturchess: gorgeous animated piece-circle menu with
+big green PLAY button but coordinate taps never start the game —
+custom-canvas input family again (button is canvas-rendered, not a
+stock widget). itsdicey/koler/chromadoze/dailypill/devtoys/nanji all
+render content windows (evidence committed).
