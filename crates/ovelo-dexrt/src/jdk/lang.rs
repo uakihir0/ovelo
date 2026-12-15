@@ -1880,7 +1880,11 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
             // `from` is a char index: convert to a byte offset — slicing
             // at a non-boundary would panic on non-ASCII text. ASCII
             // strings skip both conversions: byte index == char index.
-            let from = args.get(2).map(|v| i32v(*v) as usize).unwrap_or(0);
+            // Negative fromIndex is zero in java ("no restriction on the
+            // value of fromIndex; if negative, same effect as zero") — the
+            // usize cast would otherwise make it huge and start the scan
+            // at the end of the string.
+            let from = args.get(2).map(|v| i32v(*v).max(0) as usize).unwrap_or(0);
             let ascii = t.is_ascii();
             let start = if ascii {
                 from.min(t.len())
@@ -10458,6 +10462,54 @@ mod string_stream_tests {
             methods: vec![],
         }]);
         Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn index_of_negative_from_index_searches_from_zero() {
+        let mut vm = empty_vm();
+        // oracle (javadoc): "There is no restriction on the value of
+        // fromIndex. If it is negative, it has the same effect as if it
+        // were zero" — the scan must find the match, not start at the
+        // end of the string.
+        let text = crate::jdk::jstr(&mut vm, "abcabc");
+        let neg = crate::jdk::call(
+            &mut vm,
+            "Ljava/lang/String;",
+            "indexOf",
+            "(II)I",
+            &[text, V::I32('b' as i32), V::I32(-5)],
+        );
+        assert!(
+            matches!(neg, Ok(Some(Some(V::I32(1))))),
+            "oracle: negative fromIndex behaves as zero"
+        );
+        // String needle overload.
+        let text2 = crate::jdk::jstr(&mut vm, "abcabc");
+        let needle = crate::jdk::jstr(&mut vm, "bc");
+        let neg2 = crate::jdk::call(
+            &mut vm,
+            "Ljava/lang/String;",
+            "indexOf",
+            "(Ljava/lang/String;I)I",
+            &[text2, needle, V::I32(-1)],
+        );
+        assert!(
+            matches!(neg2, Ok(Some(Some(V::I32(1))))),
+            "oracle: negative fromIndex behaves as zero for string needles"
+        );
+        // Positive beyond-end still answers -1 (non-empty needle).
+        let text3 = crate::jdk::jstr(&mut vm, "abcabc");
+        let beyond = crate::jdk::call(
+            &mut vm,
+            "Ljava/lang/String;",
+            "indexOf",
+            "(II)I",
+            &[text3, V::I32('b' as i32), V::I32(100)],
+        );
+        assert!(
+            matches!(beyond, Ok(Some(Some(V::I32(-1))))),
+            "oracle: fromIndex beyond length answers -1"
+        );
     }
 
     #[test]

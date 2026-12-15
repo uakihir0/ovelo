@@ -47338,6 +47338,18 @@ cont.7581 — sudoq blank repeat-negative. nitterizemelite: HIGH-FIDELITY comple
 
 cont.7582 — cointrend LIVE CRYPTO FLAGSHIP: real market data — Tether 0.999271 -0.04%, Ethereum 1390.73 -4.38%, BNB 430.91, XRP -5.87%, Solana 55.84 -7.23% — correct red/green change badges, correct bottom nav, live "Updating..." state. Live market pipeline end-to-end. Honest caveat: minor name/rank text clipping.
 
+cont.7531 — defect #35 FIXED: String.indexOf with a negative fromIndex started the scan at
+  the END of the string (usize cast made it huge, .min(len) clamped to the end) and answered
+  -1 for matches that exist. The javadoc contract: "There is no restriction on the value of
+  fromIndex. If it is negative, it has the same effect as if it were zero." Negative indices
+  arise in real arithmetic (`s.indexOf(c, s.length() - k)` when k overestimates). Fixed by
+  max(0) clamping at extraction; pinned failing-first via
+  index_of_negative_from_index_searches_from_zero (char needle + string needle + beyond-end
+  -1 anchor). lastIndexOf and startsWith audited — both already java-exact for negative
+  inputs. substring/replace/concat audited — contract-exact (throws on reversed/over-length,
+  literal replace, UTF-16 unit indices with surrogate-boundary clamping documented).
+  scalar census 4.00 held (720ns). Suite 1627 green. Census rotation next: ref.
+
 cont.7583 — fontstylr VERIFIED unicode-transform pipeline: type "abc" → correct per-style outputs (Gothic Fraktur/Script/Gl1tch3d/Bold/SQUARED) with copy buttons — algorithmic text transformation end-to-end. Honest caveat: exotic unicode glyphs partially tofu/fallback — font-coverage gap specimen.
 
 cont.7584 — org.tasks MAJOR APP: onboarding chain verified — Continue without sync fires → correct My Tasks main (empty inbox illustration, correct bottom bar). Honest negative: + FAB tap no effect — compose FAB hit-negative family (AntennaPod/secuso consistent).
