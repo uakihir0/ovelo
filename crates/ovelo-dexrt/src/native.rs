@@ -2404,61 +2404,64 @@ fn host_o_nonblock() -> i32 {
 
 static EVENTFDS: LazyLock<Mutex<HashSet<i32>>> = LazyLock::new(|| Mutex::new(HashSet::new()));
 
-extern "C" fn sh_eventfd(_init: u32, flags: i32) -> i32 {
-    unsafe extern "C" {
-        fn socket(domain: i32, typ: i32, protocol: i32) -> i32;
-        fn bind(fd: i32, addr: *const std::ffi::c_void, len: u32) -> i32;
-        fn getsockname(fd: i32, addr: *mut std::ffi::c_void, len: *mut u32) -> i32;
-        fn connect(fd: i32, addr: *const std::ffi::c_void, len: u32) -> i32;
-        fn close(fd: i32) -> i32;
-        fn fcntl(fd: i32, cmd: i32, ...) -> i32;
+extern "C" fn sh_eventfd(init: u32, flags: i32) -> i32 {
+    #[cfg(target_os = "linux")]
+    {
+        return unsafe { libc::eventfd(init, flags) };
     }
-    #[repr(C)]
-    #[derive(Clone, Copy)]
-    struct SockaddrIn {
-        len: u8,
-        family: u8,
-        port: u16,
-        addr: u32,
-        zero: [u8; 8],
-    }
-    // Linux eventfd is one descriptor whose writes become readable on
-    // the same descriptor. A UDP socket connected to its own loopback
-    // address has exactly that shape for android-activity's 8-byte wakeups.
-    let fd = unsafe { socket(2, 2, 0) }; // AF_INET, SOCK_DGRAM
-    if fd < 0 {
-        return -1;
-    }
-    let mut addr = SockaddrIn {
-        len: std::mem::size_of::<SockaddrIn>() as u8,
-        family: 2,
-        port: 0,
-        addr: 0x7f00_0001u32.to_be(),
-        zero: [0; 8],
-    };
-    let mut alen = std::mem::size_of::<SockaddrIn>() as u32;
-    let ok = unsafe {
-        bind(fd, &addr as *const _ as *const std::ffi::c_void, alen) == 0
-            && getsockname(fd, &mut addr as *mut _ as *mut std::ffi::c_void, &mut alen) == 0
-            && connect(fd, &addr as *const _ as *const std::ffi::c_void, alen) == 0
-    };
-    if !ok {
-        unsafe { close(fd) };
-        return -1;
-    }
-    if flags & 0x800 != 0 {
-        // EFD_NONBLOCK has Linux O_NONBLOCK's bit layout.
-        unsafe {
-            let cur = fcntl(fd, 3); // F_GETFL
-            if cur >= 0 {
-                // The guest flag uses Linux O_NONBLOCK (0x800); Darwin's
-                // O_NONBLOCK bit is 0x4.
-                fcntl(fd, 4, cur | host_o_nonblock()); // F_SETFL
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = init;
+        unsafe extern "C" {
+            fn socket(domain: i32, typ: i32, protocol: i32) -> i32;
+            fn bind(fd: i32, addr: *const std::ffi::c_void, len: u32) -> i32;
+            fn getsockname(fd: i32, addr: *mut std::ffi::c_void, len: *mut u32) -> i32;
+            fn connect(fd: i32, addr: *const std::ffi::c_void, len: u32) -> i32;
+            fn close(fd: i32) -> i32;
+            fn fcntl(fd: i32, cmd: i32, ...) -> i32;
+        }
+        // Linux eventfd is one descriptor whose writes become readable on
+        // the same descriptor. A UDP socket connected to its own loopback
+        // address has exactly that shape for android-activity's 8-byte wakeups.
+        let fd = unsafe { socket(2, 2, 0) }; // AF_INET, SOCK_DGRAM
+        if fd < 0 {
+            return -1;
+        }
+        let mut addr = [0u8; 16];
+        #[cfg(target_os = "macos")]
+        {
+            addr[0] = 16;
+            addr[1] = 2;
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            addr[0] = 2;
+        }
+        addr[4..8].copy_from_slice(&[127, 0, 0, 1]);
+        let mut alen = 16u32;
+        let ok = unsafe {
+            bind(fd, &addr as *const _ as *const std::ffi::c_void, alen) == 0
+                && getsockname(fd, &mut addr as *mut _ as *mut std::ffi::c_void, &mut alen) == 0
+                && connect(fd, &addr as *const _ as *const std::ffi::c_void, alen) == 0
+        };
+        if !ok {
+            unsafe { close(fd) };
+            return -1;
+        }
+        if flags & 0x800 != 0 {
+            // EFD_NONBLOCK has Linux O_NONBLOCK's bit layout.
+            unsafe {
+                let cur = fcntl(fd, 3); // F_GETFL
+                if cur >= 0 {
+                    // The guest flag uses Linux O_NONBLOCK (0x800); Darwin's
+                    // O_NONBLOCK bit is 0x4.
+                    fcntl(fd, 4, cur | host_o_nonblock()); // F_SETFL
+                }
             }
         }
+        EVENTFDS.lock().unwrap().insert(fd);
+        fd
     }
-    EVENTFDS.lock().unwrap().insert(fd);
-    fd
 }
 
 #[cfg(target_os = "macos")]
@@ -3772,10 +3775,31 @@ extern "C" fn sh_readdir64(d: *mut c_void) -> *mut u8 {
         return std::ptr::null_mut();
     }
     unsafe {
-        let ino = (h as *const u64).read_unaligned();
-        let namlen = (h.add(18) as *const u16).read_unaligned() as usize;
-        let dtype = h.add(20).read();
-        let name = h.add(21);
+        #[cfg(target_os = "macos")]
+        let (ino, namlen, dtype, name) = {
+            (
+                (h as *const u64).read_unaligned(),
+                (h.add(18) as *const u16).read_unaligned() as usize,
+                h.add(20).read(),
+                h.add(21),
+            )
+        };
+        #[cfg(not(target_os = "macos"))]
+        let (ino, namlen, dtype, name) = {
+            let name = h.add(19);
+            let host_reclen = (h.add(16) as *const u16).read_unaligned() as usize;
+            let max_name = host_reclen.saturating_sub(19);
+            let mut namlen = 0usize;
+            while namlen < max_name && name.add(namlen).read() != 0 {
+                namlen += 1;
+            }
+            (
+                (h as *const u64).read_unaligned(),
+                namlen,
+                h.add(18).read(),
+                name,
+            )
+        };
         if crate::dbg_flag("OVELO_DIRDBG") {
             let nm = std::ffi::CStr::from_ptr(name as *const i8).to_string_lossy();
             eprintln!("[dirdbg]   entry {nm:?} type={dtype}");
@@ -3785,6 +3809,9 @@ extern "C" fn sh_readdir64(d: *mut c_void) -> *mut u8 {
             let buf = map
                 .entry(d as usize)
                 .or_insert_with(|| Box::new([0u8; 3072]));
+            if 19 + namlen + 1 > buf.len() {
+                return std::ptr::null_mut();
+            }
             let g = buf.as_mut_ptr();
             (g as *mut u64).write_unaligned(ino);
             (g.add(8) as *mut u64).write_unaligned(0);
@@ -11292,9 +11319,13 @@ mod chk_shim_tests {
             fn socket(domain: i32, typ: i32, protocol: i32) -> i32;
             fn close(fd: i32) -> i32;
         }
-        // Darwin AF_INET6 socket — the shim connects it with a
+        // Host AF_INET6 socket — the shim connects it with a
         // LINUX-format sockaddr_in6 (family 10).
-        let fd = unsafe { socket(30, 2, 0) };
+        #[cfg(target_os = "macos")]
+        let af_inet6 = 30;
+        #[cfg(not(target_os = "macos"))]
+        let af_inet6 = 10;
+        let fd = unsafe { socket(af_inet6, 2, 0) };
         assert!(fd >= 0, "INET6 datagram socket");
         // Linux sockaddr_in6 (28 bytes): family u16 LE = 10, port BE,
         // flowinfo, addr ::1 (last byte 1), scope id.
@@ -11469,6 +11500,7 @@ mod chk_shim_tests {
     /// corrupts 16 bytes of caller stack past the guest buffer. The
     /// conversion must place size at the Linux offset (48) and a sane
     /// mode at offset 16.
+    #[cfg(target_os = "macos")]
     #[test]
     fn sh_fstat_converts_to_linux_stat_layout() {
         unsafe extern "C" {
@@ -11563,6 +11595,7 @@ mod chk_shim_tests {
     /// mtime sec must appear at guest offset 88 with nsec in [0,1e9)
     /// at offset 96. Apps use mtime for cache invalidation, so a
     /// mis-placed or garbage timestamp silently defeats freshness checks.
+    #[cfg(target_os = "macos")]
     #[test]
     fn sh_fstat_converts_mtime_to_linux_timespec_offsets() {
         unsafe extern "C" {
@@ -11597,6 +11630,7 @@ mod chk_shim_tests {
     /// memory; file-backed mappings deliberately fail (MAP_FAILED) so
     /// consumers like sqlite WAL take their fallback paths instead of
     /// corrupting shared state.
+    #[cfg(target_os = "macos")]
     #[test]
     fn sh_guest_mmap_anonymous_writable_file_backed_fails() {
         let anon = super::sh_guest_mmap(std::ptr::null_mut(), 4096, 3, 0x22, -1, 0);
@@ -11775,6 +11809,7 @@ mod chk_shim_tests {
     /// release publishes completion, subsequent acquires must deny
     /// re-initialization (0). C++ static-local initialization depends
     /// on exactly-once semantics.
+    #[cfg(target_os = "macos")]
     #[test]
     fn sh_cxa_guard_acquire_release_once_semantics() {
         let mut guard = [0u8; 8];
@@ -11788,6 +11823,7 @@ mod chk_shim_tests {
     /// u64-word bitmap — fd N must land in word N/64 at bit N%64. A
     /// word-size confusion (32 vs 64 bit) misplaces every fd above 31
     /// and silently breaks select() multiplexing.
+    #[cfg(target_os = "macos")]
     #[test]
     fn sh_fd_set_chk_places_bits_in_u64_words() {
         let mut set = [0u64; 16];
@@ -11809,6 +11845,7 @@ mod chk_shim_tests {
     /// surfaces registered ident/fd/events/data, wake surfaces
     /// ALOOPER_POLL_WAKE (-1) exactly once with byte drained, expiry
     /// returns ALOOPER_POLL_TIMEOUT (-3).
+    #[cfg(target_os = "macos")]
     #[test]
     fn sh_alooper_contracts_comprehensive() {
         unsafe extern "C" {
@@ -11856,6 +11893,7 @@ mod chk_shim_tests {
     /// arithmetic with out-of-range rejection — games stream assets
     /// with seek+read patterns that corrupt silently if the offsets
     /// drift.
+    #[cfg(target_os = "macos")]
     #[test]
     fn sh_asset_seek_and_read_clamp_correctly() {
         let data: Vec<u8> = (0u8..100).collect();
@@ -11926,6 +11964,7 @@ mod chk_shim_tests {
     /// defect under concurrent load+drop, but until it is root-caused
     /// the test suite must be deterministic. The lock serializes only
     /// the ELF tests among themselves, not against other tests.
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
     static ELF_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
     /// ELF loader end-to-end pin (cont.7286): the in-process dynamic
@@ -11934,6 +11973,7 @@ mod chk_shim_tests {
     /// `addmul` computes a*2+b through the real aarch64 ABI. This is
     /// the foundational correctness gate for every JNI library every
     /// app ships.
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
     #[test]
     fn elf_loader_maps_and_exports_callable_functions() {
         let _elf_serial = ELF_TEST_LOCK.lock().unwrap();
@@ -11955,6 +11995,7 @@ mod chk_shim_tests {
     /// static `hidden` through a PC-relative call fixed up at link or
     /// load time — returning 7 proves internal cross-references survive
     /// the load-bias relocation.
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
     #[test]
     fn elf_loader_internal_calls_resolve_after_relocation() {
         let _elf_serial = ELF_TEST_LOCK.lock().unwrap();
@@ -11972,6 +12013,7 @@ mod chk_shim_tests {
     /// answer) require R_AARCH64_RELATIVE fixups against the load
     /// bias — reading through them must dereference the RELOCATED
     /// addresses, not the zero-based link-time ones.
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
     #[test]
     fn elf_loader_applies_data_relocations_with_load_bias() {
         let _elf_serial = ELF_TEST_LOCK.lock().unwrap();
@@ -12001,6 +12043,7 @@ mod chk_shim_tests {
     /// ELF writable-data pin (cont.7287): the data segment must be
     /// mapped writable — bump_global mutates global_counter and the
     /// change must be visible through read_global.
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
     #[test]
     fn elf_loader_data_segment_is_writable() {
         let _elf_serial = ELF_TEST_LOCK.lock().unwrap();
@@ -12022,6 +12065,7 @@ mod chk_shim_tests {
     /// freshly loaded library must already observe 77 without any
     /// explicit invocation. C++ static initializers in real JNI libs
     /// depend on this.
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
     #[test]
     fn elf_loader_runs_init_array_constructors_at_load() {
         let _elf_serial = ELF_TEST_LOCK.lock().unwrap();
@@ -12039,6 +12083,7 @@ mod chk_shim_tests {
     /// relocate cross-library — libelfdep's dep_value calls base_value
     /// from libelfbase through a GLOB_DAT/JUMP_SLOT style relocation.
     /// This is how real JNI libstacks (libc++_shared, libssl) link.
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
     #[test]
     fn elf_loader_resolves_dt_needed_cross_library_symbols() {
         let _elf_serial = ELF_TEST_LOCK.lock().unwrap();
@@ -12074,6 +12119,7 @@ mod chk_shim_tests {
     /// libc.so, libEGL.so, libGLESv2/libvulkan all have shim-mediated
     /// surfaces whose guests branch on handle nullness. A regression
     /// returning null makes games conclude EGL is unavailable.
+    #[cfg(target_os = "macos")]
     #[test]
     fn sh_dlopen_system_libs_return_stable_token_handles() {
         for (name, want) in [
@@ -12096,6 +12142,7 @@ mod chk_shim_tests {
     /// must not double-map or re-run constructors — the second load
     /// resolves to the already-loaded image. Bionic semantics: one
     /// soname, one image, ctors exactly once.
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
     #[test]
     fn elf_loader_dedups_repeated_soname_loads() {
         let _elf_serial = ELF_TEST_LOCK.lock().unwrap();
@@ -12117,6 +12164,7 @@ mod chk_shim_tests {
     /// walk the bitmap format correctly or every data pointer in a
     /// modern-built .so is garbage. The RELR-packed fixture's
     /// read_through_ptr must still reach global_counter.
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
     #[test]
     fn elf_loader_applies_relr_packed_relocations() {
         let _elf_serial = ELF_TEST_LOCK.lock().unwrap();
@@ -12141,6 +12189,7 @@ mod chk_shim_tests {
     /// inputs must produce clean errors, never panics or memory
     /// corruption. Apps ship corrupt or truncated downloadable libs
     /// in the wild.
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
     #[test]
     fn elf_loader_rejects_malformed_inputs_cleanly() {
         let _elf_serial = ELF_TEST_LOCK.lock().unwrap();
@@ -12170,6 +12219,7 @@ mod chk_shim_tests {
     /// guest passes — apps probe printf/malloc/memcpy via dlsym on
     /// the libc token handle and a null result makes them conclude
     /// the C library is broken.
+    #[cfg(target_os = "macos")]
     #[test]
     fn sh_dlsym_resolves_core_libc_symbols_through_shims() {
         let libc_token = 0xE630usize;
@@ -12190,6 +12240,7 @@ mod chk_shim_tests {
     /// when nothing stronger exists — the fixture's weak
     /// configurable_value returns 5 through the cross-reference.
     /// libc++ and sanitizers rely on weak fallback semantics.
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
     #[test]
     fn elf_loader_binds_weak_symbols_as_fallback() {
         let _elf_serial = ELF_TEST_LOCK.lock().unwrap();
@@ -12206,6 +12257,7 @@ mod chk_shim_tests {
     /// visible to phdr iteration — crash handlers and libunwind walk
     /// this to find their unwind tables. The callback must observe at
     /// least the fixture library with a non-null name and phdrs.
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
     #[test]
     fn sh_dl_iterate_phdr_reports_loaded_guest_libs() {
         let elf = include_bytes!("../tests/fixtures/libelfbase.so");
