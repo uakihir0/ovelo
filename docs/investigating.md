@@ -46188,3 +46188,5 @@ cont.7272 — sh_fstat_converts_to_linux_stat_layout pin GREEN (+1 test, native.
 cont.7272 — planisphere ASTRONOMY FLAGSHIP: full star chart with correct constellation lines/labels + correct ecliptic/horizon circles + correct Sun position + correct live header 2026-12-14 16:28 GMT-08:00 00:28 UTC 51.31,9.49 Mag:6 — deep astronomy math end-to-end (AstroClock/Planetario sibling).
 
 cont.7273 — sh_readdir64_converts_to_linux_dirent_layout pin GREEN (+1 test, native.rs ~1437 total): Darwin dirent→asm-generic dirent64 repacking — d_ino@0, d_reclen u16@16 (>=20), d_type@18, name@19 non-empty — verified over live /tmp enumeration. ref census re-confirmed isolated: 8.00 allocs/call — evidence ref-dispatch-confirm-cont7273.log.gz. Next: deep rotation; native lanes remaining — stat nsec timestamps conversion, epoll ET/ONESHOT semantics pins, mmap flag translation.
+
+cont.7273 — swatchbeatclock correct Swatch Internet Time render (@688.21 with correct decimal-beat precision — live clock pipeline). survivalmanual/ehhelper/backlogtracker dense positives.
