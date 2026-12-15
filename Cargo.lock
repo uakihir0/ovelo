@@ -2142,6 +2142,7 @@ dependencies = [
  "ovelo-dex",
  "ovelo-error",
  "ovelo-ui",
+ "p256",
  "quick-xml",
  "rusqlite",
  "rustls",

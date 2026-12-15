@@ -19491,6 +19491,9 @@ fn iv_spec_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
 }
 
 pub(crate) const P_CIPHER_AAD: u64 = 0xFFFD_FF30;
+/// Signature algorithm family discriminator ("RSA"/"ECDSA"/"ECDSA-P1363")
+/// — the digest in P_DATA is shared, the verify branch keys on this.
+pub(crate) const P_SIG_FAMILY: u64 = 0xFFFD_FF31;
 pub(crate) const P_KS_MODES: u64 = 0xFFFD_FF5D;
 pub(crate) const P_KS_PADS: u64 = 0xFFFD_FF22;
 pub(crate) const P_KS_KEYSIZE: u64 = 0xFFFD_FF23;
@@ -20305,6 +20308,31 @@ fn rsa_pkcs1_verify(spki_der: &[u8], sig: &[u8], digest_info: &[u8]) -> bool {
     em == want
 }
 
+/// ECDSA P-256 verification: the SPKI carries the uncompressed point,
+/// the signature arrives DER-encoded for the classic java algorithms or
+/// as fixed-width r‖s for the P1363 variants (jwt ES256 wire format).
+/// Verify is over the PRE-HASHED digest — the hash already happened in
+/// the digest-generic lane above.
+fn ecdsa_p256_verify(spki_der: &[u8], sig: &[u8], hash: &[u8], p1363: bool) -> bool {
+    use p256::ecdsa::signature::hazmat::PrehashVerifier;
+    let Ok((_, spki)) = x509_parser::x509::SubjectPublicKeyInfo::from_der(spki_der) else {
+        return false;
+    };
+    let Ok(x509_parser::public_key::PublicKey::EC(ec)) = spki.parsed() else {
+        return false;
+    };
+    let Ok(vk) = p256::ecdsa::VerifyingKey::from_sec1_bytes(ec.data()) else {
+        return false;
+    };
+    let parsed_sig = if p1363 {
+        p256::ecdsa::Signature::from_slice(sig).ok()
+    } else {
+        p256::ecdsa::Signature::from_der(sig).ok()
+    };
+    let Some(psig) = parsed_sig else { return false };
+    vk.verify_prehash(hash, &psig).is_ok()
+}
+
 /// java.security.Signature state machine: initVerify captures the key,
 /// update accumulates bytes, verify runs RSA PKCS#1 v1.5. Only the RSA
 /// digest variants exist so far — ECDSA needs P-256 curve math, which is
@@ -20318,11 +20346,18 @@ fn signature_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
         "getInstance" => {
             let alg = args.get(1).and_then(|v| sv(vm, *v)).unwrap_or_default();
             let norm = alg.to_ascii_uppercase().replace(['-', '_'], "");
-            let digest = match norm.as_str() {
-                "SHA1WITHRSA" => "SHA1",
-                "SHA256WITHRSA" => "SHA256",
-                "SHA384WITHRSA" => "SHA384",
-                "SHA512WITHRSA" => "SHA512",
+            let (digest, family) = match norm.as_str() {
+                "SHA1WITHRSA" => ("SHA1", "RSA"),
+                "SHA256WITHRSA" => ("SHA256", "RSA"),
+                "SHA384WITHRSA" => ("SHA384", "RSA"),
+                "SHA512WITHRSA" => ("SHA512", "RSA"),
+                "SHA1WITHECDSA" => ("SHA1", "ECDSA"),
+                "SHA256WITHECDSA" => ("SHA256", "ECDSA"),
+                "SHA384WITHECDSA" => ("SHA384", "ECDSA"),
+                "SHA512WITHECDSA" => ("SHA512", "ECDSA"),
+                "SHA256WITHECDSAINP1363FORMAT" => ("SHA256", "ECDSA-P1363"),
+                "SHA384WITHECDSAINP1363FORMAT" => ("SHA384", "ECDSA-P1363"),
+                "SHA512WITHECDSAINP1363FORMAT" => ("SHA512", "ECDSA-P1363"),
                 _ => {
                     return Err(vm.throw_builtin(
                         "Ljava/security/NoSuchAlgorithmException;",
@@ -20334,6 +20369,8 @@ fn signature_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
             if let V::Ref(hh) = h {
                 let dv = jstr(vm, digest);
                 pseudo_set(vm, hh, P_DATA, dv);
+                let fv = jstr(vm, family);
+                pseudo_set(vm, hh, P_SIG_FAMILY, fv);
             }
             Some(h)
         }
@@ -20408,6 +20445,13 @@ fn signature_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
                 }
                 _ => Vec::new(),
             };
+            let family = pseudo_get(vm, this, P_SIG_FAMILY)
+                .and_then(|v| sv(vm, v))
+                .unwrap_or_else(|| "RSA".to_string());
+            if family.starts_with("ECDSA") {
+                let ok = ecdsa_p256_verify(&key_der, &sig, &hash, family == "ECDSA-P1363");
+                return Ok(Some(Some(V::I32(ok as i32))));
+            }
             let Some(prefix) = rsa_digest_info_prefix(&digest) else {
                 return Err(vm.throw_builtin(
                     "Ljava/security/SignatureException;",
@@ -36228,6 +36272,82 @@ mod aes_kat_tests {
         };
         assert!(na > nb, "validity window must be positive: {nb}..{na}");
         assert_eq!(na - nb, 10 * 365 * 24 * 3600 * 1000, "3650-day window in ms");
+    }
+
+    /// ECDSA P-256 oracle (cont.7399): SHA256withECDSA (DER signature)
+    /// and SHA256withECDSAinP1363Format (jwt ES256 wire format) against
+    /// a real openssl prime256v1 signature of "hello world". Passkeys,
+    /// Sign in with Apple, and modern jwt auth all verify ES256 through
+    /// exactly this chain.
+    #[test]
+    fn ecdsa_p256_signature_verifies_der_and_p1363() {
+        use crate::V;
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let spki = hex("3059301306072a8648ce3d020106082a8648ce3d03010703420004376bdaf17460ffd18d965f76dea605a8a6cdeeec0859a2f77b310544105cfbdff4e835af74041e9d4fddf881c7b5cee9e28839bb51af077c12214ee894071fcc");
+        let der_sig = hex("3044022020dc0e954b46e5bd291da69073a6be81f7473718c5d9cd517f9ddb8a7783d1f3022012306e010965fd119d65d78fb396fe9cf287bdac8ffc37026ed4ae9cce072ae8");
+        let p1363_sig = hex("20dc0e954b46e5bd291da69073a6be81f7473718c5d9cd517f9ddb8a7783d1f312306e010965fd119d65d78fb396fe9cf287bdac8ffc37026ed4ae9cce072ae8");
+        let msg = b"hello world";
+
+        let key = crate::jdk::host(
+            &mut vm,
+            "Ljava/security/PublicKey;",
+            crate::HostState::Key { algorithm: "EC".into(), bytes: spki },
+        );
+
+        for (alg, sig_bytes, label) in [
+            ("SHA256withECDSA", &der_sig, "der"),
+            ("SHA256withECDSAinP1363Format", &p1363_sig, "p1363"),
+        ] {
+            let alg_str = crate::jdk::jstr(&mut vm, alg);
+            let s = match super::signature_call(&mut vm, "getInstance", &[V::Ref(0), alg_str]) {
+                Ok(Some(Some(v))) => v,
+                _ => panic!("getInstance {alg} unhandled"),
+            };
+            if super::signature_call(&mut vm, "initVerify", &[s, key]).is_err() { panic!("initVerify"); }
+            let msg_arr = vm.heap.alloc(crate::Obj::Array {
+                elem: "B".into(),
+                data: msg.iter().map(|&b| V::I32(b as i32)).collect(),
+            });
+            if super::signature_call(&mut vm, "update", &[s, V::Ref(msg_arr), V::I32(0), V::I32(msg.len() as i32)]).is_err() { panic!("update"); }
+            let sig_arr = vm.heap.alloc(crate::Obj::Array {
+                elem: "B".into(),
+                data: sig_bytes.iter().map(|&b| V::I32(b as i32)).collect(),
+            });
+            let ok = match super::signature_call(&mut vm, "verify", &[s, V::Ref(sig_arr)]) {
+                Ok(Some(Some(V::I32(x)))) => x,
+                _ => panic!("verify {label}"),
+            };
+            assert_eq!(ok, 1, "genuine {label} signature must verify");
+
+            // tampered: flip one bit in the signature — must not verify
+            let mut bad = sig_bytes.clone();
+            let n = bad.len();
+            bad[n - 1] ^= 1;
+            if super::signature_call(&mut vm, "initVerify", &[s, key]).is_err() { panic!("initVerify2"); }
+            let msg_arr2 = vm.heap.alloc(crate::Obj::Array {
+                elem: "B".into(),
+                data: msg.iter().map(|&b| V::I32(b as i32)).collect(),
+            });
+            if super::signature_call(&mut vm, "update", &[s, V::Ref(msg_arr2), V::I32(0), V::I32(msg.len() as i32)]).is_err() { panic!("update2"); }
+            let bad_arr = vm.heap.alloc(crate::Obj::Array {
+                elem: "B".into(),
+                data: bad.iter().map(|&b| V::I32(b as i32)).collect(),
+            });
+            let ok2 = match super::signature_call(&mut vm, "verify", &[s, V::Ref(bad_arr)]) {
+                Ok(Some(Some(V::I32(x)))) => x,
+                _ => panic!("verify2 {label}"),
+            };
+            assert_eq!(ok2, 0, "bit-flipped {label} signature must not verify");
+        }
     }
 
 }
