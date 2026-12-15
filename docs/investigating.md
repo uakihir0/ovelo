@@ -46425,3 +46425,5 @@ cont.7314 — mhgendatabase mixed: correct detailed changelog dialog (correct ve
 cont.7315 — neutriNote CE FMT-LEAK SMOKING GUN: correct current datetime (Monday, Dec 14, 2026 6:19 PM — date pipeline correct) alongside LITERAL template-token leak "JustNowPastPrefix JustNowPattern JustNowPastSuffix" — proves the mechanism: pattern lookup fails and placeholder NAMES concatenate verbatim into output. Canonical fmt-leak family evidence.
 
 cont.7316 — bouncy (dozingcat) GAME #40: START GAME fires to correct full pinball table (wireframe + correct bumpers/rollovers) with correct score/ball-count HUD; taps launch ball — white ball visible in shooter lane + ball-count indicator decremented (hollow) + plunger gauge correct. Live physics pipeline end-to-end.
+
+cont.7317 — wallet_test (schildbach bitcoin) positive: correct REQUEST/SEND COINS + correct safety disclaimer.
