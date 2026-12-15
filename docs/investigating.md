@@ -47666,3 +47666,5 @@ cont.7649 — tobiasbielefeld.solitaire: stuck at solid splash at 9s negative.
 cont.7650 — billthefarmer print positive: styled help text with correct hyperlink spans renders. triplecamel info render positive. jabralibre/iyps moderate.
 
 cont.7651 — yucata envoy positive render: correct auth-required degraded state (Games waiting/total X + incomplete login message). Needs credentials.
+
+cont.7651b — klingonassistant dark empty-state render; translator nocap; sanskritbasics/grocerymanager sparse.
