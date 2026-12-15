@@ -48981,3 +48981,5 @@ cont.7793: base64 contract probes all healthy — RFC 4648 encode vector (hello/
 cont.7794: File path contract probes all healthy — getName/getParent/isAbsolute/exists-false. Harness trap: File objects construct via host(vm, F, HostState::Path) not a ctor call (host-only framework classes never fire direct ctors — existing file_roundtrip/file_ops probes already used this correctly).
 
 cont.7795: reference/thread contract probes all healthy — WeakReference referent get/clear-null, Thread currentThread/getName/interrupted. Harness lesson banked: host-object ctor probes need the receiver as args[0] with referent at args[1]; passing only the referent makes slot_put a no-op and the probe vacuous.
+
+cont.7796: DecimalFormat contract probes all healthy — #,##0 grouping, 0.00 padding, #.## optional decimals, negative sign.
