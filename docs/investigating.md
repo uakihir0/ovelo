@@ -49584,3 +49584,15 @@ Menu-to-board chains likely verify en masse — queued for batch probing.
 Sweep classifier upgraded: quantized-color-count (blank=6, content=12+)
 replaces stddev which noise-inflated blanks (koler/devtoys false
 positives).
+
+cont.7830 (feature: StringJoiner merge/setEmptyValue/length): the
+joiner backing Collectors.joining had constructor/add/toString only —
+merge was missing entirely and emptyValue semantics absent. merge now
+appends the other's content with OUR delimiter (empty other no-op,
+empty self adopts content without a leading delimiter), emptyValue
+replaces the whole output of an empty joiner, length counts the full
+toString shape. Pins for merge content/delimiter and emptyValue
+replacement. Test-authoring trap re-hit and fixed: inserting a probe
+before a `fn` whose `#[test]` attribute sits ABOVE the anchor detaches
+the attribute from the original test — always anchor on the attribute
+line itself, not the fn line.
