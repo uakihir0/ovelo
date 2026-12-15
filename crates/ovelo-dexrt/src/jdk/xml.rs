@@ -210,7 +210,19 @@ fn parse_text_xml(input: &str) -> Vec<TextXmlEvent> {
     let mut scopes: Vec<HashMap<String, String>> = vec![HashMap::new()];
     let mut open: Vec<(TextXmlElement, Vec<String>)> = Vec::new();
 
-    while let Ok(event) = reader.read_event() {
+    loop {
+        let event = match reader.read_event() {
+            Ok(e) => e,
+            Err(e) => {
+                // XmlPullParser contract: malformed input throws at the
+                // error position — never silently truncate (the document
+                // loss is invisible data corruption otherwise).
+                out.push(TextXmlEvent::Malformed {
+                    message: e.to_string(),
+                });
+                return out;
+            }
+        };
         let empty = matches!(event, quick_xml::events::Event::Empty(_));
         match event {
             quick_xml::events::Event::Start(e) | quick_xml::events::Event::Empty(e) => {
@@ -462,6 +474,9 @@ fn text_code(e: &TextXmlEvent) -> i32 {
         TextXmlEvent::End(_) => END_TAG,
         TextXmlEvent::Text(_) => 4,
         TextXmlEvent::StartPrefixMapping { .. } | TextXmlEvent::EndPrefixMapping { .. } => -1,
+        // The cursor only ever lands here after next() already threw —
+        // report the event as unrecognized rather than a false tag type.
+        TextXmlEvent::Malformed { .. } => -1,
     }
 }
 
@@ -537,6 +552,16 @@ fn text_pull_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<O
         ))),
         "next" | "nextToken" => {
             let ev = text_advance(vm, h);
+            if let Some(TextXmlEvent::Malformed { message }) = &ev {
+                // XmlPullParser contract — malformed input throws at the
+                // error position, every time the cursor is advanced into
+                // it (apps catching and retrying keep failing loud).
+                vm.host_throw_builtin(
+                    "Lorg/xmlpull/v1/XmlPullParserException;",
+                    &format!("malformed XML: {message}"),
+                );
+                return Ok(Some(Some(V::I32(-1))));
+            }
             if crate::dbg_flag("RAFDBG") {
                 static TRACES: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
                 let n = TRACES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -1310,6 +1335,14 @@ pub(crate) fn sax_parse(vm: &mut Vm, input_source: u32, handler: u32) -> Rt<()> 
     vm.call_virtual_rt(handler, "startDocument", &[])?;
     for event in events.iter().skip(1) {
         match event {
+            TextXmlEvent::Malformed { message } => {
+                // SAX contract: malformed input is a fatal parse error,
+                // not silent truncation.
+                return Err(vm.throw_builtin(
+                    "Lorg/xml/sax/SAXParseException;",
+                    &format!("malformed XML: {message}"),
+                ));
+            }
             TextXmlEvent::StartDocument | TextXmlEvent::EndDocument => {}
             TextXmlEvent::StartPrefixMapping { prefix, uri } => {
                 let prefix = jdynstr(vm, prefix);
@@ -2060,6 +2093,34 @@ pub(crate) fn serializer_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// cont.7526 defect #30 pin: malformed XML must NOT silently
+    /// truncate — the event stream ends with a Malformed marker that
+    /// the pull parser throws on, instead of a false EndDocument.
+    #[test]
+    fn malformed_xml_marks_error_instead_of_truncating() {
+        use crate::value::TextXmlEvent;
+        // binary garbage is unambiguously malformed
+        let garbage: String = (0u8..32).map(|c| c as char).collect();
+        let mut saw_malformed = false;
+        // critically: no FALSE EndDocument after malformed truncation —
+        // either the doc is well-formed (EndDocument present, no Malformed)
+        // or it is not (Malformed present, no EndDocument).
+        for input in ["<root><child>", "<a><b></a>", "<>garbage</>", &format!("<r>{garbage}")] {
+            let evs = super::parse_text_xml(input);
+            let has_malformed = evs.iter().any(|e| matches!(e, TextXmlEvent::Malformed { .. }));
+            let has_end = evs.iter().any(|e| matches!(e, TextXmlEvent::EndDocument));
+            saw_malformed |= has_malformed;
+            if has_malformed {
+                assert!(!has_end, "malformed docs must not end with a false EndDocument: {input}");
+            }
+        }
+        assert!(saw_malformed, "at least one malformed shape must be detected");
+        // valid docs still end properly — regression guard
+        let good = super::parse_text_xml("<a><b/></a>");
+        assert!(matches!(good.last(), Some(TextXmlEvent::EndDocument)));
+        assert!(!good.iter().any(|e| matches!(e, TextXmlEvent::Malformed { ..})));
+    }
+
     /// cont.7525b: end-to-end event-stream oracle for namespaced XML —
     /// element/attr namespace resolution, prefix-mapping event ordering,
     /// and text/entity/CDATA content flow, pinned against hand-computed

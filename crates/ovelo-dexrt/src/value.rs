@@ -818,6 +818,10 @@ pub enum TextXmlEvent {
     EndPrefixMapping { prefix: String },
     /// `XmlPullParser.END_DOCUMENT`.
     EndDocument,
+    /// Malformed input — the pull-parser contract throws
+    /// XmlPullParserException when the cursor reaches this event
+    /// rather than silently truncating the document.
+    Malformed { message: String },
 }
 
 /// One `XmlPullParser` event inside an [`HostState::Xml`] stream.
