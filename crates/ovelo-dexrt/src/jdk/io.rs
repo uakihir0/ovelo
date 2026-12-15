@@ -1365,9 +1365,24 @@ pub(crate) fn call(
             _ => Vec::new(),
         };
         if args.len() > 3 {
-            let off = i64v(args[2]).max(0) as usize;
-            let len = i64v(args[3]).max(0) as usize;
-            bytes = bytes.into_iter().skip(off).take(len).collect();
+            // java contract: ByteArrayInputStream(byte[], off, len) throws
+            // IndexOutOfBoundsException for negative off/len or off+len
+            // past the array end — the max(0) clamps silently shifted the
+            // window instead (same family as defects #76/#77).
+            let raw_off = i64v(args[2]);
+            let raw_len = i64v(args[3]);
+            let total = bytes.len() as i64;
+            if raw_off < 0 || raw_len < 0 || raw_off + raw_len > total {
+                return Err(vm.throw_builtin(
+                    "Ljava/lang/IndexOutOfBoundsException;",
+                    &format!("off {raw_off} len {raw_len} array {total}"),
+                ));
+            }
+            bytes = bytes
+                .into_iter()
+                .skip(raw_off as usize)
+                .take(raw_len as usize)
+                .collect();
         }
         if let Some(V::Ref(this)) = args.first() {
             if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(*this) {
@@ -6346,6 +6361,17 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
         return Ok(Some(None));
     }
     // Byte-backed streams (raw resources, assets): real reads.
+    let read_buf_len: usize = if name == "read" {
+        match args.get(1) {
+            Some(&V::Ref(bh)) if bh != 0 => match vm.heap.get(bh) {
+                Some(Obj::Array { data: d, .. }) => d.len(),
+                _ => 0,
+            },
+            _ => 0,
+        }
+    } else {
+        0
+    };
     if let Some(Obj::Host {
         desc: stream_desc,
         state: HostState::Bytes(data, pos),
@@ -6363,15 +6389,34 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                         V::I32(-1)
                     })));
                 }
-                // read(byte[]) / read(byte[], off, len)
+                // read(byte[]) / read(byte[], off, len) — java contract:
+                // null buffer NPEs; negative off/len or off+len past the
+                // buffer end throws IndexOutOfBoundsException. The max(0)
+                // clamps instead silently shifted the write window and
+                // dst.get_mut dropped the overflow bytes on the floor.
                 let buf = match args.get(1) {
                     Some(&V::Ref(h)) => h,
                     _ => 0,
                 };
+                if buf == 0 {
+                    return Err(vm.throw_builtin(
+                        "Ljava/lang/NullPointerException;",
+                        "read null buffer",
+                    ));
+                }
+                let buf_len = read_buf_len;
                 let (mut off, mut want) = (0usize, usize::MAX);
                 if args.len() > 3 {
-                    off = i64v(args[2]).max(0) as usize;
-                    want = i64v(args[3]).max(0) as usize;
+                    let raw_off = i64v(args[2]);
+                    let raw_len = i64v(args[3]);
+                    if raw_off < 0 || raw_len < 0 || raw_off + raw_len > buf_len as i64 {
+                        return Err(vm.throw_builtin(
+                            "Ljava/lang/IndexOutOfBoundsException;",
+                            &format!("off {raw_off} len {raw_len} buffer {buf_len}"),
+                        ));
+                    }
+                    off = raw_off as usize;
+                    want = raw_len as usize;
                 } else if args.len() == 2 {
                     want = first_array_len.unwrap_or(usize::MAX);
                 }
@@ -40888,6 +40933,125 @@ mod json_stringer_tests {
 
 
 #[cfg(test)]
+mod bais_bounds_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn bais_vm() -> (crate::Vm, V) {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let payload = vm.alloc_array("B", vec![V::I32(1), V::I32(2), V::I32(3), V::I32(4)]);
+        let h = host(&mut vm, "Ljava/io/ByteArrayInputStream;", HostState::Empty);
+        let _ = crate::jdk::call(
+            &mut vm,
+            "Ljava/io/ByteArrayInputStream;",
+            "<init>",
+            "([B)V",
+            &[h, payload],
+        );
+        (vm, h)
+    }
+
+    /// defect #83 pin: the constructor must throw IndexOutOfBoundsException
+    /// for a negative or overflowing window — never silently shift it.
+    #[test]
+    fn bais_constructor_negative_offset_throws() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let payload = vm.alloc_array("B", vec![V::I32(1), V::I32(2), V::I32(3), V::I32(4)]);
+        let h = host(&mut vm, "Ljava/io/ByteArrayInputStream;", HostState::Empty);
+        let r = crate::jdk::call(
+            &mut vm,
+            "Ljava/io/ByteArrayInputStream;",
+            "<init>",
+            "([BII)V",
+            &[h, payload, V::I32(-1), V::I32(2)],
+        );
+        assert!(matches!(r, Err(_)), "negative constructor offset must throw");
+        let r2 = crate::jdk::call(
+            &mut vm,
+            "Ljava/io/ByteArrayInputStream;",
+            "<init>",
+            "([BII)V",
+            &[h, payload, V::I32(3), V::I32(2)],
+        );
+        assert!(matches!(r2, Err(_)), "overflowing constructor window must throw");
+    }
+
+    /// defect #83 pin: read(byte[],off,len) bounds violations throw
+    /// IndexOutOfBoundsException; a null buffer NPEs.
+    #[test]
+    fn bais_read_bounds_violations_throw() {
+        let (mut vm, h) = bais_vm();
+        let buf = vm.alloc_array("B", vec![V::I32(0); 8]);
+        let r = crate::jdk::call(
+            &mut vm,
+            "Ljava/io/ByteArrayInputStream;",
+            "read",
+            "([BII)I",
+            &[h, buf, V::I32(-1), V::I32(2)],
+        );
+        assert!(matches!(r, Err(_)), "negative read offset must throw");
+        let r2 = crate::jdk::call(
+            &mut vm,
+            "Ljava/io/ByteArrayInputStream;",
+            "read",
+            "([BII)I",
+            &[h, buf, V::I32(6), V::I32(3)],
+        );
+        assert!(matches!(r2, Err(_)), "overflowing read window must throw");
+        let r3 = crate::jdk::call(
+            &mut vm,
+            "Ljava/io/ByteArrayInputStream;",
+            "read",
+            "([BII)I",
+            &[h, V::Ref(0), V::I32(0), V::I32(2)],
+        );
+        assert!(matches!(r3, Err(_)), "null read buffer must throw");
+    }
+
+    /// Regression pin: valid windows still serve the real bytes.
+    #[test]
+    fn bais_valid_window_reads_real_bytes() {
+        let (mut vm, h) = bais_vm();
+        let buf = vm.alloc_array("B", vec![V::I32(0); 8]);
+        let r = crate::jdk::call(
+            &mut vm,
+            "Ljava/io/ByteArrayInputStream;",
+            "read",
+            "([BII)I",
+            &[h, buf, V::I32(2), V::I32(4)],
+        );
+        match r {
+            Ok(Some(Some(V::I32(n)))) => assert_eq!(n, 4),
+            _ => panic!("valid read unresolved"),
+        }
+        if let Some(crate::Obj::Array { data, .. }) = vm.heap.get(match buf {
+            V::Ref(bh) => bh,
+            _ => 0,
+        }) {
+            assert_eq!(data[2], V::I32(1), "bytes land at the window offset");
+            assert_eq!(data[3], V::I32(2));
+        }
+    }
+}
+
 mod available_locales_tests {
     use crate::jdk::*;
 
