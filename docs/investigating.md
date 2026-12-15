@@ -47203,3 +47203,5 @@ cont.7562 — siteswapgenerator: correct form render, GENERATE fires+navigates B
 cont.7563 — superfreeze onboarding correct; shareviahttp correct PICK FILES chrome (file-picker gated); ttrss/freifunk sparse/blank.
 
 cont.7564 — boardgameclock DEEP CHAIN partial: SKIP→NEW GAME→setup form (Game Name/Mode/CHESS CLOCK/1h 0m 0s/Round 5m correct w/ overlap defects)→CONFIRM→player-list screen all correct. "Add a player" fires but expansion content blank — chain stalls at player creation. 4-level navigation verified, final step negative.
+
+cont.7565 — passwordgenerator: template cards render but titles clipped to single glyph + card taps no effect — card hit-negative/content-clip negative.
