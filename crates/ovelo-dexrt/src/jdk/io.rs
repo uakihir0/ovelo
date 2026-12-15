@@ -20308,6 +20308,67 @@ fn rsa_pkcs1_verify(spki_der: &[u8], sig: &[u8], digest_info: &[u8]) -> bool {
     em == want
 }
 
+/// RSA PKCS#1 v1.5 type-2 encryption: EM = 00 02 PS 00 M with PS a
+/// random nonzero string of at least 8 bytes. Public-key only — the
+/// dominant app shape is encrypting small secrets (session keys,
+/// license payloads) with a server-provided public key; on-device
+/// decryption normally involves AndroidKeyStore keys whose private
+/// material never leaves hardware, which no software runtime can honor
+/// either.
+fn rsa_pkcs1_encrypt(spki_der: &[u8], plaintext: &[u8]) -> Option<Vec<u8>> {
+    use num_bigint::BigUint;
+    let (_, spki) = x509_parser::x509::SubjectPublicKeyInfo::from_der(spki_der).ok()?;
+    let x509_parser::public_key::PublicKey::RSA(rsa) = spki.parsed().ok()? else {
+        return None;
+    };
+    let n = BigUint::from_bytes_be(rsa.modulus);
+    let e = BigUint::from_bytes_be(rsa.exponent);
+    let k = n.bits().div_ceil(8) as usize;
+    if plaintext.len() + 11 > k {
+        return None;
+    }
+    let ps_len = k - plaintext.len() - 3;
+    let mut em = Vec::with_capacity(k);
+    em.extend_from_slice(&[0x00, 0x02]);
+    // nonzero random padding from the OS entropy source
+    let mut seed = vec![0u8; ps_len * 2];
+    if let Ok(mut f) = std::fs::File::open("/dev/urandom") {
+        use std::io::Read as _;
+        let _ = f.read_exact(&mut seed);
+    }
+    let mut filled = 0usize;
+    for b in seed {
+        if filled == ps_len {
+            break;
+        }
+        if b != 0 {
+            em.push(b);
+            filled += 1;
+        }
+    }
+    if filled < ps_len {
+        // entropy read failure fallback — counter bytes, still nonzero
+        while filled < ps_len {
+            em.push((filled as u8).max(1));
+            filled += 1;
+        }
+    }
+    em.push(0x00);
+    em.extend_from_slice(plaintext);
+    let m = BigUint::from_bytes_be(&em);
+    if m >= n {
+        return None;
+    }
+    let c = m.modpow(&e, &n);
+    let cb = c.to_bytes_be();
+    let mut out = vec![0u8; k];
+    if cb.len() > k {
+        return None;
+    }
+    out[k - cb.len()..].copy_from_slice(&cb);
+    Some(out)
+}
+
 /// ECDSA P-256 verification: the SPKI carries the uncompressed point,
 /// the signature arrives DER-encoded for the classic java algorithms or
 /// as fixed-width r‖s for the P1363 variants (jwt ES256 wire format).
@@ -21273,6 +21334,29 @@ pub(crate) fn cipher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Opti
                     ),
                     _ => (Vec::new(), Vec::new(), true, Vec::new(), String::new(), true),
                 };
+                // RSA/ECB/PKCS1Padding — public-key encryption of small
+                // payloads (license schemes, session-key transport).
+                // Decryption requires private material Android apps
+                // almost never hold in software — honest failure.
+                if algo.starts_with("RSA") {
+                    if !encrypt {
+                        return Err(vm.throw_builtin(
+                            "Ljavax/crypto/IllegalBlockSizeException;",
+                            "RSA decryption requires private-key material — unimplemented",
+                        ));
+                    }
+                    // the key bytes ARE the spki der (keyfactory output)
+                    let key_der = key.clone();
+                    match rsa_pkcs1_encrypt(&key_der, &data) {
+                        Some(ct) => return Ok(Some(Some(byte_arr(vm, &ct)))),
+                        None => {
+                            return Err(vm.throw_builtin(
+                                "Ljavax/crypto/IllegalBlockSizeException;",
+                                "RSA input too long or key unparseable",
+                            ))
+                        }
+                    }
+                }
                 // AES-GCM (Tink keysets, EncryptedSharedPreferences):
                 // JCA appends the 16-byte tag to the ciphertext, which is
                 // exactly what the aes-gcm crate produces/consumes.
@@ -36532,6 +36616,49 @@ mod aes_kat_tests {
         assert!(super::chacha20_poly1305_open(&key, &nonce, &aad, &bad2).is_none(), "corrupt ct");
         // wrong aad fails too
         assert!(super::chacha20_poly1305_open(&key, &nonce, &[], &sealed).is_none(), "wrong aad");
+    }
+
+    /// RSA/ECB/PKCS1Padding encryption oracle (cont.7401): encryption
+    /// is randomized so the oracle inverts mathematically — decrypt
+    /// c^d mod n with the openssl private exponent, strip the type-2
+    /// padding, and the original plaintext must emerge. License-check
+    /// and session-key-transport schemes encrypt exactly this way.
+    #[test]
+    fn rsa_pkcs1_encrypt_inverts_with_private_key() {
+        let spki = hex("30820122300d06092a864886f70d01010105000382010f003082010a0282010100f6c458aecfca9f8c259b59c4d8ec41ddc881dda691dadbb8d1fafe357301cc6e3f75d67949de00d35457a75ea853227e980e01b6ddff700f02fcf3e98fe233d3e18ac7e51771d9b81841a31b8aba36c453deb3b421661bcf87036d38efa9b3aca1b09e96b2bbeaeca4e55e67e4d29b4a295b29b57e5c0381e84d9cc65711117c1eeaaf198beee997b8178f785b65771cc3eb7fb2b79a514b12042879497b974579dbf124df1da1670d0dac4e09a3f9ddce07ff10448c5b90ba6e51d077aec75b242d78f3c2c2f2392243db37ee181c77eda9cfce836de10010433a015051311552247954c7ba0ef280c5a2b14e6451f97b4da6971d336a9be3c2b1df2c8081eb0203010001");
+        let d_hex = hex("08daffd3274d8778827ab24a25fe2358afbc139eedee75b4f85e64c66fb044fa406f536b75fe704049cab40cc5227a0c4788ec928a21cc6aad7ea182bfc819e6095ab854d876659e345d357f64d05f59e92806a69d7ba59546d0f0ce9f4325a2cbe45a8ee077ffeb85d48282a5f4d1721adf427e58bc14e02425df288d442e89f3917389e6bc1c73633fe822fed2a408dba61251bdac13ccdb8247fc6a76c886e6c343868590abfe9b53013f48985197999cd215380d5f7661acb6e82c01b0449ed3fb41f6ec69dc7ad0b7b75984d39acbe1b0639c9f1a17070202bbcc0f6f5424e82284a83db5ee6b0ad453061922b0036c62674727d1fb6bb6e3ecbc1340f9");
+        let msg = b"session-key-0123456789";
+        use num_bigint::BigUint;
+
+        let ct = super::rsa_pkcs1_encrypt(&spki, msg).expect("encrypt");
+        assert_eq!(ct.len(), 256, "RSA-2048 ciphertext is the modulus byte length");
+
+        // mathematical inversion: m = c^d mod n, then unpad
+        use x509_parser::prelude::FromDer as _;
+        let (_, spki_parsed) = x509_parser::x509::SubjectPublicKeyInfo::from_der(&spki).unwrap();
+        let x509_parser::public_key::PublicKey::RSA(rsa) = spki_parsed.parsed().unwrap() else {
+            panic!("not rsa");
+        };
+        let n = BigUint::from_bytes_be(rsa.modulus);
+        let c = BigUint::from_bytes_be(&ct);
+        let d = BigUint::from_bytes_be(&d_hex);
+        let m = c.modpow(&d, &n);
+        let mb = m.to_bytes_be();
+        let mut em = vec![0u8; 256];
+        em[256 - mb.len()..].copy_from_slice(&mb);
+        assert_eq!(em[0], 0x00, "padding type byte 0");
+        assert_eq!(em[1], 0x02, "type-2 random padding");
+        // nonzero PS then zero separator then message
+        let sep = em.iter().skip(2).position(|&b| b == 0).expect("separator") + 2;
+        assert!(sep - 2 >= 8, "padding string at least 8 bytes");
+        for &b in &em[2..sep] {
+            assert_ne!(b, 0, "padding bytes must be nonzero");
+        }
+        assert_eq!(&em[sep + 1..], msg, "plaintext recovers exactly");
+
+        // randomness: two encryptions of the same plaintext differ
+        let ct2 = super::rsa_pkcs1_encrypt(&spki, msg).expect("encrypt2");
+        assert_ne!(ct, ct2, "type-2 padding must randomize the ciphertext");
     }
 
 }
