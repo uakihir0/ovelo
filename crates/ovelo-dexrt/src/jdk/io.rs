@@ -31344,6 +31344,48 @@ mod regex_matcher_tests {
         assert!(matches!(server_socket_channel_call(&mut vm, "isOpen", &[ch]), Ok(Some(Some(V::I32(0))))));
     }
 
+    /// cont.7515b: channel IO must honor the REAL ByteBuffer window —
+    /// guest code uses ByteBuffer.allocate (Slot-backed with base/pos/
+    /// limit pseudos), not raw arrays. Position must advance exactly by
+    /// the bytes transferred, so a second read lands after the first.
+    #[test]
+    fn nio_channel_read_write_use_real_bytebuffer_windows() {
+        let mut vm = test_dex_vm();
+        vm.granted_permissions.insert("android.permission.INTERNET".into());
+        let probe = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let port = probe.local_addr().unwrap().port() as i32;
+        drop(probe);
+        let Some(Some(ch)) = server_socket_channel_call(&mut vm, "open", &[]).ok().flatten() else { panic!() };
+        let addr = vm.alloc_host("Ljava/net/InetSocketAddress;", HostState::Empty);
+        inet_socket_address_call(&mut vm, "<init>", &[V::Ref(addr), V::I32(port)]);
+        server_socket_channel_call(&mut vm, "bind", &[ch, V::Ref(addr)]).ok();
+        let mut peer = std::net::TcpStream::connect(("127.0.0.1", port as u16)).unwrap();
+        let Ok(Some(Some(sc))) = server_socket_channel_call(&mut vm, "accept", &[ch]) else { panic!() };
+        use std::io::Write as _;
+        peer.write_all(b"abcdef").unwrap();
+        // real slot-backed ByteBuffer.allocate(8)
+        let buf = match nio_call(&mut vm, "Ljava/nio/ByteBuffer;", "allocate", &[V::Ref(0), V::I32(8)]) {
+            Ok(Some(Some(v))) => v,
+            other => panic!("allocate failed"),
+        };
+        let V::Ref(bufh) = buf else { panic!() };
+        let rr = socket_channel_call(&mut vm, "read", &[sc, buf]);
+        assert_eq!(rr.ok().flatten().flatten(), Some(V::I32(6)));
+        // position advanced exactly by the transfer
+        let pos = pseudo_get(&vm, bufh, P_BBUF_POS).map(i32v).unwrap_or(-1);
+        assert_eq!(pos, 6, "buffer position must advance by the read count");
+        // content landed in the backing array at base+0
+        let (back, abs, _rem) = bb_window(&vm, bufh).unwrap();
+        if let Some(Obj::Array { data, .. }) = vm.heap.get(back) {
+            let got: Vec<u8> = data[..6].iter().map(|v| i32v(*v) as u8).collect();
+            assert_eq!(&got, b"abcdef");
+        } else {
+            panic!("backing must be array");
+        }
+        let _ = abs;
+        server_socket_channel_call(&mut vm, "close", &[ch]).ok();
+    }
+
     #[test]
     fn server_socket_wildcard_bind_honors_requested_port() {
         let mut vm = test_dex_vm();
