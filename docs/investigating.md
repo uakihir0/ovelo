@@ -46623,3 +46623,5 @@ cont.7354 — REAL DEFECT FIXED #2 (utf16-unit counting): line_starts counted ch
 cont.7356 — devinettes partial chain positive: riddle-list tap fires → correct Sphinx riddle opens + TEXT INPUT VERIFIED ("man" typed into guess field correctly) but image-submit button hit-negative — text-input positive + image-button hit-negative specimen.
 
 cont.7357 — secuso PIN Mnemonic keypad verified: digit taps register correctly in display ("124" entered) — View-based custom keypad input pipeline positive, reinforcing the View-vs-compose keypad asymmetry (OpenCalculator compose keypad negative vs working View keypads).
+
+cont.7358 — wortmuehle high-fidelity German word game render (correct 3x3 letter grid with correct umlaut + correct Scrabble point values + correct German UI) + interaction positive (input caused letter rearrangement — board state change verified; exact tap attribution ambiguous).
