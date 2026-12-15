@@ -11585,6 +11585,36 @@ mod chk_shim_tests {
         );
         unsafe { close(fd) };
     }
+
+    /// mmap emulation semantics pin (cont.7276): anonymous mappings are
+    /// satisfied from the guest malloc zone and must yield writable
+    /// memory; file-backed mappings deliberately fail (MAP_FAILED) so
+    /// consumers like sqlite WAL take their fallback paths instead of
+    /// corrupting shared state.
+    #[test]
+    fn sh_guest_mmap_anonymous_writable_file_backed_fails() {
+        let anon = super::sh_guest_mmap(std::ptr::null_mut(), 4096, 3, 0x22, -1, 0);
+        assert_ne!(anon as usize, usize::MAX, "anonymous mmap succeeds");
+        assert!(!anon.is_null());
+        unsafe {
+            (anon as *mut u8).write(0x5a);
+            assert_eq!((anon as *const u8).read(), 0x5a, "anonymous mapping is writable");
+        }
+        assert_eq!(super::sh_guest_munmap(anon, 4096), 0);
+        unsafe extern "C" {
+            fn close(fd: i32) -> i32;
+        }
+        let path = b"/tmp/ovelo-mmap-pin-7276 ";
+        let fd = super::sh_open(path.as_ptr() as *const i8, 0x42, 0o644);
+        assert!(fd >= 0);
+        let backed = super::sh_guest_mmap(std::ptr::null_mut(), 4096, 3, 0x2, fd, 0);
+        assert_eq!(
+            backed as usize,
+            usize::MAX,
+            "file-backed mmap deliberately fails so WAL consumers fall back"
+        );
+        unsafe { close(fd) };
+    }
 }
 
 #[cfg(test)]
