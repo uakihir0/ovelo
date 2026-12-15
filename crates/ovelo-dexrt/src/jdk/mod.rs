@@ -8770,6 +8770,7 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
         | "Ljavax/crypto/SecretKeyFactory;"
         | "Ljavax/crypto/spec/IvParameterSpec;"
         | "Ljavax/crypto/spec/PBEKeySpec;"
+        | "Ljavax/crypto/spec/PBEParameterSpec;"
         | "Ljavax/crypto/spec/GCMParameterSpec;" => &[OBJ],
         // JCA: PrivateKey extends Key — apps branching on key type
         // (cipher init validation, keychain inspection) need the link.
