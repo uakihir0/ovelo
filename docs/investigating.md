@@ -46455,3 +46455,5 @@ cont.7302 — parallel-segv scope correction (data-backed, downgrading cont.7298
 cont.7323 — hungarian.rings high-fidelity render positive: correct glossy pink sphere + correct bead-ring letters spelling HUNGARIAN in colored beads + correct red rotation arrows — complex canvas shading correct.
 
 cont.7303 — sh_emutls_cells_stable_distinct_and_initialized pin GREEN first-try (+1 test, native.rs ~1467 total): emutls contract — stable per (control,thread), distinct controls never alias, initializer copied, zero-fill without init. deep census 7.02 (2105ns) — evidence deep-throw-confirm-cont7303.log.gz. Next: shallow rotation; remaining cheap shim lanes thinning — candidates: strlcpy/strlcat truncating semantics, pthread_key emulation, or gnu-hash hand-mutated fixture lane.
+
+cont.7324 — chessclock REALTIME COUNTDOWN VERIFIED: tap starts bottom clock — 9:53 correct 7s-elapsed countdown + correct blue active-player underline + correct pause-icon state swap + opponent clock correctly frozen/dimmed 10:00. Real-time timer pipeline end-to-end.
