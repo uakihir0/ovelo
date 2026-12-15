@@ -46754,5 +46754,10 @@ cont.7395 — claytablet partial: correct cuneiform-styled tool buttons but draw
 cont.7396 — NLWeer live-data flagship: correct Netherlands rain radar with accurate coastline + live precipitation patches over North Sea/provinces — live KNMI meteorological network pipeline end-to-end.
 <<<<<<< HEAD
 
+cont.7397 — dumberkit calculator negative: correct shell + correct empty-state prompt but keypad area empty (keypad missing — compose keypad negative family consistent).
+
+cont.7398 — luftlinie correct high-fidelity empty state with accurate crow vector art.
+
+cont.7399 — Conversations (major XMPP client) onboarding chain positive: CREATE NEW ACCOUNT fires → correct provider-selection screen (accurate copy + correct back arrow state change) — navigation chain verified.
 cont.7397 — scalar census 4.00 (614ns) evidence scalar-confirm-cont7382.log.gz. LANE OPENING (in flight): java.security.Signature RSA PKCS#1 v1.5 verification implemented end-to-end — X509EncodedKeySpec byte carrier + KeyFactory.generatePublic X.509 SPKI parsing (x509-parser, RSA modulus/exponent extraction) + Signature state machine (getInstance SHA1/256/384/512withRSA validation, initVerify/update/verify) + rsa_pkcs1_verify core (num-bigint modpow — dep already present — with exact k-byte EM comparison against 00 01 FF…00 DigestInfo). Motivation: jwt RS256 verification in app auth flows and license-check schemes — entire chain was absent before (Signature class was plumbing-only). Pin rsa_sha256_signature_verifies_through_jca_chain uses a real openssl-generated RSA-2048 signature of "hello world" — genuine verifies=1, tampered message verifies=0.
 >>>>>>> cc48f9af959cf61089a1344448f9c42994a22f9f
