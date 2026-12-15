@@ -48442,7 +48442,15 @@ u>150 census classifier is FOOLED by blank white windows; corrected
 metric is interior crop (x45-385,y60-835 of 428x880) stdev — use that
 for future census automation.
 
-cont.7757b — flip_a_coin listener-gap RECLASSIFIED: the apk ships zero
-layout XML — it is a programmatic/compose ui, so the FLIP 'button has no
-P_LISTENER' observation is the known compose-hit family (compose widgets
-never register view listeners), not a distinct registration-path defect.
+cont.7757b — flip_a_coin listener-gap deepened, NOT compose: the apk
+ships zero layout XML AND zero androidx.compose refs — the ui is fully
+programmatic STOCK widgets. dex refs: setOnClickListener x1,
+onTouchEvent x2, performClick x2. A single setOnClickListener call site
+exists yet P_LISTENER never lands — candidates: (a) the call throws or
+is never reached (the listener object construction may depend on a
+failed upstream init), (b) the listener registers on a view instance
+that is later replaced/recreated so the RENDERED instance is not the
+LISTENING instance — a view-identity/rebuild mismatch, or (c) onTouch
+override path (x2 refs) handles taps instead and the missing P_LISTENER
+is correct behavior with the defect lying in touch dispatch to overrides.
+Needs a OVELO_TOUCHDBG registration-trace probe to discriminate.
