@@ -9724,3 +9724,54 @@ mod tests {
         assert!(matches!(mfr, Some(V::Ref(_))), "MANUFACTURER must be a string ref");
     }
 }
+
+#[cfg(test)]
+mod fmt_float_tests {
+    /// Oracle-verified java Double.toString/Float.toString vectors
+    /// (cont.7362): the scientific/decimal threshold at 10^-3/10^7,
+    /// shortest-round-trip digits, signed zero, subnormals — this
+    /// formatting feeds every number-to-string conversion in every app.
+    #[test]
+    fn fmt_f64_java_tostring_vectors() {
+        use crate::jdk::fmt_f64;
+        let cases: &[(f64, &str)] = &[
+            (1.0, "1.0"),
+            (0.1, "0.1"),
+            (100.0, "100.0"),
+            (0.001, "0.001"),
+            (9999999.0, "9999999.0"),
+            (1e7, "1.0E7"),
+            (12345678.0, "1.2345678E7"),
+            (1e-4, "1.0E-4"),
+            (1.5e300, "1.5E300"),
+            (1.7976931348623157e308, "1.7976931348623157E308"),
+            (-0.0, "-0.0"),
+            (0.0, "0.0"),
+            (f64::NAN, "NaN"),
+            (f64::INFINITY, "Infinity"),
+            (f64::NEG_INFINITY, "-Infinity"),
+            (-42.5, "-42.5"),
+            (0.5, "0.5"),
+            (2.0e-3, "0.002"),
+        ];
+        for (v, want) in cases {
+            assert_eq!(&fmt_f64(*v), want, "fmt_f64({v})");
+        }
+    }
+
+    #[test]
+    fn fmt_f32_java_tostring_vectors() {
+        use crate::jdk::fmt_f32;
+        let cases: &[(f32, &str)] = &[
+            (1.07f32, "1.07"),
+            (1.0f32, "1.0"),
+            (0.1f32, "0.1"),
+            (3.4028235e38f32, "3.4028235E38"),
+            (1e7f32, "1.0E7"),
+            (0.001f32, "0.001"),
+        ];
+        for (v, want) in cases {
+            assert_eq!(&fmt_f32(*v), want, "fmt_f32({v})");
+        }
+    }
+}

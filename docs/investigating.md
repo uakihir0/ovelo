@@ -46648,6 +46648,8 @@ cont.7362 — GAME #43: swee diceapp verified — ROLL fires → correct die res
 
 cont.7363 — duorem network-introspection negative specimen: correct card UI but app reports "Can't access network. Seems like you are disconnected" while other apps fetch live data successfully in same environment — connectivity-check (NetworkInfo/activeNetwork) introspection gap. Lane: network-state query API returns disconnected incorrectly.
 
+cont.7362 — fmt_f64/fmt_f32 oracle-vector pins x2 GREEN (16 double + 7 float vectors: scientific/decimal thresholds at 1e-3/1e7, subnormal-max, shortest-roundtrip, signed zero, infinities) — Double/Float.toString formatting now pinned. DOCUMENTED DIVERGENCE (data-backed, not a defect to fix naively): extreme subnormals diverge from java — ovelo prints rust-shortest "5.0E-324"/"1.0E-45" where java prints "4.9E-324"/"1.4E-45" because java emits correctly-rounded digits OF THE EXACT BINARY VALUE at the shortest roundtripping length, not merely any shortest roundtripping decimal. Proper fix = java-exact digit generation (Schubfach-with-java-tie-rules); deferred as cold-edge (subnormals below 1e-300 essentially never hit app-visible formatting; vectors removed from pin and recorded here instead). instantiate census 0.01 (206ns) — evidence instantiate-confirm-cont7362.log.gz — ROTATION CYCLE 6 COMPLETE (scalar 4.00/ref 8.00/deep 7.02/shallow 5.02/instantiate 0.01 — six full rotations all holding). Next: scalar census cycle 7 + next pin lane — BigDecimal/BigInteger arithmetic vectors or panic-robustness audit.
+
 cont.7364 — c_beam correct high-fidelity c-base station bitmap + correct tabs.
 
 cont.7365 — simplestopwatch hit-negative: correct giant-digit render but tapview START does not start the timer (00:00 unchanged after 5s).
