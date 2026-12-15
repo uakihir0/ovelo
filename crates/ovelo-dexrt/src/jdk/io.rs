@@ -37621,6 +37621,25 @@ mod coder_result_tests {
         assert!(t.is_err(), "throwException on malformed must throw");
     }
 
+    /// catch-type resolution: MalformedInputException must be catchable
+    /// as CharacterCodingException and IOException — the parentage chain
+    /// is what guest try/catch dispatch consults.
+    #[test]
+    fn malformed_input_exception_catchable_as_character_coding() {
+        assert!(crate::jdk::desc_is_a(
+            "Ljava/nio/charset/MalformedInputException;",
+            "Ljava/nio/charset/CharacterCodingException;"
+        ));
+        assert!(crate::jdk::desc_is_a(
+            "Ljava/nio/charset/MalformedInputException;",
+            "Ljava/io/IOException;"
+        ));
+        assert!(crate::jdk::desc_is_a(
+            "Ljava/nio/charset/UnmappableCharacterException;",
+            "Ljava/io/IOException;"
+        ));
+    }
+
     /// underflow stays a non-error — the honest decoding of the
     /// dominant result kind must not regress.
     #[test]
