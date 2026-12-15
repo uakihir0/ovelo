@@ -47001,3 +47001,6 @@ cont.7488b — wave: org.asnelt.derandom exact PRNG-predictor UI (Input/Predicti
 
 cont.7489b — starcom.snd WebRadio: STREAMING WORKFLOW VERIFIED — PLAY tapview fires, button transitions to STOP = playback state machine engaged for TechnoBase.fm network stream. View-based tapview chains reliable; coordinate-conversion drift only affects raw canvas taps.
 cont.7490b — eu.ryuu.screeps: webview error-state renders (connection error dialog with correct chrome) — screeps server unreachable/auth-required; honest negative. freemap.hikar dark render (GL terrain family).
+
+cont.7491 — com.xmission.trevin.android.tangram: menu chain VERIFIED — RANDOM PUZZLE fires to exact puzzle screen (goal silhouette top-right, piece tray with exact ×2 piece counts, Exit/Goal tangram-shaped icons) — canvas drag untested (drag-input negative family).
+cont.7492 — wave: net.sourceforge.wifiremoteplay exact settings render; com.foxdebug.acode contentful editor; org.scoutant.rpn blank-ish (u=79); tranquilstopwatch black (u=77); activitylauncher blank (u=78).
