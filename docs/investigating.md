@@ -48441,3 +48441,8 @@ blank white (stdev 0) — true NOWIN-content specimen. NOTE: the mean-px
 u>150 census classifier is FOOLED by blank white windows; corrected
 metric is interior crop (x45-385,y60-835 of 428x880) stdev — use that
 for future census automation.
+
+cont.7757b — flip_a_coin listener-gap RECLASSIFIED: the apk ships zero
+layout XML — it is a programmatic/compose ui, so the FLIP 'button has no
+P_LISTENER' observation is the known compose-hit family (compose widgets
+never register view listeners), not a distinct registration-path defect.
