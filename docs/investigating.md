@@ -46890,3 +46890,5 @@ cont.7442 — billthefarmer accordion high-fidelity render: correct mother-of-pe
 
 cont.7443 — fsclock fullscreen clock live seconds ticking verified (real-time clock render).
 cont.7423 — DES/3DES CIPHER LANE OPENED: javax.crypto.Cipher "DES"/"DESede" transformations implemented (CBC+ECB, PKCS5/7 at 8-byte blocks, 16-byte two-key DESede K1-replication leniency, 8-byte IV generation for the family, getBlockSize 8-vs-16 reporting). Legacy enterprise/banking apps encrypting with DESede/CBC/PKCS5Padding previously got hollow objects that fed plaintext into the AES path. Pins: des_cipher_matches_openssl_oracles (openssl enc vectors byte-exact for all four transformations, encrypt AND decrypt roundtrip through the real getInstance/init/doFinal dispatch) + desede_two_key_replication_matches_three_key. ref census 8.00 (867ns) evidence ref-confirm-cont7423.log.gz. Suite 1570 green. NOTE openssl 3.x single-DES needs -provider legacy for oracle generation.
+
+cont.7444 — babydots high-contrast shape canvas live (shapes animate/rearrange between frames; tap-spawn pipeline plausible-positive).
