@@ -48867,3 +48867,10 @@ conclusion: compose hitframe + compose custom-canvas rendering are the
 two remaining blockers for the entire modern game tier.
 
 cont.7787: Optional + Iterator contract probes all healthy — ofNullable-empty/orElse-fallback/of-null-NPE/get-empty-throws/present-roundtrip/orElseThrow-empty; iterator walks/exhausted-throws/remove-writeback/remove-before-next-IllegalState/remove-twice-IllegalState. Even the IllegalState subfamily is correctly implemented.
+
+cont.7788 — batch: starcom.snd WebRadio PLAY→STOP state transition
+VERIFIED — clickview PLAY fires and the button flips to STOP (playback
+state machine engaged; actual audio output unverifiable visually).
+SpotIt renders settings menu with correct permission introspection
+(red-X Notifications Access state). Timer+X renders empty state but
+its + FAB is icon-only compose — hitframe-blocked like the rest.
