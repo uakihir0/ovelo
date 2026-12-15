@@ -24677,6 +24677,9 @@ fn inet_address_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Opt
                 .copied()
                 .and_then(|v| sv(vm, v))
                 .unwrap_or_else(|| "localhost".into());
+            if crate::dbg_flag("OVELO_DNSDBG") {
+                eprintln!("[dnsdbg] getAllByName {host_name_s}");
+            }
             // Real resolution: Android resolves through the system resolver
             // and answers one InetAddress per resulting address — apps use
             // the count and the isLanLocal/isSiteLocal classifications for
