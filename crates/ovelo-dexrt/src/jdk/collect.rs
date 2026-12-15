@@ -6442,8 +6442,20 @@ fn objects_static(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
             Some(Some(V::I32(h)))
         }
         "toString" => {
-            let t = v_to_s(vm, args[0]);
-            Some(Some(jstr(vm, &t)))
+            // java contract: toString(null, fallback) returns the
+            // fallback; the fallback argument was ignored entirely
+            // (defect #125). One-arg form yields "null" for null.
+            if is_null(args[0]) {
+                let t = if args.len() > 1 {
+                    sv(vm, args[1]).unwrap_or_else(|| "null".into())
+                } else {
+                    "null".into()
+                };
+                Some(Some(jstr(vm, &t)))
+            } else {
+                let t = v_to_s(vm, args[0]);
+                Some(Some(jstr(vm, &t)))
+            }
         }
         "requireNonNull" => {
             if is_null(args[0]) {
