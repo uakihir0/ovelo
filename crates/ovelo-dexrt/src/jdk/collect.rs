@@ -233,6 +233,12 @@ use std::rc::Rc;
 const P_UNMOD_BACKING: u32 = u32::MAX - 5333;
 const P_ITER_UNMOD: u32 = u32::MAX - 5334;
 const P_ITER_SOURCE: u32 = u32::MAX - 50;
+/// Backing-list length as of iterator creation — the fail-fast
+/// concurrent-modification check compares it against the live length on
+/// every cursor op (defect #90). Size-based by design: it cannot
+/// false-positive on non-structural mutations (set/sort), the failure
+/// direction is a missed detection, never a wrong throw.
+const P_ITER_EXP_SIZE: u32 = u32::MAX - 341;
 const P_ITER_LAST: u32 = u32::MAX - 51;
 const P_ITER_DESC: u32 = u32::MAX - 52;
 /// The value `next`/`previous` last returned — `remove` verifies the
@@ -293,6 +299,23 @@ fn live_list_get(vm: &Vm, h: u32, at: usize) -> Option<V> {
             ..
         }) if !is_cow_desc(desc) => l.get(at).copied(),
         _ => None,
+    }
+}
+
+/// Fail-fast concurrent-modification check (defect #90): the backing
+/// list's live length is compared against the length stamped at
+/// iterator creation. Size-based detection never false-positives on
+/// non-structural mutations (set/sort leave the length untouched) —
+/// the failure direction is a missed detection on size-neutral
+/// modification sequences, never a wrong throw at correct code.
+/// Copy-on-write sources are exempt by spec (snapshot iteration).
+fn iter_cme(vm: &Vm, h: u32) -> bool {
+    let Some(V::I32(exp)) = pseudo_get(vm, h, P_ITER_EXP_SIZE) else {
+        return false;
+    };
+    match live_list_len(vm, h) {
+        Some(len) => len != exp as usize,
+        None => false,
     }
 }
 
@@ -3212,10 +3235,11 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
                             },
                             None => vec![],
                         };
-                        let it = host(vm, "Ljava/util/Iterator;", HostState::Iter(Rc::new(items), 0));
+                        let it = host(vm, "Ljava/util/Iterator;", HostState::Iter(Rc::new(items.clone()), 0));
                         if let V::Ref(ih) = it {
                             pseudo_set(vm, ih, P_ITER_SOURCE, V::Ref(h));
                             pseudo_set(vm, ih, P_ITER_LAST, V::I32(-1));
+                            pseudo_set(vm, ih, P_ITER_EXP_SIZE, V::I32(items.len() as i32));
                         }
                         return Ok(Some(Some(it)));
                     }
@@ -3243,10 +3267,12 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
             } else {
                 "Ljava/util/Iterator;"
             };
+            let exp_size = items.len();
             let it = host(vm, desc, HostState::Iter(Rc::new(items), pos));
             if let V::Ref(ih) = it {
                 pseudo_set(vm, ih, P_ITER_SOURCE, V::Ref(h));
                 pseudo_set(vm, ih, P_ITER_LAST, V::I32(-1));
+                pseudo_set(vm, ih, P_ITER_EXP_SIZE, V::I32(exp_size as i32));
                 if descending {
                     pseudo_set(vm, ih, P_ITER_DESC, V::I32(1));
                 }
@@ -4789,6 +4815,12 @@ fn iter_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
             Some(Some(V::I64(n)))
         }
         "hasNext" | "hasMoreElements" => {
+            if iter_cme(vm, h) {
+                return Err(vm.throw_builtin(
+                    "Ljava/util/ConcurrentModificationException;",
+                    "backing list resized during iteration",
+                ));
+            }
             let desc = matches!(pseudo_get(vm, h, P_ITER_DESC), Some(V::I32(1)));
             let n = match vm.heap.get(h) {
                 Some(Obj::Host {
@@ -4850,6 +4882,12 @@ fn iter_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
             Some(Some(out))
         }
         "next" | "nextElement" => {
+            if iter_cme(vm, h) {
+                return Err(vm.throw_builtin(
+                    "Ljava/util/ConcurrentModificationException;",
+                    "backing list resized during iteration",
+                ));
+            }
             if matches!(
                 vm.heap.get(h),
                 Some(Obj::Host {
@@ -5108,6 +5146,12 @@ fn iter_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
                 }
             }
             pseudo_set(vm, h, P_ITER_LAST, V::I32(-1));
+            // The iterator's own removal is legal in java — re-stamp the
+            // expected size so the fail-fast check doesn't treat it as
+            // external concurrent modification.
+            if let Some(len) = live_list_len(vm, h) {
+                pseudo_set(vm, h, P_ITER_EXP_SIZE, V::I32(len as i32));
+            }
             Some(None)
         }
         "set" | "add" => Some(None),
@@ -13457,6 +13501,74 @@ mod unmodifiable_tests {
 }
 
 #[cfg(test)]
+mod cme_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn list_vm() -> (crate::Vm, V) {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let l = host(
+            &mut vm,
+            "Ljava/util/ArrayList;",
+            HostState::List(vec![V::I32(10), V::I32(20), V::I32(30)]),
+        );
+        (vm, l)
+    }
+
+    /// java contract: iterating an ArrayList while structurally modifying
+    /// it (outside the iterator) throws ConcurrentModificationException
+    /// on the next iterator op.
+    #[test]
+    fn probe_concurrent_modification_detection() {
+        let (mut vm, l) = list_vm();
+        let it = crate::jdk::call(&mut vm, "Ljava/util/ArrayList;", "iterator", "", &[l]);
+        let itv = match it {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("iterator unresolved"),
+        };
+        // consume one element
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/Iterator;", "next", "", &[itv]);
+        // structural modification outside the iterator
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/ArrayList;", "add", "(Ljava/lang/Object;)Z", &[l, V::I32(40)]);
+        // next op must throw CME
+        let r = crate::jdk::call(&mut vm, "Ljava/util/Iterator;", "next", "", &[itv]);
+        assert!(matches!(r, Err(_)), "next after external structural modification must throw CME");
+    }
+
+    /// Regression pin: unmodified iteration completes cleanly.
+    #[test]
+    fn probe_clean_iteration_unaffected() {
+        let (mut vm, l) = list_vm();
+        let it = crate::jdk::call(&mut vm, "Ljava/util/ArrayList;", "iterator", "", &[l]);
+        let itv = match it {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("iterator unresolved"),
+        };
+        let mut count = 0;
+        loop {
+            let hn = crate::jdk::call(&mut vm, "Ljava/util/Iterator;", "hasNext", "", &[itv]);
+            match hn {
+                Ok(Some(Some(V::I32(1)))) => {
+                    let n = crate::jdk::call(&mut vm, "Ljava/util/Iterator;", "next", "", &[itv]);
+                    assert!(matches!(n, Ok(Some(Some(_)))));
+                    count += 1;
+                }
+                _ => break,
+            }
+        }
+        assert_eq!(count, 3, "clean iteration sees all elements");
+    }
+}
+
 mod list_copy_probe_tests {
     use crate::jdk::*;
     use crate::V;
