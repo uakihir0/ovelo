@@ -3799,13 +3799,116 @@ fn localdatetime_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
 }
 
 #[cfg(test)]
+mod time_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    /// java.time contracts: LocalDate.of validates the day-of-month
+    /// against the real calendar — Feb 30 never exists.
+    #[test]
+    fn probe_localdate_invalid_day_throws() {
+        let mut vm = super::tests::tvm();
+        let r = crate::jdk::call(
+            &mut vm,
+            "Ljava/time/LocalDate;",
+            "of",
+            "",
+            &[V::I32(2023), V::I32(2), V::I32(30)],
+        );
+        assert!(matches!(r, Err(_)), "Feb 30 must throw DateTimeException");
+        // Feb 29 2023 (non-leap) must throw; 2024 is leap — legal
+        let r2 = crate::jdk::call(
+            &mut vm,
+            "Ljava/time/LocalDate;",
+            "of",
+            "",
+            &[V::I32(2023), V::I32(2), V::I32(29)],
+        );
+        assert!(matches!(r2, Err(_)), "Feb 29 in a non-leap year must throw");
+        let ok = crate::jdk::call(
+            &mut vm,
+            "Ljava/time/LocalDate;",
+            "of",
+            "",
+            &[V::I32(2024), V::I32(2), V::I32(29)],
+        );
+        assert!(matches!(ok, Ok(_)), "Feb 29 2024 is a real date");
+    }
+
+    /// LocalTime.of(25, 0) — hour out of range throws.
+    #[test]
+    fn probe_localtime_invalid_hour_throws() {
+        let mut vm = super::tests::tvm();
+        let r = crate::jdk::call(
+            &mut vm,
+            "Ljava/time/LocalTime;",
+            "of",
+            "",
+            &[V::I32(25), V::I32(0)],
+        );
+        assert!(matches!(r, Err(_)), "hour 25 must throw");
+        let r2 = crate::jdk::call(
+            &mut vm,
+            "Ljava/time/LocalTime;",
+            "of",
+            "",
+            &[V::I32(23), V::I32(60)],
+        );
+        assert!(matches!(r2, Err(_)), "minute 60 must throw");
+    }
+
+    /// LocalDate.plusDays arithmetic across a month boundary.
+    #[test]
+    fn probe_localdate_plus_days_month_boundary() {
+        let mut vm = super::tests::tvm();
+        let d = crate::jdk::call(
+            &mut vm,
+            "Ljava/time/LocalDate;",
+            "of",
+            "",
+            &[V::I32(2024), V::I32(1), V::I32(31)],
+        );
+        let dv = match d {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("LocalDate.of unresolved"),
+        };
+        let plus = crate::jdk::call(&mut vm, "Ljava/time/LocalDate;", "plusDays", "", &[dv, V::I64(1)]);
+        let pv = match plus {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("plusDays unresolved"),
+        };
+        let month = crate::jdk::call(&mut vm, "Ljava/time/LocalDate;", "getMonthValue", "", &[pv]);
+        let day = crate::jdk::call(&mut vm, "Ljava/time/LocalDate;", "getDayOfMonth", "", &[pv]);
+        match (month, day) {
+            (Ok(Some(Some(V::I32(2)))), Ok(Some(Some(V::I32(1))))) => {}
+            other => panic!("Jan 31 + 1 day must be Feb 1: {:?}", matches!(other, (Ok(_), Ok(_)))),
+        }
+    }
+
+    /// Duration.ofMinutes(90).toHours() truncates toward zero — 1.
+    #[test]
+    fn probe_duration_conversion_truncates() {
+        let mut vm = super::tests::tvm();
+        let d = crate::jdk::call(&mut vm, "Ljava/time/Duration;", "ofMinutes", "", &[V::I64(90)]);
+        let dv = match d {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("ofMinutes unresolved"),
+        };
+        let h = crate::jdk::call(&mut vm, "Ljava/time/Duration;", "toHours", "", &[dv]);
+        match h {
+            Ok(Some(Some(V::I64(1)))) | Ok(Some(Some(V::I32(1)))) => {}
+            other => panic!("90 minutes must truncate to 1 hour: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
 mod tests {
     use super::*;
     use ovelo_dex::testdex::*;
 
     // java.time differential probe — host-JDK oracle facts captured
     // 2026-12. Each assertion is tagged with the oracle output.
-    fn tvm() -> Vm {
+    pub(crate) fn tvm() -> Vm {
         let (bytes, _ix) = build(&[C {
             ext: false, class: "LD;", sup: None, ifaces: &[], sfields: &[], ifields: &[], methods: vec![],
         }]);
