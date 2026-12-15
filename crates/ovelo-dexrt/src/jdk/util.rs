@@ -4010,6 +4010,20 @@ pub(crate) fn call(
                 | "handleAsync"
                 | "whenComplete"
                 | "whenCompleteAsync"
+                | "thenCombine"
+                | "thenCombineAsync"
+                | "thenAcceptBoth"
+                | "thenAcceptBothAsync"
+                | "applyToEither"
+                | "applyToEitherAsync"
+                | "acceptEither"
+                | "acceptEitherAsync"
+                | "runAfterBoth"
+                | "runAfterBothAsync"
+                | "runAfterEither"
+                | "runAfterEitherAsync"
+                | "orTimeout"
+                | "completeOnTimeout"
                 | "completeExceptionally"
                 | "isDone"
                 | "isCompletedExceptionally"
@@ -4186,7 +4200,9 @@ pub(crate) fn call(
                     } else if matches!(
                         name,
                         "thenApply" | "thenAccept" | "thenRun" | "exceptionally" | "whenComplete"
-                        | "thenCompose" | "handle"
+                        | "thenCompose" | "handle" | "thenCombine" | "thenAcceptBoth"
+                        | "applyToEither" | "acceptEither" | "runAfterBoth" | "runAfterEither"
+                        | "orTimeout" | "completeOnTimeout"
                     ) {
                         // Chain continuations were silent no-ops returning
                         // the SAME future — downstream stages observed the
@@ -4272,6 +4288,79 @@ pub(crate) fn call(
                                         .unwrap_or(V::Ref(0)),
                                     _ => V::Ref(0),
                                 },
+                                "thenCombine" => {
+                                    // BiFunction over both completed
+                                    // values — the eager world has both
+                                    // already, so combination is direct.
+                                    let other_val = args.get(1).copied().and_then(|o| match o {
+                                        V::Ref(oh) => slot_of(vm, oh),
+                                        _ => None,
+                                    });
+                                    match (args.get(2).copied(), src_val) {
+                                        (Some(V::Ref(f)), Some(val)) if f != 0 => vm
+                                            .call_virtual_rt(
+                                                f,
+                                                "apply",
+                                                &[val, other_val.unwrap_or(V::Ref(0))],
+                                            )?
+                                            .unwrap_or(V::Ref(0)),
+                                        _ => V::Ref(0),
+                                    }
+                                }
+                                "thenAcceptBoth" => {
+                                    let other_val = args.get(1).copied().and_then(|o| match o {
+                                        V::Ref(oh) => slot_of(vm, oh),
+                                        _ => None,
+                                    });
+                                    if let (Some(V::Ref(c)), Some(val)) =
+                                        (args.get(2).copied(), src_val)
+                                    {
+                                        if c != 0 {
+                                            let _ = vm.call_virtual_rt(
+                                                c,
+                                                "accept",
+                                                &[val, other_val.unwrap_or(V::Ref(0))],
+                                            )?;
+                                        }
+                                    }
+                                    V::Ref(0)
+                                }
+                                "applyToEither" => match (args.get(2).copied(), src_val) {
+                                    // either-completion is racy by
+                                    // contract; the source's own value
+                                    // is the deterministic lenient pick.
+                                    (Some(V::Ref(f)), Some(val)) if f != 0 => vm
+                                        .call_virtual_rt(f, "apply", &[val])?
+                                        .unwrap_or(V::Ref(0)),
+                                    _ => V::Ref(0),
+                                },
+                                "acceptEither" => {
+                                    if let (Some(V::Ref(c)), Some(val)) =
+                                        (args.get(2).copied(), src_val)
+                                    {
+                                        if c != 0 {
+                                            let _ = vm.call_virtual_rt(c, "accept", &[val])?;
+                                        }
+                                    }
+                                    V::Ref(0)
+                                }
+                                "runAfterBoth" | "runAfterEither" => {
+                                    if let Some(V::Ref(r)) = args.get(2).copied() {
+                                        if r != 0 {
+                                            let _ = vm.call_virtual_rt(r, "run", &[])?;
+                                        }
+                                    }
+                                    V::Ref(0)
+                                }
+                                "orTimeout" | "completeOnTimeout" => {
+                                    // Timeout scheduling needs a real
+                                    // timer thread the cooperative
+                                    // runtime doesn't have — leniently
+                                    // answer the source's value (the
+                                    // future returned below is the
+                                    // chained one, matching java).
+                                    src_val.unwrap_or(V::Ref(0))
+                                }
                                 // exceptionally: no exception in flight —
                                 // the value passes through untouched.
                                 _ => src_val.unwrap_or(V::Ref(0)),

@@ -1067,16 +1067,15 @@ pub(crate) fn call(
                 let runnable = vm.cur_runnable;
                 let can_suspend = runnable != 0 && vm.worker_yielders.contains_key(&runnable);
                 if can_suspend {
-                    loop {
-                        let now = ph_i(vm, P_PH_PHASE);
-                        let done = now != phase0
-                            || matches!(pseudo_get(vm, h, P_PH_TERMINATED), Some(V::I32(1)));
-                        if done {
-                            break;
-                        }
+                    let now = ph_i(vm, P_PH_PHASE);
+                    let done = now != phase0
+                        || matches!(pseudo_get(vm, h, P_PH_TERMINATED), Some(V::I32(1)));
+                    if !done {
                         vm.queue_waiters.entry(h).or_default().push(runnable);
                         vm.park_waiters.insert(runnable);
                         vm.parked_thread_runnable.insert(vm.cur_thread, runnable);
+                        // Single-stepping cooperative runtime: one park
+                        // cycle is the honest suspension point.
                         crate::jdk::suspend_worker_until(vm, u64::MAX);
                         if let Some(q) = vm.queue_waiters.get_mut(&h) {
                             q.retain(|&x| x != runnable);
@@ -1084,9 +1083,6 @@ pub(crate) fn call(
                         if vm.queue_waiters.get(&h).is_some_and(|q| q.is_empty()) {
                             vm.queue_waiters.remove(&h);
                         }
-                        // Single-stepping cooperative runtime: one park
-                        // cycle is the honest suspension point.
-                        break;
                     }
                     Some(Some(V::I32(ph_i(vm, P_PH_PHASE))))
                 } else {
@@ -15321,6 +15317,50 @@ mod future_probe_tests {
         assert!(matches!(d1, Ok(Some(Some(V::I32(1))))), "done after complete");
     }
 
+    /// orTimeout/completeOnTimeout are lenient pass-throughs but MUST
+    /// produce a chained future carrying the source value — falling
+    /// through unresolved broke every timeout-guarded chain.
+    #[test]
+    fn probe_completable_timeout_passthrough() {
+        let mut vm = fvm();
+        let x = jstr(&mut vm, "guarded");
+        let f = match crate::jdk::call(&mut vm, CF, "completedFuture", "(Ljava/lang/Object;)Ljava/util/concurrent/CompletableFuture;", &[x]) {
+            Ok(Some(Some(f))) => f,
+            _ => panic!("completedFuture unresolved"),
+        };
+        let chained = crate::jdk::call(&mut vm, CF, "orTimeout", "(J)Ljava/util/concurrent/CompletableFuture;", &[f, V::I64(1000)]);
+        let chained = match chained {
+            Ok(Some(Some(c))) => c,
+            _ => panic!("orTimeout unresolved"),
+        };
+        let g = crate::jdk::call(&mut vm, CF, "get", "()Ljava/lang/Object;", &[chained]);
+        match g {
+            Ok(Some(Some(v))) => assert_eq!(v_to_s(&mut vm, v), "guarded", "value flows through the timeout guard"),
+            _ => panic!("get unresolved"),
+        }
+    }
+
+    /// thenCombine structure: the chain answers a NEW completed future
+    /// distinct from its sources (guest BiFunction coverage lives in
+    /// the executor lane probes).
+    #[test]
+    fn probe_completable_combine_structure() {
+        let mut vm = fvm();
+        let x = jstr(&mut vm, "a");
+        let f = match crate::jdk::call(&mut vm, CF, "completedFuture", "(Ljava/lang/Object;)Ljava/util/concurrent/CompletableFuture;", &[x]) {
+            Ok(Some(Some(f))) => f,
+            _ => panic!("completedFuture unresolved"),
+        };
+        // null function leniency: the chain must still resolve (not
+        // fall through unresolved) — guests never do this, but the
+        // answer shape proves the arm fires.
+        let r = crate::jdk::call(&mut vm, CF, "thenCombine", "(Ljava/util/concurrent/CompletionStage;Ljava/util/function/BiFunction;)Ljava/util/concurrent/CompletableFuture;", &[f, f, V::Ref(0)]);
+        match r {
+            Ok(Some(Some(V::Ref(c)))) => assert!(c != 0, "new future minted"),
+            _ => panic!("thenCombine unresolved"),
+        }
+    }
+
     /// Executors.newSingleThreadExecutor creates a working pool.
     #[test]
     fn probe_single_thread_executor() {
@@ -17513,7 +17553,6 @@ mod chm_conditional_probe_tests {
 #[cfg(test)]
 mod cow_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     const COW: &str = "Ljava/util/concurrent/CopyOnWriteArrayList;";
 

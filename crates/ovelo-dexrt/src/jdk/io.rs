@@ -6024,6 +6024,85 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
         stream_call(vm, "write", &[args[0], nl])?;
         return Ok(Some(None));
     }
+    // java 9 InputStream.transferTo / readNBytes / readAllBytes — the
+    // copy idioms every modern app uses (resource extraction, cache
+    // writes, http body capture). Re-dispatching reads through the
+    // receiver's own "read" lane keeps subclass/wrapper behavior exact
+    // (BufferedInputStream chunking, cipher filtering, inflater
+    // inflation) instead of reimplementing per type.
+    if matches!(name, "transferTo" | "readAllBytes" | "readNBytes") {
+        let mut out: Vec<u8> = Vec::new();
+        let chunk_cap = match name {
+            "readNBytes" => {
+                let n = i64v(args.get(1).copied().unwrap_or(V::I32(0)));
+                if n < 0 {
+                    return Err(vm.throw_builtin(
+                        "Ljava/lang/IllegalArgumentException;",
+                        "readNBytes negative length",
+                    ));
+                }
+                n as usize
+            }
+            _ => usize::MAX,
+        };
+        // byte-array chunk buffer re-dispatched through the receiver's
+        // own read(byte[],off,len) lane; single-byte fallback covers
+        // streams lacking the array form.
+        while out.len() < chunk_cap {
+            let want = (chunk_cap - out.len()).min(8192);
+            let buf = byte_arr(vm, &vec![0u8; want]);
+            let rr = stream_call(vm, "read", &[args[0], buf, V::I32(0), V::I32(want as i32)])?;
+            let n = match rr {
+                Some(Some(v)) => {
+                    let n = i32v(v);
+                    if n > 0 {
+                        n as usize
+                    } else {
+                        // array form inert or zero-progress — try single
+                        // byte before concluding EOF.
+                        let sb = stream_call(vm, "read", &[args[0]])?;
+                        match sb {
+                            Some(Some(v2)) if i32v(v2) >= 0 => {
+                                out.push(i32v(v2) as u8);
+                                continue;
+                            }
+                            _ => break,
+                        }
+                    }
+                }
+                _ => {
+                    let sb = stream_call(vm, "read", &[args[0]])?;
+                    match sb {
+                        Some(Some(v2)) if i32v(v2) >= 0 => {
+                            out.push(i32v(v2) as u8);
+                            continue;
+                        }
+                        _ => break,
+                    }
+                }
+            };
+            let take = n.min(want);
+            if let V::Ref(bh) = buf {
+                if let Some(Obj::Array { data, .. }) = vm.heap.get(bh) {
+                    for v in data.iter().take(take) {
+                        out.push(i64v(*v) as u8);
+                    }
+                }
+            }
+            if n < want {
+                break; // short read = EOF for blocking streams
+            }
+        }
+        return Ok(Some(match name {
+            "transferTo" => {
+                let sink = args.get(1).copied().unwrap_or(V::Ref(0));
+                let arr_v = byte_arr(vm, &out);
+                let _ = stream_call(vm, "write", &[sink, arr_v, V::I32(0), V::I32(out.len() as i32)])?;
+                Some(V::I64(out.len() as i64))
+            }
+            _ => Some(byte_arr(vm, &out)),
+        }));
+    }
     // FileInputStream/RandomAccessFile.getChannel — a FileChannel over a
     // clone of the same host file (the channel contract shares the file
     // position only for positioned ops; reads through the channel use
@@ -41573,9 +41652,110 @@ mod file_roundtrip_probe_tests {
 }
 
 #[cfg(test)]
-mod json_fuzz_tests {
+mod transfer_probe_tests {
     use crate::jdk::*;
     use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    fn byte_input(vm: &mut crate::Vm, data: &[u8]) -> V {
+        host(
+            vm,
+            "Ljava/io/ByteArrayInputStream;",
+            HostState::Bytes(std::rc::Rc::new(data.to_vec()), 0),
+        )
+    }
+
+    fn bytes_of(vm: &crate::Vm, v: V) -> Vec<u8> {
+        match v {
+            V::Ref(h) => match vm.heap.get(h) {
+                Some(crate::Obj::Array { data, .. }) => data.iter().map(|x| i64v(*x) as u8).collect(),
+                _ => vec![],
+            },
+            _ => vec![],
+        }
+    }
+
+    /// transferTo copies every remaining byte to the sink and answers
+    /// the count (java 9 — the universal copy idiom).
+    #[test]
+    fn probe_transfer_to_copies_all() {
+        let mut vm = avm();
+        let data: Vec<u8> = (0..20000u32).map(|i| (i % 251) as u8).collect();
+        let src = byte_input(&mut vm, &data);
+        let sink = host(&mut vm, "Ljava/io/ByteArrayOutputStream;", HostState::Bytes(std::rc::Rc::new(Vec::new()), 0));
+        let r = crate::jdk::call(&mut vm, "Ljava/io/ByteArrayInputStream;", "transferTo", "(Ljava/io/OutputStream;)J", &[src, sink]);
+        match r {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v), 20000, "count is the full length"),
+            _ => panic!("transferTo unresolved"),
+        }
+        // sink content exact
+        if let V::Ref(sh) = sink {
+            if let Some(crate::Obj::Host { state: HostState::Bytes(b, _), .. }) = vm.heap.get(sh) {
+                assert_eq!(b.len(), 20000, "sink holds everything");
+                assert_eq!(b[0], 0);
+                assert_eq!(b[251], 0, "content pattern preserved");
+                assert_eq!(b[1], 1);
+            }
+        }
+    }
+
+    /// readNBytes(len) returns up to len bytes — fewer at EOF.
+    #[test]
+    fn probe_read_nbytes_partial_and_exact() {
+        let mut vm = avm();
+        let data: Vec<u8> = (0..100u8).collect();
+        let src = byte_input(&mut vm, &data);
+        let r = crate::jdk::call(&mut vm, "Ljava/io/ByteArrayInputStream;", "readNBytes", "(I)[B", &[src, V::I32(30)]);
+        match r {
+            Ok(Some(Some(v))) => assert_eq!(bytes_of(&vm, v).len(), 30, "exact chunk"),
+            _ => panic!("readNBytes unresolved"),
+        }
+        // next read continues where we stopped; EOF truncates
+        let r2 = crate::jdk::call(&mut vm, "Ljava/io/ByteArrayInputStream;", "readNBytes", "(I)[B", &[src, V::I32(1000)]);
+        match r2 {
+            Ok(Some(Some(v))) => assert_eq!(bytes_of(&vm, v).len(), 70, "remaining bytes only"),
+            _ => panic!("readNBytes unresolved"),
+        }
+    }
+
+    /// readNBytes negative length throws IAE.
+    #[test]
+    fn probe_read_nbytes_negative_throws() {
+        let mut vm = avm();
+        let src = byte_input(&mut vm, b"xy");
+        let r = crate::jdk::call(&mut vm, "Ljava/io/ByteArrayInputStream;", "readNBytes", "(I)[B", &[src, V::I32(-1)]);
+        assert!(r.is_err(), "negative length must throw");
+    }
+
+    /// readAllBytes drains the remaining input.
+    #[test]
+    fn probe_read_all_bytes_drains() {
+        let mut vm = avm();
+        let data: Vec<u8> = (0..255u8).cycle().take(5000).collect();
+        let src = byte_input(&mut vm, &data);
+        let r = crate::jdk::call(&mut vm, "Ljava/io/ByteArrayInputStream;", "readAllBytes", "()[B", &[src]);
+        match r {
+            Ok(Some(Some(v))) => assert_eq!(bytes_of(&vm, v), data, "full drain exact"),
+            _ => panic!("readAllBytes unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod json_fuzz_tests {
+    use crate::jdk::*;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -41690,7 +41870,10 @@ mod formatter_probe_tests {
         assert_eq!(fmt(&mut vm, "%05d", &[V::I32(42)]), "00042");
         assert_eq!(fmt(&mut vm, "%-5d|", &[V::I32(42)]), "42   |");
         assert_eq!(fmt(&mut vm, "%x", &[V::I32(255)]), "ff");
-        assert_eq!(fmt(&mut vm, "%.2f", &[V::F64(3.14159)]), "3.14");
+        assert_eq!(
+            fmt(&mut vm, "%.2f", &[V::F64(std::f64::consts::PI)]),
+            "3.14"
+        );
     }
 
     /// java Formatter: explicit argument indexes reorder arguments

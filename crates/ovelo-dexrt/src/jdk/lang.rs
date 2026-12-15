@@ -2504,6 +2504,49 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
             };
             Some(jdynstr(vm, &s))
         }
+        "lines" => {
+            // java 11: stream of lines split on \n, \r, or \r\n. A
+            // trailing terminator does NOT yield a final empty line;
+            // the empty string yields an empty stream.
+            let chars: Vec<char> = t.chars().collect();
+            let mut items: Vec<V> = vec![];
+            let mut cur = String::new();
+            let mut i = 0;
+            while i < chars.len() {
+                let c = chars[i];
+                if c == '\n' || c == '\r' {
+                    items.push(jdynstr(vm, &cur));
+                    cur = String::new();
+                    if c == '\r' && chars.get(i + 1) == Some(&'\n') {
+                        i += 1;
+                    }
+                } else {
+                    cur.push(c);
+                }
+                i += 1;
+            }
+            if !cur.is_empty() {
+                items.push(jdynstr(vm, &cur));
+            }
+            Some(host(
+                vm,
+                "Ljava/util/stream/Stream;",
+                HostState::List(items),
+            ))
+        }
+        "formatted" => {
+            // java 15 instance form of String.format — receiver IS the
+            // format string; args[1] is the varargs array.
+            let flat: Vec<V> = match args.get(1).copied() {
+                Some(V::Ref(h)) => match vm.heap.get(h) {
+                    Some(Obj::Array { data, .. }) => data.clone(),
+                    _ => args[1..].to_vec(),
+                },
+                _ => vec![],
+            };
+            let out = io::simple_format(vm, &t, &flat)?;
+            Some(jdynstr(vm, &out))
+        }
         "format" => {
             // format(fmt, args...) or format(locale, fmt, args...)
             let (fmt_i, rest) = if p.len() > 1 && p[0] == "Ljava/util/Locale;" {
@@ -14198,6 +14241,56 @@ mod string_java11_probe_tests {
         match r {
             Ok(Some(Some(v))) => assert_eq!(str_of(&mut vm, v), "ababab"),
             other => panic!("repeat unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+
+    /// java 11 lines(): stream content splits on \n, \r\n and \r;
+    /// a trailing terminator yields no final empty line.
+    #[test]
+    fn probe_string_lines() {
+        let mut vm = svm();
+        let s = jstr(&mut vm, "a\r\nb\rc\n");
+        let r = crate::jdk::call(&mut vm, "Ljava/lang/String;", "lines", "()Ljava/util/stream/Stream;", &[s]);
+        let stream = match r {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("lines unresolved"),
+        };
+        // drain via count()
+        let c = crate::jdk::call(&mut vm, "Ljava/util/stream/Stream;", "count", "", &[stream]);
+        match c {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v), 3, "three lines, trailing terminator dropped"),
+            _ => panic!("count unresolved"),
+        }
+    }
+
+    /// lines() of the empty string is an empty stream.
+    #[test]
+    fn probe_string_lines_empty() {
+        let mut vm = svm();
+        let s = jstr(&mut vm, "");
+        let r = crate::jdk::call(&mut vm, "Ljava/lang/String;", "lines", "()Ljava/util/stream/Stream;", &[s]);
+        let stream = match r {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("lines unresolved"),
+        };
+        let c = crate::jdk::call(&mut vm, "Ljava/util/stream/Stream;", "count", "", &[stream]);
+        match c {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v), 0, "empty input, empty stream"),
+            _ => panic!("count unresolved"),
+        }
+    }
+
+    /// java 15 formatted(): instance-form String.format.
+    #[test]
+    fn probe_string_formatted() {
+        let mut vm = svm();
+        let f = jstr(&mut vm, "%s=%d");
+        let k = jstr(&mut vm, "answer");
+        let arr = crate::jdk::arr(&mut vm, "Ljava/lang/Object;", vec![k, V::I32(42)]);
+        let r = crate::jdk::call(&mut vm, "Ljava/lang/String;", "formatted", "([Ljava/lang/Object;)Ljava/lang/String;", &[f, arr]);
+        match r {
+            Ok(Some(Some(v))) => assert_eq!(str_of(&mut vm, v), "answer=42"),
+            _ => panic!("formatted unresolved"),
         }
     }
 

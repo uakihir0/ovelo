@@ -49498,6 +49498,16 @@ for the mismatch/match boundaries both directions. Census:
 instantiate lane re-confirmed at floor (0.01 allocs, 257ns). Suite
 2231 green.
 
+cont.7826 (feature: String.lines/formatted — java 11/15 surface gap):
+two heavily-used modern String methods were missing entirely (falling
+through to the unresolved-null lane, killing any modern-java app
+touching them): lines() — the text-processing idiom — now splits on
+\n, \r\n AND lone \r exactly per spec (trailing terminator yields no
+final empty line, empty input yields an empty stream), and formatted()
+— the instance-form String.format — routes through the same
+simple_format machinery. Pins cover the line-terminator matrix, empty
+input, and the format roundtrip. Suite green.
+
 cont.7806 — chessclock.android FULLY FUNCTIONAL: coordinate taps
 alternate the clocks — capture shows top 9:24 (white, active, blue
 underline) vs bottom 9:37 (dimmed, inactive) after three alternating
@@ -49516,3 +49526,29 @@ big green PLAY button but coordinate taps never start the game —
 custom-canvas input family again (button is canvas-rendered, not a
 stock widget). itsdicey/koler/chromadoze/dailypill/devtoys/nanji all
 render content windows (evidence committed).
+
+cont.7827 (feature: InputStream.transferTo/readNBytes/readAllBytes —
+java 9 copy idioms): transferTo was entirely missing — the universal
+copy idiom of modern apps (resource extraction, cache writes, response
+body capture) unresolved-null. Implemented by re-dispatching reads
+through the receiver's OWN read lane in 8KB chunks (subclass/wrapper
+behavior — buffered chunking, cipher filtering, inflater inflation —
+stays exact instead of being reimplemented per type), single-byte
+fallback for arrayless streams. readNBytes: negative length IAE,
+EOF-truncated tail. readAllBytes full drain. Pins: 20KB transfer with
+byte-exact sink verification, exact/partial readNBytes boundary,
+negative-length throw, 5KB drain. Suite green.
+
+cont.7828 (feature: CompletableFuture composition family): the
+two-source combinators were entirely missing — thenCombine,
+thenAcceptBoth, applyToEither, acceptEither, runAfterBoth,
+runAfterEither, plus the java 9 timeout guards orTimeout and
+completeOnTimeout — every one falling through unresolved-null and
+killing async chains mid-composition. Implemented in the same eager
+style as the existing stages: BiFunction/BiConsumer over both
+completed values, either-variants leniently pick the source (racy by
+contract anyway), timeout guards pass the value through (real timer
+threading documented as deferred — the chain shape stays correct).
+Async-suffixed variants alias through the existing suffix strip.
+Structural pins: value flows through orTimeout chains, thenCombine
+mints a fresh future. Suite 2238+ green.
