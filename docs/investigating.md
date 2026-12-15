@@ -47183,3 +47183,4 @@ cont.7551 — keepnc: correct Nextcloud login render (account-gated dead end, re
 cont.7552 — faketraveler: severe measure-collapse (all content squashed top band).
 cont.7553 — ameixamonochrome: menu correct w/ icons; Icons tap fires but grid content blank white card — adapter-content negative.
 cont.7554 — swiftp_free / ru.netstatus.app: blank launches.
+cont.7525 — scalar census 4.00 (727ns) evidence scalar-confirm-cont7525.log.gz. xml qname/namespace oracle pin: split_qname shapes, the xml-prefix spec binding, unbound-prefix empty resolution, inner-scope shadowing — the namespace resolution contract every XML-consuming app depends on. Suite 1615 green.

@@ -2060,6 +2060,29 @@ pub(crate) fn serializer_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// cont.7525: qname splitting and namespace resolution oracle —
+    /// the xml prefix contract (xml prefix is bound to the XML namespace
+    /// by spec, unprefixed attrs have NO namespace even with a default
+    /// xmlns, inner scope shadows outer).
+    #[test]
+    fn qname_and_namespace_resolution_follow_xml_spec() {
+        use hashbrown::HashMap;
+        assert_eq!(super::split_qname("a:b"), ("a".to_string(), "b".to_string()));
+        assert_eq!(super::split_qname("plain"), ("".to_string(), "plain".to_string()));
+        // xml prefix is ALWAYS the XML namespace without declaration
+        let scopes: Vec<HashMap<String, String>> = vec![HashMap::new()];
+        assert_eq!(super::resolve_ns(&scopes, "xml"), "http://www.w3.org/XML/1998/namespace");
+        // unbound prefix resolves empty
+        assert_eq!(super::resolve_ns(&scopes, "nope"), "");
+        // inner scope shadows outer for the same prefix
+        let mut outer = HashMap::new();
+        outer.insert("p".to_string(), "urn:outer".to_string());
+        let mut inner = HashMap::new();
+        inner.insert("p".to_string(), "urn:inner".to_string());
+        let nested = vec![outer, inner];
+        assert_eq!(super::resolve_ns(&nested, "p"), "urn:inner", "innermost binding wins");
+    }
+
     use ovelo_dex::testdex::*;
 
     fn test_vm() -> Vm {
