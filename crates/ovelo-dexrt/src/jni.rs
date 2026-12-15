@@ -3070,6 +3070,58 @@ fn jni_test_vm_lock() -> std::sync::MutexGuard<'static, ()> {
 }
 
 #[test]
+fn call_static_long_method_marshals_wide_args() {
+    // wide jvalue marshalling pin (cont.7319): JNI jlong args arrive
+    // as 8-byte jvalue slots and must land in the dex wide register
+    // PAIR correctly — a split/ordering error corrupts every 64-bit
+    // value crossing JNI (file offsets, timestamps, pointers).
+    use ovelo_dex::testdex::{build, C, M};
+    let (bytes, _ix) = build(&[C {
+        ext: false,
+        class: "Ltest/T;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "addone",
+            lits: &[],
+            ret: "J",
+            params: &["J"],
+            is_virtual: false,
+            regs: 4,
+            ins: 2,
+            outs: 0,
+            insns: vec![
+                0x0016, 0x0001, // const-wide/16 v0, #1
+                0x009b, 0x0002, // add-long v0, v2, v0
+                0x0010, // return-wide v0
+            ],
+            tries: vec![],
+        }],
+    }]);
+    let mut host_vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let _jni_test_vm_lock = jni_test_vm_lock();
+    with_vm(&mut host_vm, |_v| {
+        let mut v = vm();
+        let ci = v.type_index_of("Ltest/T;").unwrap();
+        let g = v
+            .find_method_on_chain_sig(ci, "addone", &["J"])
+            .expect("resolution ok")
+            .expect("addone resolves");
+        v.jni_mids.push(g);
+        let mid = v.jni_mids.len() as u64;
+        drop(v);
+        let jvalues: [u64; 1] = [0x4000_0000_0000]; // beyond i32 range
+        let got = call_static_long_method_a(0, 0, mid, jvalues.as_ptr() as u64);
+        assert_eq!(got, 0x4000_0000_0001, "wide value roundtrips intact +1");
+        let jvalues2: [u64; 1] = [-1i64 as u64];
+        let got2 = call_static_long_method_a(0, 0, mid, jvalues2.as_ptr() as u64);
+        assert_eq!(got2 as i64, 0, "negative wide arg marshals correctly");
+    });
+}
+
+#[test]
 fn call_static_int_method_invokes_dex_bytecode_through_jni() {
     // JNI invocation chain pin (cont.7318): the deepest JNI path —
     // jvalue unmarshalling, mid resolution, interpreter dispatch of
