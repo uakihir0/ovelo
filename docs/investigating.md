@@ -47717,3 +47717,5 @@ to correct epoch millis; empty/garbage input throws; now()/now(clock)
 correct. Also fixed 6 test modules missing #[cfg(test)] across
 collect/android/native .rs that concurrent sessions pushed to main
 (lib builds broken: testdex is testkit-only).
+
+cont.7658 — F-DROID REGRESSION EVIDENCE (user-reported): at 85s+ repo update never completes, UI stuck on "updating app repositories..." spinner. Log analysis: RepoUpdateWorker reports SUCCESS but ZERO download/fetch activity in logs — worker short-circuits without fetching (or fetch silently no-ops), repo DB stays empty, UI spins forever. The app list appearing in the past is a REAL REGRESSION or freshly-broken fetch path. Network family / worker-dataflow defect — priority flag for runtime lane.
