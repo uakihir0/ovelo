@@ -334,9 +334,6 @@ impl ApplicationHandler for HostWindow {
                 if self.pointer_down {
                     self.input_q.push_back(self.motion(MotionAction::Move));
                 }
-                if self.pointer_down {
-                    self.input_q.push_back(self.motion(MotionAction::Move));
-                }
             }
             WindowEvent::ModifiersChanged(modifiers) => {
                 self.modifiers = modifiers.state();
