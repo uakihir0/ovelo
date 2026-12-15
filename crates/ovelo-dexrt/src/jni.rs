@@ -3070,6 +3070,51 @@ fn jni_test_vm_lock() -> std::sync::MutexGuard<'static, ()> {
 }
 
 #[test]
+fn primitive_array_critical_commit_abort_semantics() {
+    // GetPrimitiveArrayCritical/ReleasePrimitiveArrayCritical pin
+    // (cont.7314): release mode semantics — mode 0 copies back and
+    // frees, JNI_ABORT(2) discards writes. Media/graphics natives use
+    // the critical path to avoid copies; inverted mode handling either
+    // loses frame data (abort copying back) or corrupts memory.
+    use ovelo_dex::testdex::{build, C};
+    let (bytes, _ix) = build(&[C {
+        ext: false,
+        class: "Ltest/T;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![],
+    }]);
+    let mut host_vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let _jni_test_vm_lock = jni_test_vm_lock();
+    with_vm(&mut host_vm, |_v| {
+        // mode 0: writes copy back
+        let a = new_int_array(0, 2);
+        let buf = get_primitive_array_critical(0, a, 0);
+        assert_ne!(buf, 0, "critical buffer non-null");
+        unsafe {
+            (buf as *mut i32).write_unaligned(111);
+            ((buf + 4) as *mut i32).write_unaligned(222);
+        }
+        release_primitive_array_critical(0, a, buf, 0);
+        let mut out = [0i32; 2];
+        get_int_array_region(0, a, 0, 2, out.as_mut_ptr() as u64);
+        assert_eq!(out, [111, 222], "mode 0 copies writes back");
+        // mode 2 (JNI_ABORT): writes discarded
+        let b = new_int_array(0, 2);
+        let buf2 = get_primitive_array_critical(0, b, 0);
+        unsafe {
+            (buf2 as *mut i32).write_unaligned(999);
+        }
+        release_primitive_array_critical(0, b, buf2, 2);
+        let mut out2 = [7i32; 2];
+        get_int_array_region(0, b, 0, 2, out2.as_mut_ptr() as u64);
+        assert_eq!(out2, [0, 0], "JNI_ABORT discards writes");
+    });
+}
+
+#[test]
 fn object_array_init_fill_and_element_roundtrip() {
     // object array pin (cont.7313): NewObjectArray fills every slot
     // with the init object (JNI spec — NOT null), and element
