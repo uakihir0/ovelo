@@ -3070,6 +3070,31 @@ fn jni_test_vm_lock() -> std::sync::MutexGuard<'static, ()> {
 }
 
 #[test]
+fn cstr_ro_reads_nul_terminated_bytes_and_null_is_empty() {
+    // cstr_ro pin (cont.7305): the workhorse behind every native shim
+    // string argument — a bad read here corrupts dlopen paths, JNI
+    // names, and file paths alike. Null must be empty (never a walk
+    // through unmapped page zero) and the read must stop at the NUL.
+    assert_eq!(cstr_ro(0), "", "null pointer is empty");
+    let bytes = b"lib/arm64-v8a/libfoo.so\0TRAILING-GARBAGE";
+    assert_eq!(
+        cstr_ro(bytes.as_ptr() as u64),
+        "lib/arm64-v8a/libfoo.so",
+        "stops at NUL terminator"
+    );
+    let empty = b"\0rest";
+    assert_eq!(cstr_ro(empty.as_ptr() as u64), "", "leading NUL is empty");
+    let nonascii = "café-\u{2603}".as_bytes();
+    let mut buf = nonascii.to_vec();
+    buf.push(0);
+    assert_eq!(
+        cstr_ro(buf.as_ptr() as u64),
+        "café-\u{2603}",
+        "utf8 bytes survive lossless"
+    );
+}
+
+#[test]
 fn virtual_jni_builtin_throw_becomes_pending_exception() {
     use ovelo_dex::testdex::{build, C};
     let (bytes, _ix) = build(&[C {
