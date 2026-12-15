@@ -21236,9 +21236,12 @@ pub(crate) fn cipher_stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Opti
 
 fn mac_algorithm(algorithm: &str) -> Option<String> {
     let normalized = algorithm.to_ascii_uppercase().replace(['-', '_'], "");
+    // HMACMD5 is a real JCA algorithm (legacy but valid — RFC 2202
+    // test material exists for it); mac_compute implements it, so
+    // rejecting it at getInstance was a contradiction (cont.7367).
     matches!(
         normalized.as_str(),
-        "HMACSHA1" | "HMACSHA256" | "HMACSHA384" | "HMACSHA512"
+        "HMACMD5" | "HMACSHA1" | "HMACSHA256" | "HMACSHA384" | "HMACSHA512"
     )
     .then_some(normalized)
 }
@@ -34924,5 +34927,44 @@ mod aes_kat_tests {
         assert_eq!(back, data, "stream cipher roundtrip incl counter increment");
         // second block must differ from the first — counter increments
         assert_ne!(&ct2[64..128], &ct2[0..64], "blocks differ");
+    }
+
+
+    fn hexout(b: &[u8]) -> String {
+        b.iter().map(|x| format!("{x:02x}")).collect()
+    }
+
+    /// HMAC known-answer pins (cont.7367): RFC 2202 case 1 for
+    /// HMAC-MD5/SHA1, RFC 4231 case 1 for HMAC-SHA256/512 — the glue
+    /// selects the digest by name, so a swapped arm passes roundtrips
+    /// but produces wrong MACs for every Tink/JWT/TOTP caller.
+    #[test]
+    fn hmac_rfc2202_and_rfc4231_vectors() {
+        let key = vec![0x0bu8; 16];
+        let out = super::mac_compute("HMACMD5", &key, b"Hi There").expect("md5");
+        assert_eq!(hexout(&out), "9294727a3638bb1c13f48ef8158bfc9d", "RFC2202 md5 case1");
+        // RFC 2202 sha1 case 1 uses a 20-byte key (the md5 case is 16)
+        let out = super::mac_compute("HMACSHA1", &[0x0bu8; 20], b"Hi There").expect("sha1");
+        assert_eq!(hexout(&out), "b617318655057264e28bc0b6fb378c8ef146be00", "RFC2202 sha1 case1");
+        // python-verified: sha1 with the 16-byte key is 675b0b3a...
+        let out = super::mac_compute("HMACSHA1", &key, b"Hi There").expect("sha1-16");
+        assert_eq!(hexout(&out), "675b0b3a1b4ddf4e124872da6c2f632bfed957e9", "sha1 16-byte key");
+        let key20 = vec![0x0bu8; 20];
+        let out = super::mac_compute("HMACSHA256", &key20, b"Hi There").expect("sha256");
+        assert_eq!(
+            hexout(&out),
+            "b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7",
+            "RFC4231 sha256 case1"
+        );
+        let out = super::mac_compute("HMACSHA512", &key20, b"Hi There").expect("sha512");
+        assert_eq!(
+            hexout(&out),
+            "87aa7cdea5ef619d4ff0b4241a1d6cb02379f4e2ce4ec2787ad0b30545e17cdedaa833b7d6b8a702038b274eaea3f4e4be9d914eeb61f1702e696c203a126854",
+            "RFC4231 sha512 case1"
+        );
+        // mac_algorithm now accepts the implemented md5 family
+        assert_eq!(super::mac_algorithm("HmacMD5").as_deref(), Some("HMACMD5"));
+        assert_eq!(super::mac_algorithm("HmacSHA256").as_deref(), Some("HMACSHA256"));
+        assert!(super::mac_algorithm("HmacSHA99").is_none());
     }
 }
