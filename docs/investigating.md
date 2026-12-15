@@ -48795,6 +48795,20 @@ cont.7779: atomic contract probes added (cas failure no-write, AtomicBoolean get
 
 cont.7780: map/queue contract probes — TreeMap firstKey/lastKey sorted order correct, LinkedHashMap put/get roundtrip, LinkedBlockingQueue FIFO/poll-empty-null/remove-empty-throws all healthy. Harness lessons banked: (1) map probes must construct with HostState::Map(vec![]) backing — HostState::Empty swallows puts silently; (2) toString rendering of map keys is identity-shaped (@N handles) and cannot oracle iteration order — use firstKey/lastKey black-box contracts instead. Suite 2011.
 
+cont.7780 — NewPipe feed→detail navigation VERIFIED end-to-end: tap on
+feed row (189,250) hits the correct ConstraintLayout row, performClick
+fires (VideoPlayerUi lambda, result=ok), and the video detail page opens
+with the correct live-network title ("Day 2 - Trump's G20 Meet in Miami |
+Dec 15"). Player chrome (play/close buttons) renders; playback itself
+shows NewPipe's sad-face error state — expected, ExoPlayer/media codecs
+are native-deep. TOUCHDBG proves coordinate taps land EXACTLY at script
+coordinates (189,250 → 189,250) — no input-layer displacement. The
+earlier "vertical hitframe displacement" observations need re-analysis:
+input coords are faithful; any displacement is downstream in hit-frame
+computation or visual-vs-logical layout mismatch. Dialog presence during
+taps is a confound in earlier probes (announcement dialog shows only on
+first boot per install — subsequent probes boot straight to feed).
+
 cont.7781: shallow-throw census floor confirmed intact at 5.02 allocs/1116ns via exception_throw_alloc_census — this test IS the shallow-throw census (exact floor match); the historical journal name exception_shallow_throw_alloc_census was a loose reference, no test was ever lost. Rotation note banked to prevent future archaeology. Evidence throw-confirm-cont7727.log.gz.
 
 cont.7782: BAOS + map-null contract probes all healthy — ByteArrayOutputStream write/toByteArray/size/reset/negative-offset-throws/overflow-throws correct; HashMap null-key+null-value legal with containsKey discrimination; ConcurrentHashMap null key+value throw. Harness lesson: vm.alloc_array("B", vec![...]) is the byte-array constructor; HostState::Bytes takes (Rc, offset) pair. Core java contract veins now saturated across collections/io/text/net/concurrency — probe-first scanning yields green on first pass nearly everywhere. Suite 2020.
