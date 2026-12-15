@@ -47086,3 +47086,5 @@ capture window is NOT yet demonstrated — interpreted parsing cost (~10min for
 window and confirm items land, or find the downstream leaf if they don't.
 
 cont.7517 — wave: memetro exact login render (logo/form/ENTRAR); birthdaycountdown dense; progressapp contentful; paynoway positive.
+
+cont.7518 — game-hunt wave negatives: aeonsend shell-only (blank content); itsdicey shell-only; flowitgame near-blank (u=77); dozeoff.foss is a notification utility not a game but exact onboarding render.
