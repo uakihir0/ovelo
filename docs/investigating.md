@@ -49528,3 +49528,17 @@ fallback for arrayless streams. readNBytes: negative length IAE,
 EOF-truncated tail. readAllBytes full drain. Pins: 20KB transfer with
 byte-exact sink verification, exact/partial readNBytes boundary,
 negative-length throw, 5KB drain. Suite green.
+
+cont.7828 (feature: CompletableFuture composition family): the
+two-source combinators were entirely missing — thenCombine,
+thenAcceptBoth, applyToEither, acceptEither, runAfterBoth,
+runAfterEither, plus the java 9 timeout guards orTimeout and
+completeOnTimeout — every one falling through unresolved-null and
+killing async chains mid-composition. Implemented in the same eager
+style as the existing stages: BiFunction/BiConsumer over both
+completed values, either-variants leniently pick the source (racy by
+contract anyway), timeout guards pass the value through (real timer
+threading documented as deferred — the chain shape stays correct).
+Async-suffixed variants alias through the existing suffix strip.
+Structural pins: value flows through orTimeout chains, thenCombine
+mints a fresh future. Suite 2238+ green.

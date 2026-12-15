@@ -15321,6 +15321,50 @@ mod future_probe_tests {
         assert!(matches!(d1, Ok(Some(Some(V::I32(1))))), "done after complete");
     }
 
+    /// orTimeout/completeOnTimeout are lenient pass-throughs but MUST
+    /// produce a chained future carrying the source value — falling
+    /// through unresolved broke every timeout-guarded chain.
+    #[test]
+    fn probe_completable_timeout_passthrough() {
+        let mut vm = fvm();
+        let x = jstr(&mut vm, "guarded");
+        let f = match crate::jdk::call(&mut vm, CF, "completedFuture", "(Ljava/lang/Object;)Ljava/util/concurrent/CompletableFuture;", &[x]) {
+            Ok(Some(Some(f))) => f,
+            _ => panic!("completedFuture unresolved"),
+        };
+        let chained = crate::jdk::call(&mut vm, CF, "orTimeout", "(J)Ljava/util/concurrent/CompletableFuture;", &[f, V::I64(1000)]);
+        let chained = match chained {
+            Ok(Some(Some(c))) => c,
+            _ => panic!("orTimeout unresolved"),
+        };
+        let g = crate::jdk::call(&mut vm, CF, "get", "()Ljava/lang/Object;", &[chained]);
+        match g {
+            Ok(Some(Some(v))) => assert_eq!(v_to_s(&mut vm, v), "guarded", "value flows through the timeout guard"),
+            _ => panic!("get unresolved"),
+        }
+    }
+
+    /// thenCombine structure: the chain answers a NEW completed future
+    /// distinct from its sources (guest BiFunction coverage lives in
+    /// the executor lane probes).
+    #[test]
+    fn probe_completable_combine_structure() {
+        let mut vm = fvm();
+        let x = jstr(&mut vm, "a");
+        let f = match crate::jdk::call(&mut vm, CF, "completedFuture", "(Ljava/lang/Object;)Ljava/util/concurrent/CompletableFuture;", &[x]) {
+            Ok(Some(Some(f))) => f,
+            _ => panic!("completedFuture unresolved"),
+        };
+        // null function leniency: the chain must still resolve (not
+        // fall through unresolved) — guests never do this, but the
+        // answer shape proves the arm fires.
+        let r = crate::jdk::call(&mut vm, CF, "thenCombine", "(Ljava/util/concurrent/CompletionStage;Ljava/util/function/BiFunction;)Ljava/util/concurrent/CompletableFuture;", &[f, f, V::Ref(0)]);
+        match r {
+            Ok(Some(Some(V::Ref(c)))) => assert!(c != 0, "new future minted"),
+            _ => panic!("thenCombine unresolved"),
+        }
+    }
+
     /// Executors.newSingleThreadExecutor creates a working pool.
     #[test]
     fn probe_single_thread_executor() {
