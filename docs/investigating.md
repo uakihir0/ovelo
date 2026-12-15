@@ -47475,3 +47475,13 @@ cont.7600 — gravityplay pause-tap no effect (counters keep drifting post-tap) 
 cont.7601 — batch: nasaimages correct indigo chrome BUT grid empty/broken-image icon (image-load negative). lincal accurate changelog dialog BUT OK tap no-dismiss (dialog-button hit-negative family). cyclestreets sparse shell.
 
 cont.7602 — batch: it.diab accurate compose shell BUT FAB tap no effect — compose-FAB hit-negative specimen 4 (tasks/AntennaPod/secuso/diab). peppercarrot correct chrome BUT all comic thumbnails broken-image (image-grid load negative, same as nasaimages). roboyard blank.
+
+cont.7538 — defect #42 FIXED: android.net.Uri.getQueryParameterNames answered a constant EMPTY
+  set — deep-link routers iterating parameter names saw nothing at all even for parameterful
+  URIs. Implemented the AOSP enumeration: keys in first-occurrence order with duplicates
+  collapsed, raw (encoded) key forms matching the getEncodedQuery lineage. Pinned via
+  uri_query_parameter_names_enumerates_keys_in_order (order/dedup/no-query matrix). ref
+  census 8.00 held (847ns). Suite 1635 green. Census rotation next: deep.
+  Constant-answer stand-in vein status: audited the remaining grep hits — getWallpaperId -1
+  (legit, no wallpaper support), StackTraceElement.getLineNumber -1 (legit unknown-encoding),
+  View.getBaseline -1 (legit for most views), xml getLineNumber (lenient documented).

@@ -16237,7 +16237,25 @@ fn uri_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                     .collect();
                 Some(Some(host(vm, "Ljava/util/List;", HostState::List(segs))))
             } else if name.contains("QueryParameterNames") {
-                Some(Some(host(vm, "Ljava/util/Set;", HostState::List(vec![]))))
+                // AOSP: the query keys in first-occurrence order (the
+                // backing is a LinkedHashSet — duplicates collapse).
+                // The constant empty stand-in made deep-link routers
+                // iterating parameter names see nothing at all.
+                let after_scheme = text.split('?').nth(1).unwrap_or("");
+                let q = after_scheme.split('#').next().unwrap_or("");
+                let mut keys: Vec<V> = Vec::new();
+                let mut seen: Vec<String> = Vec::new();
+                for kv in q.split('&') {
+                    if kv.is_empty() {
+                        continue;
+                    }
+                    let k = kv.split_once('=').map(|(k, _)| k).unwrap_or(kv);
+                    if !seen.iter().any(|x| x == k) {
+                        seen.push(k.to_string());
+                        keys.push(jstr(vm, k));
+                    }
+                }
+                Some(Some(host(vm, "Ljava/util/Set;", HostState::List(keys))))
             } else {
                 let part = text.split(['?', '#']).nth(1).unwrap_or("");
                 Some(Some(jstr(vm, part)))
@@ -35953,6 +35971,41 @@ mod uri_query_tests {
             Ok(Some(Some(V::I32(p)))) => p,
             _ => panic!("getPort unresolved"),
         }
+    }
+
+    #[test]
+    fn uri_query_parameter_names_enumerates_keys_in_order() {
+        let mut vm = test_vm();
+        // oracle: keys in first-occurrence order with duplicates
+        // collapsed — the constant empty stand-in made deep-link
+        // routers iterating parameter names see nothing.
+        let src = jstr(&mut vm, "https://example.com/p?b=2&a=1&b=3#frag");
+        let uri = crate::jdk::call(&mut vm, "Landroid/net/Uri;", "parse", "", &[src])
+            .ok()
+            .flatten()
+            .flatten()
+            .expect("parse");
+        let names = crate::jdk::call(&mut vm, "Landroid/net/Uri;", "getQueryParameterNames", "", &[uri]);
+        let names = match names {
+            Ok(Some(Some(V::Ref(h)))) => h,
+            _ => panic!("getQueryParameterNames unresolved"),
+        };
+        let items = crate::jdk::list_snapshot(&vm, names).unwrap_or_default();
+        let got: Vec<String> = items.iter().map(|v| sv(&vm, *v).unwrap_or_default()).collect();
+        assert_eq!(got, vec!["b".to_string(), "a".to_string()], "keys in first-occurrence order, deduped");
+        // no query answers the empty set
+        let src2 = jstr(&mut vm, "https://example.com/p");
+        let uri2 = crate::jdk::call(&mut vm, "Landroid/net/Uri;", "parse", "", &[src2])
+            .ok()
+            .flatten()
+            .flatten()
+            .expect("parse");
+        let names2 = crate::jdk::call(&mut vm, "Landroid/net/Uri;", "getQueryParameterNames", "", &[uri2]);
+        let empty = match names2 {
+            Ok(Some(Some(V::Ref(h)))) => crate::jdk::list_snapshot(&vm, h).unwrap_or_default().len(),
+            _ => panic!("unresolved"),
+        };
+        assert_eq!(empty, 0, "no query means no names");
     }
 
     #[test]
