@@ -18253,8 +18253,7 @@ fn base64_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                 let mut col = 0;
                 for c in enc.chars() {
                     if col == 76 {
-                        wrapped.push_str("
-");
+                        wrapped.push_str("\r\n");
                         col = 0;
                     }
                     wrapped.push(c);
@@ -31254,6 +31253,32 @@ mod base64_tests {
     fn bytes_input(vm: &mut Vm, text: &str) -> V {
         let vals: Vec<V> = text.bytes().map(|b| V::I32(b as i32)).collect();
         arr(vm, "B", vals)
+    }
+
+    #[test]
+    fn base64_mime_encoder_separates_lines_with_crlf() {
+        let mut vm = test_vm();
+        let encoder = crate::jdk::call(&mut vm, "Ljava/util/Base64;", "getMimeEncoder", "", &[])
+            .ok()
+            .flatten()
+            .flatten()
+            .expect("mime encoder");
+        let input = arr(&mut vm, "B", vec![V::I32(0); 58]);
+        let out = crate::jdk::call(
+            &mut vm,
+            "Ljava/util/Base64$Encoder;",
+            "encodeToString",
+            "",
+            &[encoder, input],
+        )
+        .ok()
+        .flatten()
+        .flatten()
+        .expect("mime encodeToString");
+        let text = sv(&vm, out).expect("encoded text");
+        assert_eq!(text.len(), 82, "76 chars + CRLF + 4 chars");
+        assert_eq!(&text[76..78], "\r\n", "MIME line separator must be CRLF");
+        assert!(!text.ends_with("\r\n"), "no trailing line separator");
     }
 
     #[test]
