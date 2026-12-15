@@ -13769,6 +13769,58 @@ mod unmodifiable_tests {
 }
 
 #[cfg(test)]
+mod atomic_probe_tests2 {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const AI: &str = "Ljava/util/concurrent/atomic/AtomicInteger;";
+    const AB: &str = "Ljava/util/concurrent/atomic/AtomicBoolean;";
+
+    /// compareAndSet fails when expected mismatches and does not write.
+    #[test]
+    fn probe_cas_failure_no_write() {
+        let mut vm = avm();
+        let a = host(&mut vm, AI, HostState::Slot(V::I32(5)));
+        let r = crate::jdk::call(&mut vm, AI, "compareAndSet", "(II)Z", &[a, V::I32(4), V::I32(9)]);
+        assert!(matches!(r, Ok(Some(Some(V::I32(0))))), "cas mismatch false");
+        let g = crate::jdk::call(&mut vm, AI, "get", "()I", &[a]);
+        assert!(matches!(g, Ok(Some(Some(V::I32(5))))), "value unchanged");
+    }
+
+    /// AtomicBoolean getAndSet returns the prior value.
+    #[test]
+    fn probe_atomic_boolean_getandset() {
+        let mut vm = avm();
+        let a = host(&mut vm, AB, HostState::Slot(V::I32(0)));
+        let r = crate::jdk::call(&mut vm, AB, "getAndSet", "(Z)Z", &[a, V::I32(1)]);
+        assert!(matches!(r, Ok(Some(Some(V::I32(0))))), "prior false returned");
+        let g = crate::jdk::call(&mut vm, AB, "get", "()Z", &[a]);
+        assert!(matches!(g, Ok(Some(Some(V::I32(1))))), "now true");
+    }
+
+    /// incrementAndGet wraps at i32::MAX per java atomic semantics.
+    #[test]
+    fn probe_atomic_increment_wraps() {
+        let mut vm = avm();
+        let a = host(&mut vm, AI, HostState::Slot(V::I32(i32::MAX)));
+        let r = crate::jdk::call(&mut vm, AI, "incrementAndGet", "()I", &[a]);
+        assert!(matches!(r, Ok(Some(Some(V::I32(i32::MIN))))), "wraps to MIN");
+    }
+}
+
 mod latch_probe_tests {
     use crate::jdk::*;
     use crate::V;
