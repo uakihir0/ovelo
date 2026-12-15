@@ -47680,3 +47680,5 @@ cont.7653 — voyagerfiles FLAGSHIP positive: file manager renders hi-fi materia
 cont.7654 — voyagerfiles FILE-SYSTEM PIPELINE VERIFIED END-TO-END: tapping Internal storage navigates into real directory listing — actual folders (A2DPVol/Android/DCIM/Documents/CustomRiddle.ovelo-bak etc) with CORRECT TIMESTAMPS (2026-12-08 through 2026-12-15 — live) + breadcrumb storage>emulated>0 + filter chips + search. Real filesystem enumeration works. DISCRIMINATING EVIDENCE: Fossify file manager showed empty list (async-load family) but voyagerfiles enumerates fine — the defect is app-specific not universal.
 
 cont.7655 — dolidroidpro positive render (Dolibarr URL input + START). Server-dependent.
+
+cont.7656 — hexviewer: OPEN tapview matched but frame-vs-center inconsistency AGAIN (frame=5,5,353,53 logical yet center=(180,618)) and tap no effect — either hit-frame defect or SAF picker unavailable (system file-picker UI likely absent — structural). butterfly sparse; grocerymanager moderate.
