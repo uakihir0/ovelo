@@ -46858,3 +46858,5 @@ cont.7430 — phikal regex game about screen correct rendering.
 cont.7417 — DEFECT #20 FIXED (failing-first): X509Certificate.getPublicKey carried the SPKI in HostState::Bytes — Signature.initVerify/Cipher.init consume HostState::Key, so every cert-pinning flow extracting a peer key starved downstream lanes of key material. Now yields HostState::Key with the algorithm mapped from the SPKI OID (RSA/EC/Ed25519). Pin extends end-to-end: extracted key initVerifies cleanly and parses in the verify lane (wrong-signature → false, not error). deep census 7.02 (1940ns) evidence deep-confirm-cont7417.log.gz. Suite 1563 green.
 
 cont.7431 — siteswapgenerator partial: GENERATE tap fires navigation but results list empty (generation or list-render negative).
+
+cont.7432 — android_eggs partial: correct ANDROID logotype but circular egg graphics clipped/misscaled (measure family).
