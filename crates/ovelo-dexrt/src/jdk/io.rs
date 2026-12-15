@@ -8684,7 +8684,27 @@ fn pattern_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                 .collect();
             Some(Some(arr(vm, STRING, parts)))
         }
-        "quote" => Some(args.first().copied()),
+        "quote" => {
+            // java contract: quote answers a NEW string wrapping the
+            // literal in \Q…\E — an embedded \E becomes close-quote +
+            // escaped-backslash + literal E + reopen. Echoing the input
+            // unchanged let regex metacharacters in user input execute
+            // as pattern syntax (search fields with '.' or '[' breaking
+            // or worse, matching unintended text).
+            let t = sv(vm, args.first().copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+            let mut q = String::with_capacity(t.len() * 2 + 4);
+            q.push_str("\\Q");
+            let mut cur = 0;
+            while let Some(off) = t[cur..].find("\\E") {
+                let idx = cur + off;
+                q.push_str(&t[cur..idx]);
+                cur = idx + 2;
+                q.push_str("\\E\\\\E\\Q");
+            }
+            q.push_str(&t[cur..]);
+            q.push_str("\\E");
+            Some(Some(jstr(vm, &q)))
+        },
         "flags" => {
             // oracle: echoes the exact compile bitmask (CASE_INSENSITIVE
             // |MULTILINE reads back 10), zero when no flags were given.
@@ -32165,6 +32185,37 @@ mod regex_matcher_tests {
     // Regression: Pattern.compile(regex, flags) silently dropped the
     // flags — CASE_INSENSITIVE matching never happened, so case-folded
     // searches (protocol keywords, extension filters) missed matches.
+    /// cont.7528 defect #33 pin: Pattern.quote must answer the literal
+    /// WRAPPED in \\Q…\\E — echoing the input unchanged let regex
+    /// metacharacters in user input execute as pattern syntax.
+    #[test]
+    fn pattern_quote_wraps_literal_and_handles_embedded_close() {
+        let c = ovelo_dex::testdex::C {
+            ext: false,
+            class: "LDummy;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        };
+        let (bytes, _) = ovelo_dex::testdex::build(&[c]);
+        let mut vm = Vm::new(DexFile::open(bytes).unwrap()).unwrap();
+        let inp = jstr(&mut vm, "a.b");
+        let r = pattern_call(&mut vm, "quote", &[inp]);
+        match r {
+            Some(Some(v)) => assert_eq!(sv(&vm, v).unwrap_or_default(), "\\Qa.b\\E"),
+            _ => panic!("quote must resolve"),
+        }
+        // embedded \E — java's exact reopen sequence
+        let inp2 = jstr(&mut vm, "x\\Ey");
+        let r2 = pattern_call(&mut vm, "quote", &[inp2]);
+        match r2 {
+            Some(Some(v)) => assert_eq!(sv(&vm, v).unwrap_or_default(), "\\Qx\\E\\\\E\\Qy\\E"),
+            _ => panic!("quote must resolve"),
+        }
+    }
+
     #[test]
     fn compile_case_insensitive_flag_applies() {
         let c = ovelo_dex::testdex::C {
