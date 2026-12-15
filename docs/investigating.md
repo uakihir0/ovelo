@@ -46505,3 +46505,5 @@ cont.7318 — call_static_int_method_invokes_dex_bytecode_through_jni pin GREEN 
 cont.7332 — secuso ludo (family #30) negative: onboarding SKIP+NEW GAME fire but game-setup screen renders content-missing (back arrow + Start Game visible, form content absent) — board/content-canvas gap extends across secuso board games (minesweeper positive vs memory/dame/ludo negative — tile-based canvas renders, custom board canvases don't). Lane: discriminator hypothesis — working canvases use bitmap tiles, missing ones use vector/path drawing.
 
 cont.7333 — bookstash high-fidelity compose render positive (correct dark theme + correct tab counts + correct empty state + correct 5-tab nav with badge) but Discover bottom-nav tap hit-negative — compose nav-hit negative specimen (consistent with compose hit family).
+
+cont.7334 — balancetheball correct physics-game render (correct ball+target+instructions, tilt-untestable on desktop). concertdiary correct high-fidelity render (correct branding + correct empty state). fennec_fdroid (Firefox) no window captured — heavyweight browser startup negative specimen.
