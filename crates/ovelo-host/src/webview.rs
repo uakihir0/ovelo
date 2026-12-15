@@ -213,8 +213,8 @@ mod macos {
             .and_then(|u| u.absoluteString())
             .map(|s| s.to_string())
             .unwrap_or_default();
-        let code = unsafe { error.code() };
-        let desc = unsafe { error.localizedDescription() }.to_string();
+        let code = error.code();
+        let desc = error.localizedDescription().to_string();
         if let Ok(mut q) = NAV_EVENTS.lock() {
             q.push_back(WebViewNavEvent::Failed { url, code: code as i64, desc });
         }
@@ -231,6 +231,7 @@ mod macos {
 
         unsafe impl NSObjectProtocol for NavDelegate {}
 
+        #[allow(non_snake_case)]
         unsafe impl WKNavigationDelegate for NavDelegate {
             #[unsafe(method(webView:didStartProvisionalNavigation:))]
             unsafe fn webView_didStartProvisionalNavigation(
@@ -539,9 +540,14 @@ mod macos {
                         }
                     }
                     WebViewRequest::SetJavaScriptEnabled(enabled) => {
-                        let prefs = unsafe { wv.configuration().preferences() };
+                        let configuration = unsafe { wv.configuration() };
+                        let page_prefs = unsafe { configuration.defaultWebpagePreferences() };
                         unsafe {
-                            prefs.setJavaScriptEnabled(enabled);
+                            page_prefs.setAllowsContentJavaScript(enabled);
+                        }
+                        #[allow(deprecated)]
+                        unsafe {
+                            configuration.preferences().setJavaScriptEnabled(enabled);
                         }
                     }
                     WebViewRequest::SetTextZoom(zoom) => {

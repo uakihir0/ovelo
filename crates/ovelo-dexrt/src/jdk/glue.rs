@@ -359,7 +359,7 @@ mod tests {
         let args_arr = arr(vm, "Ljava/lang/Object;", margs);
         match glue_call(vm, GLUE_DESC, "invoke", &[handler, V::Ref(0), mirror, args_arr]) {
             Ok(Some(Some(v))) => v,
-            other => panic!("glue invoke must answer: expected value"),
+            _other => panic!("glue invoke must answer: expected value"),
         }
     }
 

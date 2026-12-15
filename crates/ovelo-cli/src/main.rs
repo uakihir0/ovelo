@@ -3861,14 +3861,14 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                 if std::env::var_os("OVELO_CLIPDBG").is_some() {
                     static TICK: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
                     let n = TICK.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                    if n % 240 == 0 {
+                    if n.is_multiple_of(240) {
                         eprintln!("[clipdbg] h{h} frame={f:?} overlaps={overlaps:?}");
                     }
                 }
                 let clipped = clip_webview_frame(f, &overlaps);
                 if std::env::var_os("OVELO_CLIPDBG").is_some() && clipped != f {
                     static TICK2: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-                    if TICK2.fetch_add(1, std::sync::atomic::Ordering::Relaxed) % 240 == 0 {
+                    if TICK2.fetch_add(1, std::sync::atomic::Ordering::Relaxed).is_multiple_of(240) {
                         eprintln!("[clipdbg] clipped {f:?} -> {clipped:?}");
                     }
                 }
@@ -4307,8 +4307,8 @@ fn install_abort_tracer() {
                         break;
                     }
                     let fpp = fpcur as *const usize;
-                    let next = unsafe { *fpp };
-                    let flr = unsafe { *fpp.add(1) } as u64;
+                    let next = *fpp;
+                    let flr = *fpp.add(1) as u64;
                     // mask ptrauth high bits — userland arm64e pointers
                     // carry authentication bits above bit 39ish
                     let flr_m = flr & 0x0000_00ff_ffff_ffff;
@@ -4317,10 +4317,10 @@ fn install_abort_tracer() {
                         flr_m.wrapping_sub(base as u64),
                     );
                     write(2, line.as_ptr() as *const c_void, line.len());
-                    if next as usize <= fpcur || next as usize - fpcur > 0x100000 {
+                    if next <= fpcur || next - fpcur > 0x100000 {
                         break;
                     }
-                    fpcur = next as usize;
+                    fpcur = next;
                 }
                 signal(sig, 0);
                 raise(sig);
@@ -4331,7 +4331,7 @@ fn install_abort_tracer() {
             static _mh_execute_header: c_void;
         }
         let mut sa: libc::sigaction = std::mem::zeroed();
-        sa.sa_sigaction = on_bus_sig as usize;
+        sa.sa_sigaction = on_bus_sig as *const () as usize;
         sa.sa_flags = libc::SA_SIGINFO;
         libc::sigaction(SIGBUS, &sa, std::ptr::null_mut());
     }

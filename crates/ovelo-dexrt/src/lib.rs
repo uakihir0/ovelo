@@ -404,11 +404,11 @@ impl BySigCache {
         }
         fn mix_bytes(h: &mut u64, bytes: &[u8]) {
             mix(h, bytes.len() as u64);
-            let mut chunks = bytes.chunks_exact(8);
-            for c in &mut chunks {
-                mix(h, u64::from_le_bytes(c.try_into().unwrap()));
+            let chunks = bytes.as_chunks::<8>();
+            for c in chunks.0 {
+                mix(h, u64::from_le_bytes(*c));
             }
-            let rem = chunks.remainder();
+            let rem = chunks.1;
             if !rem.is_empty() {
                 let mut buf = [0u8; 8];
                 buf[..rem.len()].copy_from_slice(rem);
@@ -451,9 +451,12 @@ impl BySigCache {
 }
 
 type HostMethodIndex = HashMap<String, Vec<(usize, u32)>>;
-
-/// DEX interpreter over one or more [`DexFile`]s (multi-dex apps) —
-/// heap, threads, and interpreter state for one guest.
+type ShapeCacheKey = (usize, usize, u64, usize);
+type ShapeCacheValue = (std::rc::Rc<str>, std::rc::Rc<Vec<(GIdx, Vec<std::rc::Rc<str>>)>>);
+type ChainCacheEntry = (Option<GIdx>, Box<str>, Box<str>);
+type NamedChainKey = (GIdx, String, String);
+type ChainSigKey = (GIdx, std::rc::Rc<str>);
+type GuestOp = std::rc::Rc<dyn Fn(&mut Vm) -> bool>;
 
 /// Lazy throw-site capture (cont.2075): at `athrow` the live frame
 /// indexes are boxed (one allocation, depth-independent) instead of
@@ -492,6 +495,8 @@ impl ThrowSite {
     }
 }
 
+/// DEX interpreter over one or more [`DexFile`]s (multi-dex apps) —
+/// heap, threads, and interpreter state for one guest.
 pub struct Vm {
     dexes: Vec<DexFile>,
     /// Object heap (public for tests / host plumbing).
@@ -537,7 +542,7 @@ pub struct Vm {
     /// questions every frame. Class hierarchies and method tables are
     /// frozen after load, so (class, name+params) answers are permanent
     /// in both directions.
-    pub(crate) chain_sig_memo: std::cell::RefCell<hashbrown::HashMap<(GIdx, std::rc::Rc<str>), Option<GIdx>>>,
+    pub(crate) chain_sig_memo: std::cell::RefCell<hashbrown::HashMap<ChainSigKey, Option<GIdx>>>,
     /// Package name of the guest app, set by the launcher so
     /// `Context.getPackageName` etc. answer correctly.
     pub guest_package: Option<String>,
@@ -602,12 +607,7 @@ pub struct Vm {
     /// pre-fit candidates with Rc'd param types. Proto types are
     /// immutable per method, so the scan runs once per shape; the
     /// pure arg-fit filter is re-applied per call — comparisons only.
-    shape_cache: std::cell::RefCell<
-        HashMap<
-            (usize, usize, u64, usize),
-            (std::rc::Rc<str>, std::rc::Rc<Vec<(GIdx, Vec<std::rc::Rc<str>>)>>),
-        >,
-    >,
+    shape_cache: std::cell::RefCell<HashMap<ShapeCacheKey, ShapeCacheValue>>,
     /// handle → ParseException error offset — parse failures record the
     /// offset here for `getErrorOffset` to read back.
     parse_error_offsets: HashMap<u32, i32>,
@@ -934,13 +934,13 @@ pub struct Vm {
     /// `(class GIdx, method name, arg slots)` → method GIdx — host→guest
     /// `call_virtual` (measure/layout/onViewAdded per node per pass)
     /// re-walked the superclass chain per call.
-    named_chain_cache: std::cell::RefCell<HashMap<(GIdx, String, String), Option<GIdx>>>,
+    named_chain_cache: std::cell::RefCell<HashMap<NamedChainKey, Option<GIdx>>>,
     /// Numeric-keyed fast lane for the chain-resolution cache
     /// (cont.2067): keyed on 64-bit FNV-1a hashes of (name, arg
     /// pattern), with the exact strings stored in the entry for
     /// verification — a hash collision never yields a wrong-method
     /// hit, it just falls through to the walk.
-    chain_cache_num: std::cell::RefCell<HashMap<(GIdx, u64, u64), (Option<GIdx>, Box<str>, Box<str>)>>,
+    chain_cache_num: std::cell::RefCell<HashMap<(GIdx, u64, u64), ChainCacheEntry>>,
     /// `(sub GIdx, sup GIdx)` → is-assignable — the chain+interface walk
     /// ran per check-cast / host registration probe.
     assignable_cache: std::cell::RefCell<HashMap<(GIdx, GIdx), bool>>,
@@ -1153,7 +1153,7 @@ pub struct Vm {
     /// lands instead of vanishing. Android coalesces same-thread nested
     /// mutations into the frame; the bridge RefCell is aliasing
     /// discipline, not real concurrency.
-    pub pending_guest_ops: Vec<std::rc::Rc<dyn Fn(&mut Vm) -> bool>>,
+    pub pending_guest_ops: Vec<GuestOp>,
     /// Throwable a registered host callback wants the invoke dispatch
     /// to raise as a guest exception (host callbacks themselves cannot
     /// return `E::Throw`).
@@ -3832,15 +3832,15 @@ impl Vm {
         answer
     }
 
-    /// Locate an R8-renamed VectorDrawableCompat implementation. The
-    /// canonical class name is often obfuscated away, but AppCompat still
-    /// probes the concrete class when validating its vector support.
-    /// Allocate an instance without running its `<init>` — for
-    /// `Unsafe.allocateInstance`, which must not execute constructors.
-    /// Allocate a guest instance, interning captureless synthetic
-    /// lambdas per class (they are JVM singletons — sharing identity
-    /// is the correct semantic, and per-call-site re-allocation
-    /// dominated the heap census after boxed integers).
+    // Locate an R8-renamed VectorDrawableCompat implementation. The
+    // canonical class name is often obfuscated away, but AppCompat still
+    // probes the concrete class when validating its vector support.
+    // Allocate an instance without running its `<init>` — for
+    // `Unsafe.allocateInstance`, which must not execute constructors.
+    // Allocate a guest instance, interning captureless synthetic
+    // lambdas per class (they are JVM singletons — sharing identity
+    // is the correct semantic, and per-call-site re-allocation
+    // dominated the heap census after boxed integers).
 
     /// Ancestor set of `desc` including `desc` itself, memoized —
     /// the walk is up to 32 hops with a String clone per hop and
@@ -7167,6 +7167,7 @@ impl Vm {
         self.view_roots.clone()
     }
 
+    /// Snapshot of registered view roots that represent popup or overlay windows.
     pub fn popup_view_roots(&self) -> Vec<u32> {
         self.view_roots
             .iter()
@@ -9252,8 +9253,8 @@ impl Vm {
             ) {
                 return true;
             }
-            if let Some(p) = sup.strip_prefix('[') {
-                return self.elem_assignable(&sub[1..], p);
+            if let (Some(se), Some(p)) = (sub.strip_prefix('['), sup.strip_prefix('[')) {
+                return self.elem_assignable(se, p);
             }
             return false;
         }
@@ -13655,11 +13656,10 @@ impl Vm {
                     // receiver slot IS the null reference regardless of
                     // how the value is tagged (the dmfs fragile chain
                     // passes I32(0) through reflective plumbing).
-                    let recv_null = match args.first() {
-                        Some(&V::Ref(0)) | Some(&V::I32(0)) => true,
-                        None => true,
-                        _ => false,
-                    };
+                    let recv_null = matches!(
+                        args.first(),
+                        Some(&V::Ref(0)) | Some(&V::I32(0)) | None
+                    );
                     if recv_null {
                         return Err(self.throw_builtin(
                             "Ljava/lang/NullPointerException;",
@@ -19517,10 +19517,7 @@ impl Vm {
     }
 }
 
-// dbg_flag's registry must answer consistently across repeated lookups
-// and distinct keys — the atomic claim path must not alias slots.
 #[test]
-#[allow(unsafe_code)]
 fn reflection_exceptions_chain_through_reflective_operation() {
     // gson's record probe catches ReflectiveOperationException —
     // flattening the hierarchy broke it catalog-wide (cont.5478).
@@ -19539,7 +19536,10 @@ fn reflection_exceptions_chain_through_reflective_operation() {
     }
 }
 
+// dbg_flag's registry must answer consistently across repeated lookups
+// and distinct keys — the atomic claim path must not alias slots.
 #[test]
+#[allow(unsafe_code)]
 fn dbg_flag_registry_consistent_and_isolated() {
     static UNSET_A: &str = "OVELO_TEST_FLAG_DEFINITELY_UNSET_A";
     static UNSET_B: &str = "OVELO_TEST_FLAG_DEFINITELY_UNSET_B";
@@ -24008,6 +24008,7 @@ fn sweep_cost_microbench() {
 /// alongside ns/frame. Transparent wrapper over System — no behavior
 /// change, one relaxed atomic per alloc/dealloc pair.
 #[cfg(test)]
+#[allow(unsafe_code)]
 mod alloctrace {
     use std::alloc::{GlobalAlloc, Layout, System};
     use std::sync::atomic::{AtomicU64, Ordering};
@@ -24616,7 +24617,7 @@ fn thrown_exception_classes_have_catchable_parentage() {
 fn pseudo_key_offsets_are_globally_unique() {
     let mut found: std::collections::HashMap<u32, Vec<String>> = std::collections::HashMap::new();
     let base = concat!(env!("CARGO_MANIFEST_DIR"), "/src");
-    let mut scan = |path: &std::path::Path, found: &mut std::collections::HashMap<u32, Vec<String>>| {
+    let scan = |path: &std::path::Path, found: &mut std::collections::HashMap<u32, Vec<String>>| {
         let Ok(text) = std::fs::read_to_string(path) else { return };
         let re = regex_lite_find_pseudo(&text);
         for (name, off) in re {
@@ -26489,9 +26490,7 @@ fn instance_of_exact_class_returns_one() {
     let oty = ix.t("Lpin/Io;") as u16;
     for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
         let w = u16::from_le_bytes([bytes[i], bytes[i + 1]]);
-        if w == 0x0022 {
-            bytes[i + 2..i + 4].copy_from_slice(&oty.to_le_bytes());
-        } else if w == 0x0220 {
+        if w == 0x0022 || w == 0x0220 {
             bytes[i + 2..i + 4].copy_from_slice(&oty.to_le_bytes());
         }
     }
