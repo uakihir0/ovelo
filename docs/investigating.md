@@ -46535,3 +46535,5 @@ cont.7325 — call_static_float_method_bit_exact_roundtrip pin GREEN first-try (
 cont.7328 — aot.rs LANE OPENED (+3 pins, suite ~1493): int_typed eligibility whitelist, attempted-bookkeeping anti-recompile-storm guard, and aot_compiled_const_add_executes_correctly — REAL Cranelift-compiled dex bytecode executed end-to-end (const+add+return=5 exact). First execution-level pin on the JIT. Next: instantiate rotation; extend AOT execution coverage — trap semantics (div-zero TRAP_DIV_ZERO), wide ops, param register initialization, or ineligible-opcode rejection.
 
 cont.7338 — meditationassistant timer chain positive: MEDITATE fires → correct pre-session countdown digit appears + correct MEDITATE→SKIP state transition — realtime timer pipeline positive #2 (after chessclock). mancala text-interface correct render.
+
+cont.7339 — ParkenDD LIVE Dresden parking flagship: real garages with live occupancy (Reitbahnstraße 999/285, Centrum-Galerie 1009/1059, Wiener Platz 328/350…) + correct live update timestamp (Dec 14 7:34 PM) + correct toast overlay. Municipal open-data pipeline end-to-end.
