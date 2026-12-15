@@ -19,7 +19,7 @@ ovelo-apk = { path = "../ovelo-apk" }
 ovelo-dex = { path = "../ovelo-dex", features = ["testkit"] }
 ovelo-error = { path = "../ovelo-error" }
 ovelo-ui = { path = "../ovelo-ui" }
-image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif", "bmp"] }
 rusqlite = { version = "0.32", features = ["bundled", "hooks", "collation"] }
 hmac = "0.12"
 aes = "0.8"
