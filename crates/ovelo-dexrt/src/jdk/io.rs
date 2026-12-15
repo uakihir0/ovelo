@@ -13639,7 +13639,52 @@ fn format_call(vm: &mut Vm, name: &str, args: &[V]) -> Result<Option<Option<V>>,
                     .and_then(|v| sv(vm, *v))
                     .filter(|p| !p.is_empty())
                 {
-                    Some(pat) => set_pattern(vm, this, pat),
+                    Some(pat) => {
+                        // java/android-icu contract: ASCII letters that are
+                        // not pattern letters throw IllegalArgumentException
+                        // at construction — accepting them silently left a
+                        // formatter that emitted the letters raw, producing
+                        // corrupted timestamps downstream (defect #126).
+                        // The union covers java.text and icu letters;
+                        // non-letter characters are literals in both.
+                        let desc_now = match vm.heap.get(this) {
+                            Some(Obj::Host { desc, .. }) => desc.as_str(),
+                            _ => "",
+                        };
+                        let is_date_formatter = desc_now.contains("SimpleDateFormat")
+                            || desc_now.contains("DateFormat")
+                            || desc_now.starts_with("Landroid/icu/text/");
+                        if is_date_formatter {
+                            // Reject-list rather than accept-list: icu's
+                            // letter set is version-dependent and broader
+                            // than java.text's, so enumerating the valid
+                            // letters risks rejecting legitimate patterns
+                            // (an early draft missing uppercase M rejected
+                            // every "yyyy-MM-dd" — the most common pattern
+                            // in the ecosystem). These letters are invalid
+                            // in BOTH java.text and every icu version.
+                            const INVALID: &str = "INPRTinprt";
+                            let mut quoted = false;
+                            let mut illegal: Option<char> = None;
+                            for c in pat.chars() {
+                                if c == '\'' {
+                                    quoted = !quoted;
+                                    continue;
+                                }
+                                if !quoted && INVALID.contains(c) {
+                                    illegal = Some(c);
+                                    break;
+                                }
+                            }
+                            if let Some(c) = illegal {
+                                return Err(vm.throw_builtin(
+                                    "Ljava/lang/IllegalArgumentException;",
+                                    &format!("Illegal pattern character '{c}'"),
+                                ));
+                            }
+                        }
+                        set_pattern(vm, this, pat);
+                    }
                     // The no-arg DecimalFormat constructor applies the
                     // locale default pattern — without it every format()
                     // fell to the raw fallback, bypassing grouping and

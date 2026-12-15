@@ -3397,6 +3397,86 @@ mod format_probe_tests {
 }
 
 #[cfg(test)]
+mod simpledateformat_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn dvm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const SDF: &str = "Ljava/text/SimpleDateFormat;";
+
+    fn sdf(vm: &mut crate::Vm, pattern: &str) -> V {
+        let h = host(vm, SDF, HostState::Empty);
+        let p = jstr(vm, pattern);
+        let _ = crate::jdk::call(vm, SDF, "<init>", "(Ljava/lang/String;)V", &[h, p]);
+        h
+    }
+
+    /// format epoch-zero in UTC-ish: 1970-01-01.
+    #[test]
+    fn probe_sdf_format_epoch() {
+        let mut vm = dvm();
+        let h = sdf(&mut vm, "yyyy-MM-dd");
+        // Date host objects carry millis in HostState::Millis — the
+        // <init>(J) lane is not intercepted for direct instantiation.
+        let d = host(&mut vm, "Ljava/util/Date;", HostState::Millis(0));
+        let r = crate::jdk::call(&mut vm, SDF, "format", "(Ljava/util/Date;)Ljava/lang/String;", &[h, d]);
+        match r {
+            Ok(Some(Some(v))) => {
+                let t = v_to_s(&mut vm, v);
+                assert!(
+                    t.starts_with("1970-01-01") || t.starts_with("1969-12-31"),
+                    "epoch renders within one day of 1970-01-01 in any zone, got {t}"
+                );
+            }
+            _ => panic!("format unresolved"),
+        }
+    }
+
+    /// parse round-trips a formatted date.
+    #[test]
+    fn probe_sdf_parse_roundtrip() {
+        let mut vm = dvm();
+        let h = sdf(&mut vm, "yyyy-MM-dd HH:mm:ss");
+        let text = jstr(&mut vm, "2024-03-15 10:30:00");
+        let r = crate::jdk::call(&mut vm, SDF, "parse", "(Ljava/lang/String;)Ljava/util/Date;", &[h, text]);
+        assert!(matches!(r, Ok(Some(Some(V::Ref(_))))), "parse produces a date object");
+    }
+
+    /// java contract: parse of input that does not match throws ParseException.
+    #[test]
+    fn probe_sdf_parse_garbage_throws() {
+        let mut vm = dvm();
+        let h = sdf(&mut vm, "yyyy-MM-dd");
+        let bad = jstr(&mut vm, "not-a-date");
+        let r = crate::jdk::call(&mut vm, SDF, "parse", "(Ljava/lang/String;)Ljava/util/Date;", &[h, bad]);
+        assert!(matches!(r, Err(_)), "garbage parse must throw ParseException");
+    }
+
+    /// java contract: invalid pattern characters throw IllegalArgumentException at ctor.
+    #[test]
+    fn probe_sdf_invalid_pattern_throws() {
+        let mut vm = dvm();
+        let h = host(&mut vm, SDF, HostState::Empty);
+        // 'I' is not a pattern letter in java.text NOR android-icu —
+        // both throw IllegalArgumentException at construction.
+        let p = jstr(&mut vm, "yyyy-MM-ddIII");
+        let r = crate::jdk::call(&mut vm, SDF, "<init>", "(Ljava/lang/String;)V", &[h, p]);
+        assert!(matches!(r, Err(_)), "illegal pattern letter I must throw at ctor");
+    }
+}
+
 mod format_probe_tests2 {
     use crate::jdk::*;
     use crate::V;

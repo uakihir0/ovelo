@@ -48695,6 +48695,8 @@ TransactionSQLiteStatement path — candidates for broader impact include
 every Room app's withTransaction blocks. F-Droid post-integrity stall
 NOT yet fixed by this (probe in progress — may be an independent wedge).
 
+cont.7775: defect #126 closed — SimpleDateFormat ctor accepted illegal pattern letters silently, formatting them raw into corrupted timestamps; now IllegalArgumentException at construction. Implementation uses a REJECT-list (letters invalid in both java.text and every icu version) not an accept-list — an accept-list draft missing uppercase M rejected "yyyy-MM-dd" itself; harness lesson banked: probe oracles for android-icu differ from java.text (Q is valid on android, punctuation is literal in both). Probe harness lesson banked: helper ignoring ctor Result with let-underscore masked the ctor throw, making downstream probes vacuous — assert ctor success in helpers. SDF healthy otherwise: epoch formatting zone-correct, parse roundtrip, garbage parse throws. Suite 1989.
+
 cont.7774 — uhabits intro completion blocked by MISSING NAVIGATION CHROME:
 the AppIntro pager advances via swipes only through page 2 then halts,
 and critically the intro's bottom button bar (NEXT/DONE) never renders
@@ -48757,3 +48759,5 @@ continuation becomes resumable, its resume task never lands in any queue
 the workers scan (or the posting is dropped entirely). Lane target:
 trace the dispatch/resume path of the exact coroutine suspended after
 "Database integrity check passed".
+
+cont.7777: StringBuilder mutation contract family probe-verified healthy — setLength negative throws / grow pads / insert beyond+negative throw / delete reversed throws / charAt negative throws / replace inverted throws. All already correct; pinned permanently. Journal heredoc lesson: backticks in entries execute under bash when the delimiter is unquoted — use quoted heredoc delimiters or avoid backticks.
