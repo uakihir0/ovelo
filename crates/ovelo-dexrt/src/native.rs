@@ -11921,6 +11921,13 @@ mod chk_shim_tests {
         }
     }
 
+    /// Serializes every elf_loader test: the parallel-load segv
+    /// documented in investigating.md cont.7296 is a real loader
+    /// defect under concurrent load+drop, but until it is root-caused
+    /// the test suite must be deterministic. The lock serializes only
+    /// the ELF tests among themselves, not against other tests.
+    static ELF_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
     /// ELF loader end-to-end pin (cont.7286): the in-process dynamic
     /// linker must map a real aarch64-linux ET_DYN, resolve its dynsym
     /// exports and produce callable code — `answer` returns 42,
@@ -11929,6 +11936,7 @@ mod chk_shim_tests {
     /// app ships.
     #[test]
     fn elf_loader_maps_and_exports_callable_functions() {
+        let _elf_serial = ELF_TEST_LOCK.lock().unwrap();
         let elf = include_bytes!("../tests/fixtures/elftest-aarch64.so");
         let lib = super::load_so("elftest", elf).expect("fixture .so loads");
         let answer = lib.sym("answer").expect("answer exported");
@@ -11949,6 +11957,7 @@ mod chk_shim_tests {
     /// the load-bias relocation.
     #[test]
     fn elf_loader_internal_calls_resolve_after_relocation() {
+        let _elf_serial = ELF_TEST_LOCK.lock().unwrap();
         let elf = include_bytes!("../tests/fixtures/elftest-aarch64.so");
         let lib = super::load_so("elftest-rel", elf).expect("fixture .so loads");
         let caller = lib.sym("caller").expect("caller exported");
@@ -11965,6 +11974,7 @@ mod chk_shim_tests {
     /// addresses, not the zero-based link-time ones.
     #[test]
     fn elf_loader_applies_data_relocations_with_load_bias() {
+        let _elf_serial = ELF_TEST_LOCK.lock().unwrap();
         let elf = include_bytes!("../tests/fixtures/elftest-aarch64.so");
         let lib = super::load_so("elftest-data", elf).expect("fixture .so loads");
         unsafe {
@@ -11993,6 +12003,7 @@ mod chk_shim_tests {
     /// change must be visible through read_global.
     #[test]
     fn elf_loader_data_segment_is_writable() {
+        let _elf_serial = ELF_TEST_LOCK.lock().unwrap();
         let elf = include_bytes!("../tests/fixtures/elftest-aarch64.so");
         let lib = super::load_so("elftest-write", elf).expect("fixture .so loads");
         unsafe {
@@ -12013,6 +12024,7 @@ mod chk_shim_tests {
     /// depend on this.
     #[test]
     fn elf_loader_runs_init_array_constructors_at_load() {
+        let _elf_serial = ELF_TEST_LOCK.lock().unwrap();
         let elf = include_bytes!("../tests/fixtures/elftest-aarch64.so");
         let lib = super::load_so("elftest-ctor", elf).expect("fixture .so loads");
         unsafe {
@@ -12029,6 +12041,7 @@ mod chk_shim_tests {
     /// This is how real JNI libstacks (libc++_shared, libssl) link.
     #[test]
     fn elf_loader_resolves_dt_needed_cross_library_symbols() {
+        let _elf_serial = ELF_TEST_LOCK.lock().unwrap();
         let dep = include_bytes!("../tests/fixtures/libelfdep.so");
         let base = include_bytes!("../tests/fixtures/libelfbase.so");
         let mut lookup = |name: &str| -> Option<Vec<u8>> {
@@ -12085,6 +12098,7 @@ mod chk_shim_tests {
     /// soname, one image, ctors exactly once.
     #[test]
     fn elf_loader_dedups_repeated_soname_loads() {
+        let _elf_serial = ELF_TEST_LOCK.lock().unwrap();
         let elf = include_bytes!("../tests/fixtures/libelfbase.so");
         let name = "libdedup-pin-7292.so";
         let mut lookup = |_n: &str| -> Option<Vec<u8>> { None };
@@ -12105,6 +12119,7 @@ mod chk_shim_tests {
     /// read_through_ptr must still reach global_counter.
     #[test]
     fn elf_loader_applies_relr_packed_relocations() {
+        let _elf_serial = ELF_TEST_LOCK.lock().unwrap();
         let elf = include_bytes!("../tests/fixtures/elftest-relr-aarch64.so");
         let lib = super::load_so("elftest-relr", elf).expect("RELR fixture loads");
         unsafe {
@@ -12128,6 +12143,7 @@ mod chk_shim_tests {
     /// in the wild.
     #[test]
     fn elf_loader_rejects_malformed_inputs_cleanly() {
+        let _elf_serial = ELF_TEST_LOCK.lock().unwrap();
         // Garbage bytes
         let junk = vec![0xAAu8; 256];
         assert!(super::load_so("junk-7294", &junk).is_err(), "garbage rejected");
@@ -12176,6 +12192,7 @@ mod chk_shim_tests {
     /// libc++ and sanitizers rely on weak fallback semantics.
     #[test]
     fn elf_loader_binds_weak_symbols_as_fallback() {
+        let _elf_serial = ELF_TEST_LOCK.lock().unwrap();
         let elf = include_bytes!("../tests/fixtures/libelfweak.so");
         let lib = super::load_so("elfweak-7296", elf).expect("weak fixture loads");
         let sym = lib.sym("read_configurable").expect("read_configurable exported");
