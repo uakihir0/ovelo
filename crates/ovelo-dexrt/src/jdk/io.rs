@@ -36661,4 +36661,90 @@ mod aes_kat_tests {
         assert_ne!(ct, ct2, "type-2 padding must randomize the ciphertext");
     }
 
+    /// KeyFactory EC path pin (cont.7402): generatePublic must parse a
+    /// real EC SPKI into a key the Signature lane accepts — the ECDSA
+    /// pin constructs its key object directly, so without this pin the
+    /// factory half of the chain is untested. End-to-end: spec →
+    /// factory → key → verify genuine openssl ES256 signature.
+    #[test]
+    fn keyfactory_ec_generate_public_feeds_signature_verify() {
+        use crate::V;
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let spki = hex("3059301306072a8648ce3d020106082a8648ce3d03010703420004376bdaf17460ffd18d965f76dea605a8a6cdeeec0859a2f77b310544105cfbdff4e835af74041e9d4fddf881c7b5cee9e28839bb51af077c12214ee894071fcc");
+        let der_sig = hex("3044022020dc0e954b46e5bd291da69073a6be81f7473718c5d9cd517f9ddb8a7783d1f3022012306e010965fd119d65d78fb396fe9cf287bdac8ffc37026ed4ae9cce072ae8");
+        let msg = b"hello world";
+
+        let spec = crate::jdk::host(&mut vm, "Ljava/security/spec/X509EncodedKeySpec;", crate::HostState::Empty);
+        let spec_bytes = vm.heap.alloc(crate::Obj::Array {
+            elem: "B".into(),
+            data: spki.iter().map(|&b| V::I32(b as i32)).collect(),
+        });
+        if super::encoded_keyspec_call(&mut vm, "<init>", &[spec, V::Ref(spec_bytes)]).is_err() { panic!("spec init"); }
+        let alg_str = crate::jdk::jstr(&mut vm, "EC");
+        let kf = match super::keyfactory_call(&mut vm, "getInstance", &[V::Ref(0), alg_str]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("getInstance EC unhandled"),
+        };
+        let key = match super::keyfactory_call(&mut vm, "generatePublic", &[kf, spec]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("generatePublic EC failed"),
+        };
+        // key algorithm readback must say EC
+        let alg = match super::cert_call(&mut vm, "Ljava/security/PublicKey;", "getAlgorithm", &[key]) {
+            Some(Some(v)) => crate::jdk::sv(&vm, v).unwrap_or_default(),
+            _ => panic!("getAlgorithm unhandled"),
+        };
+        assert_eq!(alg, "EC");
+
+        let sig_alg = crate::jdk::jstr(&mut vm, "SHA256withECDSA");
+        let s = match super::signature_call(&mut vm, "getInstance", &[V::Ref(0), sig_alg]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("sig getInstance unhandled"),
+        };
+        if super::signature_call(&mut vm, "initVerify", &[s, key]).is_err() { panic!("initVerify"); }
+        let msg_arr = vm.heap.alloc(crate::Obj::Array {
+            elem: "B".into(),
+            data: msg.iter().map(|&b| V::I32(b as i32)).collect(),
+        });
+        if super::signature_call(&mut vm, "update", &[s, V::Ref(msg_arr), V::I32(0), V::I32(msg.len() as i32)]).is_err() { panic!("update"); }
+        let sig_arr = vm.heap.alloc(crate::Obj::Array {
+            elem: "B".into(),
+            data: der_sig.iter().map(|&b| V::I32(b as i32)).collect(),
+        });
+        let ok = match super::signature_call(&mut vm, "verify", &[s, V::Ref(sig_arr)]) {
+            Ok(Some(Some(V::I32(x)))) => x,
+            _ => panic!("verify"),
+        };
+        assert_eq!(ok, 1, "factory-produced EC key must verify the genuine signature");
+
+        // unknown algorithm at getInstance must throw, not construct
+        let bad_alg = crate::jdk::jstr(&mut vm, "Ed25519ph-magic");
+        let r = super::keyfactory_call(&mut vm, "getInstance", &[V::Ref(0), bad_alg]);
+        assert!(r.is_err(), "unknown algorithm must throw NoSuchAlgorithmException");
+
+        // garbage spec bytes throw InvalidKeySpecException
+        let spec2 = crate::jdk::host(&mut vm, "Ljava/security/spec/X509EncodedKeySpec;", crate::HostState::Empty);
+        let garbage = vm.heap.alloc(crate::Obj::Array {
+            elem: "B".into(),
+            data: vec![1u8, 2, 3, 4].iter().map(|&b| V::I32(b as i32)).collect(),
+        });
+        if super::encoded_keyspec_call(&mut vm, "<init>", &[spec2, V::Ref(garbage)]).is_err() { panic!("spec2"); }
+        let ec2 = crate::jdk::jstr(&mut vm, "EC");
+        let kf2 = match super::keyfactory_call(&mut vm, "getInstance", &[V::Ref(0), ec2]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("kf2"),
+        };
+        let r2 = super::keyfactory_call(&mut vm, "generatePublic", &[kf2, spec2]);
+        assert!(r2.is_err(), "garbage key bytes must throw InvalidKeySpecException");
+    }
+
 }
