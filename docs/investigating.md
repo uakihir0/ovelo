@@ -46810,3 +46810,5 @@ cont.7408 — scalar census 4.00 (719ns) evidence scalar-confirm-cont7408.log.gz
 cont.7409 — TYPE-HIERARCHY PLUMBING GAP FIXED: KeyPair/KeyAgreement/KeyPairGenerator/KeyFactory/PublicKey/PrivateKey/X509EncodedKeySpec/PKCS8EncodedKeySpec were absent from the jdk interface-hierarchy list in mod.rs — instanceof/check-cast of these classes misbehaved and PrivateKey/PublicKey lacked the Key/Serializable parent chain (apps branching on key type in cipher init validation hit this). PublicKey+PrivateKey now extend Key+Serializable per JCA. Verified ecdh pin still green post-plumbing.
 
 cont.7409b — ref census 8.00 (880ns) evidence ref-confirm-cont7409.log.gz. Stale target dir cleaned (7408s). Disk 12Gi headroom.
+
+cont.7414 — DartChecker mixed: correct config UI + accurate dartboard wedge render but START leads to black game screen (game-surface negative family). Also checkbox-overlaps-text measure specimen.
