@@ -46668,3 +46668,6 @@ cont.7370 — lunadial correct live clock/date (correct day-of-week alignment).
 cont.7371 — contactsimport correct 3-step wizard + accurate contact-account introspection (My Contacts 0) — honest note: tab title overlap (measure family).
 
 cont.7372 — klingonassistant correct chrome but search icon tap does not open search field (hit-negative candidate).
+
+cont.7373 — joeld minesweeper (compose) partial-negative: New Game fires → correct game chrome (mine count 8, live 0s timer, flag toggle) but board renders as solid gold rectangle with no visible cells — compose grid-cell render negative specimen (distinct from view-family minesweeper positive: bitmap-tile discriminator holds).
+cont.7374 — dinogame correct wallpaper-editor chrome (radios/seekbars correct states).
