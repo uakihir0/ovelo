@@ -12276,6 +12276,43 @@ mod chk_shim_tests {
         let zb: [u8; 16] = unsafe { (b1 as *const [u8; 16]).read_unaligned() };
         assert_eq!(zb, [0u8; 16], "no-initializer cells zero-filled (calloc)");
     }
+
+    /// pthread TLS contract pin (cont.7304): bionic pthread_key_create /
+    /// setspecific / getspecific roundtrip — libc++ and openssl use TLS
+    /// keys for per-thread state; a broken TLS layer corrupts everything
+    /// multithreaded. setspecific on an uncreated key must fail EINVAL,
+    /// getspecific on a never-set key must read as null.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn sh_pthread_key_create_and_specific_roundtrip() {
+        let mut keycell: i32 = 0;
+        let rc = super::sh_pthread_key_create(&mut keycell as *mut i32 as usize, 0);
+        assert_eq!(rc, 0, "key_create succeeds");
+        let k = keycell;
+        assert!(k > 0, "key allocated");
+        assert_eq!(
+            super::sh_pthread_getspecific(k),
+            0,
+            "fresh key reads null"
+        );
+        assert_eq!(
+            super::sh_pthread_setspecific(999999, 1),
+            22,
+            "setspecific on unknown key fails EINVAL"
+        );
+        assert_eq!(super::sh_pthread_setspecific(k, 0xBEEF), 0, "set succeeds");
+        assert_eq!(
+            super::sh_pthread_getspecific(k),
+            0xBEEF,
+            "get returns stored value"
+        );
+        assert_eq!(super::sh_pthread_key_delete(k), 0, "delete succeeds");
+        assert_eq!(
+            super::sh_pthread_getspecific(k),
+            0,
+            "post-delete value purged"
+        );
+    }
 }
 
 #[cfg(test)]
