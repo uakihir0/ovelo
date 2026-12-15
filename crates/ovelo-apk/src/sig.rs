@@ -1391,6 +1391,49 @@ mod tests {
         b.iter().map(|x| format!("{x:02x}")).collect()
     }
 
+    /// Hostile-input mutation fuzz for the signing-block parser
+    /// (cont.7506): APKs are attacker-controlled input — a length-field
+    /// overflow in pair walking must degrade to a signature error, never
+    /// panic the installer.
+    #[test]
+    fn signing_block_parser_survives_deterministic_mutation_fuzz() {
+        let (apk, _) = build_signed_apk();
+        // validity gate: the seed parses and finds its v2 pair
+        assert!(has_v2_signature(&apk), "seed must carry v2 signature");
+        assert!(signing_block_pairs(&apk).is_ok(), "seed pairs parse");
+        let mut rng: u64 = 0x853c49e6748fea9b;
+        let mut next = move || {
+            rng ^= rng << 13;
+            rng ^= rng >> 7;
+            rng ^= rng << 17;
+            rng
+        };
+        for round in 0..700u32 {
+            let mut mutated = apk.clone();
+            let flips = 1 + (next() % 4) as usize;
+            for _ in 0..flips {
+                let pos = (next() as usize) % mutated.len();
+                mutated[pos] = match next() % 4 {
+                    0 => 0xff,
+                    1 => 0x00,
+                    2 => mutated[pos] ^ (1 << (next() % 8)) as u8,
+                    _ => next() as u8,
+                };
+            }
+            if next() % 5 == 0 {
+                let trunc = 32 + (next() as usize) % (mutated.len() - 32);
+                mutated.truncate(trunc);
+            }
+            let r = std::panic::catch_unwind(|| {
+                let _ = find_signing_block(&mutated);
+                let _ = signing_block_pairs(&mutated);
+                let _ = has_v2_signature(&mutated);
+                let _ = has_v3_signature(&mutated);
+            });
+            assert!(r.is_ok(), "mutation round {round} panicked the signing-block parser");
+        }
+    }
+
     #[test]
     fn verifies_valid_v2_apk() {
         let (apk, fp) = build_signed_apk();
