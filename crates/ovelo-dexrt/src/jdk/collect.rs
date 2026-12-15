@@ -13992,6 +13992,108 @@ mod unmodifiable_tests {
 }
 
 #[cfg(test)]
+mod sparse_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn svm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const SA: &str = "Landroid/util/SparseArray;";
+
+    /// SparseArray get returns value by int key.
+    #[test]
+    fn probe_sparsearray_get() {
+        let mut vm = svm();
+        let sa = host(&mut vm, SA, HostState::Map(vec![]));
+        let v = jstr(&mut vm, "val");
+        let _ = crate::jdk::call(&mut vm, SA, "put", "(ILjava/lang/Object;)V", &[sa, V::I32(7), v]);
+        let g = crate::jdk::call(&mut vm, SA, "get", "(I)Ljava/lang/Object;", &[sa, V::I32(7)]);
+        match g {
+            Ok(Some(Some(e))) => assert_eq!(v_to_s(&mut vm, e), "val"),
+            _ => panic!("get unresolved"),
+        }
+    }
+
+    /// get on missing key returns null (SparseArray's null contract).
+    #[test]
+    fn probe_sparsearray_miss_null() {
+        let mut vm = svm();
+        let sa = host(&mut vm, SA, HostState::Map(vec![]));
+        let g = crate::jdk::call(&mut vm, SA, "get", "(I)Ljava/lang/Object;", &[sa, V::I32(99)]);
+        assert!(matches!(g, Ok(Some(Some(V::Ref(0))))), "missing key is null");
+    }
+
+    /// get(key, default) returns the default for a miss.
+    #[test]
+    fn probe_sparsearray_get_default() {
+        let mut vm = svm();
+        let sa = host(&mut vm, SA, HostState::Map(vec![]));
+        let d = jstr(&mut vm, "fallback");
+        let g = crate::jdk::call(&mut vm, SA, "get", "(ILjava/lang/Object;)Ljava/lang/Object;", &[sa, V::I32(3), d]);
+        match g {
+            Ok(Some(Some(e))) => assert_eq!(v_to_s(&mut vm, e), "fallback"),
+            _ => panic!("get-default unresolved"),
+        }
+    }
+
+    /// keyAt iterates keys in ascending order regardless of insertion.
+    #[test]
+    fn probe_sparsearray_keyat_sorted() {
+        let mut vm = svm();
+        let sa = host(&mut vm, SA, HostState::Map(vec![]));
+        for (k, w) in [(9, "n"), (1, "o"), (5, "f")] {
+            let v = jstr(&mut vm, w);
+            let _ = crate::jdk::call(&mut vm, SA, "put", "(ILjava/lang/Object;)V", &[sa, V::I32(k), v]);
+        }
+        let r0 = crate::jdk::call(&mut vm, SA, "keyAt", "(I)I", &[sa, V::I32(0)]);
+        let r2 = crate::jdk::call(&mut vm, SA, "keyAt", "(I)I", &[sa, V::I32(2)]);
+        assert!(matches!(r0, Ok(Some(Some(V::I32(1))))), "keyAt(0)=1");
+        assert!(matches!(r2, Ok(Some(Some(V::I32(9))))), "keyAt(2)=9");
+    }
+
+    /// indexOfKey miss encodes the insertion point bitwise (~i).
+    #[test]
+    fn probe_sparsearray_indexofkey_encoding() {
+        let mut vm = svm();
+        let sa = host(&mut vm, SA, HostState::Map(vec![]));
+        for k in [1, 5, 9] {
+            let v = jstr(&mut vm, "x");
+            let _ = crate::jdk::call(&mut vm, SA, "put", "(ILjava/lang/Object;)V", &[sa, V::I32(k), v]);
+        }
+        // key 3 would insert at index 1 -> return ~1 = -2
+        let r = crate::jdk::call(&mut vm, SA, "indexOfKey", "(I)I", &[sa, V::I32(3)]);
+        assert!(matches!(r, Ok(Some(Some(V::I32(-2))))), "miss encodes ~insertion");
+        // hit returns the index
+        let r2 = crate::jdk::call(&mut vm, SA, "indexOfKey", "(I)I", &[sa, V::I32(5)]);
+        assert!(matches!(r2, Ok(Some(Some(V::I32(1))))), "hit returns index");
+    }
+
+    /// remove deletes the entry, size shrinks.
+    #[test]
+    fn probe_sparsearray_remove() {
+        let mut vm = svm();
+        let sa = host(&mut vm, SA, HostState::Map(vec![]));
+        let v = jstr(&mut vm, "x");
+        let _ = crate::jdk::call(&mut vm, SA, "put", "(ILjava/lang/Object;)V", &[sa, V::I32(4), v]);
+        let _ = crate::jdk::call(&mut vm, SA, "remove", "(I)V", &[sa, V::I32(4)]);
+        let sz = crate::jdk::call(&mut vm, SA, "size", "()I", &[sa]);
+        assert!(matches!(sz, Ok(Some(Some(V::I32(0))))), "size 0 after remove");
+        let g = crate::jdk::call(&mut vm, SA, "get", "(I)Ljava/lang/Object;", &[sa, V::I32(4)]);
+        assert!(matches!(g, Ok(Some(Some(V::Ref(0))))), "removed key is null");
+    }
+}
+
 mod enumset_probe_tests {
     use crate::jdk::*;
     use crate::V;
