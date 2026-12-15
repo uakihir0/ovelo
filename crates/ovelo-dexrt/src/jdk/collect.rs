@@ -2773,8 +2773,21 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
                 Some(l) => l,
                 None => return Ok(None),
             };
+            // java: indexed addAll throws IndexOutOfBoundsException for
+            // a negative index or one beyond size — clamping inserted
+            // at position zero and silently reordered the list
+            // (defect #121). Validated against the pre-insertion length
+            // exactly like ArrayList does.
+            let pre_len = l.len();
             let at = if args.len() > 2 {
-                i32v(args[1]).max(0) as usize
+                let raw = i32v(args[1]);
+                if raw < 0 || raw as usize > pre_len {
+                    return Err(vm.throw_builtin(
+                        "Ljava/lang/IndexOutOfBoundsException;",
+                        &format!("addAll index {raw}, size {pre_len}"),
+                    ));
+                }
+                raw as usize
             } else {
                 l.len()
             };
@@ -13752,6 +13765,49 @@ mod sublist_probe_tests {
             let _ = crate::jdk::call(vm, AL, "add", "(Ljava/lang/Object;)Z", &[l, v]);
         }
         l
+    }
+
+    /// java contract: addAll(negativeIndex, c) throws
+    /// IndexOutOfBoundsException — clamping inserts at position zero
+    /// and silently reorders the list.
+    #[test]
+    fn probe_addall_negative_index_throws() {
+        let mut vm = svm();
+        let l = list3(&mut vm);
+        let src = host(&mut vm, AL, HostState::List(vec![]));
+        let x = jstr(&mut vm, "x");
+        let _ = crate::jdk::call(&mut vm, AL, "add", "(Ljava/lang/Object;)Z", &[src, x]);
+        let r = crate::jdk::call(&mut vm, AL, "addAll", "(ILjava/util/Collection;)Z", &[l, V::I32(-1), src]);
+        assert!(matches!(r, Err(_)), "addAll negative index must throw");
+    }
+
+    /// addAll beyond size throws too.
+    #[test]
+    fn probe_addall_beyond_size_throws() {
+        let mut vm = svm();
+        let l = list3(&mut vm);
+        let src = host(&mut vm, AL, HostState::List(vec![]));
+        let x = jstr(&mut vm, "x");
+        let _ = crate::jdk::call(&mut vm, AL, "add", "(Ljava/lang/Object;)Z", &[src, x]);
+        let r = crate::jdk::call(&mut vm, AL, "addAll", "(ILjava/util/Collection;)Z", &[l, V::I32(10), src]);
+        assert!(matches!(r, Err(_)), "addAll beyond size must throw");
+    }
+
+    /// valid indexed addAll inserts at the position.
+    #[test]
+    fn probe_addall_valid_index() {
+        let mut vm = svm();
+        let l = list3(&mut vm);
+        let src = host(&mut vm, AL, HostState::List(vec![]));
+        let x = jstr(&mut vm, "x");
+        let _ = crate::jdk::call(&mut vm, AL, "add", "(Ljava/lang/Object;)Z", &[src, x]);
+        let r = crate::jdk::call(&mut vm, AL, "addAll", "(ILjava/util/Collection;)Z", &[l, V::I32(1), src]);
+        assert!(matches!(r, Ok(Some(Some(V::I32(1))))), "returns true when changed");
+        let g = crate::jdk::call(&mut vm, AL, "get", "(I)Ljava/lang/Object;", &[l, V::I32(1)]);
+        match g {
+            Ok(Some(Some(V::Ref(h)))) if h != 0 => assert_eq!(v_to_s(&mut vm, V::Ref(h)), "x", "inserted at index 1"),
+            _ => panic!("get unresolved"),
+        }
     }
 
     /// subList size reflects the window.

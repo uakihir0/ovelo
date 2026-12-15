@@ -48639,6 +48639,8 @@ official app's repository-query path uses. tictactoe segv persists
 unchanged (pc=0x0 null jump, reproducible). openmaps stalls 4 lines in
 after ViewUtils reflection miss — unrelated shallow specimen.
 
+cont.7771: defect #121 closed — indexed addAll silently clamped negative/beyond-size indices and inserted at position zero, silently reordering list content; now throws IndexOutOfBoundsException exactly like ArrayList. ref census re-confirmed 8.00 allocs/799ns (evidence ref-confirm-cont7771.log.gz). Suite 1969.
+
 cont.7770 — SQLite write-throughput wall QUANTIFIED: fdroidclassic
 inserted 2037 app rows in 75s = 27.2 insertions/sec. Hardware SQLite
 does 10k-100k inserts/sec inside transactions — the wall is 3 orders of
