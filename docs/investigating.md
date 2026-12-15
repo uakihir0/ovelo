@@ -48540,3 +48540,23 @@ miracastwidget, simpledecredwidget) correctly show NOWIN — they have
 no launcher activity by design; exclude widget-apps from wedge counts.
 OpenCloud renders bottom-nav (Files/Links/Uploads/Offline) + hamburger
 with correct theme but blank content area — async-fill shell.
+
+cont.7763 — F-Droid REGRESSION PRIME SUSPECT IDENTIFIED by timeline
+bisect: commit 7988528b9 'suspend worker coroutines in Lock/Condition
+await'. Evidence chain: (1) cont.7726 verified FULL pipeline completion
+(insertion → WAL checkpoint → Discover populated) on a binary PREDATING
+that commit — the numbering is unambiguous (7726 < 7747 where the
+scheduler fix's effects were first re-verified). (2) Both current probes
+(post-fix binary) stall at exactly 'Database integrity check passed' —
+the integrity check is a SMALL fast db op; the FIRST significant Room
+operation afterwards never resumes. (3) The fix suspends worker
+coroutines in lock/condition await — if wake propagation back to the
+suspended worker is broken in any path, Room's lock-gated operations
+wedge exactly as observed. CONFOUND: the pre-fix completion may itself
+have depended on the busy-spin behavior (workers never truly suspending).
+Suggested lane bisect: run the F-Droid cold-sync probe on 7988528b9^
+versus 7988528b9 — if ^ completes and the fix stalls, the wake-up path
+for lock-suspended workers needs repair. This would ALSO explain any
+post-fix regressions in Room-heavy apps. NOTE the K-9 NOWIN improvement
+verified post-fix is real too — the fix is partially correct; only the
+wake path is suspect.
