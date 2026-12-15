@@ -11375,6 +11375,35 @@ mod chk_shim_tests {
             close(epfd);
         }
     }
+
+    /// fcntl command translation pin (cont.7269): Linux
+    /// F_DUPFD_CLOEXEC is 1030 but Darwin's is 67 — passing the Linux
+    /// command number untranslated hits a completely different host
+    /// command. The duplicate must be a valid independent descriptor.
+    #[test]
+    fn sh_fcntl_translates_linux_dupfd_cloexec() {
+        unsafe extern "C" {
+            fn pipe(fds: *mut i32) -> i32;
+            fn close(fd: i32) -> i32;
+        }
+        let mut fds = [0i32; 2];
+        assert_eq!(unsafe { pipe(fds.as_mut_ptr()) }, 0);
+        let dupfd = super::sh_fcntl(fds[0], 1030, 0);
+        assert!(dupfd >= 0, "Linux F_DUPFD_CLOEXEC must translate, got {dupfd}");
+        assert_ne!(dupfd, fds[0], "dup must produce a distinct fd");
+        // Both descriptors reference the same pipe: write through the
+        // dup is readable from the original.
+        super::sh_write(dupfd, b"z".as_ptr() as usize, 1);
+        let mut buf = [0u8; 1];
+        let n = super::sh_read(fds[0], buf.as_mut_ptr() as usize, 1);
+        assert_eq!(n, 1, "write through dup readable on original");
+        assert_eq!(buf[0], b'z');
+        unsafe {
+            close(dupfd);
+            close(fds[0]);
+            close(fds[1]);
+        }
+    }
 }
 
 #[cfg(test)]

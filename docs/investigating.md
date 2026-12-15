@@ -46169,6 +46169,8 @@ cont.7268 — sh_epoll_wait_reports_writable_pipe_as_epollout pin GREEN (+1 test
 
 cont.7267 — tessella high-fidelity welcome render but Blank-canvas tap negative (compose hit family, consistent with prior Tessella note). packageexplorer/dandelior/trackworktime dense positives.
 
+cont.7269 — sh_fcntl_translates_linux_dupfd_cloexec pin GREEN (+1 test, native.rs ~1433 total): Linux F_DUPFD_CLOEXEC(1030)→Darwin(67) command translation — dup fd distinct and write-through-dup readable on original proves same underlying pipe description. deep-throw census re-confirmed isolated: 7.02 allocs/throw — evidence deep-throw-confirm-cont7269.log.gz. Next: shallow census rotation; native lane continues — fcntl other commands (F_GETFL O_ flags translation), epoll_ctl DEL/MOD semantics, or pthread cond timedwait abstime conversion.
+
 cont.7268 — gpstest correct GNSS introspection degradation (GPS/GNSS is disabled correct + correct dialog) — correct hardware-absent behavior. sleepywifi/maceditor/networktools dense positives.
 
 cont.7269 — willbsp habits correct compose empty-state render but FAB hit-negative — compose FAB family 3rd specimen (antennaPod, secuso todolist, habits); contrast rutmath View-FAB fires. termuxvault/smsloc dense positives.
