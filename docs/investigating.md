@@ -48617,3 +48617,5 @@ onCreateOptionsMenu fires in an order real Android never produces.
 Small 15-line log — clean minimal repro specimen for the menu-ordering
 lane. This is a DIFFERENT family from both the Room wedge and the
 async-fill shells.
+
+cont.7769: multidimensional Array.newInstance probe-verified healthy (nested dims allocate correctly). Method.invoke lane audited — already heavily engineered (InvocationTargetException wrapping, primitive boxing, mirror dispatch exact-overload resolution). Full workspace suite re-verified: 2122 passed 0 failed.

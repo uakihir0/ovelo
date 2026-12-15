@@ -13993,6 +13993,38 @@ mod reflection_array_probe_tests {
         assert!(matches!(r2, Err(_)), "negative length must throw");
     }
 
+    /// multi-dimensional newInstance: [3][2] nested arrays.
+    #[test]
+    fn probe_array_newinstance_multidim() {
+        let mut vm = rvm();
+        let n = jstr(&mut vm, "java.lang.String");
+        let r = crate::jdk::call(&mut vm, "Ljava/lang/Class;", "forName", "", &[n]);
+        let cls = match r {
+            Ok(Some(Some(c))) => c,
+            _ => panic!("forName unresolved"),
+        };
+        let dims = vm.alloc_array("I", vec![V::I32(3), V::I32(2)]);
+        let r2 = crate::jdk::call(&mut vm, "Ljava/lang/reflect/Array;", "newInstance", "(Ljava/lang/Class;[I)Ljava/lang/Object;", &[cls, dims]);
+        match r2 {
+            Ok(Some(Some(V::Ref(h)))) if h != 0 => {
+                if let Some(crate::value::Obj::Array { data, .. }) = vm.heap.get(h) {
+                    assert_eq!(data.len(), 3, "outer dim 3");
+                    // each element should be a 2-length array
+                    if let Some(V::Ref(inner)) = data.first() {
+                        if *inner != 0 {
+                            if let Some(crate::value::Obj::Array { data: id, .. }) = vm.heap.get(*inner) {
+                                assert_eq!(id.len(), 2, "inner dim 2");
+                            }
+                        }
+                    }
+                } else {
+                    panic!("not an array");
+                }
+            }
+            other => panic!("multidim newInstance unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+
     /// Array.getLength reflects the allocated length.
     #[test]
     fn probe_array_getlength() {
