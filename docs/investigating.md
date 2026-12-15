@@ -46924,3 +46924,5 @@ cont.7443-addendum-3 — grind loop anatomy (wtrace final-quarter distribution, 
 
 cont.7453 — GAME #51: kotlinquiz verified — name input + START fires → quiz Q1 renders → option select + SUBMIT advances to Q2 — full quiz loop end-to-end.
 cont.7428 — Ed25519 SIGNATURE lane opened: deterministic RFC 8032 signing + verification through Signature.getInstance("Ed25519") — modern auth schemes (passkeys-adjacent flows, age-encryption, sign-in protocols) use it. Signs the raw accumulated message (no prehash — digest pseudo is a NONE sentinel); SPKI/PKCS#8 are fixed-prefix wrappers (302a300506032b6570032100 / 302e020100300506032b657004220420) around the 32-byte key material, raw-32-byte keys also accepted leniently. New ed25519-dalek dep. Pin: ed25519_sign_verify_matches_cryptography_oracle — pyca/cryptography deterministic vector byte-exact at primitive AND dispatch level, wrong-message rejection verified. Suite 1578 green.
+
+cont.7454 — possin LCTerm high-fidelity POS UI but Accept Payment tapview resolves+delivers (96,291 a0/a1) with no navigation (callback-no-effect family specimen, 2nd after simplestopwatch).
