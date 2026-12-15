@@ -46838,3 +46838,5 @@ cont.7412 — shallow census 5.02 (1154ns) evidence shallow-confirm-cont7412.log
 cont.7424 — chmupocasi live Czech weather FLAGSHIP: live CHMÚ national forecasts fully rendered with correct Czech diacritic typography + correct detailed forecast content (temperatures/wind/precipitation) — live meteorological data pipeline.
 
 cont.7413 — PBKDF2 RFC 6070 vector green through the REAL dispatch chain (pbkdf2_derivation_correct_through_real_dispatch_chain). Regression pin for defect #18's most dangerous aspect: PBKDF2WithHmacSHA256/512 callers got silently-SHA1 keys pre-fix (the SHA1 default alias masked SHA1 callers), producing wrong vault keys with no error — worse than throwing. instantiate census running; disk 13Gi.
+
+cont.7425 — GAME #49: enchantedfortress VERIFIED — deep turn-sim chain: NEW GAME → START GAME → correct game state (Turn 1/Pop 100/allocations sum 100%) → END TURN fires → Turn 2 with ALL correct arithmetic (Population 100→102 exactly matching growth +2, Strength 100→102, Research 46→47) — full turn-based strategy simulation end-to-end.
