@@ -147,6 +147,8 @@ pub(crate) fn call(
         iv_spec_call(vm, name, args)?
     } else if class == "Ljava/util/zip/CRC32;" {
         crc32_call(vm, name, args)
+    } else if class == "Ljava/util/zip/Adler32;" {
+        adler32_call(vm, name, args)
     } else if class == "Ljava/util/zip/Inflater;" {
         inflater_call(vm, name, args)?
     } else if class == "Ldalvik/system/CloseGuard;" {
@@ -17679,11 +17681,24 @@ pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                 }
                 _ => {
                     let v = args.get(1).copied().unwrap_or(V::I32(0));
+                    // Byte order applies to multi-byte primitive writes:
+                    // a LITTLE_ENDIAN buffer writes little-endian bytes,
+                    // and the read path reverses them back — the earlier
+                    // hardcoded big-endian write broke the roundtrip
+                    // asymmetrically (writes endian-blind, reads
+                    // endian-aware), corrupting every binary-format
+                    // writer using little-endian nio buffers (cont.7376).
+                    let le = little(vm);
                     let bytes: Vec<u8> = match name {
+                        "putInt" if le => i32v(v).to_le_bytes().to_vec(),
                         "putInt" => i32v(v).to_be_bytes().to_vec(),
+                        "putLong" if le => i64v(v).to_le_bytes().to_vec(),
                         "putLong" => i64v(v).to_be_bytes().to_vec(),
+                        "putDouble" if le => f64v(v).to_le_bytes().to_vec(),
                         "putDouble" => f64v(v).to_be_bytes().to_vec(),
+                        "putFloat" if le => (f64v(v) as f32).to_le_bytes().to_vec(),
                         "putFloat" => (f64v(v) as f32).to_be_bytes().to_vec(),
+                        "putShort" | "putChar" if le => (i32v(v) as u16).to_le_bytes().to_vec(),
                         "putShort" | "putChar" => (i32v(v) as u16).to_be_bytes().to_vec(),
                         _ => vec![i32v(v) as u8],
                     };
@@ -17704,10 +17719,15 @@ pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                     let v2 = if args.len() > 2 { args[2] } else { v };
                     let bytes = if args.len() > 2 {
                         match name {
+                            "putInt" if le => i32v(v2).to_le_bytes().to_vec(),
                             "putInt" => i32v(v2).to_be_bytes().to_vec(),
+                            "putLong" if le => i64v(v2).to_le_bytes().to_vec(),
                             "putLong" => i64v(v2).to_be_bytes().to_vec(),
+                            "putDouble" if le => f64v(v2).to_le_bytes().to_vec(),
                             "putDouble" => f64v(v2).to_be_bytes().to_vec(),
+                            "putFloat" if le => (f64v(v2) as f32).to_le_bytes().to_vec(),
                             "putFloat" => (f64v(v2) as f32).to_be_bytes().to_vec(),
+                            "putShort" | "putChar" if le => (i32v(v2) as u16).to_le_bytes().to_vec(),
                             "putShort" | "putChar" => (i32v(v2) as u16).to_be_bytes().to_vec(),
                             _ => vec![i32v(v2) as u8],
                         }
@@ -23349,6 +23369,81 @@ fn crc32_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
         "reset" => {
             if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(this) {
                 *state = HostState::Slot(V::I32(-1));
+            }
+            Some(None)
+        }
+        _ => None,
+    }
+}
+
+/// Adler-32 state update — java.util.zip.Adler32 semantics: initial
+/// value 1, per-byte a=(a+x)%65521 b=(b+a)%65521, packed (b<<16)|a.
+fn adler32_update(mut adler: u32, bytes: &[u8]) -> u32 {
+    let mut a = adler & 0xffff;
+    let mut b = adler >> 16;
+    for &byte in bytes {
+        a = (a + byte as u32) % 65521;
+        b = (b + a) % 65521;
+    }
+    (b << 16) | a
+}
+
+/// java.util.zip.Adler32 checksum host object — mirrors crc32_call.
+/// The class was entirely unimplemented (cont.7375): apps verifying
+/// data integrity with the faster checksum hit silent unresolution.
+fn adler32_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
+    let V::Ref(this) = args.first().copied().unwrap_or(V::Ref(0)) else {
+        return None;
+    };
+    match name {
+        "<init>" => {
+            if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(this) {
+                *state = HostState::Slot(V::I32(1));
+            }
+            Some(None)
+        }
+        "update" => {
+            let mut adler = match vm.heap.get(this) {
+                Some(Obj::Host {
+                    state: HostState::Slot(V::I32(c)),
+                    ..
+                }) => *c as u32,
+                _ => 1,
+            };
+            match args.get(1).copied() {
+                Some(V::Ref(h)) => {
+                    let bytes = inflater_bytes(vm, V::Ref(h));
+                    let off = args.get(2).map(|v| i64v(*v).max(0) as usize).unwrap_or(0);
+                    let len = args
+                        .get(3)
+                        .map(|v| i64v(*v).max(0) as usize)
+                        .unwrap_or(bytes.len().saturating_sub(off));
+                    adler = adler32_update(
+                        adler,
+                        &bytes[off.min(bytes.len())..(off + len).min(bytes.len())],
+                    );
+                }
+                Some(v) => adler = adler32_update(adler, &[i64v(v) as u8]),
+                None => {}
+            }
+            if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(this) {
+                *state = HostState::Slot(V::I32(adler as i32));
+            }
+            Some(None)
+        }
+        "getValue" => {
+            let adler = match vm.heap.get(this) {
+                Some(Obj::Host {
+                    state: HostState::Slot(V::I32(c)),
+                    ..
+                }) => *c as u32,
+                _ => 1,
+            };
+            Some(Some(V::I64(adler as i64)))
+        }
+        "reset" => {
+            if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(this) {
+                *state = HostState::Slot(V::I32(1));
             }
             Some(None)
         }
@@ -35283,6 +35378,167 @@ mod aes_kat_tests {
             _ => panic!("getAdler must produce I64"),
         };
         assert_eq!(adler, 0x3a2e067d, "adler32 of uncompressed output");
+    }
+
+
+    /// Adler32 class oracle pin (cont.7375): the class was entirely
+    /// unimplemented — silent unresolution for any app using the fast
+    /// checksum directly. Oracle: java adler32 of "Wikipedia" is
+    /// 0x11E60398 (the canonical reference example).
+    #[test]
+    fn adler32_wikipedia_oracle() {
+        use crate::V;
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let this = crate::jdk::host(&mut vm, "Ljava/util/zip/Adler32;", crate::HostState::Empty);
+        super::adler32_call(&mut vm, "<init>", &[this]);
+        let arr = vm.heap.alloc(crate::Obj::Array {
+            elem: "B".into(),
+            data: b"Wikipedia".iter().map(|&b| crate::V::I32(b as i32)).collect(),
+        });
+        super::adler32_call(&mut vm, "update", &[this, V::Ref(arr), V::I32(0), V::I32(9)]);
+        let got = match super::adler32_call(&mut vm, "getValue", &[this]) {
+            Some(Some(V::I64(x))) => x as u64,
+            _ => panic!("getValue must produce I64"),
+        };
+        assert_eq!(got, 0x11E60398, "adler32 Wikipedia oracle");
+        // incremental updates must equal one-shot
+        super::adler32_call(&mut vm, "reset", &[this]);
+        super::adler32_call(&mut vm, "update", &[this, V::Ref(arr), V::I32(0), V::I32(4)]);
+        super::adler32_call(&mut vm, "update", &[this, V::Ref(arr), V::I32(4), V::I32(5)]);
+        let got2 = match super::adler32_call(&mut vm, "getValue", &[this]) {
+            Some(Some(V::I64(x))) => x as u64,
+            _ => panic!("getValue2"),
+        };
+        assert_eq!(got2, 0x11E60398, "incremental updates accumulate");
+    }
+
+    /// MD5/SHA-1 oracle pins through the digest dispatch (cont.7375):
+    /// MD5("abc") and SHA1("abc") FIPS/RFC vectors — the same extraction
+    /// path as the SHA-256 pin, covering the legacy algorithms apps
+    /// still use for cache keys and etag verification.
+    #[test]
+    fn md5_sha1_oracles_through_dispatch() {
+        use crate::V;
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        for (alg, want_hex) in [
+            ("MD5", "900150983cd24fb0d6963f7d28e17f72"),
+            ("SHA-1", "a9993e364706816aba3e25717850c26c9cd0d89d"),
+        ] {
+            let a = crate::jdk::jstr(&mut vm, alg);
+            let md = match super::digest_call(&mut vm, "getInstance", &[a]) {
+                Ok(Some(Some(v))) => v,
+                _ => panic!("getInstance {alg}"),
+            };
+            let arr = vm.heap.alloc(crate::Obj::Array {
+                elem: "B".into(),
+                data: b"abc".iter().map(|&b| crate::V::I32(b as i32)).collect(),
+            });
+            super::digest_call(&mut vm, "update", &[md, V::Ref(arr), V::I32(0), V::I32(3)]).ok();
+            let out = match super::digest_call(&mut vm, "digest", &[md]) {
+                Ok(Some(Some(V::Ref(h)))) => match vm.heap.get(h) {
+                    Some(crate::Obj::Array { data, .. }) => data
+                        .iter()
+                        .map(|v| crate::jdk::i32v(*v) as u8)
+                        .collect::<Vec<u8>>(),
+                    _ => panic!("digest array"),
+                },
+                _ => panic!("digest outer"),
+            };
+            assert_eq!(out, hex(want_hex), "{alg} oracle");
+        }
+    }
+
+
+    /// ByteBuffer little-endian primitive write pin (cont.7376): the
+    /// put path was endian-blind (hardcoded big-endian) while the get
+    /// path reversed for little-endian — putInt then getInt through a
+    /// LITTLE_ENDIAN buffer did not roundtrip, corrupting every binary
+    /// format writer using little-endian nio buffers (media, protocol,
+    /// asset parsing). Oracle: putInt(0x01020304) into a LE buffer
+    /// lays bytes [04 03 02 01]; the indexed forms agree.
+    #[test]
+    fn bytebuffer_little_endian_primitive_writes_roundtrip() {
+        use super::nio_call;
+        use crate::{Obj, V};
+        let c = ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        };
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[c]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let buf = match nio_call(&mut vm, "Ljava/nio/ByteBuffer;", "allocate", &[V::Ref(0), V::I32(16)]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("allocate unresolved"),
+        };
+        let leo = crate::jdk::host(&mut vm, "Ljava/nio/ByteOrder;", crate::HostState::Slot(V::I32(1)));
+        let _ = nio_call(&mut vm, "Ljava/nio/ByteBuffer;", "order", &[buf, leo]);
+        let _ = nio_call(&mut vm, "Ljava/nio/ByteBuffer;", "putInt", &[buf, V::I32(0x01020304)]);
+        let _ = nio_call(&mut vm, "Ljava/nio/ByteBuffer;", "putShort", &[buf, V::I32(0x0506)]);
+        let _ = nio_call(&mut vm, "Ljava/nio/ByteBuffer;", "putLong", &[buf, V::I64(0x0708090a0b0c0d0e)]);
+        // raw byte layout must be little-endian
+        let arr = match nio_call(&mut vm, "Ljava/nio/ByteBuffer;", "array", &[buf]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("array unresolved"),
+        };
+        let got = super::array_bytes(&vm, arr, 0, None);
+        assert_eq!(
+            &got[..14],
+            &[0x04, 0x03, 0x02, 0x01, 0x06, 0x05, 0x0e, 0x0d, 0x0c, 0x0b, 0x0a, 0x09, 0x08, 0x07],
+            "little-endian byte layout"
+        );
+        // roundtrip: rewind and read back through the same LE order
+        let _ = nio_call(&mut vm, "Ljava/nio/ByteBuffer;", "rewind", &[buf]);
+        let v = match nio_call(&mut vm, "Ljava/nio/ByteBuffer;", "getInt", &[buf]) {
+            Ok(Some(Some(V::I32(x)))) => x,
+            other => panic!("getInt"),
+        };
+        assert_eq!(v, 0x01020304, "LE putInt/getInt roundtrip");
+        let s = match nio_call(&mut vm, "Ljava/nio/ByteBuffer;", "getShort", &[buf]) {
+            Ok(Some(Some(V::I32(x)))) => x,
+            _ => panic!("getShort"),
+        };
+        assert_eq!(s as u16, 0x0506u16, "LE putShort/getShort roundtrip");
+        let l = match nio_call(&mut vm, "Ljava/nio/ByteBuffer;", "getLong", &[buf]) {
+            Ok(Some(Some(V::I64(x)))) => x,
+            _ => panic!("getLong"),
+        };
+        assert_eq!(l, 0x0708090a0b0c0d0ei64, "LE putLong/getLong roundtrip");
+        // big-endian default unchanged: fresh buffer writes BE
+        let buf2 = match nio_call(&mut vm, "Ljava/nio/ByteBuffer;", "allocate", &[V::Ref(0), V::I32(8)]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("allocate2"),
+        };
+        let _ = nio_call(&mut vm, "Ljava/nio/ByteBuffer;", "putInt", &[buf2, V::I32(0x01020304)]);
+        let arr2 = match nio_call(&mut vm, "Ljava/nio/ByteBuffer;", "array", &[buf2]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("array2"),
+        };
+        let got2 = super::array_bytes(&vm, arr2, 0, None);
+        assert_eq!(&got2[..4], &[0x01, 0x02, 0x03, 0x04], "default order stays big-endian");
+        let _ = Obj::Array { elem: "B".into(), data: vec![] };
     }
 
 }
