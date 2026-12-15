@@ -38480,6 +38480,7 @@ mod getchars_tests {
     }
 }
 
+#[cfg(test)]
 mod bitmap_decode_bounds_tests {
     use super::*;
 
