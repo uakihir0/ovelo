@@ -47422,3 +47422,5 @@ cont.7592 — maze_squirrel GAME #57: pre/post capture diff after d-pad taps sho
 cont.7593 — CORRECTION: maze_squirrel was already counted playable at cont.7049 (#26). cont.7592 is NOT a new game — it is new evidence resolving the cont.7386 open loop: movement input NOW causally verified via no-input control (100% pixel-identical) vs tap-run diff. Game count stays 56.
 
 cont.7594 — accelerace steering negative: hold-left vs hold-right runs produce pixel-identical yellow player-car centroids (x=219.6 both, n=441 both) — lateral hold input has no steering effect. Live neon render positive (trees/dashed lane/7-seg displays/pause), gameplay input unverified-negative.
+
+cont.7595 — batch: de1984 correct teal chrome+bottom nav BUT severe text scramble/overlap corruption in list rows, dialog text clipped (layout-fidelity negative). notecryptpro contentful shell. reverb/olauncher sparse.
