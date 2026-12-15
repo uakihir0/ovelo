@@ -47739,3 +47739,5 @@ cont.7663 (this session, defect #60 — decision item resolved): execute/submit 
 cont.7663 — meteocool PARTIAL: onboarding chain verified — hi-fi artwork, tapview CONTINUE fires (frame/center consistent here!), Location Access rationale correct, NOT NOW fires — but final map BLANK at 25s (webview-map render family). cointrend regression-check still renders positive; cyclestreets moderate.
 
 cont.7664 — sensor batch: batterytemperature renders plausible 30.0°C + graph axis (authenticity unverifiable, round number suspect); sensorkraken renders but PROBE tapview no-effect (frame/center inconsistent again); ehhelper/anothermonitor contentful renders; wattz/selinux moderate; waterreminder sparse.
+
+cont.7665 (this session, defect #59 completion): the documented limitation closes — iterators over unmodifiable views now throw UOE on remove (tagged at delegation time, enforced in iter_call). scalar census 4.00/744ns gzipped cont7664. Suite 1682 green.
