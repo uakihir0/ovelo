@@ -46643,3 +46643,5 @@ cont.7360 — REAL DEFECTS FIXED #8+#9: TextUtils.getChars was ENTIRELY UNIMPLEM
 cont.7361 — smartcookie browser onboarding swipe chain positive: swipe gestures advance onboarding pager correctly (welcome → search-engine selection page with correct full engine list → navbar page mid-transition captured) — pager swipe pipeline verified.
 
 cont.7362 — GAME #43: swee diceapp verified — ROLL fires → correct die result renders (2 for 1d6, valid range) replacing prompt — random-roll pipeline end-to-end.
+
+cont.7363 — duorem network-introspection negative specimen: correct card UI but app reports "Can't access network. Seems like you are disconnected" while other apps fetch live data successfully in same environment — connectivity-check (NetworkInfo/activeNetwork) introspection gap. Lane: network-state query API returns disconnected incorrectly.
