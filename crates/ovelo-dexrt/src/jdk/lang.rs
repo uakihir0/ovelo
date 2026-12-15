@@ -8833,6 +8833,59 @@ fn new_array_dims(vm: &mut Vm, comp: &str, dims: &[i32]) -> V {
 }
 
 #[cfg(test)]
+mod reflection_resolution_tests {
+    use super::*;
+    use ovelo_dex::testdex::*;
+
+    fn one_class_vm() -> crate::Vm {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn absent_kotlin_builtins_do_not_resolve() {
+        // kotlin/Any has no class artifact in real apks — the kotlin compiler
+        // emits java/lang/Object supertype references instead. Resolving it
+        // anyway fabricates a phantom mirror whose supertype graph cycles
+        // (kotlin.Any -> Object -> kotlin.Any), which was the root cause of
+        // the kotlin-reflect circular-lazy-initialization cascade killing
+        // moshi/kotlinx introspection (feeder search+sync, cont.7259).
+        let vm = one_class_vm();
+        assert!(!class_name_resolvable(&vm, "Lkotlin/Any;"));
+        assert!(!class_name_resolvable(&vm, "Lkotlin/collections/List;"));
+        assert!(!class_name_resolvable(&vm, "Lkotlinx/coroutines/Job;"));
+    }
+
+    #[test]
+    fn jdk_and_platform_families_still_resolve() {
+        let vm = one_class_vm();
+        assert!(class_name_resolvable(&vm, "Ljava/lang/Object;"));
+        assert!(class_name_resolvable(&vm, "Landroid/view/View;"));
+        assert!(class_name_resolvable(&vm, "[I"));
+    }
+
+    #[test]
+    fn java_lang_generic_type_params_cover_kotlin_mapped_types() {
+        // kotlin-reflect compares the LazyJavaClass type-parameter count
+        // against the deserialized kotlin counterpart and hard-fails member
+        // introspection on mismatch ("should have same number of type
+        // parameters" AssertionError — reflectrepro bisect chain).
+        assert_eq!(type_param_names("Ljava/lang/Comparable;"), &["T"]);
+        assert_eq!(type_param_names("Ljava/lang/Class;"), &["T"]);
+        assert_eq!(type_param_names("Ljava/lang/Enum;"), &["E"]);
+        assert_eq!(type_param_names("Ljava/util/Comparator;"), &["T"]);
+    }
+}
+
+#[cfg(test)]
 mod throwable_tests {
     use super::*;
     use ovelo_dex::testdex::*;
