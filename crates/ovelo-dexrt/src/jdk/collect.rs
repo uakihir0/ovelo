@@ -13917,11 +13917,11 @@ mod exotic_collection_probe_tests {
         let c = host(vm, class, st);
         let a = jstr(vm, "elem");
         let add = crate::jdk::call(vm, class, "add", "(Ljava/lang/Object;)Z", &[c, a]);
-        assert!(matches!(add, Ok(_)), "{class} add resolves");
+        assert!(add.is_ok(), "{class} add resolves");
         let sz = crate::jdk::call(vm, class, "size", "", &[c]);
         match sz {
             Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "{class} size is honest"),
-            other => panic!("{class} size must resolve: err={} none={}", matches!(other, Err(_)), matches!(other, Ok(None))),
+            other => panic!("{class} size must resolve: err={} none={}", other.is_err(), matches!(other, Ok(None))),
         }
         let ie = crate::jdk::call(vm, class, "isEmpty", "", &[c]);
         match ie {
@@ -14052,7 +14052,7 @@ mod blocking_queue_probe_tests {
         let _ = crate::jdk::call(&mut vm, ABQ, "offer", "", &[q, a]);
         let b = jstr(&mut vm, "y");
         let r = crate::jdk::call(&mut vm, ABQ, "add", "", &[q, b]);
-        assert!(matches!(r, Err(_)), "add on full queue must throw IllegalStateException");
+        assert!(r.is_err(), "add on full queue must throw IllegalStateException");
     }
 
     /// poll on empty answers null; FIFO order preserved.
@@ -14086,7 +14086,7 @@ mod blocking_queue_probe_tests {
         let q = host(&mut vm, ABQ, HostState::List(vec![]));
         let _ = crate::jdk::call(&mut vm, ABQ, "<init>", "(I)V", &[q, V::I32(2)]);
         let r = crate::jdk::call(&mut vm, ABQ, "remove", "()Ljava/lang/Object;", &[q]);
-        assert!(matches!(r, Err(_)), "remove on empty must throw NoSuchElementException");
+        assert!(r.is_err(), "remove on empty must throw NoSuchElementException");
     }
 
     /// peek does not consume.
