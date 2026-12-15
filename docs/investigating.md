@@ -48888,3 +48888,52 @@ text clipping (CANCE L, CONNEC), password-toggle icon overlapping the
 Password label, button icon misalignment on onboarding.
 
 cont.7789: defect #132 closed — String.getBytes(charsetName) silently fell to the UTF-8 default for unknown charset names instead of throwing UnsupportedEncodingException, producing wrongly-encoded bytes with no signal. Now throws exactly per java (validated only when a name is passed; no-arg stays UTF-8 by contract). BitSet contracts all healthy (set/get/cardinality/flip/nextSetBit/negative-throws/high-bits). string compareTo signs/equals-null-false/intern healthy. Suite 2085.
+
+## cont.7789 — Uri.getQueryParameters plural: the type-safe navigation root cause
+
+**Symptom chain**: every compose app using type-safe navigation (K-9
+onboarding among them) died at graph creation with `navigation
+destination <filled-route> is not a direct child of this NavGraph`.
+8+ input gates failed in r41 with this single leaf.
+
+**Root cause**: `android.net.Uri.getQueryParameters` (PLURAL) had no
+implementation arm in the Uri dispatch. The singular `getQueryParameter`,
+`getQueryParameterNames`, and `getPathSegments` all had correct AOSP
+implementations, but the plural fell through to the trailing else that
+returns the raw query substring as a java/lang/String — type-confusing
+the `List<String>` return slot. androidx navigation's
+`NavDeepLink.parseQuery` calls `uri.getQueryParameters(paramName)` on the
+route PATTERN to scan values for `{arg}` placeholders; the garbled return
+meant the placeholder scan never fired, so every query-arg deep link was
+built with an empty argument list and a wrong regex (the escaped literal
+instead of the capture group). `matchRoute` then always answered null for
+filled routes carrying query arguments, and `NavGraphNavigator` rejected
+the type-safe start destination. Path-arg routes were unaffected — the
+bisecting control probe (`pathhome/{id}` with filled start `pathhome/7`)
+navigated cleanly, which confined the leaf to the query machinery before
+the reflective autopsy exposed the corrupt ParamQuery state.
+
+**Why the probes missed it for so long**: every primitive replication —
+regex construction, `Regex.escape`, scheme detection, Uri roundtrip,
+even `getQueryParameter` singular — behaves correctly in isolation. The
+chain only breaks inside the androidx-internal use of the PLURAL variant.
+The decisive instrument was reading the real NavDeepLink's private fields
+reflectively in-process (`paramRegex=[\QaccountId\E] args=[]` — visibly
+wrong versus the expected `([\s\S]+?)?$` capture shape), then replicating
+the exact plural call. Lesson: when primitive replication keeps passing
+but the real chain fails, reflectively autopsy the REAL objects' internal
+state — the corruption is visible in the intermediates even when every
+input and output looks right.
+
+**Fix**: proper AOSP plural implementation — decoded values for every
+occurrence of the key in order, null entries for bare keys, empty list
+for absent keys, query terminated at the fragment. Verification: fixture
+lands all three NavHost shapes (type-safe object route, string route with
+query placeholders, path-arg control) plus the runtime navigate() to a
+second type-safe destination. Regression gate: tools/tsnav-verify.sh.
+
+**Blast radius**: beyond navigation, any app iterating repeated query
+parameters (`?a=1&a=2`) or using the plural API at all read garbage. Uri
+is one of the most framework-central types; this class of
+singular-implemented/plural-missing asymmetry is worth auditing for
+across the android.net surface.

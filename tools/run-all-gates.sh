@@ -69,6 +69,9 @@ run primtypeof bash tools/primtypeof-verify.sh
 # idle-executor Condition.await suspension (cont.7746): the wedge that
 # froze feeder post-sync — workers must suspend out of queue.take() waits.
 run execwedge bash tools/execwedge-verify.sh
+# Uri.getQueryParameters plural implementation (cont.7789): query-arg
+# deep-link matching — type-safe compose navigation (K-9 onboarding).
+run tsnav bash tools/tsnav-verify.sh
 run pushback bash tools/pushback-verify.sh
 run coroshapes bash tools/coroshapes-verify.sh
 run fossbrowser bash tools/fossbrowser-verify.sh
