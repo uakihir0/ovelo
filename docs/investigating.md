@@ -46240,3 +46240,5 @@ provider setup, or a silently-swallowed exception in the obfuscated chain
 fix — the host_supers flat list is interfaces-first (String→CharSequence as
 "superclass" corrupted java type graphs); now scans for the first
 non-interface entry and prefers exact dex super_desc.
+
+cont.7283 — sicmu player MediaStore introspection positive: correct seed-tone enumeration (1001. seed-tone-1/2/3 + correct 0:10 + correct audio/x-wav mime) — cross-app consistency confirmed with Fossify Music Player/qso-again. Honest: row overlap layering. catima/linkdroid dense positives.
