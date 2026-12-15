@@ -46515,3 +46515,5 @@ cont.7334 — balancetheball correct physics-game render (correct ball+target+in
 cont.7335 — meteocool mixed: onboarding chain fires (CONTINUE → correct Location Access page) but bitmap-placement artifact (mascot overlaps ALLOW button) and post-onboarding map webview renders blank-white — webview-blank negative specimen (unlike Google Maps/YouTube which render; meteocool uses tile-canvas JS possibly hitting unimplemented webview surface).
 
 cont.7321 — interpreter_throw_inside_jni_call_becomes_pending pin GREEN first-try (jni.rs +1, suite ~1486): exception propagation — real div-by-zero ArithmeticException inside JNI-invoked bytecode returns zero value + pends correctly + materializes exact type. ref census 8.00 (872ns) — evidence ref-dispatch-confirm-cont7320.log.gz. Next: deep rotation; candidates: virtual instance dispatch through JNI (override resolution end-to-end), double/float jvalue conversion, or exception NOT cleared between calls isolation.
+
+cont.7336 — countforme high-fidelity interval timer render + correct derived arithmetic (10:00 block / 1:00 cycle = 10 cycles computed correctly) but START hit-negative.
