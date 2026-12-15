@@ -1277,3 +1277,26 @@ impl Heap {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::V;
+
+    /// V::default_for pin (cont.7335): fresh field and array slots
+    /// must carry the descriptor-correct typed zero — a width-typed
+    /// default mismatch (e.g. long field defaulting to I32) corrupts
+    /// every read before the first write.
+    #[test]
+    fn default_for_returns_descriptor_typed_zero() {
+        assert!(matches!(V::default_for("J"), V::I64(0)));
+        assert!(matches!(V::default_for("I"), V::I32(0)));
+        assert!(matches!(V::default_for("Z"), V::I32(0)));
+        assert!(matches!(V::default_for("B"), V::I32(0)));
+        assert!(matches!(V::default_for("S"), V::I32(0)));
+        assert!(matches!(V::default_for("C"), V::I32(0)));
+        assert!(matches!(V::default_for("F"), V::F32(f) if f == 0.0));
+        assert!(matches!(V::default_for("D"), V::F64(f) if f == 0.0));
+        assert!(matches!(V::default_for("Ljava/lang/String;"), V::Ref(0)));
+        assert!(matches!(V::default_for("[I"), V::Ref(0)));
+    }
+}

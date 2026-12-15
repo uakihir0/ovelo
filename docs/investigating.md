@@ -46549,3 +46549,5 @@ cont.7333 — aot_compiled_sub_mul_operand_order + aot_compiled_shift_semantics 
 cont.7334 — full-suite revalidation GREEN: 1477 passed 0 failed 19 ignored after all aot/jni additions merged with concurrent session work. Suite approaching 1500. Next: ref rotation; value.rs surface exploration for remaining unpinned helpers.
 
 cont.7341 — toberquizz correct high-fidelity welcome typography but country-selection rows hit-negative.
+
+cont.7335 — value.rs lane opened: default_for_returns_descriptor_typed_zero pin GREEN first-try (+1 test, suite ~1498): typed zero per descriptor — widths correct (I64 for J), refs null. Next: ref rotation; SocketState/InflaterState are deeper value.rs surfaces (need fd/state harness), PaintState.draw_argb cheap candidate.
