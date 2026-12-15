@@ -1306,23 +1306,40 @@ fn spannable_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
         )),
         "charAt" => {
             let t = cs_text(vm, this);
-            let ix = args.get(1).map(|v| i64v(*v)).unwrap_or(0).max(0) as usize;
-            Some(Some(V::I32(
-                ovelo_dex::utf16_units(&t).get(ix).map(|u| *u as i32).unwrap_or(0),
-            )))
+            let units = ovelo_dex::utf16_units(&t);
+            let raw_ix = args.get(1).map(|v| i64v(*v)).unwrap_or(0);
+            // CharSequence contract: negative or out-of-range index is
+            // IndexOutOfBoundsException — clamping returns NUL/0 chars
+            // that poison text-processing comparisons (defect #56).
+            if raw_ix < 0 || raw_ix >= units.len() as i64 {
+                vm.host_throw_builtin(
+                    "Ljava/lang/IndexOutOfBoundsException;",
+                    &format!("charAt index {raw_ix} length {}", units.len()),
+                );
+                return Some(Some(V::I32(0)));
+            }
+            Some(Some(V::I32(units[raw_ix as usize] as i32)))
         }
         "subSequence" => {
             let t: Vec<u16> = ovelo_dex::utf16_units(&cs_text(vm, this));
-            let (a, b) = (
-                args.get(1).map(|v| i64v(*v)).unwrap_or(0).max(0) as usize,
-                args.get(2)
-                    .map(|v| i64v(*v))
-                    .unwrap_or(t.len() as i64)
-                    .max(0) as usize,
-            );
+            let raw_a = args.get(1).map(|v| i64v(*v)).unwrap_or(0);
+            let raw_b = args
+                .get(2)
+                .map(|v| i64v(*v))
+                .unwrap_or(t.len() as i64);
+            // CharSequence contract: start<0, end<start, or end>length is
+            // IndexOutOfBoundsException — clamping truncates text the
+            // caller believes it fully extracted (defect #57).
+            if raw_a < 0 || raw_b < raw_a || raw_b > t.len() as i64 {
+                vm.host_throw_builtin(
+                    "Ljava/lang/IndexOutOfBoundsException;",
+                    &format!("subSequence start={raw_a} end={raw_b} length {}", t.len()),
+                );
+                return Some(Some(V::Ref(0)));
+            }
             Some(Some(jstr(
                 vm,
-                &String::from_utf16_lossy(&t[a.min(t.len())..b.min(t.len())]),
+                &String::from_utf16_lossy(&t[raw_a as usize..raw_b as usize]),
             )))
         }
         "toString" => Some(Some(jstr(vm, &cs_text(vm, this)))),
@@ -3269,6 +3286,91 @@ mod tests {
 }
 
 #[cfg(test)]
+mod charseq_bounds_tests {
+    use super::*;
+
+    fn test_vm() -> Vm {
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    fn span(vm: &mut Vm) -> V {
+        host(vm, "Landroid/text/SpannableString;", HostState::StrBuf("abcdefgh".into()))
+    }
+
+    #[test]
+    fn charat_negative_and_overflow_throw() {
+        let mut vm = test_vm();
+        let sp = span(&mut vm);
+        for ix in [-1i32, 8, 100] {
+            let r = crate::jdk::call(
+                &mut vm,
+                "Landroid/text/SpannableString;",
+                "charAt",
+                "(I)C",
+                &[sp, V::I32(ix)],
+            );
+            assert!(r.is_err(), "charAt({ix}) must throw IndexOutOfBounds");
+        }
+        // In-range chars answer the real character.
+        let r = crate::jdk::call(
+            &mut vm,
+            "Landroid/text/SpannableString;",
+            "charAt",
+            "(I)C",
+            &[sp, V::I32(3)],
+        );
+        assert!(matches!(r, Ok(Some(Some(V::I32(c)))) if c == 'd' as i32), "charAt(3) must be 'd'");
+    }
+
+    #[test]
+    fn subsequence_inverted_and_overflow_throw() {
+        let mut vm = test_vm();
+        let sp = span(&mut vm);
+        for (a, b) in [(-1i32, 2i32), (5, 2), (0, 9), (7, 8 + 1)] {
+            let r = crate::jdk::call(
+                &mut vm,
+                "Landroid/text/SpannableString;",
+                "subSequence",
+                "(II)Ljava/lang/CharSequence;",
+                &[sp, V::I32(a), V::I32(b)],
+            );
+            assert!(r.is_err(), "subSequence({a},{b}) must throw");
+        }
+        // Exact range extracts the real substring.
+        let r = crate::jdk::call(
+            &mut vm,
+            "Landroid/text/SpannableString;",
+            "subSequence",
+            "(II)Ljava/lang/CharSequence;",
+            &[sp, V::I32(2), V::I32(6)],
+        );
+        match r {
+            Ok(Some(Some(v))) => {
+                assert_eq!(sv(&vm, v).as_deref(), Some("cdef"), "extracted text");
+            }
+            _ => panic!("subSequence must succeed"),
+        }
+        // Empty range at end is legal.
+        let r2 = crate::jdk::call(
+            &mut vm,
+            "Landroid/text/SpannableString;",
+            "subSequence",
+            "(II)Ljava/lang/CharSequence;",
+            &[sp, V::I32(8), V::I32(8)],
+        );
+        assert!(r2.is_ok(), "empty subSequence at length is legal");
+    }
+}
+
 mod date_format_symbols_tests {
     use super::*;
     use ovelo_dex::testdex::{build, C};
