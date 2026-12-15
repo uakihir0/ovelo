@@ -46152,3 +46152,5 @@ cont.7263 — sh_read_empty_nonblocking_pipe_yields_linux_eagain pin GREEN (+1 t
 cont.7263 — opennotescanner correct scanner chrome + correct environment introspection (Google Play isn't available correct) but severe dialog layering overlap (Usage Stats + OpenCV Manager stacked). sharetoclipboard/tunefriend dense positives.
 
 cont.7264 — host_msg_flags_translates_dontwait_and_passes_low_bits pin GREEN (+1 test, native.rs ~1428 total — concurrent session also growing the suite): Linux MSG_DONTWAIT(0x40)→Darwin 0x80 mapping, stable low bits (OOB/PEEK) passthrough, Linux bit dropped. deep-throw census re-confirmed isolated: 7.02 allocs/throw (2050ns) — evidence deep-throw-confirm-cont7264.log.gz. Next: shallow census rotation; native lane continues — sh_connect sockaddr_in length-byte translation is the remaining defect-prone mapping.
+
+cont.7264 — torchclient correct MC-style pixel-font render + asset-download UI with correct progress bar (21 MiB audio download progress visible — download pipeline live). amarok/stdatmosphere dense positives.
