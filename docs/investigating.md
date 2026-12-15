@@ -46700,3 +46700,6 @@ cont.7369 — census floors doc refresh: docs/evidence/census-floors-cont7369.md
 cont.7382 — jrpn chain positive + render negative: "Dismiss Message Forever" fires and dialog correctly dismisses (dialog chain) but HP-16C calculator keypad skin renders black — keypad bitmap/skin missing (honest negative).
 
 cont.7370 — ref census 8.00 (765ns) — evidence ref-confirm-cont7370.log.gz. Lane saturation audit documented (negative results, do not re-litigate): BigDecimal exact division with non-terminating detection + rounding modes pinned; charset canonical names + Shift_JIS oracle bytes pinned; stream write gzip roundtrips pinned; kser escape pinned; MUTF-8 PUA escape mapping deep-pinned. Unit-level seams after 11 defects are genuinely mined out — continuing rotations plus exploratory probes at reduced frequency; considering medium-depth items (iterative JsonReader rewrite) as future candidates.
+
+cont.7383 — hikar correct landscape chrome + correct status telemetry but main terrain/GL view black (GL-surface negative family).
+cont.7384 — onpc mixed: correct receiver chrome + correct not-connected state but heavy overlap (search dialog layering specimen).
