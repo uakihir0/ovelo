@@ -46132,3 +46132,5 @@ all null/empty, hashprobe mirror interning consistent.
 Also in this commit: ServiceLoader host_supers Iterable conformance
 (kotlin-reflect MetadataExtensions.INSTANCES cast), OVELO_CREFDBG
 receiver tracing instrumentation, getGenericSuperclass null-contract fix.
+
+cont.7260 — getrandom_fills_buffer_and_validates_args pin GREEN (+1 test, native.rs 1421 total): entropy fill returns byte count, non-zero contents, independent draws differ, null-buffer validation, zero-length trivial success. shallow-throw census re-confirmed isolated: 5.02 allocs/throw (1261ns) — evidence shallow-throw-confirm-cont7260.log.gz. Next: instantiate census rotation; native lane continues — syscall getrandom translation, sincos paired-output shim.
