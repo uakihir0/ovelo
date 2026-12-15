@@ -49603,3 +49603,10 @@ readers — readers count answers live state, queued-thread diagnostics
 answer the honest cooperative steady-state false. The j.u.c.locks
 method surface is now complete. Census: scalar lane re-confirmed at
 floor (4.00 allocs, 929ns). Suite 2246 green.
+
+cont.7832 (JSONObject.getNames — org.json surface closes): the static
+name-array query was the last missing org.json method. The core-java
+missing-method scan has now swept String (java 11/15), InputStream
+(9+), CompletableFuture composition, nio Path, StringJoiner,
+j.u.c.locks, collections/regex/optional/stream/time/math/arrays/zip —
+findings drop to single marginal methods per class. Suite 2246 green.

@@ -14985,6 +14985,21 @@ fn json_obj(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
             }
             Some(V::I32(map_len(vm, h) as i32))
         }
+        "getNames" => {
+            // static: JSONObject.getNames(obj) — the key set as a String
+            // array (null when the object is empty). Static dispatch
+            // passes the object as args[0], same slot the instance lane
+            // reads.
+            let ks: Vec<V> = crate::jdk::map_pairs_for_lookup(vm, h)
+                .iter()
+                .map(|(k, _)| *k)
+                .collect();
+            if ks.is_empty() {
+                Some(V::Ref(0))
+            } else {
+                Some(arr(vm, "Ljava/lang/String;", ks))
+            }
+        }
         "keys" => {
             // Backing-aware: dex subclasses of JSONObject keep their
             // pairs on the lazily created backing host object, not on
