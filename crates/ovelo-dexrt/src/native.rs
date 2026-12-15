@@ -11250,6 +11250,34 @@ mod chk_shim_tests {
         // Linux 0x40 must not survive as 0x40 in the host value
         assert_eq!(super::host_msg_flags(0x40) & 0x40, 0, "linux bit dropped");
     }
+
+    /// connect sockaddr translation pin (cont.7265): Linux sockaddr_in
+    /// has no length byte — the shim must insert Darwin's len byte and
+    /// shift family into byte 1. A UDP connect to loopback succeeds
+    /// only when the translated sockaddr is well-formed.
+    #[test]
+    fn sh_connect_translates_linux_sockaddr_in() {
+        unsafe extern "C" {
+            fn socket(domain: i32, typ: i32, protocol: i32) -> i32;
+            fn close(fd: i32) -> i32;
+        }
+        let fd = unsafe { socket(2, 2, 0) }; // AF_INET, SOCK_DGRAM
+        assert!(fd >= 0);
+        // Linux sockaddr_in: family u16 LE at 0-1, port BE at 2-3,
+        // addr BE at 4-7 — loopback 127.0.0.1 port 9 (discard).
+        let mut addr = [0u8; 16];
+        addr[0] = 2;
+        addr[1] = 0;
+        addr[2] = 0;
+        addr[3] = 9;
+        addr[4] = 127;
+        addr[5] = 0;
+        addr[6] = 0;
+        addr[7] = 1;
+        let rc = super::sh_connect(fd, addr.as_ptr() as usize, 16);
+        assert_eq!(rc, 0, "UDP connect to loopback succeeds through the translation");
+        unsafe { close(fd) };
+    }
 }
 
 #[cfg(test)]
