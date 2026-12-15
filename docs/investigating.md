@@ -46466,6 +46466,8 @@ cont.7305 — cstr_ro_reads_nul_terminated_bytes_and_null_is_empty pin GREEN fir
 
 cont.7306 — sig_return_extracts_return_descriptor pin GREEN first-try (jni.rs +1, suite ~1470): return-descriptor extraction — primitives, objects keep L...; shape, arrays keep brackets, malformed falls back void. Next: scalar rotation; deeper jni harness pins (testdex+with_vm template proven at 3072+) — RegisterNatives roundtrip or exception lifecycle are candidates.
 
+cont.7326 — spritpreise (woheller69 #15) FULL ONBOARDING CHAIN positive: NEXT fires page1→2→3 (pager dots advance) → OKAY fires to correct main screen with correct no-city empty state. IMPORTANT FAMILY CONTRAST: same-family OmWeather NEXT is hit-negative — pager-hit reliability varies within family, not a uniform family defect.
+
 cont.7307 — exception_occurred_check_clear_lifecycle pin GREEN first-try (jni.rs +1, suite ~1471): full JNI exception lifecycle — initial clean, check/occurred observe exact pending object, occurred non-consuming, clear drops state. scalar census 4.00 (738ns) — evidence scalar-confirm-cont7306.log.gz. Next: ref rotation; harness-template lane proven cheap — candidates: RegisterNatives binding roundtrip, NewObject/CallMethod wide-arg marshalling, or local-ref lifecycle.
 
 cont.7308 — is_same_object_compares_handle_identity pin GREEN first-try (jni.rs +1, suite ~1472): handle-identity contract both directions + null semantics — pins the semantic against a future indirect-handle redesign. Next: ref rotation; candidates: alloc_object uninitialized-instance contract (needs class-mirror heap setup — moderately deeper harness), or RegisterNatives dynamic binding roundtrip.
