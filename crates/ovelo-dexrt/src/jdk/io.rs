@@ -20097,6 +20097,81 @@ fn pbe_spec_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
 
 /// PBKDF2 per RFC 2898: repeated HMAC blocks, password as key.
 /// `dklen` in bytes; single-pass over the needed blocks.
+fn pbkdf2_hmac_sha512(password: &[u8], salt: &[u8], iterations: u32, dklen: usize) -> Vec<u8> {
+    use hmac::Mac;
+    let mut out = Vec::new();
+    let mut block: u32 = 1;
+    while out.len() < dklen {
+        let mut mac = hmac::Hmac::<sha2::Sha512>::new_from_slice(password).unwrap();
+        mac.update(salt);
+        mac.update(&block.to_be_bytes());
+        let mut u: Vec<u8> = mac.finalize().into_bytes().to_vec();
+        let mut t = u.clone();
+        for _ in 1..iterations {
+            let mut mac = hmac::Hmac::<sha2::Sha512>::new_from_slice(password).unwrap();
+            mac.update(&u);
+            u = mac.finalize().into_bytes().to_vec();
+            for (tb, ub) in t.iter_mut().zip(u.iter()) {
+                *tb ^= ub;
+            }
+        }
+        out.extend_from_slice(&t);
+        block += 1;
+    }
+    out.truncate(dklen);
+    out
+}
+
+fn pbkdf2_hmac_sha384(password: &[u8], salt: &[u8], iterations: u32, dklen: usize) -> Vec<u8> {
+    use hmac::Mac;
+    let mut out = Vec::new();
+    let mut block: u32 = 1;
+    while out.len() < dklen {
+        let mut mac = hmac::Hmac::<sha2::Sha384>::new_from_slice(password).unwrap();
+        mac.update(salt);
+        mac.update(&block.to_be_bytes());
+        let mut u: Vec<u8> = mac.finalize().into_bytes().to_vec();
+        let mut t = u.clone();
+        for _ in 1..iterations {
+            let mut mac = hmac::Hmac::<sha2::Sha384>::new_from_slice(password).unwrap();
+            mac.update(&u);
+            u = mac.finalize().into_bytes().to_vec();
+            for (tb, ub) in t.iter_mut().zip(u.iter()) {
+                *tb ^= ub;
+            }
+        }
+        out.extend_from_slice(&t);
+        block += 1;
+    }
+    out.truncate(dklen);
+    out
+}
+
+fn pbkdf2_hmac_sha224(password: &[u8], salt: &[u8], iterations: u32, dklen: usize) -> Vec<u8> {
+    use hmac::Mac;
+    let mut out = Vec::new();
+    let mut block: u32 = 1;
+    while out.len() < dklen {
+        let mut mac = hmac::Hmac::<sha2::Sha224>::new_from_slice(password).unwrap();
+        mac.update(salt);
+        mac.update(&block.to_be_bytes());
+        let mut u: Vec<u8> = mac.finalize().into_bytes().to_vec();
+        let mut t = u.clone();
+        for _ in 1..iterations {
+            let mut mac = hmac::Hmac::<sha2::Sha224>::new_from_slice(password).unwrap();
+            mac.update(&u);
+            u = mac.finalize().into_bytes().to_vec();
+            for (tb, ub) in t.iter_mut().zip(u.iter()) {
+                *tb ^= ub;
+            }
+        }
+        out.extend_from_slice(&t);
+        block += 1;
+    }
+    out.truncate(dklen);
+    out
+}
+
 fn pbkdf2_hmac_sha256(password: &[u8], salt: &[u8], iterations: u32, dklen: usize) -> Vec<u8> {
     use hmac::Mac;
     let mut out = Vec::new();
@@ -21621,8 +21696,14 @@ fn secret_key_factory_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Opt
                 _ => 256,
             };
             let dklen = key_bits.div_ceil(8);
-            let upper = this_algo.to_uppercase();
-            let bytes = if upper.contains("SHA256") || upper.contains("SHA-256") {
+            let upper = this_algo.to_uppercase().replace(['-', '_'], "");
+            let bytes = if upper.contains("SHA512") {
+                pbkdf2_hmac_sha512(&password_chars, &salt, iterations, dklen)
+            } else if upper.contains("SHA384") {
+                pbkdf2_hmac_sha384(&password_chars, &salt, iterations, dklen)
+            } else if upper.contains("SHA224") {
+                pbkdf2_hmac_sha224(&password_chars, &salt, iterations, dklen)
+            } else if upper.contains("SHA256") {
                 pbkdf2_hmac_sha256(&password_chars, &salt, iterations, dklen)
             } else {
                 // PBKDF2WithHmacSHA1 and every unknown alias — SHA1 is
@@ -38820,7 +38901,70 @@ mod aes_kat_tests {
     /// data errors downstream. RFC 6070 PBKDF2-HMAC-SHA1 vector and a
     /// cross-check PBKDF2-HMAC-SHA256 value pin the bytes.
     #[test]
-    fn pbkdf2_derivation_correct_through_real_dispatch_chain() {
+        #[test]
+    fn pbkdf2_sha512_sha384_sha224_variants_match_rfc_oracles() {
+        // python hashlib.pbkdf2_hmac oracles — before this lane every variant
+        // silently degraded to SHA1, generating wrong keys for modern vault
+        // formats (password-manager compatible PBKDF2WithHmacSHA512 specs).
+        use crate::V;
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        for (algo, dklen, expect) in [
+            ("PBKDF2WithHmacSHA512", 64usize, "d197b1b33db0143e018b12f3d1d1479e6cdebdcc97c5c0f87f6902e072f457b5143f30602641b3d55cd335988cb36b84376060ecd532e039b742a239434af2d5"),
+            ("PBKDF2WithHmacSHA384", 48, "559726be38db125bc85ed7895f6e3cf574c7a01c080c3447db1e8a76764deb3c307b94853fbe424f6488c5f4f1289626"),
+            ("PBKDF2WithHmacSHA224", 28, "218c453bf90635bd0a21a75d172703ff6108ef603f65bb821aedade1"),
+        ] {
+            let pw_arr = vm.heap.alloc(crate::Obj::Array {
+                elem: "C".into(),
+                data: b"password".iter().map(|&c| V::I32(c as i32)).collect(),
+            });
+            let salt_arr = vm.heap.alloc(crate::Obj::Array {
+                elem: "B".into(),
+                data: b"salt".iter().map(|&b| V::I32(b as i32)).collect(),
+            });
+            let spec_h = crate::jdk::host(&mut vm, "Ljavax/crypto/spec/PBEKeySpec;", crate::HostState::Empty);
+            super::pbe_spec_call(
+                &mut vm,
+                "<init>",
+                &[spec_h, V::Ref(pw_arr), V::Ref(salt_arr), V::I32(4096), V::I32((dklen * 8) as i32)],
+            ).map_err(|_| "spec init").unwrap();
+            let algo_v = crate::jdk::jstr(&mut vm, algo);
+            let skf = match crate::jdk::call(
+                &mut vm,
+                "Ljavax/crypto/SecretKeyFactory;",
+                "getInstance",
+                "(Ljava/lang/String;)Ljavax/crypto/SecretKeyFactory;",
+                &[algo_v],
+            ) {
+                Ok(Some(Some(v))) => v,
+                other => panic!("factory must construct: err={}", other.is_err()),
+            };
+            let key = match super::secret_key_factory_call(&mut vm, "generateSecret", &[skf, spec_h]) {
+                Ok(Some(Some(v))) => v,
+                other => panic!("generateSecret failed: err={}", other.is_err()),
+            };
+            let key_bytes = match key {
+                V::Ref(kh) => match vm.heap.get(kh) {
+                    Some(crate::Obj::Host { state: crate::HostState::Key { bytes, .. }, .. }) => bytes.clone(),
+                    Some(crate::Obj::Host { state: crate::HostState::Bytes(b, _), .. }) => (**b).clone(),
+                    _ => panic!("unexpected key state"),
+                },
+                _ => panic!("key not ref"),
+            };
+            let hexed: String = key_bytes.iter().map(|b| format!("{b:02x}")).collect();
+            assert_eq!(hexed, expect, "{algo} mismatch");
+        }
+    }
+
+fn pbkdf2_derivation_correct_through_real_dispatch_chain() {
         use crate::V;
         let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
