@@ -47509,3 +47509,5 @@ cont.7611 — opensudoku GAME #58: full sudoku loop VERIFIED in a KMP Compose-Mu
 cont.7607 (this session): nameUUIDFromBytes MD5 oracle pin — python hashlib-derived version-3/variant bit-exact values for empty and "hello" inputs, byte-exact through real dispatch (content-addressed storage keys depend on the exact bit layout). instantiate census 0.01/204ns confirmed and gzipped. UUID lane audit complete: uuid_text canonical 8-4-4-4-12, hashCode msb^lsb fold, compareTo signed tuple ordering — all contract-exact. copyOf/copyOfRange audited java-exact (IAE on inverted range, IOOBE on negative/over-length from, zero-pad tail). Next: scalar census rotation; vein sweep continues in java.util.concurrent.atomic or java.io lanes.
 
 cont.7612 — libresudoku: accurate material3 menu (difficulty/size selectors, bottom nav) BUT Play button negative via both tapview and coordinates (compose hit-negative).
+
+cont.7613 — brainstonz INCONCLUSIVE: board content fully re-randomizes between captures within one run even mid-script (board-region identical ratio 0.0) — cannot isolate tap effect. Input unverified.
