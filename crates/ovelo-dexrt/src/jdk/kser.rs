@@ -511,71 +511,140 @@ fn skip_whitespaces_dex(vm: &mut Vm, args: &[V]) -> Option<V> {
 /// re-enter the protocol. The scan dominates wall time of any large
 /// decodeFromStream — a pretty-printed multi-MB document is mostly
 /// whitespace, one interpreted loop iteration per character.
-fn skip_whitespaces_stream_fast(vm: &mut Vm, args: &[V]) -> Option<V> {
-    let h = this(args);
+/// One prefetchOrEof step, inlined: positions inside the current window
+/// (negative ones included — the sticky EOF -1 compares below any len and
+/// is returned unchanged, exactly like the dex) come back untouched;
+/// positions past the window end commit, run the dex refill — which owns
+/// reader/buffer compaction state — and restart at 0, or report EOF when
+/// the refill leaves an empty buffer at position 0. Err means the fast
+/// path cannot proceed and the caller must delegate to the dex method.
+fn prefetch_step(vm: &mut Vm, h: u32, p: i32) -> std::result::Result<i32, ()> {
+    let source = lexer_source(vm, h).ok_or(())?;
+    let len = seq_len(vm, source);
+    if p < len {
+        return Ok(p);
+    }
+    set_lexer_pos(vm, h, p);
+    if invoke_lexer_dex(vm, "ensureHaveChars", &[], vec![V::Ref(h)]).is_none() {
+        return Err(());
+    }
+    let cp = lexer_pos(vm, h);
+    let nl = lexer_source(vm, h).map(|s| seq_len(vm, s)).unwrap_or(0);
+    if cp == 0 && nl == 0 {
+        Ok(-1)
+    } else {
+        Ok(0)
+    }
+}
+
+fn lexer_threshold(vm: &Vm, h: u32) -> i32 {
+    field(vm, h, LEXER, "threshold").map(i32v).unwrap_or(0)
+}
+
+/// ensureHaveChars is `if len - pos > threshold return; preload(remaining)`
+/// — replicate the guard host-side and invoke the dex refill only when it
+/// would actually fire, keeping the common case native.
+fn entry_ensure_have_chars(vm: &mut Vm, h: u32) -> std::result::Result<(), ()> {
+    let pos = lexer_pos(vm, h);
+    let len = lexer_source(vm, h).map(|s| seq_len(vm, s)).unwrap_or(0);
+    if len - pos <= lexer_threshold(vm, h) {
+        if invoke_lexer_dex(vm, "ensureHaveChars", &[], vec![V::Ref(h)]).is_none() {
+            return Err(());
+        }
+    }
+    Ok(())
+}
+
+/// Batch-scan one whitespace run inside the current window starting at
+/// `from`; returns the position of the first non-whitespace char, or None
+/// when the run reaches the window end. Whitespace per AbstractJsonLexer
+/// is exactly {32, 10, 13, 9}. Scans the heap array in place — copying
+/// the window per scan would cost more than the interpreted loop being
+/// replaced.
+fn scan_ws_run(vm: &Vm, source: u32, from: i32) -> Option<Option<i32>> {
+    let len = seq_len(vm, source);
+    let b = seq_buffer(vm, source)?;
+    if let Some(Obj::Array { data, .. }) = vm.heap.get(b) {
+        let lim = (len.max(0) as usize).min(data.len());
+        let mut i = from.max(0) as usize;
+        while i < lim {
+            match data.get(i) {
+                Some(v) if matches!(i32v(*v), 32 | 10 | 13 | 9) => i += 1,
+                Some(_) => return Some(Some(i as i32)),
+                None => return Some(None),
+            }
+        }
+        Some(None)
+    } else {
+        None
+    }
+}
+
+/// Shared whitespace-scan protocol of skipWhitespaces and canConsumeValue:
+///   loop { p = prefetchOrEof(p); if p == -1 break
+///          if !isWs(charAt(p)) break; p++ }
+/// Batch-scanning the run inside one window is exact because prefetchOrEof
+/// is the identity for every in-window position; only window ends and
+/// refills re-enter the protocol. Returns the final position with Err
+/// meaning delegate to the dex implementation.
+fn ws_scan_protocol(vm: &mut Vm, h: u32) -> std::result::Result<i32, ()> {
     let mut p = lexer_pos(vm, h);
     let mut refills = 0usize;
     loop {
+        let pp = prefetch_step(vm, h, p)?;
+        if pp == -1 {
+            return Ok(-1);
+        }
+        if pp < 0 {
+            return Ok(pp);
+        }
         let Some(source) = lexer_source(vm, h) else {
-            return skip_whitespaces_dex(vm, args);
+            return Err(());
         };
-        let len = seq_len(vm, source);
-        if p < len {
-            if p < 0 {
-                // sticky EOF: prefetchOrEof returns the negative position
-                // unchanged and the dex loop breaks on the -1 it can only
-                // be — any other negative is equally terminal here.
-                break;
+        match scan_ws_run(vm, source, pp) {
+            Some(Some(hit)) => return Ok(hit),
+            Some(None) => {
+                refills += 1;
+                if refills > 1_000_000 {
+                    return Err(());
+                }
+                p = lexer_source(vm, h).map(|s| seq_len(vm, s)).unwrap_or(0);
             }
-            let scan = (|| {
-                let b = seq_buffer(vm, source)?;
-                if let Some(Obj::Array { data, .. }) = vm.heap.get(b) {
-                    let lim = (len as usize).min(data.len());
-                    let mut i = p as usize;
-                    while i < lim {
-                        match data.get(i) {
-                            Some(v) if matches!(i32v(*v), 32 | 10 | 13 | 9) => i += 1,
-                            Some(_) => return Some(Some(i as i32)),
-                            None => return Some(None),
-                        }
-                    }
-                    Some(None)
-                } else {
-                    None
-                }
-            })();
-            match scan {
-                Some(Some(hit)) => {
-                    p = hit;
-                    break;
-                }
-                Some(None) => {
-                    // consumed whitespace up to the window end — loop back
-                    // into the refill protocol exactly as the dex does.
-                    p = len;
-                    continue;
-                }
-                None => return skip_whitespaces_dex(vm, args),
-            }
+            None => return Err(()),
         }
-        // p >= len: prefetchOrEof refill path — commit the position and run
-        // the dex refill, which owns reader/buffer compaction state.
-        refills += 1;
-        if refills > 1_000_000 {
-            return skip_whitespaces_dex(vm, args);
-        }
-        set_lexer_pos(vm, h, p);
-        if invoke_lexer_dex(vm, "ensureHaveChars", &[], vec![V::Ref(h)]).is_none() {
-            return skip_whitespaces_dex(vm, args);
-        }
-        let cp = lexer_pos(vm, h);
-        let nl = lexer_source(vm, h).map(|s| seq_len(vm, s)).unwrap_or(0);
-        if cp == 0 && nl == 0 {
-            p = -1;
-            break;
-        }
-        p = 0;
     }
+}
+
+/// The CHAR_TO_TOKEN table of kotlinx-serialization 1.x, extracted from a
+/// live CharMappings instance: control chars are TC_INVALID(127) except
+/// the four whitespace chars, quote is 1, backslash 2, comma 4, colon 5,
+/// {} 6/7, [] 8/9, everything at or above index 126 falls out of the table
+/// as TC_OTHER(0).
+fn token_class(c: i32) -> i32 {
+    if !(0..126).contains(&c) {
+        return 0;
+    }
+    match c {
+        9 | 10 | 13 | 32 => 3,
+        34 => 1,
+        44 => 4,
+        58 => 5,
+        91 => 8,
+        92 => 2,
+        93 => 9,
+        123 => 6,
+        125 => 7,
+        0..=8 | 11 | 12 | 14..=31 => 127,
+        _ => 0,
+    }
+}
+
+fn skip_whitespaces_stream_fast(vm: &mut Vm, args: &[V]) -> Option<V> {
+    let h = this(args);
+    let p = match ws_scan_protocol(vm, h) {
+        Ok(p) => p,
+        Err(()) => return skip_whitespaces_dex(vm, args),
+    };
     if std::env::var_os("OVELO_KSER_TRACE").is_some() {
         static NSKIP: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
         let n = NSKIP.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -587,7 +656,130 @@ fn skip_whitespaces_stream_fast(vm: &mut Vm, args: &[V]) -> Option<V> {
     Some(V::I32(p))
 }
 
+fn can_consume_value_dex(vm: &mut Vm, args: &[V]) -> Option<V> {
+    let midx = vm
+        .find_method_by_sig(LEXER, "canConsumeValue", &[])
+        .ok()
+        .flatten()?;
+    vm.invoke_no_host(midx, args.to_vec(), crate::InvokeKind::Virtual)
+        .ok()
+        .flatten()
+}
+
+/// canConsumeValue is the whitespace-scan protocol followed by
+/// isValidValueStart — the scan commits the cursor exactly like
+/// skipWhitespaces, then the char there must not be one of , : ] }
+/// (44/58/93/125). EOF commits -1 and yields false.
+fn can_consume_value_fast(vm: &mut Vm, args: &[V]) -> Option<V> {
+    let h = this(args);
+    if entry_ensure_have_chars(vm, h).is_err() {
+        return can_consume_value_dex(vm, args);
+    }
+    let p = match ws_scan_protocol(vm, h) {
+        Ok(p) => p,
+        Err(()) => return can_consume_value_dex(vm, args),
+    };
+    set_lexer_pos(vm, h, p);
+    if p == -1 {
+        return Some(V::I32(0));
+    }
+    let ch = lexer_source(vm, h)
+        .and_then(|s| seq_char(vm, s, p))
+        .map(i32v)
+        .unwrap_or(0);
+    let valid = !matches!(ch, 44 | 58 | 93 | 125);
+    Some(V::I32(if valid { 1 } else { 0 }))
+}
+
+fn consume_next_token_dex(vm: &mut Vm, args: &[V]) -> Option<V> {
+    let midx = vm
+        .find_method_by_sig(LEXER, "consumeNextToken", &[])
+        .ok()
+        .flatten()?;
+    vm.invoke_no_host(midx, args.to_vec(), crate::InvokeKind::Virtual)
+        .ok()
+        .flatten()
+}
+
+/// consumeNextToken() is the same scan loop except the first
+/// non-whitespace char is consumed and mapped through CHAR_TO_TOKEN;
+/// whitespace tokens (class 3) continue the scan. EOF commits -1 and
+/// yields TC_EOF(10). The dex loop re-enters prefetchOrEof per char, but
+/// in-window positions are the identity, so batch-scanning the whitespace
+/// run and consuming the single token char natively is exact.
+fn consume_next_token_fast(vm: &mut Vm, args: &[V]) -> Option<V> {
+    let h = this(args);
+    if entry_ensure_have_chars(vm, h).is_err() {
+        return consume_next_token_dex(vm, args);
+    }
+    let mut p = lexer_pos(vm, h);
+    let mut refills = 0usize;
+    let out = loop {
+        let pp = match prefetch_step(vm, h, p) {
+            Ok(pp) => pp,
+            Err(()) => return consume_next_token_dex(vm, args),
+        };
+        if pp == -1 {
+            set_lexer_pos(vm, h, -1);
+            break 10;
+        }
+        if pp < 0 {
+            set_lexer_pos(vm, h, pp);
+            break 10;
+        }
+        let Some(source) = lexer_source(vm, h) else {
+            return consume_next_token_dex(vm, args);
+        };
+        match scan_ws_run(vm, source, pp) {
+            Some(Some(hit)) => {
+                let ch = seq_char(vm, source, hit).map(i32v).unwrap_or(0);
+                let tc = token_class(ch);
+                if tc == 3 {
+                    // unreachable in practice — scan_ws_run only stops on
+                    // non-whitespace — but the dex checks the class, so the
+                    // shape must allow it.
+                    p = hit + 1;
+                    continue;
+                }
+                set_lexer_pos(vm, h, hit + 1);
+                break tc;
+            }
+            Some(None) => {
+                refills += 1;
+                if refills > 1_000_000 {
+                    return consume_next_token_dex(vm, args);
+                }
+                p = lexer_source(vm, h).map(|s| seq_len(vm, s)).unwrap_or(0);
+            }
+            None => return consume_next_token_dex(vm, args),
+        }
+    };
+    Some(V::I32(out))
+}
+
 fn register_lexer(vm: &mut Vm) {
+    let _ = vm.register_host(
+        LEXER,
+        "canConsumeValue",
+        "()Z",
+        Rc::new(RefCell::new(|vm: &mut Vm, a: &[V]| {
+            if std::env::var_os("OVELO_KSER_NOSKIPWS").is_some() {
+                return Ok(can_consume_value_dex(vm, a));
+            }
+            Ok(can_consume_value_fast(vm, a))
+        })) as crate::HostCall,
+    );
+    let _ = vm.register_host(
+        LEXER,
+        "consumeNextToken",
+        "()B",
+        Rc::new(RefCell::new(|vm: &mut Vm, a: &[V]| {
+            if std::env::var_os("OVELO_KSER_NOSKIPWS").is_some() {
+                return Ok(consume_next_token_dex(vm, a));
+            }
+            Ok(consume_next_token_fast(vm, a))
+        })) as crate::HostCall,
+    );
     let _ = vm.register_host(
         LEXER,
         "skipWhitespaces",
