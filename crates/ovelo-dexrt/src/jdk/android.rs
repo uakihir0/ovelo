@@ -25608,7 +25608,26 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
                                         V::I32(v.data as i32)
                                     }
                                 }
-                                None => V::I32(id),
+                                None => {
+                                    // Nothing in the theme/resource chain
+                                    // resolved this reference: the raw attr
+                                    // id is never a legitimate numeric
+                                    // answer — feeding it to px getters
+                                    // poisons setPadding with ~2.1e9-px
+                                    // values and overflow-crashes the
+                                    // measure pass (randomix MaterialButton
+                                    // insetTop/insetBottom, cont.7791).
+                                    // getResourceId legitimately answers
+                                    // the unresolved id; numeric getters
+                                    // must fall back to the caller's
+                                    // default exactly like AOSP's
+                                    // type-check failure path.
+                                    if name == "getResourceId" {
+                                        V::I32(id)
+                                    } else {
+                                        V::I32(i64v(def) as i32)
+                                    }
+                                }
                             }
                         }
                     }

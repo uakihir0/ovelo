@@ -19067,13 +19067,13 @@ pub(crate) fn content_height_estimate(vm: &mut Vm, h: u32, depth: usize) -> i32 
         let desc = class_of(vm, V::Ref(h));
         if desc.contains("TextView") || desc.contains("EditText") || vm.extends_named(&desc, "TextView") {
             let ts = view_text_size(vm, h);
-            return (ts * 1.3).ceil().max(1.0) as i32 + pad_t + pad_b;
+            return (ts * 1.3).ceil().max(1.0) as i32 + pad_t.saturating_add(pad_b);
         }
-        return pad_t + pad_b;
+        return pad_t.saturating_add(pad_b);
     }
     // Vertical-stack approximation: sum child estimates (the dominant
     // container shape for list rows).
-    let mut total = pad_t + pad_b;
+    let mut total = pad_t.saturating_add(pad_b);
     let mut any = false;
     for c in kids {
         let V::Ref(ch) = c else { continue };
@@ -19206,7 +19206,7 @@ fn text_input_measure_fixup(vm: &mut Vm, this: u32, ph: i32) {
     };
     let edit_h = (pint(vm, edit, P_MEAS_H) & 0x00FF_FFFF).max(1);
     let (_, pad_t, _, pad_b) = view_padding(vm, this);
-    let desired = edit_h + 32 + pad_t + pad_b;
+    let desired = edit_h + 32 + pad_t.saturating_add(pad_b);
     let cur = pint(vm, this, P_MEAS_H) & 0x00FF_FFFF;
     if cur > desired {
         pseudo_set(vm, this, P_MEAS_H, V::I32(resolve_size(desired, ph, true)));
@@ -19466,8 +19466,12 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
     // XML that only uses paddingStart/End otherwise measures a padded
     // TextView as if it had no horizontal padding at all.
     let (pad_l, pad_t, pad_r, pad_b) = view_padding(vm, this);
-    let pad_w = pad_l + pad_r;
-    let pad_h = pad_t + pad_b;
+    // Corrupt upstream padding (misconverted dimension resources can
+    // carry near-i32::MAX sentinels) must not panic the measure pass —
+    // saturate instead; the layout is wrong either way but the app
+    // survives (randomix crash, cont.7791).
+    let pad_w = pad_l.saturating_add(pad_r);
+    let pad_h = pad_t.saturating_add(pad_b);
     let kids = children(vm, this);
     if kids.is_empty() {
         // Leaf view (TextView/Button with no dex onMeasure): report
@@ -19706,8 +19710,8 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
         // drawable intrinsic): AT_MOST → min(desired, spec). A leaf's
         // requested minimum is part of that desired extent — otherwise
         // wrap_content ignores android:minWidth/minHeight entirely.
-        let mut desired_w = (cw + pad_w).max(min_dim(vm, this, P_MINW, "minWidth"));
-        let mut desired_h = (chh + pad_h).max(min_dim(vm, this, P_MINH, "minHeight"));
+        let mut desired_w = cw.saturating_add(pad_w).max(min_dim(vm, this, P_MINW, "minWidth"));
+        let mut desired_h = chh.saturating_add(pad_h).max(min_dim(vm, this, P_MINH, "minHeight"));
         if let Some(w) = pseudo_get(vm, this, P_WIDTH_EXACT)
             .map(i32v)
             .filter(|w| *w > 0)
