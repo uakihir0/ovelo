@@ -46175,6 +46175,8 @@ cont.7268 — gpstest correct GNSS introspection degradation (GPS/GNSS is disabl
 
 cont.7269 — willbsp habits correct compose empty-state render but FAB hit-negative — compose FAB family 3rd specimen (antennaPod, secuso todolist, habits); contrast rutmath View-FAB fires. termuxvault/smsloc dense positives.
 
+cont.7270 — sh_fcntl_translates_linux_flock_layout pin GREEN (+1 test, native.rs ~1434 total): SQLite-critical byte-range locking — Linux struct flock (type/whence front) vs Darwin (start/len front) layout reorganization + cmd 5/6/7→7/8/9 + lock-type value renumbering, verified via write-lock+unlock roundtrip. shallow-throw census re-confirmed isolated: 5.02 allocs/throw — evidence shallow-throw-confirm-cont7270.log.gz. Next: instantiate census rotation; native lane continues — F_GETFL O_ flag translation or pivot to epoll edge-trigger/oneshot semantics.
+
 cont.7270 — blitzortung LIVE-DATA FLAGSHIP: 13,152 lightning strikes/60min live count + correct live OSM map Europe/Africa + correct time-bucketed strike legend + correct live strike-rate chart 256.6/min + correct scale/attribution. Real-time lightning detection network pipeline end-to-end.
 
 cont.7271 — mediadatefix correct structure but text overlap chaos (measure/layering family). ricordamelo dense positive.

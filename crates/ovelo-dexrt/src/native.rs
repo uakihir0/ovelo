@@ -11404,6 +11404,39 @@ mod chk_shim_tests {
             close(fds[1]);
         }
     }
+
+    /// fcntl flock translation pin (cont.7270): Linux and Darwin use
+    /// different F_SETLK command numbers AND different struct flock
+    /// field layouts — Linux has type/whence at the front, Darwin has
+    /// start/len first. SQLite depends on byte-range locking working
+    /// through this translation. A lock+unlock roundtrip must succeed.
+    #[test]
+    fn sh_fcntl_translates_linux_flock_layout() {
+        unsafe extern "C" {
+            fn close(fd: i32) -> i32;
+        }
+        let path = b"/tmp/ovelo-flock-pin-7270 ";
+        let fd = super::sh_open(path.as_ptr() as *const i8, 0x42, 0o644); // O_RDWR|O_CREAT
+        assert!(fd >= 0, "open temp file, got {fd}");
+        // Linux struct flock (arm64): type i16@0, whence i16@2,
+        // pad@4-7, start i64@8, len i64@16, pid i32@24.
+        let mut lk = [0u8; 32];
+        unsafe {
+            ((lk.as_mut_ptr() as usize) as *mut i16).write_unaligned(1); // F_WRLCK (linux)
+            ((lk.as_mut_ptr() as usize + 2) as *mut i16).write_unaligned(0); // SEEK_SET
+            ((lk.as_mut_ptr() as usize + 8) as *mut i64).write_unaligned(0); // start
+            ((lk.as_mut_ptr() as usize + 16) as *mut i64).write_unaligned(0); // len = whole file
+        }
+        let rc = super::sh_fcntl(fd, 6, lk.as_mut_ptr() as usize); // F_SETLK (linux)
+        assert_eq!(rc, 0, "translated F_SETLK must succeed, got {rc}");
+        // Unlock: type F_UNLCK (linux 2)
+        unsafe {
+            ((lk.as_mut_ptr() as usize) as *mut i16).write_unaligned(2);
+        }
+        let rc2 = super::sh_fcntl(fd, 6, lk.as_mut_ptr() as usize);
+        assert_eq!(rc2, 0, "translated unlock must succeed, got {rc2}");
+        unsafe { close(fd) };
+    }
 }
 
 #[cfg(test)]
