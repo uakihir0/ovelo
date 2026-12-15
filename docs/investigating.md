@@ -46615,3 +46615,5 @@ cont.7353 — bubble correct menu but PLAY OFFLINE hit-negative (possibly nickna
 cont.7351 — deep census 7.02 (1985ns) evidence deep-throw-confirm-cont7350.log.gz. Rotation position: shallow next.
 
 cont.7354 — nheengare correct Nheengatu dictionary: correct alphabetical indigenous-language wordlist with correct diacritic shaping (anhũ/apuã/aramenhúntu) — diacritic pipeline positive.
+
+cont.7355 — trackworktime mixed: correct storage-permission dialog text but missing scrim dimming (background fully visible) + background table shows heavy column overlap — overlap+scrim-missing specimen. Contrast: F-Droid dialog scrim renders correctly — scrim pipeline partial/app-variable.
