@@ -49216,3 +49216,11 @@ to GMT explicitly (a zoned-math validation in itself). Probe pins:
 January long / Jan short / Thursday for epoch 0 in GMT. Suite 2204
 green (one flaky-looking transient failure in the first run did not
 reproduce in the verification rerun — watching).
+
+cont.7797 — aegis onboarding BLOCKED at page 1: clickview "Next"
+misses (icon-only arrow button, no contentDescription match) and
+coordinate taps on the arrow never advance — compose/custom pager
+hitframe family again. Rendering itself is high-fidelity (logo
+artwork, import button). Note black-blob artifact inside the IMPORT
+AEGIS VAULT button — its arrow icon rasterizes as an opaque blob
+(vector-render family).
