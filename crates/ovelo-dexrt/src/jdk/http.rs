@@ -1586,3 +1586,25 @@ pub(crate) fn install(vm: &mut Vm) {
         eprintln!("[http] registered {class} toCanonicalHost={ok:?}");
     }
 }
+
+#[cfg(test)]
+mod tests {
+    /// base64 pin (cont.7341): RFC 4648 vectors — padding, chunking,
+    /// and the urlsafe alphabet substitution. Auth headers, JWTs and
+    /// data URIs all corrupt if any of the three modes is off.
+    #[test]
+    fn b64_rfc4648_vectors_and_urlsafe() {
+        use super::b64;
+        assert_eq!(b64(b"f", false, true), "Zg==");
+        assert_eq!(b64(b"fo", false, true), "Zm8=");
+        assert_eq!(b64(b"foo", false, true), "Zm9v");
+        assert_eq!(b64(b"foob", false, true), "Zm9vYg==");
+        assert_eq!(b64(b"fooba", false, true), "Zm9vYmE=");
+        assert_eq!(b64(b"foobar", false, true), "Zm9vYmFy");
+        assert_eq!(b64(b"", false, true), "", "empty input empty output");
+        assert_eq!(b64(b"f", false, false), "Zg", "no-pad mode drops padding");
+        assert_eq!(b64(&[0xfb], false, true), "+w==", "std alphabet plus");
+        assert_eq!(b64(&[0xfb], true, true), "-w==", "urlsafe substitution");
+        assert_eq!(b64(&[0xff, 0xef], true, false), "_-8", "urlsafe slash-to-underscore");
+    }
+}
