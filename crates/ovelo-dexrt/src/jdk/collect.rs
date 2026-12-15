@@ -12853,6 +12853,32 @@ mod uuid_fromstring_tests {
         assert_eq!(text, canonical, "canonical uuid round-trips byte-exact");
     }
 
+    /// nameUUIDFromBytes is MD5 of the input with version-3/variant
+    /// bits — python hashlib oracle values pin the exact bit layout
+    /// (namespace-less name-based UUIDs key content-addressed storage).
+    #[test]
+    fn uuid_nameuuidfrombytes_matches_md5_oracle() {
+        let mut vm = mkvm();
+        for (input, expect) in [
+            (b"".as_slice(), "d41d8cd9-8f00-3204-a980-0998ecf8427e"),
+            (b"hello".as_slice(), "5d41402a-bc4b-3a76-b971-9d911017c592"),
+        ] {
+            let arr = vm.heap.alloc(crate::Obj::Array {
+                elem: "B".into(),
+                data: input.iter().map(|&b| V::I32(b as i32)).collect(),
+            });
+            let out = match crate::jdk::call(&mut vm, "Ljava/util/UUID;", "nameUUIDFromBytes", "", &[V::Ref(arr)]) {
+                Ok(Some(Some(v))) => v,
+                _ => panic!("nameUUIDFromBytes unresolved"),
+            };
+            let text = match crate::jdk::call(&mut vm, "Ljava/util/UUID;", "toString", "", &[out]) {
+                Ok(Some(Some(V::Ref(h)))) => crate::jdk::sv(&vm, V::Ref(h)).unwrap_or_default(),
+                _ => panic!("toString unresolved"),
+            };
+            assert_eq!(text, expect, "nameUUIDFromBytes md5 oracle");
+        }
+    }
+
     #[test]
     fn uuid_fromstring_java_lenient_component_widths() {
         // java accepts non-canonical component widths — "1-1-1-1-1" is
