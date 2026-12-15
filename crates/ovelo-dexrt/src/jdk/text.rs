@@ -2378,9 +2378,12 @@ fn builder_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                 args.get(2).copied().map(i64v).unwrap_or(0),
                 args.get(3).copied().map(i64v).unwrap_or(0),
             );
-            let chars: Vec<char> = text.chars().collect();
-            let slice: String = if hi > 0 && lo < hi && (hi as usize) <= chars.len() {
-                chars[lo as usize..hi as usize].iter().collect()
+            // Like obtain(), start/end are UTF-16 unit indices. Char-index
+            // slicing includes one too many glyphs after astral characters
+            // and can panic when hi lands beyond the char count.
+            let total_units: i64 = text.chars().map(|c| c.len_utf16() as i64).sum();
+            let slice: String = if hi > 0 && lo < hi && hi <= total_units {
+                utf16_slice(&text, lo, hi)
             } else {
                 text
             };
@@ -2773,6 +2776,32 @@ mod tests {
         pseudo_set(&mut vm, h, P_DATA, tv);
         let got = cs_arg(&mut vm, V::Ref(h));
         assert_eq!(got, "NestedEntry", "P_DATA-lane text must extract");
+    }
+
+    #[test]
+    fn static_layout_builder_init_slices_utf16_units() {
+        // Regression pin: the constructor form receives start/end as
+        // UTF-16 unit indices, exactly like Builder.obtain. In
+        // "a😀bc", units 1..3 cover only the emoji; char-index slicing
+        // incorrectly includes the following ASCII glyph.
+        let mut vm = df_vm();
+        let text = jstr(&mut vm, "a\u{1F600}bc");
+        let builder = host(
+            &mut vm,
+            "Landroid/text/StaticLayout$Builder;",
+            HostState::Empty,
+        );
+        let out = builder_call(
+            &mut vm,
+            "<init>",
+            &[builder, text, V::I32(1), V::I32(3), V::Ref(0), V::I32(100)],
+        );
+        assert!(matches!(out, Some(None)), "constructor absorbs as void");
+        let V::Ref(b) = builder else { panic!("builder handle") };
+        let got = pseudo_get(&vm, b, P_DATA)
+            .and_then(|v| sv(&vm, v))
+            .unwrap_or_default();
+        assert_eq!(got, "\u{1F600}", "UTF-16 units 1..3 select only the emoji");
     }
 
     fn df_vm() -> Vm {
