@@ -47172,3 +47172,5 @@ cont.7523 — instantiate census 0.01 (247ns) evidence inst-confirm-cont7522.log
 cont.7545 — privacyfriendlybattleship: SKIP→menu fires; RANDOM PLACEMENT enters game state machine (Player 1/Time/Attempts:00, HELP/FIRE buttons) BUT sea grid NOT rendered — vector board-canvas family (chess/dame/ludo). Honest negative.
 cont.7546 — privacyfriendlyrecknoningskills: SKIP→NEW GAME enters quiz but severe measure-collapse — operands/keypad text invisible. Negative.
 cont.7547 — mentalmath final verdict: callback-no-effect (mode unselectable — selector icons missing).
+
+cont.7548 — privacyfriendlydicer GAME #54: OKAY wizard→main; ROLL THE DICE fires → 5 dice re-roll to new pip faces AND "Sum: 20" EXACTLY matches visible pips (5+1+4+4+6=20) — random-roll + correct arithmetic end-to-end. Honest caveat: mild label overlap (measure family), pip rendering correct.
