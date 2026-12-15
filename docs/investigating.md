@@ -48811,6 +48811,24 @@ first boot per install — subsequent probes boot straight to feed).
 
 cont.7781: shallow-throw census floor confirmed intact at 5.02 allocs/1116ns via exception_throw_alloc_census — this test IS the shallow-throw census (exact floor match); the historical journal name exception_shallow_throw_alloc_census was a loose reference, no test was ever lost. Rotation note banked to prevent future archaeology. Evidence throw-confirm-cont7727.log.gz.
 
+cont.7781 — Wikipedia onboarding: two independent blockers pinned.
+(1) COMPLETION BLOCKED BY COMPOSE HITFRAME: the onboarding pager arrow
+is androidx.compose (TOUCHDBG: 334,757 hits AndroidComposeView, zero
+performClick). Page 1→2 advances via tap (the ViewPager swipe/arrow
+path works for page-flips) and clickview Skip reaches the final
+Data&Privacy page, but the final arrow tap dies inside compose —
+onboarding can never complete. Same compose-hitframe family as
+tasks.org FAB / AntennaPod / DAVdroid FAB. (2) NETWORK LAYER CRASH:
+IndexOutOfBoundsException "add index -1, size 0" inside
+ServiceFactory.createRetrofit$default — retrofit creation itself
+crashes, so even a completed onboarding hits a dead feed. The frame
+attribution is garbled (ColorFilterLruCache.create in the chain is a
+type-confusion signature) — likely the same retrofit/okhttp family as
+cointrend. Both repro: org.wikipedia fresh boot, input arrow@6s,
+Skip@9.5s, arrow@14s. Fidelity note: onboarding pages 2-3 are missing
+their hero illustrations (large blank white areas where vector art
+should be) — image-loading gap worth its own look.
+
 cont.7782: BAOS + map-null contract probes all healthy — ByteArrayOutputStream write/toByteArray/size/reset/negative-offset-throws/overflow-throws correct; HashMap null-key+null-value legal with containsKey discrimination; ConcurrentHashMap null key+value throw. Harness lesson: vm.alloc_array("B", vec![...]) is the byte-array constructor; HostState::Bytes takes (Rc, offset) pair. Core java contract veins now saturated across collections/io/text/net/concurrency — probe-first scanning yields green on first pass nearly everywhere. Suite 2020.
 
 cont.7783: System + UUID + String.split + java.time contract probes ALL healthy on first pass — currentTimeMillis plausibility, nanoTime monotonicity, getProperty version-shape/unknown-null, lineSeparator, identityHashCode stability, UUID random-distinct/string-shape/roundtrip/equality, split trailing-empty-removal/leading-kept/negative-limit/regex-semantics/no-match, Duration roundtrip/plus, LocalDate decompose/invalid-leap-throws/month13-throws/plusDays-month-crossing. Core-java contract probing is now saturated: seven consecutive probe batches across seven files green on first run. Suite 2041.
