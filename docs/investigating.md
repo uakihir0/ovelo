@@ -46967,3 +46967,6 @@ cont.7473 — com.bagaturchess: minimal canvas menu (big play button) — coordi
 cont.7474 — com.emmanuelmess.itsdicey: exact chrome but content blank — canvas missing family.
 cont.7475 — com.covertwogames.dozeoff.foss: high-fidelity onboarding (exact icon, exact copy); com.cookiegames.smartcookie: high-fidelity onboarding pager with phone mockup art.
 cont.7476 — org.sge.haltestellenanzeige: exact German departure-board chrome renders (Abf./Versp./Linie/Richtung columns) but rows all "..." — station selection required; io.github.cinocinorob.gruzzolo + com.easyfitness: high-fidelity onboarding renders.
+
+cont.7477 — GAME #52 VERIFIED: com.noprestige.kanaquiz — kana quiz fully playable: correct answer tap on "e" for え → question ADVANCED to new kana い and Score label appeared. Quiz progression end-to-end. Honest caveat: score digits below "Score" label not visible (layout/measure gap); answer tiles partially overlapping.
+cont.7478 — com.robertmengual.toberquizz: high-fidelity menu (exact logotype, country selection rows); com.quchen.flashcard/ch.tichu.counter: contentful renders. BLANK/negative this wave: shatteredpixeldungeon black (u=80 — libgdx GL family), dicegainz/sanskritbasics.memory/aeropayout.game blank, tictactoe window never appeared.
