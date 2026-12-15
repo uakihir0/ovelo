@@ -46559,3 +46559,5 @@ cont.7336 — paint_draw_argb_tint_alpha_multiplies pin GREEN first-try (value.r
 cont.7337 — ref census 8.00 (1068ns) evidence ref-dispatch-confirm-cont7336.log.gz verified non-empty. Rotation position: deep next. Pin pipeline continuing — candidates: ZipStream entry iteration through real zip bytes (ovelo_apk zip parse), JsonReader cursor semantics, or housekeeping consolidation of evidence index in census-floors doc.
 
 cont.7342 — diatronome chromatic tuner canvas flagship: correct curved cents scale with correct red out-of-tune zones + correct needle + correct solfège note naming (Sol#4) + correct cents deviation. Honest: frequency readout (19 999 Hz) implausible for G#4 — no-input fallback artifact suspect.
+
+cont.7343 — gauguin mixed: live game timer verified counting up (00:04→00:06 across probes — realtime timer pipeline #3) + correct calcudoku rules text BUT severe layer collision (help text overlaps grid, grid lines render behind text) — overlap family specimen; grid cells/cages not distinguishable.
