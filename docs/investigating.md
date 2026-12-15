@@ -47591,3 +47591,5 @@ cont.7632 — microtimer negative-ish: display frozen at "0:00:02" across spaced
 cont.7633 — evil.spin negative: SPIN/ADD chrome renders but THE WHEEL CANVAS ITSELF IS MISSING (black empty region) — custom wheel render gap. Spin untestable.
 
 cont.7634 — theitaliansaid POSITIVE render: colorful proverb cards (IT+EN) + star icons render correctly (left-clip text). tunerly negative: severe measure blow-up, oversized widgets. smp dark sparse.
+
+cont.7635 — fastdraw nocap (window never appeared — launch negative).
