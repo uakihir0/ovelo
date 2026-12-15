@@ -20318,7 +20318,7 @@ fn keypair_generator_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Opti
     Ok(Some(match name {
         "getInstance" => {
             let alg = args.first().and_then(|v| sv(vm, *v)).unwrap_or_default().to_ascii_uppercase();
-            if alg != "EC" && alg != "ECDSA" && alg != "RSA" {
+            if !matches!(alg.as_str(), "EC" | "ECDSA" | "RSA" | "XDH" | "X25519" | "ED25519" | "EDDSA") {
                 return Err(vm.throw_builtin(
                     "Ljava/security/NoSuchAlgorithmException;",
                     "no provider offers asymmetric key generation for this algorithm",
@@ -20369,6 +20369,78 @@ fn keypair_generator_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Opti
                     vm,
                     "Ljava/security/PublicKey;",
                     HostState::Key { algorithm: "RSA".into(), bytes: spki },
+                );
+                let pair = host(vm, "Ljava/security/KeyPair;", HostState::List(vec![privkey, pubkey]));
+                return Ok(Some(Some(pair)));
+            }
+            if matches!(alg.as_str(), "XDH" | "X25519") {
+                // Curve25519 Diffie-Hellman keygen (cont.7492): Signal-
+                // protocol-style E2E apps generate these. Random scalar,
+                // Montgomery public key, standards-exact PKCS8/SPKI DER
+                // so the existing KeyAgreement lane reads them directly.
+                let mut scalar = [0u8; 32];
+                if let Ok(mut f) = std::fs::File::open("/dev/urandom") {
+                    use std::io::Read as _;
+                    let _ = f.read_exact(&mut scalar);
+                }
+                let secret = x25519_dalek::StaticSecret::from(scalar);
+                let public = x25519_dalek::PublicKey::from(&secret);
+                const PKCS8_PX: [u8; 16] = [
+                    0x30, 0x2e, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x6e, 0x04,
+                    0x22, 0x04, 0x20,
+                ];
+                const SPKI_PX: [u8; 12] = [
+                    0x30, 0x2a, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x6e, 0x03, 0x21, 0x00,
+                ];
+                let mut pkcs8 = PKCS8_PX.to_vec();
+                pkcs8.extend_from_slice(&scalar);
+                let mut spki = SPKI_PX.to_vec();
+                spki.extend_from_slice(public.as_bytes());
+                let privkey = host(
+                    vm,
+                    "Ljava/security/PrivateKey;",
+                    HostState::Key { algorithm: "XDH".into(), bytes: pkcs8 },
+                );
+                let pubkey = host(
+                    vm,
+                    "Ljava/security/PublicKey;",
+                    HostState::Key { algorithm: "XDH".into(), bytes: spki },
+                );
+                let pair = host(vm, "Ljava/security/KeyPair;", HostState::List(vec![privkey, pubkey]));
+                return Ok(Some(Some(pair)));
+            }
+            if matches!(alg.as_str(), "ED25519" | "EDDSA") {
+                // Ed25519 keygen (cont.7492): the signature lane already
+                // verifies/signs externally supplied keys — keygen closes
+                // the loop for apps that generate identity keys at
+                // install time (E2E messengers, passkey-adjacent flows).
+                let mut seed_bytes = [0u8; 32];
+                if let Ok(mut f) = std::fs::File::open("/dev/urandom") {
+                    use std::io::Read as _;
+                    let _ = f.read_exact(&mut seed_bytes);
+                }
+                let signing = ed25519_dalek::SigningKey::from_bytes(&seed_bytes);
+                let verifying = signing.verifying_key();
+                const PKCS8_PE: [u8; 16] = [
+                    0x30, 0x2e, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x04,
+                    0x22, 0x04, 0x20,
+                ];
+                const SPKI_PE: [u8; 12] = [
+                    0x30, 0x2a, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x03, 0x21, 0x00,
+                ];
+                let mut pkcs8 = PKCS8_PE.to_vec();
+                pkcs8.extend_from_slice(&seed_bytes);
+                let mut spki = SPKI_PE.to_vec();
+                spki.extend_from_slice(verifying.as_bytes());
+                let privkey = host(
+                    vm,
+                    "Ljava/security/PrivateKey;",
+                    HostState::Key { algorithm: "EdDSA".into(), bytes: pkcs8 },
+                );
+                let pubkey = host(
+                    vm,
+                    "Ljava/security/PublicKey;",
+                    HostState::Key { algorithm: "EdDSA".into(), bytes: spki },
                 );
                 let pair = host(vm, "Ljava/security/KeyPair;", HostState::List(vec![privkey, pubkey]));
                 return Ok(Some(Some(pair)));
@@ -41546,6 +41618,128 @@ fn pbkdf2_derivation_correct_through_real_dispatch_chain() {
         // pkcs8 extraction sanity: modulus matches the public key modulus
         let (n, _d) = super::pkcs8_rsa_private_key(&pkcs8).expect("parse");
         assert_eq!(n.len(), 256, "rsa-2048 modulus");
+    }
+
+    /// X25519/Ed25519 keygen close-the-loop pins (cont.7492): the
+    /// agreement and signature lanes verified externally supplied keys,
+    /// but E2E apps GENERATE identity keys — KeyPairGenerator output
+    /// must feed those lanes structurally (DH symmetry is a hard oracle:
+    /// both sides must derive the identical shared secret or the
+    /// keygen/agreement formats disagree).
+    #[test]
+    fn x25519_and_ed25519_keypair_generation_feeds_agreement_and_signature() {
+        use crate::V;
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+
+        let gen_pair = |vm: &mut crate::Vm, alg: &str| -> (crate::V, crate::V) {
+            let a = crate::jdk::jstr(vm, alg);
+            let gen = match super::keypair_generator_call(vm, "getInstance", &[a]) {
+                Ok(Some(Some(v))) => v,
+                other => panic!("getInstance {alg}: {}", other.is_err()),
+            };
+            let pair = match super::keypair_generator_call(vm, "generateKeyPair", &[gen]) {
+                Ok(Some(Some(v))) => v,
+                other => panic!("generateKeyPair {alg}: {}", other.is_err()),
+            };
+            let privk = match super::keypair_call(vm, "getPrivate", &[pair]) {
+                Ok(Some(Some(v))) => v,
+                _ => panic!("getPrivate"),
+            };
+            let pubk = match super::keypair_call(vm, "getPublic", &[pair]) {
+                Ok(Some(Some(v))) => v,
+                _ => panic!("getPublic"),
+            };
+            (privk, pubk)
+        };
+        let derive = |vm: &mut crate::Vm, privk: crate::V, pubk: crate::V| -> Vec<u8> {
+            let a = crate::jdk::jstr(vm, "X25519");
+            let ka = match super::keyagreement_call(vm, "getInstance", &[a]) {
+                Ok(Some(Some(v))) => v,
+                _ => panic!("ka getInstance"),
+            };
+            assert!(super::keyagreement_call(vm, "init", &[ka, privk]).is_ok());
+            assert!(super::keyagreement_call(vm, "doPhase", &[ka, pubk, V::I32(1)]).is_ok());
+            match super::keyagreement_call(vm, "generateSecret", &[ka]) {
+                Ok(Some(Some(V::Ref(h)))) => match vm.heap.get(h) {
+                    Some(crate::Obj::Array { data, .. }) => data.iter().map(|v| crate::jdk::i32v(*v) as u8).collect(),
+                    _ => panic!("secret array"),
+                },
+                _ => panic!("generateSecret"),
+            }
+        };
+
+        // X25519: two generated pairs — DH symmetry oracle both directions
+        let (apriv, apub) = gen_pair(&mut vm, "X25519");
+        let (bpriv, bpub) = gen_pair(&mut vm, "XDH");
+        let s1 = derive(&mut vm, apriv, bpub);
+        let s2 = derive(&mut vm, bpriv, apub);
+        assert_eq!(s1.len(), 32, "x25519 shared secret width");
+        assert_eq!(s1, s2, "DH symmetry: both sides derive the same secret");
+        assert!(s1.iter().any(|&b| b != 0), "shared secret must be non-trivial");
+        // a third pair must NOT collide (keygen entropy)
+        let (cpriv, cpub) = gen_pair(&mut vm, "X25519");
+        let s3 = derive(&mut vm, cpriv, cpub);
+        assert_ne!(s1, s3, "independent keypairs derive independent secrets");
+
+        // Ed25519: generated pair signs+verifies through the dispatch surface
+        let (epriv, epub) = gen_pair(&mut vm, "Ed25519");
+        let msg = super::byte_arr(&mut vm, b"e2e-identity-attestation");
+        let alg = crate::jdk::jstr(&mut vm, "Ed25519");
+        let sig = match super::signature_call(&mut vm, "getInstance", &[alg]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("sig getInstance"),
+        };
+        assert!(super::signature_call(&mut vm, "initSign", &[sig, epriv]).is_ok());
+        assert!(super::signature_call(&mut vm, "update", &[sig, msg]).is_ok());
+        let sigbytes = match super::signature_call(&mut vm, "sign", &[sig]) {
+            Ok(Some(Some(V::Ref(h)))) => match vm.heap.get(h) {
+                Some(crate::Obj::Array { data, .. }) => data.iter().map(|v| crate::jdk::i32v(*v) as u8).collect::<Vec<u8>>(),
+                _ => panic!("sig array"),
+            },
+            _ => panic!("sign"),
+        };
+        assert_eq!(sigbytes.len(), 64, "ed25519 signature width");
+        // verify with the generated public key
+        let alg2 = crate::jdk::jstr(&mut vm, "Ed25519");
+        let vfy = match super::signature_call(&mut vm, "getInstance", &[alg2]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("vfy getInstance"),
+        };
+        assert!(super::signature_call(&mut vm, "initVerify", &[vfy, epub]).is_ok());
+        let msg2 = super::byte_arr(&mut vm, b"e2e-identity-attestation");
+        assert!(super::signature_call(&mut vm, "update", &[vfy, msg2]).is_ok());
+        let sigarr = super::byte_arr(&mut vm, &sigbytes);
+        let ok = match super::signature_call(&mut vm, "verify", &[vfy, sigarr]) {
+            Ok(Some(Some(V::I32(b)))) => b,
+            _ => panic!("verify"),
+        };
+        assert_eq!(ok, 1, "self-generated ed25519 signature must verify");
+        // cross-key rejection: a different generated key must NOT verify it
+        let (xpriv2, xpub2) = gen_pair(&mut vm, "EDDSA");
+        let _ = xpriv2;
+        let alg3 = crate::jdk::jstr(&mut vm, "Ed25519");
+        let vfy2 = match super::signature_call(&mut vm, "getInstance", &[alg3]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("vfy2"),
+        };
+        assert!(super::signature_call(&mut vm, "initVerify", &[vfy2, xpub2]).is_ok());
+        let msg3 = super::byte_arr(&mut vm, b"e2e-identity-attestation");
+        assert!(super::signature_call(&mut vm, "update", &[vfy2, msg3]).is_ok());
+        let sigarr2 = super::byte_arr(&mut vm, &sigbytes);
+        let bad = match super::signature_call(&mut vm, "verify", &[vfy2, sigarr2]) {
+            Ok(Some(Some(V::I32(b)))) => b,
+            _ => panic!("verify2"),
+        };
+        assert_eq!(bad, 0, "wrong key must not verify");
     }
 
     /// ECDH P-256 interop oracle (cont.7408): openssl pkeyutl -derive
