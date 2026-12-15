@@ -47084,3 +47084,5 @@ window. The fetch itself is proven end-to-end (TLS, HTTP/1.1 200, gzip body
 capture window is NOT yet demonstrated — interpreted parsing cost (~10min for
 5.7MB datasets) plausibly exceeds the window. Next leaf: extend the capture
 window and confirm items land, or find the downstream leaf if they don't.
+
+cont.7517 — wave: memetro exact login render (logo/form/ENTRAR); birthdaycountdown dense; progressapp contentful; paynoway positive.
