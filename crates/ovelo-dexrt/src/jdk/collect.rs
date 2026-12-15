@@ -3073,6 +3073,106 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
                 }
             }
         }
+        "headSet" | "tailSet" | "subSet" => {
+            // NavigableSet range views (defect #135): SortedSet forms
+            // are headSet-exclusive / tailSet-inclusive / subSet
+            // [from,to); the boolean NavigableSet overloads take the
+            // flag explicitly. Descending views evaluate the range in
+            // the view's inverted order and yield a descending view.
+            if !is_tree_set_obj(vm, args[0]) {
+                return Ok(None);
+            }
+            let desc = nav_desc(vm, h);
+            let items = list_snapshot(vm, h).unwrap_or_default();
+            let cmp_e = |vm: &mut Vm, a: V, b: V| -> Rt<i32> {
+                let c = tree_cmp(vm, h, a, b)?;
+                Ok(if desc { -c } else { c })
+            };
+            let mut out: Vec<V> = Vec::new();
+            if name == "subSet" {
+                let (from, finc, to, tinc) = if args.len() >= 5 {
+                    (
+                        args.get(1).copied().unwrap_or(V::Ref(0)),
+                        i32v(args.get(2).copied().unwrap_or(V::I32(0))) != 0,
+                        args.get(3).copied().unwrap_or(V::Ref(0)),
+                        i32v(args.get(4).copied().unwrap_or(V::I32(0))) != 0,
+                    )
+                } else {
+                    (
+                        args.get(1).copied().unwrap_or(V::Ref(0)),
+                        true,
+                        args.get(2).copied().unwrap_or(V::Ref(0)),
+                        false,
+                    )
+                };
+                for e in items {
+                    let ge_from = {
+                        let c = cmp_e(vm, e, from)?;
+                        if finc {
+                            c >= 0
+                        } else {
+                            c > 0
+                        }
+                    };
+                    let le_to = {
+                        let c = cmp_e(vm, e, to)?;
+                        if tinc {
+                            c <= 0
+                        } else {
+                            c < 0
+                        }
+                    };
+                    if ge_from && le_to {
+                        out.push(e);
+                    }
+                }
+            } else {
+                let to = args.get(1).copied().unwrap_or(V::Ref(0));
+                let (want_le, inc) = if args.len() >= 3 {
+                    (
+                        name == "headSet",
+                        i32v(args.get(2).copied().unwrap_or(V::I32(0))) != 0,
+                    )
+                } else if name == "headSet" {
+                    (true, false)
+                } else {
+                    (false, true)
+                };
+                for e in items {
+                    let c = cmp_e(vm, e, to)?;
+                    let take = if want_le {
+                        if inc {
+                            c <= 0
+                        } else {
+                            c < 0
+                        }
+                    } else if inc {
+                        c >= 0
+                    } else {
+                        c > 0
+                    };
+                    if take {
+                        out.push(e);
+                    }
+                }
+            }
+            if desc {
+                // The result iterates in the view's order too.
+                out.reverse();
+            }
+            let v = host(vm, "Ljava/util/TreeSet;", HostState::List(out));
+            if let V::Ref(oh) = v {
+                if desc {
+                    pseudo_set(vm, oh, P_NAV_DESC, V::I32(1));
+                }
+                if let Some(c @ V::Ref(ch)) = pseudo_get(vm, h, P_TREE_COMPARATOR) {
+                    if ch != 0 {
+                        pseudo_set(vm, oh, P_TREE_COMPARATOR, c);
+                    }
+                }
+            }
+            Some(Some(v))
+        }
         "floor" | "ceiling" | "higher" | "lower" => {
             // NavigableSet element navigation (TreeSet +
             // ConcurrentSkipListSet) — null when the side has no
@@ -13969,6 +14069,73 @@ mod enumset_probe_tests {
                 assert_eq!(v_to_s(&mut vm, ce), "e");
             }
             _ => panic!("floor/ceiling unresolved"),
+        }
+    }
+
+    /// headSet excludes the bound per SortedSet contract.
+    #[test]
+    fn probe_treeset_headset() {
+        let mut vm = evm();
+        let ts = host(&mut vm, TS, HostState::List(vec![]));
+        for w in ["a", "b", "c"] {
+            let x = jstr(&mut vm, w);
+            let _ = crate::jdk::call(&mut vm, TS, "add", "(Ljava/lang/Object;)Z", &[ts, x]);
+        }
+        let c = jstr(&mut vm, "c");
+        let hs = crate::jdk::call(&mut vm, TS, "headSet", "(Ljava/lang/Object;)Ljava/util/SortedSet;", &[ts, c]);
+        match hs {
+            Ok(Some(Some(v))) => {
+                let sz = crate::jdk::call(&mut vm, TS, "size", "()I", &[v]);
+                assert!(matches!(sz, Ok(Some(Some(V::I32(2))))), "headSet(c) is a,b");
+            }
+            _ => panic!("headSet unresolved"),
+        }
+    }
+
+    /// tailSet includes the bound per SortedSet contract.
+    #[test]
+    fn probe_treeset_tailset() {
+        let mut vm = evm();
+        let ts = host(&mut vm, TS, HostState::List(vec![]));
+        for w in ["a", "b", "c"] {
+            let x = jstr(&mut vm, w);
+            let _ = crate::jdk::call(&mut vm, TS, "add", "(Ljava/lang/Object;)Z", &[ts, x]);
+        }
+        let b = jstr(&mut vm, "b");
+        let tset = crate::jdk::call(&mut vm, TS, "tailSet", "(Ljava/lang/Object;)Ljava/util/SortedSet;", &[ts, b]);
+        match tset {
+            Ok(Some(Some(v))) => {
+                let sz = crate::jdk::call(&mut vm, TS, "size", "()I", &[v]);
+                assert!(matches!(sz, Ok(Some(Some(V::I32(2))))), "tailSet(b) is b,c");
+            }
+            _ => panic!("tailSet unresolved"),
+        }
+    }
+
+    /// subSet is [from, to) half-open.
+    #[test]
+    fn probe_treeset_subset_half_open() {
+        let mut vm = evm();
+        let ts = host(&mut vm, TS, HostState::List(vec![]));
+        for w in ["a", "b", "c", "d"] {
+            let x = jstr(&mut vm, w);
+            let _ = crate::jdk::call(&mut vm, TS, "add", "(Ljava/lang/Object;)Z", &[ts, x]);
+        }
+        let b = jstr(&mut vm, "b");
+        let d = jstr(&mut vm, "d");
+        let ss = crate::jdk::call(
+            &mut vm,
+            TS,
+            "subSet",
+            "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/util/SortedSet;",
+            &[ts, b, d],
+        );
+        match ss {
+            Ok(Some(Some(v))) => {
+                let sz = crate::jdk::call(&mut vm, TS, "size", "()I", &[v]);
+                assert!(matches!(sz, Ok(Some(Some(V::I32(2))))), "subSet(b,d) is b,c");
+            }
+            _ => panic!("subSet unresolved"),
         }
     }
 

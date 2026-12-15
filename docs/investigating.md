@@ -48999,3 +48999,5 @@ cont.7795: reference/thread contract probes all healthy — WeakReference refere
 cont.7796: DecimalFormat contract probes all healthy — #,##0 grouping, 0.00 padding, #.## optional decimals, negative sign.
 
 cont.7797: defect #134 closed — NavigableSet element navigation (floor/ceiling/higher/lower) on TreeSet/ConcurrentSkipListSet was unimplemented: calls fell through list_call's default and answered unresolved/null. Implemented via lower_bound binary search over the sorted-by-construction backing, with nav_name inversion for descendingSet views and null for empty sides (java throws nothing). TreeSet sorted-order/dup-reject and EnumMap put/get probe-verified healthy. Census: shallow-throw re-confirmed 5.02/1318ns.
+
+cont.7798: defect #135 closed — NavigableSet range views headSet/tailSet/subSet unimplemented (unresolved null). Implemented via sorted-backing filter with correct inclusivity (headSet-exclusive, tailSet-inclusive, subSet [from,to), boolean overloads take the flag) plus descending-view inversion via nav_desc and comparator carry-over. Suite 2125.
