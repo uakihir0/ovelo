@@ -46707,3 +46707,5 @@ cont.7370 — ref census 8.00 (765ns) — evidence ref-confirm-cont7370.log.gz. 
 
 cont.7383 — hikar correct landscape chrome + correct status telemetry but main terrain/GL view black (GL-surface negative family).
 cont.7384 — onpc mixed: correct receiver chrome + correct not-connected state but heavy overlap (search dialog layering specimen).
+
+cont.7385 — accelerace live-render positive: continuous neon racer gameplay renders correctly (accurate centerline/trees/enemy car/player car glow/pause/score HUD) — tap input triggers countdown restart (state change evidence) but steering direction control unverified/ambiguous — render positive, gameplay not counted.
