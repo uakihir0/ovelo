@@ -46747,3 +46747,8 @@ cont.7380-pre — noted gap (banked candidate, not yet a defect): JCA Cipher "Ch
 cont.7381-pre — documented divergence: SecureRandom.setSeed does not produce deterministic SHA1PRNG sequences (seeded-KDF anti-pattern in legacy apps derives different keys per run, making their stored data undecryptable). Implementing bit-exact SHA1PRNG is possible but the compat target is ambiguous — Android's own SHA1PRNG deviated from Sun's pre-4.2 — deferred as cold-medium. Fresh-entropy behavior is the correct secure default for all modern usages.
 
 cont.7381 — DEFECT FIXED (security-relevant): SecureRandom.nextBytes cycled a single u64 of OS entropy — any array longer than 8 bytes repeated the same 8 bytes with period 8, collapsing generated AES keys/nonces to 64 bits with visible repetition. Now reads exactly as many fresh OS bytes as requested. Pin next_bytes_no_periodic_repetition (statistical, false-positive ~2^-192). instantiate census 0.01 (221ns) evidence inst-confirm-cont7380.log.gz. SHA-384/SHA-512 oracle pins green. Full suite 1543 green. Defect count this era: 16.
+
+cont.7394 — bobball negative: menu overlap + miniaturized board (measure-collapse specimen).
+cont.7395 — claytablet partial: correct cuneiform-styled tool buttons but drawing canvas black-unverified.
+
+cont.7396 — NLWeer live-data flagship: correct Netherlands rain radar with accurate coastline + live precipitation patches over North Sea/provinces — live KNMI meteorological network pipeline end-to-end.
