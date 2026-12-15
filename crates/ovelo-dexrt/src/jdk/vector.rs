@@ -1631,16 +1631,13 @@ fn render_vector_els(rv: RCtx<'_>, els: &[ovelo_apk::manifest::Element]) -> Opti
                 let stroke = color_attr(rv, el, "strokeColor");
                 // No fill attr + stroke → transparent fill; no fill and no
                 // stroke → the vector spec fills black.
-                let fill_argb = match fill {
-                    Some(c) => Some(mul_alpha(c, f32_attr(rv, el, "fillAlpha").unwrap_or(1.0))),
-                    // No fill attr → transparent, NOT black: appcompat's
-                    // abc_ic_* family carries an attribute-less
-                    // full-viewport rect path that must stay invisible
-                    // (cont.1013 — the black default painted it opaque
-                    // over the whole icon, the white/black square slabs
-                    // on toolbar buttons).
-                    None => None,
-                };
+                // No fill attr → transparent, NOT black: appcompat's
+                // abc_ic_* family carries an attribute-less
+                // full-viewport rect path that must stay invisible
+                // (cont.1013 — the black default painted it opaque
+                // over the whole icon, the white/black square slabs
+                // on toolbar buttons).
+                let fill_argb = fill.map(|c| mul_alpha(c, f32_attr(rv, el, "fillAlpha").unwrap_or(1.0)));
                 if let Some(argb) = fill_argb {
                     // android:fillType — enum 1 / the string form — selects
                     // the even-odd winding rule for this path's fill.
@@ -3209,7 +3206,8 @@ mod intrinsic_tests {
         let res = crate::res::ApkResources::open(bytes).expect("open");
         for attr in [0x7f040117u32, 0x1010098u32] {
             let name = res.resource_name(attr).unwrap_or_else(|| "?".into());
-            for theme in [0x7f120146u32] {
+            {
+                let theme = 0x7f120146u32;
                 match res.style_item(theme, attr) {
                     Some(ev) => eprintln!("[tnorm] attr={attr:#x} {name} theme={theme:#x} type={:#x} data={:#x} str={:?}", ev.data_type, ev.data, ev.string),
                     None => eprintln!("[tnorm] attr={attr:#x} {name} theme={theme:#x} ABSENT"),
@@ -3435,12 +3433,13 @@ mod intrinsic_tests {
         // attrs resolve to in the KeePassDX night theme (and the actionbar
         // theme if different): colorControlNormal should be light, not
         // the dark surface 1d2f1f.
-        for (attr, theme) in [
-            (0x7f04009fu32, 0x7f120153u32), // guess-ish ids printed below
-        ] {
+        {
+            // guess-ish ids printed below
+            let (attr, theme) = (0x7f04009fu32, 0x7f120153u32);
             let _ = (attr, theme);
         }
-        for tname in [0x7f120153u32] {
+        {
+            let tname = 0x7f120153u32;
             eprintln!("[tprobe] theme {tname:#x} -> {:?}", res.resource_name(tname));
         }
         // cont.1281 followup: which attrs in the night theme resolve to
@@ -3464,11 +3463,12 @@ mod intrinsic_tests {
             let id = res.typed_id_named(an, "attr");
             eprintln!("[tprobe] attr {an} -> {id:#x?}");
             if let Some(aid) = id {
-                for theme in [0x7f120153u32] {
+                {
+                    let theme = 0x7f120153u32;
                     let v = res.style_item(theme, aid);
                     eprintln!("[tprobe]   theme {theme:#x} item -> {v:?}");
                     if let Some(ev) = v {
-                        let c = super::entry_color_depth(&res, &ev, 0, Some(theme)).or_else(|| {
+                        let c = super::entry_color_depth(&res, ev, 0, Some(theme)).or_else(|| {
                             if ev.data_type == 0x02 || ev.data_type == 0x01 {
                                 super::resolve_ref_color(super::RCtx { res: &res, theme, depth: 0 }, ev.data)
                             } else { None }

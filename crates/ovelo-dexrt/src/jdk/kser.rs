@@ -554,11 +554,10 @@ fn lexer_threshold(vm: &Vm, h: u32) -> i32 {
 fn entry_ensure_have_chars(vm: &mut Vm, h: u32) -> std::result::Result<(), ()> {
     let pos = lexer_pos(vm, h);
     let len = lexer_source(vm, h).map(|s| seq_len(vm, s)).unwrap_or(0);
-    if len - pos <= lexer_threshold(vm, h) {
-        if invoke_lexer_dex(vm, "ensureHaveChars", &[], vec![V::Ref(h)]).is_none() {
+    if len - pos <= lexer_threshold(vm, h)
+        && invoke_lexer_dex(vm, "ensureHaveChars", &[], vec![V::Ref(h)]).is_none() {
             return Err(());
         }
-    }
     Ok(())
 }
 

@@ -3951,9 +3951,7 @@ fn map_pair_key_at(vm: &Vm, h: u32, pos: usize) -> Option<V> {
 /// entries since the None pre-filter never excludes).
 fn map_index_candidates(vm: &mut Vm, h: u32, kh: Option<i32>, pairs_len: usize) -> Option<Vec<usize>> {
     let owner = map_owner_handle(vm, h)?;
-    if kh.is_none() {
-        return None;
-    }
+    kh?;
     let want_hash = kh?;
     let gen = map_mutgen(vm, owner);
     // Validate the existing index: generation match plus length match.

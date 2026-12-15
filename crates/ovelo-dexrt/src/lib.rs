@@ -3515,7 +3515,7 @@ impl Vm {
         if let Some(midx) = midx {
             let mut a = Vec::with_capacity(eff_args.len() + 1);
             a.push(V::Ref(h));
-            a.extend_from_slice(&eff_args);
+            a.extend_from_slice(eff_args);
             match self.invoke(midx, a, InvokeKind::Direct) {
                 Ok(_) => {}
                 Err(E::Vm(e)) => return Err(e),
@@ -4636,11 +4636,10 @@ impl Vm {
         self.deadline_woke.remove(&r);
         self.deadline_park_cycles.remove(&r);
         self.parked_thread_runnable.retain(|_, parked| *parked != r);
-        if self.frame_callbacks.iter().any(|(h, _)| *h == r) {
-            if crate::dbg_flag("OVELO_DRAINDBG") {
+        if self.frame_callbacks.iter().any(|(h, _)| *h == r)
+            && crate::dbg_flag("OVELO_DRAINDBG") {
                 eprintln!("[drain] REMOVE framecb h{r} {}", self.dbg_class_of(r));
             }
-        }
         self.frame_callbacks.retain(|(h, _)| *h != r);
         self.recent_frame_cbs.retain(|h| *h != r);
     }
@@ -10239,11 +10238,10 @@ impl Vm {
         }
         let args = args.as_slice();
         let host = self.hosts.get(&midx).cloned().or(self.host_named(midx)?);
-        if crate::dbg_flag("OVELO_CTORRES") {
-            if self.describe_method(midx).contains("<init>") && self.describe_method(midx).contains("widget") {
+        if crate::dbg_flag("OVELO_CTORRES")
+            && self.describe_method(midx).contains("<init>") && self.describe_method(midx).contains("widget") {
                 eprintln!("[ctorres] call_builtin {} host_found={}", self.describe_method(midx), host.is_some());
             }
-        }
         if let Some(f) = host {
             match f.try_borrow_mut() {
                 Ok(mut g) => {
@@ -10287,11 +10285,10 @@ impl Vm {
                 // and queue the bridge for the next drain tick so its
                 // host-side effects (GuestUi wiring) still happen.
                 Err(_) => {
-                    if crate::dbg_flag("OVELO_CTORRES") {
-                        if self.describe_method(midx).contains("<init>") {
+                    if crate::dbg_flag("OVELO_CTORRES")
+                        && self.describe_method(midx).contains("<init>") {
                             eprintln!("[ctorres] BORROW-FAIL {}", self.describe_method(midx));
                         }
-                    }
                     if crate::dbg_flag("OVELO_HOSTRETRYDBG") {
                         eprintln!(
                             "[hostretry] QUEUE {} recv={:?} depth={}",
@@ -10367,7 +10364,7 @@ impl Vm {
                         self.enqueue_runnable(r, false);
                     }
                 }
-                return Ok(None);
+                Ok(None)
             }
             (c, "dispatch" | "dispatchYield")
                 if dbg_flag("OVELO_HOSTIO")
@@ -10711,7 +10708,7 @@ impl Vm {
         // Platform namespaces are exempt: android.*/java.* classes exist
         // on a real device even when unimplemented here, so they keep
         // the lenient stub (the divergence is ours, not the app's).
-        if !class.starts_with('L')
+        if (!class.starts_with('L')
             || !(class.starts_with("Ljava/")
                 || class.starts_with("Ljavax/")
                 || class.starts_with("Landroid/")
@@ -10724,9 +10721,8 @@ impl Vm {
                 || class.starts_with("Lorg/xmlpull/")
                 || class.starts_with("Lorg/w3c/")
                 || class.starts_with("Lorg/apache/")
-                || class.starts_with("Lorg/ietf/"))
-        {
-            if class.starts_with('L') && !self.defs.contains_key(class) {
+                || class.starts_with("Lorg/ietf/")))
+            && class.starts_with('L') && !self.defs.contains_key(class) {
                 if crate::dbg_flag("OVELO_STUBDBG") {
                     eprintln!("[ncdfe] {} absent — throwing NoClassDefFoundError", class);
                 }
@@ -10735,7 +10731,6 @@ impl Vm {
                     &format!("Failed resolution of: {class}"),
                 ));
             }
-        }
         let trace = self.describe_method(midx);
         // Constructors on framework host classes are structural no-ops by
         // design (state lives in pseudo fields) — logging them drowns the
@@ -11565,7 +11560,7 @@ impl Vm {
                                 "[canceldbg] {}.{} recv={:?}",
                                 td,
                                 n,
-                                args.first().map(|v| std::mem::discriminant(v))
+                                args.first().map(std::mem::discriminant)
                             );
                         }
                     }
@@ -11843,8 +11838,8 @@ impl Vm {
                 // zero-position question is decidable independent of the guard
                 // no-op inside dex move (cont.1716/1717).
                 static MOVEONCE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-                if *MOVEONCE.get_or_init(|| crate::dbg_flag("OVELO_MOVEDBG")) {
-                    if recv != 0 && args.len() == 2 {
+                if *MOVEONCE.get_or_init(|| crate::dbg_flag("OVELO_MOVEDBG"))
+                    && recv != 0 && args.len() == 2 {
                         if let V::I64(raw) = args[1] {
                             let rd = self.dbg_class_of(recv);
                             if rd.starts_with("Lt1/") || rd.contains("View") {
@@ -11864,7 +11859,6 @@ impl Vm {
                             }
                         }
                     }
-                }
                 static METHF: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
                 if let Some(filter) = METHF.get_or_init(|| std::env::var("OVELO_METHDBG").ok()).as_deref() {
                     if !filter.is_empty() {
@@ -11984,11 +11978,11 @@ impl Vm {
                                         }
                                         _ => format!("{v:?}"),
                                     };
-                                    let d1s = args.get(1).map(|v| dec(v)).unwrap_or_default();
-                                    let d2 = args.get(2).map(|v| dec(v)).unwrap_or_default();
-                                    let d3 = args.get(3).map(|v| dec(v)).unwrap_or_default();
-                                    let d4 = args.get(4).map(|v| dec(v)).unwrap_or_default();
-                                    let d5 = args.get(5).map(|v| dec(v)).unwrap_or_default();
+                                    let d1s = args.get(1).map(&dec).unwrap_or_default();
+                                    let d2 = args.get(2).map(&dec).unwrap_or_default();
+                                    let d3 = args.get(3).map(&dec).unwrap_or_default();
+                                    let d4 = args.get(4).map(&dec).unwrap_or_default();
+                                    let d5 = args.get(5).map(dec).unwrap_or_default();
                                     eprintln!(
                                         "[methdbg] {}.{} recv={} a1={} a1s={} a2={} a3={} a4={} a5={}",
                                         &ms.0[1..ms.0.len().min(90)],
@@ -12860,7 +12854,7 @@ impl Vm {
                                                                                             keys.sort();
                                                                                             for k in keys.iter().take(20) {
                                                                                                 if let Some(V::I32(x)) = scf.get(k) {
-                                                                                                    if (*x as i32).abs() < 1000 {
+                                                                                                    if (*x).abs() < 1000 {
                                                                                                         ivs.push(format!("{k}={x}"));
                                                                                                     }
                                                                                                 }
@@ -12926,7 +12920,7 @@ impl Vm {
                         static RVF: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
                         if let Some(filter) = RVF.get_or_init(|| std::env::var("OVELO_RVDBG").ok()).as_deref() {
                             if !filter.is_empty()
-                                && (filter == "all" || ms.1.contains(&filter))
+                                && (filter == "all" || ms.1.contains(filter))
                             {
                                 static RVN: std::sync::atomic::AtomicU32 =
                                     std::sync::atomic::AtomicU32::new(0);
@@ -14674,7 +14668,7 @@ impl Vm {
                                         .ok()
                                         .flatten();
                                     if let Some(V::I32(khash)) = hv {
-                                        let spread = ((khash ^ (khash >> 16)) & 0x7fff_ffff) as i32;
+                                        let spread = (khash ^ (khash >> 16)) & 0x7fff_ffff;
                                         if let Some(V::Ref(tab)) = obj_field(self, recv, "a") {
                                             if tab != 0 {
                                                 let arr = match self.heap.get(tab) {
@@ -30332,10 +30326,7 @@ fn long_division_by_zero_does_not_succeed() {
     let (bytes, ix) = build(&[cls]);
     let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
     let midx: GIdx = ix.m("Lpin/Ldz;", "mk").into();
-    match vm.invoke(midx, vec![], InvokeKind::Static) {
-        Ok(_) => panic!("div-long by zero must not succeed"),
-        Err(_) => {}
-    }
+    if vm.invoke(midx, vec![], InvokeKind::Static).is_ok() { panic!("div-long by zero must not succeed") }
 }
 
 // Float division by zero pin (cont.2197): IEEE semantics — 1.0f/0.0f
@@ -30567,7 +30558,7 @@ fn neg_and_not_are_bit_exact() {
             ins: 0,
             outs: 0,
             insns: vec![
-                ((lit << 12) | 0x12) as u16, // const/4 v0,lit
+                ((lit << 12) | 0x12), // const/4 v0,lit
                 0x107b, // unary v1,v0 — op patched; 12x high byte (B<<4)|A = (0<<4)|1 = 0x01
                 0x010f, // return v1
             ],
@@ -32411,7 +32402,7 @@ fn mul_int_lit16_uses_wide_literal() {
     // dalvik spec 22s: op AA, BBBB, CCCC signed — first unit op+AA, second unit B reg, third unit literal!
     // WRONG — 22s is 2 units: op|AA<<8 then BBBB (B reg low byte? no...)
     // Actual spec: format 22s = op vA, vB, #+CCCC — units: [op|A<<8|B<<12][lit16] — A bits 8-11, B bits 12-15!
-    cls.methods[0].insns[1] = 0x01d2 | 0x0000; // A=1 bits 8-11: 0xd2|0x100 = 0x01d2 ✓ B=0 bits 12-15 already 0
+    cls.methods[0].insns[1] = 0x01d2; // A=1 bits 8-11: 0xd2|0x100 = 0x01d2 ✓ B=0 bits 12-15 already 0
     cls.methods[0].insns[2] = 300; // signed lit16 in second unit
     let (bytes, ix) = build(&[cls]);
     let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
@@ -37728,10 +37719,7 @@ fn aput_wide_at_len_index_faults() {
     }
     let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
     let midx: GIdx = ix.m("Lpin/Aputf;", "mk").into();
-    match vm.invoke(midx, vec![], InvokeKind::Static) {
-        Ok(_) => panic!("aput-wide at index == len must fault"),
-        Err(_) => {}
-    }
+    if vm.invoke(midx, vec![], InvokeKind::Static).is_ok() { panic!("aput-wide at index == len must fault") }
 }
 
 // aput-wide negative index fault pin (cont.2342): a negative array
@@ -37776,10 +37764,7 @@ fn aput_wide_negative_index_faults() {
     }
     let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
     let midx: GIdx = ix.m("Lpin/Aputn;", "mk").into();
-    match vm.invoke(midx, vec![], InvokeKind::Static) {
-        Ok(_) => panic!("aput-wide negative index must fault"),
-        Err(_) => {}
-    }
+    if vm.invoke(midx, vec![], InvokeKind::Static).is_ok() { panic!("aput-wide negative index must fault") }
 }
 
 // monitor enter/exit pairing pin (cont.2343): monitor-enter followed
@@ -37907,10 +37892,7 @@ fn array_length_on_null_faults() {
     let (bytes, ix) = build(&[cls]);
     let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
     let midx: GIdx = ix.m("Lpin/Alen;", "mk").into();
-    match vm.invoke(midx, vec![], InvokeKind::Static) {
-        Ok(_) => panic!("array-length on null must fault"),
-        Err(_) => {}
-    }
+    if vm.invoke(midx, vec![], InvokeKind::Static).is_ok() { panic!("array-length on null must fault") }
 }
 
 // const-wide/32 sign-extension pin (cont.2346): the 32-bit literal
@@ -38262,10 +38244,7 @@ fn check_cast_to_unimplemented_interface_throws() {
     }
     let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
     let midx: GIdx = ix.m("Lpin/Noimpl;", "mk").into();
-    match vm.invoke(midx, vec![], InvokeKind::Static) {
-        Ok(_) => panic!("check-cast to unimplemented interface must throw"),
-        Err(_) => {}
-    }
+    if vm.invoke(midx, vec![], InvokeKind::Static).is_ok() { panic!("check-cast to unimplemented interface must throw") }
 }
 
 // invoke-direct constructor chaining pin (cont.2352): a subclass
@@ -38420,10 +38399,7 @@ fn iput_wide_on_null_receiver_throws() {
     }
     let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
     let midx: GIdx = ix.m("Lpin/Ipuw;", "mk").into();
-    match vm.invoke(midx, vec![], InvokeKind::Static) {
-        Ok(_) => panic!("iput-wide on null receiver must throw"),
-        Err(_) => {}
-    }
+    if vm.invoke(midx, vec![], InvokeKind::Static).is_ok() { panic!("iput-wide on null receiver must throw") }
 }
 
 // iget-wide null receiver fault pin (cont.2354): reading a wide field
@@ -38465,10 +38441,7 @@ fn iget_wide_on_null_receiver_throws() {
     }
     let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
     let midx: GIdx = ix.m("Lpin/Iguw;", "mk").into();
-    match vm.invoke(midx, vec![], InvokeKind::Static) {
-        Ok(_) => panic!("iget-wide on null receiver must throw"),
-        Err(_) => {}
-    }
+    if vm.invoke(midx, vec![], InvokeKind::Static).is_ok() { panic!("iget-wide on null receiver must throw") }
 }
 
 // aget-wide null array fault pin (cont.2355): reading a wide element
@@ -38504,10 +38477,7 @@ fn aget_wide_on_null_array_throws() {
     let (bytes, ix) = build(&[cls]);
     let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
     let midx: GIdx = ix.m("Lpin/Aguw;", "mk").into();
-    match vm.invoke(midx, vec![], InvokeKind::Static) {
-        Ok(_) => panic!("aget-wide on null array must throw"),
-        Err(_) => {}
-    }
+    if vm.invoke(midx, vec![], InvokeKind::Static).is_ok() { panic!("aget-wide on null array must throw") }
 }
 
 // aput-wide null array fault pin (cont.2356): writing a wide element
@@ -38544,10 +38514,7 @@ fn aput_wide_on_null_array_throws() {
     let (bytes, ix) = build(&[cls]);
     let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
     let midx: GIdx = ix.m("Lpin/Apuw;", "mk").into();
-    match vm.invoke(midx, vec![], InvokeKind::Static) {
-        Ok(_) => panic!("aput-wide on null array must throw"),
-        Err(_) => {}
-    }
+    if vm.invoke(midx, vec![], InvokeKind::Static).is_ok() { panic!("aput-wide on null array must throw") }
 }
 
 // sget-wide default zero pin (cont.2357): an unwritten static wide
@@ -39751,10 +39718,7 @@ fn div_int_three_register_zero_divisor_throws() {
     let (bytes, ix) = build(&[cls]);
     let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
     let midx: GIdx = ix.m("Lpin/Divz3;", "mk").into();
-    match vm.invoke(midx, vec![], InvokeKind::Static) {
-        Ok(_) => panic!("three-register div by zero must throw"),
-        Err(_) => {}
-    }
+    if vm.invoke(midx, vec![], InvokeKind::Static).is_ok() { panic!("three-register div by zero must throw") }
 }
 
 // rem-int zero-divisor three-register fault pin (cont.2375): plain-
@@ -39790,10 +39754,7 @@ fn rem_int_three_register_zero_divisor_throws() {
     let (bytes, ix) = build(&[cls]);
     let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
     let midx: GIdx = ix.m("Lpin/Remz3;", "mk").into();
-    match vm.invoke(midx, vec![], InvokeKind::Static) {
-        Ok(_) => panic!("three-register rem by zero must throw"),
-        Err(_) => {}
-    }
+    if vm.invoke(midx, vec![], InvokeKind::Static).is_ok() { panic!("three-register rem by zero must throw") }
 }
 
 // div/rem long zero-divisor fault pins (cont.2376): wide division and
@@ -39829,10 +39790,7 @@ fn div_long_zero_divisor_throws() {
     let (bytes, ix) = build(&[cls]);
     let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
     let midx: GIdx = ix.m("Lpin/Divlz;", "mk").into();
-    match vm.invoke(midx, vec![], InvokeKind::Static) {
-        Ok(_) => panic!("div-long by zero must throw"),
-        Err(_) => {}
-    }
+    if vm.invoke(midx, vec![], InvokeKind::Static).is_ok() { panic!("div-long by zero must throw") }
 }
 
 #[test]
@@ -39865,10 +39823,7 @@ fn rem_long_zero_divisor_throws() {
     let (bytes, ix) = build(&[cls]);
     let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
     let midx: GIdx = ix.m("Lpin/Remlz;", "mk").into();
-    match vm.invoke(midx, vec![], InvokeKind::Static) {
-        Ok(_) => panic!("rem-long by zero must throw"),
-        Err(_) => {}
-    }
+    if vm.invoke(midx, vec![], InvokeKind::Static).is_ok() { panic!("rem-long by zero must throw") }
 }
 
 // LONG_MIN%-1 wide remainder pin (cont.2377): the overflowing wide
@@ -42898,10 +42853,7 @@ fn fill_array_data_on_null_array_faults() {
     let (bytes, ix) = build(&[cls]);
     let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
     let midx: GIdx = ix.m("Lpin/Fan;", "mk").into();
-    match vm.invoke(midx, vec![], InvokeKind::Static) {
-        Ok(_) => panic!("fill-array-data on null array MUST fault"),
-        Err(_) => {}
-    }
+    if vm.invoke(midx, vec![], InvokeKind::Static).is_ok() { panic!("fill-array-data on null array MUST fault") }
 }
 
 // cmpg-float NaN positive-bias pin (cont.2442): cmpg-float must yield +1
@@ -44459,10 +44411,7 @@ fn check_cast_unrelated_reference_array_throws() {
     }
     let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
     let midx: GIdx = ix.m("Lpin/CuMk;", "mk").into();
-    match vm.invoke(midx, vec![], InvokeKind::Static) {
-        Ok(_) => panic!("unrelated array check-cast MUST throw"),
-        Err(_) => {}
-    }
+    if vm.invoke(midx, vec![], InvokeKind::Static).is_ok() { panic!("unrelated array check-cast MUST throw") }
 }
 
 // adjacent try-range dispatch pin (cont.2470): two back-to-back ranges
@@ -44861,7 +44810,7 @@ fn cross_frame_mismatched_typed_handler_is_skipped() {
     };
     let mut vm = match Vm::new(dex) {
         Ok(v) => v,
-        Err(e) => panic!("vm init failed"),
+        Err(_e) => panic!("vm init failed"),
     };
     let midx: GIdx = ix.m("Lpin/Xo;", "run").into();
     let r = match vm.invoke(midx, vec![], InvokeKind::Static) {

@@ -159,7 +159,7 @@ pub(crate) fn pattern_parse_temporal(
 /// throw `DateTimeException` for out-of-range fields rather than
 /// rolling over. `None` means valid.
 pub(crate) fn date_field_error(y: i64, m: i64, d: i64) -> Option<&'static str> {
-    if m < 1 || m > 12 {
+    if !(1..=12).contains(&m) {
         return Some("Invalid value for MonthOfYear");
     }
     let maxd = if m == 2 {
@@ -172,7 +172,7 @@ pub(crate) fn date_field_error(y: i64, m: i64, d: i64) -> Option<&'static str> {
     if d < 1 || d > maxd {
         return Some("Invalid value for DayOfMonth");
     }
-    if y < -999_999_999 || y > 999_999_999 {
+    if !(-999_999_999..=999_999_999).contains(&y) {
         return Some("Invalid value for Year");
     }
     None
@@ -1344,21 +1344,19 @@ fn zoneddatetime_call_as(vm: &mut Vm, zclass: &str, name: &str, args: &[V]) -> R
     let ms = millis_of(vm, args[0]);
     let (y, mo, d, h, mi, sec, _) = ms_fields(ms);
     Ok(match name {
-        "until" => match until_ms_family(vm, "zoned", args) {
-            Ok(v) => Some(Some(V::I64(v))),
-            Err(e) => return Err(e),
+        "until" => {
+            let v = until_ms_family(vm, "zoned", args)?;
+            Some(Some(V::I64(v)))
         },
-        "truncatedTo" => match truncate_ms(vm, args) {
-            Ok(tms) => {
-                let zh = host(vm, zclass, HostState::Millis(tms));
-                if let (V::Ref(zhh), Some(V::Ref(src))) = (zh, args.first().copied()) {
-                    if let Some(off) = pseudo_get(vm, src, P_ZONED_OFF) {
-                        pseudo_set(vm, zhh, P_ZONED_OFF, off);
-                    }
+        "truncatedTo" => {
+            let tms = truncate_ms(vm, args)?;
+            let zh = host(vm, zclass, HostState::Millis(tms));
+            if let (V::Ref(zhh), Some(V::Ref(src))) = (zh, args.first().copied()) {
+                if let Some(off) = pseudo_get(vm, src, P_ZONED_OFF) {
+                    pseudo_set(vm, zhh, P_ZONED_OFF, off);
                 }
-                Some(Some(zh))
             }
-            Err(e) => return Err(e),
+            Some(Some(zh))
         },
 
         "toLocalDate" => Some(Some(host(
@@ -1768,7 +1766,7 @@ fn jtime_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
                         } else {
                             (-1, -1)
                         };
-                        if oh < 0 || oh > 18 || om < 0 || om > 59 {
+                        if !(0..=18).contains(&oh) || !(0..=59).contains(&om) {
                             (t.as_str(), 0, false)
                         } else {
                             let sign = if off_str.starts_with('-') { -1 } else { 1 };
@@ -1883,14 +1881,14 @@ fn jtime_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
             Some(Some(h))
         }
         ("Ljava/time/Instant;", "until") => {
-            match until_ms_family(vm, "instant", args) {
-                Ok(v) => Some(Some(V::I64(v))),
-                Err(e) => return Err(e),
+            {
+                let v = until_ms_family(vm, "instant", args)?;
+                Some(Some(V::I64(v)))
             }
         }
-        ("Ljava/time/Instant;", "truncatedTo") => match truncate_ms(vm, args) {
-            Ok(ms) => Some(Some(host(vm, "Ljava/time/Instant;", HostState::Millis(ms)))),
-            Err(e) => return Err(e),
+        ("Ljava/time/Instant;", "truncatedTo") => {
+            let ms = truncate_ms(vm, args)?;
+            Some(Some(host(vm, "Ljava/time/Instant;", HostState::Millis(ms))))
         },
         ("Ljava/time/Instant;", "toEpochMilli") => Some(Some(V::I64(millis_of(vm, args[0])))),
         // Instant.atZone/atOffset — same zone-combination machinery as
@@ -3040,9 +3038,9 @@ fn localdate_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
                 }
                 return Ok(Some(Some(h)));
             }
-            match until_ms_family(vm, "date", args) {
-                Ok(v) => Some(Some(V::I64(v))),
-                Err(e) => return Err(e),
+            {
+                let v = until_ms_family(vm, "date", args)?;
+                Some(Some(V::I64(v)))
             }
         }
         "getYear" => {
@@ -3351,13 +3349,13 @@ fn localtime_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
     // Stored as ms-of-day.
     let ms = millis_of(vm, args[0]);
     Ok(match name {
-        "until" => match until_ms_family(vm, "time", args) {
-            Ok(v) => Some(Some(V::I64(v))),
-            Err(e) => return Err(e),
+        "until" => {
+            let v = until_ms_family(vm, "time", args)?;
+            Some(Some(V::I64(v)))
         },
-        "truncatedTo" => match truncate_ms(vm, args) {
-            Ok(tms) => Some(Some(host(vm, "Ljava/time/LocalTime;", HostState::Millis(tms)))),
-            Err(e) => return Err(e),
+        "truncatedTo" => {
+            let tms = truncate_ms(vm, args)?;
+            Some(Some(host(vm, "Ljava/time/LocalTime;", HostState::Millis(tms))))
         },
         "getHour" => Some(Some(V::I32((ms / 3_600_000) as i32))),
         "getMinute" => Some(Some(V::I32(((ms / 60_000) % 60) as i32))),
@@ -3587,17 +3585,17 @@ fn localdatetime_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
         return Ok(Some(Some(V::I64((ms - off).div_euclid(1000)))));
     }
     Ok(match name {
-        "until" => match until_ms_family(vm, "datetime", args) {
-            Ok(v) => Some(Some(V::I64(v))),
-            Err(e) => return Err(e),
+        "until" => {
+            let v = until_ms_family(vm, "datetime", args)?;
+            Some(Some(V::I64(v)))
         },
-        "truncatedTo" => match truncate_ms(vm, args) {
-            Ok(tms) => Some(Some(host(
-                vm,
-                "Ljava/time/LocalDateTime;",
-                HostState::Millis(tms),
-            ))),
-            Err(e) => return Err(e),
+        "truncatedTo" => {
+            let tms = truncate_ms(vm, args)?;
+            Some(Some(host(
+            vm,
+            "Ljava/time/LocalDateTime;",
+            HostState::Millis(tms),
+        )))
         },
         "plusNanos" | "minusNanos" => {
             let s = if name.starts_with("plus") { 1 } else { -1 };
