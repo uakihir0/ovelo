@@ -48808,3 +48808,5 @@ input coords are faithful; any displacement is downstream in hit-frame
 computation or visual-vs-logical layout mismatch. Dialog presence during
 taps is a confound in earlier probes (announcement dialog shows only on
 first boot per install — subsequent probes boot straight to feed).
+
+cont.7781: shallow-throw census floor confirmed intact at 5.02 allocs/1116ns via exception_throw_alloc_census — this test IS the shallow-throw census (exact floor match); the historical journal name exception_shallow_throw_alloc_census was a loose reference, no test was ever lost. Rotation note banked to prevent future archaeology. Evidence throw-confirm-cont7727.log.gz.
