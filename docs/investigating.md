@@ -47357,3 +47357,5 @@ cont.7584 — org.tasks MAJOR APP: onboarding chain verified — Continue withou
 cont.7585 — dodatheexploda GAME #56: randomized grid-sweep taps (24 taps) → HUD progresses 7/7→6/7 AND score 0→1909 — hit-driven scoring causal (7531 control had score 0 at similar runtime, no passive accrual). Input→hit detection→score/target-progression end-to-end. Completes the cont.7531 open loop.
 
 cont.7586 — supershopaholic FINAL VERDICT: 15-point tap sweep covering full button area zero effect — canvas hit-negative CONFIRMED not mapping error. Structural canvas-input gap for this app family.
+
+cont.7587 — trenirt: high-fidelity dark chrome (Station/Train tabs, Departures/Arrivals, Now) BUT compose search field won't focus/type — compose text-input negative. warmongr/speaker/autonotify contentful shells.
