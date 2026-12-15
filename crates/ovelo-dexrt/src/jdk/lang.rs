@@ -14773,6 +14773,122 @@ mod string_split_probe_tests {
 }
 
 #[cfg(test)]
+mod integer_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn ivm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const I: &str = "Ljava/lang/Integer;";
+    const L: &str = "Ljava/lang/Long;";
+
+    /// parseInt decimal.
+    #[test]
+    fn probe_parseint_decimal() {
+        let mut vm = ivm();
+        let s = jstr(&mut vm, "42");
+        let r = crate::jdk::call(&mut vm, I, "parseInt", "(Ljava/lang/String;)I", &[s]);
+        assert!(matches!(r, Ok(Some(Some(V::I32(42))))), "parseInt 42");
+    }
+
+    /// parseInt with radix 16.
+    #[test]
+    fn probe_parseint_radix() {
+        let mut vm = ivm();
+        let s = jstr(&mut vm, "ff");
+        let r = crate::jdk::call(&mut vm, I, "parseInt", "(Ljava/lang/String;I)I", &[s, V::I32(16)]);
+        assert!(matches!(r, Ok(Some(Some(V::I32(255))))), "parseInt ff,16=255");
+    }
+
+    /// java contract: invalid input throws NumberFormatException.
+    #[test]
+    fn probe_parseint_invalid_throws() {
+        let mut vm = ivm();
+        let s = jstr(&mut vm, "notanumber");
+        let r = crate::jdk::call(&mut vm, I, "parseInt", "(Ljava/lang/String;)I", &[s]);
+        assert!(matches!(r, Err(_)), "invalid parseInt must throw NFE");
+    }
+
+    /// parseInt overflows throw NFE.
+    #[test]
+    fn probe_parseint_overflow_throws() {
+        let mut vm = ivm();
+        let s = jstr(&mut vm, "99999999999");
+        let r = crate::jdk::call(&mut vm, I, "parseInt", "(Ljava/lang/String;)I", &[s]);
+        assert!(matches!(r, Err(_)), "overflow parseInt must throw NFE");
+    }
+
+    /// decode honors 0x and # prefixes.
+    #[test]
+    fn probe_integer_decode_hex() {
+        let mut vm = ivm();
+        let s1 = jstr(&mut vm, "0xFF");
+        let s2 = jstr(&mut vm, "#FF");
+        let r1 = crate::jdk::call(&mut vm, I, "decode", "(Ljava/lang/String;)Ljava/lang/Integer;", &[s1]);
+        let r2 = crate::jdk::call(&mut vm, I, "decode", "(Ljava/lang/String;)Ljava/lang/Integer;", &[s2]);
+        for (tag, r) in [("0x", r1), ("#", r2)] {
+            match r {
+                Ok(Some(Some(v))) => assert_eq!(v_to_s(&mut vm, v).parse::<i64>().unwrap_or(-1), 255, "{tag}FF decodes 255"),
+                _ => panic!("{tag} decode unresolved"),
+            }
+        }
+    }
+
+    /// decode leading-0 octal.
+    #[test]
+    fn probe_integer_decode_octal() {
+        let mut vm = ivm();
+        let s = jstr(&mut vm, "010");
+        let r = crate::jdk::call(&mut vm, I, "decode", "(Ljava/lang/String;)Ljava/lang/Integer;", &[s]);
+        match r {
+            Ok(Some(Some(v))) => assert_eq!(v_to_s(&mut vm, v).parse::<i64>().unwrap_or(-1), 8, "010 is octal 8"),
+            _ => panic!("decode octal unresolved"),
+        }
+    }
+
+    /// Integer.toString with radix.
+    #[test]
+    fn probe_tostring_radix() {
+        let mut vm = ivm();
+        let r = crate::jdk::call(&mut vm, I, "toString", "(II)Ljava/lang/String;", &[V::I32(255), V::I32(16)]);
+        match r {
+            Ok(Some(Some(s))) => assert_eq!(v_to_s(&mut vm, s), "ff"),
+            _ => panic!("toString radix unresolved"),
+        }
+    }
+
+    /// Long.parseLong handles negative.
+    #[test]
+    fn probe_parselong_negative() {
+        let mut vm = ivm();
+        let s = jstr(&mut vm, "-9223372036854775808");
+        let r = crate::jdk::call(&mut vm, L, "parseLong", "(Ljava/lang/String;)J", &[s]);
+        assert!(matches!(r, Ok(Some(Some(V::I64(i64::MIN))))), "MIN_VALUE parses");
+    }
+
+    /// toHexString of negative int is unsigned representation.
+    #[test]
+    fn probe_tohexstring_negative() {
+        let mut vm = ivm();
+        let r = crate::jdk::call(&mut vm, I, "toHexString", "(I)Ljava/lang/String;", &[V::I32(-1)]);
+        match r {
+            Ok(Some(Some(s))) => assert_eq!(v_to_s(&mut vm, s), "ffffffff"),
+            _ => panic!("toHexString unresolved"),
+        }
+    }
+}
+
 mod math_contract_probe_tests {
     use crate::jdk::*;
     use crate::V;

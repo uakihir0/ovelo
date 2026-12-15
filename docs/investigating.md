@@ -49018,3 +49018,5 @@ cont.7798: defect #135 closed — NavigableSet range views headSet/tailSet/subSe
 cont.7799: SparseArray contract probes all healthy — get/get-default/miss-null, sorted keyAt, indexOfKey ~insertion encoding, remove. Harness trap recurred: host-state must be HostState::Map not Empty for sparse puts (Empty swallows writes silently).
 
 cont.7800: Math contract probes all healthy — floorDiv/floorMod negative-sign semantics, addExact/multiplyExact overflow ArithmeticException, round half-up (±2.5), min/max NaN propagation, abs(MIN_VALUE) wrap.
+
+cont.7801: Integer/Long contract probes all healthy — parseInt radix, invalid/overflow NFE, decode 0x/#/octal prefixes, toString radix, parseLong MIN_VALUE, toHexString unsigned rendering.
