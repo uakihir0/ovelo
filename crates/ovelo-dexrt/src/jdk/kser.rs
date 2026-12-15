@@ -1422,13 +1422,19 @@ fn register_ranges(vm: &mut Vm) {
             "()Z",
             Rc::new(RefCell::new(|vm: &mut Vm, a: &[V]| {
                 let h = this(a);
-                let first = field(vm, h, "Lkotlin/ranges/IntProgression;", "first")
-                    .map(i32v)
-                    .unwrap_or(0);
-                let last = field(vm, h, "Lkotlin/ranges/IntProgression;", "last")
-                    .map(i32v)
-                    .unwrap_or(0);
-                Ok(Some(V::I32((first > last) as i32)))
+                let get = |n: &str| {
+                    field(vm, h, "Lkotlin/ranges/IntProgression;", n)
+                        .map(i32v)
+                        .unwrap_or(0)
+                };
+                // cont.7521 defect #29: kotlin's contract is
+                // direction-aware — `if (step > 0) first > last else
+                // first < last`. A uniform `first > last` inversion
+                // reported every non-empty DOWN-progression (`10 downTo
+                // 0` iterates fine) as empty and vice versa.
+                let (first, last, step) = (get("first"), get("last"), get("step"));
+                let empty = if step > 0 { first > last } else { first < last };
+                Ok(Some(V::I32(empty as i32)))
             })) as crate::HostCall,
         );
     }
@@ -1690,6 +1696,66 @@ mod tests {
             }
         }
         assert!(saw_wide, "nextBits(32) must span the full width");
+    }
+
+    /// cont.7521 defect #29 failing-first pin: IntProgression.isEmpty
+    /// must be direction-aware — `10 downTo 0` (first=10, last=0,
+    /// step=-2) is NOT empty, while `0 downTo 10` IS. The uniform
+    /// `first > last` check inverted both.
+    #[test]
+    fn int_progression_is_empty_is_step_direction_aware() {
+        use ovelo_dex::testdex::{build, c4, C, M};
+        use crate::value::V;
+        let prog = C {
+            ext: false,
+            class: "Lkotlin/ranges/IntProgression;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[("I", "first"), ("I", "last"), ("I", "step")],
+            methods: vec![M {
+                name: "isEmpty",
+                lits: &[],
+                ret: "Z",
+                params: &[],
+                is_virtual: true,
+                regs: 1,
+                ins: 1,
+                outs: 0,
+                insns: vec![c4(0, 7), 0x000f], // dex truth-anchor: constant 7, never legit for a boolean
+                tries: vec![],
+            }],
+        };
+        let (bytes, _) = build(&[prog]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        vm.register_library_fastpaths();
+        let owner = "Lkotlin/ranges/IntProgression;";
+        let h = vm.alloc_instance_raw(owner).unwrap();
+        let setf = |vm: &mut crate::Vm, n: &str, v: i32| {
+            vm.set_object_field(h, owner, n, V::I32(v));
+        };
+        let isempty = |vm: &mut crate::Vm| -> i32 {
+            match vm.call_virtual(h, "isEmpty", &[]) {
+                Ok(Some(v)) => super::i32v(v),
+                _ => -1,
+            }
+        };
+        // down-progression 10 downTo 0 step -2: NOT empty
+        setf(&mut vm, "first", 10);
+        setf(&mut vm, "last", 0);
+        setf(&mut vm, "step", -2);
+        assert_eq!(isempty(&mut vm), 0, "10 downTo 0 is not empty");
+        // inverted down-progression 0 downTo 10: empty
+        setf(&mut vm, "first", 0);
+        setf(&mut vm, "last", 10);
+        assert_eq!(isempty(&mut vm), 1, "0 downTo 10 is empty");
+        // up-progression 0..10: not empty
+        setf(&mut vm, "step", 2);
+        assert_eq!(isempty(&mut vm), 0, "0..10 step 2 is not empty");
+        // up-progression inverted: empty
+        setf(&mut vm, "first", 10);
+        setf(&mut vm, "last", 0);
+        assert_eq!(isempty(&mut vm), 1, "10..0 step 2 is empty");
     }
 
     #[test]
