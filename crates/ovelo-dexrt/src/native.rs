@@ -12169,6 +12169,21 @@ mod chk_shim_tests {
         let p = super::sh_dlsym(libc_token, junk.as_ptr() as usize);
         assert_eq!(p, 0, "unknown symbol resolves null, not crash");
     }
+
+    /// ELF weak symbol pin (cont.7296): weak definitions must bind
+    /// when nothing stronger exists — the fixture's weak
+    /// configurable_value returns 5 through the cross-reference.
+    /// libc++ and sanitizers rely on weak fallback semantics.
+    #[test]
+    fn elf_loader_binds_weak_symbols_as_fallback() {
+        let elf = include_bytes!("../tests/fixtures/libelfweak.so");
+        let lib = super::load_so("elfweak-7296", elf).expect("weak fixture loads");
+        let sym = lib.sym("read_configurable").expect("read_configurable exported");
+        unsafe {
+            let f: extern "C" fn() -> i32 = std::mem::transmute(sym);
+            assert_eq!(f(), 5, "weak definition binds as fallback");
+        }
+    }
 }
 
 #[cfg(test)]
