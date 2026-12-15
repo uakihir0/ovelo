@@ -362,3 +362,119 @@ fn attr(tag: &str, key: &str) -> Option<String> {
     let j = tag[i..].find('"')? + i;
     Some(tag[i..j].to_string())
 }
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn tmp_path(tag: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("ovelo-prefs-test-{}-{}", tag, std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        dir.join("settings.xml")
+    }
+
+    /// The platform schema round-trips every value type losslessly.
+    #[test]
+    fn map_schema_roundtrips_all_types() {
+        let mut map = HashMap::new();
+        map.insert("s".into(), PrefValue::Str("hello".into()));
+        map.insert("i".into(), PrefValue::Int(-42));
+        map.insert("l".into(), PrefValue::Long(9_000_000_000));
+        map.insert("f".into(), PrefValue::Float(1.5));
+        map.insert("b".into(), PrefValue::Bool(true));
+        let mut set = HashSet::new();
+        set.insert("x".to_string());
+        set.insert("y".to_string());
+        map.insert("ss".into(), PrefValue::StrSet(set));
+        let doc = write_map(&map);
+        let back = parse_map(&doc);
+        assert_eq!(back, map, "schema roundtrip must be lossless");
+    }
+
+    /// XML escaping: keys and string values containing markup characters
+    /// survive the round trip.
+    #[test]
+    fn escaping_roundtrips_markup_characters() {
+        let mut map = HashMap::new();
+        map.insert("k<&".into(), PrefValue::Str("v>\"&amp;".into()));
+        let doc = write_map(&map);
+        let back = parse_map(&doc);
+        assert_eq!(back.get("k<&"), Some(&PrefValue::Str("v>\"&amp;".into())));
+    }
+
+    /// Persistence: commit writes through, a fresh open reads the values.
+    #[test]
+    fn commit_persists_across_reopen() {
+        let path = tmp_path("commit");
+        let _ = std::fs::remove_file(&path);
+        {
+            let mut p = SharedPreferences::open(path.clone());
+            p.put("volume", PrefValue::Int(7));
+            p.put("name", PrefValue::Str("ovelo".into()));
+            assert!(p.commit().unwrap(), "commit reports success");
+        }
+        let p2 = SharedPreferences::open(path.clone());
+        assert_eq!(p2.get_int("volume", 0), 7);
+        assert_eq!(p2.get_string("name", ""), "ovelo");
+        let _ = std::fs::remove_file(&path);
+    }
+
+    /// Type-mismatched reads fall back to defaults like the platform.
+    #[test]
+    fn typed_getters_default_on_mismatch() {
+        let mut p = SharedPreferences::open(tmp_path("mismatch"));
+        p.put("k", PrefValue::Str("text".into()));
+        assert_eq!(p.get_int("k", 99), 99, "wrong type reads default");
+        assert!(p.get_bool("missing", true), "missing key reads default");
+        assert!(!p.contains("missing"));
+        assert!(p.contains("k"));
+    }
+
+    /// apply() stages; sync() flushes; nothing is lost.
+    #[test]
+    fn apply_then_sync_persists() {
+        let path = tmp_path("apply");
+        let _ = std::fs::remove_file(&path);
+        {
+            let mut p = SharedPreferences::open(path.clone());
+            p.put("k", PrefValue::Bool(false));
+            p.apply();
+            // not yet written — the file may not exist at all
+            p.sync().unwrap();
+        }
+        let p2 = SharedPreferences::open(path.clone());
+        assert!(!p2.get_bool("k", true));
+        let _ = std::fs::remove_file(&path);
+    }
+
+    /// Corrupt/truncated documents degrade to an empty store rather
+    /// than panicking or fabricating entries.
+    #[test]
+    fn corrupt_document_reads_as_empty() {
+        let path = tmp_path("corrupt");
+        std::fs::write(&path, "<map><int name=\"a\" value=\"notanumber\"/><string name=").unwrap();
+        let p = SharedPreferences::open(path.clone());
+        assert_eq!(p.get_int("a", 5), 5, "unparsable int never materializes");
+        let _ = std::fs::remove_file(&path);
+    }
+
+    /// remove/clear mutate the in-memory map and persist on commit.
+    #[test]
+    fn remove_and_clear() {
+        let path = tmp_path("remove");
+        let _ = std::fs::remove_file(&path);
+        let mut p = SharedPreferences::open(path.clone());
+        p.put("x", PrefValue::Int(1));
+        p.put("y", PrefValue::Int(2));
+        p.remove("x");
+        assert!(!p.contains("x"));
+        assert!(p.contains("y"));
+        p.clear();
+        assert!(!p.contains("y"));
+        p.commit().unwrap();
+        let p2 = SharedPreferences::open(path.clone());
+        assert_eq!(p2.get_all().len(), 0, "cleared store persists empty");
+        let _ = std::fs::remove_file(&path);
+    }
+}

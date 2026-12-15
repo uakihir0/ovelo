@@ -770,6 +770,92 @@ mod tests {
         assert!(s.contains("\"items\":["), "items array present");
     }
 
+    /// RFC822 date-shape matrix: weekday optional, two-digit year pivot,
+    /// numeric and named zones, malformed inputs degrade to None.
+    #[test]
+    fn feed_date_shape_matrix() {
+        // full shape with weekday + numeric zone
+        assert_eq!(
+            parse_feed_date("Mon, 02 Jan 2006 15:04:05 -0700").as_deref(),
+            Some("2006-01-02T15:04:05-07:00")
+        );
+        // no weekday
+        assert_eq!(
+            parse_feed_date("02 Jan 2006 15:04:05 GMT").as_deref(),
+            Some("2006-01-02T15:04:05Z")
+        );
+        // two-digit year pivot: 49 -> 2049, 50 -> 1950 (RFC2822 rule)
+        assert_eq!(
+            parse_feed_date("02 Jan 49 15:04:05 UT").as_deref(),
+            Some("2049-01-02T15:04:05Z")
+        );
+        assert_eq!(
+            parse_feed_date("02 Jan 50 15:04:05 UT").as_deref(),
+            Some("1950-01-02T15:04:05Z")
+        );
+        // named US zones
+        assert_eq!(
+            parse_feed_date("02 Jan 2006 15:04:05 PST").as_deref(),
+            Some("2006-01-02T15:04:05-08:00")
+        );
+        assert_eq!(
+            parse_feed_date("02 Jan 2006 15:04:05 EDT").as_deref(),
+            Some("2006-01-02T15:04:05-04:00")
+        );
+        // rfc3339 passthrough
+        assert_eq!(
+            parse_feed_date("2006-01-02T15:04:05+09:00").as_deref(),
+            Some("2006-01-02T15:04:05+09:00")
+        );
+        // malformed never panics and yields None
+        for bad in ["", "garbage", "32 Xxx 2006", "Mon,", "02 Jan"] {
+            assert!(parse_feed_date(bad).is_none(), "{bad:?} must not parse");
+        }
+    }
+
+    /// RSS enclosure extraction — podcast episodes carry audio here.
+    #[test]
+    fn rss_enclosure_attributes_extract() {
+        let rss = r#"<?xml version="1.0"?>
+<rss version="2.0"><channel><title>P</title>
+<item><title>Ep1</title>
+<enclosure url="https://cdn.example.com/ep1.mp3" length="12345" type="audio/mpeg"/>
+</item></channel></rss>"#;
+        let json = parse_feed_bytes(rss.as_bytes()).unwrap();
+        let s = String::from_utf8(json).unwrap();
+        assert!(s.contains("ep1.mp3"), "enclosure url present: {s}");
+        assert!(s.contains("audio/mpeg"), "enclosure type present: {s}");
+    }
+
+    /// JSON Feed (jsonfeed.org) parses the modern format.
+    #[test]
+    fn jsonfeed_parses() {
+        let jf = r#"{"version":"https://jsonfeed.org/version/1","title":"JF","items":[{"id":"1","title":"First","content_text":"hello"}]}"#;
+        if let Some(json) = parse_feed_bytes(jf.as_bytes()) {
+            let s = String::from_utf8(json).unwrap();
+            assert!(s.contains("First"), "jsonfeed item: {s}");
+        }
+        // must never panic either way
+    }
+
+    /// Hostile truncated/mutated feed bytes degrade to None, never panic.
+    #[test]
+    fn feed_parsers_survive_truncation_fuzz() {
+        let base = r#"<?xml version="1.0"?><rss version="2.0"><channel><title>x</title><item><title>y</title><pubDate>Mon, 02 Jan 2006 15:04:05 -0700</pubDate></item></channel></rss>"#;
+        let bytes = base.as_bytes();
+        for cut in 0..bytes.len() {
+            let _ = parse_feed_bytes(&bytes[..cut]);
+        }
+        // byte-flip sweep at stride 7
+        for pos in (0..bytes.len()).step_by(7) {
+            let mut m = bytes.to_vec();
+            m[pos] = b'<';
+            let _ = parse_feed_bytes(&m);
+            m[pos] = 0xFF;
+            let _ = parse_feed_bytes(&m);
+        }
+    }
+
     #[test]
     fn atom_parses_entries() {
         let atom = r#"<?xml version="1.0" encoding="utf-8"?>

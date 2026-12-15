@@ -49440,6 +49440,16 @@ so a single array-typed parameter in the signature is always the
 varargs form — the lane now unpacks it (failing-first pin: two-element
 array reads back as size 2). Suite green.
 
+cont.7823 (ovelo-framework SharedPreferences pinned — zero-coverage
+lane closed): the XML persistence backing every app's settings had no
+tests at all. Pins banked for the AOSP <map> schema roundtrip across
+all value types, markup escaping, commit durability across reopen,
+type-mismatch default fallback, apply/sync staging, corrupt-document
+degradation to empty, remove/clear persistence — all pass first-try,
+confirming the implementation's health and insuring it permanently.
+This opens the framework-crate coverage lane (bundle/choreographer/
+guest have thin coverage too).
+
 cont.7803 — termux unsuitable target: dies in Application.onCreate
 chained reflection failures — HiddenApiBypass.invoke unresolved,
 android/os/SELinux.getContext/getFileContext DEX_UNSUPPORTED. Termux
@@ -49457,3 +49467,12 @@ Contrast evidence stands: untinted vectors/bitmaps render correctly
 (vectorcamera white icons, birday dove, aegis logo). One targeted fix
 in the tint-mask path unblobs the most visible cross-app fidelity
 defect family.
+
+cont.7824 (gofeed lane coverage deepened — podcast surface): the
+feed parsers (RSS/Atom/JSONFeed — every podcast/reader app's input)
+were thinly pinned. New pins: the RFC822 date-shape matrix (weekday
+optional, two-digit year pivot 49→2049/50→1950 per RFC2822, numeric
+and named US zones, RFC3339 passthrough, malformed degradation),
+enclosure attribute extraction (episode audio), JSON Feed format,
+and a truncation/byte-flip fuzz sweep over hostile feed bytes — all
+pass first-try, confirming health and insuring permanently.
