@@ -42544,7 +42544,6 @@ mod aes_kat_tests {
     /// data errors downstream. RFC 6070 PBKDF2-HMAC-SHA1 vector and a
     /// cross-check PBKDF2-HMAC-SHA256 value pin the bytes.
     #[test]
-        #[test]
     fn pbkdf2_sha512_sha384_sha224_variants_match_rfc_oracles() {
         // python hashlib.pbkdf2_hmac oracles — before this lane every variant
         // silently degraded to SHA1, generating wrong keys for modern vault
@@ -42607,7 +42606,8 @@ mod aes_kat_tests {
         }
     }
 
-fn pbkdf2_derivation_correct_through_real_dispatch_chain() {
+    #[test]
+    fn pbkdf2_derivation_correct_through_real_dispatch_chain() {
         use crate::V;
         let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,

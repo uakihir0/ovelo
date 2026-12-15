@@ -24417,10 +24417,6 @@ fn exception_throw_alloc_census() {
     eprintln!("[bench] exception throw+materialize: {el:.0} ns/throw, {allocs:.2} allocs/throw over {n} iterations");
 }
 
-// Reference-type overload resolver census (cont.2070): the
-// reference-aware key lane — measures resolution cost when the arg
-// is a ref and the key embeds the runtime descriptor.
-#[test]
 // Host-class parentage audit pin (cont.7439): every java/javax/org
 // class the runtime materializes as a host object must resolve a
 // superclass chain to java/lang/Object — guest instanceof/check-cast
