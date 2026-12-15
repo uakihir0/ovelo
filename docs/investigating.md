@@ -48708,3 +48708,21 @@ K-9 'Upgrading databases' unchanged — its migration path does not use
 raw transaction verbs, consistent with the pure throughput wall.
 okhttp modes=[] persists unchanged post socket-validation lane fixes
 (#122-#124) — confirming independence from URL/port validation.
+
+cont.7775 — F-Droid wedge anatomy via sample(1) on the live process:
+TOTAL QUIESCENCE, not busy work. The main thread sits in the AppKit
+runloop (mach_msg, 1302/1323 samples); the process has exactly ONE
+worker thread and ALL 1723 of its samples are parked in
+__workq_kernreturn (idle kernel wait). Zero dex interpretation is
+happening anywhere. The expand_nested_alpha frames in the recursive
+section are noise (10 samples total) — initial graphics-blowup theory
+REFUTED by the thread-level evidence. Conclusion: the repo-update
+coroutine chain is never re-queued after suspension — a lost wakeup,
+not a livelock and not a slow-burn. This is precisely consistent with
+the cont.7763 pin on 7988528b9's lock/condition suspension: the worker
+suspends in place and no wake ever re-enqueues it. ALSO decisive against
+the throughput-wall explanation: a slow-but-progressing pipeline would
+show the worker burning in dex frames. The wake-propagation path for
+in-place-suspended workers is the single fix target. GreedyScheduler
+eventually CANCELS the workspec after the stall (log line at ~15min) —
+after which even the enqueued intent is gone.
