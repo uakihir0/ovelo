@@ -47664,3 +47664,9 @@ cont.7648 — secuso solitaire: tapview NEXT advances pager partially but final 
 cont.7649 — tobiasbielefeld.solitaire: stuck at solid splash at 9s negative.
 
 cont.7653 (this session, defect #55): char-backed readers (StringReader/CharArrayReader family) silently clamped negative off/len in read(char[],off,len) — Reader spec is IndexOutOfBoundsException; bulk copy loops over documents drop characters silently when bounds are wrong. Fixed with the exact contract; pin verifies byte-exact positional content through real dispatch plus all three violation shapes. scalar census 4.00/626ns gzipped cont7652. Suite 1669 green.
+
+cont.7650 — billthefarmer print positive: styled help text with correct hyperlink spans renders. triplecamel info render positive. jabralibre/iyps moderate.
+
+cont.7651 — yucata envoy positive render: correct auth-required degraded state (Games waiting/total X + incomplete login message). Needs credentials.
+
+cont.7651b — klingonassistant dark empty-state render; translator nocap; sanskritbasics/grocerymanager sparse.
