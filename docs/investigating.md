@@ -48832,3 +48832,17 @@ should be) — image-loading gap worth its own look.
 cont.7782: BAOS + map-null contract probes all healthy — ByteArrayOutputStream write/toByteArray/size/reset/negative-offset-throws/overflow-throws correct; HashMap null-key+null-value legal with containsKey discrimination; ConcurrentHashMap null key+value throw. Harness lesson: vm.alloc_array("B", vec![...]) is the byte-array constructor; HostState::Bytes takes (Rc, offset) pair. Core java contract veins now saturated across collections/io/text/net/concurrency — probe-first scanning yields green on first pass nearly everywhere. Suite 2020.
 
 cont.7783: System + UUID + String.split + java.time contract probes ALL healthy on first pass — currentTimeMillis plausibility, nanoTime monotonicity, getProperty version-shape/unknown-null, lineSeparator, identityHashCode stability, UUID random-distinct/string-shape/roundtrip/equality, split trailing-empty-removal/leading-kept/negative-limit/regex-semantics/no-match, Duration roundtrip/plus, LocalDate decompose/invalid-leap-throws/month13-throws/plusDays-month-crossing. Core-java contract probing is now saturated: seven consecutive probe batches across seven files green on first run. Suite 2041.
+
+cont.7782 — small-app batch: My Kanji quiz functionally advances —
+clickview on the correct answer option advances to the next question
+(new kanji card + new answer set render correctly). CAVEAT: Streak and
+seen-counter stayed 0 after a correct answer — either the answer
+registered wrong (substring hit on wrong target unlikely — options are
+distinct) or the stats-update/persistence path is broken; unverified
+either way since questions are random per boot. QRAlarm reaches main
+empty-state and its permission-onboarding dialog chain advances under
+clickview (full-screen-display dialog → camera-permission dialog) —
+dialog compositing transparency defect prominent again (overlapping
+unrelated texts bleed through the dialog surface). Shopping List
+(com.woefe) renders app bar but list body empty (async-fill or
+first-run empty). Randomix renders themed intro splash.
