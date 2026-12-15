@@ -46192,3 +46192,5 @@ cont.7273 — sh_readdir64_converts_to_linux_dirent_layout pin GREEN (+1 test, n
 cont.7273 — swatchbeatclock correct Swatch Internet Time render (@688.21 with correct decimal-beat precision — live clock pipeline). survivalmanual/ehhelper/backlogtracker dense positives.
 
 cont.7274 — openchaoschess partial chain VERIFIED: SOLO PLAY fired full correct chessboard (all 32 pieces correct positions + correct HUD) → knight tap SELECTED piece (square highlight state change confirmed 409px diff). Honest: computer move did not complete within 4.5s — selection positive but move chain incomplete (not counted playable). nlweer/ethereumwidget dense positives.
+
+cont.7275 — chubbyclick correct metronome render (100 BPM+4 beats+controls) but START tap ambiguous (no state toggle — hit negative candidate). bits/pomfshare dense positives.
