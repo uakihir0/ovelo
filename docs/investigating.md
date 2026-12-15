@@ -47628,3 +47628,5 @@ through the script channel.
   it with two swipes. e2eF retries with three.
 - Title field empty on the create screen may be correct-by-design
   (defaultTitle fallback at save time) — not confirmed a leaf.
+
+cont.7638 — F-Droid regression-watch: at 45s repo update still incomplete ("updating app repositories..." + spinner) with modal "changed app hiding" dialog blocking; tapview "Review settings" FIRES (compose dialog button hit works here — counterevidence to universal compose-hit-negative) → faithful settings screen (theme/dynamic colors toggle/update intervals "in 3 hours"/"in 22 hours"). App list never reached within 45s — whether regression or slow repo fetch unresolved; user-reported watch item.
