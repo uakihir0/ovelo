@@ -46860,3 +46860,5 @@ cont.7417 — DEFECT #20 FIXED (failing-first): X509Certificate.getPublicKey car
 cont.7431 — siteswapgenerator partial: GENERATE tap fires navigation but results list empty (generation or list-render negative).
 
 cont.7432 — android_eggs partial: correct ANDROID logotype but circular egg graphics clipped/misscaled (measure family).
+
+cont.7433 — GAME #50: bullseye darts scorer verified — keypad digit 6 + enter commits score: 501→495 with correct throw history "6" recorded (501−6=495 correct subtraction) — score-entry pipeline end-to-end.
