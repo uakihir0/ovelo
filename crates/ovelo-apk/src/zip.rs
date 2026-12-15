@@ -501,4 +501,54 @@ mod tests {
         assert_eq!(entries[0].name, "/report.txt");
         assert_eq!(entries[1].name, "../evil.txt");
     }
+
+    /// Deterministic mutation fuzz over the central-directory parser
+    /// (cont.7435): 800 xorshift-seeded mutations of a valid archive —
+    /// bit flips in length/offset fields plus truncations. The parser
+    /// must return Err or Ok, never panic: zip bytes arrive from
+    /// hostile networks and corrupt disks, and a panic in the runtime
+    /// is worse than any honest parse failure.
+    #[test]
+    fn central_directory_survives_deterministic_mutation_fuzz() {
+        let seed = make_zip(&[("a.txt", b"hello"), ("dir/b.bin", &[0u8; 64])]);
+        let mut rng: u64 = 0x9e3779b97f4a7c15;
+        let mut next = move || {
+            rng ^= rng << 13;
+            rng ^= rng >> 7;
+            rng ^= rng << 17;
+            rng
+        };
+        let limits = ZipLimits::default();
+        for round in 0..800u32 {
+            let mut blob = seed.clone();
+            let flips = 1 + (next() % 4) as usize;
+            for _ in 0..flips {
+                let pos = (next() as usize) % blob.len();
+                // bias toward length/offset-ish values: small-count bit
+                // patterns and the 0xff extremes that stress arithmetic
+                blob[pos] = match next() % 4 {
+                    0 => 0xff,
+                    1 => 0x00,
+                    2 => next() as u8,
+                    _ => blob[pos] ^ (1 << (next() % 8)),
+                };
+            }
+            if next() % 3 == 0 {
+                let cut = 1 + (next() as usize) % blob.len();
+                blob.truncate(cut);
+            }
+            // must never panic — result content is irrelevant
+            let _ = parse_central_directory(&blob, &limits);
+            let _ = parse_central_directory_guest(&blob, &limits);
+            let _ = find_central_directory(&blob);
+            // entries that DO parse must decompress without panicking
+            if let Ok((_, entries)) = parse_central_directory_guest(&blob, &limits) {
+                for e in entries.iter().take(4) {
+                    let _ = read_entry(&blob, e);
+                }
+            }
+            let _ = round;
+        }
+    }
+
 }
