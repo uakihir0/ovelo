@@ -41523,7 +41523,6 @@ mod file_roundtrip_probe_tests {
 
 #[cfg(test)]
 mod bytebuffer_probe_tests2 {
-    use crate::jdk::*;
     use crate::V;
 
     fn bbvm() -> crate::Vm {
@@ -41572,6 +41571,7 @@ mod bytebuffer_probe_tests2 {
     }
 }
 
+#[cfg(test)]
 mod regex_flags_probe_tests {
     use crate::jdk::*;
     use crate::V;
@@ -41671,7 +41671,6 @@ b"), "dotall includes newline");
                 let m = crate::jdk::call(&mut vm, PAT, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[p, inp]);
                 match m {
                     Ok(Some(Some(mm))) => {
-                        let sb = jstr(&mut vm, "");
                         let r = crate::jdk::call(&mut vm, MAT, "replaceAll", "(Ljava/lang/String;)Ljava/lang/String;", &[mm, quoted]);
                         match r {
                             Ok(Some(Some(out))) => assert_eq!(v_to_s(&mut vm, out), "$5"),
@@ -41686,6 +41685,7 @@ b"), "dotall includes newline");
     }
 }
 
+#[cfg(test)]
 mod uri_probe_tests {
     use crate::jdk::*;
     use crate::V;
@@ -41794,10 +41794,11 @@ mod uri_probe_tests {
         let mut vm = uvm();
         let bad = jstr(&mut vm, "ht tp://bad space");
         let r = crate::jdk::call(&mut vm, URI, "create", "(Ljava/lang/String;)Ljava/net/URI;", &[bad]);
-        assert!(matches!(r, Err(_)), "invalid URI must throw");
+        assert!(r.is_err(), "invalid URI must throw");
     }
 }
 
+#[cfg(test)]
 mod file_path_probe_tests {
     use crate::jdk::*;
     use crate::V;
@@ -41867,6 +41868,7 @@ mod file_path_probe_tests {
     }
 }
 
+#[cfg(test)]
 mod datainput_probe_tests {
     use crate::jdk::*;
     use crate::V;
@@ -41937,7 +41939,7 @@ mod datainput_probe_tests {
         let dis = host(&mut vm, DIS, HostState::Empty);
         let _ = crate::jdk::call(&mut vm, DIS, "<init>", "(Ljava/io/InputStream;)V", &[dis, bais]);
         let r = crate::jdk::call(&mut vm, DIS, "readInt", "()I", &[dis]);
-        assert!(matches!(r, Err(_)), "read past EOF must throw EOFException");
+        assert!(r.is_err(), "read past EOF must throw EOFException");
     }
 
     /// writeUTF/readUTF roundtrip with length prefix.
@@ -41964,6 +41966,7 @@ mod datainput_probe_tests {
     }
 }
 
+#[cfg(test)]
 mod regex_group_probe_tests {
     use crate::jdk::*;
     use crate::V;
