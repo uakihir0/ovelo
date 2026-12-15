@@ -14264,10 +14264,11 @@ mod collections_util_probe_tests {
         let mut vm = cvm();
         let l = list_of(&mut vm, &[]);
         let r = crate::jdk::call(&mut vm, COLS, "min", "(Ljava/util/Collection;)Ljava/lang/Object;", &[l]);
-        assert!(matches!(r, Err(_)), "min empty must throw");
+        assert!(r.is_err(), "min empty must throw");
     }
 }
 
+#[cfg(test)]
 mod map_null_probe_tests {
     use crate::jdk::*;
     use crate::V;
