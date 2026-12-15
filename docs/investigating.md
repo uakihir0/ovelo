@@ -47098,3 +47098,5 @@ cont.7510 — Resource-table parser mutation fuzz pinned: table_parser_survives_
 cont.7521 — org.schabi.newpipe: LIVE YOUTUBE FLAGSHIP reconfirmed on current build — Live tab with real livestreams: LA CASA DE ALOFOKE 3 LIVE badge + decoded thumbnails + exact viewer counts (Ali Siddiq 6228 watching, Maximilian Dodd 4020 watching). HONEST caveat: "Keep Android Open" dialog renders ACROSS the feed with text overlapping feed items (layer/scrim overlap artifact) — dialog + OK/Details buttons visible mid-screen. schildbach bitcoin wallet shell-only (empty content area).
 
 cont.7522 — newpipe dialog OK tap does NOT dismiss (dialog-button hit-negative, same family as opensudoku/F-Droid scrim). POSITIVE: viewer counts differ between runs (6228→2534/4136) — live data refreshes each launch, strong live-feed evidence. kingpost dense dark; USTravelConverter dense; pollywog contentful.
+
+cont.7523 — shatteredpixeldungeon black GL surface (libgdx lane family, expected); autismprime.fall exact settings UI but decorative circular drawables overlap buttons (decor placement artifact); claytablet/spencerpages dense dark renders.
