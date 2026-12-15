@@ -136,12 +136,26 @@ fn do_fetch(spec: HttpSpec) -> std::result::Result<HttpResp, String> {
     // owns compression semantics. The honest ceiling is a full in-memory
     // buffer — streaming bodies into guest streams is the architectural
     // answer, until then the cap is memory we can afford on desktop.
-    let body = resp
-        .body_mut()
-        .with_config()
-        .limit(1024 * 1024 * 1024)
-        .read_to_vec()
-        .map_err(|e| e.to_string())?;
+    //
+    // HEAD/1xx/204/304 responses have no body by definition even when
+    // their entity headers describe the body an equivalent GET would
+    // carry. Reading those headers as a compressed body makes ureq try
+    // to inflate zero bytes and fail the whole response with a spurious
+    // truncated-gzip error (F-Droid's index-v2 HEAD is exactly that
+    // shape), so leave the body empty without touching the reader.
+    let response_has_body = spec.method != "HEAD"
+        && !(100..200).contains(&code)
+        && code != 204
+        && code != 304;
+    let body = if response_has_body {
+        resp.body_mut()
+            .with_config()
+            .limit(1024 * 1024 * 1024)
+            .read_to_vec()
+            .map_err(|e| e.to_string())?
+    } else {
+        Vec::new()
+    };
     Ok(HttpResp {
         code,
         message,
@@ -1637,5 +1651,46 @@ mod tests {
         assert_eq!(b64(&[0xfb], false, true), "+w==", "std alphabet plus");
         assert_eq!(b64(&[0xfb], true, true), "-w==", "urlsafe substitution");
         assert_eq!(b64(&[0xff, 0xef], true, false), "_-8", "urlsafe slash-to-underscore");
+    }
+
+    /// RFC 9110: a HEAD response never carries a body, even when its
+    /// entity headers describe the body an equivalent GET would have
+    /// carried. F-Droid's index HEAD carries `Content-Encoding: gzip`;
+    /// trying to decode that absent body makes ureq fail with a spurious
+    /// truncated-gzip error before the guest ever sees the successful
+    /// headers.
+    #[test]
+    fn head_response_with_entity_headers_does_not_read_a_body() {
+        use std::io::{Read, Write};
+
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind test server");
+        let addr = listener.local_addr().expect("test server addr");
+        std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().expect("accept test request");
+            let mut received = Vec::new();
+            let mut buf = [0u8; 1024];
+            while !received.windows(4).any(|w| w == b"\r\n\r\n") {
+                let n = stream.read(&mut buf).expect("read test request");
+                if n == 0 {
+                    break;
+                }
+                received.extend_from_slice(&buf[..n]);
+            }
+            stream
+                .write_all(
+                    b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Encoding: gzip\r\nContent-Length: 29\r\nConnection: close\r\n\r\n",
+                )
+                .expect("write test response");
+        });
+
+        let resp = super::do_fetch(super::HttpSpec {
+            method: "HEAD".into(),
+            url: format!("http://{addr}/index-v2.json"),
+            headers: Vec::new(),
+            body: Vec::new(),
+        })
+        .expect("HEAD response succeeds without decoding a nonexistent body");
+        assert_eq!(resp.code, 200);
+        assert!(resp.body.is_empty());
     }
 }
