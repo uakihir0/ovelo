@@ -47733,3 +47733,5 @@ cont.7661 (this session, clamp family final lanes): DigestOutputStream, GZIPOutp
 cont.7661 — butterfly still sparse at 16s (flutter render broken). spencerpages Complete Collection tap no-navigation (partial).
 
 cont.7662 — keepnc positive login render (auth-dependent). ical moderate; noto/pachli sparse.
+
+cont.7663 (this session, defect #60 — decision item resolved): execute/submit after shutdown silently accepted tasks onto zombie executors — lifecycle teardown (activity destruction, library close) kept executing work the app believed dead. The "policy decision" documented earlier resolves itself: java's ThreadPoolExecutor default IS AbortPolicy, so the contract answer is RejectedExecutionException — implemented at both lanes. Pins: execute-before-accepted/after-rejected, submit-after-shutdownNow-rejected. instantiate census 0.01/267ns gzipped cont7662. Suite 1681 green.
