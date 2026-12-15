@@ -47424,3 +47424,5 @@ cont.7593 — CORRECTION: maze_squirrel was already counted playable at cont.704
 cont.7594 — accelerace steering negative: hold-left vs hold-right runs produce pixel-identical yellow player-car centroids (x=219.6 both, n=441 both) — lateral hold input has no steering effect. Live neon render positive (trees/dashed lane/7-seg displays/pause), gameplay input unverified-negative.
 
 cont.7595 — batch: de1984 correct teal chrome+bottom nav BUT severe text scramble/overlap corruption in list rows, dialog text clipped (layout-fidelity negative). notecryptpro contentful shell. reverb/olauncher sparse.
+
+cont.7596 — paynoway: asset-webview gap specimen 3 (file:///android_asset/www connection unsuccessful — same family as piholedroid/luke.kfz). Confirms structural gap affects Cordova-style asset-www apps broadly. routingapp contentful shell. translator no window.
