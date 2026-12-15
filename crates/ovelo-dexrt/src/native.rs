@@ -12251,6 +12251,31 @@ mod chk_shim_tests {
         assert_ne!(cells[0], cells[1], "stdin != stdout FILE");
         assert_ne!(cells[1], cells[2], "stdout != stderr FILE");
     }
+
+    /// emutls contract pin (cont.7303): __emutls_get_address must be
+    /// stable per (control, thread) — same control returns the same
+    /// cell on repeat calls, distinct controls never alias, and the
+    /// initializer blob is copied into the fresh cell. libstdc++ /
+    /// compiler-rt built without native TLS depend on this for every
+    /// __thread variable.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn sh_emutls_cells_stable_distinct_and_initialized() {
+        // control layout: [size@0, align@8, index@16, init@24]
+        let initval: [u8; 8] = [0xDE, 0xAD, 0xBE, 0xEF, 1, 2, 3, 4];
+        let mut ctrl_a: [usize; 4] = [8, 8, 0, initval.as_ptr() as usize];
+        let mut ctrl_b: [usize; 4] = [16, 8, 0, 0];
+        let a1 = super::sh_emutls_addr(ctrl_a.as_mut_ptr() as usize);
+        let a2 = super::sh_emutls_addr(ctrl_a.as_mut_ptr() as usize);
+        assert_eq!(a1, a2, "same control + thread yields stable cell");
+        assert_ne!(a1, 0, "cell non-null");
+        let b1 = super::sh_emutls_addr(ctrl_b.as_mut_ptr() as usize);
+        assert_ne!(a1, b1, "distinct controls never alias");
+        let got: [u8; 8] = unsafe { (a1 as *const [u8; 8]).read_unaligned() };
+        assert_eq!(got, initval, "initializer copied into fresh cell");
+        let zb: [u8; 16] = unsafe { (b1 as *const [u8; 16]).read_unaligned() };
+        assert_eq!(zb, [0u8; 16], "no-initializer cells zero-filled (calloc)");
+    }
 }
 
 #[cfg(test)]
