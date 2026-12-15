@@ -47746,6 +47746,8 @@ cont.7665 — us.spotco.maps FLAGSHIP: real vector map tile rendering end-to-end
 
 cont.7666 — spotco.maps interaction negative: swipe input delivered (inputdbg confirms) but zero pixel change pre/post — map pan gesture not processed (custom GL-surface gesture family, consistent with canvas hit-negative family). Render flagship stands; interaction is the gap.
 
+cont.7667 (this session, defect #62): Thread.sleep clamped negative timeouts to 0 — java is IllegalArgumentException; a guest arithmetic bug computing a negative delay became a busy-spin loop instead of a loud fault. Fixed in the worker-thread lane (main-thread sleep remains an intentional no-op divergence). Pin verifies negative throws and zero stays legal. Suite 1683 green.
+
 cont.7667 — sicmu PARTIAL: CLOSE chain fires (tapview match consistent frame), music player main renders with real media metadata (seed-tone durations 0:10), but seed-tone tapview no-match (list rows unindexed) and playback not verified; red selection triangle appears on row 2 — some selection state arrived but playback start unproven.
 
 cont.7667b — CORRECTION: spotco.maps was already webview-verified at cont.5782/cont.6974 — cont.7665 is a re-verification not a new flagship. New evidence this window is the interaction negative (cont.7666): swipe delivered, zero pan response.
