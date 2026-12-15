@@ -46983,3 +46983,7 @@ cont.7483 — com.github.trivialloop.scorehub: FLAGSHIP database render — exac
 cont.7484 — com.helddertierwelt.mentalmath: settings UI renders but radio buttons/labels missing (blank circles — measure/label family); neumorphic.calculator blank (u=73).
 
 cont.7485 — scorehub follow-up: coordinate-tap field focus + type Alice + ADD tapview all fire per inputdbg but player NOT added — dialog text-field input defective (same family as zola.bmi field-refocus); chain capped at dialog-open.
+
+cont.7486 — eu.veldsoft.fish.rings: gorgeous bead-ring puzzle board fully rendered (colored beads, rotation arrows, zbingo bead logotype) — bitmap-board renders confirmed again, but rotation-arrow tap no effect (veldsoft canvas hit-negative consistent with dice.overflow).
+cont.7487 — com.aurora.store (major): high-fidelity onboarding (exact icon rows, license/privacy entries) — Next tapview DELIVERED a0/a1 but pager does not advance: callback-no-effect specimen #4.
+cont.7488 — org.thosp.yourlocalweather/me.gloeckl.fallasleep/com.mookie.circo/org.xbmc.kore/com.kidozh.discuzhub.fdroid: contentful renders. app.pachli blank (u=70 — compose family).
