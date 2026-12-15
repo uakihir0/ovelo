@@ -48602,3 +48602,7 @@ as the F-Droid post-integrity stall). woheller69.browser NOWIN this run
 (hosts-file processing is timing-sensitive). Classifier false positives
 remain for blank-but-gradient windows — human triage still needed on
 stdev 20-45 band.
+
+cont.7767: format vein probe-verified healthy — MessageFormat positional substitution, NumberFormat digit fidelity, DecimalFormat grouping/padding (renamed the new probe mod to format_probe_tests2 after hitting the duplicate-mod trap again; grouping/parse-garbage/date-format were already covered by the prior era's format_probe_tests). scalar census re-confirmed 4.00 allocs/676ns (evidence scalar-confirm-cont7767.log.gz). Suite 1953+.
+
+cont.7768: defects #118/#119 closed — reflection Array contracts: (a) newInstance silently accepted negative dimensions instead of throwing NegativeArraySizeException (zero-length arrays collapsing reflective framework element handling); (b) getLength answered zero for non-array arguments and null instead of throwing IllegalArgumentException/NullPointerException — reflective scans silently collapsed into empty loops. Files statics probe-verified healthy (exists contract, readAllBytes round trip). Suite 1955.

@@ -49,6 +49,7 @@ const P_PLAY_SPEED: u32 = u32::MAX - 331;
 const P_PLAY_ACTIONS: u32 = u32::MAX - 332;
 const P_NET_CAPS: u32 = u32::MAX - 665;
 const P_NET_TRANSPORTS: u32 = u32::MAX - 666;
+const P_LP_ROUTES: u32 = u32::MAX - 680;
 const P_CLIP_LABEL: u32 = u32::MAX - 821;
 const P_CLIP_TEXT: u32 = u32::MAX - 822;
 const P_CLIP_URI: u32 = u32::MAX - 823;
@@ -5709,6 +5710,9 @@ pub(crate) fn call(
         || class == "Landroid/net/NetworkRequest$Builder;"
         || class == "Landroid/net/NetworkInfo;"
         || class == "Landroid/net/Network;"
+        || class == "Landroid/net/LinkProperties;"
+        || class == "Landroid/net/LinkAddress;"
+        || class == "Landroid/net/RouteInfo;"
         || class == "Landroid/net/wifi/WifiManager;"
         || class.starts_with("Landroid/net/wifi/WifiManager$")
         // WifiInfo itself must funnel too — the getIpAddress/getSSID arms
@@ -19192,6 +19196,93 @@ fn active_network(vm: &mut Vm, connectivity: V) -> V {
     network
 }
 
+fn host_outbound_ipv4() -> String {
+    std::net::UdpSocket::bind("0.0.0.0:0")
+        .and_then(|s| {
+            s.connect("8.8.8.8:80")?;
+            s.local_addr()
+        })
+        .map(|a| a.ip().to_string())
+        .unwrap_or_else(|_| "127.0.0.1".into())
+}
+
+#[cfg(target_os = "linux")]
+fn host_default_route() -> (Option<String>, Option<String>) {
+    let Ok(table) = std::fs::read_to_string("/proc/net/route") else {
+        return (None, None);
+    };
+    for line in table.lines().skip(1) {
+        let fields: Vec<&str> = line.split_whitespace().collect();
+        if fields.len() > 2 && fields[1] == "00000000" {
+            let gateway = u32::from_str_radix(fields[2], 16).ok().map(|hex| {
+                let b = hex.to_le_bytes();
+                format!("{}.{}.{}.{}", b[0], b[1], b[2], b[3])
+            });
+            return (gateway, Some(fields[0].to_string()));
+        }
+    }
+    (None, None)
+}
+
+#[cfg(not(target_os = "linux"))]
+fn host_default_route() -> (Option<String>, Option<String>) {
+    let mut gateway = None;
+    let mut iface = None;
+    if let Ok(out) = std::process::Command::new("route")
+        .args(["-n", "get", "default"])
+        .output()
+    {
+        if out.status.success() {
+            for line in String::from_utf8_lossy(&out.stdout).lines() {
+                let mut parts = line.split_whitespace();
+                if let (Some(key), Some(value)) = (parts.next(), parts.next()) {
+                    match key {
+                        "gateway:" => gateway = Some(value.to_string()),
+                        "interface:" => iface = Some(value.to_string()),
+                        _ => {}
+                    }
+                }
+            }
+        }
+    }
+    (gateway, iface)
+}
+
+fn link_properties(vm: &mut Vm) -> V {
+    let local = host_outbound_ipv4();
+    let (prefix, _) = super::io::host_iface_prefix_broadcast(&local);
+    let (gateway, iface) = host_default_route();
+    let lp = host(vm, "Landroid/net/LinkProperties;", HostState::Empty);
+    if let V::Ref(lph) = lp {
+        let iface_name = iface.unwrap_or_else(|| "en0".into());
+        let iface_v = jstr(vm, &iface_name);
+        pseudo_set(vm, lph, P_DATA, iface_v);
+
+        let local_inet = super::io::inet_host_from_name(vm, &local);
+        let link_addr = host(vm, "Landroid/net/LinkAddress;", HostState::Empty);
+        if let V::Ref(lah) = link_addr {
+            pseudo_set(vm, lah, P_DATA, local_inet);
+            pseudo_set(vm, lah, P_FLAGS, V::I32(prefix));
+        }
+        let addrs = host(vm, "Ljava/util/ArrayList;", HostState::List(vec![link_addr]));
+        pseudo_set(vm, lph, P_DATA2, addrs);
+
+        let mut rows = Vec::new();
+        if let Some(gateway) = gateway {
+            let gw = super::io::inet_host_from_name(vm, &gateway);
+            let route = host(vm, "Landroid/net/RouteInfo;", HostState::Empty);
+            if let V::Ref(rh) = route {
+                pseudo_set(vm, rh, P_DATA, gw);
+                pseudo_set(vm, rh, P_FLAGS, V::I32(1));
+            }
+            rows.push(route);
+        }
+        let routes = host(vm, "Ljava/util/ArrayList;", HostState::List(rows));
+        pseudo_set(vm, lph, P_LP_ROUTES, routes);
+    }
+    lp
+}
+
 fn network_call(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &[V]) -> Option<Option<V>> {
     match (class, name) {
         ("Landroid/net/wifi/WifiManager;", "createWifiLock") => {
@@ -19312,6 +19403,40 @@ fn network_call(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &[V]) -> 
             "Landroid/net/NetworkInfo;",
             HostState::Empty,
         ))),
+        ("Landroid/net/ConnectivityManager;", "getLinkProperties") => match args.get(1) {
+            Some(V::Ref(0)) | None => Some(Some(V::Ref(0))),
+            Some(_) => Some(Some(link_properties(vm))),
+        },
+        ("Landroid/net/LinkProperties;", "getInterfaceName") => Some(Some(match args.first() {
+            Some(V::Ref(h)) => pseudo_get(vm, *h, P_DATA).unwrap_or_else(|| jstr(vm, "")),
+            _ => jstr(vm, ""),
+        })),
+        ("Landroid/net/LinkProperties;", "getLinkAddresses") => Some(Some(match args.first() {
+            Some(V::Ref(h)) => pseudo_get(vm, *h, P_DATA2)
+                .unwrap_or_else(|| host(vm, "Ljava/util/ArrayList;", HostState::List(vec![]))),
+            _ => host(vm, "Ljava/util/ArrayList;", HostState::List(vec![])),
+        })),
+        ("Landroid/net/LinkProperties;", "getRoutes") => Some(Some(match args.first() {
+            Some(V::Ref(h)) => pseudo_get(vm, *h, P_LP_ROUTES)
+                .unwrap_or_else(|| host(vm, "Ljava/util/ArrayList;", HostState::List(vec![]))),
+            _ => host(vm, "Ljava/util/ArrayList;", HostState::List(vec![])),
+        })),
+        ("Landroid/net/LinkAddress;", "getAddress") => Some(Some(match args.first() {
+            Some(V::Ref(h)) => pseudo_get(vm, *h, P_DATA).unwrap_or(V::Ref(0)),
+            _ => V::Ref(0),
+        })),
+        ("Landroid/net/LinkAddress;", "getPrefixLength") => Some(Some(match args.first() {
+            Some(V::Ref(h)) => pseudo_get(vm, *h, P_FLAGS).unwrap_or(V::I32(0)),
+            _ => V::I32(0),
+        })),
+        ("Landroid/net/RouteInfo;", "getGateway") => Some(Some(match args.first() {
+            Some(V::Ref(h)) => pseudo_get(vm, *h, P_DATA).unwrap_or(V::Ref(0)),
+            _ => V::Ref(0),
+        })),
+        ("Landroid/net/RouteInfo;", "isDefaultRoute") => Some(Some(match args.first() {
+            Some(V::Ref(h)) => pseudo_get(vm, *h, P_FLAGS).unwrap_or(V::I32(0)),
+            _ => V::I32(0),
+        })),
         ("Landroid/net/ConnectivityManager;", "getAllNetworks") => {
             let network = active_network(vm, args[0]);
             Some(Some(arr(vm, "Landroid/net/Network;", vec![network])))
@@ -33452,6 +33577,127 @@ mod host_field_tests {
         assert!(
             matches!(satisfied, Some(Some(V::I32(1)))),
             "NOT_RESTRICTED+NOT_VPN requirements must be satisfied by the host network"
+        );
+    }
+
+    // Failing-first: ConnectivityManager.getLinkProperties is the modern
+    // network-introspection path (duorem's NetInfo). A connected host
+    // network must expose a usable interface name, one IPv4 LinkAddress,
+    // and a default route — not empty stub shells.
+    #[test]
+    fn link_properties_expose_host_interface_address_and_route() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Landroid/view/View;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let cm = vm.alloc_host("Landroid/net/ConnectivityManager;", HostState::Empty);
+        let network = active_network(&mut vm, V::Ref(cm));
+        let props = network_call(
+            &mut vm,
+            "Landroid/net/ConnectivityManager;",
+            "getLinkProperties",
+            "(Landroid/net/Network;)Landroid/net/LinkProperties;",
+            &[V::Ref(cm), network],
+        );
+        let Some(Some(V::Ref(props_h))) = props else {
+            panic!("getLinkProperties must resolve to an object")
+        };
+        assert_ne!(props_h, 0, "connected network must have link properties");
+        let iface = network_call(
+            &mut vm,
+            "Landroid/net/LinkProperties;",
+            "getInterfaceName",
+            "()Ljava/lang/String;",
+            &[V::Ref(props_h)],
+        );
+        let iface_name = match iface {
+            Some(Some(v)) => sv(&vm, v).unwrap_or_default(),
+            _ => String::new(),
+        };
+        assert!(!iface_name.is_empty(), "interface name must be usable");
+        let mut link_row = V::Ref(0);
+        let mut route_row = V::Ref(0);
+        for (method, want) in [("getLinkAddresses", 1), ("getRoutes", 1)] {
+            let rows = network_call(
+                &mut vm,
+                "Landroid/net/LinkProperties;",
+                method,
+                "()Ljava/util/List;",
+                &[V::Ref(props_h)],
+            );
+            let Some(Some(rows_v)) = rows else {
+                panic!("{method} must resolve")
+            };
+            let size = crate::jdk::call(&mut vm, "Ljava/util/ArrayList;", "size", "", &[rows_v]);
+            match size {
+                Ok(Some(Some(v))) => assert_eq!(i32v(v), want, "{method} row count"),
+                _ => panic!("{method} size unresolved"),
+            }
+            if let V::Ref(rows_h) = rows_v {
+                if let Some(Obj::Host {
+                    state: HostState::List(rows),
+                    ..
+                }) = vm.heap.get(rows_h)
+                {
+                    if let Some(row) = rows.first() {
+                        if method == "getLinkAddresses" {
+                            link_row = *row;
+                        } else {
+                            route_row = *row;
+                        }
+                    }
+                }
+            }
+        }
+        let address = network_call(
+            &mut vm,
+            "Landroid/net/LinkAddress;",
+            "getAddress",
+            "()Ljava/net/InetAddress;",
+            &[link_row],
+        );
+        assert!(
+            matches!(address, Some(Some(V::Ref(h))) if h != 0),
+            "LinkAddress must expose its InetAddress"
+        );
+        let prefix = network_call(
+            &mut vm,
+            "Landroid/net/LinkAddress;",
+            "getPrefixLength",
+            "()I",
+            &[link_row],
+        );
+        match prefix {
+            Some(Some(v)) => assert!((1..=32).contains(&i32v(v)), "IPv4 prefix length usable"),
+            _ => panic!("getPrefixLength unresolved"),
+        }
+        let is_default = network_call(
+            &mut vm,
+            "Landroid/net/RouteInfo;",
+            "isDefaultRoute",
+            "()Z",
+            &[route_row],
+        );
+        assert!(
+            matches!(is_default, Some(Some(V::I32(1)))),
+            "synthesized route must be the default route"
+        );
+        let gateway = network_call(
+            &mut vm,
+            "Landroid/net/RouteInfo;",
+            "getGateway",
+            "()Ljava/net/InetAddress;",
+            &[route_row],
+        );
+        assert!(
+            matches!(gateway, Some(Some(V::Ref(h))) if h != 0),
+            "default route must expose its gateway"
         );
     }
     use ovelo_dex::testdex::*;

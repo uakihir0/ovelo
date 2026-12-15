@@ -8376,6 +8376,16 @@ fn reflect_call(
                     Some(v) => vec![i32v(*v)],
                     None => vec![0],
                 };
+                // java: any negative dimension is
+                // NegativeArraySizeException — silently clamping
+                // produced zero-length arrays that collapse reflective
+                // frameworks' element handling (defect #118).
+                if dims.iter().any(|d| *d < 0) {
+                    return Err(vm.throw_builtin(
+                        "Ljava/lang/NegativeArraySizeException;",
+                        &format!("dims {:?}", dims),
+                    ));
+                }
                 Some(Some(new_array_dims(vm, &comp, &dims)))
             }
             "getLength" => {
@@ -8384,6 +8394,29 @@ fn reflect_call(
                 // 0, silently collapsing every reflection-driven array
                 // scan (token-template engines like counter's
                 // last-changed substitution never matched their tokens).
+                // java: a non-array argument is
+                // IllegalArgumentException, null is
+                // NullPointerException — answering zero silently
+                // collapsed reflective scans into empty loops
+                // (defect #119).
+                match args.first() {
+                    Some(V::Ref(0)) | None => {
+                        return Err(vm.throw_builtin(
+                            "Ljava/lang/NullPointerException;",
+                            "Array.getLength null argument",
+                        ));
+                    }
+                    Some(V::Ref(a)) => {
+                        let is_arr = matches!(vm.heap.get(*a), Some(Obj::Array { .. }));
+                        if !is_arr {
+                            return Err(vm.throw_builtin(
+                                "Ljava/lang/IllegalArgumentException;",
+                                "Array.getLength argument is not an array",
+                            ));
+                        }
+                    }
+                    _ => {}
+                }
                 let n = match args.first() {
                     Some(V::Ref(a)) => match vm.heap.get(*a) {
                         Some(Obj::Array { data, .. }) => data.len() as i32,
@@ -13901,6 +13934,85 @@ mod number_parse_probe_tests {
 }
 
 #[cfg(test)]
+mod reflection_array_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn rvm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// Array.newInstance creates an array of the requested length.
+    #[test]
+    fn probe_array_newinstance_length() {
+        let mut vm = rvm();
+        // component type: use the String class object — forName
+        let n = jstr(&mut vm, "java.lang.String");
+        let r = crate::jdk::call(&mut vm, "Ljava/lang/Class;", "forName", "(Ljava/lang/String;)Ljava/lang/Class;", &[n]);
+        let cls = match r {
+            Ok(Some(Some(c))) => c,
+            other => {
+                // forName may be unresolved for framework classes — the probe can't run
+                panic!("forName unresolved: {}", matches!(other, Ok(Some(Some(_)))))
+            }
+        };
+        let r2 = crate::jdk::call(&mut vm, "Ljava/lang/reflect/Array;", "newInstance", "(Ljava/lang/Class;I)Ljava/lang/Object;", &[cls, V::I32(4)]);
+        match r2 {
+            Ok(Some(Some(V::Ref(h)))) if h != 0 => {
+                if let Some(crate::value::Obj::Array { data, .. }) = vm.heap.get(h) {
+                    assert_eq!(data.len(), 4, "newInstance length");
+                } else {
+                    panic!("not an array");
+                }
+            }
+            other => panic!("newInstance unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+
+    /// java contract: Array.newInstance with negative length throws
+    /// NegativeArraySizeException.
+    #[test]
+    fn probe_array_newinstance_negative_throws() {
+        let mut vm = rvm();
+        let n = jstr(&mut vm, "java.lang.String");
+        let r = crate::jdk::call(&mut vm, "Ljava/lang/Class;", "forName", "", &[n]);
+        let cls = match r {
+            Ok(Some(Some(c))) => c,
+            _ => panic!("forName unresolved"),
+        };
+        let r2 = crate::jdk::call(&mut vm, "Ljava/lang/reflect/Array;", "newInstance", "(Ljava/lang/Class;I)Ljava/lang/Object;", &[cls, V::I32(-1)]);
+        assert!(matches!(r2, Err(_)), "negative length must throw");
+    }
+
+    /// Array.getLength reflects the allocated length.
+    #[test]
+    fn probe_array_getlength() {
+        let mut vm = rvm();
+        let arr = vm.alloc_array("Ljava/lang/String;", vec![V::Ref(0), V::Ref(0), V::Ref(0)]);
+        let r = crate::jdk::call(&mut vm, "Ljava/lang/reflect/Array;", "getLength", "(Ljava/lang/Object;)I", &[arr]);
+        assert!(matches!(r, Ok(Some(Some(V::I32(3))))), "length 3");
+    }
+
+    /// java contract: Array.getLength on a non-array throws
+    /// IllegalArgumentException.
+    #[test]
+    fn probe_array_getlength_nonarray_throws() {
+        let mut vm = rvm();
+        let s = jstr(&mut vm, "not an array");
+        let r = crate::jdk::call(&mut vm, "Ljava/lang/reflect/Array;", "getLength", "(Ljava/lang/Object;)I", &[s]);
+        assert!(matches!(r, Err(_)), "non-array getLength must throw");
+    }
+}
+
 mod enum_probe_tests {
     use crate::jdk::*;
     use crate::V;

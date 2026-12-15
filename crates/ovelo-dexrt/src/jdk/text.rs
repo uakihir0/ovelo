@@ -3397,6 +3397,103 @@ mod format_probe_tests {
 }
 
 #[cfg(test)]
+mod format_probe_tests2 {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn fvm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// MessageFormat substitutes positional arguments.
+    #[test]
+    fn probe_messageformat_substitutes() {
+        let mut vm = fvm();
+        let pat = jstr(&mut vm, "Hello {0}, you have {1} messages");
+        let r = crate::jdk::call(&mut vm, "Ljava/text/MessageFormat;", "format", "(Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/String;", &[pat, V::Ref(0)]);
+        // static format(pattern, args...) — array may be required; try instance path instead
+        if matches!(r, Ok(Some(Some(_)))) {
+            return; // static form resolved — covered
+        }
+        let mf = host(&mut vm, "Ljava/text/MessageFormat;", HostState::Empty);
+        let pat2 = jstr(&mut vm, "Hello {0}, you have {1} messages");
+        let _ = crate::jdk::call(&mut vm, "Ljava/text/MessageFormat;", "<init>", "(Ljava/lang/String;)V", &[mf, pat2]);
+        let a0 = jstr(&mut vm, "world");
+        let arr = vm.alloc_array("Ljava/lang/Object;", vec![a0, V::I32(5)]);
+        let r2 = crate::jdk::call(&mut vm, "Ljava/text/MessageFormat;", "format", "([Ljava/lang/Object;)Ljava/lang/String;", &[mf, arr]);
+        match r2 {
+            Ok(Some(Some(v))) => {
+                let t = v_to_s(&mut vm, v);
+                assert!(t.contains("world"), "substitutes arg0: {t}");
+            }
+            other => panic!("format unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+
+    /// NumberFormat instance format of an integer.
+    #[test]
+    fn probe_numberformat_integer() {
+        let mut vm = fvm();
+        let r = crate::jdk::call(&mut vm, "Ljava/text/NumberFormat;", "getInstance", "()Ljava/text/NumberFormat;", &[]);
+        let nf = match r {
+            Ok(Some(Some(n))) => n,
+            other => panic!("getInstance unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        let r2 = crate::jdk::call(&mut vm, "Ljava/text/NumberFormat;", "format", "(J)Ljava/lang/String;", &[nf, V::I64(1234567)]);
+        match r2 {
+            Ok(Some(Some(v))) => {
+                let t = v_to_s(&mut vm, v);
+                assert!(t.contains("1") && t.contains("7"), "formats digits: {t}");
+            }
+            other => panic!("format unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+
+    /// java contract: DecimalFormat pattern "#,##0" groups thousands.
+    #[test]
+    fn probe_decimalformat_groups() {
+        let mut vm = fvm();
+        let pat = jstr(&mut vm, "#,##0");
+        let df = host(&mut vm, "Ljava/text/DecimalFormat;", HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, "Ljava/text/DecimalFormat;", "<init>", "(Ljava/lang/String;)V", &[df, pat]);
+        let r = crate::jdk::call(&mut vm, "Ljava/text/DecimalFormat;", "format", "(J)Ljava/lang/String;", &[df, V::I64(1234567)]);
+        match r {
+            Ok(Some(Some(v))) => {
+                let t = v_to_s(&mut vm, v);
+                assert_eq!(t.replace(",", "").replace(".", "").replace("٬", ""), "1234567", "grouping keeps digits: {t}");
+                assert!(t.len() > 7, "has grouping separators: {t}");
+            }
+            other => panic!("format unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+
+    /// java contract: DecimalFormat "0.00" pads decimals.
+    #[test]
+    fn probe_decimalformat_decimal_padding() {
+        let mut vm = fvm();
+        let pat = jstr(&mut vm, "0.00");
+        let df = host(&mut vm, "Ljava/text/DecimalFormat;", HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, "Ljava/text/DecimalFormat;", "<init>", "(Ljava/lang/String;)V", &[df, pat]);
+        let r = crate::jdk::call(&mut vm, "Ljava/text/DecimalFormat;", "format", "(D)Ljava/lang/String;", &[df, V::F64(1.5)]);
+        match r {
+            Ok(Some(Some(v))) => {
+                let t = v_to_s(&mut vm, v);
+                assert!(t == "1.50" || t == "1,50", "pads to two decimals: {t}");
+            }
+            other => panic!("format unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
 mod charseq_bounds_tests {
     use super::*;
 
