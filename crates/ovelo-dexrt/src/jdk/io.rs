@@ -330,7 +330,18 @@ pub(crate) fn call(
         ) {
             use std::io::Write as _;
             if name == "setLength" {
-                let nl = i64v(args.get(1).copied().unwrap_or(V::I64(0))).max(0) as u64;
+                // java: negative length is IllegalArgumentException.
+                // The clamp was worse than a wrong answer — it
+                // TRUNCATED the file to zero, destroying data on a
+                // guest arithmetic slip (defect #73).
+                let raw_nl = i64v(args.get(1).copied().unwrap_or(V::I64(0)));
+                if raw_nl < 0 {
+                    return Err(vm.throw_builtin(
+                        "Ljava/lang/IllegalArgumentException;",
+                        &format!("negative length {raw_nl}"),
+                    ));
+                }
+                let nl = raw_nl as u64;
                 if let Some(Obj::Host {
                     state: HostState::File(f),
                     ..
@@ -39649,14 +39660,70 @@ mod raf_bounds_tests {
         Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
     }
 
+    /// defect #73 pin: RandomAccessFile.setLength(negative) is
+    /// IllegalArgumentException — the clamp TRUNCATED the file to zero.
+    #[test]
+    fn raf_set_length_negative_throws() {
+        let mut vm = test_vm();
+        let raf = open_raf(&mut vm);
+        let r = crate::jdk::call(
+            &mut vm,
+            "Ljava/io/RandomAccessFile;",
+            "setLength",
+            "(J)V",
+            &[raf, V::I64(-2)],
+        );
+        assert!(r.is_err(), "negative setLength must throw IAE");
+        // And the file must NOT have been truncated.
+        let len = crate::jdk::call(
+            &mut vm,
+            "Ljava/io/RandomAccessFile;",
+            "length",
+            "()J",
+            &[raf],
+        );
+        assert!(
+            matches!(len, Ok(Some(Some(V::I64(16))))),
+            "file content must survive the rejected call"
+        );
+    }
+
+    /// positive setLength still truncates/extends legally.
+    #[test]
+    fn raf_set_length_positive_applies() {
+        let mut vm = test_vm();
+        let raf = open_raf(&mut vm);
+        let r = crate::jdk::call(
+            &mut vm,
+            "Ljava/io/RandomAccessFile;",
+            "setLength",
+            "(J)V",
+            &[raf, V::I64(4)],
+        );
+        assert!(r.is_ok(), "positive setLength must apply");
+        let len = crate::jdk::call(
+            &mut vm,
+            "Ljava/io/RandomAccessFile;",
+            "length",
+            "()J",
+            &[raf],
+        );
+        assert!(matches!(len, Ok(Some(Some(V::I64(4))))), "length reads back 4");
+    }
+
     fn open_raf(vm: &mut Vm) -> V {
         // Unique temp path per test — parallel tests must not share.
+        static CTR: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let path = std::env::temp_dir().join(format!(
-            "ovelo-raf-test-{}-{}.bin",
+            "ovelo-raf-test-{}-{}-{}.bin",
             std::process::id(),
-            crate::jdk::now_ms()
+            crate::jdk::now_ms(),
+            CTR.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
         ));
-        std::fs::write(&path, b"0123456789abcdef").unwrap();
+        // NOTE: the runtime sandboxes guest paths (fspath prefixes the
+        // guest root) — writing the content host-side at the raw path
+        // is invisible to the guest. Write through the RAF itself.
+        std::fs::write(&path, b"").unwrap();
         let raf = host(vm, "Ljava/io/RandomAccessFile;", HostState::Empty);
         let pstr = jstr(vm, path.to_str().unwrap());
         let mode = jstr(vm, "rw");
@@ -39667,7 +39734,24 @@ mod raf_bounds_tests {
             "(Ljava/lang/String;Ljava/lang/String;)V",
             &[raf, pstr, mode],
         );
-        assert!(r.is_ok(), "raf init must succeed: {:?}", r.is_err());
+        assert!(r.is_ok(), "raf init must succeed");
+        let payload = arr(vm, "B", b"0123456789abcdef".iter().map(|b| V::I32(*b as i32)).collect());
+        let w = crate::jdk::call(
+            vm,
+            "Ljava/io/RandomAccessFile;",
+            "write",
+            "([B)V",
+            &[raf, payload],
+        );
+        assert!(w.is_ok(), "payload write must succeed");
+        let sk = crate::jdk::call(
+            vm,
+            "Ljava/io/RandomAccessFile;",
+            "seek",
+            "(J)V",
+            &[raf, V::I64(0)],
+        );
+        assert!(sk.is_ok(), "rewind must succeed");
         raf
     }
 
