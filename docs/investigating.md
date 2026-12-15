@@ -47557,3 +47557,5 @@ cont.7617 (this session, defects #45/#46): executor lane audit — (1) shutdownN
 cont.7618 — breakout press-and-hold CONFIRMED negative: correct holdms syntax, inputdbg shows down at 1.5s + up at 4.0s delivered (2.5s hold) in correct bottom strip zone — zero game response. Custom-canvas input family confirmed with correct harness syntax. HARNESS FIX: `hold x y` takes no duration arg — use `holdms x y ms` (plain hold silently ignores extra args).
 
 cont.7619 — accelerace steering negative CONFIRMED with correct holdms syntax (left vs right runs pixel-identical yellow-centroid x=219.6 n=441 both) — cont.7594 verdict stands, now methodologically sound.
+
+cont.7620 — computationaldemonology (quaap): intro renders faithfully (text+PROTECT button) but hit-frame displacement specimen: tapview-match reports PROTECT at center=(180,772) while the button visually renders at logical y~475 — neither coords (multiple tries) nor tapview fire the transition. Another measure/hit displacement variant, distinct magnitude. fdroid.nearby nocap; ConsoleFlow/docspellshare sparse shells.
