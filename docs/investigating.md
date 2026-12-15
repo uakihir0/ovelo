@@ -47838,3 +47838,5 @@ navigation (re-composes the screen — if items appear only after
 navigation, the leaf is invalidation-triggered re-emission, not the
 data pipeline). Caveat: a 304 Not Modified answer would invalidate the
 repro — the feed row retains its etag.
+
+cont.7670 — F-DROID REGRESSION ROOT-CAUSE + FIX: java.util.Date.parse was an unimplemented stub firing 2x immediately after RepoUpdateWorker start. Implemented via existing parse_date helper (RFC1123/ISO) in time.rs — pushed in fix commit. POST-FIX evidence: real HTTPS connections to f-droid mirrors (37.218.243.72/131.188.12.211/128.211.151.251), 78MB index cache file downloaded complete, fdroid_db-wal grows to 81MB+ — SQLite insertion of the parsed index actively running. Dialog chain: tapview "Review settings" fires and persists (dialog gone on relaunch). List population not yet observed — insertion still in progress at 150s+. HONEST UNCERTAINTY: pre-fix zero-network evidence was invalidated (lsof sampled the timeout-wrapper pid not the probe); the fix's causal role is plausible but not rigorously isolated. SAX xml Driver.parse stubs also fire at startup (separate concern).
