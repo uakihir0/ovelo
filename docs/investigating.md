@@ -48777,3 +48777,16 @@ host streams terminal-operations type fidelity. Repro: probe
 org.isoron.uhabits, crash is in first 3s.
 
 cont.7778: defects #127/#128 closed — CountDownLatch(negative) silently clamped to zero making the latch permanently open (callers awaiting init gates never blocked), Semaphore(negative) silently accepted corrupting bounded-resource idioms; both now IllegalArgumentException per java. Healthy pinned: latch countdown semantics, zero floor on overcount, semaphore acquire/release roundtrip, tryAcquire-empty false. Suite 2002.
+
+cont.7779 — NewPipe deep-chain verification: live feed fully renders
+(LIVE badges, real thumbnails, viewer counts up to 19947). clickview "OK"
+dismisses the Keep-Android-Open announcement dialog — BUT the dialog
+composites without dim/opacity: feed content bleeds through the dialog
+surface (same z-order/alpha family as Box Breathing). Tab navigation
+WORKS end-to-end: coordinate taps land on the tab bar and switch pages
+(Bookmarked Playlists empty state renders correctly with shruggie art).
+Coordinate-tap vertical displacement confirmed again: taps aimed at feed
+rows (logical y=177 AND y=330) both hit the top tab bar — the hitframe
+vertical mapping is not a simple offset, needs lane measurement. Dialog
+buttons are unreachable by coordinate tap (displacement) but clickview
+works — use clickview for all dialog dismissal in probes.
