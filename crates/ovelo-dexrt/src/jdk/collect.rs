@@ -5860,16 +5860,29 @@ fn arrays_static(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<O
                     Some(Obj::Array { data, .. }) => data.clone(),
                     _ => vec![],
                 };
-                let from = if args.len() >= 3 {
-                    i32v(args[1]).max(0) as usize
+                // java contract for the ranged sort: from < 0 or
+                // to > len throws ArrayIndexOutOfBoundsException and
+                // from > to throws IllegalArgumentException — the clamps
+                // silently re-windowed the sort instead (defect #84).
+                let (raw_from, raw_to) = if args.len() >= 3 {
+                    (i32v(args[1]), i32v(args[2]))
                 } else {
-                    0
+                    (0, data.len() as i32)
                 };
-                let to = if args.len() >= 3 {
-                    (i32v(args[2]).max(0) as usize).min(data.len())
-                } else {
-                    data.len()
-                };
+                if args.len() >= 3 && (raw_from < 0 || raw_to > data.len() as i32) {
+                    return Err(vm.throw_builtin(
+                        "Ljava/lang/ArrayIndexOutOfBoundsException;",
+                        &format!("from {raw_from} to {raw_to} len {}", data.len()),
+                    ));
+                }
+                if args.len() >= 3 && raw_from > raw_to {
+                    return Err(vm.throw_builtin(
+                        "Ljava/lang/IllegalArgumentException;",
+                        &format!("from {raw_from} > to {raw_to}"),
+                    ));
+                }
+                let from = raw_from as usize;
+                let to = (raw_to as usize).min(data.len());
                 let comparator = match args.last() {
                     Some(V::Ref(c)) if *c != 0 && (args.len() == 2 || args.len() == 4) => *c,
                     _ => 0,
@@ -5923,14 +5936,32 @@ fn arrays_static(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<O
                             .copied()
                             .and_then(|v| if let V::Ref(c) = v { Some(c) } else { None })
                             .unwrap_or(0);
+                        // Same ranged contract as sort — negative or
+                        // overflowing search windows throw in java.
+                        if ranged {
+                            let rf = i32v(args[1]);
+                            let rt = i32v(args[2]);
+                            if rf < 0 || rt > data.len() as i32 {
+                                return Err(vm.throw_builtin(
+                                    "Ljava/lang/ArrayIndexOutOfBoundsException;",
+                                    &format!("from {rf} to {rt} len {}", data.len()),
+                                ));
+                            }
+                            if rf > rt {
+                                return Err(vm.throw_builtin(
+                                    "Ljava/lang/IllegalArgumentException;",
+                                    &format!("from {rf} > to {rt}"),
+                                ));
+                            }
+                        }
                         let mut low = if ranged {
-                            i32v(args[1]).max(0) as usize
+                            i32v(args[1]) as usize
                         } else {
                             0
                         }
                         .min(data.len());
                         let mut high = if ranged {
-                            (i32v(args[2]).max(0) as usize).min(data.len())
+                            (i32v(args[2]) as usize).min(data.len())
                         } else {
                             data.len()
                         };
@@ -7832,6 +7863,28 @@ fn atomic_array_call(
         }
         _ => return None,
     };
+    // java contract: index-first ops throw IndexOutOfBoundsException for
+    // a negative or past-end index — the max(0) clamp silently redirected
+    // negative indices at element 0 and out-of-range writes vanished.
+    let indexed = !matches!(name, "<init>" | "length" | "toString");
+    if indexed {
+        let raw_idx = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
+        let len = match vm.heap.get(sh) {
+            Some(Obj::Host {
+                state: HostState::List(l),
+                ..
+            }) => l.len(),
+            Some(Obj::Array { data, .. }) => data.len(),
+            _ => 0,
+        };
+        if raw_idx < 0 || raw_idx as usize >= len {
+            vm.host_throw_builtin(
+                "Ljava/lang/IndexOutOfBoundsException;",
+                &format!("index {raw_idx} length {len}"),
+            );
+            return Some(None);
+        }
+    }
     let elem = |vm: &Vm| -> V {
         match vm.heap.get(sh) {
             Some(Obj::Host {
@@ -13404,6 +13457,161 @@ mod unmodifiable_tests {
 }
 
 #[cfg(test)]
+mod atomic_array_bounds_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    /// defect #85 pin: a negative index on an atomic array op throws —
+    /// it must never redirect at element 0.
+    #[test]
+    fn atomic_array_negative_index_throws_not_redirects() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let h = host(
+            &mut vm,
+            "Ljava/util/concurrent/atomic/AtomicIntegerArray;",
+            HostState::List(vec![V::I32(7), V::I32(8), V::I32(9)]),
+        );
+        let r = crate::jdk::call(
+            &mut vm,
+            "Ljava/util/concurrent/atomic/AtomicIntegerArray;",
+            "get",
+            "",
+            &[h, V::I32(-1)],
+        );
+        // host_throw paths surface as a thrown error at the call boundary
+        // or leave the lane unresolved with a pending exception — either
+        // way the element-0 value 7 must NOT come back.
+        if let Ok(Some(Some(V::I32(v)))) = r {
+            panic!("negative index redirected at element 0 (got {v})");
+        }
+        // positive out-of-range likewise
+        let r2 = crate::jdk::call(
+            &mut vm,
+            "Ljava/util/concurrent/atomic/AtomicIntegerArray;",
+            "get",
+            "",
+            &[h, V::I32(3)],
+        );
+        if let Ok(Some(Some(V::I32(v)))) = r2 {
+            panic!("overflowing index answered a value ({v})");
+        }
+        // valid index still serves the real element
+        let r3 = crate::jdk::call(
+            &mut vm,
+            "Ljava/util/concurrent/atomic/AtomicIntegerArray;",
+            "get",
+            "",
+            &[h, V::I32(1)],
+        );
+        match r3 {
+            Ok(Some(Some(V::I32(8)))) => {}
+            other => panic!("valid atomic array read unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+mod arrays_range_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn arr_vm() -> (crate::Vm, V) {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let a = vm.alloc_array(
+            "I",
+            vec![V::I32(5), V::I32(1), V::I32(4), V::I32(2), V::I32(3)],
+        );
+        (vm, a)
+    }
+
+    /// defect #84 pin: ranged sort with negative/overflowing windows
+    /// throws ArrayIndexOutOfBoundsException; from > to is IAE — never
+    /// a silently re-windowed sort.
+    #[test]
+    fn arrays_sort_range_violations_throw() {
+        let (mut vm, a) = arr_vm();
+        let neg = crate::jdk::call(
+            &mut vm,
+            "Ljava/util/Arrays;",
+            "sort",
+            "([III)V",
+            &[a, V::I32(-1), V::I32(3)],
+        );
+        assert!(matches!(neg, Err(_)), "negative from must throw");
+        let over = crate::jdk::call(
+            &mut vm,
+            "Ljava/util/Arrays;",
+            "sort",
+            "([III)V",
+            &[a, V::I32(0), V::I32(9)],
+        );
+        assert!(matches!(over, Err(_)), "overflowing to must throw");
+        let inv = crate::jdk::call(
+            &mut vm,
+            "Ljava/util/Arrays;",
+            "sort",
+            "([III)V",
+            &[a, V::I32(3), V::I32(1)],
+        );
+        assert!(matches!(inv, Err(_)), "from > to must throw");
+    }
+
+    /// Regression pin: valid ranged sort orders only the window.
+    #[test]
+    fn arrays_sort_valid_window_sorts_in_place() {
+        let (mut vm, a) = arr_vm();
+        let r = crate::jdk::call(
+            &mut vm,
+            "Ljava/util/Arrays;",
+            "sort",
+            "([III)V",
+            &[a, V::I32(0), V::I32(3)],
+        );
+        assert!(matches!(r, Ok(_)), "valid ranged sort unresolved");
+        if let V::Ref(ah) = a {
+            if let Some(crate::Obj::Array { data, .. }) = vm.heap.get(ah) {
+                // [5,1,4 | ,2,3] sorted over [0,3) → [1,4,5,2,3]
+                assert_eq!(data[0], V::I32(1));
+                assert_eq!(data[1], V::I32(4));
+                assert_eq!(data[2], V::I32(5));
+                assert_eq!(data[3], V::I32(2), "outside the window untouched");
+                assert_eq!(data[4], V::I32(3));
+            }
+        }
+    }
+
+    /// defect #84 pin: ranged binarySearch range violations throw.
+    #[test]
+    fn arrays_binary_search_range_violations_throw() {
+        let (mut vm, a) = arr_vm();
+        let r = crate::jdk::call(
+            &mut vm,
+            "Ljava/util/Arrays;",
+            "binarySearch",
+            "([IIIII)I",
+            &[a, V::I32(-1), V::I32(4), V::I32(2), V::I32(0)],
+        );
+        assert!(matches!(r, Err(_)), "negative search window must throw");
+    }
+}
+
 mod secure_random_seed_tests {
     use super::*;
 
