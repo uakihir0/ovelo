@@ -49175,6 +49175,22 @@ during investigation (`delete from tasks`); recreated rows are
 test-generated. If tasks-firstboot depends on seeded content the fixture
 may need reseeding.
 
+cont.7796 — breadth sweep of 12 popular apps (stddev-classified):
+11/12 render content windows. HIGH FIDELITY: ProtonVPN welcome
+(branded purple button, two-tone logo text), Aegis welcome (logo
+artwork, import button), Aurora Store onboarding (menu rows + icons,
+Skip/Next), OpenDocument Reader main, OpenCalculator full Material3
+keypad. PARTIAL: etar header correct but month grid empty (content
+fill), retromusic/pulsemusic bottom-nav shell with empty content —
+NOTE media players may be CORRECT empty states since MediaStore
+indexing of shared-storage seed files is unverified (seed tones exist
+in emulated/0/Music since a prior session). fedilab.openmaps NOWIN.
+OpenCalculator input chain: clickview hits on Material3 buttons all
+hit=true (7/+/3/=), expression "7+3" accumulates in display — but the
+evaluation result never appears (either deep-dex evaluation defect or
+extreme latency); ripple/press-state overlays render as stuck white
+rectangles (fidelity defect).
+
 cont.7811 (defect: Arrays.hashCode primitive-type folding): the
 content hash rolled `31*acc + hash_i32(element)` uniformly, but the
 JDK spec folds by array type — boolean elements contribute 1231/1237
@@ -49208,3 +49224,40 @@ multi-access coordination code (database files, lock-file protocols)
 believed stale guards. release/close now invalidate the lock and
 isValid reads the real state (failing-first pin: fresh lock valid,
 released lock invalid). Suite green.
+
+## cont.7792 — tasks.org editor regression root-fixed: subList view write-through
+
+**Bisect**: automated OCR-driven git bisect (boot editor, screenshot,
+Vision OCR for the "Task name" label) over 103 revisions identified
+e71449c0b "subList read-through view semantics" as the first bad commit;
+revert-testing it on current HEAD restored the field, and the mechanism
+readout confirmed the leaf.
+
+**Mechanism**: java's subList is a dataless VIEW — every mutation lands
+in the backing list at the window offset. The read-through commit made
+every list_call re-sync the view's snapshot FROM the backing list at
+entry, but mutations through the view (add/indexed-add/addAll/remove/
+removeObject/removeRange) still wrote only into the view-local snapshot
+— so the next operation's re-sync erased them wholesale. Any guest code
+building state through sublist-view mutation lost everything; compose's
+layout child lists mutate through exactly such views, which is why a
+single composable subtree (the material3 collapsing appbar's embedded
+title field) vanished while everything else rendered. The window
+expansion bookkeeping (end index) also never moved, so even reading
+immediately after a write-through-add could not have seen the new
+element.
+
+**Fix**: write-through interception in list_call for view receivers —
+append/indexed add, addAll, remove(index/object), removeRange all
+translate indices into the backing list, mutate THERE, and shift the
+window end; the existing re-sync then keeps reads coherent in both
+directions. Sig-aware remove disambiguation (index/object/no-arg-queue)
+preserved. Regression pin probe_sublist_add_write_through_coherent
+covers the round trip: view add lands at parent window-end, indexed add
+at the translated offset, remove shrinks both together. tasks-create
+gate green end-to-end (typed title persists); lib 2199+1 green.
+
+**Lesson for the journal**: view-semantics implementations must be
+coherent in BOTH directions or neither — a read-only refresh layered on
+a snapshot design is worse than either consistent world, the same shape
+as the pthread_attr all-or-nothing lesson (cont.7745-era).
