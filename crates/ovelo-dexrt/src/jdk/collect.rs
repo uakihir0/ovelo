@@ -14356,6 +14356,7 @@ mod cyclicbarrier_probe_tests {
     }
 }
 
+#[cfg(test)]
 mod joiner_probe_tests {
     use crate::jdk::*;
 
