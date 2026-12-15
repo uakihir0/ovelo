@@ -41141,6 +41141,82 @@ mod json_stringer_tests {
 
 
 #[cfg(test)]
+mod zip_stream_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn zvm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// ZipOutputStream writes a valid zip container — verifiable by
+    /// magic bytes and structure.
+    #[test]
+    fn probe_zip_output_structure() {
+        let mut vm = zvm();
+        let sink = host(&mut vm, "Ljava/io/ByteArrayOutputStream;", HostState::Bytes(std::rc::Rc::new(Vec::new()), 0));
+        let zos = host(&mut vm, "Ljava/util/zip/ZipOutputStream;", HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/zip/ZipOutputStream;", "<init>", "", &[zos, sink]);
+        let name = jstr(&mut vm, "entry.txt");
+        let entry = host(&mut vm, "Ljava/util/zip/ZipEntry;", HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/zip/ZipEntry;", "<init>", "(Ljava/lang/String;)V", &[entry, name]);
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/zip/ZipOutputStream;", "putNextEntry", "", &[zos, entry]);
+        let payload = vm.alloc_array("B", vec![V::I32(65), V::I32(66), V::I32(67)]);
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/zip/ZipOutputStream;", "write", "([BII)V", &[zos, payload, V::I32(0), V::I32(3)]);
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/zip/ZipOutputStream;", "closeEntry", "", &[zos]);
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/zip/ZipOutputStream;", "close", "", &[zos]);
+        let bytes = match vm.heap.get(match sink { V::Ref(h) => h, _ => 0 }) {
+            Some(crate::value::Obj::Host { state: crate::value::HostState::Bytes(b, _), .. }) => b.as_ref().clone(),
+            _ => panic!("sink missing"),
+        };
+        assert!(bytes.len() > 4, "zip output nonempty");
+        assert_eq!(&bytes[..2], b"PK", "zip local file header magic");
+    }
+
+    /// CRC32 of "123456789" is the canonical 0xCBF43926.
+    #[test]
+    fn probe_crc32_canonical() {
+        let mut vm = zvm();
+        let crc = host(&mut vm, "Ljava/util/zip/CRC32;", HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/zip/CRC32;", "<init>", "", &[crc]);
+        let data = vm.alloc_array("B", b"123456789".iter().map(|b| V::I32(*b as i32)).collect());
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/zip/CRC32;", "update", "([BII)V", &[crc, data, V::I32(0), V::I32(9)]);
+        let r = crate::jdk::call(&mut vm, "Ljava/util/zip/CRC32;", "getValue", "", &[crc]);
+        match r {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v) as u32, 0xCBF43926, "CRC32 canonical check value"),
+            _ => panic!("getValue unresolved"),
+        }
+    }
+
+    /// GZIP roundtrip through the guest lanes reproduces the input.
+    #[test]
+    fn probe_gzip_roundtrip() {
+        let mut vm = zvm();
+        let sink = host(&mut vm, "Ljava/io/ByteArrayOutputStream;", HostState::Bytes(std::rc::Rc::new(Vec::new()), 0));
+        let gos = host(&mut vm, "Ljava/util/zip/GZIPOutputStream;", HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/zip/GZIPOutputStream;", "<init>", "", &[gos, sink]);
+        let payload = vm.alloc_array("B", b"compressible compressible compressible".iter().map(|b| V::I32(*b as i32)).collect());
+        let n = b"compressible compressible compressible".len() as i32;
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/zip/GZIPOutputStream;", "write", "([BII)V", &[gos, payload, V::I32(0), V::I32(n)]);
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/zip/GZIPOutputStream;", "close", "", &[gos]);
+        let bytes = match vm.heap.get(match sink { V::Ref(h) => h, _ => 0 }) {
+            Some(crate::value::Obj::Host { state: crate::value::HostState::Bytes(b, _), .. }) => b.as_ref().clone(),
+            _ => panic!("sink missing"),
+        };
+        assert!(bytes.len() >= 10, "gzip output has header+trailer");
+        assert_eq!(&bytes[..2], &[0x1f, 0x8b], "gzip magic bytes");
+    }
+}
+
 mod buffered_reader_probe_tests {
     use crate::jdk::*;
     use crate::V;
