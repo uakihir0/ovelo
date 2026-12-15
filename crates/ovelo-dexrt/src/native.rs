@@ -11666,6 +11666,42 @@ mod chk_shim_tests {
         assert_eq!(rc, dst.as_mut_ptr() as *mut c_void, "returns dst");
         assert_eq!(dst, src, "byte-exact copy within capacity");
     }
+
+    /// read_chk in-bound pin (cont.7278): within the declared buffer
+    /// capacity the chk variant must behave as a plain read — a
+    /// regression that miscounts or misdirects bytes corrupts every
+    /// fortified file consumer.
+    #[test]
+    fn sh_read_chk_within_capacity_reads_exact() {
+        unsafe extern "C" {
+            fn close(fd: i32) -> i32;
+        }
+        let path = b"/tmp/ovelo-readchk-pin-7278 ";
+        let fd = super::sh_open(path.as_ptr() as *const i8, 0x42, 0o644);
+        assert!(fd >= 0);
+        super::sh_write(fd, b"readchk-payload".as_ptr() as usize, 15);
+        unsafe { close(fd) };
+        let fd2 = super::sh_open(path.as_ptr() as *const i8, 0, 0);
+        assert!(fd2 >= 0);
+        let mut buf = [0u8; 32];
+        let n = super::sh_read_chk(fd2, buf.as_mut_ptr() as *mut c_void, 15, 32);
+        assert_eq!(n, 15, "exact byte count read");
+        assert_eq!(&buf[..15], b"readchk-payload", "payload byte-exact");
+        unsafe { close(fd2) };
+    }
+
+    /// memset_chk in-bound pin (cont.7278): within capacity the fill
+    /// must cover exactly n bytes and return the destination.
+    #[test]
+    fn sh_memset_chk_within_capacity_fills_exact() {
+        let mut buf = [0xffu8; 16];
+        let rc = unsafe {
+            super::sh_memset_chk(buf.as_mut_ptr() as *mut c_void, 0x41, 8, 16)
+        };
+        assert_eq!(rc, buf.as_mut_ptr() as *mut c_void, "returns dst");
+        assert_eq!(&buf[..8], &[0x41u8; 8], "first 8 filled");
+        assert_eq!(&buf[8..], &[0xffu8; 8], "tail untouched");
+    }
 }
 
 #[cfg(test)]
