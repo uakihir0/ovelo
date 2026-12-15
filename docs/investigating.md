@@ -48744,3 +48744,16 @@ observed again, all ten workers end asleep, total quiescence. This is
 the sharpest possible black-box pin: the break sits between
 continuation-posting and worker queue-feeding, inside the kotlinx
 dispatcher emulation — NOT in the frame loop, NOT in the promotion scan.
+
+cont.7777 — F-Droid wedge: sleeper promotion PROVEN healthy (WAKEDBG).
+604 wake events in one run, late values 17ms..4916ms — coroutine_sleepers
+promote and resume fine; the long lateness is consistent with real
+keepalive-length park deadlines. Hypothesis (b) (never promote) REFUTED.
+The mechanism is therefore hypothesis (a): workers cycle
+wake→scan-empty-queue→re-suspend because no work is ever POSTED after
+the integrity check. The missing link is the continuation-posting path
+of the kotlinx dispatcher emulation: when the suspended RepoUpdateWorker
+continuation becomes resumable, its resume task never lands in any queue
+the workers scan (or the posting is dropped entirely). Lane target:
+trace the dispatch/resume path of the exact coroutine suspended after
+"Database integrity check passed".
