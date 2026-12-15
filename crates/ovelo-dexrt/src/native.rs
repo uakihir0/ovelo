@@ -12125,6 +12125,34 @@ mod chk_shim_tests {
             assert_eq!(call_through_fp(), 42, "RELR function pointer correct");
         }
     }
+
+    /// ELF malformed-input robustness pin (cont.7294): the loader
+    /// parses untrusted bytes — garbage, truncated and wrong-arch
+    /// inputs must produce clean errors, never panics or memory
+    /// corruption. Apps ship corrupt or truncated downloadable libs
+    /// in the wild.
+    #[test]
+    fn elf_loader_rejects_malformed_inputs_cleanly() {
+        // Garbage bytes
+        let junk = vec![0xAAu8; 256];
+        assert!(super::load_so("junk-7294", &junk).is_err(), "garbage rejected");
+        // Valid magic but truncated header
+        let elf = include_bytes!("../tests/fixtures/elftest-aarch64.so");
+        let truncated = &elf[..64.min(elf.len())];
+        assert!(
+            super::load_so("trunc-7294", truncated).is_err(),
+            "truncated elf rejected"
+        );
+        // Empty input
+        assert!(super::load_so("empty-7294", &[]).is_err(), "empty rejected");
+        // Correct magic but corrupted beyond recognition
+        let mut corrupted = elf[..elf.len().min(512)].to_vec();
+        for b in corrupted.iter_mut().skip(16) {
+            *b = b'^';
+        }
+        let r = super::load_so("corrupt-7294", &corrupted);
+        assert!(r.is_err(), "corrupted structure rejected or maps garbage-free");
+    }
 }
 
 #[cfg(test)]
