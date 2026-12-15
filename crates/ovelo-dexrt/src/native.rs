@@ -2287,6 +2287,98 @@ extern "C" fn sh_assert2(file: *const i8, line: i32, func: *const i8, msg: *cons
 extern "C" fn sh_zero() -> i64 {
     0
 }
+
+// --- Bionic pthread_attr family (cont.7494) --------------------------
+// glibc/Bionic pthread_attr layout is small and totally unlike the
+// macOS host pthread_attr_t: letting host libSystem's pthread_attr_*
+// functions touch a guest attr buffer both misreads the fields and
+// overwrites past the Bionic-sized allocation. The gomobile runtime
+// (libgojni) imports pthread_getattr_np — glibc-only, no macOS
+// counterpart at all — so the whole family is shimmed Bionic-side for
+// consistency:
+//   u32 flags @0, pad @4, void* base @8, size @16, guard @24,
+//   i32 sched_policy @32, i32 sched_priority @36
+const PATTR_BASE: usize = 8;
+const PATTR_SIZE: usize = 16;
+const PATTR_GUARD: usize = 24;
+
+extern "C" fn sh_pthread_attr_init(attr: *mut u8) -> i32 {
+    if attr.is_null() {
+        return 22;
+    }
+    unsafe {
+        (attr as *mut u32).write(0);
+        (attr.add(PATTR_BASE) as *mut usize).write(0);
+        (attr.add(PATTR_SIZE) as *mut usize).write(0);
+        (attr.add(PATTR_GUARD) as *mut usize).write(4096);
+        (attr.add(32) as *mut i32).write(0);
+        (attr.add(36) as *mut i32).write(0);
+    }
+    0
+}
+
+extern "C" fn sh_pthread_attr_destroy(_attr: *mut u8) -> i32 {
+    0
+}
+
+extern "C" fn sh_pthread_attr_setdetachstate(attr: *mut u8, state: i32) -> i32 {
+    if attr.is_null() {
+        return 22;
+    }
+    unsafe {
+        let f = attr as *mut u32;
+        let cur = f.read();
+        // Bionic flag bit for DETACHSTATE is bit 0 (1 = detached).
+        f.write(if state == 1 { cur | 1 } else { cur & !1 });
+    }
+    0
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_pthread_getattr_np(_thread: u64, attr: *mut u8) -> i32 {
+    if attr.is_null() {
+        return 22;
+    }
+    unsafe {
+        let selft = libc::pthread_self();
+        let top = libc::pthread_get_stackaddr_np(selft) as usize;
+        let size = libc::pthread_get_stacksize_np(selft);
+        let base = top.saturating_sub(size);
+        (attr as *mut u32).write(0);
+        (attr.add(PATTR_BASE) as *mut usize).write(base);
+        (attr.add(PATTR_SIZE) as *mut usize).write(size);
+        (attr.add(PATTR_GUARD) as *mut usize).write(4096);
+        (attr.add(32) as *mut i32).write(0);
+        (attr.add(36) as *mut i32).write(0);
+    }
+    0
+}
+
+extern "C" fn sh_pthread_attr_getstack(attr: *const u8, base_out: *mut usize, size_out: *mut usize) -> i32 {
+    if attr.is_null() {
+        return 22;
+    }
+    unsafe {
+        if !base_out.is_null() {
+            base_out.write((attr.add(PATTR_BASE) as *const usize).read());
+        }
+        if !size_out.is_null() {
+            size_out.write((attr.add(PATTR_SIZE) as *const usize).read());
+        }
+    }
+    0
+}
+
+extern "C" fn sh_pthread_attr_getstacksize(attr: *const u8, size_out: *mut usize) -> i32 {
+    if attr.is_null() || size_out.is_null() {
+        return 22;
+    }
+    unsafe {
+        size_out.write((attr.add(PATTR_SIZE) as *const usize).read());
+    }
+    0
+}
+
 #[cfg(target_os = "macos")]
 fn darwin_clock_id(clock: i32) -> i32 {
     match clock {
@@ -9674,6 +9766,26 @@ fn builtin_shim(name: &str) -> Option<usize> {
         "__errno" => sh_errno as *const () as usize,
         "__assert2" => sh_assert2 as *const () as usize,
         "getauxval" | "__register_atfork" => sh_zero as *const () as usize,
+        // clearenv/secure_getenv are glibc-isms with no macOS libSystem
+        // counterpart — gomobile runtimes import clearenv and the whole
+        // image fails to load when it is missing (cont.7494). Environment
+        // scrubbing is a no-op for guest purposes: the host process env
+        // must stay intact, so report success without touching it.
+        "clearenv" | "secure_getenv" => sh_zero as *const () as usize,
+        // Bionic pthread_attr family — see the shim block comment near
+        // sh_pthread_attr_init. pthread_getattr_np has no macOS counterpart
+        // at all; the rest exist on macOS but with an incompatible attr
+        // layout, so the shim must win over host_dlsym for all of them.
+        "pthread_attr_init" => sh_pthread_attr_init as *const () as usize,
+        "pthread_attr_destroy" => sh_pthread_attr_destroy as *const () as usize,
+        "pthread_attr_setdetachstate" => sh_pthread_attr_setdetachstate as *const () as usize,
+        "pthread_attr_getstack" => sh_pthread_attr_getstack as *const () as usize,
+        "pthread_attr_getstacksize" => sh_pthread_attr_getstacksize as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "pthread_getattr_np" => sh_pthread_getattr_np as *const () as usize,
+        // glibc/Bionic credential syscalls with no macOS counterpart —
+        // gomobile imports but never calls them in practice.
+        "setresuid" | "setresgid" => sh_zero as *const () as usize,
         "prctl" => sh_zero as *const () as usize,
         "sched_setaffinity" => sh_zero as *const () as usize,
         "syscall" => sh_syscall as *const () as usize,
