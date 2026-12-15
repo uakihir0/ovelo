@@ -47066,6 +47066,28 @@ cont.7513 — de.baumann.browser (FOSS Browser): MAJOR WEBVIEW FLAGSHIP — live
 cont.7514 — org.schabi.newpipe.localserver (LocalTube): NETWORK SERVER FLAGSHIP — LATER dialog-dismiss chain then START fires: Status transitions Stopped→Running, START button becomes STOP (exact state machine), IP Address populates 172.16.255.2 (real interface introspection), Access Endpoints appear: Local Device http://localhost:8080 + Network Link http://172.16.255.2:8080 — embedded HTTP server lifecycle verified end-to-end inside the runtime.
 cont.7508 — Dead duplicate Ljava/lang/Class; hierarchy arm removed: the cont.7439 hierarchy-completion block had re-added a Class chain already present earlier in host_supers_table (merge-era duplicate), making the second arm unreachable — exactly the shadowing family AGENTS.md warns about, here harmless because both arms were byte-identical but warning-noise that hides future real shadowing. Zero behavioral change; the compiler warning count drops and the arm list is single-source again. Warning audit otherwise benign (generic-array deprecation in the cipher dependency chain, documented-unsafe JNI shims). Suite 1599 green.
 
+cont.7515 — localtube HONEST AMENDMENT: UI state machine says Running but host curl to localhost:8080 returns 000 (connection failed) — server-socket bind/listen either not wired to host loopback or accept loop unimplemented. The UI lifecycle is verified; actual network reachability is NOT — recorded as server-socket gap specimen (java sockets client-side work per PR #143; server side unproven).
+
+cont.7516 — wave: calyx exact garden dark theme with CORRECT DATE-AWARE week picker (Tue 15 highlighted = live date introspection) + exact 5-tab nav; secscanqr exact material 4-tile menu; omninotes.foss gorgeous onboarding; moekadu.metronome renders but dial canvas oversized + text overlap (measure family).
+
+## cont.7493 — gate r38 20/20 green: ClassLoader singleton validated; feeder post-fix state
+
+Gate suite r38 (20 gates incl. the new primtypeof and kser-stream) all PASS
+first-try, zero retries — the fw_singleton ClassLoader fix (cont.7452,
+e13b2f35c) is regression-free across the entire interactive surface.
+
+Feeder post-fix evidence audit: the 144KB rssDatabase-wal observed after the
+first successful xkcd fetch is dominated by schema creation (fresh-install
+migration chain), not content rows — `feed_items` count was 0 in the captured
+window. The fetch itself is proven end-to-end (TLS, HTTP/1.1 200, gzip body
+945B matching ground truth) but parse→insert completion within the 4-minute
+capture window is NOT yet demonstrated — interpreted parsing cost (~10min for
+5.7MB datasets) plausibly exceeds the window. Next leaf: extend the capture
+window and confirm items land, or find the downstream leaf if they don't.
+
+cont.7517 — wave: memetro exact login render (logo/form/ENTRAR); birthdaycountdown dense; progressapp contentful; paynoway positive.
+
+cont.7518 — game-hunt wave negatives: aeonsend shell-only (blank content); itsdicey shell-only; flowitgame near-blank (u=77); dozeoff.foss is a notification utility not a game but exact onboarding render.
 cont.7509 — KeyFactory getKeySpec/translateKey implemented (key export loop closed): backup-and-sync apps serialize identity keys through getKeySpec(key, PKCS8/X509EncodedKeySpec.class) — previously honest-threw InvalidKeySpecException for every key. Public keys export their canonical SPKI DER directly; RSA/curve25519 private keys carry PKCS8 already; EC private keys carry the raw scalar internally and are re-wrapped into standards-exact PKCS8 with the public key re-derived from the scalar — the exact output shape validated externally against openssl pkcs8 parse (including the long-form length branch, which the naive replication initially got wrong). Class-literal resolution handles Obj::Class mirrors properly (class_of returns the mirror's own class, not the mirrored type — initial pin failure). translateKey is identity-rewrap since keys already carry canonical DER. Pin: keyspec_export_reimports_into_working_keys — EC keygen → export → reimport → sign/verify roundtrip against the original public key, translateKey byte-identity. Suite 1600 green.
 
 cont.7510 — Resource-table parser mutation fuzz pinned: table_parser_survives_deterministic_mutation_fuzz drives 700 mutations of a valid resources.arsc (global pool + package + type-spec + type entry construction factored into a shared helper) through parse_arsc — the string-pool chunk was covered at cont.7436 but the package/type-spec/type walk is the larger attack surface and was unpinned. Lane already hardened, zero panics. scalar census 4.00 (617ns — fastest yet) evidence scalar-confirm-cont7510.log.gz. Suites: dexrt 1600 + ovelo-apk 31 green.
