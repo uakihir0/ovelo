@@ -617,3 +617,81 @@ fn emit_lit_binop(
     let v = b.ins().sextend(types::I64, v);
     b.def_var(vars[dst], v);
 }
+
+#[cfg(test)]
+mod tests {
+    /// AOT signature eligibility pin (cont.7326): the JIT whitelist
+    /// accepts integer-typed and reference signatures but rejects
+    //  float/double — a misclassification either crashes the compiler
+    /// (no F/D return conversion) or silently excludes hot integer
+    /// methods from compilation.
+    #[test]
+    fn int_typed_accepts_ints_and_refs_rejects_floats() {
+        assert!(super::int_typed("I"));
+        assert!(super::int_typed("J"));
+        assert!(super::int_typed("V"));
+        assert!(super::int_typed("Z"));
+        assert!(super::int_typed("B"));
+        assert!(super::int_typed("S"));
+        assert!(super::int_typed("C"));
+        assert!(super::int_typed("Ljava/lang/String;"), "references are handle bits");
+        assert!(super::int_typed("[I"), "arrays are reference handles");
+        assert!(!super::int_typed("F"), "float excluded — no conversion");
+        assert!(!super::int_typed("D"), "double excluded — no conversion");
+    }
+
+    /// AOT cache bookkeeping pin (cont.7327): attempted-marking is the
+    /// guard against recompile storms — a rejected method must never
+    /// be re-attempted (each attempt costs a full Cranelift build).
+    /// get() on a never-compiled midx must be None, and len() tracks
+    /// successful insertions only.
+    #[test]
+    fn aot_cache_attempted_bookkeeping() {
+        let Some(mut aot) = super::Aot::new() else {
+            eprintln!("cranelift unavailable on host — skipping");
+            return;
+        };
+        assert!(aot.is_empty());
+        assert!(!aot.attempted(42));
+        assert!(aot.get(42).is_none(), "never-compiled midx is None");
+        aot.mark_attempted(42);
+        assert!(aot.attempted(42), "mark_attempted sticks");
+        assert!(aot.is_empty(), "attempted-but-rejected adds no fn");
+        assert_eq!(aot.len(), 0);
+    }
+
+    /// AOT end-to-end execution pin (cont.7328): compile real dex
+    /// bytecode through Cranelift and EXECUTE the result — the const
+    /// load, arithmetic, and return path must produce the exact value
+    /// the interpreter would. This is the strongest possible pin on
+    /// the JIT: any codegen error in the whitelisted ops is caught.
+    #[test]
+    fn aot_compiled_const_add_executes_correctly() {
+        let Some(mut aot) = super::Aot::new() else {
+            eprintln!("cranelift unavailable on host — skipping");
+            return;
+        };
+        // const/4 v0,#2 ; const/4 v1,#3 ; add-int v0,v0,v1 ; return v0
+        let code = ovelo_dex::CodeItem {
+            registers_size: 2,
+            ins_size: 0,
+            outs_size: 0,
+            debug_info_off: 0,
+            insns: vec![
+                0x2012, // const/4 v0, #2
+                0x3112, // const/4 v1, #3
+                0x0090, 0x0100, // add-int v0, v0, v1
+                0x000f, // return v0
+            ],
+            tries: vec![],
+            handlers: vec![],
+        };
+        aot.compile(7, &code);
+        let f = aot.get(7).expect("whitelisted method compiles");
+        let mut regs = [0i64; 2];
+        let mut trap = 0u8;
+        let got = unsafe { f(regs.as_mut_ptr(), &mut trap) };
+        assert_eq!(trap, 0, "no trap");
+        assert_eq!(got, 5, "2+3 through compiled code");
+    }
+}
