@@ -2406,6 +2406,39 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
     let Some(&V::Ref(h)) = args.first() else {
         return Ok(None);
     };
+    // subList read-through: the view's snapshot is refreshed from the
+    // backing list on every access, so mutations made directly on the
+    // backing list after view creation are visible through the view
+    // (the documented desync gap). Window end clamps to the parent's
+    // current length — java actually throws ConcurrentModification on
+    // structural parent mutation, but leniency here matches the rest of
+    // the collections implementation's fail-fast-free design.
+    if let Some(V::Ref(parent)) = pseudo_get(vm, h, P_SUBLIST_PARENT) {
+        if parent != 0 {
+            let start = pseudo_get(vm, h, P_SUBLIST_START)
+                .map(i32v)
+                .unwrap_or_default()
+                .max(0) as usize;
+            let end = pseudo_get(vm, h, P_SUBLIST_END)
+                .map(i32v)
+                .unwrap_or_default()
+                .max(0) as usize;
+            let window: Vec<V> = match list_ref(vm, parent) {
+                Some(pl) => {
+                    let hi = end.min(pl.len());
+                    if start < hi {
+                        pl[start..hi].to_vec()
+                    } else {
+                        Vec::new()
+                    }
+                }
+                None => Vec::new(),
+            };
+            if let Some(l) = list_mut(vm, h) {
+                *l = window;
+            }
+        }
+    }
     // Fixed-size/immutable receiver contracts (defects #94/#95):
     // Arrays$ArrayList is fixed-SIZE — structural mutations (anything
     // size-changing) throw UnsupportedOperationException while set()
@@ -14206,6 +14239,36 @@ mod sublist_probe_tests {
         let g = crate::jdk::call(&mut vm, AL, "get", "(I)Ljava/lang/Object;", &[l, V::I32(1)]);
         match g {
             Ok(Some(Some(V::Ref(h)))) if h != 0 => assert_eq!(v_to_s(&mut vm, V::Ref(h)), "x", "inserted at index 1"),
+            _ => panic!("get unresolved"),
+        }
+    }
+
+    /// backing-list mutations after sublist creation are visible
+    /// through the view (read-through sync).
+    #[test]
+    fn probe_sublist_read_through() {
+        let mut vm = svm();
+        let parent = host(&mut vm, AL, HostState::List(vec![]));
+        for x in ["a", "b", "c", "d"] {
+            let xx = jstr(&mut vm, x);
+            let _ = crate::jdk::call(&mut vm, AL, "add", "(Ljava/lang/Object;)Z", &[parent, xx]);
+        }
+        // build sublist view of [1,3)
+        let sub = host(&mut vm, AL, HostState::List(vec![]));
+        if let V::Ref(sh) = sub {
+            let pb = crate::jdk::jstr(&mut vm, "");
+            let _ = pb;
+            pseudo_set(&mut vm, sh, P_SUBLIST_PARENT, parent);
+            pseudo_set(&mut vm, sh, P_SUBLIST_START, V::I32(1));
+            pseudo_set(&mut vm, sh, P_SUBLIST_END, V::I32(3));
+        }
+        // mutate the backing list DIRECTLY after view creation
+        let z = jstr(&mut vm, "z");
+        let _ = crate::jdk::call(&mut vm, AL, "set", "(ILjava/lang/Object;)Ljava/lang/Object;", &[parent, V::I32(1), z]);
+        // read through the view must see "z", not the stale "b"
+        let g = crate::jdk::call(&mut vm, AL, "get", "(I)Ljava/lang/Object;", &[sub, V::I32(0)]);
+        match g {
+            Ok(Some(Some(v))) => assert_eq!(v_to_s(&mut vm, v), "z", "backing mutation visible through view"),
             _ => panic!("get unresolved"),
         }
     }
