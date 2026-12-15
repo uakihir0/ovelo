@@ -47491,3 +47491,15 @@ cont.7603 — batch: skillapp coachmark overlay doesn't dismiss on tap (overlay 
 cont.7604 — batch: hamfisted/starlingmap blank. pto sparse shell.
 
 cont.7605 (this session, defect #43 + merge-artifact hygiene): UUID.fromString malformed input silently answered the NIL UUID — every malformed stored id aliased onto the same key (identity-lookup corruption; vault formats like KDBX parse UUIDs from headers). Fixed to java's exact construction: five dash-separated hex components assembled c0<<32|c1<<16|c2, c3<<48|c4, lenient component widths, IllegalArgumentException via host_throw side-channel on malformed input. Failing-first verified (revert-to-stand-in red, restore green). Pins: malformed-throws/canonical-roundtrip/java-lenient-widths. ALSO: merge-artifact sweep fixed two dead-test hazards — pbkdf2_derivation_correct_through_real_dispatch_chain had lost its #[test] (dead code warning surfaced it; resurrected, passes) and a stray duplicated #[test] in lib.rs double-registered materialized_host_classes_chain_to_object. Suite 1637 green. Census: deep 7.02/1831ns + shallow 5.02/1276ns confirmed this segment, gzipped to evidence. Next: instantiate census rotation, then continue stand-in vein sweeps (UUID lane was found via randomUUID audit — next: nameUUIDFromBytes MD5 oracle).
+
+cont.7605 — kingpong CAMPAIGN tap no effect even with corrected landscape mapping (capture/1.1) — full-canvas game hit-negative confirmed (canvas-input family, same as supershopaholic).
+
+cont.7606 — evil.spin: text input lands correctly in fake-entry field BUT wheel canvas doesn't render (canvas-render family) — spin verification impossible. countaway no window/PKG_INVALID.
+
+cont.7607 — tichu.counter FULL LOOP VERIFIED: coordinate tap fires QUICK PLAY (tapview hit-frame displaced but coordinates work) → digit 5 lands in keypad → Team B auto-computes 95 (correct complementary tichu arithmetic, sums to 100) → tapview OK commits round → Round 1→Round 2 transition, totals accumulate, history row written. KEY LESSON: lower keypad rows miss on coordinate taps (vertical drift) but tapview raster-resolution hits them — tapview is the fallback input path for drift-affected regions.
+
+cont.7608 — gurgle GAME #57 (number free after cont.7593 maze retraction): full wordle loop VERIFIED — tapview single-letter resolution works on canvas keyboard (C/R/A/N/E all landed in order), key enter submits word, FEEDBACK CASCADE verified: submitted row letters dim + keyboard keys for used letters (E/R/A/C/N) grey out while unused keys stay bright — per-letter evaluation pipeline end-to-end. Solves the cont.7487b vertical-drift problem via tapview raster-resolution path.
+
+cont.7609 — gridle: green/yellow/grey letter-state colors render VIVIDLY CORRECT — retroactively strengthens gurgle #57 verdict: hue feedback rendering works, so gurgle's all-grey result was genuine all-absent evaluation, not a color-render defect.
+
+cont.7610 — batch: snapfade setup renders with overlap defect (empty-state text overlapping item card), time-aware countdown text correct. droidupnp contentful shell. socks5 blank. crossword anagram UI renders but not blindly scriptable.
