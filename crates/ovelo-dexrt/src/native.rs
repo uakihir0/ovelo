@@ -11763,6 +11763,36 @@ mod chk_shim_tests {
         assert!(fd2 >= 0, "INET socket with CLOEXEC flag");
         unsafe { close(fd2) };
     }
+
+    /// cxa_guard once-init semantics pin (cont.7281): the first
+    /// acquire on a zeroed guard must grant initialization (1); after
+    /// release publishes completion, subsequent acquires must deny
+    /// re-initialization (0). C++ static-local initialization depends
+    /// on exactly-once semantics.
+    #[test]
+    fn sh_cxa_guard_acquire_release_once_semantics() {
+        let mut guard = [0u8; 8];
+        let gp = guard.as_mut_ptr() as usize;
+        assert_eq!(super::sh_cxa_guard_acquire(gp), 1, "fresh guard grants init");
+        super::sh_cxa_guard_release(gp);
+        assert_eq!(super::sh_cxa_guard_acquire(gp), 0, "released guard denies re-init");
+    }
+
+    /// fd_set_chk bitmap layout pin (cont.7281): the guest fd_set is a
+    /// u64-word bitmap — fd N must land in word N/64 at bit N%64. A
+    /// word-size confusion (32 vs 64 bit) misplaces every fd above 31
+    /// and silently breaks select() multiplexing.
+    #[test]
+    fn sh_fd_set_chk_places_bits_in_u64_words() {
+        let mut set = [0u64; 16];
+        let base = set.as_mut_ptr() as usize;
+        super::sh_fd_set_chk(5, base, 128);
+        assert_eq!(set[0], 1u64 << 5, "fd 5 in word 0 bit 5");
+        super::sh_fd_set_chk(65, base, 128);
+        assert_eq!(set[1], 1u64 << 1, "fd 65 in word 1 bit 1");
+        super::sh_fd_set_chk(100, base, 128);
+        assert_eq!(set[1], (1u64 << 1) | (1u64 << 36), "fd 100 shares word 1 bit 36");
+    }
 }
 
 #[cfg(test)]
