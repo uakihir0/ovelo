@@ -49096,3 +49096,14 @@ throwable object there instead, so the string comparison distinguishes
 them). Failing-first pins: pending future isDone=false, cancel state
 machine (pending cancel true → isCancelled/isDone true → second cancel
 false), done-future cancel refusal. Suite 2177 green.
+
+cont.7795 — Fossify Contacts: first-run dialog dismisses (clickview
+OK), FAB/menu opens the FULL contact editor (avatar header, First
+name/Surname/Number/Email rows with type labels, save checkmark) —
+navigation chain verified. TYPING DOES NOT LAND: clickview "First
+name" (hint-matched) fires but characters never appear in the field —
+compare Notes where typing works. Focus/InputConnection divergence
+between dialog edit fields (work) and activity edit fields (dead) —
+lane target: focus acquisition + input connection for activity-level
+EditTexts. Fidelity: dialog remnant text bleeds behind the header
+(z-order family), + buttons render as dark navy squares.
