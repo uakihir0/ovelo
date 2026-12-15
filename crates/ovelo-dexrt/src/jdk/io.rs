@@ -41141,6 +41141,152 @@ mod json_stringer_tests {
 
 
 #[cfg(test)]
+mod file_ops_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    static CTR: AtomicU64 = AtomicU64::new(0);
+
+    fn fvm2() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    fn mkfile(vm: &mut crate::Vm, path: &str) -> V {
+        let jp = jstr(vm, path);
+        let f = host(vm, "Ljava/io/File;", HostState::Empty);
+        let _ = crate::jdk::call(vm, "Ljava/io/File;", "<init>", "(Ljava/lang/String;)V", &[f, jp]);
+        f
+    }
+
+    /// createNewFile answers true on creation, false when it exists.
+    #[test]
+    fn probe_create_new_file_boolean() {
+        let mut vm = fvm2();
+        let n = CTR.fetch_add(1, Ordering::Relaxed);
+        let path = format!("{}ovelo-fops-{}-{}.tmp", std::env::var("TMPDIR").unwrap_or_else(|_| "/tmp".into()), std::process::id(), n);
+        let _ = std::fs::remove_file(&path);
+        let f = mkfile(&mut vm, &path);
+        let r1 = crate::jdk::call(&mut vm, "Ljava/io/File;", "createNewFile", "", &[f]);
+        match r1 {
+            Ok(Some(Some(V::I32(1)))) => {}
+            other => panic!("first createNewFile must be true: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        let r2 = crate::jdk::call(&mut vm, "Ljava/io/File;", "createNewFile", "", &[f]);
+        match r2 {
+            Ok(Some(Some(V::I32(0)))) => {}
+            other => panic!("second createNewFile must be false (exists): {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        let _ = std::fs::remove_file(&path);
+    }
+
+    /// delete answers true when it removed something.
+    #[test]
+    fn probe_delete_boolean() {
+        let mut vm = fvm2();
+        let n = CTR.fetch_add(1, Ordering::Relaxed);
+        let path = format!("{}ovelo-fdel-{}-{}.tmp", std::env::var("TMPDIR").unwrap_or_else(|_| "/tmp".into()), std::process::id(), n);
+        let f = mkfile(&mut vm, &path);
+        // fixture through the guest lane — host-side writes land outside
+        // the guest sandbox and are invisible to the lanes.
+        let cr = crate::jdk::call(&mut vm, "Ljava/io/File;", "createNewFile", "", &[f]);
+        assert!(matches!(cr, Ok(Some(Some(V::I32(1))))), "fixture created");
+        let r = crate::jdk::call(&mut vm, "Ljava/io/File;", "delete", "", &[f]);
+        match r {
+            Ok(Some(Some(V::I32(1)))) => {}
+            other => panic!("delete of existing file must be true: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        let e = crate::jdk::call(&mut vm, "Ljava/io/File;", "exists", "", &[f]);
+        match e {
+            Ok(Some(Some(V::I32(0)))) => {}
+            _ => panic!("file must not exist after delete"),
+        }
+    }
+
+    /// length answers the real byte count.
+    #[test]
+    fn probe_file_length() {
+        let mut vm = fvm2();
+        let n = CTR.fetch_add(1, Ordering::Relaxed);
+        let path = format!("{}ovelo-flen-{}-{}.tmp", std::env::var("TMPDIR").unwrap_or_else(|_| "/tmp".into()), std::process::id(), n);
+        let f = mkfile(&mut vm, &path);
+        let fos = host(&mut vm, "Ljava/io/FileOutputStream;", HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/FileOutputStream;", "<init>", "(Ljava/io/File;)V", &[fos, f]);
+        let payload = vm.alloc_array("B", b"1234567".iter().map(|b| V::I32(*b as i32)).collect());
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/FileOutputStream;", "write", "([BII)V", &[fos, payload, V::I32(0), V::I32(7)]);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/FileOutputStream;", "close", "", &[fos]);
+        let r = crate::jdk::call(&mut vm, "Ljava/io/File;", "length", "", &[f]);
+        match r {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v), 7, "length is the real byte count"),
+            _ => panic!("length unresolved"),
+        }
+        let _ = std::fs::remove_file(&path);
+    }
+
+    /// java contract: renameTo moves the file and answers truthfully.
+    #[test]
+    fn probe_rename_to() {
+        let mut vm = fvm2();
+        let n = CTR.fetch_add(1, Ordering::Relaxed);
+        let base = format!("{}ovelo-fren-{}-{}", std::env::var("TMPDIR").unwrap_or_else(|_| "/tmp".into()), std::process::id(), n);
+        let src = format!("{base}a.tmp");
+        let dst = format!("{base}b.tmp");
+        let _ = std::fs::remove_file(&src);
+        let _ = std::fs::remove_file(&dst);
+        let f1 = mkfile(&mut vm, &src);
+        let cr = crate::jdk::call(&mut vm, "Ljava/io/File;", "createNewFile", "", &[f1]);
+        assert!(matches!(cr, Ok(Some(Some(V::I32(1))))), "fixture created");
+        let f2 = mkfile(&mut vm, &dst);
+        let r = crate::jdk::call(&mut vm, "Ljava/io/File;", "renameTo", "", &[f1, f2]);
+        match r {
+            Ok(Some(Some(V::I32(1)))) => {}
+            other => panic!("renameTo must succeed: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        let e = crate::jdk::call(&mut vm, "Ljava/io/File;", "exists", "", &[f2]);
+        match e {
+            Ok(Some(Some(V::I32(1)))) => {}
+            _ => panic!("destination must exist after rename"),
+        }
+        let _ = std::fs::remove_file(&dst);
+    }
+
+    /// mkdir/mkdirs booleans; isDirectory/isFile discrimination.
+    #[test]
+    fn probe_mkdir_and_type_discrimination() {
+        let mut vm = fvm2();
+        let n = CTR.fetch_add(1, Ordering::Relaxed);
+        let base = format!("{}ovelo-fmkdir-{}-{}", std::env::var("TMPDIR").unwrap_or_else(|_| "/tmp".into()), std::process::id(), n);
+        let nested = format!("{base}/x/y");
+        let _ = std::fs::remove_dir_all(&base);
+        let f = mkfile(&mut vm, &nested);
+        let r = crate::jdk::call(&mut vm, "Ljava/io/File;", "mkdirs", "", &[f]);
+        match r {
+            Ok(Some(Some(V::I32(1)))) => {}
+            other => panic!("mkdirs must succeed: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        let d = crate::jdk::call(&mut vm, "Ljava/io/File;", "isDirectory", "", &[f]);
+        match d {
+            Ok(Some(Some(V::I32(1)))) => {}
+            other => panic!("isDirectory must be true for a created dir: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        let fl = crate::jdk::call(&mut vm, "Ljava/io/File;", "isFile", "", &[f]);
+        match fl {
+            Ok(Some(Some(V::I32(0)))) => {}
+            other => panic!("isFile must be false for a dir: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        let _ = std::fs::remove_dir_all(&base);
+    }
+}
+
 mod zip_stream_probe_tests {
     use crate::jdk::*;
     use crate::V;

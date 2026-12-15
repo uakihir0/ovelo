@@ -48230,3 +48230,5 @@ at.bitfire.davdroid-main-welcome-*.png + onboard-tasks-support/oss-page.
 Implication: standard-widget ViewPager swipe input is a WORKING chain
 primitive — onboarding chains of the stock-widget kind are now verifiable;
 only compose-FAB/icon-only and custom-canvas endpoints remain gated.
+
+cont.7746: file-ops probes healthy (createNewFile honest booleans, delete/remove truthfulness, real byte length through guest FileOutputStream writes, renameTo, mkdirs + isDirectory/isFile discrimination) — even host-filesystem mutations through the sandbox are correct. Harness lesson banked again: fixtures must be written THROUGH guest lanes — host-side std::fs writes land outside the guest sandbox and probe-negative results are meaningless.
