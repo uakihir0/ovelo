@@ -5421,6 +5421,77 @@ mod currency_tests {
 }
 
 #[cfg(test)]
+mod objects_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn ovm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const OBJS: &str = "Ljava/util/Objects;";
+
+    /// requireNonNull passes non-null through.
+    #[test]
+    fn probe_require_nonnull_passthrough() {
+        let mut vm = ovm();
+        let x = jstr(&mut vm, "v");
+        let r = crate::jdk::call(&mut vm, OBJS, "requireNonNull", "(Ljava/lang/Object;)Ljava/lang/Object;", &[x]);
+        match r {
+            Ok(Some(Some(V::Ref(h)))) if h != 0 => assert_eq!(v_to_s(&mut vm, V::Ref(h)), "v"),
+            other => panic!("passthrough failed: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+
+    /// requireNonNull(null) throws NullPointerException.
+    #[test]
+    fn probe_require_nonnull_throws() {
+        let mut vm = ovm();
+        let r = crate::jdk::call(&mut vm, OBJS, "requireNonNull", "(Ljava/lang/Object;)Ljava/lang/Object;", &[V::Ref(0)]);
+        assert!(matches!(r, Err(_)), "null must throw NPE");
+    }
+
+    /// Objects.equals handles both-null and one-null.
+    #[test]
+    fn probe_objects_equals_nulls() {
+        let mut vm = ovm();
+        let both = crate::jdk::call(&mut vm, OBJS, "equals", "(Ljava/lang/Object;Ljava/lang/Object;)Z", &[V::Ref(0), V::Ref(0)]);
+        assert!(matches!(both, Ok(Some(Some(V::I32(1))))), "null==null true");
+        let x = jstr(&mut vm, "v");
+        let one = crate::jdk::call(&mut vm, OBJS, "equals", "(Ljava/lang/Object;Ljava/lang/Object;)Z", &[x, V::Ref(0)]);
+        assert!(matches!(one, Ok(Some(Some(V::I32(0))))), "one-null false");
+    }
+
+    /// Objects.hashCode(null) is 0 per java contract.
+    #[test]
+    fn probe_objects_hashcode_null_zero() {
+        let mut vm = ovm();
+        let r = crate::jdk::call(&mut vm, OBJS, "hashCode", "(Ljava/lang/Object;)I", &[V::Ref(0)]);
+        assert!(matches!(r, Ok(Some(Some(V::I32(0))))), "null hash is zero");
+    }
+
+    /// Objects.toString(null, fallback) returns the fallback.
+    #[test]
+    fn probe_objects_tostring_fallback() {
+        let mut vm = ovm();
+        let fb = jstr(&mut vm, "FB");
+        let r = crate::jdk::call(&mut vm, OBJS, "toString", "(Ljava/lang/Object;Ljava/lang/String;)Ljava/lang/String;", &[V::Ref(0), fb]);
+        match r {
+            Ok(Some(Some(v))) => assert_eq!(v_to_s(&mut vm, v), "FB"),
+            _ => panic!("fallback unresolved"),
+        }
+    }
+}
+
 mod string_tokenizer_probe_tests {
     use crate::jdk::*;
     use crate::V;
