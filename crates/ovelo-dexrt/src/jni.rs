@@ -3070,6 +3070,53 @@ fn jni_test_vm_lock() -> std::sync::MutexGuard<'static, ()> {
 }
 
 #[test]
+fn int_array_region_roundtrip_and_zero_init() {
+    // primitive array region pin (cont.7311): NewIntArray /
+    // SetIntArrayRegion / GetIntArrayRegion are the standard bulk
+    // data path for native image/audio/buffer processing. Elements
+    // must pack at 4-byte stride (not 8-byte slots), negative values
+    // must survive the roundtrip in two's complement, and fresh
+    // arrays must read zero-initialized.
+    use ovelo_dex::testdex::{build, C};
+    let (bytes, _ix) = build(&[C {
+        ext: false,
+        class: "Ltest/T;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![],
+    }]);
+    let mut host_vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let _jni_test_vm_lock = jni_test_vm_lock();
+    with_vm(&mut host_vm, |_v| {
+        let a = new_int_array(0, 4);
+        assert_ne!(a, 0, "array allocated");
+        assert_eq!(get_array_length(0, a), 4, "length");
+        // zero-init readback
+        let mut zeros = [1i32; 4];
+        get_int_array_region(0, a, 0, 4, zeros.as_mut_ptr() as u64);
+        assert_eq!(zeros, [0; 4], "fresh array zero-initialized");
+        // set region with negatives + boundary values
+        let src: [i32; 4] = [-1, i32::MIN, i32::MAX, 42];
+        set_int_array_region(0, a, 0, 4, src.as_ptr() as u64);
+        let mut out = [0i32; 4];
+        get_int_array_region(0, a, 0, 4, out.as_mut_ptr() as u64);
+        assert_eq!(out, src, "full roundtrip preserves bits incl negatives");
+        // partial window: overwrite middle two only
+        let mid: [i32; 2] = [100, 200];
+        set_int_array_region(0, a, 1, 2, mid.as_ptr() as u64);
+        let mut out2 = [0i32; 4];
+        get_int_array_region(0, a, 0, 4, out2.as_mut_ptr() as u64);
+        assert_eq!(out2, [-1, 100, 200, 42], "partial window respected");
+        // partial read window
+        let mut out3 = [0i32; 2];
+        get_int_array_region(0, a, 2, 2, out3.as_mut_ptr() as u64);
+        assert_eq!(out3, [200, 42], "partial read window");
+    });
+}
+
+#[test]
 fn string_utf_marshalling_roundtrip_modified_utf8() {
     // JNI string marshalling pin (cont.7310): NewStringUTF /
     // GetStringUTFChars / GetStringUTFLength form the hottest
