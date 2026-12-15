@@ -47735,3 +47735,5 @@ cont.7661 — butterfly still sparse at 16s (flutter render broken). spencerpage
 cont.7662 — keepnc positive login render (auth-dependent). ical moderate; noto/pachli sparse.
 
 cont.7663 — meteocool PARTIAL: onboarding chain verified — hi-fi artwork, tapview CONTINUE fires (frame/center consistent here!), Location Access rationale correct, NOT NOW fires — but final map BLANK at 25s (webview-map render family). cointrend regression-check still renders positive; cyclestreets moderate.
+
+cont.7664 — sensor batch: batterytemperature renders plausible 30.0°C + graph axis (authenticity unverifiable, round number suspect); sensorkraken renders but PROBE tapview no-effect (frame/center inconsistent again); ehhelper/anothermonitor contentful renders; wattz/selinux moderate; waterreminder sparse.
