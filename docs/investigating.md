@@ -46746,3 +46746,5 @@ cont.7393 — mensaguthaben mixed: correct NFC-await degradation text but heavy 
 
 cont.7394 — bobball negative: menu overlap + miniaturized board (measure-collapse specimen).
 cont.7395 — claytablet partial: correct cuneiform-styled tool buttons but drawing canvas black-unverified.
+
+cont.7396 — NLWeer live-data flagship: correct Netherlands rain radar with accurate coastline + live precipitation patches over North Sea/provinces — live KNMI meteorological network pipeline end-to-end.
