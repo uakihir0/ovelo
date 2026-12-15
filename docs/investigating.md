@@ -48692,3 +48692,17 @@ outside tapped coordinates. The same SQLiteStatement gate covers Room's
 TransactionSQLiteStatement path — candidates for broader impact include
 every Room app's withTransaction blocks. F-Droid post-integrity stall
 NOT yet fixed by this (probe in progress — may be an independent wedge).
+
+cont.7774 — uhabits intro completion blocked by MISSING NAVIGATION CHROME:
+the AppIntro pager advances via swipes only through page 2 then halts,
+and critically the intro's bottom button bar (NEXT/DONE) never renders
+at all — no done affordance exists to tap. This is a missing-view
+rendering defect in the intro library's bottom-bar layout, not an input
+failure (swipes demonstrably reach the pager since pages 1→2 advanced).
+Same-page halt reproducible across scripts. F-Droid: tx-nesting fix does
+NOT break the post-integrity stall (7+ minutes, still zero network) —
+the cont.7763 scheduler-wake pin stands as the independent mechanism.
+K-9 'Upgrading databases' unchanged — its migration path does not use
+raw transaction verbs, consistent with the pure throughput wall.
+okhttp modes=[] persists unchanged post socket-validation lane fixes
+(#122-#124) — confirming independence from URL/port validation.
