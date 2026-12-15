@@ -48311,6 +48311,8 @@ paths). Honest caveats: bottom-nav label text clips ('Stopwatch' shows
 unverified beyond first paint, file list population in filemanager still
 unconfirmed (async-load family).
 
+cont.7750: defect #107 closed — SYSTEMIC: every blocking-queue class (ArrayBlockingQueue/LinkedBlockingQueue/SynchronousQueue/DelayQueue etc) was captured by the concurrent dispatch branch whose unhandled-name default returned None, cutting off the list lane — so size/peek/isEmpty/iterator/contains/clear silently unresolved for every producer-consumer queue in the wild (bounded offer/add-throws contracts worked only because they live in the concurrent branch). Default arm now delegates blocking-queue classes to list_call; executors still terminate. Throwable-chain probes healthy (message roundtrip, null message, initCause chain, (msg,cause) ctor, toString class+message format). Queue contract probes pin: bounded-full offer=false, add throws, FIFO order, empty poll null vs empty remove throws, peek nondestructive. Suite 1873.
+
 cont.7750 — Fossify Notes text-input workflow verified end-to-end: tap on
 the editor area focuses it, type injects 'Hello ovelo notes' which renders
 in the note, AND the action bar gains an undo arrow icon — the app's
@@ -48350,3 +48352,7 @@ correctly, cont.7745) — corruption is path/hierarchy-specific.
 Also: Glide album-art loads fail with FileNotFoundException on
 content://media/external/audio/albumart/ — the albumart content-provider
 backing is missing (musicplayer log).
+
+cont.7753: capture-fallthrough family scan completed — exotic collection surfaces (Vector/LinkedList/ArrayDeque/CopyOnWriteArrayList/LinkedBlockingQueue/HashSet/TreeSet/Stack) all healthy; the blocking-queue capture was the family's only instance.
+
+cont.7754: defect #108 closed — PrintStream/PrintWriter output into a ByteArrayOutputStream capture sink silently dropped to stderr; push_strbuf handled StrBuf and File sinks but not HostState::Bytes. The new PrintStream(baos) composition pattern (logging capture, byte composition) now lands in the capture buffer. ByteBuffer probes healthy (position/remaining tracking, overflow/underflow throws, flip semantics, big-endian default, clear reuse). Print probes pin: newline appending, decimal int form, no-throw contract, printf composition. ref census re-confirmed 8.00 allocs/896ns (evidence ref-confirm-cont7713.log.gz). Suite 1891.

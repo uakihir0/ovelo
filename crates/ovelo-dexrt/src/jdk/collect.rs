@@ -1935,6 +1935,13 @@ pub(crate) fn call(
                     std::thread::sleep(std::time::Duration::from_millis(1));
                 }
             }
+            // Blocking-queue classes are ALSO lists for storage —
+            // methods the concurrent branch does not implement
+            // (size/peek/isEmpty/iterator/contains/clear…) must fall
+            // through to the list lane instead of dying here, or every
+            // LinkedBlockingQueue/ArrayBlockingQueue loses its basic
+            // collection surface (defect #107).
+            _ if is_blocking_queue(class) => list_call(vm, name, sig, args)?,
             _ => None,
         }
     } else if class == "Ljava/util/EnumSet;" {
@@ -13881,6 +13888,221 @@ mod arrays_aslist_probe_tests {
         };
         let add = crate::jdk::call(&mut vm, "Ljava/util/Collections$EmptyList;", "add", "(Ljava/lang/Object;)Z", &[l, V::I32(1)]);
         assert!(matches!(add, Err(_)), "emptyList mutation must throw UOE");
+    }
+}
+
+mod exotic_collection_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn xvm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// For every exotic collection class: add one element, then size,
+    /// contains, isEmpty, iterator-hsNext must all resolve honestly.
+    /// (capture-fallthrough defect family — a dispatch branch that
+    /// claims the class but drops unhandled methods.)
+    fn exercise(vm: &mut crate::Vm, class: &str, backing_list: bool) {
+        let st = if backing_list { HostState::List(vec![]) } else { HostState::Empty };
+        let c = host(vm, class, st);
+        let a = jstr(vm, "elem");
+        let add = crate::jdk::call(vm, class, "add", "(Ljava/lang/Object;)Z", &[c, a]);
+        assert!(matches!(add, Ok(_)), "{class} add resolves");
+        let sz = crate::jdk::call(vm, class, "size", "", &[c]);
+        match sz {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "{class} size is honest"),
+            other => panic!("{class} size must resolve: err={} none={}", matches!(other, Err(_)), matches!(other, Ok(None))),
+        }
+        let ie = crate::jdk::call(vm, class, "isEmpty", "", &[c]);
+        match ie {
+            Ok(Some(Some(V::I32(0)))) => {}
+            other => panic!("{class} isEmpty must be false: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        let it = crate::jdk::call(vm, class, "iterator", "", &[c]);
+        match it {
+            Ok(Some(Some(V::Ref(h)))) if h != 0 => {}
+            other => panic!("{class} iterator must resolve: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+
+    #[test]
+    fn probe_vector_surface() {
+        let mut vm = xvm();
+        exercise(&mut vm, "Ljava/util/Vector;", true);
+    }
+
+    #[test]
+    fn probe_linkedlist_surface() {
+        let mut vm = xvm();
+        exercise(&mut vm, "Ljava/util/LinkedList;", true);
+    }
+
+    #[test]
+    fn probe_arraydeque_surface() {
+        let mut vm = xvm();
+        let q = host(&mut vm, "Ljava/util/ArrayDeque;", HostState::List(vec![]));
+        let a = jstr(&mut vm, "x");
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/ArrayDeque;", "offer", "", &[q, a]);
+        let sz = crate::jdk::call(&mut vm, "Ljava/util/ArrayDeque;", "size", "", &[q]);
+        match sz {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1),
+            other => panic!("ArrayDeque size must resolve: {}", matches!(other, Ok(None))),
+        }
+    }
+
+    #[test]
+    fn probe_copyonwrite_surface() {
+        let mut vm = xvm();
+        exercise(&mut vm, "Ljava/util/concurrent/CopyOnWriteArrayList;", true);
+    }
+
+    #[test]
+    fn probe_linkedblockingqueue_surface() {
+        let mut vm = xvm();
+        exercise(&mut vm, "Ljava/util/concurrent/LinkedBlockingQueue;", true);
+    }
+
+    #[test]
+    fn probe_hashset_surface() {
+        let mut vm = xvm();
+        exercise(&mut vm, "Ljava/util/HashSet;", true);
+    }
+
+    #[test]
+    fn probe_treeset_surface() {
+        let mut vm = xvm();
+        exercise(&mut vm, "Ljava/util/TreeSet;", true);
+    }
+
+    /// Stack push/pop/peek LIFO order.
+    #[test]
+    fn probe_stack_lifo() {
+        let mut vm = xvm();
+        let s = host(&mut vm, "Ljava/util/Stack;", HostState::List(vec![]));
+        let a = jstr(&mut vm, "bottom");
+        let b = jstr(&mut vm, "top");
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/Stack;", "push", "", &[s, a]);
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/Stack;", "push", "", &[s, b]);
+        let p = crate::jdk::call(&mut vm, "Ljava/util/Stack;", "pop", "", &[s]);
+        match p {
+            Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).as_deref(), Some("top"), "LIFO"),
+            _ => panic!("pop unresolved"),
+        }
+    }
+}
+
+mod blocking_queue_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn bvm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const ABQ: &str = "Ljava/util/concurrent/ArrayBlockingQueue;";
+
+    /// offer on a full bounded queue answers false, never drops silently.
+    #[test]
+    fn probe_bounded_queue_full_offer_false() {
+        let mut vm = bvm();
+        let q = host(&mut vm, ABQ, HostState::List(vec![]));
+        let _ = crate::jdk::call(&mut vm, ABQ, "<init>", "(I)V", &[q, V::I32(1)]);
+        let a = jstr(&mut vm, "x");
+        let r1 = crate::jdk::call(&mut vm, ABQ, "offer", "", &[q, a]);
+        match r1 {
+            Ok(Some(Some(V::I32(1)))) => {}
+            other => panic!("first offer must succeed: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        let b = jstr(&mut vm, "y");
+        let r2 = crate::jdk::call(&mut vm, ABQ, "offer", "", &[q, b]);
+        match r2 {
+            Ok(Some(Some(V::I32(0)))) => {}
+            other => panic!("offer on full queue must be false: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+
+    /// java contract: add on a full bounded queue throws
+    /// IllegalStateException (unlike offer).
+    #[test]
+    fn probe_bounded_queue_full_add_throws() {
+        let mut vm = bvm();
+        let q = host(&mut vm, ABQ, HostState::List(vec![]));
+        let _ = crate::jdk::call(&mut vm, ABQ, "<init>", "(I)V", &[q, V::I32(1)]);
+        let a = jstr(&mut vm, "x");
+        let _ = crate::jdk::call(&mut vm, ABQ, "offer", "", &[q, a]);
+        let b = jstr(&mut vm, "y");
+        let r = crate::jdk::call(&mut vm, ABQ, "add", "", &[q, b]);
+        assert!(matches!(r, Err(_)), "add on full queue must throw IllegalStateException");
+    }
+
+    /// poll on empty answers null; FIFO order preserved.
+    #[test]
+    fn probe_queue_fifo_and_empty_poll() {
+        let mut vm = bvm();
+        let q = host(&mut vm, ABQ, HostState::List(vec![]));
+        let _ = crate::jdk::call(&mut vm, ABQ, "<init>", "(I)V", &[q, V::I32(4)]);
+        let a = jstr(&mut vm, "first");
+        let b = jstr(&mut vm, "second");
+        let _ = crate::jdk::call(&mut vm, ABQ, "offer", "", &[q, a]);
+        let _ = crate::jdk::call(&mut vm, ABQ, "offer", "", &[q, b]);
+        let p1 = crate::jdk::call(&mut vm, ABQ, "poll", "", &[q]);
+        match p1 {
+            Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).as_deref(), Some("first"), "FIFO order"),
+            _ => panic!("poll unresolved"),
+        }
+        let _ = crate::jdk::call(&mut vm, ABQ, "poll", "", &[q]);
+        let p3 = crate::jdk::call(&mut vm, ABQ, "poll", "", &[q]);
+        match p3 {
+            Ok(Some(Some(V::Ref(0)))) | Ok(Some(None)) => {}
+            other => panic!("empty poll must answer null: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+
+    /// java contract: remove on empty throws NoSuchElementException
+    /// (unlike poll).
+    #[test]
+    fn probe_queue_empty_remove_throws() {
+        let mut vm = bvm();
+        let q = host(&mut vm, ABQ, HostState::List(vec![]));
+        let _ = crate::jdk::call(&mut vm, ABQ, "<init>", "(I)V", &[q, V::I32(2)]);
+        let r = crate::jdk::call(&mut vm, ABQ, "remove", "()Ljava/lang/Object;", &[q]);
+        assert!(matches!(r, Err(_)), "remove on empty must throw NoSuchElementException");
+    }
+
+    /// peek does not consume.
+    #[test]
+    fn probe_queue_peek_nondestructive() {
+        let mut vm = bvm();
+        let q = host(&mut vm, ABQ, HostState::List(vec![]));
+        let _ = crate::jdk::call(&mut vm, ABQ, "<init>", "(I)V", &[q, V::I32(2)]);
+        let a = jstr(&mut vm, "x");
+        let _ = crate::jdk::call(&mut vm, ABQ, "offer", "", &[q, a]);
+        let pk = crate::jdk::call(&mut vm, ABQ, "peek", "", &[q]);
+        assert!(matches!(pk, Ok(Some(Some(_)))), "peek resolves");
+        let sz = crate::jdk::call(&mut vm, ABQ, "size", "", &[q]);
+        match sz {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "peek does not consume"),
+            _ => panic!("size unresolved"),
+        }
     }
 }
 

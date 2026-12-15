@@ -13690,6 +13690,113 @@ mod strbuf_contract_probe_tests {
     }
 }
 
+mod throwable_chain_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn tvm2() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// new Exception(msg).getMessage() roundtrips.
+    #[test]
+    fn probe_exception_message_roundtrip() {
+        let mut vm = tvm2();
+        let e = host(&mut vm, "Ljava/lang/Exception;", HostState::Empty);
+        let m = jstr(&mut vm, "boom happened");
+        let _ = crate::jdk::call(&mut vm, "Ljava/lang/Exception;", "<init>", "(Ljava/lang/String;)V", &[e, m]);
+        let g = crate::jdk::call(&mut vm, "Ljava/lang/Exception;", "getMessage", "", &[e]);
+        match g {
+            Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).as_deref(), Some("boom happened")),
+            _ => panic!("getMessage unresolved"),
+        }
+    }
+
+    /// no-arg constructor: getMessage is null.
+    #[test]
+    fn probe_exception_null_message() {
+        let mut vm = tvm2();
+        let e = host(&mut vm, "Ljava/lang/Exception;", HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, "Ljava/lang/Exception;", "<init>", "()V", &[e]);
+        let g = crate::jdk::call(&mut vm, "Ljava/lang/Exception;", "getMessage", "", &[e]);
+        match g {
+            Ok(Some(Some(V::Ref(0)))) | Ok(Some(None)) => {}
+            other => panic!("no-arg exception must have null message: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+
+    /// initCause chains; getCause answers the cause.
+    #[test]
+    fn probe_exception_cause_chain() {
+        let mut vm = tvm2();
+        let cause = host(&mut vm, "Ljava/io/IOException;", HostState::Empty);
+        let cm = jstr(&mut vm, "disk full");
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/IOException;", "<init>", "(Ljava/lang/String;)V", &[cause, cm]);
+        let e = host(&mut vm, "Ljava/lang/RuntimeException;", HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, "Ljava/lang/RuntimeException;", "<init>", "()V", &[e]);
+        let _ = crate::jdk::call(&mut vm, "Ljava/lang/RuntimeException;", "initCause", "(Ljava/lang/Throwable;)Ljava/lang/Throwable;", &[e, cause]);
+        let g = crate::jdk::call(&mut vm, "Ljava/lang/RuntimeException;", "getCause", "", &[e]);
+        match g {
+            Ok(Some(Some(V::Ref(h)))) if h != 0 => {
+                let m2 = crate::jdk::call(&mut vm, "Ljava/lang/Throwable;", "getMessage", "", &[V::Ref(h)]);
+                match m2 {
+                    Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).as_deref(), Some("disk full"), "cause message preserved"),
+                    _ => panic!("cause message unresolved"),
+                }
+            }
+            other => panic!("getCause must answer the cause: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+
+    /// (msg, cause) constructor wires both.
+    #[test]
+    fn probe_exception_msg_cause_ctor() {
+        let mut vm = tvm2();
+        let cause = host(&mut vm, "Ljava/io/IOException;", HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/IOException;", "<init>", "()V", &[cause]);
+        let e = host(&mut vm, "Ljava/lang/RuntimeException;", HostState::Empty);
+        let m = jstr(&mut vm, "wrapped");
+        let _ = crate::jdk::call(&mut vm, "Ljava/lang/RuntimeException;", "<init>", "(Ljava/lang/String;Ljava/lang/Throwable;)V", &[e, m, cause]);
+        let g = crate::jdk::call(&mut vm, "Ljava/lang/RuntimeException;", "getMessage", "", &[e]);
+        match g {
+            Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).as_deref(), Some("wrapped")),
+            _ => panic!("ctor message unresolved"),
+        }
+        let c = crate::jdk::call(&mut vm, "Ljava/lang/RuntimeException;", "getCause", "", &[e]);
+        match c {
+            Ok(Some(Some(V::Ref(h)))) if h != 0 => {}
+            other => panic!("ctor cause must wire: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+
+    /// toString is ClassName: message format.
+    #[test]
+    fn probe_throwable_to_string() {
+        let mut vm = tvm2();
+        let e = host(&mut vm, "Ljava/lang/IllegalStateException;", HostState::Empty);
+        let m = jstr(&mut vm, "bad state");
+        let _ = crate::jdk::call(&mut vm, "Ljava/lang/IllegalStateException;", "<init>", "(Ljava/lang/String;)V", &[e, m]);
+        let t = crate::jdk::call(&mut vm, "Ljava/lang/IllegalStateException;", "toString", "", &[e]);
+        match t {
+            Ok(Some(Some(v))) => {
+                let s = sv(&vm, v).unwrap_or_default();
+                assert!(s.contains("IllegalStateException"), "toString carries class name: {s}");
+                assert!(s.contains("bad state"), "toString carries message: {s}");
+            }
+            _ => panic!("toString unresolved"),
+        }
+    }
+}
+
 mod number_parse_probe_tests {
     use crate::jdk::*;
     use crate::V;
