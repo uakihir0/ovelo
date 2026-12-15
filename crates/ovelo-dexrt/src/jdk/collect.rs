@@ -900,6 +900,152 @@ pub(crate) fn call(
         fieldupdater_call(vm, class, name, args)?
     } else if class.starts_with("Ljava/util/concurrent/atomic/") {
         atomic_call(vm, class, name, args)
+    } else if class == "Ljava/util/concurrent/Phaser;" {
+        // Flat-phaser semantics (no parent tree — guests virtually never
+        // tier): parties/arrived counters plus a monotonic phase. The
+        // phase advances when the arrived count reaches the registered
+        // count; termination follows the default onAdvance rule of
+        // zero registered parties.
+        let h = match args.first().copied() {
+            Some(V::Ref(h)) => h,
+            _ => 0,
+        };
+        let ph_i = |vm: &Vm, key: u32| match pseudo_get(vm, h, key) {
+            Some(V::I32(n)) => n,
+            _ => 0,
+        };
+        // advance one generation: reset arrivals, bump the phase, wake
+        // everyone parked on this phaser, apply the zero-parties
+        // termination rule.
+        fn phaser_advance(vm: &mut Vm, h: u32) {
+            let phase = match pseudo_get(vm, h, P_PH_PHASE) {
+                Some(V::I32(p)) => p,
+                _ => 0,
+            };
+            pseudo_set(vm, h, P_PH_ARRIVED, V::I32(0));
+            pseudo_set(vm, h, P_PH_PHASE, V::I32(phase + 1));
+            let parties = match pseudo_get(vm, h, P_PH_PARTIES) {
+                Some(V::I32(n)) => n,
+                _ => 0,
+            };
+            if parties <= 0 {
+                pseudo_set(vm, h, P_PH_TERMINATED, V::I32(1));
+            }
+            if let Some(waiters) = vm.queue_waiters.remove(&h) {
+                for w in waiters {
+                    vm.wake_runnable(w);
+                }
+            }
+        }
+        match name {
+            "<init>" => {
+                // Phaser() / Phaser(parties) — negative counts throw.
+                let n = args.get(1).copied().map(i32v).unwrap_or(0);
+                if n < 0 {
+                    return Err(vm.throw_builtin(
+                        "Ljava/lang/IllegalArgumentException;",
+                        &format!("negative parties: {n}"),
+                    ));
+                }
+                pseudo_set(vm, h, P_PH_PARTIES, V::I32(n));
+                pseudo_set(vm, h, P_PH_ARRIVED, V::I32(0));
+                pseudo_set(vm, h, P_PH_PHASE, V::I32(0));
+                Some(None)
+            }
+            "register" | "bulkRegister" => {
+                let n = if name == "register" { 1 } else { args.get(1).copied().map(i32v).unwrap_or(0) };
+                if n < 0 {
+                    return Err(vm.throw_builtin(
+                        "Ljava/lang/IllegalArgumentException;",
+                        &format!("negative registration: {n}"),
+                    ));
+                }
+                let cur = ph_i(vm, P_PH_PARTIES);
+                pseudo_set(vm, h, P_PH_PARTIES, V::I32(cur + n));
+                Some(Some(V::I32(ph_i(vm, P_PH_PHASE))))
+            }
+            "arrive" | "arriveAndDeregister" => {
+                // arrive answers the phase the arrival applies to; the
+                // trip happens when arrivals reach registrations.
+                let phase0 = ph_i(vm, P_PH_PHASE);
+                let parties = ph_i(vm, P_PH_PARTIES);
+                let arrived = ph_i(vm, P_PH_ARRIVED) + 1;
+                if name == "arriveAndDeregister" {
+                    pseudo_set(vm, h, P_PH_PARTIES, V::I32(parties - 1));
+                }
+                let effective = if name == "arriveAndDeregister" { parties - 1 } else { parties };
+                if effective <= 0 || arrived >= effective {
+                    phaser_advance(vm, h);
+                } else {
+                    pseudo_set(vm, h, P_PH_ARRIVED, V::I32(arrived));
+                }
+                Some(Some(V::I32(phase0)))
+            }
+            "arriveAndAwaitAdvance" | "awaitAdvance" | "awaitAdvanceInterruptibly" => {
+                let phase0 = if name == "arriveAndAwaitAdvance" {
+                    let p = ph_i(vm, P_PH_PHASE);
+                    let parties = ph_i(vm, P_PH_PARTIES);
+                    let arrived = ph_i(vm, P_PH_ARRIVED) + 1;
+                    if parties <= 0 || arrived >= parties {
+                        phaser_advance(vm, h);
+                    } else {
+                        pseudo_set(vm, h, P_PH_ARRIVED, V::I32(arrived));
+                    }
+                    p
+                } else {
+                    i32v(args.get(1).copied().unwrap_or(V::I32(-1)))
+                };
+                // Park until the phase moves past the arrival phase —
+                // same runnable-queue machinery as the barrier.
+                let runnable = vm.cur_runnable;
+                let can_suspend = runnable != 0 && vm.worker_yielders.contains_key(&runnable);
+                if can_suspend {
+                    loop {
+                        let now = ph_i(vm, P_PH_PHASE);
+                        let done = now != phase0
+                            || matches!(pseudo_get(vm, h, P_PH_TERMINATED), Some(V::I32(1)));
+                        if done {
+                            break;
+                        }
+                        vm.queue_waiters.entry(h).or_default().push(runnable);
+                        vm.park_waiters.insert(runnable);
+                        vm.parked_thread_runnable.insert(vm.cur_thread, runnable);
+                        crate::jdk::suspend_worker_until(vm, u64::MAX);
+                        if let Some(q) = vm.queue_waiters.get_mut(&h) {
+                            q.retain(|&x| x != runnable);
+                        }
+                        if vm.queue_waiters.get(&h).is_some_and(|q| q.is_empty()) {
+                            vm.queue_waiters.remove(&h);
+                        }
+                        // Single-stepping cooperative runtime: one park
+                        // cycle is the honest suspension point.
+                        break;
+                    }
+                    Some(Some(V::I32(ph_i(vm, P_PH_PHASE))))
+                } else {
+                    Some(Some(V::I32(ph_i(vm, P_PH_PHASE))))
+                }
+            }
+            "getPhase" => Some(Some(V::I32(ph_i(vm, P_PH_PHASE)))),
+            "getRegisteredParties" => Some(Some(V::I32(ph_i(vm, P_PH_PARTIES)))),
+            "getArrivedParties" => Some(Some(V::I32(ph_i(vm, P_PH_ARRIVED)))),
+            "getUnarrivedParties" => {
+                Some(Some(V::I32((ph_i(vm, P_PH_PARTIES) - ph_i(vm, P_PH_ARRIVED)).max(0))))
+            }
+            "isTerminated" => Some(Some(V::I32(
+                matches!(pseudo_get(vm, h, P_PH_TERMINATED), Some(V::I32(1))) as i32,
+            ))),
+            "forceTermination" => {
+                pseudo_set(vm, h, P_PH_TERMINATED, V::I32(1));
+                if let Some(waiters) = vm.queue_waiters.remove(&h) {
+                    for w in waiters {
+                        vm.wake_runnable(w);
+                    }
+                }
+                Some(None)
+            }
+            _ => return Ok(None),
+        }
     } else if class == "Ljava/util/concurrent/CyclicBarrier;" {
         // Real rendezvous: each awaiter parks on the barrier's waiter
         // queue; the last arriver runs the optional action, bumps the
@@ -14066,6 +14212,10 @@ mod properties_store_tests {
         );
     }
 }
+const P_PH_PARTIES: u32 = u32::MAX - 7008;
+const P_PH_ARRIVED: u32 = u32::MAX - 7009;
+const P_PH_PHASE: u32 = u32::MAX - 7010;
+const P_PH_TERMINATED: u32 = u32::MAX - 7011;
 const P_CB_PARTIES: u32 = u32::MAX - 7002;
 const P_CB_ARRIVED: u32 = u32::MAX - 7003;
 const P_CB_GEN: u32 = u32::MAX - 7004;
@@ -17171,6 +17321,112 @@ mod atomic_probe_tests {
         match g {
             Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).as_deref(), Some("v1"), "value unchanged after failed putIfAbsent"),
             _ => panic!("get unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod phaser_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    const PH: &str = "Ljava/util/concurrent/Phaser;";
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// java: negative constructor parties throw IllegalArgumentException.
+    #[test]
+    fn probe_phaser_negative_parties_throw() {
+        let mut vm = avm();
+        let p = host(&mut vm, PH, HostState::Empty);
+        let r = crate::jdk::call(&mut vm, PH, "<init>", "", &[p, V::I32(-1)]);
+        assert!(r.is_err(), "negative parties must throw");
+    }
+
+    /// register() grows the registered party count.
+    #[test]
+    fn probe_phaser_register_grows() {
+        let mut vm = avm();
+        let p = host(&mut vm, PH, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, PH, "<init>", "", &[p, V::I32(2)]);
+        let _ = crate::jdk::call(&mut vm, PH, "register", "", &[p]);
+        match crate::jdk::call(&mut vm, PH, "getRegisteredParties", "", &[p]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 3),
+            _ => panic!("getRegisteredParties unresolved"),
+        }
+    }
+
+    /// The phase trips exactly when arrivals reach registrations.
+    #[test]
+    fn probe_phaser_phase_advances_on_trip() {
+        let mut vm = avm();
+        let p = host(&mut vm, PH, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, PH, "<init>", "", &[p, V::I32(2)]);
+        let _ = crate::jdk::call(&mut vm, PH, "arrive", "", &[p]);
+        match crate::jdk::call(&mut vm, PH, "getPhase", "", &[p]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "one arrival of two does not trip"),
+            _ => panic!("getPhase unresolved"),
+        }
+        match crate::jdk::call(&mut vm, PH, "getArrivedParties", "", &[p]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1),
+            _ => panic!("getArrivedParties unresolved"),
+        }
+        let _ = crate::jdk::call(&mut vm, PH, "arrive", "", &[p]);
+        match crate::jdk::call(&mut vm, PH, "getPhase", "", &[p]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "second arrival trips the phase"),
+            _ => panic!("getPhase unresolved"),
+        }
+        match crate::jdk::call(&mut vm, PH, "getArrivedParties", "", &[p]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "arrivals reset for the new phase"),
+            _ => panic!("getArrivedParties unresolved"),
+        }
+    }
+
+    /// arriveAndDeregister shrinks registrations; draining to zero
+    /// terminates the phaser (default onAdvance rule).
+    #[test]
+    fn probe_phaser_deregister_terminates_at_zero() {
+        let mut vm = avm();
+        let p = host(&mut vm, PH, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, PH, "<init>", "", &[p, V::I32(1)]);
+        match crate::jdk::call(&mut vm, PH, "isTerminated", "", &[p]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0),
+            _ => panic!("isTerminated unresolved"),
+        }
+        let _ = crate::jdk::call(&mut vm, PH, "arriveAndDeregister", "", &[p]);
+        match crate::jdk::call(&mut vm, PH, "getRegisteredParties", "", &[p]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0),
+            _ => panic!("getRegisteredParties unresolved"),
+        }
+        match crate::jdk::call(&mut vm, PH, "isTerminated", "", &[p]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "zero parties terminates"),
+            _ => panic!("isTerminated unresolved"),
+        }
+    }
+
+    /// arriveAndAwaitAdvance with one party returns immediately with
+    /// the phase advanced.
+    #[test]
+    fn probe_phaser_await_single_party() {
+        let mut vm = avm();
+        let p = host(&mut vm, PH, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, PH, "<init>", "", &[p, V::I32(1)]);
+        let r = crate::jdk::call(&mut vm, PH, "arriveAndAwaitAdvance", "", &[p]);
+        assert!(r.is_ok(), "single-party await must not block forever");
+        match crate::jdk::call(&mut vm, PH, "getPhase", "", &[p]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1),
+            _ => panic!("getPhase unresolved"),
         }
     }
 }
