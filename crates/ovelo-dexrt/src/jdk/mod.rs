@@ -2465,6 +2465,21 @@ pub(crate) fn v_to_s(vm: &mut Vm, v: V) -> String {
                 if desc == "Ljava/math/BigInteger;" {
                     return math::big_integer_to_string(vm, h, 10);
                 }
+                // Collections unmodifiable/synchronized views delegate
+                // toString to the backing collection in the JDK — without
+                // it every wrapper renders as bare identity, which is how
+                // okhttp's TLS diagnostics printed 'modes=Collections$
+                // UnmodifiableList@hash' instead of the version list.
+                // P_UNMOD_BACKING lives in collect.rs as u32::MAX - 5333.
+                if desc.contains("Collections$") {
+                    if let Some(backing @ V::Ref(bh)) =
+                        pseudo_get(vm, h, u32::MAX - 5333)
+                    {
+                        if bh != 0 && bh != h {
+                            return v_to_s(vm, backing);
+                        }
+                    }
+                }
                 match state {
                     // ByteArrayOutputStream.toString serializes the buffer
                     // in the real JDK — without this the identity fallback
