@@ -1550,12 +1550,34 @@ pub(crate) fn primitive_type(o: &str) -> bool {
 /// carry them ("0.0f" crashed efis.pfd.ink's onResume).
 fn java_f64(t: &str) -> Result<f64, ()> {
     let tr = t.trim();
+    // java's NaN/Infinity literals are case-EXACT ("NaN", "Infinity",
+    // signed) — rust's parser additionally accepts case-insensitive
+    // "nan"/"inf"/"infinity", so inputs like parseDouble("inf") or
+    // parseDouble("NAN") must throw where rust would silently accept
+    // (cont.7377). Reject those forms unless they match java exactly.
+    let lower = tr.to_ascii_lowercase();
+    let is_special = lower.trim_start_matches(['+', '-']).starts_with("nan")
+        || lower.trim_start_matches(['+', '-']).starts_with("inf");
+    if is_special {
+        let (sign, body) = match tr.as_bytes().first() {
+            Some(b'+') => (1.0f64, &tr[1..]),
+            Some(b'-') => (-1.0f64, &tr[1..]),
+            _ => (1.0f64, tr),
+        };
+        return match body {
+            "NaN" => Ok(f64::NAN),
+            "Infinity" => Ok(sign * f64::INFINITY),
+            _ => Err(()),
+        };
+    }
     if let Ok(v) = tr.parse::<f64>() {
         return Ok(v);
     }
     if tr.len() > 1 {
         let (body, suffix) = tr.split_at(tr.len() - 1);
         if matches!(suffix, "f" | "F" | "d" | "D") {
+            // Specials can never reach here — the is_special pre-check
+            // already routed every nan/inf-prefixed input.
             return body.parse::<f64>().map_err(|_| ());
         }
     }
@@ -4562,24 +4584,57 @@ fn math_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
         }
         "addExact" | "subtractExact" | "multiplyExact" | "negateExact" | "incrementExact"
         | "decrementExact" | "toIntExact" => {
+            // java contract: the *Exact family THROWS ArithmeticException
+            // on overflow — that is their entire purpose. Plain wrapping
+            // arithmetic here silently corrupted overflow detection in
+            // crypto/financial/wire-format code (cont.7378). Width matters:
+            // the int overloads overflow at 32 bits, the long at 64.
             let wide = matches!(args[0], V::I64(_));
             let (a, b) = (
                 i64v(args[0]),
                 i64v(args.get(1).copied().unwrap_or(V::I64(0))),
             );
-            let v = match name {
-                "addExact" => a + b,
-                "subtractExact" => a - b,
-                "multiplyExact" => a * b,
-                "negateExact" => -a,
-                "incrementExact" => a + 1,
-                "decrementExact" => a - 1,
-                _ => a,
+            let overflow = |vm: &mut Vm| {
+                vm.throw_builtin("Ljava/lang/ArithmeticException;", "integer overflow")
             };
+            if name == "toIntExact" {
+                // toIntExact(long) — narrowing conversion, throws when
+                // the value does not fit in 32 bits. Its argument is
+                // always wide, so this check must precede the width split.
+                return Ok(Some(Some(match i32::try_from(a) {
+                    Ok(v) => V::I32(v),
+                    Err(_) => return Err(overflow(vm)),
+                })));
+            }
             if wide {
-                V::I64(v)
+                let r = match name {
+                    "addExact" => a.checked_add(b),
+                    "subtractExact" => a.checked_sub(b),
+                    "multiplyExact" => a.checked_mul(b),
+                    "negateExact" => a.checked_neg(),
+                    "incrementExact" => a.checked_add(1),
+                    "decrementExact" => a.checked_sub(1),
+                    _ => Some(a),
+                };
+                match r {
+                    Some(v) => V::I64(v),
+                    None => return Err(overflow(vm)),
+                }
             } else {
-                V::I32(v as i32)
+                let (a32, b32) = (a as i32, b as i32);
+                let r = match name {
+                    "addExact" => a32.checked_add(b32),
+                    "subtractExact" => a32.checked_sub(b32),
+                    "multiplyExact" => a32.checked_mul(b32),
+                    "negateExact" => a32.checked_neg(),
+                    "incrementExact" => a32.checked_add(1),
+                    "decrementExact" => a32.checked_sub(1),
+                    _ => Some(a32),
+                };
+                match r {
+                    Some(v) => V::I32(v),
+                    None => return Err(overflow(vm)),
+                }
             }
         }
         "random" => V::F64(
@@ -13125,6 +13180,64 @@ mod unicode_block_tests {
         let mut vm = vm();
         assert!(of(&mut vm, "(I)Ljava/lang/Character$UnicodeBlock;", -1).is_err());
         assert!(of(&mut vm, "(I)Ljava/lang/Character$UnicodeBlock;", 0x110000).is_err());
+    }
+
+    /// Math.*Exact overflow-throw pin (cont.7378): the Exact family was
+    /// plain wrapping arithmetic with no ArithmeticException — the entire
+    /// purpose of these methods is the throw. Failing-first oracles:
+    /// addExact(MAX_VALUE, 1), multiplyExact long overflow, negateExact
+    /// MIN_VALUE, toIntExact narrowing, plus the in-range results exact.
+    #[test]
+    fn math_exact_family_throws_on_overflow() {
+        let mut vm = vm();
+        // in-range results exact (int width)
+        let r = super::math_call(&mut vm, "addExact", &[V::I32(2), V::I32(3)]);
+        assert!(matches!(r, Ok(Some(Some(V::I32(5))))), "2+3=5");
+        // int overflow throws
+        let r = super::math_call(&mut vm, "addExact", &[V::I32(i32::MAX), V::I32(1)]);
+        assert!(r.is_err(), "addExact(MAX,1) must throw");
+        let r = super::math_call(&mut vm, "multiplyExact", &[V::I32(1 << 16), V::I32(1 << 16)]);
+        assert!(r.is_err(), "multiplyExact int overflow must throw");
+        let r = super::math_call(&mut vm, "negateExact", &[V::I32(i32::MIN)]);
+        assert!(r.is_err(), "negateExact(MIN) must throw");
+        let r = super::math_call(&mut vm, "incrementExact", &[V::I32(i32::MAX)]);
+        assert!(r.is_err(), "incrementExact(MAX) must throw");
+        // long width overflow throws
+        let r = super::math_call(&mut vm, "addExact", &[V::I64(i64::MAX), V::I64(1)]);
+        assert!(r.is_err(), "long addExact overflow must throw");
+        // long in-range exact
+        let r = super::math_call(&mut vm, "multiplyExact", &[V::I64(1 << 40), V::I64(1 << 20)]);
+        assert!(matches!(r, Ok(Some(Some(V::I64(x)))) if x == 1i64 << 60), "long multiply exact");
+        // toIntExact: narrowing overflow throws, in-range converts
+        let r = super::math_call(&mut vm, "toIntExact", &[V::I64(3_000_000_000)]);
+        assert!(r.is_err(), "toIntExact overflow must throw");
+        let r = super::math_call(&mut vm, "toIntExact", &[V::I64(42)]);
+        assert!(matches!(r, Ok(Some(Some(V::I32(42))))), "toIntExact(42)");
+    }
+
+    /// parseDouble case-exactness pin (cont.7377): java accepts ONLY the
+    /// exact literals "NaN"/"Infinity" (signed) — rust's parser also
+    /// accepts case-insensitive nan/inf/infinity, so inputs like "inf",
+    /// "NAN", "infinity" must throw NumberFormatException where rust
+    /// silently accepted. Input-validation branches depend on the throw.
+    #[test]
+    fn java_f64_specials_are_case_exact() {
+        // accepted exactly
+        assert!(super::java_f64("NaN").unwrap().is_nan());
+        assert_eq!(super::java_f64("Infinity").unwrap(), f64::INFINITY);
+        assert_eq!(super::java_f64("-Infinity").unwrap(), f64::NEG_INFINITY);
+        assert_eq!(super::java_f64("+Infinity").unwrap(), f64::INFINITY);
+        // rejected: every case variant and the short form
+        for bad in ["inf", "Inf", "INF", "infinity", "Infinityy", "NAN", "nan", "nAn", "-inf", "+nan", "inff", "NaNf"] {
+            assert!(super::java_f64(bad).is_err(), "{bad} must be rejected");
+        }
+        // ordinary numeric forms unaffected
+        assert_eq!(super::java_f64("1.5").unwrap(), 1.5);
+        assert_eq!(super::java_f64("1.5f").unwrap(), 1.5);
+        assert_eq!(super::java_f64(" 2.5 ").unwrap(), 2.5);
+        assert_eq!(super::java_f64("1e3").unwrap(), 1000.0);
+        // overflow to infinity is legal java (no exception)
+        assert_eq!(super::java_f64("1e999").unwrap(), f64::INFINITY);
     }
     #[test]
     fn reflective_invoke_boxes_primitive_boolean_return() {
