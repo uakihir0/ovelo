@@ -46543,3 +46543,7 @@ cont.7339 — ParkenDD LIVE Dresden parking flagship: real garages with live occ
 cont.7331 — aot_rejects_ineligible_opcodes_without_compiling + aot_compiled_long_arithmetic_exact pins GREEN (+2 tests, suite ~1497): ineligible float op correctly rejected w/ storm-guard intact; long arithmetic doubling beyond i32 exact. Next: scalar rotation; remaining AOT surface shrinking — mul/div/rem widths, shift ops, or pivot back to remaining jni/native lanes or concurrent-session surface gaps.
 
 cont.7340 — nyaapantsu easter-egg chain positive: correct Megumin splash → tap fires to correct main screen (correct lavender branding + correct Renge bitmap + correct upload FAB + loading spinner — async torrent list pending).
+
+cont.7333 — aot_compiled_sub_mul_operand_order + aot_compiled_shift_semantics pins GREEN (+2 tests, suite ~1499): operand order (7-3)*2=8 exact, shl through JIT. scalar census 4.00 (687ns — latency normal again) — evidence scalar-confirm-cont7331.log.gz. Next: suite hits ~1500 milestone — full revalidation + housekeeping; then remaining AOT widths or value.rs/zero-test lanes.
+
+cont.7334 — full-suite revalidation GREEN: 1477 passed 0 failed 19 ignored after all aot/jni additions merged with concurrent session work. Suite approaching 1500. Next: ref rotation; value.rs surface exploration for remaining unpinned helpers.
