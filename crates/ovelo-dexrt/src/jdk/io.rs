@@ -8265,7 +8265,95 @@ fn nio_file_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<
                     .unwrap_or_default();
                 Some(host(vm, class, HostState::Path(n)))
             }
-            "toAbsolutePath" | "normalize" => Some(host(vm, class, HostState::Path(path))),
+            "toAbsolutePath" => Some(host(vm, class, HostState::Path(path))),
+            "normalize" => {
+                // Lexical dot-segment collapse (java contract — no
+                // filesystem access): "." segments drop, ".." cancels
+                // the previous real segment but never climbs past the
+                // root or above a relative start. Apps normalizing
+                // untrusted zip entry names rely on exactly this to
+                // defend against traversal — identity normalize was a
+                // security-relevant lie.
+                let absolute = path.starts_with('/');
+                let mut out: Vec<&str> = vec![];
+                for seg in path.split('/') {
+                    match seg {
+                        "" | "." => {}
+                        ".." => {
+                            match out.last() {
+                                Some(&last) if last != ".." => {
+                                    out.pop();
+                                }
+                                _ => {
+                                    if !absolute {
+                                        out.push("..");
+                                    }
+                                }
+                            }
+                        }
+                        s => out.push(s),
+                    }
+                }
+                let mut joined = out.join("/");
+                if absolute {
+                    joined = format!("/{joined}");
+                }
+                if joined.is_empty() && !path.is_empty() {
+                    joined = if absolute { "/".into() } else { ".".into() };
+                }
+                Some(host(vm, class, HostState::Path(joined)))
+            }
+            "getName" => {
+                // getName(index) — the index-th name element.
+                let idx = i64v(args.get(1).copied().unwrap_or(V::I32(0))) as usize;
+                let segs: Vec<&str> = path.split('/').filter(|s| !s.is_empty()).collect();
+                match segs.get(idx) {
+                    Some(seg) => Some(host(vm, class, HostState::Path(seg.to_string()))),
+                    None => {
+                        return Err(vm.throw_builtin(
+                            "Ljava/lang/IllegalArgumentException;",
+                            "path name index out of range",
+                        ));
+                    }
+                }
+            }
+            "getNameCount" => {
+                let n = path.split('/').filter(|s| !s.is_empty()).count();
+                Some(V::I32(n as i32))
+            }
+            "subpath" => {
+                let begin = i64v(args.get(1).copied().unwrap_or(V::I32(0))) as usize;
+                let end = i64v(args.get(2).copied().unwrap_or(V::I32(0))) as usize;
+                let segs: Vec<&str> = path.split('/').filter(|s| !s.is_empty()).collect();
+                if begin >= end || end > segs.len() {
+                    return Err(vm.throw_builtin(
+                        "Ljava/lang/IllegalArgumentException;",
+                        "subpath range invalid",
+                    ));
+                }
+                Some(host(vm, class, HostState::Path(segs[begin..end].join("/"))))
+            }
+            "startsWith" | "endsWith" => {
+                let other = args.get(1).copied().unwrap_or(V::Ref(0));
+                let tail = path_text(vm, other).or_else(|| sv(vm, other)).unwrap_or_default();
+                let hit = if name == "startsWith" {
+                    if tail.starts_with('/') {
+                        path == tail || (path.starts_with(&tail)
+                            && (tail.ends_with('/') || path.len() == tail.len()
+                                || path.as_bytes().get(tail.len()) == Some(&b'/')))
+                    } else {
+                        // relative: segment-wise prefix of a relative path
+                        let a: Vec<&str> = path.split('/').filter(|s| !s.is_empty()).collect();
+                        let b: Vec<&str> = tail.split('/').filter(|s| !s.is_empty()).collect();
+                        b.len() <= a.len() && a[..b.len()] == b[..]
+                    }
+                } else {
+                    let a: Vec<&str> = path.split('/').filter(|s| !s.is_empty()).collect();
+                    let b: Vec<&str> = tail.split('/').filter(|s| !s.is_empty()).collect();
+                    b.len() <= a.len() && a[a.len() - b.len()..] == b[..]
+                };
+                Some(V::I32(hit as i32))
+            }
             "toFile" => Some(host(vm, "Ljava/io/File;", HostState::Path(path))),
             "getFileSystem" => Some(fw_singleton(vm, "Ljava/nio/file/FileSystem;")),
             _ => return Ok(None),
@@ -41648,6 +41736,89 @@ mod file_roundtrip_probe_tests {
         let b2 = crate::jdk::call(&mut vm, "Ljava/io/FileInputStream;", "read", "()I", &[fis]);
         assert!(matches!(b1, Ok(Some(Some(V::I32(65))))) && matches!(b2, Ok(Some(Some(V::I32(66))))),
             "append preserves: {:?}/{:?}", matches!(b1, Ok(Some(Some(V::I32(65))))), matches!(b2, Ok(Some(Some(V::I32(66))))));
+    }
+}
+
+#[cfg(test)]
+mod nio_path_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const P: &str = "Ljava/nio/file/Path;";
+
+    fn path_of(vm: &mut crate::Vm, s: &str) -> V {
+        host(vm, P, HostState::Path(s.to_string()))
+    }
+
+    fn call1(vm: &mut crate::Vm, name: &str, sig: &str, args: &[V]) -> String {
+        match crate::jdk::call(vm, P, name, sig, args) {
+            Ok(Some(Some(v))) => super::path_text(vm, v).or_else(|| sv(vm, v)).unwrap_or_default(),
+            _ => panic!("{name} unresolved"),
+        }
+    }
+
+    /// normalize collapses dot segments lexically — zip-entry traversal
+    /// defense depends on exact cancellation semantics.
+    #[test]
+    fn probe_path_normalize_dot_segments() {
+        let mut vm = avm();
+        let a = path_of(&mut vm, "/a/b/../c/./d");
+        assert_eq!(call1(&mut vm, "normalize", "", &[a]), "/a/c/d");
+        // relative .. never climbs above the start
+        let b = path_of(&mut vm, "a/../../b");
+        assert_eq!(call1(&mut vm, "normalize", "", &[b]), "../b");
+        // absolute .. clamps at root
+        let c = path_of(&mut vm, "/../x");
+        assert_eq!(call1(&mut vm, "normalize", "", &[c]), "/x");
+    }
+
+    /// getNameCount/getName/subpath expose the segment structure.
+    #[test]
+    fn probe_path_segment_accessors() {
+        let mut vm = avm();
+        let p = path_of(&mut vm, "/a/b/c");
+        match crate::jdk::call(&mut vm, P, "getNameCount", "", &[p]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 3),
+            _ => panic!("getNameCount unresolved"),
+        }
+        assert_eq!(call1(&mut vm, "getName", "", &[p, V::I32(1)]), "b");
+        assert_eq!(call1(&mut vm, "subpath", "", &[p, V::I32(1), V::I32(3)]), "b/c");
+    }
+
+    /// startsWith/endsWith are segment-wise, not string-prefix —
+    /// "/alpha" must not start with "/a".
+    #[test]
+    fn probe_path_prefix_segment_wise() {
+        let mut vm = avm();
+        let p = path_of(&mut vm, "/alpha/beta");
+        let abs_tail = path_of(&mut vm, "/a");
+        match crate::jdk::call(&mut vm, P, "startsWith", "", &[p, abs_tail]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "string-prefix must not count as path-prefix"),
+            _ => panic!("startsWith unresolved"),
+        }
+        let real = path_of(&mut vm, "/alpha");
+        match crate::jdk::call(&mut vm, P, "startsWith", "", &[p, real]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "true segment prefix"),
+            _ => panic!("startsWith unresolved"),
+        }
+        let tail = jstr(&mut vm, "beta");
+        match crate::jdk::call(&mut vm, P, "endsWith", "", &[p, tail]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "string form accepted"),
+            _ => panic!("endsWith unresolved"),
+        }
     }
 }
 
