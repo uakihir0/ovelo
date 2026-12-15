@@ -49026,3 +49026,5 @@ cont.7802: defect #136 closed — Class.getDeclaringClass/getEnclosingClass answ
 cont.7803: URI contract probes all healthy — RFC 3986 relative/absolute resolve, component extraction (scheme/host/path/query/fragment), dot-segment normalize, create-invalid IAE.
 
 cont.7804: regex flag contract probes all healthy — CASE_INSENSITIVE folding, DOTALL newline, MULTILINE line anchors (both directions), quoteReplacement $-escaping through replaceAll. Harness lesson: python triple-quoted strings interpret \n — use \\n or raw strings when emitting Rust source.
+
+cont.7805: StringJoiner contract probes all healthy — custom delimiter, prefix/suffix wrap, empty renders prefix+suffix.

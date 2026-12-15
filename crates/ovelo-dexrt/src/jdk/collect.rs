@@ -13992,6 +13992,78 @@ mod unmodifiable_tests {
 }
 
 #[cfg(test)]
+mod joiner_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn jvm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const SJ: &str = "Ljava/util/StringJoiner;";
+
+    /// Custom delimiter joins.
+    #[test]
+    fn probe_joiner_delimiter() {
+        let mut vm = jvm();
+        let j = host(&mut vm, SJ, HostState::StrBuf(String::new()));
+        let d = jstr(&mut vm, "|");
+        let _ = crate::jdk::call(&mut vm, SJ, "<init>", "(Ljava/lang/CharSequence;)V", &[j, d]);
+        let a = jstr(&mut vm, "a");
+        let b = jstr(&mut vm, "b");
+        let _ = crate::jdk::call(&mut vm, SJ, "add", "(Ljava/lang/CharSequence;)Ljava/util/StringJoiner;", &[j, a]);
+        let _ = crate::jdk::call(&mut vm, SJ, "add", "(Ljava/lang/CharSequence;)Ljava/util/StringJoiner;", &[j, b]);
+        let r = crate::jdk::call(&mut vm, SJ, "toString", "()Ljava/lang/String;", &[j]);
+        match r {
+            Ok(Some(Some(s))) => assert_eq!(v_to_s(&mut vm, s), "a|b"),
+            _ => panic!("toString unresolved"),
+        }
+    }
+
+    /// Prefix/suffix wrap the body.
+    #[test]
+    fn probe_joiner_prefix_suffix() {
+        let mut vm = jvm();
+        let j = host(&mut vm, SJ, HostState::StrBuf(String::new()));
+        let d = jstr(&mut vm, ",");
+        let pre = jstr(&mut vm, "[");
+        let suf = jstr(&mut vm, "]");
+        let _ = crate::jdk::call(&mut vm, SJ, "<init>", "(Ljava/lang/CharSequence;Ljava/lang/CharSequence;Ljava/lang/CharSequence;)V", &[j, d, pre, suf]);
+        let x = jstr(&mut vm, "x");
+        let _ = crate::jdk::call(&mut vm, SJ, "add", "(Ljava/lang/CharSequence;)Ljava/util/StringJoiner;", &[j, x]);
+        let r = crate::jdk::call(&mut vm, SJ, "toString", "()Ljava/lang/String;", &[j]);
+        match r {
+            Ok(Some(Some(s))) => assert_eq!(v_to_s(&mut vm, s), "[x]"),
+            _ => panic!("toString unresolved"),
+        }
+    }
+
+    /// Empty joiner renders prefix+suffix (java contract).
+    #[test]
+    fn probe_joiner_empty() {
+        let mut vm = jvm();
+        let j = host(&mut vm, SJ, HostState::StrBuf(String::new()));
+        let d = jstr(&mut vm, ",");
+        let pre = jstr(&mut vm, "<");
+        let suf = jstr(&mut vm, ">");
+        let _ = crate::jdk::call(&mut vm, SJ, "<init>", "(Ljava/lang/CharSequence;Ljava/lang/CharSequence;Ljava/lang/CharSequence;)V", &[j, d, pre, suf]);
+        let r = crate::jdk::call(&mut vm, SJ, "toString", "()Ljava/lang/String;", &[j]);
+        match r {
+            Ok(Some(Some(s))) => assert_eq!(v_to_s(&mut vm, s), "<>"),
+            _ => panic!("toString unresolved"),
+        }
+    }
+}
+
 mod sparse_probe_tests {
     use crate::jdk::*;
     use crate::V;
