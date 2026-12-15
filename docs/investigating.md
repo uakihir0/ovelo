@@ -48056,3 +48056,5 @@ cont.7704 — ShizuWall FUNCTIONAL: enumerates the actual installed-package inve
 cont.7705 — census wave continues: Lyrion (LMS music client) renders correct dark settings shell (server discovery, interface, orientation — left-clip family visible); decredaddressscanner contentful (286u); baldie wave earlier. Long-tail census ongoing at ~2 apps/40s for the fast-booting tier.
 
 cont.7706 — Shattered Pixel Dungeon present-but-blank at 25s (libGDX GL surface family — expected negative pending GL pipeline work); tictactoe/emmanuelmess nocap. Store note: shatteredpixel IS installed — popular-game tier present in inventory.
+
+cont.7707 — Diaguard (diabetes tracker) renders correct dark medical dashboard: First-visit prompt, Reminder-in, Average Day/Week/Month, Estimated HbA1c, No-data-available, green theme. piratedice nocap in fast window.
