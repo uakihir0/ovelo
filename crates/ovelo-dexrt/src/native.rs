@@ -12232,6 +12232,25 @@ mod chk_shim_tests {
         assert_eq!(seen, want_bias, "the fixture lib itself is reported");
         drop(lib);
     }
+
+    /// bionic __sF cells pin (cont.7301): guests declare
+    /// `extern FILE* __sF[]` and index it for stdin/stdout/stderr —
+    /// the three cells must be populated with distinct non-null host
+    /// FILE pointers or every printf-to-stdout guest crashes.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn sf_cells_are_populated_distinct_and_nonnull() {
+        let base = super::sf_cells();
+        assert_ne!(base, 0, "cells allocated");
+        let cells: Vec<usize> = (0..3)
+            .map(|i| unsafe { ((base + i * 8) as *const usize).read_unaligned() })
+            .collect();
+        for (i, c) in cells.iter().enumerate() {
+            assert_ne!(*c, 0, "cell {i} (stdin/stdout/stderr) non-null");
+        }
+        assert_ne!(cells[0], cells[1], "stdin != stdout FILE");
+        assert_ne!(cells[1], cells[2], "stdout != stderr FILE");
+    }
 }
 
 #[cfg(test)]
