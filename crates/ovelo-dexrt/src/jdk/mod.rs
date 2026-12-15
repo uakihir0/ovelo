@@ -5126,6 +5126,25 @@ pub(crate) fn universal(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &
                 }
             }
             if vm.cur_thread != 0 {
+                // java contract: a negative wait timeout is
+                // IllegalArgumentException — clamping to 0 converts the
+                // guest's arithmetic bug into wait-forever (a hang, the
+                // worst failure shape) instead of a loud fault.
+                match args.get(1).copied() {
+                    Some(V::I64(m)) if m < 0 => {
+                        return Err(vm.throw_builtin(
+                            "Ljava/lang/IllegalArgumentException;",
+                            &format!("wait negative timeout {m}"),
+                        ));
+                    }
+                    Some(V::I32(m)) if m < 0 => {
+                        return Err(vm.throw_builtin(
+                            "Ljava/lang/IllegalArgumentException;",
+                            &format!("wait negative timeout {m}"),
+                        ));
+                    }
+                    _ => {}
+                }
                 let timeout_ms = match args.get(1).copied() {
                     Some(V::I64(m)) => m.max(0),
                     Some(V::I32(m)) => (m as i64).max(0),
@@ -9869,6 +9888,40 @@ mod tests {
 }
 
 #[cfg(test)]
+mod wait_contract_tests {
+    use super::*;
+
+    /// negative Object.wait(timeout) is IllegalArgumentException —
+    /// clamping converted arithmetic bugs into wait-forever hangs.
+    #[test]
+    fn wait_negative_timeout_throws() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let obj = host(&mut vm, "Ljava/lang/Object;", HostState::Empty);
+        // cur_thread must be non-zero for the wait machinery.
+        let t = host(&mut vm, "Ljava/lang/Thread;", HostState::Empty);
+        if let V::Ref(th) = t {
+            vm.cur_thread = th;
+        }
+        let r = crate::jdk::call(
+            &mut vm,
+            "Ljava/lang/Object;",
+            "wait",
+            "(J)V",
+            &[obj, V::I64(-3)],
+        );
+        assert!(r.is_err(), "negative wait timeout must throw IAE");
+    }
+}
+
 mod fmt_float_tests {
     /// Oracle-verified java Double.toString/Float.toString vectors
     /// (cont.7362): the scientific/decimal threshold at 10^-3/10^7,
