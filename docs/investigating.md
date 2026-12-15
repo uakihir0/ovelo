@@ -48865,3 +48865,5 @@ classic view tree) and even tapview Play does not advance — consistent
 with the compose-hitframe defect. Both apps reinforce the same
 conclusion: compose hitframe + compose custom-canvas rendering are the
 two remaining blockers for the entire modern game tier.
+
+cont.7787: Optional + Iterator contract probes all healthy — ofNullable-empty/orElse-fallback/of-null-NPE/get-empty-throws/present-roundtrip/orElseThrow-empty; iterator walks/exhausted-throws/remove-writeback/remove-before-next-IllegalState/remove-twice-IllegalState. Even the IllegalState subfamily is correctly implemented.
