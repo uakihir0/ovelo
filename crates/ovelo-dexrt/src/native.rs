@@ -12010,6 +12010,22 @@ mod chk_shim_tests {
             assert_eq!(read(), before + 2, "data segment writable, mutations visible");
         }
     }
+
+    /// ELF constructor pin (cont.7288): DT_INIT_ARRAY entries must run
+    /// at load time — the fixture constructor sets ctor_ran = 77, so a
+    /// freshly loaded library must already observe 77 without any
+    /// explicit invocation. C++ static initializers in real JNI libs
+    /// depend on this.
+    #[test]
+    fn elf_loader_runs_init_array_constructors_at_load() {
+        let elf = include_bytes!("../tests/fixtures/elftest-aarch64.so");
+        let lib = super::load_so("elftest-ctor", elf).expect("fixture .so loads");
+        unsafe {
+            let read_ctor: extern "C" fn() -> i32 =
+                std::mem::transmute(lib.sym("read_ctor_ran").expect("read_ctor_ran"));
+            assert_eq!(read_ctor(), 77, "constructor ran at load time");
+        }
+    }
 }
 
 #[cfg(test)]
