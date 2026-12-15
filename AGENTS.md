@@ -167,3 +167,20 @@ Symptoms of the poisoning: curl exit 000, "TLS handshake timeout",
 `gh` hanging silently. Check `pgrep -f ghproxy.py` first and restart it
 if dead. If the hardcoded IPs ever rot, find fresh ones via
 `nslookup github.com` on an untampered network (GitHub uses 140.82.x.x).
+
+## Identity-semantics defects (hard-won, cont.7452)
+
+- JDK-identity-sensitive callers (cache keys, `==` comparisons) silently
+  break when host factories mint fresh objects per call. kotlin-reflect's
+  moduleByClassLoader keys RuntimeModuleData on ClassLoader IDENTITY via
+  WeakClassLoaderBox — ovelo returning a fresh ClassLoader object per
+  getClassLoader() call meant the cache never hit and every primitive
+  typeOf re-parsed the whole kotlin_builtins bundle (~21K protos, ~85s
+  interpreted). Fix: fw_singleton for all ClassLoader sites. Audit any
+  host-object-producing getter for singleton semantics before trusting
+  library-level caching behavior.
+- "Infinite grind" vs "slow": distinguish via repeated counter sampling
+  (OVELO_HITDBG deltas across two dumps), not one-shot stack dumps — the
+  typeOf "infinite loop" was finite-but-85s per iteration.
+- OVELO_HITDBG=name-substr[,substr2] counts method entries at exec_frame;
+  eprintln-dumps every 10M steps — survives pkills, unlike stdout tracing.
