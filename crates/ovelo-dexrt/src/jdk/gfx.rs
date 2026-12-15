@@ -1249,9 +1249,10 @@ pub(crate) fn rec(vm: &mut Vm, canvas: V, op: CanvasOp) {
         };
         if !matches!(d.as_str(), "S" | "s" | "t" | "m" | "c") {
             let tdim = match pseudo_get(vm, h, PK_TARGET) {
-                Some(V::Ref(th)) if th != 0 => match super::android::bitmap_dims(vm, V::Ref(th)) {
-                    (bw, bh) => format!(" tgt{bw}x{bh}"),
-                },
+                Some(V::Ref(th)) if th != 0 => {
+                    let (bw, bh) = super::android::bitmap_dims(vm, V::Ref(th));
+                    format!(" tgt{bw}x{bh}")
+                }
                 _ => String::new(),
             };
             eprintln!("[op] h{h}{tdim} {d}");

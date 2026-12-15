@@ -416,7 +416,9 @@ fn chain_code_kind(code: i32) -> &'static str {
 /// plus every stage in application order. The first entry is the original
 /// flatMap/mapMulti stage; later entries were appended by downstream
 /// element-wise or positional intermediate operations.
-fn stream_chain_parts(vm: &Vm, this: V) -> Option<(V, Vec<(i32, V, i32)>)> {
+type StreamChainEntry = (i32, V, i32);
+
+fn stream_chain_parts(vm: &Vm, this: V) -> Option<(V, Vec<StreamChainEntry>)> {
     let V::Ref(h) = this else { return None };
     let src = pseudo_get(vm, h, P_STREAM_FMAP_SRC)?;
     if crate::jdk::is_null(src) {
@@ -559,7 +561,7 @@ fn chain_sink_emit(vm: &mut Vm, item: V, sink: &mut ChainSink) -> Rt<bool> {
 fn chain_expand(
     vm: &mut Vm,
     item: V,
-    entries: &[(i32, V, i32)],
+    entries: &[StreamChainEntry],
     idx: usize,
     state: &mut Vec<usize>,
     sink: &mut ChainSink,
@@ -721,7 +723,7 @@ fn chain_eval(vm: &mut Vm, this: V, sink: &mut ChainSink) -> Rt<Option<()>> {
     Ok(Some(()))
 }
 
-fn chain_eval_inner(vm: &mut Vm, src: V, entries: &[(i32, V, i32)], sink: &mut ChainSink) -> Rt<()> {
+fn chain_eval_inner(vm: &mut Vm, src: V, entries: &[StreamChainEntry], sink: &mut ChainSink) -> Rt<()> {
     // A limit(0) anywhere in the chain means no element can ever pass:
     // java pulls nothing upstream at all, so a throwing mapper must
     // never run. The stream evaluates as empty for every terminal.
@@ -943,7 +945,7 @@ fn summary_stats_fresh(kind: &str) -> Vec<V> {
 /// Neumaier compensated summation step, exactly the JDK's
 /// sumWithCompensation: the rounding error of each addition is captured
 /// in the compensation slot so small terms survive cancellation.
-fn sum_with_compensation(items: &mut Vec<V>, value: f64) {
+fn sum_with_compensation(items: &mut [V], value: f64) {
     let sum = match items.get(1).copied().unwrap_or(V::F64(0.0)) {
         V::F64(x) => x,
         _ => 0.0,
@@ -1030,7 +1032,7 @@ fn summary_stats_store(vm: &mut Vm, v: V, items: Vec<V>) {
     }
 }
 
-fn summary_stats_accept_items(vm: &mut Vm, kind: &str, items: &mut Vec<V>, v: V) {
+fn summary_stats_accept_items(vm: &mut Vm, kind: &str, items: &mut [V], v: V) {
     let (iv, fv) = num_pair(vm, v);
     let count = match items[0] {
         V::I64(c) => c,
@@ -1094,7 +1096,7 @@ fn summary_stats_accept_items(vm: &mut Vm, kind: &str, items: &mut Vec<V>, v: V)
     }
 }
 
-fn summary_stats_combine_items(kind: &str, items: &mut Vec<V>, other: &[V]) {
+fn summary_stats_combine_items(kind: &str, items: &mut [V], other: &[V]) {
     if other.len() != 6 {
         return;
     }

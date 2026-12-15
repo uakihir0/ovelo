@@ -63,10 +63,10 @@ impl ClassItem {
     }
 }
 
-/// Unicode mark subcategories as inclusive char ranges — generated
-/// from `java.lang.Character` type data (same provenance as the Nd
-/// zero-digit table in io.rs). `\p{M}` unions all three; the `Mn`/`Mc`/
-/// `Me` subcategories stay precise like java.util.regex.
+// Unicode mark subcategories as inclusive char ranges — generated
+// from `java.lang.Character` type data (same provenance as the Nd
+// zero-digit table in io.rs). `\p{M}` unions all three; the `Mn`/`Mc`/
+// `Me` subcategories stay precise like java.util.regex.
 
 const MN_RANGES: [(char, char); 346] = [
     ('\u{300}', '\u{36f}'), ('\u{483}', '\u{487}'), ('\u{591}', '\u{5bd}'), ('\u{5bf}', '\u{5bf}'),
@@ -2254,7 +2254,6 @@ impl Rx {
     /// Leftmost-first search for a match starting at or after `from`
     /// (inside region `lo..hi`). `anchored` pins the start to `from`;
     /// `full` additionally requires the match to end at `hi`.
-    #[allow(clippy::too_many_arguments)]
     /// `ahi` is the end of input ANCHORS see — normally `hi`, but a
     /// lookbehind truncates `hi` to the assertion position so nothing
     /// consumes past it while `^`/`$` inside still read the real end.

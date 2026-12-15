@@ -9540,16 +9540,16 @@ mod va_printf {
             let need = count_va_slots(fmt) + 2;
             let mut va = [0u64; 64];
             let mut n = 0usize;
-            for i in first..8 {
+            for slot in x.iter().skip(first) {
                 if n >= need {
                     break;
                 }
-                va[n] = x[i];
+                va[n] = *slot;
                 n += 1;
             }
             let mut si = 0usize;
             while n < need && si < 56 {
-                va[n] = (stack_args as *const u64).add(si).read();
+                va[n] = stack_args.add(si).read();
                 n += 1;
                 si += 1;
             }
@@ -11666,26 +11666,22 @@ mod chk_shim_tests {
         let mut buf = *b"abcdefghij0123456789";
         let base = buf.as_mut_ptr() as usize;
         // Forward overlap: dst = src+2, copy 10 bytes
-        unsafe {
-            super::sh_memmove_chk(
-                (base + 2) as *mut c_void,
-                base as *const c_void,
-                10,
-                buf.len(),
-            );
-        }
+        super::sh_memmove_chk(
+            (base + 2) as *mut c_void,
+            base as *const c_void,
+            10,
+            buf.len(),
+        );
         assert_eq!(&buf[2..12], b"abcdefghij", "forward overlap exact");
         // Backward overlap: dst = src-2 on a fresh buffer
         let mut buf2 = *b"abcdefghij0123456789";
         let base2 = buf2.as_mut_ptr() as usize;
-        unsafe {
-            super::sh_memmove_chk(
-                base2 as *mut c_void,
-                (base2 + 2) as *const c_void,
-                10,
-                buf2.len(),
-            );
-        }
+        super::sh_memmove_chk(
+            base2 as *mut c_void,
+            (base2 + 2) as *const c_void,
+            10,
+            buf2.len(),
+        );
         assert_eq!(&buf2[0..10], b"cdefghij01", "backward overlap exact");
     }
 
@@ -11695,14 +11691,12 @@ mod chk_shim_tests {
     fn sh_memcpy_chk_within_capacity_copies_exact() {
         let src = *b"0123456789abcdef";
         let mut dst = [0u8; 16];
-        let rc = unsafe {
-            super::sh_memcpy_chk(
-                dst.as_mut_ptr() as *mut c_void,
-                src.as_ptr() as *const c_void,
-                16,
-                16,
-            )
-        };
+        let rc = super::sh_memcpy_chk(
+            dst.as_mut_ptr() as *mut c_void,
+            src.as_ptr() as *const c_void,
+            16,
+            16,
+        );
         assert_eq!(rc, dst.as_mut_ptr() as *mut c_void, "returns dst");
         assert_eq!(dst, src, "byte-exact copy within capacity");
     }
@@ -11735,9 +11729,7 @@ mod chk_shim_tests {
     #[test]
     fn sh_memset_chk_within_capacity_fills_exact() {
         let mut buf = [0xffu8; 16];
-        let rc = unsafe {
-            super::sh_memset_chk(buf.as_mut_ptr() as *mut c_void, 0x41, 8, 16)
-        };
+        let rc = super::sh_memset_chk(buf.as_mut_ptr() as *mut c_void, 0x41, 8, 16);
         assert_eq!(rc, buf.as_mut_ptr() as *mut c_void, "returns dst");
         assert_eq!(&buf[..8], &[0x41u8; 8], "first 8 filled");
         assert_eq!(&buf[8..], &[0xffu8; 8], "tail untouched");
