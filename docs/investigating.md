@@ -48525,3 +48525,18 @@ pipeline is onboarding-gated/flaky. Discriminator probe with onboarding
 input injection follows.
 
 cont.7761: defect #112 merge conflict resolution recovered a destructive regex deletion (dropping the duplicate optional probe mod spanned from the original mod through the duplicate, wiping intermediate test mods — the parallel session's intact lineage healed it in the union merge; lesson: verify regex deletions by test-count comparison before committing). Stream terminal ops probe-verified healthy (count, findFirst present/empty). Enum contracts healthy (name/ordinal/compareTo ordinal ordering). shallow census re-confirmed 5.02 allocs/1099ns (evidence shallow-confirm-cont7761.log.gz). Suite 1918+.
+
+cont.7762 — F-Droid stall is INPUT-INDEPENDENT: a second probe with
+onboarding tap injection stalls at the exact same line — 'Database
+integrity check passed' then total silence. The onboarding-gate theory
+weakens (caveat: inputdbg was not enabled so tap delivery is
+unconfirmed). Post-integrity the real worker queries repositories via
+Room then fetches the index — the silence is consistent with the
+Room/coroutine wedge family: the suspend-resume chain never continues.
+This is a REGRESSION versus the verified full-pipeline completion (WAL
+208MB, cont-era) — journal scan needed to bisect which lane commit
+broke it. CENSUS NOTE: widget-only apps (ubuntucountdownwidget,
+miracastwidget, simpledecredwidget) correctly show NOWIN — they have
+no launcher activity by design; exclude widget-apps from wedge counts.
+OpenCloud renders bottom-nav (Files/Links/Uploads/Offline) + hamburger
+with correct theme but blank content area — async-fill shell.
