@@ -1399,8 +1399,7 @@ fn replay_guest_ops(c: &mut Canvas, ops: &[ovelo_dexrt::CanvasOp]) {
     let mut mats: Vec<[f32; 6]> = Vec::new();
     let paintdbg = std::env::var_os("OVELO_PAINTDBG").is_some();
     let replayfull = std::env::var_os("OVELO_REPLAYFULL").is_some();
-    let mut opidx = 0usize;
-    for op in ops {
+    for (opidx, op) in ops.iter().enumerate() {
         if paintdbg && opidx < 3 {
             eprintln!("[replaydbg] op {:?}", op);
         }
@@ -1435,7 +1434,6 @@ fn replay_guest_ops(c: &mut Canvas, ops: &[ovelo_dexrt::CanvasOp]) {
             };
             eprintln!("[replayfull] #{opidx} {desc}");
         }
-        opidx += 1;
         match op {
             O::Save => {
                 mats.push(mat);
