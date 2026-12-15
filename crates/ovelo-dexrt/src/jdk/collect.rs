@@ -13944,10 +13944,11 @@ mod map_order_probe_tests {
         let mut vm = mvm();
         let q = host(&mut vm, LBQ, HostState::List(vec![]));
         let r = crate::jdk::call(&mut vm, LBQ, "remove", "()Ljava/lang/Object;", &[q]);
-        assert!(matches!(r, Err(_)), "remove empty must throw NoSuchElement");
+        assert!(r.is_err(), "remove empty must throw NoSuchElement");
     }
 }
 
+#[cfg(test)]
 mod atomic_probe_tests2 {
     use crate::jdk::*;
     use crate::V;
@@ -14000,6 +14001,7 @@ mod atomic_probe_tests2 {
     }
 }
 
+#[cfg(test)]
 mod latch_probe_tests {
     use crate::jdk::*;
     use crate::V;
@@ -14037,7 +14039,7 @@ mod latch_probe_tests {
         let mut vm = lvm();
         let l = host(&mut vm, CDL, HostState::Empty);
         let r = crate::jdk::call(&mut vm, CDL, "<init>", "(I)V", &[l, V::I32(-1)]);
-        assert!(matches!(r, Err(_)), "negative count must throw");
+        assert!(r.is_err(), "negative count must throw");
     }
 
     /// countDown below zero is a no-op per java (count never goes negative).
@@ -14072,7 +14074,7 @@ mod latch_probe_tests {
         let mut vm = lvm();
         let sm = host(&mut vm, SEM, HostState::Empty);
         let r = crate::jdk::call(&mut vm, SEM, "<init>", "(I)V", &[sm, V::I32(-3)]);
-        assert!(matches!(r, Err(_)), "negative permits must throw");
+        assert!(r.is_err(), "negative permits must throw");
     }
 
     /// tryAcquire on empty semaphore returns false rather than blocking.
@@ -14086,6 +14088,7 @@ mod latch_probe_tests {
     }
 }
 
+#[cfg(test)]
 mod sublist_probe_tests {
     use crate::jdk::*;
     use crate::V;
