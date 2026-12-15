@@ -49068,6 +49068,18 @@ halves unmoved, attemptStamp, markable boolean tags, adder
 increment/decrement/add sums, sumThenReset pre-reset answer + post-reset
 zero, double-width accumulation. Suite 2174 green.
 
+cont.7794 — Fossify Calendar deep chain VERIFIED: month view renders
+accurately (December grid, today 15 highlighted, correct weekday
+headers) → tapview on the FAB opened the Task/Event speed-dial →
+clickview "Event" opened the full New Event form (title/location/
+description fields, correct current date December 15 (Tue) 03:00 PM,
+default 10-min reminder, repetition row) → typed "test event" landed
+in the title field. Fidelity defects: month-name header shows two
+overlapping labels (November+December z-collision), ALL-DAY switch
+overlaps its label, search field swallowed typed text in round one
+because the event form wasn't open yet (harness sequencing note:
+verify navigation completed before typing).
+
 cont.7808 (defect: executor-future isCancelled constant-false + lane
 shadowing lesson): probes for the executor future state machine caught
 cancel() answering true while isCancelled forever answered false —
