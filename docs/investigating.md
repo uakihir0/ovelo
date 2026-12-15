@@ -47719,3 +47719,5 @@ collect/android/native .rs that concurrent sessions pushed to main
 (lib builds broken: testdex is testkit-only).
 
 cont.7658 — F-DROID REGRESSION EVIDENCE (user-reported): at 85s+ repo update never completes, UI stuck on "updating app repositories..." spinner. Log analysis: RepoUpdateWorker reports SUCCESS but ZERO download/fetch activity in logs — worker short-circuits without fetching (or fetch silently no-ops), repo DB stays empty, UI spins forever. The app list appearing in the past is a REAL REGRESSION or freshly-broken fetch path. Network family / worker-dataflow defect — priority flag for runtime lane.
+
+cont.7659 — voyagerfiles navigation CAUSALLY VALIDATED via no-input control: control run stays on home screen, so cont.7654's file-listing navigation IS input-caused despite missing tapview-match line (resolution succeeded silently or fallback hit). Storage value live-changed 112.3→112.4 GB between runs — real introspection. connectbot Add host tapview no-match; pcinpact/ttorrent/rssreader sparse.
