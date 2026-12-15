@@ -3915,6 +3915,22 @@ pub(crate) fn call(
                             // the constant-1 default made every pending
                             // future report completion before complete().
                             ("isDone", None) => 0,
+                            // java: a successful cancel() must read back
+                            // through isCancelled — the constant-false
+                            // answer here contradicted cancel's own true
+                            // (defect: guests verifying cancellation
+                            // re-ran "cancelled" work). cancel() marks
+                            // the future with the "cancelled" sentinel
+                            // string in P_DATA; completeExceptionally
+                            // stores a throwable object there instead,
+                            // so the string comparison distinguishes them.
+                            ("isCancelled", _) => match args.first() {
+                                Some(V::Ref(h)) => match pseudo_get(vm, *h, P_DATA) {
+                                    Some(v) => (sv(vm, v).as_deref() == Some("cancelled")) as i32,
+                                    _ => 0,
+                                },
+                                _ => 0,
+                            },
                             _ => 0,
                         })))
                     } else if name == "complete" {

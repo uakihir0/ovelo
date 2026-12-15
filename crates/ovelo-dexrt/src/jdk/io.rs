@@ -42349,7 +42349,7 @@ mod array_range_probe_tests {
     #[test]
     fn probe_fos_write_array_negative_off_throws() {
         let mut vm = avm();
-        let path = jstr(&mut vm, "rt-range.bin");
+        let path = jstr(&mut vm, "rt-range-negative.bin");
         let fos = host(&mut vm, "Ljava/io/FileOutputStream;", HostState::Empty);
         let _ = crate::jdk::call(&mut vm, "Ljava/io/FileOutputStream;", "<init>", "(Ljava/lang/String;)V", &[fos, path]);
         let arr = vm.alloc_array("B", vec![V::I32(1), V::I32(2), V::I32(3)]);
@@ -42361,7 +42361,7 @@ mod array_range_probe_tests {
     #[test]
     fn probe_fos_write_array_overflow_throws() {
         let mut vm = avm();
-        let path = jstr(&mut vm, "rt-range.bin");
+        let path = jstr(&mut vm, "rt-range-overflow.bin");
         let fos = host(&mut vm, "Ljava/io/FileOutputStream;", HostState::Empty);
         let _ = crate::jdk::call(&mut vm, "Ljava/io/FileOutputStream;", "<init>", "(Ljava/lang/String;)V", &[fos, path]);
         let arr = vm.alloc_array("B", vec![V::I32(1), V::I32(2), V::I32(3)]);
@@ -42373,13 +42373,13 @@ mod array_range_probe_tests {
     #[test]
     fn probe_fos_write_array_valid_window() {
         let mut vm = avm();
-        let path = jstr(&mut vm, "rt-range.bin");
+        let path = jstr(&mut vm, "rt-range-valid.bin");
         let fos = host(&mut vm, "Ljava/io/FileOutputStream;", HostState::Empty);
         let _ = crate::jdk::call(&mut vm, "Ljava/io/FileOutputStream;", "<init>", "(Ljava/lang/String;)V", &[fos, path]);
         let arr = vm.alloc_array("B", vec![V::I32(9), V::I32(8), V::I32(7)]);
         let _ = crate::jdk::call(&mut vm, "Ljava/io/FileOutputStream;", "write", "([BII)V", &[fos, arr, V::I32(1), V::I32(2)]);
         let _ = crate::jdk::call(&mut vm, "Ljava/io/FileOutputStream;", "close", "", &[fos]);
-        let path2 = jstr(&mut vm, "rt-range.bin");
+        let path2 = jstr(&mut vm, "rt-range-valid.bin");
         let fis = host(&mut vm, "Ljava/io/FileInputStream;", HostState::Empty);
         let _ = crate::jdk::call(&mut vm, "Ljava/io/FileInputStream;", "<init>", "(Ljava/lang/String;)V", &[fis, path2]);
         let b1 = crate::jdk::call(&mut vm, "Ljava/io/FileInputStream;", "read", "()I", &[fis]);
