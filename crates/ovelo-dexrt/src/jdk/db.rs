@@ -286,6 +286,41 @@ fn commit_or_rollback(conn: &mut rusqlite::Connection, ok: bool) -> rusqlite::Re
 /// `SQLiteStatement.execute` — not `beginTransaction` — and
 /// `RoomDatabase.inTransaction` would read an empty stack and let
 /// `assertNotSuspendingTransaction` throw inside `withTransaction`.
+/// Transaction-control verbs arriving as RAW sql must nest exactly the
+/// way begin/endTransaction already do: only the outermost level talks
+/// to sqlite. uhabits' MigrationHelper executes literal `begin
+/// transaction` statements inside the runtime-driven migration
+/// transaction — executing them against sqlite throws "cannot start a
+/// transaction within a transaction" and the whole migration dies, even
+/// though the depth tracking itself nests correctly. Returns true when
+/// the statement is a tx-control verb that must NOT hit sqlite because
+/// an outer level owns the real transaction.
+fn tx_gate_skip(d: &Db, sql: &str) -> bool {
+    let mut it = sql.split_whitespace();
+    let verb = it.next().unwrap_or_default().trim_end_matches(';');
+    if verb.eq_ignore_ascii_case("begin") {
+        // A begin inside an open transaction owns nothing at the sqlite
+        // level — the outer BEGIN is the real one.
+        return !d.tx_stack.is_empty();
+    }
+    if verb.eq_ignore_ascii_case("commit") || verb.eq_ignore_ascii_case("end") {
+        // Only the outermost commit talks to sqlite; inner levels are
+        // bookkeeping. Deeper than one level means an outer frame owns
+        // the real transaction.
+        return d.tx_stack.len() > 1;
+    }
+    if verb.eq_ignore_ascii_case("rollback") {
+        // `ROLLBACK TO savepoint` is legal nested sql and must execute;
+        // a plain ROLLBACK nests like COMMIT.
+        let second = it.next().unwrap_or_default().trim_end_matches(';');
+        if second.eq_ignore_ascii_case("to") {
+            return false;
+        }
+        return d.tx_stack.len() > 1;
+    }
+    false
+}
+
 fn track_tx_sql(d: &mut Db, sql: &str) {
     let mut it = sql.split_whitespace();
     // Single-word statements arrive with their `;` — `COMMIT;`
@@ -1613,7 +1648,12 @@ fn sqlite_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 eprintln!("[sqldbg-exec] {}", &sql[..sql.len().min(300)]);
             }
             let db = conn_of(vm, this)?;
-            if let Some(&binds) = args.get(2).filter(|b| !is_null(**b)) {
+            let tx_skip = tx_gate_skip(&db.borrow(), &sql);
+            if tx_skip {
+                if crate::dbg_flag("OVELO_SQLDBG") {
+                    eprintln!("[sqldbg-exec] nested tx verb suppressed");
+                }
+            } else if let Some(&binds) = args.get(2).filter(|b| !is_null(**b)) {
                 let params = binds_of(vm, binds);
                 db.borrow()
                     .conn
@@ -2047,10 +2087,14 @@ fn stmt_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     }
     Ok(match name {
         "execute" => {
-            db.borrow()
-                .conn
-                .execute(&sql, params_from_iter(params))
-                .map_err(|e| sql_err(vm, e))?;
+            // Room's TransactionSQLiteStatement funnels BEGIN/COMMIT
+            // through here — nest them like the execSQL path.
+            if !tx_gate_skip(&db.borrow(), &sql) {
+                db.borrow()
+                    .conn
+                    .execute(&sql, params_from_iter(params))
+                    .map_err(|e| sql_err(vm, e))?;
+            }
             track_tx_sql(&mut db.borrow_mut(), &sql);
             Some(None)
         }
