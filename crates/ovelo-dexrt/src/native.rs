@@ -2404,61 +2404,64 @@ fn host_o_nonblock() -> i32 {
 
 static EVENTFDS: LazyLock<Mutex<HashSet<i32>>> = LazyLock::new(|| Mutex::new(HashSet::new()));
 
-extern "C" fn sh_eventfd(_init: u32, flags: i32) -> i32 {
-    unsafe extern "C" {
-        fn socket(domain: i32, typ: i32, protocol: i32) -> i32;
-        fn bind(fd: i32, addr: *const std::ffi::c_void, len: u32) -> i32;
-        fn getsockname(fd: i32, addr: *mut std::ffi::c_void, len: *mut u32) -> i32;
-        fn connect(fd: i32, addr: *const std::ffi::c_void, len: u32) -> i32;
-        fn close(fd: i32) -> i32;
-        fn fcntl(fd: i32, cmd: i32, ...) -> i32;
+extern "C" fn sh_eventfd(init: u32, flags: i32) -> i32 {
+    #[cfg(target_os = "linux")]
+    {
+        return unsafe { libc::eventfd(init, flags) };
     }
-    #[repr(C)]
-    #[derive(Clone, Copy)]
-    struct SockaddrIn {
-        len: u8,
-        family: u8,
-        port: u16,
-        addr: u32,
-        zero: [u8; 8],
-    }
-    // Linux eventfd is one descriptor whose writes become readable on
-    // the same descriptor. A UDP socket connected to its own loopback
-    // address has exactly that shape for android-activity's 8-byte wakeups.
-    let fd = unsafe { socket(2, 2, 0) }; // AF_INET, SOCK_DGRAM
-    if fd < 0 {
-        return -1;
-    }
-    let mut addr = SockaddrIn {
-        len: std::mem::size_of::<SockaddrIn>() as u8,
-        family: 2,
-        port: 0,
-        addr: 0x7f00_0001u32.to_be(),
-        zero: [0; 8],
-    };
-    let mut alen = std::mem::size_of::<SockaddrIn>() as u32;
-    let ok = unsafe {
-        bind(fd, &addr as *const _ as *const std::ffi::c_void, alen) == 0
-            && getsockname(fd, &mut addr as *mut _ as *mut std::ffi::c_void, &mut alen) == 0
-            && connect(fd, &addr as *const _ as *const std::ffi::c_void, alen) == 0
-    };
-    if !ok {
-        unsafe { close(fd) };
-        return -1;
-    }
-    if flags & 0x800 != 0 {
-        // EFD_NONBLOCK has Linux O_NONBLOCK's bit layout.
-        unsafe {
-            let cur = fcntl(fd, 3); // F_GETFL
-            if cur >= 0 {
-                // The guest flag uses Linux O_NONBLOCK (0x800); Darwin's
-                // O_NONBLOCK bit is 0x4.
-                fcntl(fd, 4, cur | host_o_nonblock()); // F_SETFL
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = init;
+        unsafe extern "C" {
+            fn socket(domain: i32, typ: i32, protocol: i32) -> i32;
+            fn bind(fd: i32, addr: *const std::ffi::c_void, len: u32) -> i32;
+            fn getsockname(fd: i32, addr: *mut std::ffi::c_void, len: *mut u32) -> i32;
+            fn connect(fd: i32, addr: *const std::ffi::c_void, len: u32) -> i32;
+            fn close(fd: i32) -> i32;
+            fn fcntl(fd: i32, cmd: i32, ...) -> i32;
+        }
+        // Linux eventfd is one descriptor whose writes become readable on
+        // the same descriptor. A UDP socket connected to its own loopback
+        // address has exactly that shape for android-activity's 8-byte wakeups.
+        let fd = unsafe { socket(2, 2, 0) }; // AF_INET, SOCK_DGRAM
+        if fd < 0 {
+            return -1;
+        }
+        let mut addr = [0u8; 16];
+        #[cfg(target_os = "macos")]
+        {
+            addr[0] = 16;
+            addr[1] = 2;
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            addr[0] = 2;
+        }
+        addr[4..8].copy_from_slice(&[127, 0, 0, 1]);
+        let mut alen = 16u32;
+        let ok = unsafe {
+            bind(fd, &addr as *const _ as *const std::ffi::c_void, alen) == 0
+                && getsockname(fd, &mut addr as *mut _ as *mut std::ffi::c_void, &mut alen) == 0
+                && connect(fd, &addr as *const _ as *const std::ffi::c_void, alen) == 0
+        };
+        if !ok {
+            unsafe { close(fd) };
+            return -1;
+        }
+        if flags & 0x800 != 0 {
+            // EFD_NONBLOCK has Linux O_NONBLOCK's bit layout.
+            unsafe {
+                let cur = fcntl(fd, 3); // F_GETFL
+                if cur >= 0 {
+                    // The guest flag uses Linux O_NONBLOCK (0x800); Darwin's
+                    // O_NONBLOCK bit is 0x4.
+                    fcntl(fd, 4, cur | host_o_nonblock()); // F_SETFL
+                }
             }
         }
+        EVENTFDS.lock().unwrap().insert(fd);
+        fd
     }
-    EVENTFDS.lock().unwrap().insert(fd);
-    fd
 }
 
 #[cfg(target_os = "macos")]
@@ -3772,10 +3775,31 @@ extern "C" fn sh_readdir64(d: *mut c_void) -> *mut u8 {
         return std::ptr::null_mut();
     }
     unsafe {
-        let ino = (h as *const u64).read_unaligned();
-        let namlen = (h.add(18) as *const u16).read_unaligned() as usize;
-        let dtype = h.add(20).read();
-        let name = h.add(21);
+        #[cfg(target_os = "macos")]
+        let (ino, namlen, dtype, name) = {
+            (
+                (h as *const u64).read_unaligned(),
+                (h.add(18) as *const u16).read_unaligned() as usize,
+                h.add(20).read(),
+                h.add(21),
+            )
+        };
+        #[cfg(not(target_os = "macos"))]
+        let (ino, namlen, dtype, name) = {
+            let name = h.add(19);
+            let host_reclen = (h.add(16) as *const u16).read_unaligned() as usize;
+            let max_name = host_reclen.saturating_sub(19);
+            let mut namlen = 0usize;
+            while namlen < max_name && name.add(namlen).read() != 0 {
+                namlen += 1;
+            }
+            (
+                (h as *const u64).read_unaligned(),
+                namlen,
+                h.add(18).read(),
+                name,
+            )
+        };
         if crate::dbg_flag("OVELO_DIRDBG") {
             let nm = std::ffi::CStr::from_ptr(name as *const i8).to_string_lossy();
             eprintln!("[dirdbg]   entry {nm:?} type={dtype}");
@@ -3785,6 +3809,9 @@ extern "C" fn sh_readdir64(d: *mut c_void) -> *mut u8 {
             let buf = map
                 .entry(d as usize)
                 .or_insert_with(|| Box::new([0u8; 3072]));
+            if 19 + namlen + 1 > buf.len() {
+                return std::ptr::null_mut();
+            }
             let g = buf.as_mut_ptr();
             (g as *mut u64).write_unaligned(ino);
             (g.add(8) as *mut u64).write_unaligned(0);
@@ -11292,9 +11319,13 @@ mod chk_shim_tests {
             fn socket(domain: i32, typ: i32, protocol: i32) -> i32;
             fn close(fd: i32) -> i32;
         }
-        // Darwin AF_INET6 socket — the shim connects it with a
+        // Host AF_INET6 socket — the shim connects it with a
         // LINUX-format sockaddr_in6 (family 10).
-        let fd = unsafe { socket(30, 2, 0) };
+        #[cfg(target_os = "macos")]
+        let af_inet6 = 30;
+        #[cfg(not(target_os = "macos"))]
+        let af_inet6 = 10;
+        let fd = unsafe { socket(af_inet6, 2, 0) };
         assert!(fd >= 0, "INET6 datagram socket");
         // Linux sockaddr_in6 (28 bytes): family u16 LE = 10, port BE,
         // flowinfo, addr ::1 (last byte 1), scope id.
