@@ -813,6 +813,130 @@ pub(crate) fn call(
         fieldupdater_call(vm, class, name, args)?
     } else if class.starts_with("Ljava/util/concurrent/atomic/") {
         atomic_call(vm, class, name, args)
+    } else if class == "Ljava/util/concurrent/CyclicBarrier;" {
+        // Real rendezvous: each awaiter parks on the barrier's waiter
+        // queue; the last arriver runs the optional action, bumps the
+        // generation and wakes everyone — the cyclic reset is just the
+        // arrived count returning to zero.
+        let h = match args.first().copied() {
+            Some(V::Ref(h)) => h,
+            _ => 0,
+        };
+        match name {
+            "<init>" => {
+                let n = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
+                // java: parties must be positive.
+                if n <= 0 {
+                    return Err(vm.throw_builtin(
+                        "Ljava/lang/IllegalArgumentException;",
+                        &format!("parties <= 0: {n}"),
+                    ));
+                }
+                pseudo_set(vm, h, P_CB_PARTIES, V::I32(n));
+                pseudo_set(vm, h, P_CB_ARRIVED, V::I32(0));
+                pseudo_set(vm, h, P_CB_GEN, V::I32(0));
+                if let Some(&V::Ref(action)) = args.get(2) {
+                    if action != 0 {
+                        pseudo_set(vm, h, P_COMPONENT, V::Ref(action));
+                    }
+                }
+                Some(None)
+            }
+            "await" => {
+                let parties = match pseudo_get(vm, h, P_CB_PARTIES) {
+                    Some(V::I32(n)) => n,
+                    _ => 0,
+                };
+                if parties <= 0 {
+                    return Ok(Some(Some(V::I32(0))));
+                }
+                let gen0 = match pseudo_get(vm, h, P_CB_GEN) {
+                    Some(V::I32(g)) => g,
+                    _ => 0,
+                };
+                let arrived = match pseudo_get(vm, h, P_CB_ARRIVED) {
+                    Some(V::I32(a)) => a,
+                    _ => 0,
+                } + 1;
+                if arrived >= parties {
+                    // Last arriver: run the barrier action on this
+                    // thread (java contract), wake the parked waiters,
+                    // reset for the next generation.
+                    if let Some(V::Ref(act)) = pseudo_get(vm, h, P_COMPONENT) {
+                        if act != 0 {
+                            let _ = vm.call_virtual_rt(act, "run", &[])?;
+                        }
+                    }
+                    pseudo_set(vm, h, P_CB_ARRIVED, V::I32(0));
+                    pseudo_set(vm, h, P_CB_GEN, V::I32(gen0 + 1));
+                    if let Some(waiters) = vm.queue_waiters.remove(&h) {
+                        for w in waiters {
+                            vm.wake_runnable(w);
+                        }
+                    }
+                    Some(Some(V::I32(0)))
+                } else {
+                    pseudo_set(vm, h, P_CB_ARRIVED, V::I32(arrived));
+                    // java: the arrival index counts down to 0.
+                    let index = parties - arrived;
+                    let runnable = vm.cur_runnable;
+                    let can_suspend =
+                        runnable != 0 && vm.worker_yielders.contains_key(&runnable);
+                    if can_suspend {
+                        loop {
+                            let g = match pseudo_get(vm, h, P_CB_GEN) {
+                                Some(V::I32(g)) => g,
+                                _ => 0,
+                            };
+                            if g != gen0 {
+                                break;
+                            }
+                            vm.queue_waiters.entry(h).or_default().push(runnable);
+                            vm.park_waiters.insert(runnable);
+                            if vm.cur_thread != 0 {
+                                vm.parked_thread_runnable.insert(vm.cur_thread, runnable);
+                            }
+                            if crate::jdk::suspend_worker_until(vm, u64::MAX) {
+                                if let Some(waiters) = vm.queue_waiters.get_mut(&h) {
+                                    waiters.retain(|w| *w != runnable);
+                                    if waiters.is_empty() {
+                                        vm.queue_waiters.remove(&h);
+                                    }
+                                }
+                                vm.park_waiters.remove(&runnable);
+                                vm.parked_thread_runnable.remove(&vm.cur_thread);
+                                vm.sleep_until.remove(&runnable);
+                            } else {
+                                break;
+                            }
+                        }
+                    }
+                    Some(Some(V::I32(index)))
+                }
+            }
+            "getParties" => Some(Some(V::I32(match pseudo_get(vm, h, P_CB_PARTIES) {
+                Some(V::I32(n)) => n,
+                _ => 0,
+            }))),
+            "getNumberWaiting" => Some(Some(V::I32(match pseudo_get(vm, h, P_CB_ARRIVED) {
+                Some(V::I32(a)) => a,
+                _ => 0,
+            }))),
+            "isBroken" => Some(Some(V::I32(0))),
+            "reset" => {
+                pseudo_set(vm, h, P_CB_ARRIVED, V::I32(0));
+                if let Some(V::I32(g)) = pseudo_get(vm, h, P_CB_GEN) {
+                    pseudo_set(vm, h, P_CB_GEN, V::I32(g + 1));
+                }
+                if let Some(waiters) = vm.queue_waiters.remove(&h) {
+                    for w in waiters {
+                        vm.wake_runnable(w);
+                    }
+                }
+                Some(None)
+            }
+            _ => None,
+        }
     } else if class == "Ljava/util/concurrent/CountDownLatch;" {
         latch_call(vm, name, args)?
     } else if class == "Ljava/util/concurrent/Semaphore;" {
@@ -13470,7 +13594,11 @@ mod properties_store_tests {
             "file-backed store dropped content: {body:?}"
         );
     }
-}const P_QUEUE_CAP: u32 = u32::MAX - 1410;
+}
+const P_CB_PARTIES: u32 = u32::MAX - 7002;
+const P_CB_ARRIVED: u32 = u32::MAX - 7003;
+const P_CB_GEN: u32 = u32::MAX - 7004;
+const P_QUEUE_CAP: u32 = u32::MAX - 1410;
 const P_RANDOM_GAUSS_CACHE: u32 = u32::MAX - 1411;
 const P_RANDOM_STATE: u32 = u32::MAX - 1412;
 
@@ -13992,6 +14120,82 @@ mod unmodifiable_tests {
 }
 
 #[cfg(test)]
+mod cyclicbarrier_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn bvm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const CB: &str = "Ljava/util/concurrent/CyclicBarrier;";
+
+    /// Single-party barrier trips immediately, returns index 0.
+    #[test]
+    fn probe_barrier_single_party() {
+        let mut vm = bvm();
+        let b = host(&mut vm, CB, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, CB, "<init>", "(I)V", &[b, V::I32(1)]);
+        let r = crate::jdk::call(&mut vm, CB, "await", "()I", &[b]);
+        assert!(matches!(r, Ok(Some(Some(V::I32(0))))), "last arriver gets index 0");
+    }
+
+    /// java contract: non-positive parties throws IllegalArgumentException.
+    #[test]
+    fn probe_barrier_zero_parties_throws() {
+        let mut vm = bvm();
+        let b = host(&mut vm, CB, HostState::Empty);
+        let r = crate::jdk::call(&mut vm, CB, "<init>", "(I)V", &[b, V::I32(0)]);
+        assert!(r.is_err(), "zero parties must throw");
+        let b2 = host(&mut vm, CB, HostState::Empty);
+        let r2 = crate::jdk::call(&mut vm, CB, "<init>", "(I)V", &[b2, V::I32(-1)]);
+        assert!(r2.is_err(), "negative parties must throw");
+    }
+
+    /// getParties reports the constructor bound.
+    #[test]
+    fn probe_barrier_getparties() {
+        let mut vm = bvm();
+        let b = host(&mut vm, CB, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, CB, "<init>", "(I)V", &[b, V::I32(4)]);
+        let r = crate::jdk::call(&mut vm, CB, "getParties", "()I", &[b]);
+        assert!(matches!(r, Ok(Some(Some(V::I32(4))))), "parties 4");
+    }
+
+    /// Repeated trips keep working — the barrier is cyclic.
+    #[test]
+    fn probe_barrier_cyclic_reuse() {
+        let mut vm = bvm();
+        let b = host(&mut vm, CB, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, CB, "<init>", "(I)V", &[b, V::I32(1)]);
+        for _ in 0..3 {
+            let r = crate::jdk::call(&mut vm, CB, "await", "()I", &[b]);
+            assert!(matches!(r, Ok(Some(Some(V::I32(0))))), "each generation trips");
+        }
+        let w = crate::jdk::call(&mut vm, CB, "getNumberWaiting", "()I", &[b]);
+        assert!(matches!(w, Ok(Some(Some(V::I32(0))))), "no waiters after trips");
+    }
+
+    /// isBroken false on a healthy barrier.
+    #[test]
+    fn probe_barrier_not_broken() {
+        let mut vm = bvm();
+        let b = host(&mut vm, CB, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, CB, "<init>", "(I)V", &[b, V::I32(2)]);
+        let r = crate::jdk::call(&mut vm, CB, "isBroken", "()Z", &[b]);
+        assert!(matches!(r, Ok(Some(Some(V::I32(0))))), "not broken");
+    }
+}
+
 mod joiner_probe_tests {
     use crate::jdk::*;
     use crate::V;
