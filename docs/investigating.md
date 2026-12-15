@@ -48209,6 +48209,8 @@ cont.7744: probe sweep — System.arraycopy contracts all healthy (memmove overl
 
 cont.7744 — libchecker wedge discriminated as a DISTINCT pre-activity family: log is exactly 3 lines (ready/activity/dexes-verified) with ZERO lifecycle callbacks — the wedge sits between dex verification and the first Application/Activity frame, unlike K-9 which runs full lifecycles then chains nowhere. Neither lockspin nor condawait instrumentation fires — the wedge predates the worker/lock machinery those cover. Lane: the pre-activity window (class-init/Application-construction) needs its own probe point; libchecker is a clean minimal repro (1 dex, no crash, deterministic).
 
+cont.7745: equality-contract probes healthy (equal lists equal hashCodes, order-sensitive list equality, HashSet dedup answering false, HashMap equal-key lookup). instantiate census re-confirmed 0.01 allocs/285ns (evidence inst-confirm-cont7709.log.gz). Suite 1841+.
+
 cont.7745 — DAVdroid onboarding chain END-TO-END via swipe input. Standard
 ViewPager swipes DO work in DAVdroid (refutes universal ViewPager-stop; secuso
 stall is app-specific): swipe x3 advanced pages (Tasks support with correctly

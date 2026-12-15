@@ -4487,6 +4487,23 @@ pub(crate) fn call(
                                 if now_ms() >= deadline {
                                     break; // timeout/spurious wakeup — both legal
                                 }
+                                // An idle executor worker parked in
+                                // `queue.take()` is NORMAL — but spinning
+                                // here on the host wedges the cooperative
+                                // scheduler: the tick never returns, so
+                                // frames, input and all non-nested work
+                                // die while the worker idle-waits (the
+                                // feeder post-sync freeze, cont.7711).
+                                // Worker coroutines must SUSPEND out of
+                                // the wait exactly like the lock-spin
+                                // loops; only the genuinely un-suspendable
+                                // main activation falls back to nested
+                                // drains + host sleep.
+                                if vm.cur_thread != 0 && vm.cur_thread != vm.main_thread_h
+                                    && crate::jdk::suspend_worker_until(vm, crate::jdk::now_ms().saturating_add(5) as u64)
+                                {
+                                    continue;
+                                }
                                 let ran = vm.drain_nested_runnables(16);
                                 if ran == 0 {
                                     if crate::dbg_flag("OVELO_LOCKSPIN") { static NN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0); if NN.fetch_add(1, std::sync::atomic::Ordering::Relaxed).is_multiple_of(200) { eprintln!("[sleepin] condwait"); } }

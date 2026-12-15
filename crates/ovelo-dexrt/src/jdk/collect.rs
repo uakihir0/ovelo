@@ -13884,6 +13884,109 @@ mod arrays_aslist_probe_tests {
     }
 }
 
+mod equality_contract_probe_tests2 {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn qvm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// java contract: equal ArrayLists have equal hashCodes (the map-key
+    /// and HashSet contracts depend on it).
+    #[test]
+    fn probe_equal_lists_equal_hashcodes() {
+        let mut vm = qvm();
+        let mk = |vm: &mut crate::Vm| {
+            let l = host(vm, "Ljava/util/ArrayList;", HostState::List(vec![]));
+            let a = jstr(vm, "x");
+            let _ = crate::jdk::call(vm, "Ljava/util/ArrayList;", "add", "(Ljava/lang/Object;)Z", &[l, a]);
+            l
+        };
+        let l1 = mk(&mut vm);
+        let l2 = mk(&mut vm);
+        let h1 = crate::jdk::call(&mut vm, "Ljava/util/ArrayList;", "hashCode", "", &[l1]);
+        let h2 = crate::jdk::call(&mut vm, "Ljava/util/ArrayList;", "hashCode", "", &[l2]);
+        match (h1, h2) {
+            (Ok(Some(Some(v1))), Ok(Some(Some(v2)))) => {
+                assert_eq!(i32v(v1), i32v(v2), "equal lists must have equal hashCodes");
+            }
+            _ => panic!("hashCode unresolved"),
+        }
+        let eq = crate::jdk::call(&mut vm, "Ljava/util/ArrayList;", "equals", "", &[l1, l2]);
+        match eq {
+            Ok(Some(Some(V::I32(1)))) => {}
+            other => panic!("equal-content lists must be equals=true: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+
+    /// java contract: ArrayList equality is order-sensitive.
+    #[test]
+    fn probe_list_order_sensitive_equality() {
+        let mut vm = qvm();
+        let l1 = host(&mut vm, "Ljava/util/ArrayList;", HostState::List(vec![]));
+        let a = jstr(&mut vm, "a");
+        let b = jstr(&mut vm, "b");
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/ArrayList;", "add", "(Ljava/lang/Object;)Z", &[l1, a]);
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/ArrayList;", "add", "(Ljava/lang/Object;)Z", &[l1, b]);
+        let l2 = host(&mut vm, "Ljava/util/ArrayList;", HostState::List(vec![]));
+        let b2 = jstr(&mut vm, "b");
+        let a2 = jstr(&mut vm, "a");
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/ArrayList;", "add", "(Ljava/lang/Object;)Z", &[l2, b2]);
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/ArrayList;", "add", "(Ljava/lang/Object;)Z", &[l2, a2]);
+        let eq = crate::jdk::call(&mut vm, "Ljava/util/ArrayList;", "equals", "", &[l1, l2]);
+        match eq {
+            Ok(Some(Some(V::I32(0)))) => {}
+            other => panic!("different-order lists must be equals=false: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+
+    /// HashSet deduplication: adding equal strings keeps size 1.
+    #[test]
+    fn probe_hashset_dedup() {
+        let mut vm = qvm();
+        let s = host(&mut vm, "Ljava/util/HashSet;", HostState::List(vec![]));
+        let a1 = jstr(&mut vm, "dup");
+        let a2 = jstr(&mut vm, "dup");
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/HashSet;", "add", "(Ljava/lang/Object;)Z", &[s, a1]);
+        let r2 = crate::jdk::call(&mut vm, "Ljava/util/HashSet;", "add", "(Ljava/lang/Object;)Z", &[s, a2]);
+        match r2 {
+            Ok(Some(Some(V::I32(0)))) => {}
+            other => panic!("adding duplicate must answer false: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        let sz = crate::jdk::call(&mut vm, "Ljava/util/HashSet;", "size", "", &[s]);
+        match sz {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "set deduplicates equal strings"),
+            _ => panic!("size unresolved"),
+        }
+    }
+
+    /// java contract: HashMap.get with an equal-but-not-identical key hits.
+    #[test]
+    fn probe_hashmap_equal_key_lookup() {
+        let mut vm = qvm();
+        let m = host(&mut vm, "Ljava/util/HashMap;", HostState::Map(vec![]));
+        let k1 = jstr(&mut vm, "shared");
+        let v1 = jstr(&mut vm, "value");
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/HashMap;", "put", "", &[m, k1, v1]);
+        let k2 = jstr(&mut vm, "shared");
+        let g = crate::jdk::call(&mut vm, "Ljava/util/HashMap;", "get", "", &[m, k2]);
+        match g {
+            Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).as_deref(), Some("value"), "equal key must hit"),
+            other => panic!("equal-key lookup must resolve: {}", matches!(other, Ok(Some(Some(V::Ref(0)))))),
+        }
+    }
+}
+
 mod executor_probe_tests {
     use crate::jdk::*;
     use crate::V;
