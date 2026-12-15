@@ -48726,3 +48726,21 @@ show the worker burning in dex frames. The wake-propagation path for
 in-place-suspended workers is the single fix target. GreedyScheduler
 eventually CANCELS the workspec after the stall (log line at ~15min) —
 after which even the enqueued intent is gone.
+
+cont.7776 — F-Droid wedge scheduler census (OVELO_MEMDBG, wedged state):
+sleepers=10 worker_coroutines=10 — EVERY worker coroutine asleep;
+pending drains 3→1→0; delayed=3 static; ready=0 constant; sleep_until=0.
+Frames advance (535+) so the drain loop itself runs healthily — yet zero
+work ever re-enters the queues. Two candidate mechanisms remain: (a) the
+workers cycle wake→scan-empty→re-suspend and the WORK-POSTING path into
+their queues is broken (the repo continuation never gets enqueued into
+the executor the workers scan), versus (b) the sleepers never promote
+despite due expiry. The sleep_until=0 reading means every suspension
+recorded NO deadline — either consumed correctly into coroutine_sleepers
+dues or never written — needs a OVELO_SLEEPCENSUS follow-up to read the
+actual due values. The chain now stands: integrity check completes (the
+last real work), the coroutine continuation that should follow is never
+observed again, all ten workers end asleep, total quiescence. This is
+the sharpest possible black-box pin: the break sits between
+continuation-posting and worker queue-feeding, inside the kotlinx
+dispatcher emulation — NOT in the frame loop, NOT in the promotion scan.
