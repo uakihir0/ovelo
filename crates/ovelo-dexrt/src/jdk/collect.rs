@@ -1187,7 +1187,19 @@ pub(crate) fn call(
             }
             "setRemoveOnCancelPolicy" | "setExecuteExistingDelayedTasksAfterShutdownPolicy"
             | "setContinueExistingPeriodicTasksAfterShutdownPolicy" => Some(None),
-            "isShutdown" | "isTerminated" => Some(Some(V::I32(0))),
+            "isShutdown" | "isTerminated" => {
+                // java: both flip to true once shutdown()/shutdownNow()
+                // runs (isTerminated follows immediately here because
+                // host executors drain inline). The constant-false
+                // stand-in inverted termination-wait polls —
+                // `while (!executor.isTerminated())` spun forever.
+                let ex = args.first().copied().unwrap_or(V::Ref(0));
+                let down = match ex {
+                    V::Ref(h) => pseudo_get(vm, h, u32::MAX - 5331).is_some(),
+                    _ => false,
+                };
+                Some(Some(V::I32(down as i32)))
+            }
             // Pool policy configuration — the host executor has no
             // queue bounds, so rejection never triggers; the handler
             // only matters for saturation policy guests can't observe.
@@ -1221,10 +1233,32 @@ pub(crate) fn call(
                 }))
             }
             "shutdown" | "shutdownNow" | "awaitTermination" => {
+                if name == "shutdown" || name == "shutdownNow" {
+                    if let Some(V::Ref(h)) = args.first().copied() {
+                        if h != 0 {
+                            pseudo_set(vm, h, u32::MAX - 5331, V::I32(1));
+                        }
+                    }
+                }
                 if name == "shutdownNow" {
-                    Some(Some(V::Ref(0)))
+                    // java: shutdownNow answers the (possibly empty) list
+                    // of pending tasks — NEVER null. Guests iterate the
+                    // result to drain or reschedule; null NPEs the
+                    // enhanced-for on entry.
+                    Some(Some(host(vm, "Ljava/util/ArrayList;", HostState::List(vec![]))))
                 } else if name == "awaitTermination" {
-                    Some(Some(V::I32(1)))
+                    // Contract: true only if the executor actually
+                    // terminated within the timeout. Host executors drain
+                    // inline, so termination IS the shutdown flag — a
+                    // constant-true answer told guests their un-shutdown
+                    // pool had cleanly terminated, skipping the cancel
+                    // fallback path.
+                    let ex = args.first().copied().unwrap_or(V::Ref(0));
+                    let down = match ex {
+                        V::Ref(h) => pseudo_get(vm, h, u32::MAX - 5331).is_some(),
+                        _ => false,
+                    };
+                    Some(Some(V::I32(down as i32)))
                 } else {
                     Some(None)
                 }
@@ -12889,5 +12923,130 @@ mod uuid_fromstring_tests {
             Err(_) => panic!("lenient widths parse in java"),
         };
         assert!(out.flatten().is_some(), "1-1-1-1-1 must parse (java leniency)");
+    }
+}
+
+mod executor_shutdown_tests {
+    use ovelo_dex::testdex::*;
+
+    use super::*;
+
+    fn mkvm() -> Vm {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// defect #45 pin: shutdownNow must answer a (possibly empty) LIST —
+    /// java never returns null. Guests drain/reschedule through
+    /// `for (Runnable r : shutdownNow())` and a null NPEs on loop entry.
+    #[test]
+    fn executor_shutdown_now_answers_list_never_null() {
+        let mut vm = mkvm();
+        let ex = host(
+            &mut vm,
+            "Ljava/util/concurrent/ScheduledThreadPoolExecutor;",
+            HostState::Empty,
+        );
+        let out = crate::jdk::call(
+            &mut vm,
+            "Ljava/util/concurrent/ScheduledThreadPoolExecutor;",
+            "shutdownNow",
+            "",
+            &[ex],
+        );
+        let v = match out {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("shutdownNow unresolved"),
+        };
+        match v {
+            V::Ref(h) if h != 0 => {
+                let is_list = matches!(
+                    vm.heap.get(h),
+                    Some(crate::value::Obj::Host {
+                        state: crate::value::HostState::List(_),
+                        ..
+                    })
+                );
+                assert!(is_list, "shutdownNow must answer a list object, not null");
+            }
+            _ => panic!("shutdownNow answered null/scalar — java never returns null"),
+        }
+    }
+
+    /// defect #46 pin: isShutdown/isTerminated must flip true after
+    /// shutdown() — constant-false inverted termination-wait polls into
+    /// infinite loops (`while (!executor.isTerminated())`).
+    #[test]
+    fn executor_isshutdown_flips_after_shutdown() {
+        let mut vm = mkvm();
+        let ex = host(
+            &mut vm,
+            "Ljava/util/concurrent/ScheduledThreadPoolExecutor;",
+            HostState::Empty,
+        );
+        let probe = |vm: &mut Vm, name: &str| match crate::jdk::call(
+            vm,
+            "Ljava/util/concurrent/ScheduledThreadPoolExecutor;",
+            name,
+            "",
+            &[ex],
+        ) {
+            Ok(Some(Some(V::I32(i)))) => i,
+            _ => panic!("{name} unresolved"),
+        };
+        assert_eq!(probe(&mut vm, "isShutdown"), 0, "fresh executor is not shutdown");
+        assert_eq!(probe(&mut vm, "isTerminated"), 0, "fresh executor is not terminated");
+        let _ = crate::jdk::call(
+            &mut vm,
+            "Ljava/util/concurrent/ScheduledThreadPoolExecutor;",
+            "shutdown",
+            "",
+            &[ex],
+        );
+        assert_eq!(probe(&mut vm, "isShutdown"), 1, "shutdown flips isShutdown");
+        assert_eq!(
+            probe(&mut vm, "isTerminated"),
+            1,
+            "host executors drain inline — terminated follows shutdown"
+        );
+    }
+
+    /// awaitTermination answers whether the pool terminated — false
+    /// before shutdown (a constant-true hid the cancel fallback).
+    #[test]
+    fn executor_await_termination_false_before_shutdown() {
+        let mut vm = mkvm();
+        let ex = host(
+            &mut vm,
+            "Ljava/util/concurrent/ScheduledThreadPoolExecutor;",
+            HostState::Empty,
+        );
+        let probe = |vm: &mut Vm| match crate::jdk::call(
+            vm,
+            "Ljava/util/concurrent/ScheduledThreadPoolExecutor;",
+            "awaitTermination",
+            "",
+            &[ex, V::I64(1), V::Ref(0)],
+        ) {
+            Ok(Some(Some(V::I32(i)))) => i,
+            _ => panic!("awaitTermination unresolved"),
+        };
+        assert_eq!(probe(&mut vm), 0, "not shutdown — cannot have terminated");
+        let _ = crate::jdk::call(
+            &mut vm,
+            "Ljava/util/concurrent/ScheduledThreadPoolExecutor;",
+            "shutdown",
+            "",
+            &[ex],
+        );
+        assert_eq!(probe(&mut vm), 1, "post-shutdown inline-drained pool is terminated");
     }
 }
