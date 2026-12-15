@@ -1090,7 +1090,18 @@ pub(crate) fn call(
                 };
                 if args.len() > 1 {
                     use std::io::{Seek, SeekFrom};
-                    let np = i64v(args.get(1).copied().unwrap_or(V::I64(0))).max(0) as u64;
+                    // java contract: a negative new position is
+                    // IllegalArgumentException — clamping to zero
+                    // rewound the channel silently, corrupting every
+                    // subsequent read/write offset (defect #72).
+                    let raw_np = i64v(args.get(1).copied().unwrap_or(V::I64(0)));
+                    if raw_np < 0 {
+                        return Err(vm.throw_builtin(
+                            "Ljava/lang/IllegalArgumentException;",
+                            &format!("negative channel position {raw_np}"),
+                        ));
+                    }
+                    let np = raw_np as u64;
                     if let Some(Obj::Host {
                         state: HostState::File(f),
                         ..
@@ -39867,6 +39878,81 @@ mod filechannel_neg_tests {
 #[cfg(test)]
 mod fc_posread_tests {
     use super::*;
+
+    fn raf_channel(vm: &mut Vm) -> V {
+        let path = std::env::temp_dir().join(format!(
+            "ovelo-fcpos-test-{}-{}.bin",
+            std::process::id(),
+            crate::jdk::now_ms()
+        ));
+        std::fs::write(&path, b"0123456789abcdef").unwrap();
+        let raf = host(vm, "Ljava/io/RandomAccessFile;", HostState::Empty);
+        let pstr = jstr(vm, path.to_str().unwrap());
+        let mode = jstr(vm, "rw");
+        let _ = crate::jdk::call(
+            vm,
+            "Ljava/io/RandomAccessFile;",
+            "<init>",
+            "(Ljava/lang/String;Ljava/lang/String;)V",
+            &[raf, pstr, mode],
+        );
+        match crate::jdk::call(vm, "Ljava/io/RandomAccessFile;", "getChannel", "", &[raf]) {
+            Ok(Some(Some(c))) => c,
+            _ => panic!("getChannel unresolved"),
+        }
+    }
+
+    fn fc_vm() -> Vm {
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// defect #72 pin: FileChannel.position(negative) is
+    /// IllegalArgumentException — clamping silently rewound the channel.
+    #[test]
+    fn filechannel_position_set_negative_throws() {
+        let mut vm = fc_vm();
+        let ch = raf_channel(&mut vm);
+        let r = crate::jdk::call(
+            &mut vm,
+            "Ljava/nio/channels/FileChannel;",
+            "position",
+            "(J)Ljava/nio/channels/FileChannel;",
+            &[ch, V::I64(-1)],
+        );
+        assert!(r.is_err(), "negative position must throw IAE");
+    }
+
+    /// legal repositioning still applies — the throw must not shadow it.
+    #[test]
+    fn filechannel_position_set_positive_applies() {
+        let mut vm = fc_vm();
+        let ch = raf_channel(&mut vm);
+        let r = crate::jdk::call(
+            &mut vm,
+            "Ljava/nio/channels/FileChannel;",
+            "position",
+            "(J)Ljava/nio/channels/FileChannel;",
+            &[ch, V::I64(7)],
+        );
+        assert!(r.is_ok(), "positive position must apply");
+        let q = crate::jdk::call(
+            &mut vm,
+            "Ljava/nio/channels/FileChannel;",
+            "position",
+            "()J",
+            &[ch],
+        );
+        assert!(matches!(q, Ok(Some(Some(V::I64(7))))), "position reads back 7");
+    }
 
     #[test]
     fn filechannel_positioned_read_negative_position_throws() {
