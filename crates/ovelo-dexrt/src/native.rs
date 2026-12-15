@@ -11925,6 +11925,43 @@ mod chk_shim_tests {
             close(epfd);
         }
     }
+
+    /// ELF loader end-to-end pin (cont.7286): the in-process dynamic
+    /// linker must map a real aarch64-linux ET_DYN, resolve its dynsym
+    /// exports and produce callable code — `answer` returns 42,
+    /// `addmul` computes a*2+b through the real aarch64 ABI. This is
+    /// the foundational correctness gate for every JNI library every
+    /// app ships.
+    #[test]
+    fn elf_loader_maps_and_exports_callable_functions() {
+        let elf = include_bytes!("../tests/fixtures/elftest-aarch64.so");
+        let lib = super::load_so("elftest", elf).expect("fixture .so loads");
+        let answer = lib.sym("answer").expect("answer exported");
+        let addmul = lib.sym("addmul").expect("addmul exported");
+        assert!(lib.sym("hidden").is_none(), "static symbols are not exported");
+        unsafe {
+            let f: extern "C" fn() -> i32 = std::mem::transmute(answer);
+            assert_eq!(f(), 42, "exported leaf function executes");
+            let g: extern "C" fn(i32, i32) -> i32 = std::mem::transmute(addmul);
+            assert_eq!(g(5, 3), 13, "argument passing through aarch64 ABI");
+            assert_eq!(g(-4, 1), -7, "signed arithmetic correct");
+        }
+    }
+
+    /// ELF internal relocation pin (cont.7286): `caller` invokes the
+    /// static `hidden` through a PC-relative call fixed up at link or
+    /// load time — returning 7 proves internal cross-references survive
+    /// the load-bias relocation.
+    #[test]
+    fn elf_loader_internal_calls_resolve_after_relocation() {
+        let elf = include_bytes!("../tests/fixtures/elftest-aarch64.so");
+        let lib = super::load_so("elftest-rel", elf).expect("fixture .so loads");
+        let caller = lib.sym("caller").expect("caller exported");
+        unsafe {
+            let f: extern "C" fn() -> i32 = std::mem::transmute(caller);
+            assert_eq!(f(), 7, "internal cross-reference survives load bias");
+        }
+    }
 }
 
 #[cfg(test)]
