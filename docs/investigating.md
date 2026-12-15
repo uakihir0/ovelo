@@ -46551,3 +46551,5 @@ cont.7334 — full-suite revalidation GREEN: 1477 passed 0 failed 19 ignored aft
 cont.7341 — toberquizz correct high-fidelity welcome typography but country-selection rows hit-negative.
 
 cont.7335 — value.rs lane opened: default_for_returns_descriptor_typed_zero pin GREEN first-try (+1 test, suite ~1498): typed zero per descriptor — widths correct (I64 for J), refs null. Next: ref rotation; SocketState/InflaterState are deeper value.rs surfaces (need fd/state harness), PaintState.draw_argb cheap candidate.
+
+cont.7341b — veldsoft klondike NEW GAME fires → FULL correct solitaire board render: correct green felt + correct 7-column tableau with correct cascading ranks/suits + correct foundation aces + correct stock with card-back pattern + correct waste slot — bitmap card pipeline end-to-end (consistent with tile-canvas hypothesis: bitmap-based boards render). Honest: card-move interaction unverified; second probe showed layout instability (board compressed — resize-sensitive layout).
