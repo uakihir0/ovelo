@@ -29387,6 +29387,37 @@ mod crypto_tests {
         )
     }
 
+    /// fmt-leak probe (cont.7503): the parallel session's tacticmaster
+    /// finding — positional specifiers rendered raw on screen. Either
+    /// simple_format throws on these exact resource-string shapes (and
+    /// the lenient resource path falls back to the raw template) or the
+    /// leak lives elsewhere. Boxed-integer arguments are the shape the
+    /// resource pipeline actually passes.
+    #[test]
+    fn resource_style_positional_formats_resolve_with_boxed_args() {
+        let mut vm = test_vm();
+        fn boxed(vm: &mut Vm, x: i32) -> V {
+            V::Ref(vm.alloc_host("Ljava/lang/Integer;", crate::HostState::Slot(V::I32(x))))
+        }
+        let a = boxed(&mut vm, 7);
+        let b = boxed(&mut vm, 42);
+        let out = simple_format(&mut vm, "Solved %1$d of %2$d puzzles", &[a, b])
+            .unwrap_or_else(|_| "THREW".to_string());
+        assert_eq!(out, "Solved 7 of 42 puzzles", "tacticmaster positional shape");
+        let bx = boxed(&mut vm, 1500);
+        let out2 = simple_format(&mut vm, "Player Rating: %d", &[bx])
+            .unwrap_or_else(|_| "THREW".to_string());
+        assert_eq!(out2, "Player Rating: 1500");
+        // mixed positional+non-positional in one template
+        let out3 = simple_format(&mut vm, "%1$d/%2$d (%1$d done)", &[a, b])
+            .unwrap_or_else(|_| "THREW".to_string());
+        assert_eq!(out3, "7/42 (7 done)", "positional reuse");
+        // raw i32 shape (non-boxed) — the other common pipeline shape
+        let out4 = simple_format(&mut vm, "%1$d of %2$d", &[V::I32(3), V::I32(9)])
+            .unwrap_or_else(|_| "THREW".to_string());
+        assert_eq!(out4, "3 of 9", "raw scalar positional");
+    }
+
     #[test]
     fn gcm_update_aad_appends_and_honors_offsets() {
         let mut vm = test_vm();
