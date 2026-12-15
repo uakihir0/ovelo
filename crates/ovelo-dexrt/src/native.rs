@@ -11793,6 +11793,41 @@ mod chk_shim_tests {
         super::sh_fd_set_chk(100, base, 128);
         assert_eq!(set[1], (1u64 << 1) | (1u64 << 36), "fd 100 shares word 1 bit 36");
     }
+
+    /// ALooper poll roundtrip pin (cont.7282): a registered fd that
+    /// becomes readable must surface its registered ident, with fd,
+    /// events and data written to the out-params. Android native
+    /// activity event loops depend on this for input/sensor dispatch.
+    #[test]
+    fn sh_alooper_poll_once_surfaces_readable_fd_with_ident() {
+        unsafe extern "C" {
+            fn pipe(fds: *mut i32) -> i32;
+            fn close(fd: i32) -> i32;
+        }
+        let mut fds = [0i32; 2];
+        assert_eq!(unsafe { pipe(fds.as_mut_ptr()) }, 0);
+        let rc = super::sh_alooper_add_fd(0, fds[0], 7, 1, 0, 0x1234);
+        assert_eq!(rc, 1, "add_fd returns 1 for callback-less registration");
+        super::sh_write(fds[1], b"q".as_ptr() as usize, 1);
+        let mut out_fd = 0i32;
+        let mut out_events = 0i32;
+        let mut out_data = 0usize;
+        let ident = super::sh_alooper_poll_once(
+            500,
+            &mut out_fd as *mut i32 as usize,
+            &mut out_events as *mut i32 as usize,
+            &mut out_data as *mut usize as usize,
+        );
+        assert_eq!(ident, 7, "registered ident surfaced, got {ident}");
+        assert_eq!(out_fd, fds[0], "fd out-param");
+        assert_eq!(out_events, 1, "POLLIN events out-param");
+        assert_eq!(out_data, 0x1234, "data cookie out-param");
+        super::LOOPER_FDS.lock().unwrap().remove(&fds[0]);
+        unsafe {
+            close(fds[0]);
+            close(fds[1]);
+        }
+    }
 }
 
 #[cfg(test)]
