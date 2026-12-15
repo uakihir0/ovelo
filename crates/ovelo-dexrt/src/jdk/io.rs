@@ -37124,4 +37124,51 @@ mod aes_kat_tests {
         assert!(matches!(got2, V::Ref(0)), "absent alias yields null");
     }
 
+    /// End-to-end dispatch-chain pin (cont.7406): the direct-call pins
+    /// bypass the jdk fan-out, so a module-shadowing regression would
+    /// invisibly detach every crypto lane added in this era. Drive
+    /// Signature.getInstance + verify through crate::jdk::call exactly
+    /// like guest bytecode does.
+    #[test]
+    fn signature_verify_through_full_dispatch_chain() {
+        use crate::V;
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let spki = hex("30820122300d06092a864886f70d01010105000382010f003082010a0282010100f6c458aecfca9f8c259b59c4d8ec41ddc881dda691dadbb8d1fafe357301cc6e3f75d67949de00d35457a75ea853227e980e01b6ddff700f02fcf3e98fe233d3e18ac7e51771d9b81841a31b8aba36c453deb3b421661bcf87036d38efa9b3aca1b09e96b2bbeaeca4e55e67e4d29b4a295b29b57e5c0381e84d9cc65711117c1eeaaf198beee997b8178f785b65771cc3eb7fb2b79a514b12042879497b974579dbf124df1da1670d0dac4e09a3f9ddce07ff10448c5b90ba6e51d077aec75b242d78f3c2c2f2392243db37ee181c77eda9cfce836de10010433a015051311552247954c7ba0ef280c5a2b14e6451f97b4da6971d336a9be3c2b1df2c8081eb0203010001");
+        let sig = hex("269aad39c525bb10e265cb0bb0deae8ca6adfab80d9e75d74d450f4499c2618d5d2019cc82279762f1a653e4654689212919669916593c25d451d3d5785646a216c5cc08214effc55a82c9eb1dd75cb6fc61ee0e72ab2730b50d769d05c39309a6429a135d23c464f3d10febcd0ff29be76a7d31816a8b6d6283567691f372c63171498f6a920fcb54beb20f520e58ca150705e66f5a834c7d0e95e1aa9337575bd78e87bfcdc2944f22f9ac0a104a1f31527aa21fc96777be9472e51d99105959bede48241850b14301d99ffba9a504162ff9df0efa5042c7eaf0daf8843c2ab78678bed41a477fd78f69820f6440d45227c8c5063131e7cc766771c3b9b5c7");
+
+        let alg = crate::jdk::jstr(&mut vm, "SHA256withRSA");
+        let s = match crate::jdk::call(&mut vm, "Ljava/security/Signature;", "getInstance", "(Ljava/lang/String;)Ljava/security/Signature;", &[V::Ref(0), alg]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("dispatch getInstance unhandled — fan-out shadowing regression"),
+        };
+        let key = crate::jdk::host(&mut vm, "Ljava/security/PublicKey;", crate::HostState::Key {
+            algorithm: "RSA".into(),
+            bytes: spki,
+        });
+        if crate::jdk::call(&mut vm, "Ljava/security/Signature;", "initVerify", "(Ljava/security/PublicKey;)V", &[s, key]).is_err() { panic!("initVerify"); }
+        let msg_arr = vm.heap.alloc(crate::Obj::Array {
+            elem: "B".into(),
+            data: b"hello world".iter().map(|&b| V::I32(b as i32)).collect(),
+        });
+        if crate::jdk::call(&mut vm, "Ljava/security/Signature;", "update", "([BII)V", &[s, V::Ref(msg_arr), V::I32(0), V::I32(11)]).is_err() { panic!("update"); }
+        let sig_arr = vm.heap.alloc(crate::Obj::Array {
+            elem: "B".into(),
+            data: sig.iter().map(|&b| V::I32(b as i32)).collect(),
+        });
+        let r = crate::jdk::call(&mut vm, "Ljava/security/Signature;", "verify", "([B)Z", &[s, V::Ref(sig_arr)]);
+        match r {
+            Ok(Some(Some(V::I32(1)))) => {}
+            other => panic!("dispatch-chain verify must succeed — shadowing or wiring regression"),
+        }
+    }
+
 }
