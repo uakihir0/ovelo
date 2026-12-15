@@ -1739,11 +1739,18 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
         };
         let text = match p.first().copied().unwrap_or("") {
             "[C" => {
+                // java contract: String(char[], off, len) throws
+                // StringIndexOutOfBoundsException for negative off/len
+                // or off+len past the array end — the clamps and silent
+                // take() truncation converted a bad range into corrupt
+                // string CONTENT (defect #66).
+                let raw_off = i32v(args.get(2).copied().unwrap_or(V::I32(0)));
+                let raw_len = i32v(args.get(3).copied().unwrap_or(V::I32(0)));
                 let (arr_v, off, len) = if p.len() == 3 {
                     (
                         args.get(1).copied().unwrap_or(V::Ref(0)),
-                        i32v(args.get(2).copied().unwrap_or(V::I32(0))).max(0) as usize,
-                        i32v(args.get(3).copied().unwrap_or(V::I32(0))).max(0) as usize,
+                        raw_off.max(0) as usize,
+                        raw_len.max(0) as usize,
                     )
                 } else {
                     (args.get(1).copied().unwrap_or(V::Ref(0)), 0, usize::MAX)
@@ -1751,6 +1758,19 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
                 match arr_v {
                     V::Ref(ah) => match vm.heap.get(ah) {
                         Some(Obj::Array { data, .. }) => {
+                            if p.len() == 3
+                                && (raw_off < 0
+                                    || raw_len < 0
+                                    || raw_off as usize + raw_len as usize > data.len())
+                            {
+                                return Err(vm.throw_builtin(
+                                    "Ljava/lang/StringIndexOutOfBoundsException;",
+                                    &format!(
+                                        "offset {raw_off}, length {raw_len}, array size {}",
+                                        data.len()
+                                    ),
+                                ));
+                            }
                             let units: Vec<u16> = data
                                 .iter()
                                 .skip(off)
@@ -3357,9 +3377,14 @@ fn strbuf(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>
                     Some(Some(V::I32(cp as i32)))
                 }
                 "codePointCount" => {
+                    // negative start/end is IOOBE in java, not zero —
+                    // clamping answered a plausible-looking count for a
+                    // garbage range (defect #67).
+                    let raw_start = idx;
+                    let raw_end = i32v(args.get(2).copied().unwrap_or(V::I32(0)));
                     let start = idx.max(0) as usize;
-                    let end = i32v(args.get(2).copied().unwrap_or(V::I32(0))).max(0) as usize;
-                    if start > end || end > n {
+                    let end = raw_end.max(0) as usize;
+                    if raw_start < 0 || raw_end < 0 || start > end || end > n {
                         return Err(vm.throw_builtin(
                             "Ljava/lang/IndexOutOfBoundsException;",
                             &format!("start {start}, end {end}, length {n}"),
@@ -6826,6 +6851,15 @@ fn thread_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opt
                 V::I32(m) => m as i64,
                 _ => 0,
             };
+            // java contract: negative join timeout is
+            // IllegalArgumentException — the clamp below treated it as
+            // wait-forever, converting arithmetic bugs into hangs.
+            if m_raw < 0 {
+                return Err(vm.throw_builtin(
+                    "Ljava/lang/IllegalArgumentException;",
+                    &format!("join negative timeout {m_raw}"),
+                ));
+            }
             let cap_ms = if m_raw > 0 {
                 (m_raw as u64).min(2_000)
             } else {
@@ -10312,6 +10346,32 @@ mod strbuf_utf16_tests {
     /// defect #62 pin: negative Thread.sleep timeout is
     /// IllegalArgumentException — clamping to 0 turned arithmetic bugs
     /// into busy-spin loops.
+    /// negative Thread.join(timeout) is IllegalArgumentException —
+    /// it was treated as wait-forever.
+    #[test]
+    fn thread_join_negative_timeout_throws() {
+        use super::*;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let t = host(&mut vm, "Ljava/lang/Thread;", HostState::Empty);
+        let r = call(
+            &mut vm,
+            "Ljava/lang/Thread;",
+            "join",
+            "(J)V",
+            &[t, V::I64(-1)],
+        );
+        assert!(r.is_err(), "negative join timeout must throw IAE");
+    }
+
     #[test]
     fn thread_sleep_negative_timeout_throws() {
         use super::*;
@@ -10640,6 +10700,90 @@ mod string_stream_tests {
             methods: vec![],
         }]);
         Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    fn char_array() -> (Vm, V) {
+        let mut vm = empty_vm();
+        let arr = vm.alloc_array(
+            "C",
+            "hello".chars().map(|c| V::I32(c as i32)).collect(),
+        );
+        (vm, arr)
+    }
+
+    /// defect #66 pin: String(char[], off, len) bad range throws
+    /// StringIndexOutOfBoundsException — silent truncation produced
+    /// corrupt string content.
+    #[test]
+    fn string_char_array_negative_offset_throws() {
+        let (mut vm, arr) = char_array();
+        let r = crate::jdk::call(
+            &mut vm,
+            "Ljava/lang/String;",
+            "<init>",
+            "([CII)V",
+            &[V::Ref(0), arr, V::I32(-1), V::I32(2)],
+        );
+        assert!(r.is_err(), "negative offset must throw");
+    }
+
+    #[test]
+    fn string_char_array_overflow_range_throws() {
+        let (mut vm, arr) = char_array();
+        let r = crate::jdk::call(
+            &mut vm,
+            "Ljava/lang/String;",
+            "<init>",
+            "([CII)V",
+            &[V::Ref(0), arr, V::I32(3), V::I32(4)],
+        );
+        assert!(r.is_err(), "3+4 past array size 5 must throw");
+    }
+
+    #[test]
+    fn string_char_array_valid_range_content_exact() {
+        let (mut vm, arr) = char_array();
+        let r = crate::jdk::call(
+            &mut vm,
+            "Ljava/lang/String;",
+            "<init>",
+            "([CII)V",
+            &[V::Ref(0), arr, V::I32(1), V::I32(3)],
+        );
+        // valid slice "ell" must still construct.
+        match r {
+            Ok(_) => {}
+            _ => panic!("valid range must construct"),
+        }
+    }
+
+    /// defect #67 pin: negative codePointCount range is IOOBE.
+    #[test]
+    fn code_point_count_negative_start_throws() {
+        let mut vm = empty_vm();
+        let text = crate::jdk::jstr(&mut vm, "hello");
+        let r = crate::jdk::call(
+            &mut vm,
+            "Ljava/lang/String;",
+            "codePointCount",
+            "(II)I",
+            &[text, V::I32(-1), V::I32(3)],
+        );
+        assert!(r.is_err(), "negative start must throw IOOBE");
+    }
+
+    #[test]
+    fn code_point_count_valid_range_counts() {
+        let mut vm = empty_vm();
+        let text = crate::jdk::jstr(&mut vm, "hello");
+        let r = crate::jdk::call(
+            &mut vm,
+            "Ljava/lang/String;",
+            "codePointCount",
+            "(II)I",
+            &[text, V::I32(0), V::I32(5)],
+        );
+        assert!(matches!(r, Ok(Some(Some(V::I32(5))))), "5 ascii chars = 5 code points");
     }
 
     #[test]

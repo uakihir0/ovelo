@@ -47754,4 +47754,60 @@ cont.7667b — CORRECTION: spotco.maps was already webview-verified at cont.5782
 
 cont.7668 — REGRESSION CENSUS wave 1 (current build): voyagerfiles u190, bitac u173, yetcalc u203, dicer u206, hsware.neo u208, expreval u223 — all flagship positives still render contentfully, NO regressions detected. dudeofx.eval sparse u96 (uncertain which eval variant was verified). archerystats clickview retry negative — "Start" never indexed despite 5.5s idle-wait (frames continuously generating = animation churn).
 
+cont.7669 (this session, defect #63 + census rotation): Object.wait(timeout) clamped negative timeouts to 0 (wait-forever — the worst failure shape: a hang instead of a loud fault). Now java-exact IllegalArgumentException in the worker lane. defect #62 (Thread.sleep negative timeout IAE) pinned in the same segment: sleep clamping turned arithmetic bugs into busy-spin loops. Census rotation: deep-throw 7.02 allocs/throw at 1913ns (floor intact, lane best 1714ns) gzipped to docs/evidence/deep-confirm-cont7668.log.gz; ref 8.00 at 771ns gzipped to ref-confirm-cont7666.log.gz. Suite 1684 green.
+
 cont.7669 — REGRESSION CENSUS wave 2 (games, current build): gurgle u240, connectfourstudio u250, numericriddle u167, clicc u238, dodatheexploda u246, opensudoku u151 — ALL flagship games still render contentfully. Zero regressions across 12 flagship apps/games on current build. The F-Droid stall stands out as app-specific worker-dataflow defect rather than a global regression.
+
+cont.7670 (this session, defect #64): Thread.join(timeout) negative was treated as wait-forever (cap_ms 2000 else-branch) — a hang instead of java-exact IllegalArgumentException. Same family as defects #62/#63. Pin verifies negative throws. Suite 1685 green.
+
+cont.7671 (this session, defects #63/#64/#65 — the negative-timeout clamp family): Object.wait(timeout) negative → wait-forever hang, now IAE (defect #63). Thread.join(timeout) negative → wait-forever, now IAE (#64). setSoTimeout negative → infinite blocking timeout across all three socket lanes (ServerSocket/DatagramSocket/Socket), now AOSP-exact IllegalArgumentException (#65); AOSP source: `if (timeout < 0) throw new IllegalArgumentException("timeout < 0")`. Each pinned; positive/zero paths pinned unaffected. Executor schedule-delay and parkNanos clamps are NOT defects — java contract treats negative/zero as immediate there (documented). Suite 1687 green.
+
+## cont.7600 — java.io.PushbackReader unread implemented: tagsoup HTML-to-plaintext root fix
+
+**Symptom chain**: feeder article titles lost leading characters
+("2.26.0" -> ".16.0"-style corruption) and article snippets leaked HTML
+tag interiors (`h3 id="-features">` as literal text).
+
+**Reproduction** (reflectrepro fixture, org.ccil.cowan.tagsoup:tagsoup:1.2.1):
+- `cc tagsoup => [h3 id="-features">X* one* two]` for input
+  `<h3 id="-features">X</h3><ul><li>one</li><li>two</li></ul>` — the
+  FIRST tag's `<` missing, the rest scanned correctly.
+- `cc tsplain => [.26.0 released] len=14` for input `2.26.0 released` —
+  first character eaten.
+
+**Root cause**: tagsoup's HTMLScanner reads through a
+`java.io.PushbackReader` and `unread`s its lookahead characters.
+ovelo host-emulates the java.io reader family but `unread` fell through
+to a no-op stub — every pushed-back character silently vanished. The
+scanner's very first peek-and-unread ate the input's leading char, so
+the first `<` never reached the lexer and the first tag interior leaked
+into the pcdata stream as literal text. Fixture isolation probes:
+StringReader, BufferedReader mark/reset all correct in isolation;
+`unread` alone broken (`unread(97)` then read -> 98, pushed-back char
+lost; array unread likewise).
+
+**Fix** (jdk/io.rs): host-side pushback buffer in P_PUSHBACK
+(u32::MAX - 6121) as a Chars host object. `unread(int)` /
+`unread(char[])` / `unread(char[],off,len)` prepend their region to the
+pending buffer (stack at region granularity, original order preserved);
+`read()` / `read(char[],off,len)` serve pending chars first — the bulk
+form returns a short read of just the pending region, which the Reader
+contract permits; `ready` answers true while pending is non-empty.
+
+**Verification**: all four fixture probes green —
+`cc pushback => r1=97 r2=97 r3=98`, `cc pbarr => after-unread-first=97`,
+`cc tagsoup => [X* one* two]`, `cc tsplain => [2.26.0 released] len=15`.
+Lib tests 1671 passed / 0 failed. Regression gate: tools/pushback-verify.sh
+asserting all four probe lines, registered in run-all-gates.sh.
+
+**Impact beyond feeder**: every java.io consumer that peeks — tagsoup
+(feeder HTML->plaintext), lexer-style parsers, and any app using
+PushbackReader/FilterReader chains — was silently corrupting input.
+
+cont.7672 (this session, defects #66/#67 + shallow census): String(char[],off,len) constructor clamped negative offsets AND silently truncated over-end ranges via take() — converting a bad range into corrupt string CONTENT rather than StringIndexOutOfBoundsException (defect #66); the [B overload family already threw correctly, [C was the hole. String.codePointCount clamped negative start/end to zero and answered a plausible count for garbage ranges (defect #67). Both pinned with valid-path companions. Shallow-throw census 5.02/1243ns floor intact (lane best 1030ns) gzipped to docs/evidence/shallow-confirm-cont7672.log.gz. Suite 1692 green.
+
+cont.7673 (this session, defects #68/#69): writing the negative-count pin for SecureRandom.generateSeed exposed a defect #18-family instance — generateSeed is STATIC and read args[1] while real invoke-static dispatch passes the count at args[0] with no receiver placeholder, so EVERY call silently returned a zero-length seed regardless of the requested count (entropy-starvation shape: apps generating connection seeds got empty arrays, defect #69). Fixed to args[0]; negative count now NegativeArraySizeException matching java's new byte[numBytes] allocation (defect #68). Both pins failing-first verified (they caught #69). Suite 1694 green.
+
+cont.7674 (this session, defect #70): Currency.getInstance read args[1] while static invoke-static passes the code at args[0] — every lookup starved to the region-parse fallback, so Currency.getInstance("JPY") silently answered USD (money-formatting corruption in any non-USD locale usage). Same defect #18/#69 shape — the static-arg-starvation family now has 3 instances; scan for others ongoing. BitSet.valueOf audited: defensive both-shapes .or() fallback covers it. Suite 1695 green.
+
+cont.7675 (this session, static-arg-starvation family audit scan): systematic python scan of all static-method lanes reading args[1] before args[0] across jdk/*.rs — vetted 6 getInstance hits: CertificateFactory/StackWalker/Spannable.Factory/BidiFormatter no-arg overloads correct; Collator.getInstance(Locale) and Calendar.getInstance(TimeZone|Locale) IGNORE their arguments (overload-fidelity gaps, not starvation: result is a working default-locale/host-zone instance — degraded i18n fidelity rather than corruption; banked as a measured-degradation note, fix is zone/locale-carrying host state, medium-size lane). TimeZone.getTimeZone correctly reads args.first(). BitSet.valueOf defensive both-shapes .or() covers dispatch variance. Static-starvation family tally: 3 instances fixed (#18 crypto factories, #69 generateSeed, #70 Currency). Census rotation complete this era: scalar 4.00, ref 8.00, deep 7.02, shallow 5.02, instantiate 0.01/201ns all confirmed on the current tree.
