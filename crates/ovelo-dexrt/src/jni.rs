@@ -3070,6 +3070,27 @@ fn jni_test_vm_lock() -> std::sync::MutexGuard<'static, ()> {
 }
 
 #[test]
+fn get_java_vm_and_env_handles_are_stable_and_distinct() {
+    // GetJavaVM / GetEnv / AttachCurrentThread pin (cont.7309): every
+    // JNI library caches the JavaVM at JNI_OnLoad and later threads
+    // re-acquire JNIEnv through it — unstable or aliasing handles
+    // corrupt every re-entrant native binding.
+    let mut vmout: usize = 0;
+    get_java_vm(0, &mut vmout as *mut usize as u64);
+    assert_ne!(vmout, 0, "JavaVM handle non-null");
+    let mut vmout2: usize = 0;
+    get_java_vm(0, &mut vmout2 as *mut usize as u64);
+    assert_eq!(vmout, vmout2, "JavaVM handle stable across calls");
+    let mut envout: usize = 0;
+    vm_get_env(vmout as u64, &mut envout as *mut usize as u64, 0);
+    assert_ne!(envout, 0, "JNIEnv handle non-null");
+    assert_ne!(envout, vmout, "JNIEnv and JavaVM are distinct handles");
+    let mut envout2: usize = 0;
+    vm_attach(vmout as u64, &mut envout2 as *mut usize as u64, 0);
+    assert_eq!(envout, envout2, "attach yields the same JNIEnv (single-threaded VM)");
+}
+
+#[test]
 fn is_same_object_compares_handle_identity() {
     // IsSameObject pin (cont.7308): JNI references are handles, and
     // identity comparison is defined over them — two references to the
