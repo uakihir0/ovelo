@@ -13966,6 +13966,7 @@ mod enum_probe_tests {
     }
 }
 
+#[cfg(test)]
 mod string_java11_probe_tests {
     use crate::jdk::*;
     use crate::V;
