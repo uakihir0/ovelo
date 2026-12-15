@@ -47295,3 +47295,5 @@ Executing the real libgojni Go runtime requires svc-patching in the ELF
 loader — Go on android/arm64 issues raw svc with Linux syscall numbers
 which cannot be intercepted from userspace on macOS arm64. The host
 gofeed parser bypasses this entirely.
+
+cont.7578 — windvolt LIVE NETWORK FLAGSHIP: real German renewable energy data (windjournal.de) — bar chart wind/solar by hour, current 36200MW, correct date 15.12.26 matching today, solar/wind forecast legend correct. Live energy-grid pipeline end-to-end.
