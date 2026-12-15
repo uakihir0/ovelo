@@ -46572,6 +46572,8 @@ cont.7339 — json_parser_number_formats pin GREEN first-try (suite crossed 1500
 
 cont.7344 — reteclock desk-clock positive: correct large-form time + correct full date (Mon Dec 14 2026 — correct weekday) + correct live seconds display — wall-clock pipeline correct.
 
+cont.7345 — targeted game batch: billthefarmer crossword (family #26) correct grid+numbered cells; spacetraderclassic stunning canvas render (starfield/planets/3D ship/pixel font) but START hit-negative both tapview and coordinates — canvas-menu hit-negative family again; tobiasbielefeld solitaire correct chrome, content loading (async).
+
 cont.7340 — json_parser_whitespace_and_empty_structures pin GREEN first-try (suite ~1504). Next: shallow rotation; lane survey for next opening — kser (kotlinx-serialization shims), db (sqlite), collect, io are the largest jdk surfaces; check test density per file.
 
 cont.7341 — http.rs lane opened: b64_rfc4648_vectors_and_urlsafe pin GREEN first-try (suite ~1505): RFC 4648 padding/chunking/urlsafe substitution exact. Lane survey recorded: zero-test files gl (3319 lines), kser (1428), glue (334); low-density db 14/3465, util 7/5166, xml 4/2253. shallow census 5.02 (1137ns) — evidence shallow-throw-confirm-cont7340.log.gz. Next: instantiate rotation completing cycle 4; candidates: gl.rs matrix/GL constant helpers, kser descriptor shims, or db.rs sql string handling.
