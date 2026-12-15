@@ -27264,7 +27264,11 @@ fn socket_channel_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<
                 }
             }
         }
-        "close" => {
+        "setOption" => Some(Some(args.first().copied().unwrap_or(V::Ref(0)))),
+        "getOption" => Some(Some(V::Ref(0))),
+        "supportedOptions" => Some(Some(host(vm, "Ljava/util/HashSet;", HostState::Empty))),
+        "shutdownInput" | "shutdownOutput" => Some(Some(args.first().copied().unwrap_or(V::Ref(0)))),
+                "close" => {
             let this = h_of(args.first().copied().unwrap_or(V::Ref(0)));
             if let Some(shared) = socket_state_of(vm, this) {
                 shared.borrow_mut().closed = true;
@@ -27382,6 +27386,12 @@ fn server_socket_channel_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<
         // accepts and records nothing; isBlocking answers truthfully.
         "configureBlocking" => Some(Some(args.first().copied().unwrap_or(V::Ref(0)))),
         "isBlocking" => Some(Some(V::I32(1))),
+        // NetworkChannel options are bean state here — servers chain
+        // setOption(SO_REUSEADDR, true) fluently and the contract returns
+        // the channel; unsupported-option queries answer null-ish benign.
+        "setOption" => Some(Some(args.first().copied().unwrap_or(V::Ref(0)))),
+        "getOption" => Some(Some(V::Ref(0))),
+        "supportedOptions" => Some(Some(host(vm, "Ljava/util/HashSet;", HostState::Empty))),
         "getLocalAddress" | "getRemoteAddress" => {
             let addr = host(vm, "Ljava/net/InetSocketAddress;", HostState::Empty);
             Some(Some(addr))
