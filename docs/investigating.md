@@ -48509,3 +48509,15 @@ variable is probably WHICH root the app picks (SAF vs legacy external
 storage path) or a permission-gated branch answering empty. Evidence
 pin for the async-fill family: it is NOT universally async — for
 sqliteviewer the fill completes with empty content.
+
+cont.7761 — F-Droid noop reproduction PINNED to a precise stall point:
+cold start, no input. RepoUpdateWorker starts (WM-WorkerWrapper), moves
+to foreground, 'FDroidDatabaseInt: Database integrity check passed' —
+THEN TOTAL SILENCE. That is the final log line at 5+ minutes runtime:
+zero network activity, zero completion, zero failure, no databases/
+directory created. The stall sits between integrity-check-passed and
+the first index fetch — inside coroutine/Room setup territory. This
+contradicts the cont-era verification where the FULL pipeline completed
+(WAL 208MB, Discover rendering): either a regression since, or the
+pipeline is onboarding-gated/flaky. Discriminator probe with onboarding
+input injection follows.
