@@ -49084,3 +49084,20 @@ throwable object there instead, so the string comparison distinguishes
 them). Failing-first pins: pending future isDone=false, cancel state
 machine (pending cancel true → isCancelled/isDone true → second cancel
 false), done-future cancel refusal. Suite 2177 green.
+
+cont.7809 (java.util.prefs in-memory backing store): the Preferences
+lane was a void — put*/putInt/etc. landed in the no-op arm and every
+get* answered the caller default, so bundled java.util.prefs users
+(cross-platform Java ports) silently lost every setting while
+nodeExists answered constant-false even for nodes the guest itself
+just created. Implemented an honest vm-scoped in-memory store:
+fw_singletons-keyed map entries "path\x01key" (never process-global —
+the defect #50 memo lesson) plus a created-paths list; node() joins
+the receiver's path with the relative name so child writes scope
+correctly (a child write must not leak into the parent), nodeExists
+flips true only for genuinely created paths, remove drops keys, keys()
+enumerates per-node entries. Failing-first pins: put/get roundtrip,
+int roundtrip, node scoping isolation, nodeExists true/false split,
+remove-then-default — the default-passthrough pin holds throughout.
+Census: ref lane re-confirmed at floor (8.00 allocs, 950ns) —
+evidence gzipped.
