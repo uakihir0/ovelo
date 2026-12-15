@@ -1455,6 +1455,77 @@ mod tests {
     /// JSON string escaping pin: quotes, backslashes, and control
     /// chars must escape per spec; multibyte chars pass through as
     /// UTF-16 units (NOT latin-1 mangled — the cont.7338 defect class).
+    /// cont.7518 integration pin: consumeKeyString fast path over a
+    /// hand-built lexer object graph — the fast path must extract the
+    /// exact key and advance the cursor past the closing quote, and it
+    /// must delegate (not corrupt state) when the key carries an escape.
+    #[test]
+    fn consume_key_string_fast_path_extracts_and_positions() {
+        use ovelo_dex::testdex::{build, C};
+        use crate::value::{V, Obj};
+        let alexer = C {
+            ext: false,
+            class: "Lkotlinx/serialization/json/internal/AbstractJsonLexer;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[("I", "currentPosition")],
+            methods: vec![],
+        };
+        let lexer = C {
+            ext: false,
+            class: "Lkotlinx/serialization/json/internal/ReaderJsonLexer;",
+            sup: Some("Lkotlinx/serialization/json/internal/AbstractJsonLexer;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[("Lkotlinx/serialization/json/internal/ArrayAsSequence;", "source")],
+            methods: vec![],
+        };
+        let seq = C {
+            ext: false,
+            class: "Lkotlinx/serialization/json/internal/ArrayAsSequence;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[
+                ("[C", "buffer"),
+                ("I", "length"),
+            ],
+            methods: vec![],
+        };
+        let (bytes, _) = build(&[alexer, lexer, seq]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        // source sequence: `  "abc" x` — leading whitespace, quoted key
+        let text: Vec<V> = "  \"abc\" x".encode_utf16().map(|u| V::I32(u as i32)).collect();
+        let buf = crate::jdk::arr(&mut vm, "C", text.clone());
+        let seq_h = vm.alloc_instance_raw("Lkotlinx/serialization/json/internal/ArrayAsSequence;").unwrap();
+        vm.set_object_field(seq_h, "Lkotlinx/serialization/json/internal/ArrayAsSequence;", "buffer", buf);
+        vm.set_object_field(seq_h, "Lkotlinx/serialization/json/internal/ArrayAsSequence;", "length", V::I32(text.len() as i32));
+        let lex_h = vm.alloc_instance_raw("Lkotlinx/serialization/json/internal/ReaderJsonLexer;").unwrap();
+        vm.set_object_field(lex_h, "Lkotlinx/serialization/json/internal/ReaderJsonLexer;", "source", V::Ref(seq_h));
+        vm.set_object_field(lex_h, "Lkotlinx/serialization/json/internal/AbstractJsonLexer;", "currentPosition", V::I32(0));
+        let out = super::consume_key_string_fast(&mut vm, &[V::Ref(lex_h)]);
+        let got = super::sv(&vm, out).unwrap_or_default();
+        assert_eq!(got, "abc", "fast path must extract the exact key");
+        let pos = vm.get_object_field(lex_h, "Lkotlinx/serialization/json/internal/AbstractJsonLexer;", "currentPosition").map(super::i32v).unwrap_or(-1);
+        // cursor lands just past the closing quote: whitespace2 + quotes2 + key3 = index 7
+        assert_eq!(pos, 7, "cursor must advance past the closing quote, got {pos}");
+
+        // escape-carrying key: the fast path must delegate with PRISTINE
+        // lexer state — touching the cursor before delegating corrupts
+        // the stream at chunk boundaries (the entry.json defect family).
+        let text2: Vec<V> = "  \"a\\u0041bc\" x".encode_utf16().map(|u| V::I32(u as i32)).collect();
+        if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(match buf { V::Ref(h) => h, _ => 0 }) {
+            data.clear();
+            data.extend(text2.iter().copied());
+        }
+        vm.set_object_field(seq_h, "Lkotlinx/serialization/json/internal/ArrayAsSequence;", "length", V::I32(text2.len() as i32));
+        vm.set_object_field(lex_h, "Lkotlinx/serialization/json/internal/AbstractJsonLexer;", "currentPosition", V::I32(0));
+        let _ = super::consume_key_string_fast(&mut vm, &[V::Ref(lex_h)]);
+        let pos2 = vm.get_object_field(lex_h, "Lkotlinx/serialization/json/internal/AbstractJsonLexer;", "currentPosition").map(super::i32v).unwrap_or(-1);
+        assert_eq!(pos2, 0, "escape keys must delegate with pristine cursor state, got {pos2}");
+    }
+
     #[test]
     fn escape_json_units_escapes_correctly() {
         use super::escape_json_units;
