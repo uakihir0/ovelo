@@ -47545,3 +47545,5 @@ Intercepted POSIX families are all-or-nothing: shimming a subset of a
 struct-accessor family guarantees layout inconsistency because the rest
 fall through to host_dlsym. When extending shims, enumerate the WHOLE
 family (check the guest's imports with nm/otool -I style scans).
+
+cont.7615 — vocabletrainer: beta dialog TLDR dismiss chain VERIFIED (dialog-button hit works in View app) BUT START NEW SESSION no transition — likely empty wordlist gate, inconclusive. prose/freifunk sparse shells.
