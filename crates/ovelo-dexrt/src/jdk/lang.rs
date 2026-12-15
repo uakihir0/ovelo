@@ -6826,6 +6826,15 @@ fn thread_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opt
                 V::I32(m) => m as i64,
                 _ => 0,
             };
+            // java contract: negative join timeout is
+            // IllegalArgumentException — the clamp below treated it as
+            // wait-forever, converting arithmetic bugs into hangs.
+            if m_raw < 0 {
+                return Err(vm.throw_builtin(
+                    "Ljava/lang/IllegalArgumentException;",
+                    &format!("join negative timeout {m_raw}"),
+                ));
+            }
             let cap_ms = if m_raw > 0 {
                 (m_raw as u64).min(2_000)
             } else {
@@ -10312,6 +10321,32 @@ mod strbuf_utf16_tests {
     /// defect #62 pin: negative Thread.sleep timeout is
     /// IllegalArgumentException — clamping to 0 turned arithmetic bugs
     /// into busy-spin loops.
+    /// negative Thread.join(timeout) is IllegalArgumentException —
+    /// it was treated as wait-forever.
+    #[test]
+    fn thread_join_negative_timeout_throws() {
+        use super::*;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let t = host(&mut vm, "Ljava/lang/Thread;", HostState::Empty);
+        let r = call(
+            &mut vm,
+            "Ljava/lang/Thread;",
+            "join",
+            "(J)V",
+            &[t, V::I64(-1)],
+        );
+        assert!(r.is_err(), "negative join timeout must throw IAE");
+    }
+
     #[test]
     fn thread_sleep_negative_timeout_throws() {
         use super::*;
