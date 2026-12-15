@@ -13976,7 +13976,7 @@ mod map_null_probe_tests {
         let m = host(&mut vm, HM, HostState::Map(vec![]));
         let vv = jstr(&mut vm, "v");
         let r = crate::jdk::call(&mut vm, HM, "put", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", &[m, V::Ref(0), vv]);
-        assert!(matches!(r, Ok(_)), "null key put legal in HashMap");
+        assert!(r.is_ok(), "null key put legal in HashMap");
         let g = crate::jdk::call(&mut vm, HM, "get", "(Ljava/lang/Object;)Ljava/lang/Object;", &[m, V::Ref(0)]);
         match g {
             Ok(Some(Some(v))) => assert_eq!(v_to_s(&mut vm, v), "v", "null-key get roundtrip"),
@@ -13991,7 +13991,7 @@ mod map_null_probe_tests {
         let m = host(&mut vm, CHM, HostState::Map(vec![]));
         let vv = jstr(&mut vm, "v");
         let r = crate::jdk::call(&mut vm, CHM, "put", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", &[m, V::Ref(0), vv]);
-        assert!(matches!(r, Err(_)), "chm null key must throw");
+        assert!(r.is_err(), "chm null key must throw");
     }
 
     /// ConcurrentHashMap rejects null values too.
@@ -14001,7 +14001,7 @@ mod map_null_probe_tests {
         let m = host(&mut vm, CHM, HostState::Map(vec![]));
         let kk = jstr(&mut vm, "k");
         let r = crate::jdk::call(&mut vm, CHM, "put", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", &[m, kk, V::Ref(0)]);
-        assert!(matches!(r, Err(_)), "chm null value must throw");
+        assert!(r.is_err(), "chm null value must throw");
     }
 
     /// HashMap permits null VALUES.
@@ -14011,13 +14011,14 @@ mod map_null_probe_tests {
         let m = host(&mut vm, HM, HostState::Map(vec![]));
         let kk = jstr(&mut vm, "k");
         let r = crate::jdk::call(&mut vm, HM, "put", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", &[m, kk, V::Ref(0)]);
-        assert!(matches!(r, Ok(_)), "null value legal in HashMap");
+        assert!(r.is_ok(), "null value legal in HashMap");
         // containsKey distinguishes present-null from absent
         let c = crate::jdk::call(&mut vm, HM, "containsKey", "(Ljava/lang/Object;)Z", &[m, kk]);
         assert!(matches!(c, Ok(Some(Some(V::I32(1))))), "containsKey true for null-value entry");
     }
 }
 
+#[cfg(test)]
 mod map_order_probe_tests {
     use crate::jdk::*;
     use crate::V;

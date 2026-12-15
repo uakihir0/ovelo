@@ -14648,6 +14648,7 @@ mod string_split_probe_tests {
     }
 }
 
+#[cfg(test)]
 mod system_probe_tests {
     use crate::jdk::*;
     use crate::V;
@@ -14739,6 +14740,7 @@ mod system_probe_tests {
     }
 }
 
+#[cfg(test)]
 mod strbuf_edge_probe_tests {
     use crate::jdk::*;
     use crate::V;

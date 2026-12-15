@@ -41671,7 +41671,7 @@ mod datastream_probe_tests {
         let b = host(&mut vm, "Ljava/io/ByteArrayOutputStream;", HostState::Bytes(std::rc::Rc::new(vec![]), 0));
         let arr = vm.alloc_array("B", vec![V::I32(1), V::I32(2)]);
         let r = crate::jdk::call(&mut vm, "Ljava/io/ByteArrayOutputStream;", "write", "([BII)V", &[b, arr, V::I32(-1), V::I32(1)]);
-        assert!(matches!(r, Err(_)), "negative offset must throw");
+        assert!(r.is_err(), "negative offset must throw");
     }
 
     /// java contract: write beyond array end throws too.
@@ -41681,7 +41681,7 @@ mod datastream_probe_tests {
         let b = host(&mut vm, "Ljava/io/ByteArrayOutputStream;", HostState::Bytes(std::rc::Rc::new(vec![]), 0));
         let arr = vm.alloc_array("B", vec![V::I32(1), V::I32(2)]);
         let r = crate::jdk::call(&mut vm, "Ljava/io/ByteArrayOutputStream;", "write", "([BII)V", &[b, arr, V::I32(1), V::I32(5)]);
-        assert!(matches!(r, Err(_)), "overflow must throw");
+        assert!(r.is_err(), "overflow must throw");
     }
 
     /// size() tracks written bytes.
@@ -41708,6 +41708,7 @@ mod datastream_probe_tests {
     }
 }
 
+#[cfg(test)]
 mod inet_probe_tests {
     use crate::jdk::*;
     use crate::V;
