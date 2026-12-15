@@ -76,17 +76,39 @@ fn seq_substring(vm: &mut Vm, h: u32, start: i32, end: i32) -> V {
 }
 
 fn register_seq(vm: &mut Vm) {
-    for (name, sig) in [("charAt", "(I)C"), ("get", "(I)C")] {
-        let _ = vm.register_host(
-            SEQ,
-            name,
-            sig,
-            Rc::new(RefCell::new(|vm: &mut Vm, a: &[V]| {
-                let idx = a.get(1).copied().map(i32v).unwrap_or(0);
-                Ok(Some(seq_char(vm, this(a), idx).unwrap_or(V::I32(0))))
-            })) as crate::HostCall,
-        );
-    }
+    // charAt carries the CharSequence contract — out-of-range access
+    // throws IndexOutOfBoundsException; a silent zero would swallow
+    // lexer mis-indexing into corrupt parses. `get` stays lenient: it
+    // is the internal buffer accessor, not a CharSequence method.
+    let _ = vm.register_host(
+        SEQ,
+        "charAt",
+        "(I)C",
+        Rc::new(RefCell::new(|vm: &mut Vm, a: &[V]| {
+            let idx = a.get(1).copied().map(i32v).unwrap_or(0);
+            let h = this(a);
+            let len = seq_len(vm, h);
+            if idx < 0 || idx >= len {
+                // Host closures can't return E::Throw — arm host_throw
+                // and answer a placeholder; the dispatcher raises it.
+                vm.host_throw_builtin(
+                    "Ljava/lang/IndexOutOfBoundsException;",
+                    &format!("index {idx} out of bounds for length {len}"),
+                );
+                return Ok(Some(V::Ref(0)));
+            }
+            Ok(Some(seq_char(vm, h, idx).unwrap_or(V::I32(0))))
+        })) as crate::HostCall,
+    );
+    let _ = vm.register_host(
+        SEQ,
+        "get",
+        "(I)C",
+        Rc::new(RefCell::new(|vm: &mut Vm, a: &[V]| {
+            let idx = a.get(1).copied().map(i32v).unwrap_or(0);
+            Ok(Some(seq_char(vm, this(a), idx).unwrap_or(V::I32(0))))
+        })) as crate::HostCall,
+    );
     let _ = vm.register_host(
         SEQ,
         "getBuffer$kotlinx_serialization_json",
@@ -1756,6 +1778,55 @@ mod tests {
         setf(&mut vm, "first", 10);
         setf(&mut vm, "last", 0);
         assert_eq!(isempty(&mut vm), 1, "10..0 step 2 is empty");
+    }
+
+    /// cont.7524: ArrayAsSequence.charAt carries the CharSequence
+    /// contract — out-of-range access throws IndexOutOfBoundsException
+    /// rather than answering a silent zero that corrupts lexer state.
+    #[test]
+    fn array_as_sequence_charat_throws_out_of_bounds() {
+        use ovelo_dex::testdex::{build, c4, C, M};
+        use crate::value::V;
+        let seq = C {
+            ext: false,
+            class: super::SEQ,
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[("[C", "buffer"), ("I", "length")],
+            methods: vec![M {
+                name: "charAt",
+                lits: &[],
+                ret: "C",
+                params: &["I"],
+                is_virtual: true,
+                regs: 2,
+                ins: 2,
+                outs: 0,
+                insns: vec![c4(0, 7), 0x000f], // dex anchor: constant 7 — never a legit charAt answer here
+                tries: vec![],
+            }],
+        };
+        let (bytes, _) = build(&[seq]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        vm.register_library_fastpaths();
+        let h = vm.alloc_instance_raw(super::SEQ).unwrap();
+        let backing = crate::jdk::arr(&mut vm, "C", vec![V::I32('a' as i32); 4]);
+        vm.set_object_field(h, super::SEQ, "buffer", backing);
+        vm.set_object_field(h, super::SEQ, "length", V::I32(2));
+        // in-range: answers the real unit
+        let r = vm.call_virtual(h, "charAt", &[V::I32(1)]);
+        match r {
+            Ok(Some(v)) => assert_eq!(super::i32v(v), 'a' as i32),
+            _ => panic!("in-range charAt must resolve"),
+        }
+        // at-length and negative: must throw, not answer zero
+        for bad in [2, -1, 100] {
+            match vm.call_virtual(h, "charAt", &[V::I32(bad)]) {
+                Err(_) => {}
+                Ok(v) => panic!("charAt({bad}) must throw, got {v:?}"),
+            }
+        }
     }
 
     #[test]
