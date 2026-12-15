@@ -46204,3 +46204,5 @@ cont.7276 — bluelinesolarinfo epoch-leak REPRODUCIBILITY confirmed: same 1969-
 cont.7276 — sh_guest_mmap_anonymous_writable_file_backed_fails pin GREEN (+1 test, native.rs ~1440 total): mmap emulation semantics — anonymous mappings writable via guest malloc zone, file-backed deliberately MAP_FAILED so sqlite WAL consumers take fallback paths (deliberate-design pin, not a defect). instantiate census re-confirmed isolated: 0.01 allocs/call — evidence instantiate-confirm-cont7276.log.gz. Census rotation complete again (7272-7276). Next: scalar rotation; native quick lanes exhausted-ish — next segment should build the ELF-loader fixture lane or pivot to remaining chk-shim family (strcpy_chk/memmove_chk etc.).
 
 cont.7277 — caniwebview partial: LOAD tap changed toolbar state (hamburger→back arrow, interaction fired) but webview content did not visibly load. don/slimbook/focal dense positives.
+
+cont.7278 — blockbuster correct menu render (correct logo bitmap+sound toggle+field size) but Start hit-negative (canvas menu family). bobball dense positive.
