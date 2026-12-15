@@ -5043,6 +5043,13 @@ fn print_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
             // PrintWriter(Writer) forwards — the wrapped writer is under
             // P_DATA so prints land in its buffer.
             if let Some(&a1) = args.get(1) {
+                check_writer_bounds(
+                    vm,
+                    a1,
+                    args.get(2).copied(),
+                    args.get(3).copied(),
+                    name == "write",
+                )?;
                 let t = writer_text(
                     vm,
                     a1,
@@ -5177,6 +5184,38 @@ fn utf16_span(t: &str, lo: usize, hi: usize) -> String {
 /// survive), anything else is its CharSequence view. `lo_v`/`hi_v` are
 /// the optional (off,len) bounds of `write` or the (start,end) bounds
 /// of `append` — `len_mode` picks which.
+/// java Writer contract: write(char[], off, len) and
+/// append(CharSequence, start, end) throw IndexOutOfBoundsException for
+/// negative or over-end bounds — the clamps in writer_text silently
+/// truncated the output instead, corrupting written content on a guest
+/// arithmetic slip (defect #74). Validates only when both bounds are
+/// present (the 1/3-arg overloads carry no range).
+fn check_writer_bounds(vm: &mut Vm, v: V, lo_v: Option<V>, hi_v: Option<V>, len_mode: bool) -> Result<(), crate::E> {
+    let (Some(lo), Some(hi)) = (lo_v, hi_v) else {
+        return Ok(());
+    };
+    let (lo_i, hi_i) = (i64v(lo), i64v(hi));
+    let len = match v {
+        V::Ref(ah) => match vm.heap.get(ah) {
+            Some(Obj::Array { data, .. }) => data.len() as i64,
+            _ => sv(vm, v).map(|t| ovelo_dex::utf16_units(&t).len() as i64).unwrap_or(0),
+        },
+        _ => sv(vm, v).map(|t| ovelo_dex::utf16_units(&t).len() as i64).unwrap_or(0),
+    };
+    let bad = if len_mode {
+        lo_i < 0 || hi_i < 0 || lo_i + hi_i > len
+    } else {
+        lo_i < 0 || hi_i < 0 || lo_i > hi_i || hi_i > len
+    };
+    if bad {
+        return Err(vm.throw_builtin(
+            "Ljava/lang/IndexOutOfBoundsException;",
+            &format!("lo {lo_i}, hi {hi_i}, length {len}"),
+        ));
+    }
+    Ok(())
+}
+
 fn writer_text(vm: &mut Vm, v: V, lo_v: Option<V>, hi_v: Option<V>, len_mode: bool) -> String {
     match v {
         V::I32(c) => char::from_u32(c as u32)
@@ -7026,6 +7065,13 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
         if file_sink {
             if matches!(name, "write" | "append") {
                 if let Some(&a1) = args.get(1) {
+                    check_writer_bounds(
+                        vm,
+                        a1,
+                        args.get(2).copied(),
+                        args.get(3).copied(),
+                        name == "write",
+                    )?;
                     let text = writer_text(
                         vm,
                         a1,
@@ -7178,6 +7224,9 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     if is_strbuf {
         match name {
             "write" => {
+                if let Some(v) = args.get(1).copied() {
+                    check_writer_bounds(vm, v, args.get(2).copied(), args.get(3).copied(), true)?;
+                }
                 let t = match args.get(1).copied() {
                     Some(V::I32(c)) => char::from_u32(c as u32)
                         .map(|c| c.to_string())
@@ -7219,6 +7268,9 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 return Ok(Some(None));
             }
             "append" => {
+                if let Some(v) = args.get(1).copied() {
+                    check_writer_bounds(vm, v, args.get(2).copied(), args.get(3).copied(), false)?;
+                }
                 let t = args
                     .get(1)
                     .map(|v| writer_text(vm, *v, args.get(2).copied(), args.get(3).copied(), false))
@@ -37440,6 +37492,71 @@ mod print_writer_file_tests {
             methods: vec![],
         }]);
         crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// defect #74 pin: write(char[], off, len) negative/over-end bounds
+    /// throw IndexOutOfBoundsException — silent truncation corrupted
+    /// written content.
+    #[test]
+    fn writer_write_bounds_negative_len_throws() {
+        let mut vm = pw_test_vm();
+        let sw = vm.alloc_host("Ljava/io/StringWriter;", HostState::StrBuf(String::new()));
+        let chars = arr(
+            &mut vm,
+            "C",
+            "hello".chars().map(|c| V::I32(c as i32)).collect(),
+        );
+        let r = crate::jdk::call(
+            &mut vm,
+            "Ljava/io/StringWriter;",
+            "write",
+            "([CII)V",
+            &[V::Ref(sw), chars, V::I32(0), V::I32(-1)],
+        );
+        assert!(r.is_err(), "negative len must throw IOOBE");
+    }
+
+    #[test]
+    fn writer_write_bounds_over_end_throws() {
+        let mut vm = pw_test_vm();
+        let sw = vm.alloc_host("Ljava/io/StringWriter;", HostState::StrBuf(String::new()));
+        let chars = arr(
+            &mut vm,
+            "C",
+            "hello".chars().map(|c| V::I32(c as i32)).collect(),
+        );
+        let r = crate::jdk::call(
+            &mut vm,
+            "Ljava/io/StringWriter;",
+            "write",
+            "([CII)V",
+            &[V::Ref(sw), chars, V::I32(3), V::I32(4)],
+        );
+        assert!(r.is_err(), "3+4 past length 5 must throw IOOBE");
+    }
+
+    #[test]
+    fn writer_write_valid_slice_content_exact() {
+        let mut vm = pw_test_vm();
+        let sw = vm.alloc_host("Ljava/io/StringWriter;", HostState::StrBuf(String::new()));
+        let chars = arr(
+            &mut vm,
+            "C",
+            "hello".chars().map(|c| V::I32(c as i32)).collect(),
+        );
+        let r = crate::jdk::call(
+            &mut vm,
+            "Ljava/io/StringWriter;",
+            "write",
+            "([CII)V",
+            &[V::Ref(sw), chars, V::I32(1), V::I32(3)],
+        );
+        assert!(r.is_ok(), "valid slice must write");
+        if let Some(Obj::Host { state: HostState::StrBuf(b), .. }) = vm.heap.get(sw) {
+            assert_eq!(b, "ell", "written slice must be exactly 'ell'");
+        } else {
+            panic!("string writer state missing");
+        }
     }
 
     #[test]
