@@ -13690,6 +13690,81 @@ mod strbuf_contract_probe_tests {
     }
 }
 
+mod arraycopy_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn acvm() -> (crate::Vm, V, V) {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let src = vm.alloc_array("I", vec![V::I32(1), V::I32(2), V::I32(3), V::I32(4), V::I32(5)]);
+        let dst = vm.alloc_array("I", vec![V::I32(0); 5]);
+        (vm, src, dst)
+    }
+
+    fn arrvals(vm: &crate::Vm, a: V) -> Vec<i32> {
+        if let V::Ref(h) = a {
+            if let Some(crate::value::Obj::Array { data, .. }) = vm.heap.get(h) {
+                return data.iter().map(|v| i32v(*v)).collect();
+            }
+        }
+        vec![]
+    }
+
+    /// overlapping self-copy forward direction must be memmove-correct.
+    #[test]
+    fn probe_arraycopy_overlap() {
+        let (mut vm, src, _dst) = acvm();
+        // copy [1,2,3] over positions 1..3: result [1,1,2,3,5]
+        let r = crate::jdk::call(&mut vm, "Ljava/lang/System;", "arraycopy", "", &[src, V::I32(0), src, V::I32(1), V::I32(3)]);
+        assert!(matches!(r, Ok(_)), "self-copy must not throw");
+        assert_eq!(arrvals(&vm, src), vec![1, 1, 2, 3, 5], "overlap uses memmove semantics");
+    }
+
+    /// java contract: negative length throws IndexOutOfBoundsException.
+    #[test]
+    fn probe_arraycopy_negative_length_throws() {
+        let (mut vm, src, dst) = acvm();
+        let r = crate::jdk::call(&mut vm, "Ljava/lang/System;", "arraycopy", "", &[src, V::I32(0), dst, V::I32(0), V::I32(-1)]);
+        assert!(matches!(r, Err(_)), "negative length must throw");
+    }
+
+    /// java contract: copy exceeding source or dest bounds throws.
+    #[test]
+    fn probe_arraycopy_overflow_throws() {
+        let (mut vm, src, dst) = acvm();
+        let r = crate::jdk::call(&mut vm, "Ljava/lang/System;", "arraycopy", "", &[src, V::I32(3), dst, V::I32(0), V::I32(3)]);
+        assert!(matches!(r, Err(_)), "src overflow must throw");
+        let r2 = crate::jdk::call(&mut vm, "Ljava/lang/System;", "arraycopy", "", &[src, V::I32(0), dst, V::I32(4), V::I32(2)]);
+        assert!(matches!(r2, Err(_)), "dst overflow must throw");
+    }
+
+    /// java contract: null array argument throws NullPointerException.
+    #[test]
+    fn probe_arraycopy_null_throws() {
+        let (mut vm, src, _dst) = acvm();
+        let r = crate::jdk::call(&mut vm, "Ljava/lang/System;", "arraycopy", "", &[V::Ref(0), V::I32(0), src, V::I32(0), V::I32(1)]);
+        assert!(matches!(r, Err(_)), "null src must throw NPE");
+    }
+
+    /// primitive type mismatch (int[] -> long[]) throws ArrayStoreException.
+    #[test]
+    fn probe_arraycopy_type_mismatch_throws() {
+        let (mut vm, src, _dst) = acvm();
+        let wide = vm.alloc_array("J", vec![V::I64(0); 5]);
+        let r = crate::jdk::call(&mut vm, "Ljava/lang/System;", "arraycopy", "", &[src, V::I32(0), wide, V::I32(0), V::I32(3)]);
+        assert!(matches!(r, Err(_)), "int[] -> long[] primitive mismatch must throw ArrayStoreException");
+    }
+}
+
 mod reflection_probe_tests {
     use crate::jdk::*;
     use crate::V;
