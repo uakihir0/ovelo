@@ -47903,3 +47903,5 @@ false convicts it.
 
 **Impact**: this leaf breaks every paging-driven list in every app —
 the visible symptom is lists that only refresh on full restart.
+
+cont.7679 — F-DROID REGRESSION FIXED END-TO-END: Discover tab fully populates — New apps (Phone Sense/Parked/Nightjar/ReciPath), Recently updated (ibi/Bag/Buddy/Flicky), Most downloaded (Syncthing-Fork/Nextcloud/Termux:API/Element X), Categories row, My apps badge 120 updates — all with correctly decoded icons. The blank-Discover capture earlier was a timing artifact (UI query needs tens of seconds after startup churn). Root cause chain: java.util.Date.parse stub broke worker update logic; fix in time.rs + full pipeline time = user-visible app list restored. Matches user-reported pre-regression behavior.
