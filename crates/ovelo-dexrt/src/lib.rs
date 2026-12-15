@@ -11111,6 +11111,30 @@ impl Vm {
                 );
             }
         }
+        // OVELO_OBSDBG: composition-cancellation construction-site tracer
+        // (cont.7433). Feeder's composition scopes die spuriously; the only
+        // evidence so far is victim-side. The cancellation exception is
+        // constructed at exactly four sites in the obfuscated dex — catch
+        // the construction itself (a CancellationException-subclass <init>
+        // whose message mentions leaving the composition) and dump the
+        // issuer-side guest stack: which RememberObserver lifecycle
+        // callback fired and what invoked it.
+        static OBSDBG: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        if *OBSDBG.get_or_init(|| std::env::var_os("OVELO_OBSDBG").is_some()) {
+            let desc = self.describe_method(midx);
+            if desc.contains("<init>") {
+                if let Some(V::Ref(sh)) = args.get(1) {
+                    if let Some(Obj::Str(sv)) = self.heap.get(*sh) {
+                        if sv.contains("left the composition") {
+                            eprintln!("[obsdbg] cancel-construct in {desc}");
+                            for fr in self.describe_stack() {
+                                eprintln!("[obsdbg]   {fr}");
+                            }
+                        }
+                    }
+                }
+            }
+        }
         // Root the argument backing for the GC scan: refs sitting in this
         // Rust-heap Vec are invisible to both the coroutine-stack scan and
         // the register scan, so a collection firing while the callee chain

@@ -19392,7 +19392,7 @@ fn digest_new(algorithm: &str) -> Option<DigestState> {
     match alg.as_str() {
         "SHA1" => Some(DigestState::Sha1(sha1::Sha1::new())),
         "MD5" => Some(DigestState::Md5(md5::Md5::new())),
-        "SHA224" => None,
+        "SHA224" => Some(DigestState::Sha224(sha2::Sha224::new())),
         "SHA256" => Some(DigestState::Sha256(sha2::Sha256::new())),
         "SHA384" => Some(DigestState::Sha384(sha2::Sha384::new())),
         "SHA512" => Some(DigestState::Sha512(sha2::Sha512::new())),
@@ -19404,6 +19404,7 @@ fn digest_like(state: &DigestState) -> DigestState {
     match state {
         DigestState::Md5(_) => DigestState::Md5(md5::Md5::new()),
         DigestState::Sha1(_) => DigestState::Sha1(sha1::Sha1::new()),
+        DigestState::Sha224(_) => DigestState::Sha224(sha2::Sha224::new()),
         DigestState::Sha256(_) => DigestState::Sha256(sha2::Sha256::new()),
         DigestState::Sha384(_) => DigestState::Sha384(sha2::Sha384::new()),
         DigestState::Sha512(_) => DigestState::Sha512(sha2::Sha512::new()),
@@ -19414,6 +19415,7 @@ fn digest_algorithm(state: &DigestState) -> (&'static str, i32) {
     match state {
         DigestState::Md5(_) => ("MD5", 16),
         DigestState::Sha1(_) => ("SHA-1", 20),
+        DigestState::Sha224(_) => ("SHA-224", 28),
         DigestState::Sha256(_) => ("SHA-256", 32),
         DigestState::Sha384(_) => ("SHA-384", 48),
         DigestState::Sha512(_) => ("SHA-512", 64),
@@ -19432,6 +19434,7 @@ fn digest_update(state: &mut DigestState, bytes: &[u8]) {
     match state {
         DigestState::Md5(d) => d.update(bytes),
         DigestState::Sha1(d) => d.update(bytes),
+        DigestState::Sha224(d) => d.update(bytes),
         DigestState::Sha256(d) => d.update(bytes),
         DigestState::Sha384(d) => d.update(bytes),
         DigestState::Sha512(d) => d.update(bytes),
@@ -19442,6 +19445,7 @@ fn digest_finish(state: &mut DigestState) -> Vec<u8> {
     let out = match state {
         DigestState::Md5(d) => d.finalize_reset().to_vec(),
         DigestState::Sha1(d) => d.finalize_reset().to_vec(),
+        DigestState::Sha224(d) => d.finalize_reset().to_vec(),
         DigestState::Sha256(d) => d.finalize_reset().to_vec(),
         DigestState::Sha384(d) => d.finalize_reset().to_vec(),
         DigestState::Sha512(d) => d.finalize_reset().to_vec(),
@@ -37518,6 +37522,65 @@ mod aes_kat_tests {
         };
         let want2 = hex("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
         assert_eq!(out2, want2, "digest must reset state (empty-input hash)");
+    }
+
+
+    /// SHA-224("abc") FIPS 180-4 oracle — the digest lane rejected
+    /// SHA-224 outright before this era despite the algorithm being a
+    /// standard sha2-family member that BoringSSL/Conscrypt back on
+    /// real devices.
+    #[test]
+    fn sha224_fips_oracle_through_dispatch() {
+        use crate::V;
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let alg = crate::jdk::jstr(&mut vm, "SHA-224");
+        let md = match super::digest_call(&mut vm, "getInstance", &[alg]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("getInstance SHA-224 must succeed"),
+        };
+        let arr = vm.heap.alloc(crate::Obj::Array {
+            elem: "B".into(),
+            data: b"abc".iter().map(|&b| crate::V::I32(b as i32)).collect(),
+        });
+        super::digest_call(&mut vm, "update", &[md, V::Ref(arr), V::I32(0), V::I32(3)]).ok();
+        let out = match super::digest_call(&mut vm, "digest", &[md]) {
+            Ok(Some(Some(V::Ref(h)))) => match vm.heap.get(h) {
+                Some(crate::Obj::Array { data, .. }) => data
+                    .iter()
+                    .map(|v| crate::jdk::i32v(*v) as u8)
+                    .collect::<Vec<u8>>(),
+                _ => panic!("digest must be byte array"),
+            },
+            _ => panic!("digest must produce array"),
+        };
+        let want = hex("23097d223405d8228642a477bda255b32aadbce4bda0b3f7e36c9da7");
+        assert_eq!(out, want, "SHA-224 FIPS oracle");
+        // reset: empty-input SHA-224
+        let out2 = match super::digest_call(&mut vm, "digest", &[md]) {
+            Ok(Some(Some(V::Ref(h)))) => match vm.heap.get(h) {
+                Some(crate::Obj::Array { data, .. }) => data
+                    .iter()
+                    .map(|v| crate::jdk::i32v(*v) as u8)
+                    .collect::<Vec<u8>>(),
+                _ => panic!("digest2"),
+            },
+            _ => panic!("digest2 outer"),
+        };
+        let want2 = hex("d14a028c2a3a2bc9476102bb288234c415a2b01f828ea62ac5b3e42f");
+        assert_eq!(out2, want2, "digest must reset state");
+        // getAlgorithm reports the canonical dashed spelling
+        if let Ok(Some(Some(v))) = super::digest_call(&mut vm, "getAlgorithm", &[md]) {
+            assert_eq!(super::sv(&vm, v).as_deref(), Some("SHA-224"));
+        }
     }
 
 
