@@ -48308,3 +48308,13 @@ paths). Honest caveats: bottom-nav label text clips ('Stopwatch' shows
 'topwatc' — left/right clip family), gallery/musicplayer content lists
 unverified beyond first paint, file list population in filemanager still
 unconfirmed (async-load family).
+
+cont.7750 — Fossify Notes text-input workflow verified end-to-end: tap on
+the editor area focuses it, type injects 'Hello ovelo notes' which renders
+in the note, AND the action bar gains an undo arrow icon — the app's
+internal state machine registered the edit and enabled undo (input →
+document model → action-bar state cascade). Persistence UNVERIFIED with
+honest caveat: relaunch shows the empty placeholder, but the probe kills
+with SIGKILL which never fires onPause/onDestroy where Fossify saves —
+harness artifact, not evidence of a save defect. A graceful-exit probe
+path is needed for any save-on-pause verification.
