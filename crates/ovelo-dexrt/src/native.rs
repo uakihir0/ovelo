@@ -11892,6 +11892,39 @@ mod chk_shim_tests {
         assert_eq!(super::sh_asset_seek(token, -200, 0), -1, "negative rejected");
         super::sh_asset_close(token);
     }
+
+    /// epoll_ctl DEL semantics pin (cont.7285): after DEL the fd must
+    /// no longer surface in epoll_wait even when readable — a shim that
+    /// leaks the registration makes the guest spin on dead fds after
+    /// close, the classic epoll-use-after-remove failure.
+    #[test]
+    fn sh_epoll_ctl_del_stops_events_from_surfacing() {
+        unsafe extern "C" {
+            fn pipe(fds: *mut i32) -> i32;
+            fn close(fd: i32) -> i32;
+        }
+        let epfd = super::sh_epoll_create1(0);
+        assert!(epfd >= 0);
+        let mut fds = [0i32; 2];
+        assert_eq!(unsafe { pipe(fds.as_mut_ptr()) }, 0);
+        let mut ev = [0u8; 16];
+        unsafe {
+            (ev.as_mut_ptr() as *mut u32).write_unaligned(0x1);
+            ((ev.as_mut_ptr() as usize + 8) as *mut u64).write_unaligned(0x42);
+        }
+        assert_eq!(super::sh_epoll_ctl(epfd, 1, fds[0], ev.as_ptr() as usize), 0);
+        // Delete the registration, THEN make the pipe readable.
+        assert_eq!(super::sh_epoll_ctl(epfd, 2, fds[0], 0), 0, "DEL succeeds");
+        super::sh_write(fds[1], b"x".as_ptr() as usize, 1);
+        let mut out = [0u8; 16];
+        let n = super::sh_epoll_wait(epfd, out.as_mut_ptr() as usize, 1, 100);
+        assert_eq!(n, 0, "deleted registration must not surface, got {n}");
+        unsafe {
+            close(fds[0]);
+            close(fds[1]);
+            close(epfd);
+        }
+    }
 }
 
 #[cfg(test)]
