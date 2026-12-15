@@ -47648,3 +47648,5 @@ cont.7643 — sudoq/roboyard/dadosd sparse-splash negatives at 9s.
 cont.7644 — starpath POSITIVE introspection render: correct per-permission status checkmarks/crosses (Notification Access OFF/notifications ON/battery unrestricted/delivery BLOCKED) + full settings menu. easyfitness: detailed weightlifter illustration onboarding render positive. boop/mymood/hebrewcal/noto sparse.
 
 cont.7645 — libreipsum positive render: correct lorem generation + Sentences/Paragraphs tabs + count input. archwiki moderate; openbooksdownloader sparse.
+
+cont.7646 — deadhash inconclusive: input field tap missed (left-clip layout breaks coord guesses); tapview CALCULATE matched but with INCONSISTENT frame-vs-center (frame=234,0,328,48 but center=(281,285)) — hit-frame reporting defect specimen. No hash computed.
