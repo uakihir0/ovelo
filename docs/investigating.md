@@ -48977,3 +48977,5 @@ architecture question. Census first, then decide.
 cont.7792: defect #133 closed — CompletableFuture.isDone answered constant-true when the done pseudo key was absent (fresh futures), so every pending future reported completion before complete(). Now absent state answers false; complete() still sets done=true (probe_verified failing-first). ExecutorService creation healthy. Census: deep-throw re-confirmed 7.02/2506ns.
 
 cont.7793: base64 contract probes all healthy — RFC 4648 encode vector (hello/aGVsbG8=), encode/decode roundtrip, android.util.Base64 decode, illegal-input IllegalArgumentException. Harness lesson: byte-array readback is vm.heap.get(h) with Obj::Array { data, .. } struct variant, not a method.
+
+cont.7794: File path contract probes all healthy — getName/getParent/isAbsolute/exists-false. Harness trap: File objects construct via host(vm, F, HostState::Path) not a ctor call (host-only framework classes never fire direct ctors — existing file_roundtrip/file_ops probes already used this correctly).

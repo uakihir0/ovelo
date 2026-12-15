@@ -41572,6 +41572,75 @@ mod bytebuffer_probe_tests2 {
     }
 }
 
+mod file_path_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn fpvm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const F: &str = "Ljava/io/File;";
+
+    fn file(vm: &mut crate::Vm, path: &str) -> V {
+        host(vm, F, HostState::Path(path.to_string()))
+    }
+
+    /// getName returns final component.
+    #[test]
+    fn probe_file_getname() {
+        let mut vm = fpvm();
+        let f = file(&mut vm, "/a/b/c.txt");
+        let r = crate::jdk::call(&mut vm, F, "getName", "()Ljava/lang/String;", &[f]);
+        match r {
+            Ok(Some(Some(n))) => assert_eq!(v_to_s(&mut vm, n), "c.txt"),
+            _ => panic!("getName unresolved"),
+        }
+    }
+
+    /// getParent strips final component.
+    #[test]
+    fn probe_file_getparent() {
+        let mut vm = fpvm();
+        let f = file(&mut vm, "/a/b/c.txt");
+        let r = crate::jdk::call(&mut vm, F, "getParent", "()Ljava/lang/String;", &[f]);
+        match r {
+            Ok(Some(Some(n))) => assert_eq!(v_to_s(&mut vm, n), "/a/b"),
+            _ => panic!("getParent unresolved"),
+        }
+    }
+
+    /// isAbsolute true for leading slash.
+    #[test]
+    fn probe_file_isabsolute() {
+        let mut vm = fpvm();
+        let abs = file(&mut vm, "/x/y");
+        let rel = file(&mut vm, "x/y");
+        let r1 = crate::jdk::call(&mut vm, F, "isAbsolute", "()Z", &[abs]);
+        let r2 = crate::jdk::call(&mut vm, F, "isAbsolute", "()Z", &[rel]);
+        assert!(matches!(r1, Ok(Some(Some(V::I32(1))))), "absolute true");
+        assert!(matches!(r2, Ok(Some(Some(V::I32(0))))), "relative false");
+    }
+
+    /// exists false for nonexistent path.
+    #[test]
+    fn probe_file_exists_false() {
+        let mut vm = fpvm();
+        let f = file(&mut vm, "/nonexistent-ovelo-probe-path-12345");
+        let r = crate::jdk::call(&mut vm, F, "exists", "()Z", &[f]);
+        assert!(matches!(r, Ok(Some(Some(V::I32(0))))), "nonexistent is false");
+    }
+}
+
 mod datainput_probe_tests {
     use crate::jdk::*;
     use crate::V;
