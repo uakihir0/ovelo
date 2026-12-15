@@ -47866,3 +47866,40 @@ cont.7676 — v4lpt.vpc VERIFIED ARITHMETIC: volume% alcohol calculator — coor
 cont.7677 — v4lpt.rsd VERIFIED: ROLL SOME DICE tapview fires → dice screen renders with correct pip arithmetic (5+6=11, sum displayed on all four table sides). Chain end-to-end. PowerTools family continues to be a high-yield legacy-View vein.
 
 cont.7678 — F-DROID INDEX PIPELINE COMPLETE AT DATA LEVEL: given enough time (~15min), the insertion DOES commit — direct sqlite3 inspection: AppMetadata 5145 rows, Version 16125, LocalizedFile 10042, VersionedString 128546, Category 116, FTS triggers installed. Sample rows fully parsed (PipePipe multilingual summaries, correct timestamps). Download→parse→insert→commit chain WORKS — the earlier "never commits" was extreme slowness not a stall. REMAINING GAP: Discover tab renders blank white despite complete data — UI query delivery defect (rows don't reach the list; possibly the Room main-thread query coroutine or the category-chip pipeline). Dialog chain note: tapview "Review settings" indexing is timing-sensitive (None when dialog not yet up; stall-pacing shifted the tap 10s late).
+
+## cont.7602 — paging re-emission leaf reproduced in fixture: Room flows fine, Pager generations never refresh
+
+**Fixture harness upgrade**: ReflectRepro now carries Room 2.8.4 (ksp
+codegen — required a resolutionStrategy for the KSP plugin marker and
+android.disallowKotlinSourceSets=false) plus androidx.paging 3.3.6,
+matching feeder's exact library versions. Probe shape mirrors the
+feeder stall: collect BEFORE the writes, insert rows after collection
+starts, watch for re-emission.
+
+**Decisive results**:
+- Plain Room `Flow<List<Entity>>`: emission1 empty, then emission2/3
+  with the rows — invalidation re-emission WORKS. Room's tracker, its
+  executor dispatch, and the trigger machinery are all exonerated
+  (also consistent with db.rs's temp-trigger round-trip test).
+- `Pager(PagingConfig){dao.pagingAll()}.flow`: generation1 emitted,
+  rows inserted, NO generation2 within 9s — REPRODUCED. The feeder
+  leaf (fresh-boot list never repopulates after sync) is in the
+  paging layer, not Room core.
+
+**Mechanism map** (paging-common 3.3.6 bytecode): PageFetcher registers
+an invalidated callback on each generation's PagingSource
+(registerInvalidatedCallback); invalidation flips refreshEvents
+(ConflatedEventBus<Boolean>) which drives generation re-collection.
+Sub-leaf candidates in order: (a) Room-generated paging source observer
+never fires invalidate() — unlikely since the same tracker serves plain
+flows, but registration timing differs; (b) the invalidate callback
+chain (CopyOnWriteArrayList dispatch); (c) ConflatedEventBus/StateFlow
+conflation; (d) the channelFlow-based generation-switching operators
+inside PageFetcher.flow. Discriminator probe built (did not survive a
+gate-suite pkill — lesson: even passive probes die during gates, gate
+scripts pkill -f "ovelo run" indiscriminately): manually load a paging
+source, insert rows, read back `.invalid` — true exonerates (a),
+false convicts it.
+
+**Impact**: this leaf breaks every paging-driven list in every app —
+the visible symptom is lists that only refresh on full restart.
