@@ -48562,3 +48562,5 @@ for lock-suspended workers needs repair. This would ALSO explain any
 post-fix regressions in Room-heavy apps. NOTE the K-9 NOWIN improvement
 verified post-fix is real too — the fix is partially correct; only the
 wake path is suspect.
+
+cont.7764: defects #115/#116 closed — array-range validation: (a) FileOutputStream/SAF-file write(byte[],off,len) silently clamped negative/overflowing windows and wrote the WRONG BYTES into files (data corruption class) — now throws IndexOutOfBoundsException before any byte lands; (b) PushbackReader.unread(char[],off,len) same family. Valid-window regression probes pin the exact byte window round trip. Suite 1940.
