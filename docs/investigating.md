@@ -46872,3 +46872,5 @@ cont.7433 — feeder search leaf: observer-disposal storm timing evidence + repl
 
 cont.7436 — bluesquarespeedometer correct no-location degradation + correct "Fine Location Granted" permission introspection; provider dialog overlap (layering family). kandroid correct kanboard login form.
 cont.7419 — LEGACY 3DES PKCS12 implemented: RFC 7292 appendix B.2 KDF (SHA1, BMPString UTF-16BE-null passwords, ID-separated key/IV derivation, big-integer I-block arithmetic) + TripleDES-EDE3-CBC (new `des` crate dep, RustCrypto). openssl PBE-SHA1-3DES export decrypts byte-exact — the Java-keytool pre-2017 classic shape enterprise apps bundle for client-cert auth. RC2-40 cert containers of openssl -legacy stores still honest-reject (documented; keys recover, certs are public material anyway — write the RC2 lane only if census evidence appears). Suite 1566 green. shallow census 5.02 (1210ns) evidence shallow-confirm-cont7418.log.gz.
+
+cont.7437 — billthefarmer diary partial: correct toolbar chrome but collapsed date field + blank text body (measure-collapse specimen).
