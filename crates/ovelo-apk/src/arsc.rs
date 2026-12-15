@@ -716,8 +716,7 @@ mod tests {
         out
     }
 
-    #[test]
-    fn parses_table_with_one_string() {
+    fn build_one_string_table() -> Vec<u8> {
         // Global string pool: ["Hello"]
         let global = str_pool_utf8(&["Hello"]);
         // Package header: id=0x7f, name="com.test", typeStrings off right after header,
@@ -795,6 +794,50 @@ mod tests {
         table.extend(global);
         table.extend(pkg);
 
+        table
+    }
+
+    /// Hostile resource-table mutation fuzz (cont.7510): resources.arsc
+    /// is attacker-controlled binary parsed at install time — the
+    /// string-pool pin (cont.7436) covered one chunk type, this covers
+    /// the full table/package/type-spec/type walk.
+    #[test]
+    fn table_parser_survives_deterministic_mutation_fuzz() {
+        let seed = build_one_string_table();
+        assert!(parse_arsc(&seed).is_ok(), "seed table parses");
+        let mut rng: u64 = 0x853c49e6748fea9b;
+        let mut next = move || {
+            rng ^= rng << 13;
+            rng ^= rng >> 7;
+            rng ^= rng << 17;
+            rng
+        };
+        for round in 0..700u32 {
+            let mut mutated = seed.clone();
+            let flips = 1 + (next() % 4) as usize;
+            for _ in 0..flips {
+                let pos = (next() as usize) % mutated.len();
+                mutated[pos] = match next() % 4 {
+                    0 => 0xff,
+                    1 => 0x00,
+                    2 => mutated[pos] ^ (1 << (next() % 8)) as u8,
+                    _ => next() as u8,
+                };
+            }
+            if next() % 5 == 0 {
+                let trunc = 24 + (next() as usize) % (mutated.len() - 24);
+                mutated.truncate(trunc);
+            }
+            let r = std::panic::catch_unwind(|| {
+                let _ = parse_arsc(&mutated);
+            });
+            assert!(r.is_ok(), "mutation round {round} panicked the table parser");
+        }
+    }
+
+    #[test]
+    fn parses_table_with_one_string() {
+        let table = build_one_string_table();
         let pkgs = parse_arsc(&table).unwrap();
         assert_eq!(pkgs.len(), 1);
         assert_eq!(pkgs[0].package_id, 0x7f);
