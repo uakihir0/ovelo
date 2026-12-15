@@ -14229,6 +14229,90 @@ mod equality_contract_probe_tests2 {
     }
 }
 
+mod concurrent_sync_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn cvm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    fn one(vm: &mut crate::Vm, class: &str, name: &str, sig: &str, args: &[V]) -> crate::jdk::Rt<Option<Option<V>>> {
+        crate::jdk::call(vm, class, name, sig, args)
+    }
+
+    /// CountDownLatch: countDown decrements, getCount reflects it.
+    #[test]
+    fn probe_countdownlatch_counts() {
+        let mut vm = cvm();
+        let c = "Ljava/util/concurrent/CountDownLatch;";
+        let l = host(&mut vm, c, HostState::Empty);
+        let _ = one(&mut vm, c, "<init>", "(I)V", &[l, V::I32(2)]);
+        let g0 = one(&mut vm, c, "getCount", "", &[l]);
+        let _ = one(&mut vm, c, "countDown", "", &[l]);
+        let g1 = one(&mut vm, c, "getCount", "", &[l]);
+        let before = matches!(g0, Ok(Some(Some(V::I64(2)))) | Ok(Some(Some(V::I32(2)))));
+        let after = matches!(g1, Ok(Some(Some(V::I64(1)))) | Ok(Some(Some(V::I32(1)))));
+        assert!(before && after, "count must decrement: {before}/{after}");
+    }
+
+    /// Semaphore: availablePermits reflects acquire/release.
+    #[test]
+    fn probe_semaphore_permits() {
+        let mut vm = cvm();
+        let c = "Ljava/util/concurrent/Semaphore;";
+        let l = host(&mut vm, c, HostState::Empty);
+        let _ = one(&mut vm, c, "<init>", "(I)V", &[l, V::I32(1)]);
+        let t = one(&mut vm, c, "tryAcquire", "", &[l]);
+        let avail = one(&mut vm, c, "availablePermits", "", &[l]);
+        let acquired = matches!(t, Ok(Some(Some(V::I32(1)))));
+        let zero = matches!(avail, Ok(Some(Some(V::I32(0)))));
+        assert!(acquired && zero, "tryAcquire consumes the permit: {acquired}/{zero}");
+    }
+
+    /// java contract: tryAcquire on an exhausted semaphore is false,
+    /// NOT a block and NOT an exception.
+    #[test]
+    fn probe_semaphore_exhausted_false() {
+        let mut vm = cvm();
+        let c = "Ljava/util/concurrent/Semaphore;";
+        let l = host(&mut vm, c, HostState::Empty);
+        let _ = one(&mut vm, c, "<init>", "(I)V", &[l, V::I32(1)]);
+        let _ = one(&mut vm, c, "tryAcquire", "", &[l]);
+        let t2 = one(&mut vm, c, "tryAcquire", "", &[l]);
+        assert!(matches!(t2, Ok(Some(Some(V::I32(0))))), "exhausted tryAcquire must be false");
+    }
+
+    /// ConcurrentLinkedQueue: offer/poll FIFO through the concurrent lane.
+    #[test]
+    fn probe_concurrent_queue_fifo() {
+        let mut vm = cvm();
+        let c = "Ljava/util/concurrent/ConcurrentLinkedQueue;";
+        let q = host(&mut vm, c, HostState::List(vec![]));
+        let _ = one(&mut vm, c, "<init>", "", &[q]);
+        let a = jstr(&mut vm, "a");
+        let b = jstr(&mut vm, "b");
+        let _ = one(&mut vm, c, "offer", "(Ljava/lang/Object;)Z", &[q, a]);
+        let _ = one(&mut vm, c, "offer", "(Ljava/lang/Object;)Z", &[q, b]);
+        let p = one(&mut vm, c, "poll", "", &[q]);
+        match p {
+            Ok(Some(Some(V::Ref(h)))) if h != 0 => {
+                assert_eq!(v_to_s(&mut vm, V::Ref(h)), "a", "fifo order");
+            }
+            other => panic!("poll unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
 mod executor_probe_tests {
     use crate::jdk::*;
     use crate::V;

@@ -48412,3 +48412,5 @@ V::Ref(0) — null — which any defensive unwrapping chain would turn into
 exactly this class of failure; verify whether real unmodifiableList
 interception exists elsewhere or whether these null returns poison
 kotlin stdlib call sites.
+
+cont.7756: concurrent sync primitives probe-verified healthy — CountDownLatch count decrement, Semaphore tryAcquire/exhaustion-false contract, ConcurrentLinkedQueue FIFO through the concurrent lane. deep census re-confirmed 7.02 allocs/1972ns (evidence deep-confirm-cont7715.log.gz). Suite 1895+4.
