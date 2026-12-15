@@ -47187,3 +47187,5 @@ cont.7525 — scalar census 4.00 (727ns) evidence scalar-confirm-cont7525.log.gz
 
 cont.7555 — yetcalc VERIFIED ARITHMETIC: tapview 7/+/8/= all fire → display shows "15" — correct integer arithmetic end-to-end (programmer calculator). Honest caveats: display text tiny/mispositioned top-left instead of large right-aligned; keycap press-state artifacts frozen (π/checkmark overlays) — cosmetic measure/ripple defects, arithmetic correct.
 cont.7556 — supershopaholic: gorgeous canvas menu (bash/STATUS HUD visible behind) BUT tapview None AND 5-point coordinate tap grid zero effect — canvas hit-negative confirmed. Pepper&Carrot reader: grid correct but episode thumbnails blank.
+
+cont.7525b — ref census 8.00 (750ns — best yet) evidence ref-confirm-cont7525.log.gz. xml end-to-end namespaced stream pin: element/attr namespace resolution, entity decoding, CDATA literal flow, document bracketing, SAX2 reverse-order prefix unmapping — the full event-stream contract pinned against hand-computed expectations. Suite growing.

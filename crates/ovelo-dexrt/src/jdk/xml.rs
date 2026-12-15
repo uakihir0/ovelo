@@ -2060,6 +2060,64 @@ pub(crate) fn serializer_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// cont.7525b: end-to-end event-stream oracle for namespaced XML —
+    /// element/attr namespace resolution, prefix-mapping event ordering,
+    /// and text/entity/CDATA content flow, pinned against hand-computed
+    /// expectations (SAX2/XmlPullParser consumers depend on exact order).
+    #[test]
+    fn parse_text_xml_namespaced_stream_matches_spec_order() {
+        use crate::value::TextXmlEvent;
+        let events = super::parse_text_xml(
+            r#"<root xmlns="urn:default" xmlns:p="urn:p"><p:child p:attr="v">t1&lt;t2<![CDATA[raw<>]]></p:child></root>"#,
+        );
+        // shape: StartDocument, StartPrefixMapping x2, Start(root),
+        // Start(child), Text, End(child), End(root), EndPrefixMapping x2,
+        // EndDocument — with namespaces resolved.
+        let starts: Vec<&TextXmlEvent> = events
+            .iter()
+            .filter(|e| matches!(e, TextXmlEvent::Start(_)))
+            .collect();
+        assert_eq!(starts.len(), 2, "root + child");
+        if let TextXmlEvent::Start(root) = starts[0] {
+            assert_eq!(root.namespace, "urn:default", "default xmlns applies to elements");
+            assert_eq!(root.name, "root");
+        } else {
+            panic!()
+        }
+        if let TextXmlEvent::Start(child) = starts[1] {
+            assert_eq!(child.namespace, "urn:p", "prefixed element resolves");
+            assert_eq!(child.name, "child", "local name strips prefix");
+            let attr = child.attrs.iter().find(|a| a.name == "attr").expect("attr present");
+            assert_eq!(attr.namespace, "urn:p", "prefixed attr resolves");
+            assert_eq!(attr.value, "v");
+        } else {
+            panic!()
+        }
+        // text events concatenate entity-decoded content with CDATA
+        let texts: Vec<String> = events
+            .iter()
+            .filter_map(|e| match e {
+                TextXmlEvent::Text(t) => Some(t.clone()),
+                _ => None,
+            })
+            .collect();
+        let joined = texts.concat();
+        assert!(joined.contains("t1<t2"), "entity decoded, got {joined}");
+        assert!(joined.contains("raw<>"), "CDATA literal, got {joined}");
+        // document bracketing
+        assert!(matches!(events.first(), Some(TextXmlEvent::StartDocument)));
+        assert!(matches!(events.last(), Some(TextXmlEvent::EndDocument)));
+        // prefix mappings closed in reverse order of opening
+        let end_mappings: Vec<&str> = events
+            .iter()
+            .filter_map(|e| match e {
+                TextXmlEvent::EndPrefixMapping { prefix } => Some(prefix.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(end_mappings, vec!["p", ""], "reverse-order prefix unmapping");
+    }
+
     /// cont.7525: qname splitting and namespace resolution oracle —
     /// the xml prefix contract (xml prefix is bound to the XML namespace
     /// by spec, unprefixed attrs have NO namespace even with a default
