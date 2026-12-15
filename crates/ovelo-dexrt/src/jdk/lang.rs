@@ -6756,13 +6756,23 @@ fn thread_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opt
             if vm.cur_thread != 0 && vm.cur_thread != vm.main_thread_h {
                 // `sleep` is static: args[0] is the millisecond count
                 // (args[1] is the nanos of the (JI)V overload).
-                let ms = match args.first().copied().unwrap_or(V::I64(0)) {
+                let raw_ms = match args.first().copied().unwrap_or(V::I64(0)) {
                     V::I64(m) => m,
                     V::I32(m) => m as i64,
                     V::F64(m) => m as i64,
                     _ => 0,
+                };
+                // java contract: negative sleep time is
+                // IllegalArgumentException — clamping to 0 turned a
+                // guest arithmetic bug into a busy-spin loop (defect
+                // #62).
+                if raw_ms < 0 {
+                    return Err(vm.throw_builtin(
+                        "Ljava/lang/IllegalArgumentException;",
+                        &format!("sleep negative timeout {raw_ms}"),
+                    ));
                 }
-                .max(0);
+                let ms = raw_ms.max(0);
                 let due = (now_ms().saturating_add(ms)).max(0) as u64;
                 if crate::dbg_flag("OVELO_SLEEPCENSUS") && ms >= 10 {
                     eprintln!("[sleepcensus] thread.sleep h{} dur={ms}ms at={}", vm.cur_thread, now_ms());
@@ -10299,6 +10309,40 @@ mod strbuf_utf16_tests {
     // handler — crash reporters installed nothing and thread deaths
     // dispatched into a placeholder void. Handlers must round-trip and
     // the per-thread handler must win over the default.
+    /// defect #62 pin: negative Thread.sleep timeout is
+    /// IllegalArgumentException — clamping to 0 turned arithmetic bugs
+    /// into busy-spin loops.
+    #[test]
+    fn thread_sleep_negative_timeout_throws() {
+        use super::*;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        // Worker-thread context so the sleep machinery engages.
+        let t = host(&mut vm, "Ljava/lang/Thread;", HostState::Empty);
+        let V::Ref(cur) = t else { panic!() };
+        vm.cur_thread = cur;
+        vm.main_thread_h = 0;
+        let r = call(
+            &mut vm,
+            "Ljava/lang/Thread;",
+            "sleep",
+            "(J)V",
+            &[V::I64(-5)],
+        );
+        assert!(r.is_err(), "negative sleep must throw IllegalArgumentException");
+        // Zero remains legal (a yield hint).
+        let z = call(&mut vm, "Ljava/lang/Thread;", "sleep", "(J)V", &[V::I64(0)]);
+        assert!(z.is_ok(), "sleep(0) is legal");
+    }
+
     #[test]
     fn uncaught_exception_handler_registration_roundtrips() {
         let (bytes, _ix) = build(&[C {
