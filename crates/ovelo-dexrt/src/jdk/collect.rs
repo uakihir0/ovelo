@@ -7035,6 +7035,18 @@ fn bitset_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Option<Option<
             let iparams: Vec<&str> = p.iter().copied().filter(|x| *x == "I" || *x == "Z").collect();
             let _ = &iparams;
             if iparams.as_slice() == ["I", "I"] {
+                // java contract: negative indices or an inverted range
+                // throw IndexOutOfBounds — same corruption class as the
+                // mutation forms fixed in cont.7527.
+                let raw_from = i32v(args[1]);
+                let raw_to = i32v(args[2]);
+                if raw_from < 0 || raw_to < raw_from {
+                    vm.host_throw_builtin(
+                        "Ljava/lang/IndexOutOfBoundsException;",
+                        &format!("range {raw_from}..{raw_to}"),
+                    );
+                    return Some(Some(V::Ref(0)));
+                }
                 // range get(from, to) — answers a NEW BitSet mirror
                 let from = i32v(args[1]).max(0);
                 let to = i32v(args[2]).max(from);
@@ -11592,6 +11604,9 @@ mod tests {
         // inverted range throws
         assert!(crate::jdk::call(&mut vm, bc, "set", "(II)V", &[b, V::I32(5), V::I32(2)]).is_err(), "inverted set range");
         assert!(crate::jdk::call(&mut vm, bc, "clear", "(II)V", &[b, V::I32(5), V::I32(2)]).is_err(), "inverted clear range");
+        // range-get negative/inverted throws
+        assert!(crate::jdk::call(&mut vm, bc, "get", "(II)Ljava/util/BitSet;", &[b, V::I32(-1), V::I32(3)]).is_err(), "range-get negative");
+        assert!(crate::jdk::call(&mut vm, bc, "get", "(II)Ljava/util/BitSet;", &[b, V::I32(5), V::I32(2)]).is_err(), "range-get inverted");
         // valid operations still work — regression guard
         assert!(crate::jdk::call(&mut vm, bc, "set", "(I)V", &[b, V::I32(0)]).is_ok());
         assert!(matches!(crate::jdk::call(&mut vm, bc, "get", "(I)Z", &[b, V::I32(0)]), Ok(Some(Some(V::I32(1))))));
