@@ -46545,3 +46545,5 @@ cont.7331 — aot_rejects_ineligible_opcodes_without_compiling + aot_compiled_lo
 cont.7333 — aot_compiled_sub_mul_operand_order + aot_compiled_shift_semantics pins GREEN (+2 tests, suite ~1499): operand order (7-3)*2=8 exact, shl through JIT. scalar census 4.00 (687ns — latency normal again) — evidence scalar-confirm-cont7331.log.gz. Next: suite hits ~1500 milestone — full revalidation + housekeeping; then remaining AOT widths or value.rs/zero-test lanes.
 
 cont.7334 — full-suite revalidation GREEN: 1477 passed 0 failed 19 ignored after all aot/jni additions merged with concurrent session work. Suite approaching 1500. Next: ref rotation; value.rs surface exploration for remaining unpinned helpers.
+
+cont.7335 — value.rs lane opened: default_for_returns_descriptor_typed_zero pin GREEN first-try (+1 test, suite ~1498): typed zero per descriptor — widths correct (I64 for J), refs null. Next: ref rotation; SocketState/InflaterState are deeper value.rs surfaces (need fd/state harness), PaintState.draw_argb cheap candidate.
