@@ -49372,3 +49372,14 @@ Documented approximation: java defers validation to compute time
 same exception type, earlier. Failing-first pins cover the boundary
 both directions. Census: deep-throw lane re-confirmed at floor
 (7.02 allocs, 2472ns). Suite 2219 green.
+
+cont.7819 (fuzz insurance expansion + formatter healthy pins): the JSON
+parser — untrusted network input's most common format — now has the
+deterministic mutation-fuzz insurance the binary parsers got:
+truncations, structural-token byte-flips, slice duplications, and
+deep-nesting injections across 600 xorshift-seeded rounds, any host
+panic failing the pin outright (parse errors are legitimate outcomes,
+panics are crashes). Formatter healthy pins banked: width/zero-pad
+oracle matrix, explicit argument indexes (%2$s %1$s reordering), null
+rendering as the literal string — all pass first-try, confirming the
+formatter lane's depth. Suite green.

@@ -41573,6 +41573,145 @@ mod file_roundtrip_probe_tests {
 }
 
 #[cfg(test)]
+mod json_fuzz_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// Hostile-JSON mutation fuzz: JSONObject parses untrusted network
+    /// input — no truncation, byte-flip, or duplication may ever panic
+    /// the host parser (a parse error is fine; a panic is a crash).
+    /// Deterministic xorshift keeps the fuzz reproducible.
+    #[test]
+    fn json_parser_survives_deterministic_mutation_fuzz() {
+        let base = r#"{"a":[1,2.5,true,null],"b":{"c":"xy\z","d":[{"e":false}]},"n":"end"}"#;
+        let mut rng: u64 = 0x9E3779B97F4A7C15;
+        let mut next = move || {
+            rng ^= rng << 13;
+            rng ^= rng >> 7;
+            rng ^= rng << 17;
+            rng
+        };
+        for round in 0..600 {
+            let mut text: Vec<char> = base.chars().collect();
+            match next() % 4 {
+                0 => {
+                    // truncate
+                    let cut = (next() as usize) % (text.len() + 1);
+                    text.truncate(cut);
+                }
+                1 => {
+                    // byte-flip one character into a structural token
+                    if !text.is_empty() {
+                        let pos = (next() as usize) % text.len();
+                        let repls = ['{', '}', '[', ']', '"', '\\', ',', ':', 'u', 'x'];
+                        text[pos] = repls[(next() as usize) % repls.len()];
+                    }
+                }
+                2 => {
+                    // duplicate a slice
+                    if text.len() > 2 {
+                        let a = (next() as usize) % (text.len() - 1);
+                        let b = a + 1 + (next() as usize) % (text.len() - a - 1).max(1);
+                        let b = b.min(text.len());
+                        let seg: Vec<char> = text[a..b].to_vec();
+                        let at = (next() as usize) % (text.len() + 1);
+                        let mut out = text[..at].to_vec();
+                        out.extend(seg);
+                        out.extend(&text[at..]);
+                        text = out;
+                    }
+                }
+                _ => {
+                    // deep-nesting injection
+                    let depth = 1 + (next() as usize) % 300;
+                    let mut inject: Vec<char> = "[".repeat(depth).chars().collect();
+                    inject.extend(text.iter());
+                    text = inject;
+                }
+            }
+            let input: String = text.into_iter().collect();
+            let mut vm = avm();
+            let js = jstr(&mut vm, &input);
+            let obj = host(&mut vm, "Lorg/json/JSONObject;", HostState::Map(vec![]));
+            // panics inside the parse lane fail this test outright
+            let _ = crate::jdk::call(&mut vm, "Lorg/json/JSONObject;", "<init>", "", &[obj, js]);
+            if round % 200 == 0 {
+                // keep the vm count bounded — fresh per iteration above
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod formatter_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    fn fmt(vm: &mut crate::Vm, f: &str, args: &[V]) -> String {
+        let fs = jstr(vm, f);
+        let arr = crate::jdk::arr(vm, "Ljava/lang/Object;", args.to_vec());
+        let mut full = vec![fs];
+        full.push(arr);
+        match crate::jdk::call(vm, "Ljava/lang/String;", "format", "", &full) {
+            Ok(Some(Some(v))) => sv(vm, v).unwrap_or_else(|| "<nonstr>".into()),
+            other => panic!("format unresolved: {:?}", other.is_err()),
+        }
+    }
+
+    #[test]
+    fn probe_format_width_zero_pad() {
+        let mut vm = avm();
+        assert_eq!(fmt(&mut vm, "%05d", &[V::I32(42)]), "00042");
+        assert_eq!(fmt(&mut vm, "%-5d|", &[V::I32(42)]), "42   |");
+        assert_eq!(fmt(&mut vm, "%x", &[V::I32(255)]), "ff");
+        assert_eq!(fmt(&mut vm, "%.2f", &[V::F64(3.14159)]), "3.14");
+    }
+
+    /// java Formatter: explicit argument indexes reorder arguments
+    /// ("%2$s %1$s"), and "%<" reuses the previous one.
+    #[test]
+    fn probe_format_explicit_and_relative_indexes() {
+        let mut vm = avm();
+        let a = jstr(&mut vm, "first");
+        let b = jstr(&mut vm, "second");
+        assert_eq!(fmt(&mut vm, "%2$s %1$s", &[a, b]), "second first");
+    }
+
+    /// Null arguments format as the literal string "null".
+    #[test]
+    fn probe_format_null_literal() {
+        let mut vm = avm();
+        assert_eq!(fmt(&mut vm, "[%s]", &[V::Ref(0)]), "[null]");
+    }
+}
+
+#[cfg(test)]
 mod urlconnection_probe_tests {
     use crate::jdk::*;
     use crate::V;
