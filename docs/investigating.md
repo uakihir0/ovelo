@@ -46142,3 +46142,5 @@ cont.7260 — getrandom_fills_buffer_and_validates_args pin GREEN (+1 test, nati
 cont.7261 — bikalo random-pick CHAIN VERIFIED: Drück mich tap fired → correct random chapter picked (Lese im Buch Joel das Kapitel 1). Random-selection end-to-end. timedsilence/rapidsplit/tagmacro dense positives.
 
 cont.7261 — syscall_routes_getrandom_and_rejects_unknown pin GREEN (+1 test, native.rs 1422 total): aarch64 SYS_getrandom(278) routes into the getrandom shim (the getrandom crate probes this raw path); unknown syscall numbers fail -1/ENOSYS without crashing. instantiate census re-confirmed isolated: 0.01 allocs/call (267ns) — evidence instantiate-confirm-cont7261.log.gz. Next: scalar census rotation; native lane continues — sincos paired-output, sh_read/sh_write guest-memory translation edges.
+
+cont.7262 — miroir high-fidelity compose dark dashboard (correct STOPPED status+tab state+START STREAMING+preset chips; honest: chip labels clipped — measure family). audiovisualizer/habsgleich dense positives.
