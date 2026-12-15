@@ -47644,3 +47644,5 @@ cont.7644 (this session, defect #52): FileChannel.map and transferFrom silently 
 cont.7642 — S.N.A.K.E black-surface negative. mastermindy: fmt-leak specimen "#%1$d" raw on screen (String.format token leak family, 3rd after tacticmaster/neutriNote) + broken layout. ahorcado sparse.
 
 cont.7643 — sudoq/roboyard/dadosd sparse-splash negatives at 9s.
+
+cont.7646 (this session, defect #52 completion + shallow best-yet): FileChannel read(ByteBuffer,long) positioned read clamped negative positions to file start — same IAE contract applied, completing the FileChannel negative-arg family. shallow-throw census 5.02/1030ns — fastest yet recorded for the lane (prior best 1176) gzipped cont7645. Suite 1662 green.
