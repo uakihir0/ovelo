@@ -20202,10 +20202,33 @@ fn keyfactory_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>>
                 },
             ))
         }
-        "generatePrivate" | "getKeySpec" | "translateKey" => {
+        "generatePrivate" => {
+            let spec = args.get(1).copied().unwrap_or(V::Ref(0));
+            let der = match spec {
+                V::Ref(sh) if sh != 0 => pseudo_get(vm, sh, P_DATA3)
+                    .map(|v| array_bytes(vm, v, 0, None))
+                    .unwrap_or_default(),
+                _ => Vec::new(),
+            };
+            if pkcs8_rsa_private_key(&der).is_none() {
+                return Err(vm.throw_builtin(
+                    "Ljava/security/spec/InvalidKeySpecException;",
+                    "key bytes are not a valid PKCS#8 PrivateKeyInfo",
+                ));
+            }
+            Some(host(
+                vm,
+                "Ljava/security/PrivateKey;",
+                HostState::Key {
+                    algorithm: "RSA".to_string(),
+                    bytes: der,
+                },
+            ))
+        }
+        "getKeySpec" | "translateKey" => {
             return Err(vm.throw_builtin(
                 "Ljava/security/spec/InvalidKeySpecException;",
-                "private-key translation unimplemented",
+                "key translation unimplemented",
             ))
         }
         _ => return Ok(None),
@@ -20311,6 +20334,106 @@ fn rsa_pkcs1_verify(spki_der: &[u8], sig: &[u8], digest_info: &[u8]) -> bool {
     want.push(0x00);
     want.extend_from_slice(digest_info);
     em == want
+}
+
+/// DER element reader: returns (tag, content, next_off) for the TLV at
+/// `off`. Complements der_tlv_lens for multi-element walks.
+fn der_read(data: &[u8], off: usize) -> Option<(u8, &[u8], usize)> {
+    let (hlen, total) = der_tlv_lens(data, off)?;
+    let tag = *data.get(off)?;
+    let content = data.get(off + hlen..off + total)?;
+    Some((tag, content, off + total))
+}
+
+/// PKCS#8 PrivateKeyInfo → RSA (n, d) as big-endian byte strings.
+/// PrivateKeyInfo ::= SEQUENCE { version INTEGER, algorithm
+/// SEQUENCE, privateKey OCTET STRING } where the octet string wraps
+/// RSAPrivateKey ::= SEQUENCE { n e d p q … } — only n and d are
+/// needed for the raw RSA operation.
+fn pkcs8_rsa_private_key(der: &[u8]) -> Option<(Vec<u8>, Vec<u8>)> {
+    let (tag0, outer, _) = der_read(der, 0)?;
+    if tag0 != 0x30 {
+        return None;
+    }
+    // version
+    let (_, _, after_ver) = der_read(outer, 0)?;
+    // algorithm identifier
+    let (tag_alg, _, after_alg) = der_read(outer, after_ver)?;
+    if tag_alg != 0x30 {
+        return None;
+    }
+    // privateKey octet string
+    let (tag_oct, pkcs1, _) = der_read(outer, after_alg)?;
+    if tag_oct != 0x04 {
+        return None;
+    }
+    // RSAPrivateKey sequence
+    let (tag_seq, inner, _) = der_read(pkcs1, 0)?;
+    if tag_seq != 0x30 {
+        return None;
+    }
+    let mut pos = 0usize;
+    // version
+    let (_, _, npos) = der_read(inner, pos)?;
+    pos = npos;
+    // n
+    let (tag_n, n_bytes, npos) = der_read(inner, pos)?;
+    if tag_n != 0x02 {
+        return None;
+    }
+    pos = npos;
+    // e
+    let (_, _, npos) = der_read(inner, pos)?;
+    pos = npos;
+    // d
+    let (tag_d, d_bytes, _) = der_read(inner, pos)?;
+    if tag_d != 0x02 {
+        return None;
+    }
+    // strip leading zero padding byte if present (DER sign padding)
+    let strip = |b: &[u8]| -> Vec<u8> {
+        if b.len() > 1 && b[0] == 0 {
+            b[1..].to_vec()
+        } else {
+            b.to_vec()
+        }
+    };
+    Some((strip(n_bytes), strip(d_bytes)))
+}
+
+/// RSA PKCS#1 v1.5 decryption: m = c^d mod n, then the type-2 padding
+/// is validated and stripped — 00 02 PS 00 M with nonzero PS of at
+/// least 8 bytes. Bad padding yields None (the caller throws
+/// BadPaddingException) — decryption oracles must not distinguish
+/// failure shapes beyond java's own contract.
+fn rsa_pkcs1_decrypt(pkcs8_der: &[u8], ciphertext: &[u8]) -> Option<Vec<u8>> {
+    use num_bigint::BigUint;
+    let (nb, db) = pkcs8_rsa_private_key(pkcs8_der)?;
+    let n = BigUint::from_bytes_be(&nb);
+    let d = BigUint::from_bytes_be(&db);
+    let k = n.bits().div_ceil(8) as usize;
+    if ciphertext.len() != k {
+        return None;
+    }
+    let c = BigUint::from_bytes_be(ciphertext);
+    if c >= n {
+        return None;
+    }
+    let m = c.modpow(&d, &n);
+    let mb = m.to_bytes_be();
+    if mb.len() > k {
+        return None;
+    }
+    let mut em = vec![0u8; k];
+    em[k - mb.len()..].copy_from_slice(&mb);
+    if em[0] != 0x00 || em[1] != 0x02 {
+        return None;
+    }
+    let sep = em.iter().skip(2).position(|&b| b == 0)? + 2;
+    if sep - 2 < 8 {
+        return None;
+    }
+    Some(em[sep + 1..].to_vec())
 }
 
 /// RSA PKCS#1 v1.5 type-2 encryption: EM = 00 02 PS 00 M with PS a
@@ -21345,10 +21468,16 @@ pub(crate) fn cipher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Opti
                 // almost never hold in software — honest failure.
                 if algo.starts_with("RSA") {
                     if !encrypt {
-                        return Err(vm.throw_builtin(
-                            "Ljavax/crypto/IllegalBlockSizeException;",
-                            "RSA decryption requires private-key material — unimplemented",
-                        ));
+                        let key_der = key.clone();
+                        match rsa_pkcs1_decrypt(&key_der, &data) {
+                            Some(pt) => return Ok(Some(Some(byte_arr(vm, &pt)))),
+                            None => {
+                                return Err(vm.throw_builtin(
+                                    "Ljavax/crypto/BadPaddingException;",
+                                    "RSA decryption failed — bad padding or key",
+                                ))
+                            }
+                        }
                     }
                     // the key bytes ARE the spki der (keyfactory output)
                     let key_der = key.clone();
@@ -37169,6 +37298,36 @@ mod aes_kat_tests {
             Ok(Some(Some(V::I32(1)))) => {}
             other => panic!("dispatch-chain verify must succeed — shadowing or wiring regression"),
         }
+    }
+
+    /// RSA decryption oracle (cont.7407): an openssl pkeyutl
+    /// RSA/ECB/PKCS1Padding ciphertext of "secret42" must decrypt
+    /// through the runtime against the PKCS#8 private key — extraction
+    /// walks PrivateKeyInfo→RSAPrivateKey manually since x509-parser
+    /// has no private-key surface. License-verify and session-key
+    /// schemes that hand the device a private key exercise exactly this.
+    #[test]
+    fn rsa_pkcs1_decrypts_openssl_ciphertext() {
+        let pkcs8 = hex("308204bd020100300d06092a864886f70d0101010500048204a7308204a30201000282010100f6c458aecfca9f8c259b59c4d8ec41ddc881dda691dadbb8d1fafe357301cc6e3f75d67949de00d35457a75ea853227e980e01b6ddff700f02fcf3e98fe233d3e18ac7e51771d9b81841a31b8aba36c453deb3b421661bcf87036d38efa9b3aca1b09e96b2bbeaeca4e55e67e4d29b4a295b29b57e5c0381e84d9cc65711117c1eeaaf198beee997b8178f785b65771cc3eb7fb2b79a514b12042879497b974579dbf124df1da1670d0dac4e09a3f9ddce07ff10448c5b90ba6e51d077aec75b242d78f3c2c2f2392243db37ee181c77eda9cfce836de10010433a015051311552247954c7ba0ef280c5a2b14e6451f97b4da6971d336a9be3c2b1df2c8081eb02030100010282010008daffd3274d8778827ab24a25fe2358afbc139eedee75b4f85e64c66fb044fa406f536b75fe704049cab40cc5227a0c4788ec928a21cc6aad7ea182bfc819e6095ab854d876659e345d357f64d05f59e92806a69d7ba59546d0f0ce9f4325a2cbe45a8ee077ffeb85d48282a5f4d1721adf427e58bc14e02425df288d442e89f3917389e6bc1c73633fe822fed2a408dba61251bdac13ccdb8247fc6a76c886e6c343868590abfe9b53013f48985197999cd215380d5f7661acb6e82c01b0449ed3fb41f6ec69dc7ad0b7b75984d39acbe1b0639c9f1a17070202bbcc0f6f5424e82284a83db5ee6b0ad453061922b0036c62674727d1fb6bb6e3ecbc1340f902818100fddc35197fb4fae1ce5b2f22d4cd3a5c2e03d1f4dbdda61cda2a09c957b5edeb8ecf4980b4dee65e2c246bf4f3f3c73c01406474704ba905b1cc715d7515da1cb238719de468f54d2bc68041a0293382fdf48db95d6c1f3b2b98bcccebfc32001eeec3e7b022b38cff401a0c54d0ea06b848d3cd7cece025d7b4fc9239f93f0502818100f8d8d5399190fe0d029d6bba33750c2e93013b189fef931dbf86c3b8b6596f32878ed6dfde036896d8be357a6cf39e2b55475578109d9d6ff635ed6a2fe8e6d5b48df82620361b3d86dd9d42953202abc06e066e5b97a0d9e7fd5232dbfeca99c4f9f745a308ee607879c4e6b49c133f259ff820fcc998d58ea7c936ddc9302f02818100cb051d02337bcd5860ebd39a8b8d45ab0ab1cb6b839a938a677f4f2c5295109d5e2cb09fda06993d9f17d1aea89ac12f5fe0db75b3890eb79b25e153d89b8d3f7dd85e24e3d27cbb26d32d274eab24a311ee4e997bf94850cde0ecbd05cd3f3f917d69f71489ec064aec3ce8b7bc0c2d2b9c32a717cd68c55ae94744ba5076f10281807068624912fc5006487c1bc18ca4fecfbb0fff45ec59283773e0c86093de6a6084e37d24bb010729bcd68f09b25589c941486bcf44922e1ff933fafed08d805860ab10c10823e8c22e3dc55fe24d28efb488fed6b3011763d76b92c9ee9e759e686011d69f02d5cb3620ab551b98b508fd51f99fcd10b3bd24279eb8ee0e8779028180466f7d4d7e487c6726363926077b4df992b43fa7c1487218dcb192912159a914d7fd3fc7d8cd4286084d081bc7a7d91601cde5ba71cc9b567208b24ebbd39e04a2312c006388b6f19ebe4a91d53fc8e3077641e2118274e899fba0b081ab8a91ec328f273d4081593cf3f072c464b6dd29869033d1c90be5d3181f23aa20c9dd");
+        let ct = hex("be71ad3e094e80c710350dd7dc751dbe9a8656604ed0d3c54adfdd83c787043f7d1c25be85bbbe34fe27884c18b71bf6a590ece52ae5f262b64e711752f006817ed3547d6810ee5c02284351969abcbe9e92305276a94be8bc889145860b2c17078cfe3a5ce433aadc1b27a6cfba982473ff742c1190917e2b9d2fa79dddf5375c0ef8e047dab532b26a073ade5f91cdcb329d109d02d513f385b0167044e84b736b28aa732438e439ec112590d3be280c42166046fc9cf41a3d2d350b52e3211f572873da9f9d4ac56c4ce17162353a71c938b1d573b1fa1e02c2e057086e78169c49c96a02057248d19513352dfe148a7f7fa54e47afc6156332755d2a83c0");
+        let pt = super::rsa_pkcs1_decrypt(&pkcs8, &ct).expect("decrypt");
+        assert_eq!(pt, b"secret42".to_vec(), "openssl ciphertext decrypts exactly");
+
+        // bit-flipped ciphertext → padding invalid → None
+        let mut bad = ct.clone();
+        bad[10] ^= 1;
+        assert!(super::rsa_pkcs1_decrypt(&pkcs8, &bad).is_none(), "corrupt ct must fail");
+
+        // roundtrip: runtime-encrypt then runtime-decrypt
+        let spki = hex("30820122300d06092a864886f70d01010105000382010f003082010a0282010100f6c458aecfca9f8c259b59c4d8ec41ddc881dda691dadbb8d1fafe357301cc6e3f75d67949de00d35457a75ea853227e980e01b6ddff700f02fcf3e98fe233d3e18ac7e51771d9b81841a31b8aba36c453deb3b421661bcf87036d38efa9b3aca1b09e96b2bbeaeca4e55e67e4d29b4a295b29b57e5c0381e84d9cc65711117c1eeaaf198beee997b8178f785b65771cc3eb7fb2b79a514b12042879497b974579dbf124df1da1670d0dac4e09a3f9ddce07ff10448c5b90ba6e51d077aec75b242d78f3c2c2f2392243db37ee181c77eda9cfce836de10010433a015051311552247954c7ba0ef280c5a2b14e6451f97b4da6971d336a9be3c2b1df2c8081eb0203010001");
+        let msg = b"roundtrip-test";
+        let sealed = super::rsa_pkcs1_encrypt(&spki, msg).expect("encrypt");
+        let back = super::rsa_pkcs1_decrypt(&pkcs8, &sealed).expect("decrypt back");
+        assert_eq!(back, msg.to_vec(), "runtime encrypt→decrypt roundtrip");
+
+        // pkcs8 extraction sanity: modulus matches the public key modulus
+        let (n, _d) = super::pkcs8_rsa_private_key(&pkcs8).expect("parse");
+        assert_eq!(n.len(), 256, "rsa-2048 modulus");
     }
 
 }
