@@ -46690,3 +46690,5 @@ cont.7378 — kaesekaestchen content-negative: correct app bar, blank game body.
 cont.7379 — cpuspy correct tab chrome but empty content (kernel /proc introspection gap — expected on non-Linux host, honest negative).
 
 cont.7380 — titancompanion hit-negative + overlap: correct savegame-migration dialog but Close does not dismiss (hit-negative) and dialog title overlaps body text (measure family).
+
+cont.7381 — qonvert custom keypad unverified: correct number-base converter UI + correct keypad render but digit taps did not echo into input field (inconclusive — expression validation may gate echo; not counted either way).
