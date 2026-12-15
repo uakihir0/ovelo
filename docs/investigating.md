@@ -48696,3 +48696,53 @@ every Room app's withTransaction blocks. F-Droid post-integrity stall
 NOT yet fixed by this (probe in progress — may be an independent wedge).
 
 cont.7775: defect #126 closed — SimpleDateFormat ctor accepted illegal pattern letters silently, formatting them raw into corrupted timestamps; now IllegalArgumentException at construction. Implementation uses a REJECT-list (letters invalid in both java.text and every icu version) not an accept-list — an accept-list draft missing uppercase M rejected "yyyy-MM-dd" itself; harness lesson banked: probe oracles for android-icu differ from java.text (Q is valid on android, punctuation is literal in both). Probe harness lesson banked: helper ignoring ctor Result with  masked the ctor throw, making downstream probes vacuous — assert ctor success in helpers. SDF healthy otherwise: epoch formatting zone-correct, parse roundtrip, garbage parse throws. Suite 1989.
+
+cont.7774 — uhabits intro completion blocked by MISSING NAVIGATION CHROME:
+the AppIntro pager advances via swipes only through page 2 then halts,
+and critically the intro's bottom button bar (NEXT/DONE) never renders
+at all — no done affordance exists to tap. This is a missing-view
+rendering defect in the intro library's bottom-bar layout, not an input
+failure (swipes demonstrably reach the pager since pages 1→2 advanced).
+Same-page halt reproducible across scripts. F-Droid: tx-nesting fix does
+NOT break the post-integrity stall (7+ minutes, still zero network) —
+the cont.7763 scheduler-wake pin stands as the independent mechanism.
+K-9 'Upgrading databases' unchanged — its migration path does not use
+raw transaction verbs, consistent with the pure throughput wall.
+okhttp modes=[] persists unchanged post socket-validation lane fixes
+(#122-#124) — confirming independence from URL/port validation.
+
+cont.7775 — F-Droid wedge anatomy via sample(1) on the live process:
+TOTAL QUIESCENCE, not busy work. The main thread sits in the AppKit
+runloop (mach_msg, 1302/1323 samples); the process has exactly ONE
+worker thread and ALL 1723 of its samples are parked in
+__workq_kernreturn (idle kernel wait). Zero dex interpretation is
+happening anywhere. The expand_nested_alpha frames in the recursive
+section are noise (10 samples total) — initial graphics-blowup theory
+REFUTED by the thread-level evidence. Conclusion: the repo-update
+coroutine chain is never re-queued after suspension — a lost wakeup,
+not a livelock and not a slow-burn. This is precisely consistent with
+the cont.7763 pin on 7988528b9's lock/condition suspension: the worker
+suspends in place and no wake ever re-enqueues it. ALSO decisive against
+the throughput-wall explanation: a slow-but-progressing pipeline would
+show the worker burning in dex frames. The wake-propagation path for
+in-place-suspended workers is the single fix target. GreedyScheduler
+eventually CANCELS the workspec after the stall (log line at ~15min) —
+after which even the enqueued intent is gone.
+
+cont.7776 — F-Droid wedge scheduler census (OVELO_MEMDBG, wedged state):
+sleepers=10 worker_coroutines=10 — EVERY worker coroutine asleep;
+pending drains 3→1→0; delayed=3 static; ready=0 constant; sleep_until=0.
+Frames advance (535+) so the drain loop itself runs healthily — yet zero
+work ever re-enters the queues. Two candidate mechanisms remain: (a) the
+workers cycle wake→scan-empty→re-suspend and the WORK-POSTING path into
+their queues is broken (the repo continuation never gets enqueued into
+the executor the workers scan), versus (b) the sleepers never promote
+despite due expiry. The sleep_until=0 reading means every suspension
+recorded NO deadline — either consumed correctly into coroutine_sleepers
+dues or never written — needs a OVELO_SLEEPCENSUS follow-up to read the
+actual due values. The chain now stands: integrity check completes (the
+last real work), the coroutine continuation that should follow is never
+observed again, all ten workers end asleep, total quiescence. This is
+the sharpest possible black-box pin: the break sits between
+continuation-posting and worker queue-feeding, inside the kotlinx
+dispatcher emulation — NOT in the frame loop, NOT in the promotion scan.
