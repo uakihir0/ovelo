@@ -2379,6 +2379,63 @@ extern "C" fn sh_pthread_attr_getstacksize(attr: *const u8, size_out: *mut usize
     0
 }
 
+extern "C" fn sh_pthread_attr_setstacksize(attr: *mut u8, size: usize) -> i32 {
+    // Consistency requirement (cont.7500): every pthread_attr accessor a
+    // guest can call must speak the SAME layout or guest Rust std's
+    // spawn path (init -> getstacksize -> setstacksize -> getstacksize)
+    // reads back garbage and dies with EINVAL "invalid stack size".
+    // The unified layout is Bionic's — the buffers guests allocate are
+    // Bionic-sized, so the host layout would overflow them either way.
+    if attr.is_null() || size == 0 {
+        return 22;
+    }
+    unsafe {
+        (attr.add(PATTR_SIZE) as *mut usize).write(size);
+    }
+    0
+}
+
+extern "C" fn sh_pthread_attr_getdetachstate(attr: *const u8, state_out: *mut i32) -> i32 {
+    if attr.is_null() || state_out.is_null() {
+        return 22;
+    }
+    unsafe {
+        state_out.write(((attr as *const u32).read() & 1) as i32);
+    }
+    0
+}
+
+extern "C" fn sh_pthread_attr_setguardsize(attr: *mut u8, size: usize) -> i32 {
+    if attr.is_null() {
+        return 22;
+    }
+    unsafe {
+        (attr.add(PATTR_GUARD) as *mut usize).write(size);
+    }
+    0
+}
+
+extern "C" fn sh_pthread_attr_getguardsize(attr: *const u8, size_out: *mut usize) -> i32 {
+    if attr.is_null() || size_out.is_null() {
+        return 22;
+    }
+    unsafe {
+        size_out.write((attr.add(PATTR_GUARD) as *const usize).read());
+    }
+    0
+}
+
+extern "C" fn sh_pthread_attr_setstack(attr: *mut u8, base: usize, size: usize) -> i32 {
+    if attr.is_null() {
+        return 22;
+    }
+    unsafe {
+        (attr.add(PATTR_BASE) as *mut usize).write(base);
+        (attr.add(PATTR_SIZE) as *mut usize).write(size);
+    }
+    0
+}
+
 #[cfg(target_os = "macos")]
 fn darwin_clock_id(clock: i32) -> i32 {
     match clock {
@@ -9781,6 +9838,11 @@ fn builtin_shim(name: &str) -> Option<usize> {
         "pthread_attr_setdetachstate" => sh_pthread_attr_setdetachstate as *const () as usize,
         "pthread_attr_getstack" => sh_pthread_attr_getstack as *const () as usize,
         "pthread_attr_getstacksize" => sh_pthread_attr_getstacksize as *const () as usize,
+        "pthread_attr_setstacksize" => sh_pthread_attr_setstacksize as *const () as usize,
+        "pthread_attr_getdetachstate" => sh_pthread_attr_getdetachstate as *const () as usize,
+        "pthread_attr_setguardsize" => sh_pthread_attr_setguardsize as *const () as usize,
+        "pthread_attr_getguardsize" => sh_pthread_attr_getguardsize as *const () as usize,
+        "pthread_attr_setstack" => sh_pthread_attr_setstack as *const () as usize,
         #[cfg(target_os = "macos")]
         "pthread_getattr_np" => sh_pthread_getattr_np as *const () as usize,
         // glibc/Bionic credential syscalls with no macOS counterpart —
