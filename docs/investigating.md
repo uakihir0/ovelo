@@ -48007,3 +48007,34 @@ cont.7697 — census misc: NewPipe deep-chain result rows render with thumbnails
 cont.7698 — ProtonVPN HIGH-FIDELITY boot: welcome screen renders accurately (purple-gradient Proton VPN logo, CREATE AN ACCOUNT pill, SIGN IN link, Privacy-by-default footer) at ~105s. Deep chain blocked by credential requirement (deferred — needs an account). Top-downloads census standings: WORKING-UI — NewPipe (full network feed), VLC (onboarding+main), ProtonVPN (welcome), DAVdroid (onboarding), Fennec (onboarding), Thunderbird (reaches db migration); CRASH-PINNED — Nextcloud (AccountManager uninitialized); EXPECTED-NEGATIVE — Termux (native terminal). Boot latency 80-150s uniformly — the dominant barrier.
 
 cont.7699 — Wikipedia HIGH-FIDELITY boot: onboarding renders beautifully — accurate puzzle-globe hero artwork, correct typography ("All the world's knowledge", 65-million-articles copy), themed arrow control. Never-verified flagship now screenshotted. Census addition: Open Camera + ownCloud also installed-but-never-verified; ~214 never-screenshot apps remain in the store after langpack/theme filtering.
+
+## cont.7604 — paging leaf deepened: full load pipeline works; generation switch crashes with IllegalStateException
+
+Probe fidelity fix: PagingData is lazy — loads only happen when a
+consumer drives it. Wired AsyncPagingDataDiffer (the same consumption
+the UI uses) into the fixture probe. Results:
+
+- The FULL load pipeline works: Pager emits generation1, the differ
+  drives PagingSource.load (load start -> load returning), diffing and
+  list presentation complete (list inserted count=1). Everything about
+  initial paging works end-to-end.
+- On invalidation, the outer pager.flow collect CRASHES with
+  IllegalStateException (not a stall — an exception). In feeder the same
+  crash is presumably swallowed by coroutine machinery and surfaces as
+  the silent never-regenerating list.
+- Nested-cancel discrimination: transformLatest with an inner infinite
+  collection cancels and restarts correctly — plain structured
+  cancellation is fine, so the leaf is specific to paging's machinery
+  (SingleRunner cancel+join control flow, channel protocols inside the
+  generation machine, or paging's simple* operators).
+
+Mechanism notes (paging 3.3.6 bytecode): SingleRunner.runInIsolation
+cancels the previous runner's job with CancelIsolatedRunnerException
+and JOINs it before starting new work — cross-hierarchy cancel+join,
+distinct from transformLatest's child cancellation. kotlinx Mutex is
+also in the chain — an isolation probe (foreign-hierarchy cancel+join,
+mutex contention) is wired for the next run. ClosedSendChannelException
+is an IllegalStateException subclass — if a generation channel closes
+unexpectedly the collect crashes exactly as observed.
+
+Next: capture the exception message + cause chain (run in flight).
