@@ -17408,6 +17408,51 @@ impl Vm {
             self.worker_yielders.contains_key(&self.cur_runnable),
             self.runnable_main.get(&self.cur_runnable).copied(),
         );
+        // Loop-invariant hoisting: the quantum inputs (WQ/ACTQ/CLINITSUS
+        // OnceLocks, `budget`) cannot change while the frame runs — but
+        // they were re-read on EVERY executed instruction, several atomic
+        // loads plus branches of pure overhead per step on the hottest
+        // path in the runtime. `is_worker` alone can change, and only at
+        // a suspension resume, which recomputes `quantum` alongside it.
+        static WQ: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
+        // Measured calibration (browser boot hosts-parse census):
+        // the quantum is the ONLY interleave the UI gets while a
+        // compute-bound worker spins — 100k instructions owned the
+        // cooperative scheduler for ~0.6s at a time (6 frames in
+        // 13s); 1k interleaves at display rate (668 frames in 11s,
+        // ~60fps) with the worker's aggregate throughput intact —
+        // suspension cost is coroutine-yield cheap, and fairness,
+        // not speed, was the starvation mechanism all along.
+        let worker_quantum: u64 = *WQ.get_or_init(|| {
+            std::env::var("OVELO_WORKER_QUANTUM")
+                .ok()
+                .and_then(|s| s.parse().ok())
+                .unwrap_or(1_000)
+        });
+        // Busy worker threads need a much shorter quantum than the
+        // loud-failure budget: a game loop spinning in `run()` must
+        // interleave with UI and surface callbacks instead of owning
+        // the cooperative scheduler for 20M instructions at a time.
+        let mut quantum: u64 = if is_worker { worker_quantum } else { budget };
+        // cont.1719/cont.1851 activation-scoped quantum accounting: see
+        // the resume path below. OVELO_ACTIVATION_QUANTUM=0 reverts to
+        // the legacy per-frame counter for debugging.
+        static ACTQ: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        let activation = *ACTQ.get_or_init(|| {
+            std::env::var("OVELO_ACTIVATION_QUANTUM")
+                .map(|v| v != "0")
+                .unwrap_or(true)
+        });
+        // cont.1880: clinit suspension DEFAULT-ON — the boot regression that
+        // motivated the opt-in gate (cont.1859) is now proven to have been
+        // the disk-full episode, not this lane (cont.1878 bisect). With the
+        // gate off the quantum suppression inside clinit resurrects the
+        // entropy-build freeze wholesale (probe32: 100% CPU never-yielding
+        // activation). OVELO_CLINIT_SUSPEND=0 restores the legacy behavior
+        // for debugging.
+        static CLINITSUS: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        let clinit_suspend_ok = *CLINITSUS
+            .get_or_init(|| std::env::var("OVELO_CLINIT_SUSPEND").map(|v| v != "0").unwrap_or(true));
         loop {
             steps += 1;
             if stalldbg && steps.is_multiple_of(5_000_000) {
@@ -17436,64 +17481,13 @@ impl Vm {
                     }
                 }
             }
-            // Busy worker threads need a much shorter quantum than the
-            // loud-failure budget: a game loop spinning in `run()` must
-            // interleave with UI and surface callbacks instead of owning
-            // the cooperative scheduler for 20M instructions at a time.
-            let quantum = if is_worker {
-                // Experiment knob: shift the worker timeslice to test
-                // whether stall stop-points track the quantum boundary
-                // (preemption-resumption leaf) or stay fixed (logic leaf).
-                static WQ: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
-                // Measured calibration (browser boot hosts-parse census):
-                // the quantum is the ONLY interleave the UI gets while a
-                // compute-bound worker spins — 100k instructions owned the
-                // cooperative scheduler for ~0.6s at a time (6 frames in
-                // 13s); 1k interleaves at display rate (668 frames in 11s,
-                // ~60fps) with the worker's aggregate throughput intact —
-                // suspension cost is coroutine-yield cheap, and fairness,
-                // not speed, was the starvation mechanism all along.
-                *WQ.get_or_init(|| {
-                    std::env::var("OVELO_WORKER_QUANTUM")
-                        .ok()
-                        .and_then(|s| s.parse().ok())
-                        .unwrap_or(1_000)
-                })
-            } else {
-                budget
-            };
-            // cont.1719: activation-scoped quantum accounting (9980a292a,
-            // cont.1806) regressed tasks.org cold boot to a blank window
-            // (render-bisect first-bad): worker activations chopped at
-            // every 1k total instructions starve/die in the suspension
-            // machinery. Default back to the frame-local counter; the
-            // activation scope stays available behind the env flag for
-            // the KeePassDX monopolization lane.
-            // cont.1851: activation-scoped accounting is the default — the
-            // per-frame fallback never accumulates across deep recursion
-            // (the cont.1806 monopolization hole). OVELO_ACTIVATION_QUANTUM=0
-            // reverts to the legacy per-frame counter for debugging.
-            static ACTQ: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-            let activation = *ACTQ.get_or_init(|| {
-                std::env::var("OVELO_ACTIVATION_QUANTUM")
-                    .map(|v| v != "0")
-                    .unwrap_or(true)
-            });
+            // Quantum/activation/clinit inputs are hoisted loop-invariant
+            // above — see the pre-loop block for the calibration notes.
             let over_quantum = if activation {
                 self.total_steps - self.quantum_anchor > quantum
             } else {
                 steps > quantum
             };
-            // cont.1880: clinit suspension DEFAULT-ON — the boot regression that
-            // motivated the opt-in gate (cont.1859) is now proven to have been
-            // the disk-full episode, not this lane (cont.1878 bisect). With the
-            // gate off the quantum suppression inside clinit resurrects the
-            // entropy-build freeze wholesale (probe32: 100% CPU never-yielding
-            // activation). OVELO_CLINIT_SUSPEND=0 restores the legacy behavior
-            // for debugging.
-            static CLINITSUS: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-            let clinit_suspend_ok = *CLINITSUS
-                .get_or_init(|| std::env::var("OVELO_CLINIT_SUSPEND").map(|v| v != "0").unwrap_or(true));
             if over_quantum && (clinit_suspend_ok || self.clinit_depth == 0) {
                 // A worker coroutine can be descheduled without unwinding
                 // its Java stack. Game loops legitimately spin inside one
@@ -17515,6 +17509,7 @@ impl Vm {
                         self.worker_yielders.contains_key(&self.cur_runnable),
                         self.runnable_main.get(&self.cur_runnable).copied(),
                     );
+                    quantum = if is_worker { worker_quantum } else { budget };
                     continue;
                 }
                 return Err(self.throw_builtin(
@@ -17795,11 +17790,33 @@ impl Vm {
 
     /// One instruction at `pc` in `fr`.
     fn step(&mut self, fr: &mut Frame, pc: usize) -> Rt<Out> {
+        // Combined per-step debug-flag read: the PSAMPLE/PCTRACE/OPCENSUS/
+        // ITRACE gates each ran their own OnceLock atomic load on EVERY
+        // executed dex instruction — four loads+branches of pure overhead
+        // per step in the common all-off case. One bitmask load instead;
+        // the per-flag OnceLocks behind the enabled bits keep their
+        // parsed state exactly as before.
+        static STEPFL: std::sync::OnceLock<u8> = std::sync::OnceLock::new();
+        let stepfl = *STEPFL.get_or_init(|| {
+            let mut f = 0u8;
+            if std::env::var_os("OVELO_PSAMPLE").is_some() {
+                f |= 1;
+            }
+            if std::env::var("OVELO_PCTRACE").ok().is_some_and(|v| !v.trim().is_empty()) {
+                f |= 2;
+            }
+            if std::env::var_os("OVELO_OPCENSUS").is_some() {
+                f |= 4;
+            }
+            if std::env::var_os("OVELO_ITRACE").is_some() {
+                f |= 8;
+            }
+            f
+        });
         // Step-level poor-man's sampler: catches in-method spin loops that
         // entry sampling cannot see — the same method+pc repeating across
         // samples is a loop; varying pcs are progress. OVELO_PSAMPLE gated.
-        static PSA: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-        if *PSA.get_or_init(|| std::env::var_os("OVELO_PSAMPLE").is_some()) {
+        if stepfl & 1 != 0 {
             // Global counter — dex work spreads across threads, so a
             // per-thread counter can stay below the interval on every
             // thread while the aggregate spins hot.
@@ -17838,15 +17855,17 @@ impl Vm {
         // filter on the method description; matching methods print every
         // executed pc. Extremely noisy — use narrow filters with
         // OVELO_NO_AOT=1 (AOT-compiled frames bypass the interpreter).
-        static PCTRACE: std::sync::OnceLock<Option<Vec<String>>> = std::sync::OnceLock::new();
-        if let Some(filters) = PCTRACE.get_or_init(|| {
-            std::env::var("OVELO_PCTRACE").ok().map(|v| {
-                v.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect()
-            })
-        }) {
-            let desc = self.describe_method(fr.loc.midx);
-            if filters.iter().any(|f| desc.contains(f.as_str())) {
-                eprintln!("[pctrace] {} pc={pc:#x} op={op:#04x}", desc);
+        if stepfl & 2 != 0 {
+            static PCTRACE: std::sync::OnceLock<Option<Vec<String>>> = std::sync::OnceLock::new();
+            if let Some(filters) = PCTRACE.get_or_init(|| {
+                std::env::var("OVELO_PCTRACE").ok().map(|v| {
+                    v.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect()
+                })
+            }) {
+                let desc = self.describe_method(fr.loc.midx);
+                if filters.iter().any(|f| desc.contains(f.as_str())) {
+                    eprintln!("[pctrace] {} pc={pc:#x} op={op:#04x}", desc);
+                }
             }
         }
         // Per-opcode-class step attribution (cont.197 decision input):
@@ -17854,8 +17873,7 @@ impl Vm {
         // cost-benefit bar. Buckets: iget/iput, sget/sput, array ops,
         // invokes, everything else. Behind OVELO_OPCENSUS; the count
         // is a single thread-local array increment per instruction.
-        static OPCEN: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-        if *OPCEN.get_or_init(|| std::env::var_os("OVELO_OPCENSUS").is_some()) {
+        if stepfl & 4 != 0 {
             thread_local! {
                 static OPS: std::cell::RefCell<[u64; 8]> =
                     const { std::cell::RefCell::new([0; 8]) };
@@ -17887,8 +17905,7 @@ impl Vm {
         }
         // Direct static read instead of the thread-local dbg_flag scan —
         // this check runs once per dex instruction.
-        static ITRC: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-        if *ITRC.get_or_init(|| std::env::var_os("OVELO_ITRACE").is_some()) {
+        if stepfl & 8 != 0 {
             thread_local! {
                 static IFLT: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
                 static IMATCH: std::cell::RefCell<std::collections::HashMap<usize, bool>> = std::cell::RefCell::new(std::collections::HashMap::new());
@@ -23204,6 +23221,53 @@ mod tests {
         assert_eq!(
             v.run("LT;", "sum", &[V::I32(100)]).unwrap(),
             Some(V::I32(4950))
+        );
+    }
+
+    #[test]
+    #[ignore = "timing harness, not a correctness gate"]
+    fn interp_dense_loop_throughput() {
+        // Interpreter throughput measurement for loop-overhead work —
+        // run with:
+        //   cargo test -p ovelo-dexrt interp_dense_loop_throughput --release -- --ignored --nocapture
+        // (debug-profile numbers are dominated by the unoptimized
+        // match dispatch, but relative before/after comparisons hold
+        // in either profile as long as both sides match). AOT is NOT
+        // enabled: this measures the interpreter loop itself.
+        let sum = M {
+            name: "sum",
+            ret: "I",
+            params: &["I"],
+            is_virtual: false,
+            regs: 4,
+            ins: 1,
+            outs: 0,
+            insns: vec![
+                0x0012, // const/4 v0,0
+                0x0112, // const/4 v1,0
+                0x3135, 0x0006, // if-ge v1,v3,+6
+                0x10b0, // add-int/2addr v0,v1
+                0x01d8, 0x0101, // add-int/lit8 v1,v1,+1
+                0xfb28, // goto -5
+                0x000f, // return v0
+            ],
+            tries: vec![],
+            lits: &[],
+        };
+        let (b, _ix) = build(&[cls("LT;", vec![sum])]);
+        let mut v = vm(b);
+        // Warm-up (also fills the decode/pcmap caches).
+        assert!(v.run("LT;", "sum", &[V::I32(100)]).unwrap().is_some());
+        let n: i32 = 5_000_000;
+        // ~4 executed instructions per iteration plus overhead.
+        let t0 = std::time::Instant::now();
+        let r = v.run("LT;", "sum", &[V::I32(n)]).unwrap();
+        let dt = t0.elapsed();
+        assert!(r.is_some());
+        let insns = n as f64 * 4.0 + 4.0;
+        eprintln!(
+            "[bench] sum({n}) in {dt:?} — {:.2}M insn/s",
+            insns / dt.as_secs_f64() / 1_000_000.0
         );
     }
 
