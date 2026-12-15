@@ -46248,3 +46248,5 @@ cont.7282 — sh_alooper_poll_once_surfaces_readable_fd_with_ident pin GREEN (+1
 cont.7284 — pocketrl (ReadLex) dictionary DB flagship: correct full shorthand-dictionary enumeration with correct parts of speech + correct specialized shorthand glyphs (font pipeline) — dense database content end-to-end. gruzzolo dense positive again.
 
 cont.7283 — sh_alooper_poll_once_timeout_returns_minus_three + sh_alooper_wake_surfaces_poll_wake_once pins GREEN (+2 tests, native.rs ~1452 total): ALooper return-value contracts — timeout is exactly -3 (never 0/positive), wake surfaces -1 exactly once with byte drained (no re-fire spin). ref census re-confirmed isolated: 8.00 allocs/call — evidence ref-dispatch-confirm-cont7283.log.gz. Next: deep rotation; lanes: asset manager (asset_open/read/seek on real apk assets), or ELF-loader fixture harness — the largest remaining unpinned surface.
+
+cont.7285 — svarka odds calculator correct structure+ad bitmaps (sparse main — input-dependent). torchlight2/logcat dense positives.
