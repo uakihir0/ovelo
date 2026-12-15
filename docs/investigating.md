@@ -48088,3 +48088,5 @@ leaf for hours — the INVALID probe shape (no PagingData consumption,
 source reuse) reproduced the symptom perfectly while proving nothing.
 Verify probe fidelity against real API contracts before trusting a
 negative, especially when the symptom is absence-of-behavior.
+
+cont.7708 — BalanceTheBall game canvas renders correctly (dark surface, black ellipse target, tilt instructions, Tap-to-reset) — tilt input structurally unverifiable (no accelerometer injection); simpletimetracker blank (104u).
