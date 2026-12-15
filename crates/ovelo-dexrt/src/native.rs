@@ -11214,6 +11214,28 @@ mod chk_shim_tests {
         assert!((sf - 1.0f32.sin()).abs() < 1e-6);
         assert!((cf - 1.0f32.cos()).abs() < 1e-6);
     }
+
+    /// errno translation pin (cont.7263): a non-blocking empty pipe
+    /// read must report LINUX EAGAIN (11), not the Darwin value (35)
+    /// — guest code keys retry logic on the Linux errno numbers.
+    #[test]
+    fn sh_read_empty_nonblocking_pipe_yields_linux_eagain() {
+        let mut fds = [-1i32, -1];
+        let rc = super::sh_pipe2(fds.as_mut_ptr() as usize, 0x800); // LINUX_O_NONBLOCK
+        assert_eq!(rc, 0);
+        let mut buf = [0u8; 4];
+        let n = super::sh_read(fds[0], buf.as_mut_ptr() as usize, 4);
+        assert_eq!(n, -1, "empty non-blocking pipe read fails");
+        let e = unsafe { *super::sh_errno() };
+        assert_eq!(e, 11, "errno must be LINUX EAGAIN (11), got {e}");
+        unsafe {
+            extern "C" {
+                fn close(fd: i32) -> i32;
+            }
+            close(fds[0]);
+            close(fds[1]);
+        }
+    }
 }
 
 #[cfg(test)]
