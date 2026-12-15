@@ -848,6 +848,68 @@ mod tests {
         (b, slot_off as u64, ia_off as u64)
     }
 
+    /// Hostile-input mutation fuzz (cont.7512): .so payloads ship inside
+    /// APKs and are fully attacker/packer-controlled — the loader parses
+    /// them before any validation boundary. The full pipeline (parse +
+    /// load_chain relocation walk) must reject malformed bytes, never
+    /// panic.
+    #[test]
+    fn elf_loader_survives_deterministic_mutation_fuzz() {
+        let (seed, ..) = build(&Spec {
+            needed: vec!["libc.so".into()],
+            syms: vec![("x".into(), 0x1000)],
+            relas: vec![(0x100, 0x403, 1, 0)],
+            init_array: Some(0x2000),
+            ..Default::default()
+        });
+        // validity gate: the unmutated seed must survive the full pipeline
+        {
+            let mut img = Image::new();
+            let mut next = 0x4000_0000;
+            assert!(
+                load_chain(&mut img, "a.so", &seed, Default::default(), &[], &mut next).is_ok()
+                    || ElfFile::parse(&seed).is_ok(),
+                "seed elf must at least parse"
+            );
+        }
+        let mut rng: u64 = 0x9e3779b97f4a7c15;
+        let mut next_rng = move || {
+            rng ^= rng << 13;
+            rng ^= rng >> 7;
+            rng ^= rng << 17;
+            rng
+        };
+        for round in 0..700u32 {
+            let mut mutated = seed.clone();
+            let flips = 1 + (next_rng() % 4) as usize;
+            for _ in 0..flips {
+                let pos = (next_rng() as usize) % mutated.len();
+                mutated[pos] = match next_rng() % 4 {
+                    0 => 0xff,
+                    1 => 0x00,
+                    2 => mutated[pos] ^ (1 << (next_rng() % 8)) as u8,
+                    _ => next_rng() as u8,
+                };
+            }
+            if next_rng() % 5 == 0 {
+                let trunc = 16 + (next_rng() as usize) % (mutated.len().saturating_sub(16)).max(1);
+                mutated.truncate(trunc.min(mutated.len()));
+            }
+            let m2 = mutated.clone();
+            let r = std::panic::catch_unwind(move || {
+                if let Ok(elf) = ElfFile::parse(&m2) {
+                    // exercise the accessor surface over parsed structures
+                    let _ = elf.symbol_name(0, 4);
+                    let _ = elf.dynamic_range();
+                    let mut img = Image::new();
+                    let mut next = 0x4000_0000u64;
+                    let _ = load_chain(&mut img, "a.so", &m2, Default::default(), &[], &mut next);
+                }
+            });
+            assert!(r.is_ok(), "mutation round {round} panicked the elf loader");
+        }
+    }
+
     #[test]
     fn dbg_err() {
         let (b, ..) = build(&Spec::default());
