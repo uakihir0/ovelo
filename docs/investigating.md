@@ -47389,3 +47389,5 @@ covers items/authors/tags/attachments/date passthrough.
 cont.7588 — DartChecker: accurate dartboard canvas + setup chrome BUT START tap transitions to black screen — input fires, game activity launches, game surface renders black (GL-surface family). Also tofu glyphs in some buttons, checkbox-over-text overlap.
 
 cont.7589 — klock: setup→SUBMIT chain fires to two-player clock screen (TAP PLAYER buttons + timers) BUT typed time values don't land (timers stay 00:00:00) and player tap doesn't start clock — text-input + clock-start negative, inconclusive input path.
+
+cont.7590 — tridenta: accurate material3 notice dialog BUT Accept tap doesn't dismiss (compose dialog-button hit-negative). asciitext/redtrigger sparse shells.
