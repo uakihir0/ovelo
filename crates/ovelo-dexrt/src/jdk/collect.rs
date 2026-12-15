@@ -5855,30 +5855,50 @@ fn arrays_static(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<O
             // ref), making null and empty indistinguishable in logs.
             // deepToString renders nested arrays recursively; plain
             // toString prints element identity for them per Java.
-            fn render(vm: &Vm, v: V, deep: bool, depth: u8) -> String {
+            // Elements render through the canonical v_to_s — virtual
+            // toString dispatch for guest objects, real content for
+            // strings and boxed types. The debug fmt_v previously leaked
+            // bare "@hash" identity for every reference element, which is
+            // how okhttp's TLS diagnostics ended up printing useless
+            // handles instead of protocol names (cont.7718) — and the same
+            // leak reaches real user-facing labels (UnicodePad, cont.7742).
+            fn render(vm: &mut Vm, v: V, deep: bool, depth: u8) -> String {
                 if deep && depth < 16 {
                     if let V::Ref(h) = v {
                         if h != 0 {
-                            if let Some(Obj::Array { data, .. }) = vm.heap.get(h) {
-                                let parts: Vec<String> =
-                                    data.iter().map(|e| render(vm, *e, deep, depth + 1)).collect();
+                            let nested = match vm.heap.get(h) {
+                                Some(Obj::Array { data, .. }) => Some(data.clone()),
+                                _ => None,
+                            };
+                            if let Some(data) = nested {
+                                let parts: Vec<String> = data
+                                    .iter()
+                                    .map(|e| render(vm, *e, deep, depth + 1))
+                                    .collect();
                                 return format!("[{}]", parts.join(", "));
                             }
                         }
                     }
                 }
-                fmt_v(v)
+                v_to_s(vm, v)
             }
+            let arr = match args[0] {
+                V::Ref(h) => match vm.heap.get(h) {
+                    Some(Obj::Array { data, .. }) => Some(data.clone()),
+                    _ => None,
+                },
+                _ => None,
+            };
             let t = match args[0] {
                 V::Ref(0) => "null".into(),
-                V::Ref(h) => match vm.heap.get(h) {
-                    Some(Obj::Array { data, .. }) => {
+                V::Ref(_) => match arr {
+                    Some(data) => {
                         let deep = name == "deepToString";
                         let parts: Vec<String> =
                             data.iter().map(|v| render(vm, *v, deep, 0)).collect();
                         format!("[{}]", parts.join(", "))
                     }
-                    _ => "[]".into(),
+                    None => "[]".into(),
                 },
                 _ => "null".into(),
             };

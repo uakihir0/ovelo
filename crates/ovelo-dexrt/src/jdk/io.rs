@@ -2687,6 +2687,10 @@ pub(crate) fn call(
                     _ => 0,
                 };
                 ensure_urlconn_response(vm, this);
+                if let Some(e) = pseudo_get(vm, this, P_URLCONN_ERROR) {
+                    let why = sv(vm, e).unwrap_or_else(|| "transport error".into());
+                    return Err(vm.throw_builtin("Ljava/io/IOException;", &why));
+                }
                 Some(Some(
                     pseudo_get(vm, this, P_URLCONN_CODE).unwrap_or(V::I32(0)),
                 ))
@@ -2794,6 +2798,12 @@ pub(crate) fn call(
                     _ => 0,
                 };
                 ensure_urlconn_response(vm, this);
+                if name == "getInputStream" {
+                    if let Some(e) = pseudo_get(vm, this, P_URLCONN_ERROR) {
+                        let why = sv(vm, e).unwrap_or_else(|| "transport error".into());
+                        return Err(vm.throw_builtin("Ljava/io/IOException;", &why));
+                    }
+                }
                 let stream = match pseudo_get(vm, this, P_URLCONN_STREAM) {
                     Some(s) => s,
                     None => {
@@ -2922,6 +2932,7 @@ const P_URLCONN_CODE: u32 = u32::MAX - 1501;
 const P_URLCONN_MESSAGE: u32 = u32::MAX - 1502;
 const P_URLCONN_STREAM: u32 = u32::MAX - 1503;
 const P_URLCONN_HEADERS: u32 = u32::MAX - 1504;
+const P_URLCONN_ERROR: u32 = u32::MAX - 1520;
 const P_URLCONN_METHOD: u32 = u32::MAX - 1015;
 const P_URLCONN_PROPS: u32 = u32::MAX - 1016;
 const P_URLCONN_OUT: u32 = u32::MAX - 1017;
@@ -4937,8 +4948,24 @@ fn ensure_urlconn_response(vm: &mut Vm, h: u32) {
     let result = super::http::blocking_request(&method, &url, headers, body);
     let (code, message, headers, body) = match result {
         Ok(resp) => (resp.code as i32, resp.message, resp.headers, resp.body),
-        Err(_) => (0, String::new(), Vec::new(), Vec::new()),
+        Err(e) => {
+            // Real Android raises IOException from getInputStream/
+            // getResponseCode when the transport itself fails. Swallowing
+            // the error here masqueraded it as a successful empty body —
+            // every downstream gzip/json parse then failed misleadingly
+            // (unjumbleapp's len-0 download, cont.7737). Stash the error
+            // so the read paths can throw it like AOSP does.
+            if crate::dbg_flag("URLDBG") {
+                eprintln!("[url] {method} {url} -> transport error: {e}");
+            }
+            let ev = jstr(vm, &e);
+            pseudo_set(vm, h, P_URLCONN_ERROR, ev);
+            (0, String::new(), Vec::new(), Vec::new())
+        }
     };
+    if crate::dbg_flag("URLDBG") && code != 0 {
+        eprintln!("[url] {method} {url} -> {code} {} bytes", body.len());
+    }
     pseudo_set(vm, h, P_URLCONN_CODE, V::I32(code));
     let message_v = jstr(vm, &message);
     pseudo_set(vm, h, P_URLCONN_MESSAGE, message_v);

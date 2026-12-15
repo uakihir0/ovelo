@@ -129,13 +129,17 @@ fn do_fetch(spec: HttpSpec) -> std::result::Result<HttpResp, String> {
             )
         })
         .collect();
-    // Apps routinely download multi-megabyte indexes and media. Keep a
-    // generous explicit cap; bodies may still be content-encoded here
-    // because the guest HTTP engine owns compression semantics.
+    // Apps routinely download multi-megabyte indexes and media, and
+    // asset bundles legitimately clear a quarter gigabyte (unjumbleapp's
+    // pictures.tar.gz is 557MB). Keep a generous explicit cap; bodies
+    // may still be content-encoded here because the guest HTTP engine
+    // owns compression semantics. The honest ceiling is a full in-memory
+    // buffer — streaming bodies into guest streams is the architectural
+    // answer, until then the cap is memory we can afford on desktop.
     let body = resp
         .body_mut()
         .with_config()
-        .limit(256 * 1024 * 1024)
+        .limit(1024 * 1024 * 1024)
         .read_to_vec()
         .map_err(|e| e.to_string())?;
     Ok(HttpResp {

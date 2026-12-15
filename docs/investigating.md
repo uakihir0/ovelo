@@ -48358,3 +48358,57 @@ cont.7753: capture-fallthrough family scan completed — exotic collection surfa
 cont.7754: defect #108 closed — PrintStream/PrintWriter output into a ByteArrayOutputStream capture sink silently dropped to stderr; push_strbuf handled StrBuf and File sinks but not HostState::Bytes. The new PrintStream(baos) composition pattern (logging capture, byte composition) now lands in the capture buffer. ByteBuffer probes healthy (position/remaining tracking, overflow/underflow throws, flip semantics, big-endian default, clear reuse). Print probes pin: newline appending, decimal int form, no-throw contract, printf composition. ref census re-confirmed 8.00 allocs/896ns (evidence ref-confirm-cont7713.log.gz). Suite 1891.
 
 cont.7755: defects #109/#110/#111 closed — OutputStreamWriter write path: (a) writer-family invocations on the exact declared classes (OutputStreamWriter/BufferedWriter/StringWriter) never reached any write lane — widened the Writer gate but excluding <init> after catching the self-capture regression where the widened gate shadowed the dedicated constructor arm (three-dimensional shadowing strikes again — now pinned by the probes themselves); (b) the constructor charset was ignored and all output encoded utf8 — OutputStreamWriter now captures the charset and push_strbuf encodes at the byte-sink boundary (latin-1/ascii replacement semantics, utf16BE, legacy CJK via encoding_rs); (c) unknown charsets now throw UnsupportedEncodingException at construction. Probes pin: utf8 encode/decode round trip, latin-1 single-byte identity, unknown-charset rejection. InputStreamReader decode side verified healthy. Suite 1895.
+
+cont.7753 — GAME #59: Unjumble The Word fully playable after the urlconn
+fixes — the strongest end-to-end game verification yet. Chain: 557MB
+pictures.tar.gz downloads complete (200, all 557804747 bytes), gzip+tar
+extract 4364 files, MainActivity enumerates them with correct sizes, the
+game renders — downloaded photo image, letter tiles as green buttons,
+CLEAR/MIX/HINT/CHECK actions, Score/Level/Time HUD. Gameplay verified:
+clickview S/A/W all hit=true, answers validated, score advanced to
+3/3 (100%), level progressed to 3 — input, game logic, scoring and
+level-transition cascade all live. New puzzle shows next image with new
+letters O/L/W. Two independent defects fixed for this: the silent-empty
+transport contract (now throws IOException like AOSP) and the 256MB
+body cap (raised 1GB — genuine 557MB asset). Honest caveats: Level label
+text clipped at right edge ('1/4...' — clip family); the multi-level
+jump from one input sequence suggests answer validation may auto-fire
+on tile completion — game semantics not fully mapped, but scoring is
+unambiguously live.
+
+cont.7754 — K-9 progress: the window now renders real content — 'K-9 Mail'
+header + 'Upgrading databases…' progress screen (u 87 blank to 137).
+The migration itself does not complete within ~150s though: combined
+with the F-Droid insertion crawl this points at SQLite write throughput
+as a shared performance wall — journal/fsync behavior suspect, lane
+performance item. F-Droid HONEST REGRESSION-OR-ONBOARDING note: fresh
+cold boot this window showed RepoUpdateWorker completing 'SUCCESS'
+within seconds with ZERO download or insertion activity — the no-op
+success pattern is back in fresh state. Discriminator unknown: either
+the update-decision logic short-circuits (timestamp/compare defect) or
+repo update is gated on first-run onboarding completion state that the
+canceled-picker probe path never reaches. The full-pipeline verification
+in cont.7726/7746-era ran on a binary that had interacted through the
+dialog. Needs a decision probe: tap through onboarding first, then
+watch whether insertion starts.
+
+cont.7755 — okhttp TLS failure anatomy now visible (Arrays.toString fix):
+the RadioDroid error reads 'modes=java/util/Collections$UnmodifiableList
+@5d17, supported protocols=[TLSv1.3, TLSv1.2]'. Two sharp facts: (a) the
+runtime's socket layer correctly supplies [TLSv1.3, TLSv1.2]; (b) the
+modes list renders as INSTANCE IDENTITY of a Collections wrapper — its
+virtual toString fell back in v_to_s, meaning the object is a guest
+Instance rather than a host-backed java.util wrapper, OR the wrapper
+class is not host-modelled. The intersection itself is enum-identity
+based (TlsVersion constants compared by contains) — suspect enum
+constant duplication or a conversion path that re-creates enum
+instances: strings are NOT involved in the intersection itself, but
+TlsVersion.forJavaName conversion of the socket's string array IS — if
+that lookup fails the enabled list empties. Both mechanisms are
+consistent with NewPipe working (its spec setup skips the failing
+conversion path). NOTE the runtime oddity spotted en passant:
+collect.rs 'unmodifiableCollection0'/'synchronizedCollection0' answer
+V::Ref(0) — null — which any defensive unwrapping chain would turn into
+exactly this class of failure; verify whether real unmodifiableList
+interception exists elsewhere or whether these null returns poison
+kotlin stdlib call sites.
