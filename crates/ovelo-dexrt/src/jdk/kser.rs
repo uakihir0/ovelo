@@ -1345,18 +1345,21 @@ fn register_kotlin_random(vm: &mut Vm) {
             _ => bits as i32,
         })
     }
+    // cont.7520 defect #28: the base classes MUST NOT be fast-pathed.
+    // `Lkotlin/random/Random;` and `Lkotlin/random/AbstractPlatformRandom;`
+    // are the dispatch owners for SEEDED instances (XorWowRandom extends
+    // Random directly) — kotlin's contract makes Random(seed) sequences
+    // deterministic, and games use them for procedural generation and
+    // replay verification. A time-mixed xorshift shadow silently
+    // de-determinizes every seeded stream. Only the non-seeded global
+    // instances (whose contracts carry no reproducibility guarantee)
+    // keep the fast path; seeded instances fall through to the correct
+    // bundled kotlin-stdlib implementation.
     for owner in [
-        "Lkotlin/random/Random;",
         "Lkotlin/random/Random$Default;",
-        "Lkotlin/random/AbstractPlatformRandom;",
         "Lkotlin/random/jdk8/PlatformThreadLocalRandom;",
     ] {
-        for (name, sig) in [
-            ("nextInt", "()I"),
-            ("nextInt", "(I)I"),
-            ("nextInt", "(II)I"),
-            ("nextBits", "(I)I"),
-        ] {
+        for (name, sig) in [("nextInt", "()I"), ("nextInt", "(I)I"), ("nextInt", "(II)I")] {
             let _ = vm.register_host(
                 owner,
                 name,
@@ -1367,6 +1370,27 @@ fn register_kotlin_random(vm: &mut Vm) {
                 })) as crate::HostCall,
             );
         }
+        // nextBits(bitCount) is NOT nextInt(bound): the contract is the
+        // low bitCount bits of a random 32-bit source with the upper
+        // bits zero — sharing the modulo handler returned `bits %
+        // bitCount` (a near-empty distribution), a second divergent
+        // bug closed here.
+        let _ = vm.register_host(
+            owner,
+            "nextBits",
+            "(I)I",
+            Rc::new(RefCell::new(|vm: &mut Vm, a: &[V]| {
+                let h = this(a);
+                let bit_count = i32v(a.get(1).copied().unwrap_or(V::I32(0))).clamp(0, 32);
+                let bits = (kotlin_rand(vm, h) >> 16) as u32;
+                let out = if bit_count == 0 {
+                    0
+                } else {
+                    (bits >> (32 - bit_count)) as i32
+                };
+                Ok(Some(V::I32(out)))
+            })) as crate::HostCall,
+        );
     }
 }
 
@@ -1565,6 +1589,107 @@ mod tests {
                 panic!("array backing");
             }
         }
+    }
+
+    /// cont.7520 defect #28 failing-first pin: the kotlin-random fast
+    /// path must NOT shadow the base `Lkotlin/random/Random;` class —
+    /// seeded instances (XorWowRandom extends Random) dispatch through
+    /// it and kotlin's contract makes their sequences deterministic
+    /// (procedural generation / replay verification in games). A
+    /// time-mixed xorshift shadow de-determinizes every seeded stream.
+    /// The fixture Random's dex body returns a constant; if the fast
+    /// path shadows it, the constant never comes back.
+    #[test]
+    fn seeded_random_keeps_dex_implementation() {
+        use ovelo_dex::testdex::{build, c4, C, M};
+        use crate::value::V;
+        let rnd = C {
+            ext: false,
+            class: "Lkotlin/random/Random;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "nextInt",
+                lits: &[],
+                ret: "I",
+                params: &["I"],
+                is_virtual: true,
+                regs: 3,
+                ins: 2,
+                outs: 0,
+                insns: vec![c4(0, 7), 0x000f],
+                tries: vec![],
+            }],
+        };
+        let (bytes, _) = build(&[rnd]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        vm.register_library_fastpaths();
+        let h = vm.alloc_instance_raw("Lkotlin/random/Random;").unwrap();
+        let r = vm.call_virtual(h, "nextInt", &[V::I32(100)]);
+        match r {
+            Ok(Some(v)) => assert_eq!(super::i32v(v), 7, "dex body must run — fast-path shadowing breaks seeded determinism"),
+            other => panic!("expected dex result, got err/none"),
+        }
+    }
+
+    /// cont.7520b: nextBits is not nextInt(bound) — the contract is the
+    /// low bitCount bits of a random source, upper bits zero. bitCount 0
+    /// yields exactly 0; small counts stay inside their width.
+    #[test]
+    fn kotlin_next_bits_respects_bit_width_contract() {
+        use ovelo_dex::testdex::{build, c4, C, M};
+        use crate::value::V;
+        // fixture only needs the class to exist so registration has a target
+        let rnd = C {
+            ext: false,
+            class: "Lkotlin/random/Random$Default;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "nextBits",
+                lits: &[],
+                ret: "I",
+                params: &["I"],
+                is_virtual: true,
+                regs: 2,
+                ins: 2,
+                outs: 0,
+                insns: vec![c4(0, 0), 0x000f],
+                tries: vec![],
+            }],
+        };
+        let (bytes, _) = build(&[rnd]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        vm.register_library_fastpaths();
+        let h = vm.alloc_instance_raw("Lkotlin/random/Random$Default;").unwrap();
+        if let Ok(Some(v)) = vm.call_virtual(h, "nextBits", &[V::I32(0)]) {
+            assert_eq!(super::i32v(v), 0, "nextBits(0) is always 0");
+        }
+        // vacuous-pass guard: the fixture dex body returns constant 0,
+        // which is trivially in range — require at least one nonzero
+        // sample to prove the fast path (not the dex fallback) answered.
+        let mut saw_nonzero = false;
+        for _ in 0..64 {
+            if let Ok(Some(v)) = vm.call_virtual(h, "nextBits", &[V::I32(4)]) {
+                let x = super::i32v(v);
+                assert!((0..16).contains(&x), "nextBits(4) must stay in [0,16), got {x}");
+                saw_nonzero |= x != 0;
+            }
+        }
+        assert!(saw_nonzero, "fast path must produce nonzero samples");
+        // the wide contract: nextBits(32) may use the full width —
+        // the old modulo handler returned bits % 32 ∈ [0,32).
+        let mut saw_wide = false;
+        for _ in 0..64 {
+            if let Ok(Some(v)) = vm.call_virtual(h, "nextBits", &[V::I32(32)]) {
+                saw_wide |= super::i32v(v) as u32 >= 32;
+            }
+        }
+        assert!(saw_wide, "nextBits(32) must span the full width");
     }
 
     #[test]
