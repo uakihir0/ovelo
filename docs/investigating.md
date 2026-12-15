@@ -47737,3 +47737,5 @@ cont.7662 — keepnc positive login render (auth-dependent). ical moderate; noto
 cont.7663 — meteocool PARTIAL: onboarding chain verified — hi-fi artwork, tapview CONTINUE fires (frame/center consistent here!), Location Access rationale correct, NOT NOW fires — but final map BLANK at 25s (webview-map render family). cointrend regression-check still renders positive; cyclestreets moderate.
 
 cont.7664 — sensor batch: batterytemperature renders plausible 30.0°C + graph axis (authenticity unverifiable, round number suspect); sensorkraken renders but PROBE tapview no-effect (frame/center inconsistent again); ehhelper/anothermonitor contentful renders; wattz/selinux moderate; waterreminder sparse.
+
+cont.7665 — us.spotco.maps FLAGSHIP: real vector map tile rendering end-to-end — Seattle street grid with accurate labels (Ballard/Fremont/Magnolia/West Seattle/Columbia City), highway shields (90/520/99), water bodies, POI markers, directions mode chrome. Live vector-tile raster pipeline verified. sicmu shows correct legacy changelog dialog (CLOSE chain target); etar/doodle/robot36 moderate sparse; romote/delta/logicaldefence sparse.
