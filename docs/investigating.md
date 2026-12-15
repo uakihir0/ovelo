@@ -47199,6 +47199,54 @@ cont.7560 — AccA: correct "No Root / AccA requires ROOT" introspection degrada
 cont.7561 — redtrigger/gallery.memories blank; fr.hellpc.mirror sparse.
 cont.7526 — defect #30 FIXED: malformed XML silently truncated — quick_xml read errors exited the parse loop and a FALSE EndDocument was appended, so corrupt/truncated network or config XML parsed as if complete (the worst corruption class: invisible data loss). Now the event stream carries a Malformed marker: the pull parser throws XmlPullParserException when the cursor advances into it (repeatedly, matching real parser behavior after apps catch-and-retry), and the SAX path raises SAXParseException instead of completing a partial document. Pin malformed_xml_marks_error_instead_of_truncating proves detection fires, no false EndDocument follows Malformed, and valid documents are unaffected. deep-throw census 7.02 (1843ns) evidence deep-confirm-cont7526.log.gz. Suite 1617 green.
 
+cont.7562 — siteswapgenerator: correct form render, GENERATE fires+navigates BUT results blank — async-compute stall or adapter-content negative.
+cont.7563 — superfreeze onboarding correct; shareviahttp correct PICK FILES chrome (file-picker gated); ttrss/freifunk sparse/blank.
+
+cont.7564 — boardgameclock DEEP CHAIN partial: SKIP→NEW GAME→setup form (Game Name/Mode/CHESS CLOCK/1h 0m 0s/Round 5m correct w/ overlap defects)→CONFIRM→player-list screen all correct. "Add a player" fires but expansion content blank — chain stalls at player creation. 4-level navigation verified, final step negative.
+
+cont.7565 — passwordgenerator: template cards render but titles clipped to single glyph + card taps no effect — card hit-negative/content-clip negative.
+
+cont.7566 — all_in_gold: GORGEOUS archery target render (concentric gold rings correct) + correct Elevation 2.90/Windage/Distance 20m controls — BUT target taps register no arrows: canvas hit-negative.
+cont.7567 — spencerpages Coin Collection: correct dark drawer+welcome dialog, OK dismisses BUT stuck at drawer menu (scrim tap no close) — drawer-scrim negative.
+cont.7568 — tichu.counter REGRESSION-ish: QUICK PLAY tapview resolves (73,421) far-left of actual button text — compose hit-frame displacement, no fire (prior session had it working — displacement specimen).
+cont.7569 — feedexfork: correct dark chrome but feed list empty (network or adapter); robot36 sparse; downgrader/virtualsoftkeys simple renders.
+DEFERRED architectural leaf: Go runtimes issue raw `svc` instructions with
+LINUX syscall numbers (futex et al.) — unlike libc-using JNI libs whose
+syscalls all happen inside host libSystem shims. On macOS arm64 a raw svc
+cannot be intercepted from userspace and Linux numbers alias onto wrong
+mach/BSD syscalls. Executing a full gomobile runtime therefore needs svc
+interposition — e.g. scanning loaded images for `svc` opcodes and patching
+them into emulation traps (a major project), or a hypervisor. Until then
+feeder feed parsing cannot complete natively. What IS needed to resume:
+implement svc patching in the ELF loader or accept a pure-Kotlin fallback
+feed parser shim keyed on gofeedandroid.parseBodyBytes.
+
+## cont.7496 — gofeed host parser implemented; feeder parse chain now reaches jsoup post-processing
+
+Two-part fix for the feeder parse path:
+
+1. `jdk/gofeed.rs` — full host implementation of the gomobile JNI bridge
+   (`gofeedandroid.Gofeedandroid.parseBodyBytes/parseBodyString`): RSS 2.0
+   and Atom parsing with quick-xml (incl. GeneralRef entity events —
+   quick-xml 0.41 splits entities out of Text events, silently eating
+   angle brackets without the arm), RFC822/RFC3339 date normalization to
+   gofeed's exact RFC3339 output shape, CDATA, enclosures, categories,
+   authors. Emits byte-exact gofeed JSON schema (moshi on the app side
+   deserializes it). 4 unit tests pinned.
+2. jni.rs: libgojni added to the inherent skip list — the Go runtime
+   boots on load and dies at the svc wall, killing the process before
+   guest code runs; with the JNI surface host-implemented, skipping is
+   strictly better. Verified: feeder no longer dies at load, the search
+   chain runs the host parse end to end.
+
+NEW LEAF (the parse chain now advances further): post-parse HTML handling
+dies with `check-cast Ljava/util/stream/Stream; -> Lorg/jsoup/select/Elements;`
+— jsoup/Streams type confusion in feeder's HtmlToPlainText conversion.
+Both the xkcd search and the Feeder News sync hit it identically — the
+parse itself no longer fails (no more "End of input").
+
+cont.7570 — mintime: correct 3-phase timer chrome (Introduction/Main/Closing color bars) BUT labels scrambled + plus-taps no increment — compose hit-negative + measure family.
+cont.7571 — yeeemp/vanaccess.bms dark empty-state renders; hebrewcal/xnotes blank-dark.
 cont.7527 — defect #32 FIXED (SYSTEMIC, the largest of this era): host_throw armed inside builtin (jdk::call) paths NEVER converted to a guest-visible throw — the only two conversion sites in the runtime sat in registered-host closure paths, so every throw raised through host_throw_builtin in the io/crypto/cert/nio/android lanes since the mechanism landed (cert expiry, wrong-key SignatureException, security bounds failures) silently VANISHED in production, and worse, the armed throw leaked into whatever unrelated registered host call happened next (wrong exception at the wrong site). Found via the BitSet negative-index contract fix (defect #31: silent clamp corrupted bit 0 instead of throwing IndexOutOfBounds) — the failing pin investigation exposed that even correctly-armed throws never surfaced. Fix: conversion at the jdk::call boundary — an armed host_throw is the operation's result, converted to E::Throw there; registered-closure conversion paths unaffected (they take() first). Pins: host_throw_converts_through_production_invoke proves conversion through the real call_virtual dispatch; bitset_negative_index_throws_instead_of_corrupting pins the BitSet contract with bit-0 corruption proof. Suite 1619 green with no regressions across the crypto/cert lanes. Runtime note for parallel session: apps validating certs or catching security exceptions may behave differently now — in the CORRECT direction (previously invalid certs could pass as valid where apps relied on the throw).
 
 cont.7527b — BitSet range-get negative/inverted index contract completed (same defect #31 family — silent clamp instead of IndexOutOfBounds). instantiate census 0.01 (200ns — best yet) evidence inst-confirm-cont7527.log.gz. Full rotation this era now: scalar 4.00/727ns, ref 8.00/750ns, deep 7.02/1843ns, shallow 5.02/1091ns, inst 0.01/200ns — all floors at or better than established, several best-yet. Suite 1623 green.
