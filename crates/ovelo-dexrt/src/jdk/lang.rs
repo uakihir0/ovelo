@@ -6620,12 +6620,19 @@ fn thread_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opt
             Some(Some(V::I64(thread_tid(vm, h))))
         }
         "getThreadGroup" => {
-            // Every thread sits in the root group — the runtime has no
-            // subgroup machinery, and callers only enumerate/interrupt.
-            Some(Some(host(
-                vm,
-                "Ljava/lang/ThreadGroup;",
-                HostState::Empty,
+            // Every thread sits in the ONE root group — the runtime has
+            // no subgroup machinery, and the JVM treats the group as a
+            // singleton: minting a fresh object per call broke identity
+            // comparisons (`==`, IdentityHashMap keys) in enumeration
+            // code (the ClassLoader fw_singleton lesson).
+            if !vm.fw_singletons.contains_key("threadgroup:root") {
+                let g = host(vm, "Ljava/lang/ThreadGroup;", HostState::Empty);
+                if let V::Ref(h) = g {
+                    vm.fw_singletons.insert("threadgroup:root".into(), h);
+                }
+            }
+            Some(Some(V::Ref(
+                vm.fw_singletons.get("threadgroup:root").copied().unwrap_or(0),
             )))
         }
         "getName" => {
@@ -15420,6 +15427,43 @@ mod string_contract_probe_tests {
         match r {
             Ok(Some(Some(V::I32(-1)))) => {}
             other => panic!("indexOf past-end must answer -1: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod thread_identity_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// defect: getThreadGroup minted a fresh object per call — the JVM
+    /// has ONE root group and identity comparisons (`==`, map keys)
+    /// against it never held (the ClassLoader singleton lesson).
+    #[test]
+    fn probe_thread_group_identity_stable() {
+        let mut vm = avm();
+        let t = host(&mut vm, "Ljava/lang/Thread;", HostState::Empty);
+        let g1 = crate::jdk::call(&mut vm, "Ljava/lang/Thread;", "getThreadGroup", "", &[t]);
+        let g2 = crate::jdk::call(&mut vm, "Ljava/lang/Thread;", "getThreadGroup", "", &[t]);
+        match (g1, g2) {
+            (Ok(Some(Some(V::Ref(a)))), Ok(Some(Some(V::Ref(b))))) => {
+                assert!(a != 0, "live thread always has a group");
+                assert_eq!(a, b, "root thread group is a singleton");
+            }
+            _ => panic!("getThreadGroup unresolved"),
         }
     }
 }

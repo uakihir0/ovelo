@@ -49125,6 +49125,20 @@ remove-then-default — the default-passthrough pin holds throughout.
 Census: ref lane re-confirmed at floor (8.00 allocs, 950ns) —
 evidence gzipped.
 
+cont.7810 (ThreadGroup identity singleton + Object parentage):
+Thread.getThreadGroup minted a FRESH group object per call — the JVM
+has exactly one root group, so identity comparisons and
+IdentityHashMap keys against it never held (same family as the
+ClassLoader fw_singleton defect of cont.7452). Now backed by a
+vm-scoped fw_singleton "threadgroup:root". The materialization then
+surfaced a latent hierarchy hole through the Object-parentage audit:
+`Ljava/lang/ThreadGroup;` had no host_supers entry at all, so
+instanceof/check-cast against Object failed for every thread group —
+added the missing chain entry (failing-first through the audit pin
+itself). Instantiate census re-confirmed at floor (0.01 allocs,
+226ns) — evidence gzipped; all five lanes now re-confirmed this era.
+Suite 2199 green.
+
 ## cont.7791 — tasks.org editor title-field regression: collapsing appbar content missing
 
 **Gate evidence**: tasks-create FAILs in r42 and standalone repros —

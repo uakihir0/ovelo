@@ -6713,6 +6713,7 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
             OBJ,
         ],
         "Ljava/lang/Appendable;" => &[OBJ],
+        "Ljava/lang/ThreadGroup;" => &[OBJ],
         "Ljava/lang/Number;" => &["Ljava/io/Serializable;", OBJ],
         "Ljava/lang/Integer;" => &["Ljava/lang/Number;", "Ljava/lang/Comparable;", OBJ],
         "Ljava/lang/Long;" => &["Ljava/lang/Number;", "Ljava/lang/Comparable;", OBJ],
