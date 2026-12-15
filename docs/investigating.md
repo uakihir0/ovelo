@@ -46789,3 +46789,5 @@ cont.7403 — ref census 8.00 (766ns) evidence ref-confirm-cont7403.log.gz. GAP 
 cont.7408 — spokennumbers flash-anzan chain positive: FLASH ANZAN fires → correct config screen → BEGIN fires → realtime number flashing runs (211 displayed, correct 3-digit) + correct BEGIN→STOP button state transition — realtime flashing pipeline verification specimen.
 
 cont.7404 — deep census 7.02 (1748ns) evidence deep-confirm-cont7404.log.gz. Cipher streaming contract pinned: update-splitting invariance (any split across update() calls yields identical doFinal output; block-aligned CBC ciphertext) — guards the documented buffer-and-materialize design against truncation regressions. Suite 1570. Crypto/zip lane saturation audit: PBKDF2 RFC6070/7677 already pinned, SecureRandom family covered, cipher update() returning empty is a DOCUMENTED design choice (stream wrapper materializes at close) — making update() stream block-wise output is a medium redesign banked as candidate (must co-evolve CipherInputStream which depends on close-time materialization — regression risk in the PR545 lane).
+
+cont.7409 — delta.foss blank-negative (cold-boot uncertain, single probe).
