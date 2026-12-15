@@ -1589,6 +1589,33 @@ pub(crate) fn install(vm: &mut Vm) {
 
 #[cfg(test)]
 mod tests {
+    /// cont.7523: RFC 4648 oracle for the base64 helper — padding shape
+    /// and urlsafe alphabet substitution both pinned (auth-header and
+    /// multipart payloads corrupt silently on either axis).
+    #[test]
+    fn b64_matches_rfc4648_vectors_and_urlsafe_alphabet() {
+        // RFC 4648 test vectors
+        assert_eq!(super::b64(b"", false, true), "");
+        assert_eq!(super::b64(b"f", false, true), "Zg==");
+        assert_eq!(super::b64(b"fo", false, true), "Zm8=");
+        assert_eq!(super::b64(b"foo", false, true), "Zm9v");
+        assert_eq!(super::b64(b"foob", false, true), "Zm9vYg==");
+        assert_eq!(super::b64(b"fooba", false, true), "Zm9vYmE=");
+        assert_eq!(super::b64(b"foobar", false, true), "Zm9vYmFy");
+        // unpadded variant drops the fill entirely
+        assert_eq!(super::b64(b"f", false, false), "Zg");
+        assert_eq!(super::b64(b"fo", false, false), "Zm8");
+        // urlsafe alphabet: 0xfb/0xff bytes hit + and / in the standard alphabet
+        let std = super::b64(&[0xfb, 0xff, 0xfe], false, true);
+        assert!(std.contains('+') || std.contains('/'), "standard alphabet uses +/");
+        let safe = super::b64(&[0xfb, 0xff, 0xfe], true, true);
+        assert!(!safe.contains('+') && !safe.contains('/'), "urlsafe never emits +/");
+        // same length, substitution-only relationship
+        assert_eq!(safe.len(), std.len());
+        let reverted: String = safe.chars().map(|c| match c { '-' => '+', '_' => '/', c => c }).collect();
+        assert_eq!(reverted, std, "urlsafe is a pure substitution of standard");
+    }
+
     /// base64 pin (cont.7341): RFC 4648 vectors — padding, chunking,
     /// and the urlsafe alphabet substitution. Auth headers, JWTs and
     /// data URIs all corrupt if any of the three modes is off.
