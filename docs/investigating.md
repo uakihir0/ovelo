@@ -47499,3 +47499,5 @@ cont.7607 — tichu.counter FULL LOOP VERIFIED: coordinate tap fires QUICK PLAY 
 cont.7608 — gurgle GAME #57 (number free after cont.7593 maze retraction): full wordle loop VERIFIED — tapview single-letter resolution works on canvas keyboard (C/R/A/N/E all landed in order), key enter submits word, FEEDBACK CASCADE verified: submitted row letters dim + keyboard keys for used letters (E/R/A/C/N) grey out while unused keys stay bright — per-letter evaluation pipeline end-to-end. Solves the cont.7487b vertical-drift problem via tapview raster-resolution path.
 
 cont.7609 — gridle: green/yellow/grey letter-state colors render VIVIDLY CORRECT — retroactively strengthens gurgle #57 verdict: hue feedback rendering works, so gurgle's all-grey result was genuine all-absent evaluation, not a color-render defect.
+
+cont.7610 — batch: snapfade setup renders with overlap defect (empty-state text overlapping item card), time-aware countdown text correct. droidupnp contentful shell. socks5 blank. crossword anagram UI renders but not blindly scriptable.
