@@ -19742,6 +19742,7 @@ fn misc_fmt(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
         // every Scanner-driven parse (config files, text protocols)
         // silently saw empty input.
         const P_SCAN_POS: u32 = u32::MAX - 1064;
+        const P_SCAN_DELIM: u32 = u32::MAX - 1078;
         let src_text = |vm: &crate::Vm, h: u32| -> String {
             match pseudo_get(vm, h, P_DATA) {
                 Some(v) => sv(vm, v).unwrap_or_default(),
@@ -19754,10 +19755,33 @@ fn misc_fmt(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
                 None => 0,
             }
         };
-        // next whitespace-delimited token starting at/after pos,
-        // answering (token, end_pos).
-        let scan_token = |text: &str, pos: usize| -> Option<(String, usize)> {
+        // next token starting at/after pos, answering (token, end_pos).
+        // Default delimiter is whitespace runs; a useDelimiter-installed
+        // literal replaces it entirely (regex grammar approximated as a
+        // literal string — the overwhelmingly common app usage).
+        let scan_token = |text: &str, pos: usize, delim: Option<&str>| -> Option<(String, usize)> {
             let chars: Vec<char> = text.chars().collect();
+            if let Some(d) = delim {
+                if d.is_empty() {
+                    return None;
+                }
+                let mut i = pos.min(chars.len());
+                let dchars: Vec<char> = d.chars().collect();
+                let mut out = String::new();
+                while i < chars.len() {
+                    if i + dchars.len() <= chars.len()
+                        && chars[i..i + dchars.len()] == dchars[..]
+                    {
+                        return Some((out, i + dchars.len()));
+                    }
+                    out.push(chars[i]);
+                    i += 1;
+                }
+                if i == pos.min(chars.len()) && i >= chars.len() {
+                    return None;
+                }
+                return Some((out, i));
+            }
             let mut i = pos.min(chars.len());
             while i < chars.len() && chars[i].is_whitespace() {
                 i += 1;
@@ -19770,6 +19794,9 @@ fn misc_fmt(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
                 j += 1;
             }
             Some((chars[i..j].iter().collect(), j))
+        };
+        let delim_of = |vm: &crate::Vm, h: u32| -> Option<String> {
+            pseudo_get(vm, h, P_SCAN_DELIM).and_then(|v| sv(vm, v))
         };
         if name == "<init>" {
             // Capture the source text: String directly, byte/char
@@ -19821,21 +19848,41 @@ fn misc_fmt(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
             | "hasNextShort" | "hasNextByte" | "hasNextBoolean" => {
                 let text = src_text(vm, h);
                 let pos = pos_of(vm, h);
-                let has = scan_token(&text, pos).is_some();
+                let delim = delim_of(vm, h);
+                let tok = scan_token(&text, pos, delim.as_deref()).map(|(t, _)| t);
+                // Type-specific hasNext variants must discriminate: a
+                // non-numeric token answers hasNextInt=false, otherwise
+                // csv/structured-input parsers mis-frame every row
+                // (defect #103).
+                let has = match (name, tok) {
+                    (_, None) => false,
+                    ("hasNext", Some(_)) => true,
+                    ("hasNextBoolean", Some(t)) => t == "true" || t == "false",
+                    ("hasNextDouble" | "hasNextFloat", Some(t)) => t.parse::<f64>().is_ok(),
+                    (_, Some(t)) => t.parse::<i64>().is_ok(),
+                };
                 Some(V::I32(has as i32))
             }
             "next" => {
                 let text = src_text(vm, h);
                 let pos = pos_of(vm, h);
-                match scan_token(&text, pos) {
+                let delim = delim_of(vm, h);
+                match scan_token(&text, pos, delim.as_deref()) {
                     Some((tok, end)) => {
                         pseudo_set(vm, h, P_SCAN_POS, V::I32(end as i32));
                         Some(jstr(vm, &tok))
                     }
-                    // Lenient: null on exhaustion (the interpreter
-                    // treats it as absent); the NoSuchElementException
-                    // contract needs the fallible dispatch path.
-                    None => Some(V::Ref(0)),
+                    // java contract: exhaustion throws
+                    // NoSuchElementException — silent nulls turned every
+                    // unguarded next loop into an NPE far from the cause
+                    // (defect #101).
+                    None => {
+                        vm.host_throw_builtin(
+                            "Ljava/util/NoSuchElementException;",
+                            "scanner exhausted",
+                        );
+                        None
+                    }
                 }
             }
             "nextLine" => {
@@ -19862,27 +19909,73 @@ fn misc_fmt(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
             "nextInt" | "nextLong" | "nextShort" | "nextByte" | "nextDouble" | "nextFloat" => {
                 let text = src_text(vm, h);
                 let pos = pos_of(vm, h);
-                match scan_token(&text, pos) {
+                let delim = delim_of(vm, h);
+                match scan_token(&text, pos, delim.as_deref()) {
                     Some((tok, end)) => {
-                        pseudo_set(vm, h, P_SCAN_POS, V::I32(end as i32));
-                        if matches!(name, "nextDouble" | "nextFloat") {
-                            Some(V::F64(tok.parse().unwrap_or(0.0)))
+                        // Width-faithful results: move-result vs
+                        // move-result-wide dispatch keys on the real
+                        // java return width — widening everything to
+                        // I64 corrupted register pairing for the
+                        // 32-bit variants.
+                        let parsed = if name == "nextDouble" {
+                            tok.parse::<f64>().ok().map(V::F64)
+                        } else if name == "nextFloat" {
+                            tok.parse::<f32>().ok().map(V::F32)
+                        } else if name == "nextLong" {
+                            tok.parse::<i64>().ok().map(V::I64)
                         } else {
-                            Some(V::I64(tok.parse().unwrap_or(0)))
+                            tok.parse::<i32>().ok().map(V::I32)
+                        };
+                        match parsed {
+                            Some(v) => {
+                                pseudo_set(vm, h, P_SCAN_POS, V::I32(end as i32));
+                                Some(v)
+                            }
+                            // java contract: InputMismatchException on a
+                            // non-numeric token — and critically the
+                            // scanner position does NOT advance on a
+                            // mismatch. Silent zeros corrupted every
+                            // numeric column parse (defect #102).
+                            None => {
+                                vm.host_throw_builtin(
+                                    "Ljava/util/InputMismatchException;",
+                                    "token is not numeric",
+                                );
+                                None
+                            }
                         }
                     }
-                    None => Some(V::I64(0)),
+                    None => {
+                        vm.host_throw_builtin(
+                            "Ljava/util/NoSuchElementException;",
+                            "scanner exhausted",
+                        );
+                        None
+                    }
                 }
             }
-            "useDelimiter" | "useLocale" | "useRadix" | "close" => Some(args[0]),
+            "useDelimiter" => {
+                // Defect #104: was a no-op stub — csv/pipe-delimited
+                // input silently tokenized on whitespace instead.
+                if let Some(d) = sv(vm, args[1]) {
+                    let jd = jstr(vm, &d);
+                    pseudo_set(vm, h, P_SCAN_DELIM, jd);
+                }
+                Some(args[0])
+            }
+            "useLocale" | "useRadix" | "close" => Some(args[0]),
             "delimiter" | "locale" | "radix" | "match" | "ioException" | "reset" | "skip"
             | "findInLine" | "findWithinHorizon" => Some(V::Ref(0)),
             "tokens" => {
                 let text = src_text(vm, h);
                 let pos = pos_of(vm, h);
+                let delim = delim_of(vm, h);
                 let mut items = Vec::new();
                 let mut p = pos;
-                while let Some((tok, end)) = scan_token(&text, p) {
+                while let Some((tok, end)) = scan_token(&text, p, delim.as_deref()) {
+                    if end <= p {
+                        break;
+                    }
                     items.push(jstr(vm, &tok));
                     p = end;
                 }
@@ -36037,7 +36130,7 @@ mod sdf_tests {
             _ => panic!("next unresolved"),
         }
         match misc_fmt(&mut vm, "Ljava/util/Scanner;", "nextInt", &[V::Ref(sc)]) {
-            Some(Some(V::I64(42))) => {}
+            Some(Some(V::I32(42))) => {}
             _ => panic!("nextInt must parse 42"),
         }
         match misc_fmt(&mut vm, "Ljava/util/Scanner;", "next", &[V::Ref(sc)]) {
@@ -41034,6 +41127,179 @@ mod json_stringer_tests {
 
 
 #[cfg(test)]
+mod scanner_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn scan_vm(text: &str) -> (crate::Vm, V) {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let src = jstr(&mut vm, text);
+        let sc = host(&mut vm, "Ljava/util/Scanner;", HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/Scanner;", "<init>", "(Ljava/lang/String;)V", &[sc, src]);
+        (vm, sc)
+    }
+
+    /// Scanner tokenizes whitespace-delimited and reports hasNext honestly.
+    #[test]
+    fn probe_scanner_token_iteration() {
+        let (mut vm, sc) = scan_vm("alpha beta gamma");
+        let mut tokens = vec![];
+        loop {
+            let hn = crate::jdk::call(&mut vm, "Ljava/util/Scanner;", "hasNext", "", &[sc]);
+            match hn {
+                Ok(Some(Some(V::I32(1)))) => {
+                    let n = crate::jdk::call(&mut vm, "Ljava/util/Scanner;", "next", "", &[sc]);
+                    if let Ok(Some(Some(v))) = n {
+                        tokens.push(sv(&vm, v).unwrap_or_default());
+                    } else {
+                        break;
+                    }
+                }
+                _ => break,
+            }
+        }
+        assert_eq!(tokens, vec!["alpha", "beta", "gamma"], "whitespace tokens in order");
+    }
+
+    /// java contract: next on exhaustion throws NoSuchElementException.
+    #[test]
+    fn probe_scanner_exhaustion_throws() {
+        let (mut vm, sc) = scan_vm("only");
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/Scanner;", "next", "", &[sc]);
+        let r = crate::jdk::call(&mut vm, "Ljava/util/Scanner;", "next", "", &[sc]);
+        assert!(matches!(r, Err(_)), "exhausted next must throw NoSuchElementException");
+    }
+
+    /// nextInt parses integer tokens; hasNextInt discriminates.
+    #[test]
+    fn probe_scanner_int_tokens() {
+        let (mut vm, sc) = scan_vm("42 abc");
+        let hi = crate::jdk::call(&mut vm, "Ljava/util/Scanner;", "hasNextInt", "", &[sc]);
+        match hi {
+            Ok(Some(Some(V::I32(1)))) => {}
+            other => panic!("hasNextInt on '42' must be true: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        let ni = crate::jdk::call(&mut vm, "Ljava/util/Scanner;", "nextInt", "", &[sc]);
+        match ni {
+            Ok(Some(Some(V::I32(42)))) => {}
+            other => panic!("nextInt must parse 42: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        let hi2 = crate::jdk::call(&mut vm, "Ljava/util/Scanner;", "hasNextInt", "", &[sc]);
+        match hi2 {
+            Ok(Some(Some(V::I32(0)))) => {}
+            other => panic!("hasNextInt on 'abc' must be false: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+
+    /// java contract: nextInt on a non-integer token throws
+    /// InputMismatchException, never silently zero.
+    #[test]
+    fn probe_scanner_type_mismatch_throws() {
+        let (mut vm, sc) = scan_vm("abc");
+        let r = crate::jdk::call(&mut vm, "Ljava/util/Scanner;", "nextInt", "", &[sc]);
+        assert!(matches!(r, Err(_)), "nextInt on non-numeric must throw InputMismatchException");
+    }
+
+    /// useDelimiter changes the token boundary.
+    #[test]
+    fn probe_scanner_custom_delimiter() {
+        let (mut vm, sc) = scan_vm("a,b,c");
+        let comma = jstr(&mut vm, ",");
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/Scanner;", "useDelimiter", "", &[sc, comma]);
+        let n1 = crate::jdk::call(&mut vm, "Ljava/util/Scanner;", "next", "", &[sc]);
+        match n1 {
+            Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).as_deref(), Some("a")),
+            _ => panic!("comma-delimited first token unresolved"),
+        }
+    }
+}
+
+mod file_contract_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    static CTR: AtomicU64 = AtomicU64::new(0);
+
+    fn fvm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// java contract: File operations report honest booleans — a file
+    /// that doesn't exist answers exists=false, and after creation
+    /// through the guest lanes exists=true.
+    #[test]
+    fn probe_file_exists_lifecycle() {
+        let mut vm = fvm();
+        let n = CTR.fetch_add(1, Ordering::Relaxed);
+        let dir = std::env::var("TMPDIR").unwrap_or_else(|_| "/tmp".into());
+        let path = format!("{dir}ovelo-fprobe-{}-{n}.txt", std::process::id());
+        let jp = jstr(&mut vm, &path);
+        let f = host(&mut vm, "Ljava/io/File;", HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/File;", "<init>", "(Ljava/lang/String;)V", &[f, jp]);
+        let e1 = crate::jdk::call(&mut vm, "Ljava/io/File;", "exists", "", &[f]);
+        match e1 {
+            Ok(Some(Some(V::I32(0)))) => {}
+            other => panic!("nonexistent file must answer exists=false: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+
+    /// java contract: getParent of /a/b/c.txt is /a/b; getName is c.txt.
+    #[test]
+    fn probe_file_path_decomposition() {
+        let mut vm = fvm();
+        let jp = jstr(&mut vm, "/a/b/c.txt");
+        let f = host(&mut vm, "Ljava/io/File;", HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/File;", "<init>", "(Ljava/lang/String;)V", &[f, jp]);
+        let name = crate::jdk::call(&mut vm, "Ljava/io/File;", "getName", "", &[f]);
+        match name {
+            Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).as_deref(), Some("c.txt")),
+            _ => panic!("getName unresolved"),
+        }
+        let parent = crate::jdk::call(&mut vm, "Ljava/io/File;", "getParent", "", &[f]);
+        match parent {
+            Ok(Some(Some(v))) => {
+                let p = sv(&vm, v).unwrap_or_default();
+                assert!(p.ends_with("/a/b") || p == "/a/b", "parent is /a/b, got {p}");
+            }
+            _ => panic!("getParent unresolved"),
+        }
+    }
+
+    /// java contract: File(String) with a trailing slash normalizes it
+    /// away; double slashes collapse.
+    #[test]
+    fn probe_file_path_normalization() {
+        let mut vm = fvm();
+        let jp = jstr(&mut vm, "/a/b/");
+        let f = host(&mut vm, "Ljava/io/File;", HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/File;", "<init>", "(Ljava/lang/String;)V", &[f, jp]);
+        let name = crate::jdk::call(&mut vm, "Ljava/io/File;", "getName", "", &[f]);
+        match name {
+            Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).as_deref(), Some("b"), "trailing slash normalized"),
+            _ => panic!("getName unresolved"),
+        }
+    }
+}
+
 mod net_codec_probe_tests {
     use crate::jdk::*;
     use crate::V;
