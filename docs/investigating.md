@@ -47811,3 +47811,28 @@ cont.7673 (this session, defects #68/#69): writing the negative-count pin for Se
 cont.7674 (this session, defect #70): Currency.getInstance read args[1] while static invoke-static passes the code at args[0] — every lookup starved to the region-parse fallback, so Currency.getInstance("JPY") silently answered USD (money-formatting corruption in any non-USD locale usage). Same defect #18/#69 shape — the static-arg-starvation family now has 3 instances; scan for others ongoing. BitSet.valueOf audited: defensive both-shapes .or() fallback covers it. Suite 1695 green.
 
 cont.7675 (this session, static-arg-starvation family audit scan): systematic python scan of all static-method lanes reading args[1] before args[0] across jdk/*.rs — vetted 6 getInstance hits: CertificateFactory/StackWalker/Spannable.Factory/BidiFormatter no-arg overloads correct; Collator.getInstance(Locale) and Calendar.getInstance(TimeZone|Locale) IGNORE their arguments (overload-fidelity gaps, not starvation: result is a working default-locale/host-zone instance — degraded i18n fidelity rather than corruption; banked as a measured-degradation note, fix is zone/locale-carrying host state, medium-size lane). TimeZone.getTimeZone correctly reads args.first(). BitSet.valueOf defensive both-shapes .or() covers dispatch variance. Static-starvation family tally: 3 instances fixed (#18 crypto factories, #69 generateSeed, #70 Currency). Census rotation complete this era: scalar 4.00, ref 8.00, deep 7.02, shallow 5.02, instantiate 0.01/201ns all confirmed on the current tree.
+
+## cont.7601 — feeder article reader verified rendering; post-sync recomposition stall leaf isolated
+
+**Accidental verification** (input script mistapped a list item):
+the article READER screen renders correctly end-to-end — complete title
+("2.23.1 released"), feed name, author ("Jonas"), full date line
+("Tuesday, December 15, 2026 at 6:29 AM"), read-time estimate, and
+working text selection (Copy/Select all popup with highlight). List-item
+tap -> reader navigation confirmed working.
+
+**New leaf isolated — post-sync recomposition stall**: on a fresh-wipe
+boot, the sync populates the database (16 items verified present,
+cleanup jobs complete) yet the article list never composes — the screen
+stays empty with the sync spinner for 6+ minutes while the process sits
+at 3% CPU (idle, not slow-rendering). Rebooting the SAME store renders
+the list within ~20-100s. Discriminator: collection starting before the
+write never re-emits; collection starting after the write emits fine —
+the signature of Room InvalidationTracker (or the coroutine dispatch
+beneath it) not delivering post-write invalidations. Discriminating
+experiment in flight: feed_items deleted but feed row kept, boot, poll
+DB for sync re-population, then compare the list before/after drawer
+navigation (re-composes the screen — if items appear only after
+navigation, the leaf is invalidation-triggered re-emission, not the
+data pipeline). Caveat: a 304 Not Modified answer would invalidate the
+repro — the feed row retains its etag.
