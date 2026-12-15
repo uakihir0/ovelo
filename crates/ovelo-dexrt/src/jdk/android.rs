@@ -5293,10 +5293,20 @@ pub(crate) fn call(
                     }
                     out
                 };
-                let show_year = flags & SHOW_YEAR != 0 && flags & NO_YEAR == 0;
                 let show_md = flags & NO_MONTH_DAY == 0;
                 let (sy, smo, sd, _, _, _, _) = time::ms_fields(wallof(start_ms));
                 let (ey, emo, ed, _, _, _, _) = time::ms_fields(wallof(end_ms));
+                // AOSP automatic-year semantics: explicit FORMAT_SHOW_YEAR wins
+                // even over FORMAT_NO_YEAR; otherwise the year is shown when the
+                // endpoints cross years or when the range is outside the current
+                // year in the display timezone.
+                let now_ms = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|d| d.as_millis() as i64)
+                    .unwrap_or(0);
+                let (current_year, ..) = time::ms_fields(wallof(now_ms));
+                let show_year = flags & SHOW_YEAR != 0
+                    || (flags & NO_YEAR == 0 && (sy != ey || sy != current_year));
                 let same_day = (sy, smo, sd) == (ey, emo, ed);
                 let mut show_date = flags & SHOW_DATE != 0;
                 if !same_day || (flags & (SHOW_TIME | SHOW_DATE | SHOW_WEEKDAY)) == 0 {
@@ -37597,12 +37607,39 @@ mod date_utils_range_tests {
 
     #[test]
     fn no_time_date_or_weekday_defaults_to_showing_the_date() {
+        const NO_YEAR: i32 = 0x8;
         const UTC: i32 = 0x2000;
         let mut vm = test_vm();
         assert_eq!(
             format_range(&mut vm, 1_705_017_600_000, 1_705_190_400_000, UTC),
+            "January 12 – 14, 2024"
+        );
+        assert_eq!(
+            format_range(&mut vm, 1_705_017_600_000, 1_705_190_400_000, UTC | NO_YEAR),
             "January 12 – 14"
         );
+    }
+
+    #[test]
+    fn year_selection_follows_aosp_precedence_and_current_year() {
+        const SHOW_YEAR: i32 = 0x4;
+        const NO_YEAR: i32 = 0x8;
+        const UTC: i32 = 0x2000;
+        let mut vm = test_vm();
+        // Explicit SHOW_YEAR wins even when NO_YEAR is also set.
+        assert_eq!(
+            format_range(&mut vm, 1_705_017_600_000, 1_705_190_400_000, UTC | NO_YEAR | SHOW_YEAR),
+            "January 12 – 14, 2024"
+        );
+        // A range in the display zone's current year omits the year unless asked.
+        let now_ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis() as i64)
+            .unwrap_or(0);
+        let (current_year, ..) = time::ms_fields(now_ms);
+        let start = time::civil_ms(current_year, 1, 12);
+        let end = time::civil_ms(current_year, 1, 14);
+        assert_eq!(format_range(&mut vm, start, end, UTC), "January 12 – 14");
     }
 }
 
