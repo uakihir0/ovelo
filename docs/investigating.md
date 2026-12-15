@@ -47682,3 +47682,5 @@ cont.7654 — voyagerfiles FILE-SYSTEM PIPELINE VERIFIED END-TO-END: tapping Int
 cont.7655 — dolidroidpro positive render (Dolibarr URL input + START). Server-dependent.
 
 cont.7656 — hexviewer: OPEN tapview matched but frame-vs-center inconsistency AGAIN (frame=5,5,353,53 logical yet center=(180,618)) and tap no effect — either hit-frame defect or SAF picker unavailable (system file-picker UI likely absent — structural). butterfly sparse; grocerymanager moderate.
+
+cont.7657 — torrents_csv sparse.
