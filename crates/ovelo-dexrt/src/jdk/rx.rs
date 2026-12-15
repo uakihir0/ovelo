@@ -243,134 +243,9 @@ fn is_me(c: char) -> bool {
     in_ranges(&ME_RANGES, c)
 }
 
-/// Unicode block table for `\p{InXxx}`/`\p{IsXxx}` — java accepts any
-/// `Character.UnicodeBlock` name case-insensitively and ignoring
-/// spaces/underscores/hyphens. Blocks are contiguous ranges, so the
-/// table is (normalized-name, start, end) triples; keys 128+ in the
-/// UClass discriminant index here. Covers the blocks real apps
-/// reference (text shaping, normalization, script detection); an
-/// unlisted block still throws PatternSyntaxException exactly as an
-/// unknown category does — never silently miscompiled.
-static UBLOCKS: &[(&str, char, char)] = &[
-    ("basiclatin", '\u{0000}', '\u{007F}'),
-    ("latin1supplement", '\u{0080}', '\u{00FF}'),
-    ("latinextendeda", '\u{0100}', '\u{017F}'),
-    ("latinextendedb", '\u{0180}', '\u{024F}'),
-    ("ipaextensions", '\u{0250}', '\u{02AF}'),
-    ("spacingmodifierletters", '\u{02B0}', '\u{02FF}'),
-    ("combiningdiacriticalmarks", '\u{0300}', '\u{036F}'),
-    ("greek", '\u{0370}', '\u{03FF}'),
-    ("greekandcoptic", '\u{0370}', '\u{03FF}'),
-    ("greekextended", '\u{1F00}', '\u{1FFF}'),
-    ("cyrillic", '\u{0400}', '\u{04FF}'),
-    ("cyrillicsupplement", '\u{0500}', '\u{052F}'),
-    ("armenian", '\u{0530}', '\u{058F}'),
-    ("hebrew", '\u{0590}', '\u{05FF}'),
-    ("arabic", '\u{0600}', '\u{06FF}'),
-    ("arabicsupplement", '\u{0750}', '\u{077F}'),
-    ("syriac", '\u{0700}', '\u{074F}'),
-    ("thaana", '\u{0780}', '\u{07BF}'),
-    ("devanagari", '\u{0900}', '\u{097F}'),
-    ("bengali", '\u{0980}', '\u{09FF}'),
-    ("gurmukhi", '\u{0A00}', '\u{0A7F}'),
-    ("gujarati", '\u{0A80}', '\u{0AFF}'),
-    ("oriya", '\u{0B00}', '\u{0B7F}'),
-    ("tamil", '\u{0B80}', '\u{0BFF}'),
-    ("telugu", '\u{0C00}', '\u{0C7F}'),
-    ("kannada", '\u{0C80}', '\u{0CFF}'),
-    ("malayalam", '\u{0D00}', '\u{0D7F}'),
-    ("sinhala", '\u{0D80}', '\u{0DFF}'),
-    ("thai", '\u{0E00}', '\u{0E7F}'),
-    ("lao", '\u{0E80}', '\u{0EFF}'),
-    ("tibetan", '\u{0F00}', '\u{0FFF}'),
-    ("myanmar", '\u{1000}', '\u{109F}'),
-    ("georgian", '\u{10A0}', '\u{10FF}'),
-    ("hanguljamo", '\u{1100}', '\u{11FF}'),
-    ("ethiopic", '\u{1200}', '\u{137F}'),
-    ("cherokee", '\u{13A0}', '\u{13FF}'),
-    ("unifiedcanadianaboriginalsyllabics", '\u{1400}', '\u{167F}'),
-    ("ogham", '\u{1680}', '\u{169F}'),
-    ("runic", '\u{16A0}', '\u{16FF}'),
-    ("khmer", '\u{1780}', '\u{17FF}'),
-    ("mongolian", '\u{1800}', '\u{18AF}'),
-    ("latinextendedadditional", '\u{1E00}', '\u{1EFF}'),
-    ("generalpunctuation", '\u{2000}', '\u{206F}'),
-    ("superscriptsandsubscripts", '\u{2070}', '\u{209F}'),
-    ("currencysymbols", '\u{20A0}', '\u{20CF}'),
-    ("combiningdiacriticalmarksforsymbols", '\u{20D0}', '\u{20FF}'),
-    ("combiningmarksforsymbols", '\u{20D0}', '\u{20FF}'),
-    ("letterlikesymbols", '\u{2100}', '\u{214F}'),
-    ("numberforms", '\u{2150}', '\u{218F}'),
-    ("arrows", '\u{2190}', '\u{21FF}'),
-    ("mathematicaloperators", '\u{2200}', '\u{22FF}'),
-    ("miscellaneoustechnical", '\u{2300}', '\u{23FF}'),
-    ("controlpictures", '\u{2400}', '\u{243F}'),
-    ("opticalcharacterrecognition", '\u{2440}', '\u{245F}'),
-    ("enclosedalphanumerics", '\u{2460}', '\u{24FF}'),
-    ("boxdrawing", '\u{2500}', '\u{257F}'),
-    ("blockelements", '\u{2580}', '\u{259F}'),
-    ("geometricshapes", '\u{25A0}', '\u{25FF}'),
-    ("miscellaneoussymbols", '\u{2600}', '\u{26FF}'),
-    ("dingbats", '\u{2700}', '\u{27BF}'),
-    ("miscellaneousmathematicalsymbolsa", '\u{27C0}', '\u{27EF}'),
-    ("supplementalarrowsa", '\u{27F0}', '\u{27FF}'),
-    ("braillepatterns", '\u{2800}', '\u{28FF}'),
-    ("supplementalarrowsb", '\u{2900}', '\u{297F}'),
-    ("miscellaneousmathematicalsymbolsb", '\u{2980}', '\u{29FF}'),
-    ("supplementalmathematicaloperators", '\u{2A00}', '\u{2AFF}'),
-    ("miscellaneoussymbolsandarrows", '\u{2B00}', '\u{2BFF}'),
-    ("cjkradicalssupplement", '\u{2E80}', '\u{2EFF}'),
-    ("kangxiradicals", '\u{2F00}', '\u{2FDF}'),
-    ("ideographicdescriptioncharacters", '\u{2FF0}', '\u{2FFF}'),
-    ("cjksymbolsandpunctuation", '\u{3000}', '\u{303F}'),
-    ("hiragana", '\u{3040}', '\u{309F}'),
-    ("katakana", '\u{30A0}', '\u{30FF}'),
-    ("bopomofo", '\u{3100}', '\u{312F}'),
-    ("hangulcompatibilityjamo", '\u{3130}', '\u{318F}'),
-    ("kanbun", '\u{3190}', '\u{319F}'),
-    ("bopomofoextended", '\u{31A0}', '\u{31BF}'),
-    ("katakanaphoneticextensions", '\u{31F0}', '\u{31FF}'),
-    ("enclosedcjklettersandmonths", '\u{3200}', '\u{32FF}'),
-    ("cjkcompatibility", '\u{3300}', '\u{33FF}'),
-    ("cjkunifiedideographsextensiona", '\u{3400}', '\u{4DBF}'),
-    ("yijinghexagramsymbols", '\u{4DC0}', '\u{4DFF}'),
-    ("cjkunifiedideographs", '\u{4E00}', '\u{9FFF}'),
-    ("yisyllables", '\u{A000}', '\u{A48F}'),
-    ("yiradicals", '\u{A490}', '\u{A4CF}'),
-    // surrogate blocks (D800-DFFF) intentionally absent — no Rust
-    // char can ever be a surrogate, so they would be dead entries.
-    ("hangulsyllables", '\u{AC00}', '\u{D7AF}'),
-    ("privateusearea", '\u{E000}', '\u{F8FF}'),
-    ("cjkcompatibilityideographs", '\u{F900}', '\u{FAFF}'),
-    ("alphabeticpresentationforms", '\u{FB00}', '\u{FB4F}'),
-    ("arabicpresentationformsa", '\u{FB50}', '\u{FDFF}'),
-    ("variationselectors", '\u{FE00}', '\u{FE0F}'),
-    ("combininghalfmarks", '\u{FE20}', '\u{FE2F}'),
-    ("cjkcompatibilityforms", '\u{FE30}', '\u{FE4F}'),
-    ("smallformvariants", '\u{FE50}', '\u{FE6F}'),
-    ("arabicpresentationformsb", '\u{FE70}', '\u{FEFF}'),
-    ("halfwidthandfullwidthforms", '\u{FF00}', '\u{FFEF}'),
-    ("specials", '\u{FFF0}', '\u{FFFF}'),
-    ("linearbsyllabary", '\u{10000}', '\u{1007F}'),
-    ("ancientgreekmusicalnotation", '\u{1D200}', '\u{1D24F}'),
-    ("mathematicalalphanumericsymbols", '\u{1D400}', '\u{1D7FF}'),
-    ("emoticons", '\u{1F600}', '\u{1F64F}'),
-    ("miscellaneoussymbolsandpictographs", '\u{1F300}', '\u{1F5FF}'),
-    ("transportandmapsymbols", '\u{1F680}', '\u{1F6FF}'),
-    ("supplementalsymbolsandpictographs", '\u{1F900}', '\u{1F9FF}'),
-    ("symbolsandpictographsextendeda", '\u{1FA70}', '\u{1FAFF}'),
-    ("tags", '\u{E0000}', '\u{E007F}'),
-    ("variationselectorssupplement", '\u{E0100}', '\u{E01EF}'),
-    ("supplementaryprivateuseareaa", '\u{F0000}', '\u{FFFFF}'),
-    ("supplementaryprivateuseareab", '\u{100000}', '\u{10FFFF}'),
-];
-
+/// Raw unicode-category membership — the folding path in
+/// [`ClassItem::test_ci`] needs it before negation is applied.
 fn uclass_hit(k: u8, c: char) -> bool {
-    if k >= 128 {
-        return UBLOCKS
-            .get((k - 128) as usize)
-            .is_some_and(|&(_, a, b)| (a..=b).contains(&c));
-    }
     match k {
         b'L' => c.is_alphabetic(),
         b'u' => c.is_uppercase(),
@@ -1602,35 +1477,7 @@ fn parse_uclass(p: &mut Parser) -> Option<ClassItem> {
     } else {
         p.next().map(|c| c.to_string())?
     };
-    // `\p{InXxx}` is a Unicode BLOCK reference and `\p{IsXxx}` a
-    // script-or-category legacy form — java resolves both prefixes
-    // before the bare category/block name. Blocks are contiguous
-    // ranges keyed into UBLOCKS at discriminant 128+; categories fall
-    // through to the table below on the stripped name.
-    if let Some(rest) = name.strip_prefix("In").or_else(|| name.strip_prefix("Is")) {
-        let norm: String = rest
-            .chars()
-            .filter(|c| !matches!(c, '_' | ' ' | '-'))
-            .flat_map(|c| c.to_lowercase())
-            .collect();
-        if let Some(idx) = UBLOCKS.iter().position(|(n, _, _)| *n == norm) {
-            if idx < 128 {
-                return Some((128 + idx as u8, neg));
-            }
-        }
-        // IsXxx also names categories in java (IsAlphabetic etc) — fall
-        // through with the stripped name; InXxx is strictly blocks.
-        if name.starts_with("Is") {
-            return parse_uclass_key(rest, neg);
-        }
-        return None;
-    }
-    parse_uclass_key(&name, neg)
-}
-
-/// Bare category-name resolution for [`parse_uclass`].
-fn parse_uclass_key(name: &str, neg: bool) -> Option<(u8, bool)> {
-    let key = match name {
+    let key = match name.as_str() {
         "L" | "Letter" => b'L',
         "Lu" | "Uppercase" | "UppercaseLetter" => b'u',
         "Ll" | "Lowercase" | "LowercaseLetter" => b'l',
