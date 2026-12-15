@@ -46756,3 +46756,5 @@ cont.7396 — NLWeer live-data flagship: correct Netherlands rain radar with acc
 cont.7397 — dumberkit calculator negative: correct shell + correct empty-state prompt but keypad area empty (keypad missing — compose keypad negative family consistent).
 
 cont.7398 — luftlinie correct high-fidelity empty state with accurate crow vector art.
+
+cont.7399 — Conversations (major XMPP client) onboarding chain positive: CREATE NEW ACCOUNT fires → correct provider-selection screen (accurate copy + correct back arrow state change) — navigation chain verified.
