@@ -46853,3 +46853,5 @@ cont.7428 — cofi coffee timer deep chain verified: recipe list correct (Hoffma
 cont.7416 — KeyStore surface completion: getCertificateAlias reverse lookup (reference-equal AND DER-equal copies — trust compositions re-parse), store() flushing system-store persistence, getEntry typed wrappers (PrivateKeyEntry/SecretKeyEntry carrying the key in P_META with getPrivateKey/getSecretKey unwrapping — the AndroidKeyStore master-key read path), getCertificateChain returning the leaf chain for cert entries. Pins: keystore_getcertificatealias_resolves_by_reference_and_der + keystore_getentry_wraps_key_in_typed_entry (entry dispatch through the real fan-out). ref census 8.00 (884ns) evidence ref-confirm-cont7416.log.gz.
 
 cont.7429 — weatheroverview live weather FLAGSHIP: correct current conditions (-2°C, humidity 69%, wind 9km/h) + correct hourly forecast with correct sun icons + correct feels-like arithmetic — live meteorological data pipeline end-to-end.
+
+cont.7430 — phikal regex game about screen correct rendering.
