@@ -49476,3 +49476,12 @@ and named US zones, RFC3339 passthrough, malformed degradation),
 enclosure attribute extraction (episode audio), JSON Feed format,
 and a truncation/byte-flip fuzz sweep over hostile feed bytes — all
 pass first-try, confirming health and insuring permanently.
+
+cont.7805 — sweep4 (8 apps): nextcloud crash UNCHANGED (accountManager
+lateinit — but the app's own crash reporter activity renders the full
+kotlin stacktrace, markdown raw-visible). thud onboarding high-fidelity
+but clickview Skip does not advance — compose hitframe family again
+(thud is a modern compose app; the visual Skip text is not in the
+classic tree). birday dove artwork accurate. waterreminder blank +
+magenta blob (the tint evidence). gotosleep NOWIN. sidestep/drinkable
+render. yarc pending classification.
