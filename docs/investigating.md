@@ -46727,3 +46727,5 @@ cont.7375 — scalar census 4.00 (862ns) evidence scalar-confirm-cont7375.log.gz
 cont.7388 — fencing.scores measure-collapse negative: correct table structure but columns severely squashed (measure family specimen).
 
 cont.7376 — FALSE-DEFECT LESSON (audit error, corrected same-session): the nio primitive-write path looked endian-blind (to_be_bytes hardcoded in the match arms) but the shared `put` closure reverses bytes for little-endian targets — the original code was correct and my "fix" double-reversed, briefly regressing main for little-endian writes. Reverted immediately; kept bytebuffer_little_endian_primitive_writes_roundtrip as a green pin (LE byte layout oracle + put/get roundtrips + BE default unchanged). Lesson: before declaring a write path endian-blind, trace the actual store helper — closure-level reversal is invisible in the match arms. Do not re-litigate: nio endianness is PINNED CORRECT.
+
+cont.7389 — cardswithcats (dozingcat) blank-negative root-caused: Flutter app (libflutter.so) — Flutter-engine surface family, lane-owned. Not a regression.
