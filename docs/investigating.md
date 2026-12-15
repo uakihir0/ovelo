@@ -48833,6 +48833,20 @@ cont.7782: BAOS + map-null contract probes all healthy — ByteArrayOutputStream
 
 cont.7783: System + UUID + String.split + java.time contract probes ALL healthy on first pass — currentTimeMillis plausibility, nanoTime monotonicity, getProperty version-shape/unknown-null, lineSeparator, identityHashCode stability, UUID random-distinct/string-shape/roundtrip/equality, split trailing-empty-removal/leading-kept/negative-limit/regex-semantics/no-match, Duration roundtrip/plus, LocalDate decompose/invalid-leap-throws/month13-throws/plusDays-month-crossing. Core-java contract probing is now saturated: seven consecutive probe batches across seven files green on first run. Suite 2041.
 
+cont.7782 — small-app batch: My Kanji quiz functionally advances —
+clickview on the correct answer option advances to the next question
+(new kanji card + new answer set render correctly). CAVEAT: Streak and
+seen-counter stayed 0 after a correct answer — either the answer
+registered wrong (substring hit on wrong target unlikely — options are
+distinct) or the stats-update/persistence path is broken; unverified
+either way since questions are random per boot. QRAlarm reaches main
+empty-state and its permission-onboarding dialog chain advances under
+clickview (full-screen-display dialog → camera-permission dialog) —
+dialog compositing transparency defect prominent again (overlapping
+unrelated texts bleed through the dialog surface). Shopping List
+(com.woefe) renders app bar but list body empty (async-fill or
+first-run empty). Randomix renders themed intro splash.
+
 cont.7784: sublist read-through implemented — the long-documented desync gap is closed. Views now refresh their snapshot from the backing list on every access, so direct backing-list mutations after view creation are visible through the view (pinned: parent set() visible through view get()). Window end clamps leniently to current parent length rather than throwing ConcurrentModification, matching the collections implementation's fail-fast-free design (documented deviation, deliberate). Suite 2042.
 
 cont.7785: defect #129 closed — Collections.min/max of an empty collection returned null instead of throwing NoSuchElementException, collapsing into downstream NPEs far from the violation. Collections utility contracts otherwise all healthy (sort/reverse/rotate/binarySearch-found+missing/frequency/disjoint/min-max/fill). scalar census re-confirmed 4.00 allocs/834ns (evidence scalar-confirm-cont7728.log.gz). Suite 2051.

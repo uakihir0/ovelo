@@ -3798,7 +3798,6 @@ fn localdatetime_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
 
 #[cfg(test)]
 mod duration_probe_tests {
-    use crate::jdk::*;
     use crate::V;
 
     fn tvm2() -> crate::Vm {
@@ -3816,7 +3815,6 @@ mod duration_probe_tests {
 
     const DUR: &str = "Ljava/time/Duration;";
     const LD: &str = "Ljava/time/LocalDate;";
-    const LT2: &str = "Ljava/time/LocalTime;";
 
     /// Duration.ofSeconds roundtrips through getSeconds.
     #[test]
@@ -3876,7 +3874,7 @@ mod duration_probe_tests {
     fn probe_localdate_invalid_leap_throws() {
         let mut vm = tvm2();
         let r = crate::jdk::call(&mut vm, LD, "of", "(III)Ljava/time/LocalDate;", &[V::I32(2023), V::I32(2), V::I32(29)]);
-        assert!(matches!(r, Err(_)), "2023-02-29 must throw");
+        assert!(r.is_err(), "2023-02-29 must throw");
     }
 
     /// java contract: month 13 throws too.
@@ -3884,7 +3882,7 @@ mod duration_probe_tests {
     fn probe_localdate_month13_throws() {
         let mut vm = tvm2();
         let r = crate::jdk::call(&mut vm, LD, "of", "(III)Ljava/time/LocalDate;", &[V::I32(2024), V::I32(13), V::I32(1)]);
-        assert!(matches!(r, Err(_)), "month 13 must throw");
+        assert!(r.is_err(), "month 13 must throw");
     }
 
     /// LocalDate.plusDays crosses month boundary correctly.
@@ -3910,6 +3908,7 @@ mod duration_probe_tests {
     }
 }
 
+#[cfg(test)]
 mod java_time_probe_tests {
     use crate::jdk::*;
     use crate::V;
