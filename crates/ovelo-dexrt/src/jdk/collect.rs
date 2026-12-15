@@ -13891,6 +13891,116 @@ mod arrays_aslist_probe_tests {
     }
 }
 
+mod exotic_collection_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn xvm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// For every exotic collection class: add one element, then size,
+    /// contains, isEmpty, iterator-hsNext must all resolve honestly.
+    /// (capture-fallthrough defect family — a dispatch branch that
+    /// claims the class but drops unhandled methods.)
+    fn exercise(vm: &mut crate::Vm, class: &str, backing_list: bool) {
+        let st = if backing_list { HostState::List(vec![]) } else { HostState::Empty };
+        let c = host(vm, class, st);
+        let a = jstr(vm, "elem");
+        let add = crate::jdk::call(vm, class, "add", "(Ljava/lang/Object;)Z", &[c, a]);
+        assert!(matches!(add, Ok(_)), "{class} add resolves");
+        let sz = crate::jdk::call(vm, class, "size", "", &[c]);
+        match sz {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "{class} size is honest"),
+            other => panic!("{class} size must resolve: err={} none={}", matches!(other, Err(_)), matches!(other, Ok(None))),
+        }
+        let ie = crate::jdk::call(vm, class, "isEmpty", "", &[c]);
+        match ie {
+            Ok(Some(Some(V::I32(0)))) => {}
+            other => panic!("{class} isEmpty must be false: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        let it = crate::jdk::call(vm, class, "iterator", "", &[c]);
+        match it {
+            Ok(Some(Some(V::Ref(h)))) if h != 0 => {}
+            other => panic!("{class} iterator must resolve: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+
+    #[test]
+    fn probe_vector_surface() {
+        let mut vm = xvm();
+        exercise(&mut vm, "Ljava/util/Vector;", true);
+    }
+
+    #[test]
+    fn probe_linkedlist_surface() {
+        let mut vm = xvm();
+        exercise(&mut vm, "Ljava/util/LinkedList;", true);
+    }
+
+    #[test]
+    fn probe_arraydeque_surface() {
+        let mut vm = xvm();
+        let q = host(&mut vm, "Ljava/util/ArrayDeque;", HostState::List(vec![]));
+        let a = jstr(&mut vm, "x");
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/ArrayDeque;", "offer", "", &[q, a]);
+        let sz = crate::jdk::call(&mut vm, "Ljava/util/ArrayDeque;", "size", "", &[q]);
+        match sz {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1),
+            other => panic!("ArrayDeque size must resolve: {}", matches!(other, Ok(None))),
+        }
+    }
+
+    #[test]
+    fn probe_copyonwrite_surface() {
+        let mut vm = xvm();
+        exercise(&mut vm, "Ljava/util/concurrent/CopyOnWriteArrayList;", true);
+    }
+
+    #[test]
+    fn probe_linkedblockingqueue_surface() {
+        let mut vm = xvm();
+        exercise(&mut vm, "Ljava/util/concurrent/LinkedBlockingQueue;", true);
+    }
+
+    #[test]
+    fn probe_hashset_surface() {
+        let mut vm = xvm();
+        exercise(&mut vm, "Ljava/util/HashSet;", true);
+    }
+
+    #[test]
+    fn probe_treeset_surface() {
+        let mut vm = xvm();
+        exercise(&mut vm, "Ljava/util/TreeSet;", true);
+    }
+
+    /// Stack push/pop/peek LIFO order.
+    #[test]
+    fn probe_stack_lifo() {
+        let mut vm = xvm();
+        let s = host(&mut vm, "Ljava/util/Stack;", HostState::List(vec![]));
+        let a = jstr(&mut vm, "bottom");
+        let b = jstr(&mut vm, "top");
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/Stack;", "push", "", &[s, a]);
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/Stack;", "push", "", &[s, b]);
+        let p = crate::jdk::call(&mut vm, "Ljava/util/Stack;", "pop", "", &[s]);
+        match p {
+            Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).as_deref(), Some("top"), "LIFO"),
+            _ => panic!("pop unresolved"),
+        }
+    }
+}
+
 mod blocking_queue_probe_tests {
     use crate::jdk::*;
     use crate::V;

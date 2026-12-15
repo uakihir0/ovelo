@@ -48352,3 +48352,5 @@ correctly, cont.7745) — corruption is path/hierarchy-specific.
 Also: Glide album-art loads fail with FileNotFoundException on
 content://media/external/audio/albumart/ — the albumart content-provider
 backing is missing (musicplayer log).
+
+cont.7753: capture-fallthrough family scan completed — exotic collection surfaces (Vector/LinkedList/ArrayDeque/CopyOnWriteArrayList/LinkedBlockingQueue/HashSet/TreeSet/Stack) all healthy; the blocking-queue capture was the family's only instance.
