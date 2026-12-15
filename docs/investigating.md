@@ -46673,3 +46673,7 @@ cont.7372 — klingonassistant correct chrome but search icon tap does not open 
 
 cont.7373 — joeld minesweeper (compose) partial-negative: New Game fires → correct game chrome (mine count 8, live 0s timer, flag toggle) but board renders as solid gold rectangle with no visible cells — compose grid-cell render negative specimen (distinct from view-family minesweeper positive: bitmap-tile discriminator holds).
 cont.7374 — dinogame correct wallpaper-editor chrome (radios/seekbars correct states).
+
+cont.7375 — AntennaPod (major podcast app) navigation chain positive: correct main shell + accurate 5-tab bottom nav → Subscriptions tab fires → correct subscriptions screen with accurate empty state and correct FAB.
+cont.7376 — AntennaPod FAB hit-negative confirmed with correct coordinates: tap at FAB center (282,628 logical) does not open add-podcast — FAB-negative family specimen (AntennaPod/secuso ToDoList/willbsp Habits; contrast RUTMath view-FAB positive — compose-vs-view asymmetry).
+cont.7377 — binaryeye correct scanner chrome + accurate no-camera degradation toast.
