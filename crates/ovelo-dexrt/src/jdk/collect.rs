@@ -13946,7 +13946,7 @@ mod sublist_probe_tests {
         let x = jstr(&mut vm, "x");
         let _ = crate::jdk::call(&mut vm, AL, "add", "(Ljava/lang/Object;)Z", &[src, x]);
         let r = crate::jdk::call(&mut vm, AL, "addAll", "(ILjava/util/Collection;)Z", &[l, V::I32(-1), src]);
-        assert!(matches!(r, Err(_)), "addAll negative index must throw");
+        assert!(r.is_err(), "addAll negative index must throw");
     }
 
     /// addAll beyond size throws too.
@@ -13958,7 +13958,7 @@ mod sublist_probe_tests {
         let x = jstr(&mut vm, "x");
         let _ = crate::jdk::call(&mut vm, AL, "add", "(Ljava/lang/Object;)Z", &[src, x]);
         let r = crate::jdk::call(&mut vm, AL, "addAll", "(ILjava/util/Collection;)Z", &[l, V::I32(10), src]);
-        assert!(matches!(r, Err(_)), "addAll beyond size must throw");
+        assert!(r.is_err(), "addAll beyond size must throw");
     }
 
     /// indexed add(negativeIndex, element) throws too — same contract.
@@ -13968,7 +13968,7 @@ mod sublist_probe_tests {
         let l = list3(&mut vm);
         let x = jstr(&mut vm, "x");
         let r = crate::jdk::call(&mut vm, AL, "add", "(ILjava/lang/Object;)V", &[l, V::I32(-1), x]);
-        assert!(matches!(r, Err(_)), "indexed add negative must throw");
+        assert!(r.is_err(), "indexed add negative must throw");
     }
 
     /// get(negative) throws IndexOutOfBounds — silent null would
@@ -13978,7 +13978,7 @@ mod sublist_probe_tests {
         let mut vm = svm();
         let l = list3(&mut vm);
         let r = crate::jdk::call(&mut vm, AL, "get", "(I)Ljava/lang/Object;", &[l, V::I32(-1)]);
-        assert!(matches!(r, Err(_)), "get(-1) must throw");
+        assert!(r.is_err(), "get(-1) must throw");
     }
 
     /// remove(negative) throws too.
@@ -13987,7 +13987,7 @@ mod sublist_probe_tests {
         let mut vm = svm();
         let l = list3(&mut vm);
         let r = crate::jdk::call(&mut vm, AL, "remove", "(I)Ljava/lang/Object;", &[l, V::I32(-1)]);
-        assert!(matches!(r, Err(_)), "remove(-1) must throw");
+        assert!(r.is_err(), "remove(-1) must throw");
     }
 
     /// get beyond size throws.
@@ -13996,7 +13996,7 @@ mod sublist_probe_tests {
         let mut vm = svm();
         let l = list3(&mut vm);
         let r = crate::jdk::call(&mut vm, AL, "get", "(I)Ljava/lang/Object;", &[l, V::I32(3)]);
-        assert!(matches!(r, Err(_)), "get(size) must throw");
+        assert!(r.is_err(), "get(size) must throw");
     }
 
     /// indexed add beyond size+1 boundary: at size is legal (append).
@@ -14006,7 +14006,7 @@ mod sublist_probe_tests {
         let l = list3(&mut vm);
         let x = jstr(&mut vm, "x");
         let r = crate::jdk::call(&mut vm, AL, "add", "(ILjava/lang/Object;)V", &[l, V::I32(3), x]);
-        assert!(matches!(r, Ok(_)), "add at size is legal append");
+        assert!(r.is_ok(), "add at size is legal append");
         let sz = crate::jdk::call(&mut vm, AL, "size", "()I", &[l]);
         assert!(matches!(sz, Ok(Some(Some(V::I32(4))))), "size grew");
     }
@@ -14070,14 +14070,14 @@ mod sublist_probe_tests {
         let mut vm = svm();
         let l = list3(&mut vm);
         let r = crate::jdk::call(&mut vm, AL, "subList", "(II)Ljava/util/List;", &[l, V::I32(2), V::I32(1)]);
-        assert!(matches!(r, Err(_)), "inverted range must throw");
+        assert!(r.is_err(), "inverted range must throw");
         let r2 = crate::jdk::call(&mut vm, AL, "subList", "(II)Ljava/util/List;", &[l, V::I32(0), V::I32(10)]);
-        assert!(matches!(r2, Err(_)), "beyond-size range must throw");
+        assert!(r2.is_err(), "beyond-size range must throw");
     }
 }
 
+#[cfg(test)]
 mod arrays_copy_probe_tests {
-    use crate::jdk::*;
     use crate::V;
 
     fn avm() -> crate::Vm {
@@ -14122,7 +14122,7 @@ mod arrays_copy_probe_tests {
         let mut vm = avm();
         let arr = vm.alloc_array("I", vec![V::I32(1)]);
         let r = crate::jdk::call(&mut vm, A, "copyOf", "([II)[I", &[arr, V::I32(-1)]);
-        assert!(matches!(r, Err(_)), "negative copyOf must throw");
+        assert!(r.is_err(), "negative copyOf must throw");
     }
 
     /// copyOfRange extracts the window.
@@ -14151,7 +14151,7 @@ mod arrays_copy_probe_tests {
         let mut vm = avm();
         let arr = vm.alloc_array("I", vec![V::I32(1), V::I32(2)]);
         let r = crate::jdk::call(&mut vm, A, "copyOfRange", "([III)[I", &[arr, V::I32(2), V::I32(1)]);
-        assert!(matches!(r, Err(_)), "inverted range must throw");
+        assert!(r.is_err(), "inverted range must throw");
     }
 
     /// fill sets every element.
@@ -14160,7 +14160,7 @@ mod arrays_copy_probe_tests {
         let mut vm = avm();
         let arr = vm.alloc_array("I", vec![V::I32(0), V::I32(0), V::I32(0)]);
         let _ = crate::jdk::call(&mut vm, A, "fill", "([II)V", &[arr, V::I32(7)]);
-        let r = crate::jdk::call(&mut vm, A, "copyOf", "([II)[I", &[arr, V::I32(3)]);
+        let _ = crate::jdk::call(&mut vm, A, "copyOf", "([II)[I", &[arr, V::I32(3)]);
         // read back through the original array's elements
         if let V::Ref(h) = arr {
             if let Some(crate::value::Obj::Array { data, .. }) = vm.heap.get(h) {
@@ -14172,6 +14172,7 @@ mod arrays_copy_probe_tests {
     }
 }
 
+#[cfg(test)]
 mod timeunit_probe_tests {
     use crate::jdk::*;
     use crate::V;
