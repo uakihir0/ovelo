@@ -46242,3 +46242,5 @@ fix — the host_supers flat list is interfaces-first (String→CharSequence as
 non-interface entry and prefers exact dex super_desc.
 
 cont.7282 — sh_alooper_poll_once_surfaces_readable_fd_with_ident pin GREEN (+1 test, native.rs ~1450 total): ALooper emulation end-to-end — registered pipe fd surfaces ident(7)/fd/events/data out-params correctly. Android native event-loop dispatch lane opened. scalar census re-confirmed isolated: 4.00 allocs/call — evidence scalar-confirm-cont7282.log.gz. Next: ref rotation; lanes: alooper timeout(-3)/wake(-1) return-value pins, asset manager, or ELF-loader fixture harness build.
+
+cont.7283 — sh_alooper_poll_once_timeout_returns_minus_three + sh_alooper_wake_surfaces_poll_wake_once pins GREEN (+2 tests, native.rs ~1452 total): ALooper return-value contracts — timeout is exactly -3 (never 0/positive), wake surfaces -1 exactly once with byte drained (no re-fire spin). ref census re-confirmed isolated: 8.00 allocs/call — evidence ref-dispatch-confirm-cont7283.log.gz. Next: deep rotation; lanes: asset manager (asset_open/read/seek on real apk assets), or ELF-loader fixture harness — the largest remaining unpinned surface.
