@@ -8591,11 +8591,13 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
         // ----- android.net
         "Landroid/net/Uri;" => &["Landroid/os/Parcelable;", "Ljava/lang/Comparable;", OBJ],
         "Landroid/net/Uri$Builder;" => &[OBJ],
+        "Landroid/net/LinkProperties;" | "Landroid/net/LinkAddress;" | "Landroid/net/RouteInfo;" => {
+            &["Landroid/os/Parcelable;", OBJ]
+        }
         "Landroid/net/ConnectivityManager;"
         | "Landroid/net/NetworkInfo;"
         | "Landroid/net/Network;"
         | "Landroid/net/NetworkCapabilities;"
-        | "Landroid/net/LinkProperties;"
         | "Landroid/net/NetworkRequest;"
         | "Landroid/net/Proxy;"
         | "Landroid/net/wifi/WifiManager;"
