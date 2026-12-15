@@ -47069,3 +47069,18 @@ cont.7508 — Dead duplicate Ljava/lang/Class; hierarchy arm removed: the cont.7
 cont.7515 — localtube HONEST AMENDMENT: UI state machine says Running but host curl to localhost:8080 returns 000 (connection failed) — server-socket bind/listen either not wired to host loopback or accept loop unimplemented. The UI lifecycle is verified; actual network reachability is NOT — recorded as server-socket gap specimen (java sockets client-side work per PR #143; server side unproven).
 
 cont.7516 — wave: calyx exact garden dark theme with CORRECT DATE-AWARE week picker (Tue 15 highlighted = live date introspection) + exact 5-tab nav; secscanqr exact material 4-tile menu; omninotes.foss gorgeous onboarding; moekadu.metronome renders but dial canvas oversized + text overlap (measure family).
+
+## cont.7493 — gate r38 20/20 green: ClassLoader singleton validated; feeder post-fix state
+
+Gate suite r38 (20 gates incl. the new primtypeof and kser-stream) all PASS
+first-try, zero retries — the fw_singleton ClassLoader fix (cont.7452,
+e13b2f35c) is regression-free across the entire interactive surface.
+
+Feeder post-fix evidence audit: the 144KB rssDatabase-wal observed after the
+first successful xkcd fetch is dominated by schema creation (fresh-install
+migration chain), not content rows — `feed_items` count was 0 in the captured
+window. The fetch itself is proven end-to-end (TLS, HTTP/1.1 200, gzip body
+945B matching ground truth) but parse→insert completion within the 4-minute
+capture window is NOT yet demonstrated — interpreted parsing cost (~10min for
+5.7MB datasets) plausibly exceeds the window. Next leaf: extend the capture
+window and confirm items land, or find the downstream leaf if they don't.
