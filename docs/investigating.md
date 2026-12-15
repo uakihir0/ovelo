@@ -49347,3 +49347,16 @@ Lane target: View focus acquisition on touch/click for EditText
 (requestFocus on ACTION_DOWN / performClick) + InputConnection
 rebinding to the newly focused field. Until fixed, multi-field forms
 cannot be filled beyond the first field in ANY app.
+
+cont.7801 — moneytracker multi-field follow-up INCONCLUSIVE: tapview
+"Title" did not fill the field either; white dot artifacts appeared in
+the app bar suggesting taps may have landed on the action bar instead
+of the form field (hitframe displacement or matcher error). The
+focus-follow hypothesis is NOT confirmed nor refuted — autofocus
+initial field provably receives typing (Price="42") but field-switch
+mechanism remains undetermined between focus, hitframe displacement,
+and tapview matcher error. Correcting the over-strong cont.7800 pin:
+the only certain facts are (1) autofocus field receives input,
+(2) no second field has ever been observed receiving input in any app,
+(3) clickview's performClick bypasses the ACTION_DOWN focus path
+entirely by design (use tapview for focus-sensitive chains).
