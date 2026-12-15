@@ -48512,6 +48512,53 @@ storage path) or a permission-gated branch answering empty. Evidence
 pin for the async-fill family: it is NOT universally async — for
 sqliteviewer the fill completes with empty content.
 
+cont.7761 — F-Droid noop reproduction PINNED to a precise stall point:
+cold start, no input. RepoUpdateWorker starts (WM-WorkerWrapper), moves
+to foreground, 'FDroidDatabaseInt: Database integrity check passed' —
+THEN TOTAL SILENCE. That is the final log line at 5+ minutes runtime:
+zero network activity, zero completion, zero failure, no databases/
+directory created. The stall sits between integrity-check-passed and
+the first index fetch — inside coroutine/Room setup territory. This
+contradicts the cont-era verification where the FULL pipeline completed
+(WAL 208MB, Discover rendering): either a regression since, or the
+pipeline is onboarding-gated/flaky. Discriminator probe with onboarding
+input injection follows.
+
 cont.7761: defect #112 merge conflict resolution recovered a destructive regex deletion (dropping the duplicate optional probe mod spanned from the original mod through the duplicate, wiping intermediate test mods — the parallel session's intact lineage healed it in the union merge; lesson: verify regex deletions by test-count comparison before committing). Stream terminal ops probe-verified healthy (count, findFirst present/empty). Enum contracts healthy (name/ordinal/compareTo ordinal ordering). shallow census re-confirmed 5.02 allocs/1099ns (evidence shallow-confirm-cont7761.log.gz). Suite 1918+.
 
 cont.7762: defect #113 closed — Matcher.find(start) clamped negative starts to zero and accepted beyond-length positions instead of throwing IndexOutOfBoundsException (silent search restarts). Now validated against the UTF-16 unit length; at-length stays legal-and-false per java. ByteBuffer indexed read/write contracts probe-verified ALREADY correct (negative and overflow indexed putInt/getInt throw, valid roundtrip) — the suspicious .max(0) in the scan was a different lane. File IO lifecycle probes healthy (write/read roundtrip, EOF persistence, append mode). Suite 1935.
+
+cont.7762 — F-Droid stall is INPUT-INDEPENDENT: a second probe with
+onboarding tap injection stalls at the exact same line — 'Database
+integrity check passed' then total silence. The onboarding-gate theory
+weakens (caveat: inputdbg was not enabled so tap delivery is
+unconfirmed). Post-integrity the real worker queries repositories via
+Room then fetches the index — the silence is consistent with the
+Room/coroutine wedge family: the suspend-resume chain never continues.
+This is a REGRESSION versus the verified full-pipeline completion (WAL
+208MB, cont-era) — journal scan needed to bisect which lane commit
+broke it. CENSUS NOTE: widget-only apps (ubuntucountdownwidget,
+miracastwidget, simpledecredwidget) correctly show NOWIN — they have
+no launcher activity by design; exclude widget-apps from wedge counts.
+OpenCloud renders bottom-nav (Files/Links/Uploads/Offline) + hamburger
+with correct theme but blank content area — async-fill shell.
+
+cont.7763 — F-Droid REGRESSION PRIME SUSPECT IDENTIFIED by timeline
+bisect: commit 7988528b9 'suspend worker coroutines in Lock/Condition
+await'. Evidence chain: (1) cont.7726 verified FULL pipeline completion
+(insertion → WAL checkpoint → Discover populated) on a binary PREDATING
+that commit — the numbering is unambiguous (7726 < 7747 where the
+scheduler fix's effects were first re-verified). (2) Both current probes
+(post-fix binary) stall at exactly 'Database integrity check passed' —
+the integrity check is a SMALL fast db op; the FIRST significant Room
+operation afterwards never resumes. (3) The fix suspends worker
+coroutines in lock/condition await — if wake propagation back to the
+suspended worker is broken in any path, Room's lock-gated operations
+wedge exactly as observed. CONFOUND: the pre-fix completion may itself
+have depended on the busy-spin behavior (workers never truly suspending).
+Suggested lane bisect: run the F-Droid cold-sync probe on 7988528b9^
+versus 7988528b9 — if ^ completes and the fix stalls, the wake-up path
+for lock-suspended workers needs repair. This would ALSO explain any
+post-fix regressions in Room-heavy apps. NOTE the K-9 NOWIN improvement
+verified post-fix is real too — the fix is partially correct; only the
+wake path is suspect.
