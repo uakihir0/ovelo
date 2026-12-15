@@ -46735,3 +46735,5 @@ cont.7390 — GAME #44: numberguesser verified — type 50 into field + GUESS fi
 cont.7391 — brainstonz (veldsoft) board-render positive: correct 4x4 symbol grid on wooden texture — further evidence for bitmap-tile-board-renders discriminator (ithaka/klondike/minesweeper positive vs vector chess/dame/ludo negative). Cell tap interaction unverified.
 
 cont.7392 — just24hoursplus onboarding chain positive: SKIP fires → correct main countdown screen (day-remaining timer 05:51 live) — onboarding pipeline + live timer render.
+
+cont.7393 — mensaguthaben mixed: correct NFC-await degradation text but heavy duplication overlap (appbar+content duplicated — layering artifact specimen).
