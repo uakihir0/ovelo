@@ -47731,3 +47731,5 @@ cont.7660 — spencerpages POSITIVE interaction: tapview OK FIRES and welcome di
 cont.7661 — butterfly still sparse at 16s (flutter render broken). spencerpages Complete Collection tap no-navigation (partial).
 
 cont.7662 — keepnc positive login render (auth-dependent). ical moderate; noto/pachli sparse.
+
+cont.7663 — meteocool PARTIAL: onboarding chain verified — hi-fi artwork, tapview CONTINUE fires (frame/center consistent here!), Location Access rationale correct, NOT NOW fires — but final map BLANK at 25s (webview-map render family). cointrend regression-check still renders positive; cyclestreets moderate.
