@@ -1833,6 +1833,7 @@ pub(crate) fn run_on_worker(
     out
 }
 
+#[allow(unsafe_code)]
 fn run_on_worker_inner(
     vm: &mut Vm,
     r: u32,
@@ -2173,6 +2174,7 @@ pub(crate) fn run_on_main(
     out
 }
 
+#[allow(unsafe_code)]
 fn run_on_main_inner(
     vm: &mut Vm,
     r: u32,
@@ -4363,11 +4365,12 @@ pub(crate) fn ret(sig: &str) -> &str {
     sig.split_once(')').map(|(_, r)| r).unwrap_or("V")
 }
 
-/// Return the runtime type descriptor of a guest or host object.
+/// Best-effort extraction of a dex drawable's visible fill color.
 pub fn mine_dex_fill_color(vm: &mut Vm, dh: u32) {
     view::mine_dex_fill_color(vm, dh)
 }
 
+/// Return the runtime class descriptor of a guest or host object.
 pub fn class_of(vm: &Vm, v: V) -> String {
     match v {
         V::Ref(h) => match vm.heap.get(h) {
@@ -7555,7 +7558,6 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
             "Ljava/io/Closeable;",
             OBJ,
         ],
-        "Ljava/io/DataOutput;" | "Ljava/io/DataInput;" => &[OBJ],
         "Ljava/io/FilterInputStream;" => &["Ljava/io/InputStream;", OBJ],
         "Ljava/util/zip/InflaterInputStream;" => {
             &["Ljava/io/FilterInputStream;", "Ljava/io/InputStream;", OBJ]
@@ -9944,6 +9946,7 @@ mod wait_contract_tests {
     }
 }
 
+#[cfg(test)]
 mod fmt_float_tests {
     /// Oracle-verified java Double.toString/Float.toString vectors
     /// (cont.7362): the scientific/decimal threshold at 10^-3/10^7,

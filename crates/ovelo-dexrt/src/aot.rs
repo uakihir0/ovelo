@@ -619,6 +619,7 @@ fn emit_lit_binop(
 }
 
 #[cfg(test)]
+#[allow(unsafe_code)]
 mod tests {
     /// AOT signature eligibility pin (cont.7326): the JIT whitelist
     /// accepts integer-typed and reference signatures but rejects

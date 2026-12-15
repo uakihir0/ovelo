@@ -904,7 +904,7 @@ pub(crate) fn call(
             }
             "getBeginIndex" => Some(V::I32(0)),
             "getEndIndex" => Some(V::I32(text_of(vm).len() as i32)),
-            "clone" => args.first().copied().map(|v| v),
+            "clone" => args.first().copied(),
             _ => return Ok(None),
         }));
     }
@@ -3331,7 +3331,7 @@ mod format_probe_tests {
         let fmt = host(&mut vm, "Ljava/text/DecimalFormat;", HostState::StrBuf("#,##0.00".into()));
         let bad = jstr(&mut vm, "not-a-number");
         let r = crate::jdk::call(&mut vm, "Ljava/text/DecimalFormat;", "parse", "", &[fmt, bad]);
-        assert!(matches!(r, Err(_)), "parsing garbage must throw ParseException");
+        assert!(r.is_err(), "parsing garbage must throw ParseException");
     }
 
     /// SimpleDateFormat("yyyy-MM-dd") round trip: format then parse.
@@ -3363,10 +3363,11 @@ mod format_probe_tests {
         let fmt = host(&mut vm, "Ljava/text/SimpleDateFormat;", HostState::StrBuf("yyyy-MM-dd".into()));
         let bad = jstr(&mut vm, "not a date at all");
         let r = crate::jdk::call(&mut vm, "Ljava/text/SimpleDateFormat;", "parse", "", &[fmt, bad]);
-        assert!(matches!(r, Err(_)), "mismatched date text must throw ParseException");
+        assert!(r.is_err(), "mismatched date text must throw ParseException");
     }
 }
 
+#[cfg(test)]
 mod charseq_bounds_tests {
     use super::*;
 

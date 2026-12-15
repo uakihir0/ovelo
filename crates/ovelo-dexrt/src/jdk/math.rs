@@ -2015,9 +2015,7 @@ mod bigdecimal_probe_tests {
         let t = jstr(vm, val);
         let r = crate::jdk::call(vm, c, "<init>", "(Ljava/lang/String;)V", &[V::Ref(0), t]);
         // constructors on fresh host objects
-        match r {
-            _ => {}
-        }
+        let _ = r;
         let bd = host(vm, c, HostState::Empty);
         let t2 = jstr(vm, val);
         let _ = crate::jdk::call(vm, c, "<init>", "(Ljava/lang/String;)V", &[bd, t2]);
@@ -2066,7 +2064,7 @@ mod bigdecimal_probe_tests {
         let a = mk(&mut vm, "1");
         let b = mk(&mut vm, "3");
         let r = crate::jdk::call(&mut vm, "Ljava/math/BigDecimal;", "divide", "(Ljava/math/BigDecimal;)Ljava/math/BigDecimal;", &[a, b]);
-        assert!(matches!(r, Err(_)), "1/3 without rounding must throw");
+        assert!(r.is_err(), "1/3 without rounding must throw");
     }
 
     /// compareTo is numerical, not string: 2.0 vs 2.00 are EQUAL(0)
