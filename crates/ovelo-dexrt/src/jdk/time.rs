@@ -1097,7 +1097,51 @@ fn cal_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
                 _ => 0,
             })))
         }
-        "getDisplayName" | "getDisplayNames" => Some(Some(V::Ref(0))),
+        "getDisplayName" => {
+            // Calendar.getDisplayName(field, style, locale): the names
+            // calendar UIs label headers with. Lenient English set —
+            // the runtime's locale posture — but the field values are
+            // the calendar's REAL zoned wall time; the constant-null
+            // answer left every month/weekday label blank.
+            let f = i32v(args.get(1).copied().unwrap_or(V::I32(-1)));
+            let style = i32v(args.get(2).copied().unwrap_or(V::I32(0)));
+            let short = style == 1; // SHORT_FORMAT; LONG_FORMAT/ALL_STYLES go long
+            let off = tz_offset_for(vm, h, ms);
+            let wms = ms + off;
+            let (y, mo, d, hh, _mi, _s, _msec) = ms_fields(wms);
+            const MON_L: [&str; 12] = [
+                "January", "February", "March", "April", "May", "June", "July",
+                "August", "September", "October", "November", "December",
+            ];
+            const MON_S: [&str; 12] = [
+                "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep",
+                "Oct", "Nov", "Dec",
+            ];
+            // DAY_OF_WEEK is 1-based Sunday-first.
+            const DOW_L: [&str; 7] = [
+                "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday",
+                "Saturday",
+            ];
+            const DOW_S: [&str; 7] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+            let _ = (y, d);
+            let name: Option<String> = match f {
+                2 => {
+                    let i = (mo - 1).clamp(0, 11) as usize;
+                    Some(if short { MON_S[i].into() } else { MON_L[i].into() })
+                }
+                7 => {
+                    let dow = ((wms.div_euclid(86_400_000) + 4).rem_euclid(7)) as usize;
+                    Some(if short { DOW_S[dow].into() } else { DOW_L[dow].into() })
+                }
+                9 => Some(if hh < 12 { "AM".into() } else { "PM".into() }),
+                _ => None,
+            };
+            match name {
+                Some(n) => Some(Some(jstr(vm, &n))),
+                None => Some(Some(V::Ref(0))),
+            }
+        }
+        "getDisplayNames" => Some(Some(V::Ref(0))),
         "toInstant" => Some(Some(host(vm, "Ljava/time/Instant;", HostState::Millis(ms)))),
         _ => None,
     })
@@ -5070,6 +5114,74 @@ mod tests {
     /// defect #71 pin: Calendar.getInstance(TimeZone) must carry the
     /// zone like the constructor overloads — ignoring it resolved
     /// field extraction against the HOST zone instead.
+    #[test]
+    fn probe_calendar_display_name_month() {
+        // defect: Calendar.getDisplayName answered constant null —
+        // month/weekday-name driven calendar UIs (fossify calendar's
+        // header!) got no text at all.
+        let mut vm = tvm();
+        // pin the zone to GMT so the oracle is zone-independent —
+        // epoch 0 is January 1970 in GMT but December 1969 in
+        // negative-offset zones.
+        let zid = jstr(&mut vm, "GMT");
+        let zone = match crate::jdk::call(&mut vm, "Ljava/util/TimeZone;", "getTimeZone", "", &[zid])
+        {
+            Ok(Some(Some(z))) => z,
+            _ => panic!("getTimeZone unresolved"),
+        };
+        let cal = match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/Calendar;",
+            "getInstance",
+            "",
+            &[zone],
+        ) {
+            Ok(Some(Some(c))) => c,
+            _ => panic!("getInstance unresolved"),
+        };
+        let V::Ref(ch) = cal else { panic!() };
+        // epoch 0 = January 1970, a Thursday, UTC-ish wall time
+        crate::jdk::time::set_millis(&mut vm, ch, 0);
+        let loc = host(&mut vm, "Ljava/util/Locale;", crate::jdk::HostState::StrBuf("en-US".into()));
+        let r = crate::jdk::call(
+            &mut vm,
+            "Ljava/util/Calendar;",
+            "getDisplayName",
+            "",
+            &[cal, V::I32(2), V::I32(2), loc],
+        );
+        match r {
+            Ok(Some(Some(v))) => {
+                assert_eq!(sv(&vm, v).as_deref(), Some("January"), "MONTH long name");
+            }
+            _ => panic!("getDisplayName unresolved"),
+        }
+        // short style answers the abbreviated form
+        let r2 = crate::jdk::call(
+            &mut vm,
+            "Ljava/util/Calendar;",
+            "getDisplayName",
+            "",
+            &[cal, V::I32(2), V::I32(1), loc],
+        );
+        match r2 {
+            Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).as_deref(), Some("Jan")),
+            _ => panic!("getDisplayName short unresolved"),
+        }
+        // epoch 0 was a Thursday
+        let r3 = crate::jdk::call(
+            &mut vm,
+            "Ljava/util/Calendar;",
+            "getDisplayName",
+            "",
+            &[cal, V::I32(7), V::I32(2), loc],
+        );
+        match r3 {
+            Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).as_deref(), Some("Thursday"), "DAY_OF_WEEK long name"),
+            _ => panic!("getDisplayName dow unresolved"),
+        }
+    }
+
     #[test]
     fn calendar_get_instance_carries_timezone() {
         let mut vm = tvm();
