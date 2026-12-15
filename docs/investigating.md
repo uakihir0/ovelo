@@ -47457,3 +47457,5 @@ cont.7598 — batch: zephyrlogger accurate field icons + correct no-BT degradati
 cont.7599 — babydots CAUSAL-VERIFIED interactive: no-input control 100% identical, tap-run 10% pixels changed — new red circle appears exactly at tap location + undo back-arrow appears in appbar. Input causally adds shapes (not counted as game — stimulation toy, no game state).
 
 cont.7600 — gravityplay pause-tap no effect (counters keep drifting post-tap) — landscape input still unverified for this app. babydots/opendrummer shells noted.
+
+cont.7601 — batch: nasaimages correct indigo chrome BUT grid empty/broken-image icon (image-load negative). lincal accurate changelog dialog BUT OK tap no-dismiss (dialog-button hit-negative family). cyclestreets sparse shell.
