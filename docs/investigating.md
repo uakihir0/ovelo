@@ -47728,6 +47728,8 @@ cont.7659 — voyagerfiles navigation CAUSALLY VALIDATED via no-input control: c
 
 cont.7660 — spencerpages POSITIVE interaction: tapview OK FIRES and welcome dialog dismisses → collection menu visible (dialog-dismissal chain works). Note: despite the recurring frame-vs-center inconsistency the resolved center hit correctly here — the inconsistency doesn't always mean miss. shadereditor dark contentful; xnotes sparse dark.
 
+cont.7661 (this session, clamp family final lanes): DigestOutputStream, GZIPOutputStream/DeflaterOutputStream, ZipOutputStream write(byte[],off,len) all had the identical silent clamp — archive writers and checksum feeders are exactly where framing corruption hurts most. All three lanes fixed with the shared contract in one pass; gzip lane pinned through real dispatch (negative off/len, overflow throw; exact-fit legal). shallow census 5.02 maintained gzipped cont7660. Suite 1679 green. The OutputStream write(byte[],off,len) contract family is now closed across every host stream implementation.
+
 cont.7661 — butterfly still sparse at 16s (flutter render broken). spencerpages Complete Collection tap no-navigation (partial).
 
 cont.7662 — keepnc positive login render (auth-dependent). ical moderate; noto/pachli sparse.

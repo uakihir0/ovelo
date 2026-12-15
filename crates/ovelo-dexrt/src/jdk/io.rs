@@ -24386,8 +24386,29 @@ pub(crate) fn digest_output_stream_call(vm: &mut Vm, name: &str, args: &[V]) -> 
             let bytes: Vec<u8> = match args.get(1).copied() {
                 Some(V::I32(b)) => vec![b as u8],
                 Some(arr @ V::Ref(_)) => {
-                    let off = args.get(2).map(|v| i32v(*v).max(0)).unwrap_or(0) as usize;
-                    let len = args.get(3).map(|v| i32v(*v).max(0) as usize);
+                    // IndexOutOfBounds contract (defect #53 family) —
+                    // digest/gzip/zip writers frame archives and checksums
+                    // where silent clamping corrupts the output.
+                    let raw_off = args.get(2).map(|v| i32v(*v)).unwrap_or(0);
+                    let arr_len = match arr {
+                        V::Ref(h) => match vm.heap.get(h) {
+                            Some(Obj::Array { data, .. }) => data.len() as i32,
+                            _ => 0,
+                        },
+                        _ => 0,
+                    };
+                    let raw_len = args
+                        .get(3)
+                        .map(|v| i32v(*v))
+                        .unwrap_or(arr_len - raw_off);
+                    if raw_off < 0 || raw_len < 0 || raw_len > arr_len - raw_off {
+                        return Err(vm.throw_builtin(
+                            "Ljava/lang/IndexOutOfBoundsException;",
+                            &format!("stream write off={raw_off} len={raw_len} array.length={arr_len}"),
+                        ));
+                    }
+                    let off = raw_off as usize;
+                    let len = Some(raw_len as usize);
                     array_bytes(vm, arr, off, len)
                 }
                 _ => Vec::new(),
@@ -25304,8 +25325,29 @@ pub(crate) fn gzip_out_stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Op
             let bytes: Vec<u8> = match args.get(1).copied() {
                 Some(V::I32(b)) => vec![b as u8],
                 Some(arr @ V::Ref(_)) => {
-                    let off = args.get(2).map(|v| i32v(*v).max(0)).unwrap_or(0) as usize;
-                    let len = args.get(3).map(|v| i32v(*v).max(0) as usize);
+                    // IndexOutOfBounds contract (defect #53 family) —
+                    // digest/gzip/zip writers frame archives and checksums
+                    // where silent clamping corrupts the output.
+                    let raw_off = args.get(2).map(|v| i32v(*v)).unwrap_or(0);
+                    let arr_len = match arr {
+                        V::Ref(h) => match vm.heap.get(h) {
+                            Some(Obj::Array { data, .. }) => data.len() as i32,
+                            _ => 0,
+                        },
+                        _ => 0,
+                    };
+                    let raw_len = args
+                        .get(3)
+                        .map(|v| i32v(*v))
+                        .unwrap_or(arr_len - raw_off);
+                    if raw_off < 0 || raw_len < 0 || raw_len > arr_len - raw_off {
+                        return Err(vm.throw_builtin(
+                            "Ljava/lang/IndexOutOfBoundsException;",
+                            &format!("stream write off={raw_off} len={raw_len} array.length={arr_len}"),
+                        ));
+                    }
+                    let off = raw_off as usize;
+                    let len = Some(raw_len as usize);
                     array_bytes(vm, arr, off, len)
                 }
                 _ => Vec::new(),
@@ -25966,8 +26008,29 @@ fn zip_out_stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<
             let mut chunk: Vec<u8> = match args.get(1).copied() {
                 Some(V::I32(b)) => vec![b as u8],
                 Some(arr @ V::Ref(_)) => {
-                    let off = args.get(2).map(|v| i32v(*v).max(0)).unwrap_or(0) as usize;
-                    let len = args.get(3).map(|v| i32v(*v).max(0) as usize);
+                    // IndexOutOfBounds contract (defect #53 family) —
+                    // digest/gzip/zip writers frame archives and checksums
+                    // where silent clamping corrupts the output.
+                    let raw_off = args.get(2).map(|v| i32v(*v)).unwrap_or(0);
+                    let arr_len = match arr {
+                        V::Ref(h) => match vm.heap.get(h) {
+                            Some(Obj::Array { data, .. }) => data.len() as i32,
+                            _ => 0,
+                        },
+                        _ => 0,
+                    };
+                    let raw_len = args
+                        .get(3)
+                        .map(|v| i32v(*v))
+                        .unwrap_or(arr_len - raw_off);
+                    if raw_off < 0 || raw_len < 0 || raw_len > arr_len - raw_off {
+                        return Err(vm.throw_builtin(
+                            "Ljava/lang/IndexOutOfBoundsException;",
+                            &format!("stream write off={raw_off} len={raw_len} array.length={arr_len}"),
+                        ));
+                    }
+                    let off = raw_off as usize;
+                    let len = Some(raw_len as usize);
                     array_bytes(vm, arr, off, len)
                 }
                 _ => Vec::new(),
@@ -39927,6 +39990,59 @@ mod reader_bounds_tests {
                 assert_eq!(i64v(data[5]), 'd' as i64, "pos5");
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod gzip_write_bounds_tests {
+    use super::*;
+
+    #[test]
+    fn gzip_write_bounds_contract() {
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let inner = host(
+            &mut vm,
+            "Ljava/io/ByteArrayOutputStream;",
+            HostState::Bytes(std::rc::Rc::new(vec![]), 0),
+        );
+        let gz = host(&mut vm, "Ljava/util/zip/GZIPOutputStream;", HostState::Empty);
+        let init = crate::jdk::call(
+            &mut vm,
+            "Ljava/util/zip/GZIPOutputStream;",
+            "<init>",
+            "(Ljava/io/OutputStream;)V",
+            &[gz, inner],
+        );
+        assert!(init.is_ok(), "gzip init must succeed");
+        let buf = arr(&mut vm, "[B", vec![V::I32(1); 8]);
+        for (off, len) in [(-1i32, 2i32), (0, -1), (6, 4)] {
+            let r = crate::jdk::call(
+                &mut vm,
+                "Ljava/util/zip/GZIPOutputStream;",
+                "write",
+                "([BII)V",
+                &[gz, buf, V::I32(off), V::I32(len)],
+            );
+            assert!(r.is_err(), "gzip write off={off} len={len} must throw");
+        }
+        // Exact fit legal.
+        let r = crate::jdk::call(
+            &mut vm,
+            "Ljava/util/zip/GZIPOutputStream;",
+            "write",
+            "([BII)V",
+            &[gz, buf, V::I32(2), V::I32(4)],
+        );
+        assert!(r.is_ok(), "exact-fit gzip write must not throw");
     }
 }
 
