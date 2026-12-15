@@ -47253,3 +47253,4 @@ cont.7572 — simple_random_stock: correct index menu (DOW/S&P/NASDAQ) — row t
 cont.7573 — moshinda mastodon blank (heavy startup); livio.rssreader correct chrome + correct empty-feed state.
 
 cont.7574 — microtimer: HH:MM:SS placeholder + unlabeled green button; button tap no effect (needs time-set first, chain unclear) — inconclusive negative. tranquilstopwatch black cold-boot.
+cont.7527b — BitSet range-get negative/inverted index contract completed (same defect #31 family — silent clamp instead of IndexOutOfBounds). instantiate census 0.01 (200ns — best yet) evidence inst-confirm-cont7527.log.gz. Full rotation this era now: scalar 4.00/727ns, ref 8.00/750ns, deep 7.02/1843ns, shallow 5.02/1091ns, inst 0.01/200ns — all floors at or better than established, several best-yet. Suite 1623 green.
