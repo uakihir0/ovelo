@@ -46722,6 +46722,8 @@ cont.7386 — maze_squirrel live-render positive: accurate maze tiles/squirrel s
 
 cont.7387 — quaap computationaldemonology hit-negative: correct intro render but PROTECT button tap does not fire (bottom-edge button hit-negative specimen).
 
+cont.7375 — scalar census 4.00 (862ns) evidence scalar-confirm-cont7375.log.gz. GAP FIXED: java.util.zip.Adler32 class was entirely unimplemented — silent unresolution for apps using the fast checksum directly. Implemented adler32_call mirroring crc32_call (init=1/update byte[]+single-byte/getValue/reset) with the Wikipedia oracle 0x11E60398 pinned incl incremental-update accumulation. MD5/SHA-1 oracle pins added through the digest dispatch. Defect/gap count this era: 14.
+
 cont.7388 — fencing.scores measure-collapse negative: correct table structure but columns severely squashed (measure family specimen).
 
 cont.7389 — cardswithcats (dozingcat) blank-negative root-caused: Flutter app (libflutter.so) — Flutter-engine surface family, lane-owned. Not a regression.
