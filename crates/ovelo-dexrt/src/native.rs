@@ -11855,6 +11855,43 @@ mod chk_shim_tests {
         let rc2 = super::sh_alooper_poll_once(80, 0, 0, 0);
         assert_eq!(rc2, -3, "drained wake does not re-fire, got {rc2}");
     }
+
+    /// asset read/seek semantics pin (cont.7284): the AAsset emulation
+    /// must clamp reads at end-of-data and implement SEEK_SET/CUR/END
+    /// arithmetic with out-of-range rejection — games stream assets
+    /// with seek+read patterns that corrupt silently if the offsets
+    /// drift.
+    #[test]
+    fn sh_asset_seek_and_read_clamp_correctly() {
+        let data: Vec<u8> = (0u8..100).collect();
+        let token = {
+            let mut m = super::AASSETS.lock().unwrap();
+            let t = m.keys().max().unwrap_or(&0) + 1;
+            m.insert(t, (data, 0));
+            t
+        };
+        assert_eq!(super::sh_asset_len(token), 100, "length reported");
+        // Read 30 bytes from start
+        let mut buf = [0u8; 64];
+        let n = super::sh_asset_read(token, buf.as_mut_ptr() as usize, 30);
+        assert_eq!(n, 30);
+        assert_eq!(buf[0], 0);
+        assert_eq!(buf[29], 29);
+        // SEEK_CUR +10 → position 40
+        assert_eq!(super::sh_asset_seek(token, 10, 1), 40);
+        // SEEK_SET to 90, read 30 → clamped to 10 bytes
+        assert_eq!(super::sh_asset_seek(token, 90, 0), 90);
+        let n2 = super::sh_asset_read(token, buf.as_mut_ptr() as usize, 30);
+        assert_eq!(n2, 10, "read clamps at end of data");
+        assert_eq!(buf[0], 90);
+        assert_eq!(buf[9], 99);
+        // SEEK_END -5 → position 95
+        assert_eq!(super::sh_asset_seek(token, -5, 2), 95);
+        // Out-of-range rejected
+        assert_eq!(super::sh_asset_seek(token, 200, 0), -1, "beyond-end rejected");
+        assert_eq!(super::sh_asset_seek(token, -200, 0), -1, "negative rejected");
+        super::sh_asset_close(token);
+    }
 }
 
 #[cfg(test)]
