@@ -41572,6 +41572,118 @@ mod bytebuffer_probe_tests2 {
     }
 }
 
+mod uri_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn uvm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const URI: &str = "Ljava/net/URI;";
+
+    fn uri(vm: &mut crate::Vm, spec: &str) -> V {
+        let sp = jstr(vm, spec);
+        match crate::jdk::call(vm, URI, "create", "(Ljava/lang/String;)Ljava/net/URI;", &[sp]) {
+            Ok(Some(Some(u))) => u,
+            _ => V::Ref(0),
+        }
+    }
+
+    /// RFC 3986 5.3 normal resolution.
+    #[test]
+    fn probe_uri_resolve_relative() {
+        let mut vm = uvm();
+        let base = uri(&mut vm, "http://a/b/c/d;p?q");
+        let rel = uri(&mut vm, "g");
+        let r = crate::jdk::call(&mut vm, URI, "resolve", "(Ljava/net/URI;)Ljava/net/URI;", &[base, rel]);
+        match r {
+            Ok(Some(Some(u))) => {
+                let t = crate::jdk::call(&mut vm, URI, "toString", "()Ljava/lang/String;", &[u]);
+                match t {
+                    Ok(Some(Some(s))) => assert_eq!(v_to_s(&mut vm, s), "http://a/b/c/g"),
+                    _ => panic!("toString unresolved"),
+                }
+            }
+            _ => panic!("resolve unresolved"),
+        }
+    }
+
+    /// Absolute reference resolves to itself.
+    #[test]
+    fn probe_uri_resolve_absolute() {
+        let mut vm = uvm();
+        let base = uri(&mut vm, "http://a/b/c");
+        let abs = uri(&mut vm, "http://x/y");
+        let r = crate::jdk::call(&mut vm, URI, "resolve", "(Ljava/net/URI;)Ljava/net/URI;", &[base, abs]);
+        match r {
+            Ok(Some(Some(u))) => {
+                let t = crate::jdk::call(&mut vm, URI, "toString", "()Ljava/lang/String;", &[u]);
+                match t {
+                    Ok(Some(Some(s))) => assert_eq!(v_to_s(&mut vm, s), "http://x/y"),
+                    _ => panic!("toString unresolved"),
+                }
+            }
+            _ => panic!("resolve unresolved"),
+        }
+    }
+
+    /// Component extraction: scheme/host/path/query/fragment.
+    #[test]
+    fn probe_uri_components() {
+        let mut vm = uvm();
+        let u = uri(&mut vm, "http://user@host:8080/p/a?x=1#frag");
+        let get = |vm: &mut crate::Vm, name: &str| -> String {
+            let r = crate::jdk::call(vm, URI, name, "()Ljava/lang/String;", &[u]);
+            match r {
+                Ok(Some(Some(v))) => v_to_s(vm, v),
+                _ => String::new(),
+            }
+        };
+        assert_eq!(get(&mut vm, "getScheme"), "http");
+        assert_eq!(get(&mut vm, "getHost"), "host");
+        assert_eq!(get(&mut vm, "getPath"), "/p/a");
+        assert_eq!(get(&mut vm, "getQuery"), "x=1");
+        assert_eq!(get(&mut vm, "getFragment"), "frag");
+    }
+
+    /// normalize pops dot-segments.
+    #[test]
+    fn probe_uri_normalize() {
+        let mut vm = uvm();
+        let u = uri(&mut vm, "http://a/b/../c/./d");
+        let r = crate::jdk::call(&mut vm, URI, "normalize", "()Ljava/net/URI;", &[u]);
+        match r {
+            Ok(Some(Some(n))) => {
+                let t = crate::jdk::call(&mut vm, URI, "toString", "()Ljava/lang/String;", &[n]);
+                match t {
+                    Ok(Some(Some(s))) => assert_eq!(v_to_s(&mut vm, s), "http://a/c/d"),
+                    _ => panic!("toString unresolved"),
+                }
+            }
+            _ => panic!("normalize unresolved"),
+        }
+    }
+
+    /// create rejects malformed input with IAE (wrapped URISyntax).
+    #[test]
+    fn probe_uri_create_invalid_throws() {
+        let mut vm = uvm();
+        let bad = jstr(&mut vm, "ht tp://bad space");
+        let r = crate::jdk::call(&mut vm, URI, "create", "(Ljava/lang/String;)Ljava/net/URI;", &[bad]);
+        assert!(matches!(r, Err(_)), "invalid URI must throw");
+    }
+}
+
 mod file_path_probe_tests {
     use crate::jdk::*;
     use crate::V;
