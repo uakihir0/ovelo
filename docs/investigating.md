@@ -48660,3 +48660,13 @@ cont.7771 — regression check PASS: Unjumble (game #59) on current binary
 557MB archive, timer runs, all control buttons crisp. Right-edge level
 counter clipping persists (right-clip family). No regression from the
 recent lane fix batch.
+
+cont.7772 — cointrend PROGRESS: previously dead-clinit now renders full
+structured chrome (Powered-by/Last-update header, Trending Coins, Top
+Coins, Market/Favorites/Search/Settings bottom nav with correct icons)
+— but data fetch still fails with the error snackbar. The reflection
+clinit defect no longer kills the UI; the remaining failure is the
+network fetch itself. CoinGecko API via retrofit/okhttp — consistent
+with the okhttp TLS modes=[] pin (cont.7756): fixing the empty
+ConnectionSpec version list should unblock cointrend end-to-end. A
+clean visual demonstration of what the okhttp fix unlocks.
