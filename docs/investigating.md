@@ -47630,3 +47630,5 @@ through the script channel.
   (defaultTitle fallback at save time) — not confirmed a leaf.
 
 cont.7638 — F-Droid regression-watch: at 45s repo update still incomplete ("updating app repositories..." + spinner) with modal "changed app hiding" dialog blocking; tapview "Review settings" FIRES (compose dialog button hit works here — counterevidence to universal compose-hit-negative) → faithful settings screen (theme/dynamic colors toggle/update intervals "in 3 hours"/"in 22 hours"). App list never reached within 45s — whether regression or slow repo fetch unresolved; user-reported watch item.
+
+cont.7639 — batch: bluepass4 faithful bluetooth settings render (bt-dependent); numerus/goodecho/malarm sparse shells; socks5 sparse.
