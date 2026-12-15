@@ -998,7 +998,16 @@ pub(crate) fn call(
                         if positional {
                             // read(ByteBuffer, long): positioned read must
                             // not move the channel cursor — save/restore.
-                            let at = i64v(args.get(2).copied().unwrap_or(V::I64(0))).max(0) as u64;
+                            let raw_at = i64v(args.get(2).copied().unwrap_or(V::I64(0)));
+                            // JDK: negative position is IAE, not a clamp
+                            // to file start (defect #52 family).
+                            if raw_at < 0 {
+                                return Err(vm.throw_builtin(
+                                    "Ljava/lang/IllegalArgumentException;",
+                                    &format!("read position {raw_at}"),
+                                ));
+                            }
+                            let at = raw_at as u64;
                             let cur = f.stream_position().unwrap_or(0);
                             let _ = f.seek(SeekFrom::Start(at));
                             let n = f.read(&mut tmp).unwrap_or(0);
@@ -39608,6 +39617,69 @@ mod filechannel_neg_tests {
             &[ch, src, V::I64(-2), V::I64(4)],
         );
         assert!(r.is_err(), "negative transferFrom position must throw IAE");
+    }
+}
+
+#[cfg(test)]
+mod fc_posread_tests {
+    use super::*;
+
+    #[test]
+    fn filechannel_positioned_read_negative_position_throws() {
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let path = std::env::temp_dir().join(format!(
+            "ovelo-fcpos-test-{}-{}.bin",
+            std::process::id(),
+            crate::jdk::now_ms()
+        ));
+        std::fs::write(&path, b"0123456789abcdef").unwrap();
+        let raf = host(&mut vm, "Ljava/io/RandomAccessFile;", HostState::Empty);
+        let pstr = jstr(&mut vm, path.to_str().unwrap());
+        let mode = jstr(&mut vm, "rw");
+        let _ = crate::jdk::call(
+            &mut vm,
+            "Ljava/io/RandomAccessFile;",
+            "<init>",
+            "(Ljava/lang/String;Ljava/lang/String;)V",
+            &[raf, pstr, mode],
+        );
+        let ch = match crate::jdk::call(
+            &mut vm,
+            "Ljava/io/RandomAccessFile;",
+            "getChannel",
+            "()Ljava/nio/channels/FileChannel;",
+            &[raf],
+        ) {
+            Ok(Some(Some(ch))) => ch,
+            _ => panic!("getChannel"),
+        };
+        let buf = arr(&mut vm, "[B", vec![V::I32(0); 8]);
+        let r = crate::jdk::call(
+            &mut vm,
+            "Ljava/nio/channels/FileChannel;",
+            "read",
+            "(Ljava/nio/ByteBuffer;J)I",
+            &[ch, buf, V::I64(-5)],
+        );
+        assert!(r.is_err(), "negative positioned read must throw IAE");
+        // Zero and positive positions stay legal.
+        let r2 = crate::jdk::call(
+            &mut vm,
+            "Ljava/nio/channels/FileChannel;",
+            "read",
+            "(Ljava/nio/ByteBuffer;J)I",
+            &[ch, buf, V::I64(0)],
+        );
+        assert!(r2.is_ok(), "position 0 read must not throw");
     }
 }
 
