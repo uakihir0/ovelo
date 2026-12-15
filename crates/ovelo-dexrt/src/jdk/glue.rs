@@ -332,15 +332,3 @@ fn provider_invoke(vm: &mut Vm, mname: &str, margs: &[V], bound: V) -> V {
         _ => V::Ref(0),
     }
 }
-
-/// WebView static surface the glue chain needs before any of the above:
-/// `WebView.getWebViewClassLoader()` — the classloader object is never
-/// meaningfully inspected (androidx only feeds it back to the host-side
-/// `Class.forName`, which resolves the glue family regardless), so the
-/// shared host classloader object is the faithful answer.
-pub(crate) fn webview_static_call(vm: &mut Vm, name: &str) -> Option<V> {
-    match name {
-        "getWebViewClassLoader" => Some(host(vm, "Ljava/lang/ClassLoader;", HostState::Empty)),
-        _ => None,
-    }
-}

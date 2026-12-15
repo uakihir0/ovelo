@@ -95,9 +95,6 @@ const P_VTO: u32 = u32::MAX - 25;
 /// `ImageView`'s current image: a `Bitmap` handle, a `Drawable`
 /// handle, or a `Uri`/res-id the renderer resolves.
 pub const P_IMAGE: u32 = u32::MAX - 27;
-/// Stable placeholder returned by `getDrawable()` before any image is
-/// set. Kept separate from P_IMAGE so it does not suppress XML src.
-const P_IMAGE_PLACEHOLDER: u32 = u32::MAX - 5010;
 /// Internal popup state: root view attached over the activity and the
 /// ListPopupWindow/row position carried by synthetic row listeners.
 pub(crate) const P_POPUP_ROOT: u32 = u32::MAX - 5011;
@@ -3059,34 +3056,6 @@ fn grid_child_width_fixup(vm: &mut Vm, parent: u32) {
             }
         }
     }
-}
-
-/// Collapse-dampen decision: reject a severe shrink only when the prior
-/// value came from a genuine dex measurement (never the measure-entry
-/// raw-spec preseed — kp485/kp486 MaterialToolbar 640px balloon).
-fn hs_raw_spec_mode_exact_zero(vm: &mut Vm, this: u32) -> bool {
-    let sp = pseudo_get(vm, this, P_MEAS_HSPEC).map(i32v).unwrap_or(0);
-    sp as u32 & 0xC000_0000 == 0x4000_0000 && sp & 0x3FFF_FFFF == 0
-}
-
-/// Width-spec twin of `hs_raw_spec_mode_exact_zero` — a legitimate zero
-/// width only arises under an EXACTLY-zero width spec.
-fn ws_raw_spec_mode_exact_zero(vm: &mut Vm, this: u32) -> bool {
-    let sp = pseudo_get(vm, this, P_MEAS_WSPEC).map(i32v).unwrap_or(0);
-    sp as u32 & 0xC000_0000 == 0x4000_0000 && sp & 0x3FFF_FFFF == 0
-}
-
-pub(crate) fn collapse_reject(prev: i32, new: i32, prev_real: bool) -> bool {
-    prev_real && prev >= 100 && new > 0 && new < prev / 2
-}
-
-/// Zero-collapse variant (kp491): a container that genuinely measured large
-/// and then "measures" exactly zero is almost always a collapsed-pass
-/// artifact (entry-form RecyclerViews 197→0 made every field vanish); a
-/// legitimate zero only arises under an EXACTLY-zero spec, which callers
-/// must check separately before applying this rejection.
-pub(crate) fn collapse_reject_zero(prev: i32, new: i32, prev_real: bool) -> bool {
-    prev_real && prev >= 100 && new == 0
 }
 
 /// Store a view frame; returns whether it changed (View.setFrame's
@@ -15204,10 +15173,6 @@ fn set_named_field_all(vm: &mut Vm, h: u32, name: &str, ty: &str, v: V) {
 /// the rest prefer the exact unobfuscated name when given, then the
 /// last candidate (declared order places the parent-manager field
 /// after the child across androidx versions).
-pub(crate) fn set_instance_field_typed(vm: &mut Vm, target: u32, value: u32) -> bool {
-    set_instance_field_typed_named(vm, target, value, "")
-}
-
 pub(crate) fn set_instance_field_typed_named(
     vm: &mut Vm,
     target: u32,
@@ -29378,11 +29343,6 @@ fn menu_add_entry(
         // `add` has an `(IIII)` resource-id overload with the same arity
         // as `(IIILjava/lang/CharSequence;)`; the loose name/arity resolver
         // can pick the former and turn every title into the empty string.
-        let sig = if sub {
-            "(IIILjava/lang/CharSequence;)Landroid/view/SubMenu;"
-        } else {
-            "(IIILjava/lang/CharSequence;)Landroid/view/MenuItem;"
-        };
         // Virtual sig-exact resolution: `call_exact_direct` keyed on the
         // androidx class name, which R8 renames in shipped apps (arity's
         // MenuBuilder is `Li/o;`) — every inflated item silently dropped
@@ -33210,22 +33170,6 @@ mod tests {
             matches!(r2, Some(Some(V::Ref(d2))) if d2 == d),
             "getBackground must be stable across calls, got {r2:?}"
         );
-    }
-
-    #[test]
-    fn collapse_dampener_ignores_preseed() {
-        // kp485 regression: the AT_MOST-640 raw-spec preseed must not block
-        // the correct 64px measure — rejection requires a REAL prior measure.
-        assert!(!collapse_reject(640, 64, false));
-        assert!(collapse_reject(640, 64, true));
-        assert!(!collapse_reject(640, 400, true));
-        assert!(!collapse_reject(64, 8, false));
-        assert!(collapse_reject(156, 8, true));
-        assert!(!collapse_reject(156, 0, true));
-        assert!(collapse_reject_zero(197, 0, true));
-        assert!(!collapse_reject_zero(197, 0, false));
-        assert!(!collapse_reject_zero(90, 0, true));
-        assert!(!collapse_reject_zero(197, 5, true));
     }
 
     use ovelo_dex::testdex::*;
