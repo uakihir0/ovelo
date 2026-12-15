@@ -46696,3 +46696,5 @@ cont.7380 — titancompanion hit-negative + overlap: correct savegame-migration 
 cont.7381 — qonvert custom keypad unverified: correct number-base converter UI + correct keypad render but digit taps did not echo into input field (inconclusive — expression validation may gate echo; not counted either way).
 
 cont.7369 — census floors doc refresh: docs/evidence/census-floors-cont7369.md with seven-rotation table + all rejects documented (cont.2086/7302/7362) + defect tally. scalar census 4.00 (666ns) — evidence scalar-confirm-cont7369.log.gz — rotation cycle 8 started. Next: ref census + continued seam probes — arraycopy/time-unit/stream-sign audits all verified already-correct (documenting negative audit results here to prevent re-litigation: bytes_read unsigned single-byte correct, arraycopy full spec semantics present, time surfaces correct units).
+
+cont.7382 — jrpn chain positive + render negative: "Dismiss Message Forever" fires and dialog correctly dismisses (dialog chain) but HP-16C calculator keypad skin renders black — keypad bitmap/skin missing (honest negative).
