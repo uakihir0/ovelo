@@ -46619,3 +46619,5 @@ cont.7353 — line_starts_accumulates_char_counts pin GREEN first-try (text.rs d
 cont.7355 — trackworktime mixed: correct storage-permission dialog text but missing scrim dimming (background fully visible) + background table shows heavy column overlap — overlap+scrim-missing specimen. Contrast: F-Droid dialog scrim renders correctly — scrim pipeline partial/app-variable.
 
 cont.7356 — devinettes partial chain positive: riddle-list tap fires → correct Sphinx riddle opens + TEXT INPUT VERIFIED ("man" typed into guess field correctly) but image-submit button hit-negative — text-input positive + image-button hit-negative specimen.
+
+cont.7357 — secuso PIN Mnemonic keypad verified: digit taps register correctly in display ("124" entered) — View-based custom keypad input pipeline positive, reinforcing the View-vs-compose keypad asymmetry (OpenCalculator compose keypad negative vs working View keypads).
