@@ -46134,3 +46134,5 @@ all null/empty, hashprobe mirror interning consistent.
 Also in this commit: ServiceLoader host_supers Iterable conformance
 (kotlin-reflect MetadataExtensions.INSTANCES cast), OVELO_CREFDBG
 receiver tracing instrumentation, getGenericSuperclass null-contract fix.
+
+cont.7260 — boxbreathing mixed: correct arithmetic (19 rounds · 5:04 = 16s/round×19 exact) + correct controls but disclaimer text overlaps breathing UI (layering family). privacyhelper/eatpoopyoucat dense positives.
