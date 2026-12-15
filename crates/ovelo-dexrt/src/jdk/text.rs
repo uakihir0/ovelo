@@ -1647,7 +1647,12 @@ fn layout_lines(vm: &Vm, this: u32) -> Vec<(String, f32)> {
         for ch in seg.chars() {
             let cw = gfx::measure_text(&ch.to_string(), size);
             if !cur.is_empty() && cur_w + cw > maxw {
-                if break_ix > 0 && break_ix < cur.chars().count() {
+                // <=, not <: when the last break opportunity sits exactly
+                // at cur's end (trailing whitespace just pushed), the
+                // break path must still run — otherwise the line is
+                // pushed untrimmed with its trailing whitespace
+                // (cont.7356).
+                if break_ix > 0 && break_ix <= cur.chars().count() {
                     let mut it: Vec<char> = cur.chars().collect();
                     let rest: String = it.split_off(break_ix).iter().collect();
                     cur = it.into_iter().collect();
@@ -2670,6 +2675,40 @@ mod tests {
         pseudo_set(&mut vm, h, P_LWIDTH, V::I64(30));
         let lines = layout_lines(&vm, h);
         assert!(lines.len() > 1, "a genuine narrow width must still wrap: {lines:?}");
+    }
+
+    #[test]
+    fn layout_lines_word_wrap_and_maxlines() {
+        // cont.7356: greedy wrapping must break at WHITESPACE/hyphen
+        // boundaries (AOSP word-wrap), not mid-word; trailing whitespace
+        // is trimmed from the emitted line; maxLines truncates.
+        let mut vm = df_vm();
+        let lay = host(&mut vm, "Landroid/text/StaticLayout;", HostState::Empty);
+        let V::Ref(h) = lay else { panic!() };
+        let tv = jstr(&mut vm, "aa bb cc dd");
+        pseudo_set(&mut vm, h, P_DATA, tv);
+        pseudo_set(&mut vm, h, P_LSIZE, V::F64(20.0));
+        // width fitting roughly "aa bb" but not "aa bb c"
+        pseudo_set(&mut vm, h, P_LWIDTH, V::I64(60));
+        let lines = layout_lines(&vm, h);
+        assert!(lines.len() >= 2, "must wrap: {lines:?}");
+        for (l, _) in &lines {
+            assert!(!l.starts_with(' '), "no leading space after wrap: {lines:?}");
+            assert!(!l.ends_with(' '), "trailing whitespace trimmed: {lines:?}");
+        }
+        // unbroken long word still hard-breaks rather than disappearing
+        let tv2 = jstr(&mut vm, "aaaaaaaaaaaaaaaaaaaaaaaaaa");
+        pseudo_set(&mut vm, h, P_DATA, tv2);
+        let lines = layout_lines(&vm, h);
+        assert!(lines.len() >= 2, "long unbroken word must hard-break: {lines:?}");
+        assert!(
+            lines.iter().map(|(l, _)| l.chars().count()).sum::<usize>() >= 26,
+            "no characters may be lost across the hard break: {lines:?}"
+        );
+        // maxLines truncates
+        pseudo_set(&mut vm, h, P_LMAXL, V::I64(1));
+        let lines = layout_lines(&vm, h);
+        assert_eq!(lines.len(), 1, "maxLines=1 truncates: {lines:?}");
     }
 
     #[test]
