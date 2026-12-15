@@ -49455,3 +49455,12 @@ chained reflection failures — HiddenApiBypass.invoke unresolved,
 android/os/SELinux.getContext/getFileContext DEX_UNSUPPORTED. Termux
 depends on hidden-API reflection internals + native bootstrap
 execution; deprioritized (edge-system internals, low generalization).
+
+cont.7824 (gofeed lane coverage deepened — podcast surface): the
+feed parsers (RSS/Atom/JSONFeed — every podcast/reader app's input)
+were thinly pinned. New pins: the RFC822 date-shape matrix (weekday
+optional, two-digit year pivot 49→2049/50→1950 per RFC2822, numeric
+and named US zones, RFC3339 passthrough, malformed degradation),
+enclosure attribute extraction (episode audio), JSON Feed format,
+and a truncation/byte-flip fuzz sweep over hostile feed bytes — all
+pass first-try, confirming health and insuring permanently.
