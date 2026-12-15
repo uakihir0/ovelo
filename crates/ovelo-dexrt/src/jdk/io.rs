@@ -24078,8 +24078,51 @@ fn inet_address_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Opt
                 .copied()
                 .and_then(|v| sv(vm, v))
                 .unwrap_or_else(|| "localhost".into());
-            let one = inet_host_from_name(vm, &host_name_s);
-            Some(Some(arr(vm, "Ljava/net/InetAddress;", vec![one])))
+            // Real resolution: Android resolves through the system resolver
+            // and answers one InetAddress per resulting address — apps use
+            // the count and the isLanLocal/isSiteLocal classifications for
+            // permission gating (feeder's ACCESS_LOCAL_NETWORK flow) and
+            // reachability ordering. The earlier string-wrapping fallback
+            // answered instantly with the unresolved hostname, making every
+            // classification false and every count 1. Numeric literals and
+            // localhost skip the resolver exactly like the platform. The
+            // lookup blocks the cooperative runtime for its duration —
+            // typically single-digit milliseconds through the system cache;
+            // async resolver integration is the documented future work.
+            let bare = host_name_s.trim_start_matches('[').trim_end_matches(']');
+            if inet_literal_bytes(&host_name_s).is_some() {
+                let one = inet_host_from_name(vm, &host_name_s);
+                return Ok(Some(Some(arr(vm, "Ljava/net/InetAddress;", vec![one]))));
+            }
+            use std::net::ToSocketAddrs;
+            let resolved: Vec<std::net::IpAddr> = (bare, 0u16)
+                .to_socket_addrs()
+                .map(|it| it.map(|sa| sa.ip()).collect())
+                .unwrap_or_default();
+            if resolved.is_empty() {
+                // Platform behavior for an unresolvable name is
+                // UnknownHostException; the guest handles that exactly —
+                // silent wrong answers are worse (cont.7323).
+                return Err(vm.throw_builtin(
+                    "Ljava/net/UnknownHostException;",
+                    &format!("Unable to resolve host \"{host_name_s}\""),
+                ));
+            }
+            let mut out = Vec::new();
+            for ip in resolved {
+                let bytes = match ip {
+                    std::net::IpAddr::V4(v4) => v4.octets().to_vec(),
+                    std::net::IpAddr::V6(v6) => v6.octets().to_vec(),
+                };
+                if let Some(v) = inet_host_from_bytes(vm, &bytes, Some(host_name_s.clone()), true) {
+                    out.push(v);
+                }
+            }
+            if out.is_empty() {
+                let one = inet_host_from_name(vm, &host_name_s);
+                out.push(one);
+            }
+            Some(Some(arr(vm, "Ljava/net/InetAddress;", out)))
         }
         "getHostAddress" => {
             let h = args.first().copied().unwrap_or(V::Ref(0));
