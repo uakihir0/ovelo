@@ -47449,3 +47449,9 @@ cont.7536 — defect #39 FIXED: Collections.shuffle was `l.reverse()` — a "det
   Full WORKSPACE re-verification: 3531 tests passed, 0 failed across all crates (dexrt 1632).
   Census rotation next: scalar. rotate/fill/copy/replaceAll audited — rotate mod-normalizes,
   copy throws on short destination, replaceAll dispatches the operator — all contract-exact.
+
+cont.7597 — fish.rings INCONCLUSIVE via control technique: pre/post diff ratio identical (0.3082) WITH and WITHOUT input — startup shuffle animation dominates the window, input effect undetectable. Control technique correctly rejects false positive. Negative on rotation input (unverified).
+
+cont.7598 — batch: zephyrlogger accurate field icons + correct no-BT degradation BUT appbar text overlap. tagdrop contentful. recordtimedroid sparse shell. translit blank.
+
+cont.7599 — babydots CAUSAL-VERIFIED interactive: no-input control 100% identical, tap-run 10% pixels changed — new red circle appears exactly at tap location + undo back-arrow appears in appbar. Input causally adds shapes (not counted as game — stimulation toy, no game state).
