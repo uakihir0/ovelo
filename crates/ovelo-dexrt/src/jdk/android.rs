@@ -37715,6 +37715,18 @@ mod json_parser_tests {
     /// exponent, fractional — scientific notation is standard in
     /// API payloads and a partial parser silently drops or
     /// mis-parses values.
+    /// JSON whitespace/empty-structure pin (cont.7340): whitespace
+    /// is legal between all tokens and empty object/array are valid
+    /// values — lenient readers and pretty-printed payloads depend
+    /// on both.
+    #[test]
+    fn json_parser_whitespace_and_empty_structures() {
+        assert!(matches!(parse("  {  }  "), Some(JsonValue::Obj(ref e)) if e.is_empty()));
+        assert!(matches!(parse("[ ]"), Some(JsonValue::Arr(ref a)) if a.is_empty()));
+        assert!(matches!(parse(" [ 1 , 2 ] "), Some(JsonValue::Arr(ref a)) if a.len() == 2));
+        assert!(matches!(parse("\t\n null"), Some(JsonValue::Null)));
+    }
+
     #[test]
     fn json_parser_number_formats() {
         assert!(matches!(parse("1e3"), Some(JsonValue::Num(n)) if n == 1000.0));
