@@ -46191,6 +46191,10 @@ cont.7273 — sh_readdir64_converts_to_linux_dirent_layout pin GREEN (+1 test, n
 
 cont.7273 — swatchbeatclock correct Swatch Internet Time render (@688.21 with correct decimal-beat precision — live clock pipeline). survivalmanual/ehhelper/backlogtracker dense positives.
 
+cont.7274 — sh_epoll_wait_timeout_conversion_is_millisecond_scale pin GREEN (+1 test, native.rs ~1438 total): ms→timespec conversion for kevent verified — 150ms timeout blocks >=100ms but <1500ms, zero timeout polls. Guards the busy-loop event-loop failure class. deep census re-confirmed isolated: 7.02 allocs/throw — evidence deep-throw-confirm-cont7274.log.gz. Next: shallow rotation; discovered lane for future segments — native.rs contains a full ELF dynamic loader (DT_NEEDED/RELA/R_AARCH64 relocations) which is the deepest defect-prone surface remaining; needs fixture .so harness. Quick lanes remaining: stat nsec timestamp offsets, mmap/prot translation.
+
 cont.7274 — openchaoschess partial chain VERIFIED: SOLO PLAY fired full correct chessboard (all 32 pieces correct positions + correct HUD) → knight tap SELECTED piece (square highlight state change confirmed 409px diff). Honest: computer move did not complete within 4.5s — selection positive but move chain incomplete (not counted playable). nlweer/ethereumwidget dense positives.
 
 cont.7275 — chubbyclick correct metronome render (100 BPM+4 beats+controls) but START tap ambiguous (no state toggle — hit negative candidate). bits/pomfshare dense positives.
+
+cont.7275 — sh_fstat_converts_mtime_to_linux_timespec_offsets pin GREEN (+1 test, native.rs ~1439 total): timespec field conversion — mtime sec at guest offset 88 (~now) + nsec in [0,1e9) at 96; guards the cache-invalidation-defeat failure class. shallow census re-confirmed isolated: 5.02 allocs/throw — evidence shallow-throw-confirm-cont7275.log.gz. Next: instantiate rotation; native lanes narrowing — mmap prot/flag translation remains, then the ELF-loader lane (needs fixture .so).
