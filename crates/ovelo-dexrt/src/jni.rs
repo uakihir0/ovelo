@@ -3070,6 +3070,58 @@ fn jni_test_vm_lock() -> std::sync::MutexGuard<'static, ()> {
 }
 
 #[test]
+fn instance_field_roundtrip_through_jni() {
+    // instance field pin (cont.7320): GetIntField/SetIntField are how
+    // native libs store per-object state (android view tags, ssl
+    // contexts). The typed conversion matters — values must land in
+    // the dex-typed slot representation or the guest's own iget reads
+    // garbage.
+    use ovelo_dex::testdex::{build, C};
+    let (bytes, _ix) = build(&[C {
+        ext: false,
+        class: "Ltest/T;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[("I", "x")],
+        methods: vec![],
+    }]);
+    let mut host_vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let _jni_test_vm_lock = jni_test_vm_lock();
+    with_vm(&mut host_vm, |_v| {
+        let mut v = vm();
+        let ci = v.type_index_of("Ltest/T;").unwrap();
+        let g = v
+            .find_field_by_name(ci, "x", false, Some("I"))
+            .expect("field resolves");
+        v.jni_fids.push(g);
+        let fid = v.jni_fids.len() as u64;
+        let obj = v.heap.alloc(Obj::Instance {
+            class_idx: ci,
+            fields: hashbrown::HashMap::new(),
+        }) as u64;
+        drop(v);
+        assert_eq!(get_int_field(0, obj, fid), 0, "fresh field zero");
+        set_int_field(0, obj, fid, 0xDEADBEEFu32 as u64);
+        assert_eq!(
+            get_int_field(0, obj, fid) as i32,
+            0xDEADBEEFu32 as i32,
+            "bit-exact roundtrip incl sign bit"
+        );
+        set_int_field(0, obj, fid, -7i64 as u64);
+        assert_eq!(get_int_field(0, obj, fid) as i32, -7, "negative roundtrip");
+        // object isolation — a second instance must not share the slot
+        let mut v = vm();
+        let obj2 = v.heap.alloc(Obj::Instance {
+            class_idx: ci,
+            fields: hashbrown::HashMap::new(),
+        }) as u64;
+        drop(v);
+        assert_eq!(get_int_field(0, obj2, fid), 0, "instances isolated");
+    });
+}
+
+#[test]
 fn call_static_long_method_marshals_wide_args() {
     // wide jvalue marshalling pin (cont.7319): JNI jlong args arrive
     // as 8-byte jvalue slots and must land in the dex wide register
