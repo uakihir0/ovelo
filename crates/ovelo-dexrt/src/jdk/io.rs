@@ -19420,6 +19420,9 @@ fn digest_new(algorithm: &str) -> Option<DigestState> {
         "SHA1" => Some(DigestState::Sha1(sha1::Sha1::new())),
         "MD5" => Some(DigestState::Md5(md5::Md5::new())),
         "SHA224" => Some(DigestState::Sha224(sha2::Sha224::new())),
+        "SHA3256" | "SHA3-256" => Some(DigestState::Sha3_256(sha3::Sha3_256::new())),
+        "SHA3512" | "SHA3-512" => Some(DigestState::Sha3_512(sha3::Sha3_512::new())),
+        "KECCAK256" | "KECCAK-256" => Some(DigestState::Keccak256(sha3::Keccak256::new())),
         "SHA256" => Some(DigestState::Sha256(sha2::Sha256::new())),
         "SHA384" => Some(DigestState::Sha384(sha2::Sha384::new())),
         "SHA512" => Some(DigestState::Sha512(sha2::Sha512::new())),
@@ -19432,6 +19435,9 @@ fn digest_like(state: &DigestState) -> DigestState {
         DigestState::Md5(_) => DigestState::Md5(md5::Md5::new()),
         DigestState::Sha1(_) => DigestState::Sha1(sha1::Sha1::new()),
         DigestState::Sha224(_) => DigestState::Sha224(sha2::Sha224::new()),
+        DigestState::Sha3_256(_) => DigestState::Sha3_256(sha3::Sha3_256::new()),
+        DigestState::Sha3_512(_) => DigestState::Sha3_512(sha3::Sha3_512::new()),
+        DigestState::Keccak256(_) => DigestState::Keccak256(sha3::Keccak256::new()),
         DigestState::Sha256(_) => DigestState::Sha256(sha2::Sha256::new()),
         DigestState::Sha384(_) => DigestState::Sha384(sha2::Sha384::new()),
         DigestState::Sha512(_) => DigestState::Sha512(sha2::Sha512::new()),
@@ -19443,6 +19449,9 @@ fn digest_algorithm(state: &DigestState) -> (&'static str, i32) {
         DigestState::Md5(_) => ("MD5", 16),
         DigestState::Sha1(_) => ("SHA-1", 20),
         DigestState::Sha224(_) => ("SHA-224", 28),
+        DigestState::Sha3_256(_) => ("SHA3-256", 32),
+        DigestState::Sha3_512(_) => ("SHA3-512", 64),
+        DigestState::Keccak256(_) => ("Keccak-256", 32),
         DigestState::Sha256(_) => ("SHA-256", 32),
         DigestState::Sha384(_) => ("SHA-384", 48),
         DigestState::Sha512(_) => ("SHA-512", 64),
@@ -19462,6 +19471,9 @@ fn digest_update(state: &mut DigestState, bytes: &[u8]) {
         DigestState::Md5(d) => d.update(bytes),
         DigestState::Sha1(d) => d.update(bytes),
         DigestState::Sha224(d) => d.update(bytes),
+        DigestState::Sha3_256(d) => d.update(bytes),
+        DigestState::Sha3_512(d) => d.update(bytes),
+        DigestState::Keccak256(d) => d.update(bytes),
         DigestState::Sha256(d) => d.update(bytes),
         DigestState::Sha384(d) => d.update(bytes),
         DigestState::Sha512(d) => d.update(bytes),
@@ -19473,6 +19485,9 @@ fn digest_finish(state: &mut DigestState) -> Vec<u8> {
         DigestState::Md5(d) => d.finalize_reset().to_vec(),
         DigestState::Sha1(d) => d.finalize_reset().to_vec(),
         DigestState::Sha224(d) => d.finalize_reset().to_vec(),
+        DigestState::Sha3_256(d) => d.finalize_reset().to_vec(),
+        DigestState::Sha3_512(d) => d.finalize_reset().to_vec(),
+        DigestState::Keccak256(d) => d.finalize_reset().to_vec(),
         DigestState::Sha256(d) => d.finalize_reset().to_vec(),
         DigestState::Sha384(d) => d.finalize_reset().to_vec(),
         DigestState::Sha512(d) => d.finalize_reset().to_vec(),
@@ -38344,6 +38359,53 @@ mod aes_kat_tests {
             other => panic!("decrypt failed: err={}", other.is_err()),
         };
         assert_eq!(rt, b"attack at dawn!", "PBE roundtrip");
+    }
+
+    /// SHA3/Keccak digest oracles (cont.7427): SHA3-256/SHA3-512 are
+    /// FIPS 202 standard; Keccak-256 is the pre-standardization padding
+    /// variant Ethereum/web3 libraries request — the two differ ONLY in
+    /// the padding byte, so a shared implementation that confuses them
+    /// corrupts wallet address derivation silently.
+    #[test]
+    fn sha3_keccak_oracles_through_dispatch() {
+        use crate::V;
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        for (algo, expect) in [
+            ("SHA3-256", "3a985da74fe225b2045c172d6bd390bd855f086e3e9d525b46bfe24511431532"),
+            ("SHA3-512", "b751850b1a57168a5693cd924b6b096e08f621827444f70d884f5d0240d2712e10e116e9192af3c91a7ec57647e3934057340b4cf408d5a56592f8274eec53f0"),
+            ("Keccak-256", "4e03657aea45a94fc7d47ba826c8d667c0d1e6e33a64a036ec44f58fa12d6c45"),
+        ] {
+            let alg = crate::jdk::jstr(&mut vm, algo);
+            let md = match super::digest_call(&mut vm, "getInstance", &[alg]) {
+                Ok(Some(Some(v))) => v,
+                other => panic!("getInstance {algo} must succeed: err={}", other.is_err()),
+            };
+            let arr = vm.heap.alloc(crate::Obj::Array {
+                elem: "B".into(),
+                data: b"abc".iter().map(|&b| crate::V::I32(b as i32)).collect(),
+            });
+            super::digest_call(&mut vm, "update", &[md, V::Ref(arr), V::I32(0), V::I32(3)]).ok();
+            let out = match super::digest_call(&mut vm, "digest", &[md]) {
+                Ok(Some(Some(V::Ref(h)))) => match vm.heap.get(h) {
+                    Some(crate::Obj::Array { data, .. }) => data
+                        .iter()
+                        .map(|v| crate::jdk::i32v(*v) as u8)
+                        .collect::<Vec<u8>>(),
+                    _ => panic!("digest bytes"),
+                },
+                _ => panic!("digest outer"),
+            };
+            assert_eq!(out, hex(expect), "{algo} oracle");
+        }
     }
 
     /// AES-CFB/OFB oracles (cont.7426): openssl aes-128-cfb/-ofb
