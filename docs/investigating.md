@@ -46184,3 +46184,5 @@ cont.7271 — guest_oflags_translates_bionic_bits_to_darwin pin GREEN (+1 test, 
 cont.7271 — mediadatefix correct structure but text overlap chaos (measure/layering family). ricordamelo dense positive.
 
 cont.7272 — sh_fstat_converts_to_linux_stat_layout pin GREEN (+1 test, native.rs ~1436 total): Darwin(144B)→Linux asm-generic(128B) struct stat conversion — st_size at Linux offset 48 verified with 1234-byte payload, regular-file mode bits at offset 16. The stack-corruption-class lane noted in convert_guest_stat's own comment now has direct regression coverage. scalar census re-confirmed isolated: 4.00 allocs/call — evidence scalar-confirm-cont7272.log.gz. Next: ref rotation; native lanes remaining — epoll ET/ONESHOT, stat timestamps nsec conversion, or dirent conversion.
+
+cont.7272 — planisphere ASTRONOMY FLAGSHIP: full star chart with correct constellation lines/labels + correct ecliptic/horizon circles + correct Sun position + correct live header 2026-12-14 16:28 GMT-08:00 00:28 UTC 51.31,9.49 Mag:6 — deep astronomy math end-to-end (AstroClock/Planetario sibling).
