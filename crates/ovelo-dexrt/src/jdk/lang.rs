@@ -8250,12 +8250,30 @@ fn reflect_call(
             "get" | "getInt" | "getLong" | "getBoolean" | "getByte" | "getShort" | "getChar"
             | "getFloat" | "getDouble" => {
                 let v = match (args.first(), args.get(1)) {
-                    (Some(V::Ref(a)), Some(i)) => match vm.heap.get(*a) {
-                        Some(Obj::Array { data, .. }) => {
-                            data.get(i32v(*i) as usize).copied().unwrap_or(V::Ref(0))
+                    (Some(V::Ref(a)), Some(i)) => {
+                        let raw = i32v(*i);
+                        let len = match vm.heap.get(*a) {
+                            Some(Obj::Array { data, .. }) => data.len() as i64,
+                            _ => -1,
+                        };
+                        // ArrayIndexOutOfBoundsException on negative or
+                        // over-length indexes — silent nulls corrupt
+                        // reflective walkers (Gson/Jackson/kotlinx
+                        // array adapters) instead of surfacing the bug.
+                        if len >= 0 && (raw < 0 || raw as i64 >= len) {
+                            return Err(vm.throw_builtin(
+                                "Ljava/lang/ArrayIndexOutOfBoundsException;",
+                                &format!("index {raw}, length {len}"),
+                            ));
                         }
-                        _ => V::Ref(0),
-                    },
+                        match vm.heap.get(*a) {
+                            Some(Obj::Array { data, .. }) => data
+                                .get(raw.max(0) as usize)
+                                .copied()
+                                .unwrap_or(V::Ref(0)),
+                            _ => V::Ref(0),
+                        }
+                    }
                     _ => V::Ref(0),
                 };
                 Some(Some(v))
@@ -8264,8 +8282,19 @@ fn reflect_call(
             | "setFloat" | "setDouble" => {
                 if let (Some(V::Ref(a)), Some(i), Some(v)) = (args.first(), args.get(1), args.get(2))
                 {
-                    let (a, i, v) = (*a, i32v(*i) as usize, *v);
+                    let (a, raw, v) = (*a, i32v(*i), *v);
+                    let len = match vm.heap.get(a) {
+                        Some(Obj::Array { data, .. }) => data.len() as i64,
+                        _ => -1,
+                    };
+                    if len >= 0 && (raw < 0 || raw as i64 >= len) {
+                        return Err(vm.throw_builtin(
+                            "Ljava/lang/ArrayIndexOutOfBoundsException;",
+                            &format!("index {raw}, length {len}"),
+                        ));
+                    }
                     if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(a) {
+                        let i = raw.max(0) as usize;
                         if i < data.len() {
                             data[i] = v;
                         }
@@ -10071,6 +10100,59 @@ mod strbuf_utf16_tests {
             }
             _ => panic!("array lost"),
         }
+    }
+
+    #[test]
+    fn reflect_array_get_set_throw_on_out_of_bounds_index() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let arr = vm.heap.alloc(Obj::Array {
+            elem: "I".to_string(),
+            data: vec![V::I32(10), V::I32(20), V::I32(30)],
+        });
+        // oracle: Array.get/set throw ArrayIndexOutOfBoundsException for
+        // negative and over-length indexes — never a silent null/no-op.
+        let neg = call(
+            &mut vm,
+            "Ljava/lang/reflect/Array;",
+            "get",
+            "(Ljava/lang/Object;I)Ljava/lang/Object;",
+            &[V::Ref(arr), V::I32(-1)],
+        );
+        assert!(neg.is_err(), "negative index must throw, not yield null");
+        let over = call(
+            &mut vm,
+            "Ljava/lang/reflect/Array;",
+            "get",
+            "(Ljava/lang/Object;I)Ljava/lang/Object;",
+            &[V::Ref(arr), V::I32(3)],
+        );
+        assert!(over.is_err(), "at-length index must throw, not yield null");
+        let set_neg = call(
+            &mut vm,
+            "Ljava/lang/reflect/Array;",
+            "setInt",
+            "(Ljava/lang/Object;II)V",
+            &[V::Ref(arr), V::I32(-2), V::I32(0)],
+        );
+        assert!(set_neg.is_err(), "negative set must throw");
+        // In-range still reads/writes — no regression on the valid path.
+        let good = call(
+            &mut vm,
+            "Ljava/lang/reflect/Array;",
+            "getInt",
+            "(Ljava/lang/Object;I)I",
+            &[V::Ref(arr), V::I32(2)],
+        );
+        assert!(matches!(good, Ok(Some(Some(V::I32(30))))), "in-range read intact");
     }
 
     // Thread.interrupt was a no-op while isInterrupted/interrupted

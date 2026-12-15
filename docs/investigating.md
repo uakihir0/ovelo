@@ -47354,6 +47354,21 @@ cont.7583 — fontstylr VERIFIED unicode-transform pipeline: type "abc" → corr
 
 cont.7584 — org.tasks MAJOR APP: onboarding chain verified — Continue without sync fires → correct My Tasks main (empty inbox illustration, correct bottom bar). Honest negative: + FAB tap no effect — compose FAB hit-negative family (AntennaPod/secuso consistent).
 
+cont.7532 — defect #36 FIXED: java.lang.reflect.Array.get/set answered a SILENT NULL (get) or
+  silently dropped the write (set) for negative and over-length indexes — the usize cast made
+  negative huge and the lookup simply missed. Reflective array walkers (Gson/Jackson/kotlinx
+  array adapters) corrupt or lose data instead of surfacing the contract violation. Java
+  throws ArrayIndexOutOfBoundsException; fixed both arms with the length extracted before the
+  heap borrow (borrow-safe), pinned via reflect_array_get_set_throw_on_out_of_bounds_index
+  (negative get + at-length get + negative set throw; valid read intact). Suite 1628 green.
+  ref census 8.00 held (790ns). Fixture-harness lesson banked: python replace anchors that
+  include statements OUTSIDE the re-emitted replacement silently delete them — the original
+  reflect_array_statics test lost its setInt call this way and only the write assertion
+  caught it. Anchor replacements must re-emit the full anchor text.
+  Next: deep census; the negative-index audit vein continues (valueOf(char[],off,count)
+  clamping vs throwing noted as a lenient-but-caller-bug corner, not fixed — java throws
+  IndexOutOfBounds there, low value since input is always a caller bug).
+
 cont.7585 — dodatheexploda GAME #56: randomized grid-sweep taps (24 taps) → HUD progresses 7/7→6/7 AND score 0→1909 — hit-driven scoring causal (7531 control had score 0 at similar runtime, no passive accrual). Input→hit detection→score/target-progression end-to-end. Completes the cont.7531 open loop.
 
 cont.7586 — supershopaholic FINAL VERDICT: 15-point tap sweep covering full button area zero effect — canvas hit-negative CONFIRMED not mapping error. Structural canvas-input gap for this app family.
