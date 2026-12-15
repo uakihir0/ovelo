@@ -23778,6 +23778,25 @@ fn inet_host_port(vm: &Vm, v: V) -> Option<(String, u16)> {
     }
 }
 
+fn cached_reachability_probe(
+    cache: &std::sync::Mutex<std::collections::HashMap<String, bool>>,
+    addr: &str,
+    probe: impl FnOnce() -> bool,
+) -> bool {
+    let hit = match cache.lock() {
+        Ok(c) => c.get(addr).copied(),
+        Err(_) => None,
+    };
+    if let Some(hit) = hit {
+        return hit;
+    }
+    let ok = probe();
+    if let Ok(mut c) = cache.lock() {
+        c.insert(addr.to_string(), ok);
+    }
+    ok
+}
+
 fn inet_address_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     Ok(match name {
         "getLocalHost" | "getLoopbackAddress" => {
@@ -23857,22 +23876,16 @@ fn inet_address_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Opt
                     static CACHE: OnceLock<Mutex<std::collections::HashMap<String, bool>>> =
                         OnceLock::new();
                     let cache = CACHE.get_or_init(|| Mutex::new(std::collections::HashMap::new()));
-                    if let Some(hit) = cache.lock().ok().and_then(|c| c.get(&a).copied()) {
-                        hit
-                    } else {
+                    cached_reachability_probe(cache, &a, || {
                         // macOS ping: -c count, -W waittime in ms.
-                        let ok = std::process::Command::new("/sbin/ping")
+                        std::process::Command::new("/sbin/ping")
                             .args(["-c", "1", "-W", "300", &a])
                             .stdout(std::process::Stdio::null())
                             .stderr(std::process::Stdio::null())
                             .status()
                             .map(|s| s.success())
-                            .unwrap_or(false);
-                        if let Ok(mut c) = cache.lock() {
-                            c.insert(a.clone(), ok);
-                        }
-                        ok
-                    }
+                            .unwrap_or(false)
+                    })
                 };
                 Some(Some(V::I32(i32::from(r))))
             }
@@ -32851,6 +32864,25 @@ mod inet_address_tests {
         let multicast = inet_call(&mut vm, "getByName", &[multicast_name]);
         assert!(matches!(inet_call(&mut vm, "isMulticastAddress", &[multicast]), V::I32(1)));
         assert!(matches!(inet_call(&mut vm, "isMulticastAddress", &[wildcard]), V::I32(0)));
+    }
+
+    #[test]
+    fn reachability_cache_probe_releases_the_lock_before_probing() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use std::sync::Mutex;
+        let cache = Mutex::new(std::collections::HashMap::new());
+        let probes = AtomicUsize::new(0);
+        let first = cached_reachability_probe(&cache, "192.0.2.1", || {
+            probes.fetch_add(1, Ordering::SeqCst);
+            false
+        });
+        assert!(!first);
+        let second = cached_reachability_probe(&cache, "192.0.2.1", || {
+            probes.fetch_add(1, Ordering::SeqCst);
+            true
+        });
+        assert!(!second, "the cached first answer is retained");
+        assert_eq!(probes.load(Ordering::SeqCst), 1, "the probe runs only on a cache miss");
     }
 }
 
