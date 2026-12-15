@@ -46615,3 +46615,5 @@ cont.7352 — civil_conversion_roundtrips_and_anchors pin GREEN (time.rs deepene
 cont.7354 — nheengare correct Nheengatu dictionary: correct alphabetical indigenous-language wordlist with correct diacritic shaping (anhũ/apuã/aramenhúntu) — diacritic pipeline positive.
 
 cont.7353 — line_starts_accumulates_char_counts pin GREEN first-try (text.rs deepened, suite ~1519). SUSPICION banked for investigation: line_starts counts CHARS (chars().count()) but Android text positions are UTF-16 UNIT indices — astral characters (emoji) count 1 here vs 2 in the guest's index space; if selection/cursor arithmetic mixes the two bases, emoji-containing text corrupts cursor positions. Needs usage analysis before pinning direction. shallow census 5.02 (1120ns) — evidence shallow-throw-confirm-cont7352.log.gz. Next: instantiate rotation completing cycle 5.
+
+cont.7355 — trackworktime mixed: correct storage-permission dialog text but missing scrim dimming (background fully visible) + background table shows heavy column overlap — overlap+scrim-missing specimen. Contrast: F-Droid dialog scrim renders correctly — scrim pipeline partial/app-variable.
