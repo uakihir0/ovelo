@@ -47385,3 +47385,15 @@ attachments → enclosures (url/size/mime), content_html → content with
 content_text/summary → description fallback, id → guid, RFC3339 dates
 passing through. Detection by leading '{' in parse_feed_bytes. Unit test
 covers items/authors/tags/attachments/date passthrough.
+
+cont.7533 — defect #37 FIXED: Collections.swap silently no-opped when either index was out of
+  range (negative or at/over length) — the java contract throws IndexOutOfBoundsException; a
+  silent no-op leaves the list unpermuted and shuffle/permute logic corrupts without a signal.
+  Fixed with the length extracted before the mutable borrow; pinned via
+  collections_swap_throws_on_out_of_range_index (negative + at-length throw, valid swap
+  permutes as regression anchor). Suite 1630 green. deep census 7.02 held (2074ns).
+  Negative-index vein sweep status: List.get/set already throw correctly (huge-usize miss
+  falls into the existing throw path — verified), org.json JSONArray get/opt family is
+  contract-correct for negative indices (JSONException for get, default for opt),
+  stream/cipher off-len pairs clamp inside array_bytes for always-valid crypto inputs.
+  Census rotation next: shallow.
