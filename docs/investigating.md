@@ -48636,3 +48636,18 @@ so the breakage is specific to whatever synchronization primitive the
 official app's repository-query path uses. tictactoe segv persists
 unchanged (pc=0x0 null jump, reproducible). openmaps stalls 4 lines in
 after ViewUtils reflection miss — unrelated shallow specimen.
+
+cont.7770 — SQLite write-throughput wall QUANTIFIED: fdroidclassic
+inserted 2037 app rows in 75s = 27.2 insertions/sec. Hardware SQLite
+does 10k-100k inserts/sec inside transactions — the wall is 3 orders of
+magnitude, consistent with per-row dex-interpretation overhead (each
+insert is a full ContentProvider/Room round trip through guest
+bytecode). Implication for the big pipelines: F-Droid's ~150k-row index
+insert would take ~90 minutes at this rate (pre-regression completion
+in ~20min implies transaction batching helps somewhat). K-9's migration
+and every Room-heavy first-run are bounded by the same wall. This is
+THE shared performance blocker for the top-downloaded tier — a
+batching/fast-path in the insertion machinery (or JIT-tier speedup of
+the hot loop) is the unlock. NOTE the insertions here go through a
+ContentProvider (PackageProvider insert + notify per row) — provider
+change-notification per row may itself be a measurable fraction.
