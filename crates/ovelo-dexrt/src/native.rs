@@ -11828,6 +11828,33 @@ mod chk_shim_tests {
             close(fds[1]);
         }
     }
+
+    /// ALooper timeout contract pin (cont.7283): a poll with no
+    /// registered fds that expires must return ALOOPER_POLL_TIMEOUT
+    /// (-3) — never 0 (which is not a valid looper result) and never
+    /// a positive ident. Wrong sign conventions deadlock or spin the
+    /// guest's event loop.
+    #[test]
+    fn sh_alooper_poll_once_timeout_returns_minus_three() {
+        let rc = super::sh_alooper_poll_once(80, 0, 0, 0);
+        assert_eq!(rc, -3, "expired poll is ALOOPER_POLL_TIMEOUT, got {rc}");
+    }
+
+    /// ALooper wake contract pin (cont.7283): ALooper_wake must make a
+    /// pending poll return ALOOPER_POLL_WAKE (-1) exactly once — the
+    /// wake byte must be drained or subsequent polls spin on the same
+    /// wake event forever.
+    #[test]
+    fn sh_alooper_wake_surfaces_poll_wake_once() {
+        // Wake the thread looper, then poll — must report WAKE.
+        super::sh_alooper_wake(0);
+        let rc = super::sh_alooper_poll_once(300, 0, 0, 0);
+        assert_eq!(rc, -1, "wake surfaces ALOOPER_POLL_WAKE, got {rc}");
+        // The wake byte is drained: a subsequent short poll must NOT
+        // report WAKE again (it should time out with -3).
+        let rc2 = super::sh_alooper_poll_once(80, 0, 0, 0);
+        assert_eq!(rc2, -3, "drained wake does not re-fire, got {rc2}");
+    }
 }
 
 #[cfg(test)]
