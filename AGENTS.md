@@ -13,6 +13,11 @@
   the window focus and corrupt measurements.
 - Census scripts must set `OVELO_PICKER_CANCEL=1` or the picker blocks.
 - Cold-boot results can be flaky — repeat before trusting a negative.
+- INPUT INJECTION IS GLOBAL: OVELO_INPUT_SCRIPT taps/types go to whatever
+  window is focused, so NEVER run a scripted app probe concurrently with
+  the gate suite — the gates boot their own apps and steal focus, both
+  evidence streams corrupt invisibly (an entire feeder e2e run was lost
+  this way, cont.7497 era). App probes and gate runs are mutually exclusive.
 - DISK FULL is a recurring environment failure (hit twice: r23, r30):
   debug probes (HOTCALL/DRAINDBG) write 30-70MB logs each into /tmp
   and the suite's later gates then fail with EMPTY failure messages

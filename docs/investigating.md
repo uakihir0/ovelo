@@ -47349,3 +47349,7 @@ cont.7531 — defect #35 FIXED: String.indexOf with a negative fromIndex started
   inputs. substring/replace/concat audited — contract-exact (throws on reversed/over-length,
   literal replace, UTF-16 unit indices with surrogate-boundary clamping documented).
   scalar census 4.00 held (720ns). Suite 1627 green. Census rotation next: ref.
+
+cont.7583 — fontstylr VERIFIED unicode-transform pipeline: type "abc" → correct per-style outputs (Gothic Fraktur/Script/Gl1tch3d/Bold/SQUARED) with copy buttons — algorithmic text transformation end-to-end. Honest caveat: exotic unicode glyphs partially tofu/fallback — font-coverage gap specimen.
+
+cont.7584 — org.tasks MAJOR APP: onboarding chain verified — Continue without sync fires → correct My Tasks main (empty inbox illustration, correct bottom bar). Honest negative: + FAB tap no effect — compose FAB hit-negative family (AntennaPod/secuso consistent).
