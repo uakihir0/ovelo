@@ -11,6 +11,37 @@ const P_AQS_STATE: u32 = u32::MAX - 1205;
 // reentrant hold count. The 513-515 range sits in the crate-wide free
 // gap 504..600 (510-512 are Period's); 5132+ is io.rs's, distinct.
 const P_LOCK_OWNER: u32 = u32::MAX - 513;
+
+/// Spin-loop diagnostics for the feeder post-sync main-loop wedge
+/// (cont.7709 lane): when a lock acquisition spins, identify the lock,
+/// the owner execution key and where the owner currently sits in the
+/// scheduler. eprintln-only, throttled by an iteration counter carried
+/// in the caller.
+pub(crate) fn lockspin_dump(vm: &crate::Vm, kind: &str, state_obj: u32, owner: i64, cur: i64, iter: u64) {
+    if iter != 0 && !iter.is_multiple_of(300) {
+        return;
+    }
+    let owner_r = if owner >> 40 == 1 { (owner & 0xffffffffff) as u32 } else { 0 };
+    let whereabouts = if owner == 0 {
+        "free".to_string()
+    } else if owner_r == 0 {
+        format!("thread-keyed({owner})")
+    } else {
+        let mut w = Vec::new();
+        if vm.coroutine_sleepers.contains_key(&owner_r) { w.push("sleeping"); }
+        if vm.pending_runnables.iter().any(|(h, _)| *h == owner_r) { w.push("pending"); }
+        if vm.coroutine_ready.contains(&owner_r) { w.push("ready"); }
+        if vm.worker_coroutines.contains_key(&owner_r) { w.push("has-coroutine"); }
+        if vm.worker_active.contains(&owner_r) { w.push("active"); }
+        if vm.delayed_runnables.iter().any(|(h, _, _)| *h == owner_r) { w.push("delayed"); }
+        if w.is_empty() { w.push("NOWHERE"); }
+        format!("r{owner_r} {}", w.join("+"))
+    };
+    let cls = if owner_r != 0 { vm.dbg_class_of(owner_r) } else { String::new() };
+    eprintln!("[lockspin] {kind} obj={state_obj} iter={iter} owner={owner:#x}({whereabouts}) cur={cur:#x} pending={} sleepers={} cls={cls}",
+        vm.pending_runnables.len(), vm.coroutine_sleepers.len());
+}
+
 const P_LOCK_HOLDS: u32 = u32::MAX - 514;
 const P_COND_LOCK: u32 = u32::MAX - 515;
 const P_COND_SIGNALED: u32 = u32::MAX - 516;
@@ -4260,6 +4291,13 @@ pub(crate) fn call(
                                         {
                                             continue;
                                         }
+                                        {
+                                            static SPIN_ITERS2: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+                                            let it2 = SPIN_ITERS2.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                                            let o3 = pseudo_get(vm, state_obj, P_LOCK_OWNER).map(i64v).unwrap_or(0);
+                                            lockspin_dump(vm, "spinB", state_obj, o3, cur_tid, it2);
+                                        }
+
                                         match vm.park_drain_within(4) {
                                             Ok(()) => {}
                                             Err(crate::E::Vm(e)) if e.cause().starts_with("ovelo.park") => {
@@ -4297,6 +4335,12 @@ pub(crate) fn call(
                                         && crate::jdk::suspend_worker_until(vm, crate::jdk::now_ms().saturating_add(5) as u64)
                                     {
                                         continue;
+                                    }
+                                    {
+                                        static SPIN_ITERS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+                                        let it = SPIN_ITERS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                                        let o2 = pseudo_get(vm, state_obj, P_LOCK_OWNER).map(i64v).unwrap_or(0);
+                                        lockspin_dump(vm, if view_kind == 1 { "read" } else { "write" }, state_obj, o2, cur_tid, it);
                                     }
                                     match vm.park_drain_within(4) {
                                         Ok(()) => {}
@@ -4452,6 +4496,13 @@ pub(crate) fn call(
                                 {
                                     continue;
                                 }
+                                {
+                                    static SPIN_ITERS2: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+                                    let it2 = SPIN_ITERS2.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                                    let o3 = pseudo_get(vm, state_obj, P_LOCK_OWNER).map(i64v).unwrap_or(0);
+                                    lockspin_dump(vm, "spinB", state_obj, o3, cur_tid, it2);
+                                }
+
                                 match vm.park_drain_within(4) {
                                     Ok(()) => {}
                                     Err(crate::E::Vm(e)) if e.cause().starts_with("ovelo.park") => {
