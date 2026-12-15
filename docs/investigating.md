@@ -47120,3 +47120,5 @@ cont.7514 — instantiate census 0.01 allocs/call (227ns) evidence inst-confirm-
 cont.7529 — lifecounter: SKIP chain fires → main counter with correct MTG starting life 20/20 visible — but SEVERE measure-collapse: player panels squashed into elliptical strips, tap zones unusable. Honest partial: navigation verified, gameplay blocked by layout.
 
 cont.7530 — piholedroid: webview asset-load failure specimen — "The connection to the server was unsuccessful" for file:///android_asset/www (asset-webview gap; contrast baumann browser live-web positive — remote http works, local asset www fails). cardsscorekeeper shell-only.
+
+cont.7531 — com.quaap.dodatheexploda: DEEP CHAIN VERIFIED — BLOW STUFF UP fires → difficulty list → Toddler fires → IN-GAME: exact green HUD (7/7 + score + Find:<target glyph>) with scattered font-glyph letters. In-game taps DO land: each tap re-scatters the board and rotates the target glyph (T → ☑ → ♦) — input reaches the game and game state responds. HONEST: score stays 0 — correct-letter hit unconfirmed (coordinate precision vs small glyph targets); NOT counted as playable. Chain depth is strong evidence regardless.
