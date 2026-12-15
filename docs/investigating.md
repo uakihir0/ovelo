@@ -48939,3 +48939,35 @@ parameters (`?a=1&a=2`) or using the plural API at all read garbage. Uri
 is one of the most framework-central types; this class of
 singular-implemented/plural-missing asymmetry is worth auditing for
 across the android.net surface.
+
+## cont.7790 — K-9 onboarding unblocked end-to-end; interpreter loop hoisting batch
+
+**K-9 verification**: with the Uri.getQueryParameters plural fix
+(cont.7789) the typing gate passes on the real app — K-9's type-safe
+onboarding graph composes, the email field accepts input, and 16/16
+scripted keystroke events land with the OCR-read field showing the typed
+address. The r41 mass failure wave (12/21, all K-9/notes input gates)
+traced to this single leaf; gates that exercise plain string navigation
+were never affected because feeder-style path-arg routes match through a
+different regex shape that never consults the plural API.
+
+**Interpreter loop-invariant hoisting** (5c6d81bed, journaled here for
+the record): exec_frame_loop read three OnceLock-static environment
+gates (worker quantum, activation accounting, clinit-suspend) plus
+re-derived the quantum inside the per-instruction dispatch path; step()
+read four debug-flag environment variables per instruction through
+separate OnceLock layers. Every interpreted instruction paid 3-4 extra
+atomic loads and branch chains. Hoisted: quantum is read once per frame
+entry and re-read only on resume; the four step() debug flags are
+consolidated into a single bitmask OnceLock read once. Semantics-neutral
+— the flags are process-lifetime constants. Also deduped the physical
+mouse-drag MOVE push in event_loop (the CursorMoved handler queued the
+motion event twice, doubling real-mouse drag speed — invisible to gates
+because scripted input bypasses the physical cursor path entirely).
+
+**Measurement caveat**: the synthetic dense-loop bench test
+(interp_dense_loop_throughput, currently ignored) exists for quantifying
+the win, but AOT-tiering evidence (the methods that matter all touch
+arrays/fields, outside the integer whitelist) suggests interpreter
+micro-optimizations are second-order versus the tier-2 callback
+architecture question. Census first, then decide.
