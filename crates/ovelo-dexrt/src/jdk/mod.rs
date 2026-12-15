@@ -7150,6 +7150,17 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
         "Ljava/io/DataInput;" => &[OBJ],
         "Ljava/io/DataOutput;" => &[OBJ],
         "Ljava/net/DatagramSocket;" => &["Ljava/io/Closeable;", OBJ],
+        // NIO channel hierarchy — real chain is Channel →
+        // InterruptibleChannel → AbstractInterruptibleChannel →
+        // SelectableChannel → AbstractSelectableChannel → the concrete
+        // channel; flattened to the interfaces that matter for routing.
+        "Ljava/nio/channels/Channel;" | "Ljava/nio/channels/InterruptibleChannel;" => &[OBJ],
+        "Ljava/nio/channels/NetworkChannel;" => &["Ljava/nio/channels/Channel;", OBJ],
+        "Ljava/nio/channels/spi/AbstractInterruptibleChannel;" => &["Ljava/nio/channels/Channel;", "Ljava/nio/channels/InterruptibleChannel;", OBJ],
+        "Ljava/nio/channels/SelectableChannel;" => &["Ljava/nio/channels/spi/AbstractInterruptibleChannel;", "Ljava/nio/channels/Channel;", OBJ],
+        "Ljava/nio/channels/spi/AbstractSelectableChannel;" => &["Ljava/nio/channels/SelectableChannel;", "Ljava/nio/channels/spi/AbstractInterruptibleChannel;", "Ljava/nio/channels/Channel;", OBJ],
+        "Ljava/nio/channels/ServerSocketChannel;" => &["Ljava/nio/channels/spi/AbstractSelectableChannel;", "Ljava/nio/channels/SelectableChannel;", "Ljava/nio/channels/NetworkChannel;", "Ljava/nio/channels/Channel;", OBJ],
+        "Ljava/nio/channels/SocketChannel;" => &["Ljava/nio/channels/spi/AbstractSelectableChannel;", "Ljava/nio/channels/SelectableChannel;", "Ljava/nio/channels/NetworkChannel;", "Ljava/nio/channels/Channel;", OBJ],
         "Ljava/net/MulticastSocket;" => &["Ljava/net/DatagramSocket;", "Ljava/io/Closeable;", OBJ],
         "Ljavax/net/ssl/SSLSocket;" => &["Ljava/net/Socket;", "Ljava/io/Closeable;", OBJ],
         "Ljavax/net/ssl/SSLServerSocket;" => &["Ljava/net/ServerSocket;", "Ljava/io/Closeable;", OBJ],
