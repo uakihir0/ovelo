@@ -41572,6 +41572,120 @@ mod bytebuffer_probe_tests2 {
     }
 }
 
+mod regex_flags_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn rfvm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const PAT: &str = "Ljava/util/regex/Pattern;";
+    const MAT: &str = "Ljava/util/regex/Matcher;";
+
+    fn pat(vm: &mut crate::Vm, re: &str, flags: i32) -> V {
+        let rs = jstr(vm, re);
+        match crate::jdk::call(vm, PAT, "compile", "(Ljava/lang/String;I)Ljava/util/regex/Pattern;", &[rs, V::I32(flags)]) {
+            Ok(Some(Some(p))) => p,
+            _ => V::Ref(0),
+        }
+    }
+
+    fn matches(vm: &mut crate::Vm, re: &str, flags: i32, input: &str) -> bool {
+        let p = pat(vm, re, flags);
+        let inp = jstr(vm, input);
+        let m = crate::jdk::call(vm, PAT, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[p, inp]);
+        match m {
+            Ok(Some(Some(mm))) => {
+                matches!(crate::jdk::call(vm, MAT, "matches", "()Z", &[mm]), Ok(Some(Some(V::I32(1)))))
+            }
+            _ => false,
+        }
+    }
+
+    /// CASE_INSENSITIVE (flag 2) folds case.
+    #[test]
+    fn probe_case_insensitive() {
+        let mut vm = rfvm();
+        assert!(matches(&mut vm, "hello", 2, "HELLO"), "case-insensitive matches");
+        assert!(!matches(&mut vm, "hello", 0, "HELLO"), "sensitive rejects");
+    }
+
+    /// DOTALL (flag 32) makes '.' match newlines.
+    #[test]
+    fn probe_dotall() {
+        let mut vm = rfvm();
+        assert!(!matches(&mut vm, "a.b", 0, "a
+b"), "dot excludes newline by default");
+        assert!(matches(&mut vm, "a.b", 32, "a
+b"), "dotall includes newline");
+    }
+
+    /// MULTILINE (flag 8) anchors per line.
+    #[test]
+    fn probe_multiline() {
+        let mut vm = rfvm();
+        // multiline: ^ anchors at a line start, not only input start.
+        let p = pat(&mut vm, "^xyz", 8);
+        let inp = jstr(&mut vm, "abc\nxyz");
+        let m = crate::jdk::call(&mut vm, PAT, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[p, inp]);
+        match m {
+            Ok(Some(Some(mm))) => {
+                let f = crate::jdk::call(&mut vm, MAT, "find", "()Z", &[mm]);
+                assert!(matches!(f, Ok(Some(Some(V::I32(1))))), "multiline ^ finds line 2");
+            }
+            _ => panic!("matcher unresolved"),
+        }
+        // same without the flag fails
+        let p2 = pat(&mut vm, "^xyz", 0);
+        let inp2 = jstr(&mut vm, "abc\nxyz");
+        let m2 = crate::jdk::call(&mut vm, PAT, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[p2, inp2]);
+        match m2 {
+            Ok(Some(Some(mm))) => {
+                let f = crate::jdk::call(&mut vm, MAT, "find", "()Z", &[mm]);
+                assert!(matches!(f, Ok(Some(Some(V::I32(0))))), "no multiline flag: ^ only at start");
+            }
+            _ => panic!("matcher unresolved"),
+        }
+    }
+
+    /// quoteReplacement escapes $ and backslash in replacements.
+    #[test]
+    fn probe_quote_replacement() {
+        let mut vm = rfvm();
+        let dollar = jstr(&mut vm, "$5");
+        let q = crate::jdk::call(&mut vm, MAT, "quoteReplacement", "(Ljava/lang/String;)Ljava/lang/String;", &[dollar]);
+        match q {
+            Ok(Some(Some(quoted))) => {
+                let p = pat(&mut vm, "x", 0);
+                let inp = jstr(&mut vm, "x");
+                let m = crate::jdk::call(&mut vm, PAT, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[p, inp]);
+                match m {
+                    Ok(Some(Some(mm))) => {
+                        let sb = jstr(&mut vm, "");
+                        let r = crate::jdk::call(&mut vm, MAT, "replaceAll", "(Ljava/lang/String;)Ljava/lang/String;", &[mm, quoted]);
+                        match r {
+                            Ok(Some(Some(out))) => assert_eq!(v_to_s(&mut vm, out), "$5"),
+                            _ => panic!("replaceAll unresolved"),
+                        }
+                    }
+                    _ => panic!("matcher unresolved"),
+                }
+            }
+            _ => panic!("quoteReplacement unresolved"),
+        }
+    }
+}
+
 mod uri_probe_tests {
     use crate::jdk::*;
     use crate::V;

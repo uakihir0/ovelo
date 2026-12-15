@@ -49024,3 +49024,5 @@ cont.7801: Integer/Long contract probes all healthy — parseInt radix, invalid/
 cont.7802: defect #136 closed — Class.getDeclaringClass/getEnclosingClass answered constant null for every class, breaking reflective non-static-inner-class instantiation (serializer libraries resolve the enclosing instance type this way). Now derived from descriptor '$' nesting: named segment → declaring+enclosing outer; digit-leading (anonymous/local) → declaring null + enclosing outer; top-level → both null. Constant-answer audit findings otherwise benign (ThreadGroup root-model constants, lock diagnostic queue lengths, StackTraceElement -1s). Suite 2151.
 
 cont.7803: URI contract probes all healthy — RFC 3986 relative/absolute resolve, component extraction (scheme/host/path/query/fragment), dot-segment normalize, create-invalid IAE.
+
+cont.7804: regex flag contract probes all healthy — CASE_INSENSITIVE folding, DOTALL newline, MULTILINE line anchors (both directions), quoteReplacement $-escaping through replaceAll. Harness lesson: python triple-quoted strings interpret \n — use \\n or raw strings when emitting Rust source.
