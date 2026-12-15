@@ -47913,3 +47913,5 @@ cont.7680 — F-Droid list→detail chain VERIFIED: tapview Syncthing fires → 
 cont.7681 — v4lpt.yxn VERIFIED: YES XOR NO tap fires → full-screen decisive answer "NO." renders exactly per spec. Chain end-to-end. PowerTools verified count now 3 (vpc arithmetic, rsd dice, yxn decision) + pwg password = 4.
 
 cont.7682 — v4lpt.TPC VERIFIED: START TIMER fires → pomodoro tomato-dial renders (red elapsed/teal remaining/white needle) AND the dial advances over 6s at ~0.4% of pixels — consistent with correct tick rate for a 25min timer (6s/1500s=0.4%). Real-time timer verification (contrast: microtimer frozen). PowerTools verified count 5.
+
+cont.7683 (this session, defect #80): CoderResult isError/isMalformed/isUnmappable constant-false and malformedForLength/unmappableForLength entirely absent — strict-mode charset error handling invisible. Error results now carry MALFORMED:n/UNMAPPABLE:n state, the predicates decode it honestly, length reads back, and throwException raises the correct java exception types (MalformedInputException/UnmappableCharacterException). Underflow pinned non-error. Suite 1712 green.
