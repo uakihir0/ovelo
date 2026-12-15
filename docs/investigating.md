@@ -47680,3 +47680,44 @@ cont.7653 — voyagerfiles FLAGSHIP positive: file manager renders hi-fi materia
 cont.7654 — voyagerfiles FILE-SYSTEM PIPELINE VERIFIED END-TO-END: tapping Internal storage navigates into real directory listing — actual folders (A2DPVol/Android/DCIM/Documents/CustomRiddle.ovelo-bak etc) with CORRECT TIMESTAMPS (2026-12-08 through 2026-12-15 — live) + breadcrumb storage>emulated>0 + filter chips + search. Real filesystem enumeration works. DISCRIMINATING EVIDENCE: Fossify file manager showed empty list (async-load family) but voyagerfiles enumerates fine — the defect is app-specific not universal.
 
 cont.7657 (this session, defect #58 — documented-not-fixed item closed): TimerTask is single-use in java — scheduling an already-scheduled/fired/cancelled task throws IllegalStateException, but the lane silently re-armed: periodic tasks double-fired and cancelled tasks revived. Fixed with the exact contract (P_TIMER_SCHEDULED sticks once set; task-level P_TIMER_CANCELLED covers cancel-before-schedule). The pseudo_key_offsets_are_globally_unique audit caught my first key colliding with view.rs's P_PICKER_LISTENER — moved to 5332; the audit earning its keep again. 3 pins: reuse-throws, cancelled-throws, fresh-tasks-fine. ref census 8.00/764ns best-yet gzipped cont7655. Suite 1674 green.
+
+cont.7655 — dolidroidpro positive render (Dolibarr URL input + START). Server-dependent.
+
+cont.7656 — hexviewer: OPEN tapview matched but frame-vs-center inconsistency AGAIN (frame=5,5,353,53 logical yet center=(180,618)) and tap no effect — either hit-frame defect or SAF picker unavailable (system file-picker UI likely absent — structural). butterfly sparse; grocerymanager moderate.
+
+cont.7657 — torrents_csv sparse.
+
+## cont.7502 — java.time contract leaves: epoch pubDates in feeder's database
+
+### Evidence
+Feeder article list rendered but every item showed "Jan 1, 1970"; the
+database stored pub_date = 1970-01-01T00:00:00Z for all rows.
+
+### Root cause chain (two leaves)
+1. ZonedDateTime.parse violated the java.time contract: malformed or
+   unparseable input was leniently "parsed" into epoch fields instead of
+   throwing DateTimeParseException. Feeder relies on the throw for
+   control flow (catch -> fall back to now()) — with the lenient parse,
+   null/garbage input fabricated epoch dates that got stored.
+2. ZonedDateTime.toString rendered a legacy space-separated wall format
+   through the universal host-object toString fallback (virtual dispatch
+   never reaches the jdk zoned arm because java.time classes have no dex
+   artifact). Room's converter writes pub_date with toString and re-reads
+   with parse — the non-ISO format breaks the round-trip even for valid
+   dates.
+
+### Fixes
+- strict_iso_zoned_datetime validator: ISO date + T + strict time +
+  mandatory zone designator (Z or ±HH[:MM], HH<=18) + optional [region].
+  parse now throws DateTimeParseException for anything else.
+- Universal host toString discriminates java.time descs: ZonedDateTime
+  renders ISO wall+offset (Z when zero), Instant renders ISO Z.
+
+### Verification (fixture probes)
+parse("2024-01-15T10:00:00Z") round-trips exactly; +01:00 offsets parse
+to correct epoch millis; empty/garbage input throws; now()/now(clock)
+correct. Also fixed 6 test modules missing #[cfg(test)] across
+collect/android/native .rs that concurrent sessions pushed to main
+(lib builds broken: testdex is testkit-only).
+
+cont.7658 — F-DROID REGRESSION EVIDENCE (user-reported): at 85s+ repo update never completes, UI stuck on "updating app repositories..." spinner. Log analysis: RepoUpdateWorker reports SUCCESS but ZERO download/fetch activity in logs — worker short-circuits without fetching (or fetch silently no-ops), repo DB stays empty, UI spins forever. The app list appearing in the past is a REAL REGRESSION or freshly-broken fetch path. Network family / worker-dataflow defect — priority flag for runtime lane.
