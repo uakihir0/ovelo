@@ -10042,6 +10042,19 @@ mod park_drain_tests {
             Ok(Some(Some(out))) => assert_eq!(crate::jdk::sv(&vm, out).as_deref(), Some("a,b,c")),
             _ => panic!("joining collect unresolved"),
         }
+        // joining(delimiter, prefix, suffix)
+        let st = mk(&mut vm, &["a", "b"]);
+        let sep = crate::jdk::jstr(&mut vm, ",");
+        let pre = crate::jdk::jstr(&mut vm, "[");
+        let suf = crate::jdk::jstr(&mut vm, "]");
+        let cj = match crate::jdk::call(&mut vm, cc, "joining", "", &[sep, pre, suf]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("joining/3 collector unresolved"),
+        };
+        match crate::jdk::call(&mut vm, sc, "collect", "", &[st, cj]) {
+            Ok(Some(Some(out))) => assert_eq!(crate::jdk::sv(&vm, out).as_deref(), Some("[a,b]")),
+            _ => panic!("joining/3 collect unresolved"),
+        }
     }
 
     #[test]

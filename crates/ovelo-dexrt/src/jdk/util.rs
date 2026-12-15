@@ -2144,13 +2144,20 @@ pub(crate) fn call(
                         let kn = jstr(vm, name);
                         pseudo_set(vm, ch, P_COLLECTOR_KIND, kn);
                         if name == "joining" {
-                            // joining(delimiter?) — empty when absent
+                            // joining(delimiter?, prefix?, suffix?) — empty
+                            // delimiter when absent
                             let sep = args
                                 .first()
                                 .and_then(|v| sv(vm, *v))
                                 .unwrap_or_default();
                             let sv2 = jstr(vm, &sep);
                             pseudo_set(vm, ch, P_COLLECTOR_ARG, sv2);
+                            if let Some(pre) = args.get(1).copied() {
+                                pseudo_set(vm, ch, P_COLLECTOR_ARG2, pre);
+                            }
+                            if let Some(suf) = args.get(2).copied() {
+                                pseudo_set(vm, ch, P_COLLECTOR_ARG3, suf);
+                            }
                         } else if matches!(name, "mapping" | "groupingBy" | "partitioningBy") {
                             if let Some(f) = args.first().copied() {
                                 pseudo_set(vm, ch, P_COLLECTOR_ARG, f);
@@ -3128,7 +3135,17 @@ pub(crate) fn call(
                                             .iter()
                                             .map(|v| sv(vm, *v).unwrap_or_default())
                                             .collect();
-                                        Some(Some(jstr(vm, &parts.join(&sep))))
+                                        let arg2 = match coll {
+                                            Some(V::Ref(ch)) => pseudo_get(vm, ch, P_COLLECTOR_ARG2),
+                                            _ => None,
+                                        };
+                                        let arg3 = match coll {
+                                            Some(V::Ref(ch)) => pseudo_get(vm, ch, P_COLLECTOR_ARG3),
+                                            _ => None,
+                                        };
+                                        let pre = arg2.and_then(|v| sv(vm, v)).unwrap_or_default();
+                                        let suf = arg3.and_then(|v| sv(vm, v)).unwrap_or_default();
+                                        Some(Some(jstr(vm, &format!("{pre}{}{suf}", parts.join(&sep)))))
                                     }
                                     "mapping" => {
                                         // arg carries the mapper function.
