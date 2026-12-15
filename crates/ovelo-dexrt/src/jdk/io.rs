@@ -20765,6 +20765,144 @@ fn rsa_pkcs1_verify(spki_der: &[u8], sig: &[u8], digest_info: &[u8]) -> bool {
     em == want
 }
 
+/// RSASSA-PSS verification (EMSA-PSS, RFC 8017 §9.1.2): PS256/384/512
+/// JWTs and modern enterprise auth sign with PSS — unlike v1.5 the
+/// padding is probabilistic with a salt, recovered through MGF1 unmasking.
+/// `mhash` is the already-computed message digest (the Signature lane
+/// hashes before padding in every variant).
+fn rsa_pss_verify(spki_der: &[u8], sig: &[u8], mhash: &[u8], sha256: bool) -> bool {
+    use num_bigint::BigUint;
+    use sha2::Digest as _;
+    let Ok((_, spki)) = x509_parser::x509::SubjectPublicKeyInfo::from_der(spki_der) else {
+        return false;
+    };
+    let Ok(x509_parser::public_key::PublicKey::RSA(rsa)) = spki.parsed() else {
+        return false;
+    };
+    let n = BigUint::from_bytes_be(rsa.modulus);
+    let e = BigUint::from_bytes_be(rsa.exponent);
+    let s = BigUint::from_bytes_be(sig);
+    if s >= n {
+        return false;
+    }
+    let hlen = if sha256 { 32 } else { 20 };
+    let k = n.bits().div_ceil(8) as usize;
+    if k < hlen + 2 + 2 {
+        return false;
+    }
+    let m = s.modpow(&e, &n);
+    let mb = m.to_bytes_be();
+    if mb.len() > k {
+        return false;
+    }
+    let mut em = vec![0u8; k];
+    em[k - mb.len()..].copy_from_slice(&mb);
+    // EM = maskedDB || H || 0xbc
+    if em[k - 1] != 0xbc {
+        return false;
+    }
+    let h = &em[k - 1 - hlen..k - 1];
+    let masked_db = &em[..k - 1 - hlen];
+    let db_mask = mgf1(h, k - 1 - hlen, sha256);
+    let mut db: Vec<u8> = masked_db.iter().zip(db_mask.iter()).map(|(a, b)| a ^ b).collect();
+    // leftmost bits beyond emBits are zero in a correct encoding; for
+    // byte-aligned moduli (2048/4096) emLen == k and only bit zero of
+    // the first byte can be set by the mask — zero it per spec before
+    // interpreting the structure.
+    let em_bits = n.bits() - 1;
+    let excess = 8 * k - em_bits as usize;
+    if excess < 8 && !db.is_empty() {
+        db[0] &= 0xffu8 >> excess;
+    }
+    // EMSA-PSS DB layout: PS(zero*) || 0x01 || salt — NO lHash field
+    // (that is OAEP's structure; the lhash confusion was caught by the
+    // openssl oracle failing verification, cont.7491). Salt length is
+    // the JCA default (hash length); trailing salt occupies the last
+    // hlen bytes of DB.
+    if db.len() < hlen + 1 {
+        return false;
+    }
+    let salt_start = db.len() - hlen;
+    let sep = salt_start - 1;
+    if db[sep] != 0x01 {
+        return false;
+    }
+    if db[..sep].iter().any(|&b| b != 0) {
+        return false;
+    }
+    let salt = &db[salt_start..];
+    let mut mh_input = vec![0u8; 8];
+    mh_input.extend_from_slice(mhash);
+    mh_input.extend_from_slice(salt);
+    let computed = if sha256 {
+        sha2::Sha256::digest(&mh_input).to_vec()
+    } else {
+        sha1::Sha1::digest(&mh_input).to_vec()
+    };
+    computed == h
+}
+
+/// RSASSA-PSS signing (EMSA-PSS encode): randomized salt from the OS —
+/// the only non-deterministic signature in the lane, so oracle pins
+/// verify roundtrips plus openssl verification of runtime-produced
+/// signatures rather than byte equality.
+fn rsa_pss_sign(pkcs8_der: &[u8], mhash: &[u8], sha256: bool) -> Option<Vec<u8>> {
+    use num_bigint::BigUint;
+    use sha2::Digest as _;
+    let (nb, db_exp) = pkcs8_rsa_private_key(pkcs8_der)?;
+    let n = BigUint::from_bytes_be(&nb);
+    let d = BigUint::from_bytes_be(&db_exp);
+    let hlen = if sha256 { 32 } else { 20 };
+    let k = n.bits().div_ceil(8) as usize;
+    // DB layout: lHash || zero-padding || 0x01 || salt(hlen)
+    if k < 2 * hlen + 2 + 1 {
+        return None;
+    }
+    let mut salt = vec![0u8; hlen];
+    {
+        use std::io::Read as _;
+        if std::fs::File::open("/dev/urandom")
+            .and_then(|mut f| f.read_exact(&mut salt))
+            .is_err()
+        {
+            return None;
+        }
+    }
+    let mut mh_input = vec![0u8; 8];
+    mh_input.extend_from_slice(mhash);
+    mh_input.extend_from_slice(&salt);
+    let h = if sha256 {
+        sha2::Sha256::digest(&mh_input).to_vec()
+    } else {
+        sha1::Sha1::digest(&mh_input).to_vec()
+    };
+    let db_len = k - 1 - hlen;
+    let mut dbv = vec![0u8; db_len - hlen - 1];
+    dbv.push(0x01);
+    dbv.extend_from_slice(&salt);
+    debug_assert_eq!(dbv.len(), db_len);
+    let db_mask = mgf1(&h, db_len, sha256);
+    let mut masked_db: Vec<u8> = dbv.iter().zip(db_mask.iter()).map(|(a, b)| a ^ b).collect();
+    let em_bits = n.bits() - 1;
+    let excess = 8 * k - em_bits as usize;
+    if excess < 8 && !masked_db.is_empty() {
+        masked_db[0] &= 0xffu8 >> excess;
+    }
+    let mut em = masked_db;
+    em.extend_from_slice(&h);
+    em.push(0xbc);
+    debug_assert_eq!(em.len(), k);
+    let m = BigUint::from_bytes_be(&em);
+    if m >= n {
+        return None;
+    }
+    let s = m.modpow(&d, &n);
+    let sb = s.to_bytes_be();
+    let mut out = vec![0u8; k];
+    out[k - sb.len()..].copy_from_slice(&sb);
+    Some(out)
+}
+
 /// DER element reader: returns (tag, content, next_off) for the TLV at
 /// `off`. Complements der_tlv_lens for multi-element walks.
 fn der_read(data: &[u8], off: usize) -> Option<(u8, &[u8], usize)> {
@@ -21169,6 +21307,10 @@ fn signature_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
                 // the accumulated bytes as-is (custom JWT/CT flows).
                 "NONEWITHRSA" => ("RAW", "RSA"),
                 "NONEWITHECDSA" => ("RAW", "ECDSA"),
+                // RSASSA-PSS (cont.7491): probabilistic padding — PS256
+                // JWTs and modern enterprise auth. Both the Java-11
+                // slash spelling and the JCA conventional ANDMGF1 form.
+                "SHA256WITHRSA/PSS" | "SHA256WITHRSAANDMGF1" | "RSASSA-PSS" => ("SHA256", "RSA-PSS"),
                 _ => {
                     return Err(vm.throw_builtin(
                         "Ljava/security/NoSuchAlgorithmException;",
@@ -21271,6 +21413,12 @@ fn signature_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
                 let ok = ecdsa_p256_verify(&key_der, &sig, &hash, family == "ECDSA-P1363");
                 return Ok(Some(Some(V::I32(ok as i32))));
             }
+            if family == "RSA-PSS" {
+                // PSS carries no DigestInfo wrapper — the hash enters
+                // EMSA directly (cont.7491).
+                let ok = rsa_pss_verify(&key_der, &sig, &hash, digest == "SHA256");
+                return Ok(Some(Some(V::I32(ok as i32))));
+            }
             let di = if digest == "RAW" {
                 // NONEwithRSA pads the raw input directly — no DigestInfo
                 hash.clone()
@@ -21358,6 +21506,15 @@ fn signature_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
                     sig.to_der().as_bytes().to_vec()
                 };
                 return Ok(Some(Some(byte_arr(vm, &out))));
+            }
+            if family == "RSA-PSS" {
+                let Some(sig) = rsa_pss_sign(&key_bytes, &hash, digest == "SHA256") else {
+                    return Err(vm.throw_builtin(
+                        "Ljava/security/SignatureException;",
+                        "RSA-PSS signing key invalid",
+                    ));
+                };
+                return Ok(Some(Some(byte_arr(vm, &sig))));
             }
             // RSA PKCS#1 v1.5 signing: EM = 00 01 FF…00 DigestInfo, sig = m^d mod n
             let di = if digest == "RAW" {
@@ -38928,6 +39085,68 @@ mod aes_kat_tests {
             other => panic!("verify failed: err={}", other.is_err()),
         };
         assert_eq!(ok, 1, "NONEwithECDSA roundtrip — no double hashing");
+    }
+
+    /// RSASSA-PSS oracles (cont.7491): openssl-generated PS256
+    /// signature must verify byte-exactly through the runtime (PSS
+    /// verification is deterministic given the signature — the random
+    /// salt is embedded), runtime-produced signatures must verify
+    /// roundtrip, and wrong-message/tampered-signature rejection must
+    /// hold. PS256 JWT verification is the dominant real-world use.
+    #[test]
+    fn rsa_pss_matches_openssl_oracle_and_roundtrips() {
+        use crate::V;
+        let spki = hex("30820122300d06092a864886f70d01010105000382010f003082010a0282010100f6c458aecfca9f8c259b59c4d8ec41ddc881dda691dadbb8d1fafe357301cc6e3f75d67949de00d35457a75ea853227e980e01b6ddff700f02fcf3e98fe233d3e18ac7e51771d9b81841a31b8aba36c453deb3b421661bcf87036d38efa9b3aca1b09e96b2bbeaeca4e55e67e4d29b4a295b29b57e5c0381e84d9cc65711117c1eeaaf198beee997b8178f785b65771cc3eb7fb2b79a514b12042879497b974579dbf124df1da1670d0dac4e09a3f9ddce07ff10448c5b90ba6e51d077aec75b242d78f3c2c2f2392243db37ee181c77eda9cfce836de10010433a015051311552247954c7ba0ef280c5a2b14e6451f97b4da6971d336a9be3c2b1df2c8081eb0203010001");
+        let pkcs8 = hex("308204bd020100300d06092a864886f70d0101010500048204a7308204a30201000282010100f6c458aecfca9f8c259b59c4d8ec41ddc881dda691dadbb8d1fafe357301cc6e3f75d67949de00d35457a75ea853227e980e01b6ddff700f02fcf3e98fe233d3e18ac7e51771d9b81841a31b8aba36c453deb3b421661bcf87036d38efa9b3aca1b09e96b2bbeaeca4e55e67e4d29b4a295b29b57e5c0381e84d9cc65711117c1eeaaf198beee997b8178f785b65771cc3eb7fb2b79a514b12042879497b974579dbf124df1da1670d0dac4e09a3f9ddce07ff10448c5b90ba6e51d077aec75b242d78f3c2c2f2392243db37ee181c77eda9cfce836de10010433a015051311552247954c7ba0ef280c5a2b14e6451f97b4da6971d336a9be3c2b1df2c8081eb02030100010282010008daffd3274d8778827ab24a25fe2358afbc139eedee75b4f85e64c66fb044fa406f536b75fe704049cab40cc5227a0c4788ec928a21cc6aad7ea182bfc819e6095ab854d876659e345d357f64d05f59e92806a69d7ba59546d0f0ce9f4325a2cbe45a8ee077ffeb85d48282a5f4d1721adf427e58bc14e02425df288d442e89f3917389e6bc1c73633fe822fed2a408dba61251bdac13ccdb8247fc6a76c886e6c343868590abfe9b53013f48985197999cd215380d5f7661acb6e82c01b0449ed3fb41f6ec69dc7ad0b7b75984d39acbe1b0639c9f1a17070202bbcc0f6f5424e82284a83db5ee6b0ad453061922b0036c62674727d1fb6bb6e3ecbc1340f902818100fddc35197fb4fae1ce5b2f22d4cd3a5c2e03d1f4dbdda61cda2a09c957b5edeb8ecf4980b4dee65e2c246bf4f3f3c73c01406474704ba905b1cc715d7515da1cb238719de468f54d2bc68041a0293382fdf48db95d6c1f3b2b98bcccebfc32001eeec3e7b022b38cff401a0c54d0ea06b848d3cd7cece025d7b4fc9239f93f0502818100f8d8d5399190fe0d029d6bba33750c2e93013b189fef931dbf86c3b8b6596f32878ed6dfde036896d8be357a6cf39e2b55475578109d9d6ff635ed6a2fe8e6d5b48df82620361b3d86dd9d42953202abc06e066e5b97a0d9e7fd5232dbfeca99c4f9f745a308ee607879c4e6b49c133f259ff820fcc998d58ea7c936ddc9302f02818100cb051d02337bcd5860ebd39a8b8d45ab0ab1cb6b839a938a677f4f2c5295109d5e2cb09fda06993d9f17d1aea89ac12f5fe0db75b3890eb79b25e153d89b8d3f7dd85e24e3d27cbb26d32d274eab24a311ee4e997bf94850cde0ecbd05cd3f3f917d69f71489ec064aec3ce8b7bc0c2d2b9c32a717cd68c55ae94744ba5076f10281807068624912fc5006487c1bc18ca4fecfbb0fff45ec59283773e0c86093de6a6084e37d24bb010729bcd68f09b25589c941486bcf44922e1ff933fafed08d805860ab10c10823e8c22e3dc55fe24d28efb488fed6b3011763d76b92c9ee9e759e686011d69f02d5cb3620ab551b98b508fd51f99fcd10b3bd24279eb8ee0e8779028180466f7d4d7e487c6726363926077b4df992b43fa7c1487218dcb192912159a914d7fd3fc7d8cd4286084d081bc7a7d91601cde5ba71cc9b567208b24ebbd39e04a2312c006388b6f19ebe4a91d53fc8e3077641e2118274e899fba0b081ab8a91ec328f273d4081593cf3f072c464b6dd29869033d1c90be5d3181f23aa20c9dd");
+        // openssl dgst -sha256 -sign rsa_test.pem -sigopt rsa_padding_mode:pss -sigopt rsa_pss_saltlen:32
+        // over "payload-for-pss"
+        let oracle = hex("ab6175e2c7e55225f148fa6d7a62cce968cf368a14278c0aa49903ab40b509a114e7bcf1a0e9e0bf98b9aeea26d302500669bc4951166ebd359c75577923579e5db0d124622a0101a308ccff5b6c2dd980ef5302da636673185ea745c02489f580dfcb6b6012218f232835424e5c360e93b8d16f4429d73c8a527d01520b4f81ba8ffea55d88e0cb9e79b59e4aab0e47bcf0a94406601927b9fe18ea05adc27ed81a15269119d88ac370835b453778d08b3130e63fa97cbce9766cc4fe03e94e989a33d01be4df554cf8f1a3291c67ecb6939626b10be5f495a87271b19e7e73a2394b95effd1ecea3551112bd7a46514c9cb45b94f20e8aa7bda678121b0ce1");
+        use sha2::Digest as _;
+        let mhash = sha2::Sha256::digest(b"payload-for-pss").to_vec();
+        assert!(super::rsa_pss_verify(&spki, &oracle, &mhash, true), "openssl PSS signature must verify");
+        // wrong message rejects
+        let wrong = sha2::Sha256::digest(b"payload-for-psS").to_vec();
+        assert!(!super::rsa_pss_verify(&spki, &oracle, &wrong, true), "wrong message must reject");
+        // tampered signature rejects
+        let mut tampered = oracle.clone();
+        tampered[10] ^= 0x01;
+        assert!(!super::rsa_pss_verify(&spki, &tampered, &mhash, true), "tampered signature must reject");
+        // sign→verify roundtrip through the runtime (randomized salt —
+        // two signatures of the same message differ, both verify)
+        let s1 = super::rsa_pss_sign(&pkcs8, &mhash, true).expect("sign1");
+        let s2 = super::rsa_pss_sign(&pkcs8, &mhash, true).expect("sign2");
+        assert_ne!(s1, s2, "PSS is probabilistic — signatures must differ");
+        assert!(super::rsa_pss_verify(&spki, &s1, &mhash, true), "roundtrip s1");
+        assert!(super::rsa_pss_verify(&spki, &s2, &mhash, true), "roundtrip s2");
+        // dispatch level: Signature.getInstance("SHA256withRSA/PSS")
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let alg = crate::jdk::jstr(&mut vm, "SHA256withRSA/PSS");
+        let sig_obj = match crate::jdk::call(&mut vm, "Ljava/security/Signature;", "getInstance", "(Ljava/lang/String;)Ljava/security/Signature;", &[alg]) {
+            Ok(Some(Some(v))) => v,
+            other => panic!("getInstance err={}", other.is_err()),
+        };
+        let key = crate::jdk::host(&mut vm, "Ljava/security/PublicKey;", crate::HostState::Key {
+            algorithm: "RSA".into(),
+            bytes: spki.clone(),
+        });
+        // initVerify + update + verify through the real dispatch
+        let _ = super::signature_call(&mut vm, "initVerify", &[sig_obj, key]);
+        let msg_arr = super::byte_arr(&mut vm, b"payload-for-pss");
+        let _ = super::signature_call(&mut vm, "update", &[sig_obj, msg_arr]);
+        let oracle_arr = super::byte_arr(&mut vm, &oracle);
+        match super::signature_call(&mut vm, "verify", &[sig_obj, oracle_arr]) {
+            Ok(Some(Some(V::I32(1)))) => {}
+            other => panic!("dispatch verify of openssl PSS oracle failed: err/val"),
+        }
     }
 
     /// Cipher.wrap/unwrap roundtrip (cont.7434): the key-storage

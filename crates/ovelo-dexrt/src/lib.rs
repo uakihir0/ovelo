@@ -24481,6 +24481,46 @@ fn materialized_host_classes_chain_to_object() {
     assert!(missing.is_empty(), "host classes without Object parentage (instanceof/cast breaks): {:?}", missing);
 }
 
+// Behavioral pin for defect #24 (cont.7439): intermediate type tests
+// through assignable_desc — exactly the resolution check-cast and
+// instanceof use. Before the hierarchy completion these returned false
+// for types java guarantees.
+#[test]
+fn intermediate_type_tests_resolve_for_host_classes() {
+    let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+        ext: false,
+        class: "LD;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![],
+    }]);
+    let vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let cases: &[(&str, &str)] = &[
+        ("Ljavax/crypto/SecretKeySpec;", "Ljavax/crypto/SecretKey;"),
+        ("Ljavax/crypto/SecretKeySpec;", "Ljava/security/Key;"),
+        ("Ljavax/crypto/SecretKeySpec;", "Ljava/io/Serializable;"),
+        ("Ljava/time/temporal/ChronoUnit;", "Ljava/time/temporal/TemporalUnit;"),
+        ("Ljava/time/temporal/ChronoUnit;", "Ljava/lang/Enum;"),
+        ("Ljava/util/stream/Stream;", "Ljava/lang/AutoCloseable;"),
+        ("Ljava/nio/file/DirectoryStream;", "Ljava/io/Closeable;"),
+        ("Ljava/nio/file/DirectoryStream;", "Ljava/lang/Iterable;"),
+        ("Ljava/nio/file/Path;", "Ljava/lang/Comparable;"),
+        ("Ljava/nio/file/attribute/FileTime;", "Ljava/io/Serializable;"),
+        ("Ljava/util/jar/Manifest;", "Ljava/lang/Cloneable;"),
+    ];
+    for (sub, sup) in cases {
+        assert!(
+            vm.assignable_desc(sub, sup),
+            "{sub} must be assignable to {sup} (java guarantees this)"
+        );
+    }
+    // negative controls: no false positives across unrelated types
+    assert!(!vm.assignable_desc("Ljavax/crypto/SecretKeySpec;", "Ljava/lang/Cloneable;"));
+    assert!(!vm.assignable_desc("Ljava/nio/file/Path;", "Ljava/io/Closeable;"));
+}
+
 // Exception-parentage audit pin (cont.7438): every exception class the
 // runtime throws must have a superclass chain reaching Throwable —
 // guest `catch (Exception e)` resolution walks host_supers, and a
