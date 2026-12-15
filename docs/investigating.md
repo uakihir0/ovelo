@@ -46353,3 +46353,5 @@ cont.7302 — simplecooking offline-cookbook positive: correct octocat logo + co
 cont.7303 — streakalarm correct empty-state positive (Long ago + correct reminder config). freeview high-fidelity onboarding positive (correct numbered steps + checkmarks).
 
 cont.7304 — vitosha.blackjack mixed: correct green felt + correct Deck:104/104 introspection + correct DEAL/HIT/DOUBLE/STAND + correct chip denominations but severe overlap-collapse (elements piled — measure-collapse family specimen); game live but layout broken.
+
+cont.7305 — GMapsWV LIVE GOOGLE MAPS FLAGSHIP: full production Google Maps rendered in webview — correct Seattle geography (Ballard/Fremont/Magnolia/West Seattle) + correct highway shields 99/5/90/305 + correct POI labels Space Needle/Museum of Flight + correct Directions panel Drive/Walk/Bike/transit + correct attribution. Heaviest production SPA yet — webview pipeline at production grade.
