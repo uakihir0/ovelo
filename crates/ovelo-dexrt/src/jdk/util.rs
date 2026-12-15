@@ -5314,6 +5314,88 @@ mod currency_tests {
 }
 
 #[cfg(test)]
+mod properties_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn pvm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// setProperty/getProperty round trip; getProperty miss answers null.
+    #[test]
+    fn probe_properties_roundtrip() {
+        let mut vm = pvm();
+        let p = host(&mut vm, "Ljava/util/Properties;", HostState::Map(vec![]));
+        let k = jstr(&mut vm, "db.host");
+        let v = jstr(&mut vm, "localhost");
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/Properties;", "setProperty", "", &[p, k, v]);
+        let g = crate::jdk::call(&mut vm, "Ljava/util/Properties;", "getProperty", "", &[p, k]);
+        match g {
+            Ok(Some(Some(vv))) => assert_eq!(sv(&vm, vv).as_deref(), Some("localhost")),
+            _ => panic!("set/get roundtrip unresolved"),
+        }
+        let miss = jstr(&mut vm, "no.such.key");
+        let gm = crate::jdk::call(&mut vm, "Ljava/util/Properties;", "getProperty", "", &[p, miss]);
+        match gm {
+            Ok(Some(Some(V::Ref(0)))) | Ok(Some(None)) | Ok(None) => {}
+            other => panic!("missing key must answer null: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+
+    /// java contract: getProperty(key, default) answers the default on
+    /// miss and the value on hit.
+    #[test]
+    fn probe_properties_default() {
+        let mut vm = pvm();
+        let p = host(&mut vm, "Ljava/util/Properties;", HostState::Map(vec![]));
+        let miss = jstr(&mut vm, "missing");
+        let dflt = jstr(&mut vm, "fallback");
+        let g = crate::jdk::call(&mut vm, "Ljava/util/Properties;", "getProperty", "", &[p, miss, dflt]);
+        match g {
+            Ok(Some(Some(vv))) => assert_eq!(sv(&vm, vv).as_deref(), Some("fallback")),
+            _ => panic!("defaulted getProperty unresolved"),
+        }
+    }
+
+    /// load parses key=value lines, skips comments, trims whitespace.
+    #[test]
+    fn probe_properties_load() {
+        let mut vm = pvm();
+        let text = "# comment\nkey1=value1\nkey2 = spaced \n";
+        let bytes: Vec<V> = text.bytes().map(|b| V::I32(b as i32)).collect();
+        let arr = vm.alloc_array("B", bytes);
+        let bais = host(&mut vm, "Ljava/io/ByteArrayInputStream;", HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/ByteArrayInputStream;", "<init>", "([B)V", &[bais, arr]);
+        let p = host(&mut vm, "Ljava/util/Properties;", HostState::Map(vec![]));
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/Properties;", "load", "", &[p, bais]);
+        let k1 = jstr(&mut vm, "key1");
+        let g1 = crate::jdk::call(&mut vm, "Ljava/util/Properties;", "getProperty", "", &[p, k1]);
+        match g1 {
+            Ok(Some(Some(vv))) => assert_eq!(sv(&vm, vv).as_deref(), Some("value1"), "key1=value1"),
+            _ => panic!("load key1 unresolved"),
+        }
+        let k2 = jstr(&mut vm, "key2");
+        let g2 = crate::jdk::call(&mut vm, "Ljava/util/Properties;", "getProperty", "", &[p, k2]);
+        match g2 {
+            // oracle: java.util.Properties strips leading but RETAINS
+            // trailing whitespace in values (measured against real JVM —
+            // see parse_properties_line).
+            Ok(Some(Some(vv))) => assert_eq!(sv(&vm, vv).as_deref(), Some("spaced "), "leading trimmed, trailing retained"),
+            _ => panic!("load key2 unresolved"),
+        }
+    }
+}
+
 mod resource_bundle_tests {
     use super::*;
 
