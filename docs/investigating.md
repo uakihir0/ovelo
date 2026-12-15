@@ -48373,3 +48373,19 @@ text clipped at right edge ('1/4...' — clip family); the multi-level
 jump from one input sequence suggests answer validation may auto-fire
 on tile completion — game semantics not fully mapped, but scoring is
 unambiguously live.
+
+cont.7754 — K-9 progress: the window now renders real content — 'K-9 Mail'
+header + 'Upgrading databases…' progress screen (u 87 blank to 137).
+The migration itself does not complete within ~150s though: combined
+with the F-Droid insertion crawl this points at SQLite write throughput
+as a shared performance wall — journal/fsync behavior suspect, lane
+performance item. F-Droid HONEST REGRESSION-OR-ONBOARDING note: fresh
+cold boot this window showed RepoUpdateWorker completing 'SUCCESS'
+within seconds with ZERO download or insertion activity — the no-op
+success pattern is back in fresh state. Discriminator unknown: either
+the update-decision logic short-circuits (timestamp/compare defect) or
+repo update is gated on first-run onboarding completion state that the
+canceled-picker probe path never reaches. The full-pipeline verification
+in cont.7726/7746-era ran on a binary that had interacted through the
+dialog. Needs a decision probe: tap through onboarding first, then
+watch whether insertion starts.
