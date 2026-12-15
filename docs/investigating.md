@@ -49396,3 +49396,13 @@ panics are crashes). Formatter healthy pins banked: width/zero-pad
 oracle matrix, explicit argument indexes (%2$s %1$s reordering), null
 rendering as the literal string — all pass first-try, confirming the
 formatter lane's depth. Suite green.
+
+cont.7820 (CopyOnWriteArrayList snapshot contract pinned healthy): the
+listener-list pattern — iterate while observers add/remove themselves
+— was verified correct end-to-end: mid-iteration mutation neither
+throws CME nor leaks late additions into the draining iterator, while
+fresh iterators see everything. The is_cow_desc guard in the CME
+machinery (defect #90 era) already discriminated correctly; the pin
+now insures the behavior permanently. Census: shallow-throw lane
+re-confirmed at floor (5.02 allocs, 1051ns) — all five lanes
+re-confirmed this era. Suite 2224 green.

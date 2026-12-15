@@ -17377,6 +17377,87 @@ mod atomic_probe_tests {
 }
 
 #[cfg(test)]
+mod cow_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    const COW: &str = "Ljava/util/concurrent/CopyOnWriteArrayList;";
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// THE CopyOnWrite contract: iteration over a snapshot — mutating
+    /// the list mid-iteration neither throws CME nor changes what the
+    /// iterator yields. This is the listener-list pattern every event
+    /// dispatcher relies on.
+    #[test]
+    fn probe_cow_snapshot_iteration_no_cme() {
+        let mut vm = avm();
+        let l = host(&mut vm, COW, HostState::List(vec![]));
+        let a = jstr(&mut vm, "a");
+        let b = jstr(&mut vm, "b");
+        let c = jstr(&mut vm, "c");
+        let _ = crate::jdk::call(&mut vm, COW, "add", "", &[l, a]);
+        let _ = crate::jdk::call(&mut vm, COW, "add", "", &[l, b]);
+        let it = match crate::jdk::call(&mut vm, COW, "iterator", "", &[l]) {
+            Ok(Some(Some(i))) => i,
+            _ => panic!("iterator unresolved"),
+        };
+        // mutate the backing list AFTER the iterator exists
+        let _ = crate::jdk::call(&mut vm, COW, "add", "", &[l, c]);
+        // draining the iterator must not throw and must yield the
+        // two snapshot elements only — never the late addition.
+        let mut seen = vec![];
+        loop {
+            match crate::jdk::call(&mut vm, "Ljava/util/Iterator;", "hasNext", "", &[it]) {
+                Ok(Some(Some(v))) => {
+                    if i32v(v) == 0 {
+                        break;
+                    }
+                }
+                Err(_) => panic!("COW iteration must never throw CME"),
+                _ => panic!("hasNext unresolved"),
+            }
+            match crate::jdk::call(&mut vm, "Ljava/util/Iterator;", "next", "", &[it]) {
+                Ok(Some(Some(v))) => seen.push(sv(&vm, v).unwrap_or_default()),
+                Err(_) => panic!("next must not throw for COW"),
+                _ => panic!("next unresolved"),
+            }
+        }
+        assert_eq!(seen, vec!["a".to_string(), "b".to_string()], "snapshot semantics — late add invisible");
+        // a fresh iterator sees the addition
+        let it2 = match crate::jdk::call(&mut vm, COW, "iterator", "", &[l]) {
+            Ok(Some(Some(i))) => i,
+            _ => panic!("iterator unresolved"),
+        };
+        let mut n = 0;
+        loop {
+            match crate::jdk::call(&mut vm, "Ljava/util/Iterator;", "hasNext", "", &[it2]) {
+                Ok(Some(Some(v))) => {
+                    if i32v(v) == 0 {
+                        break;
+                    }
+                }
+                _ => panic!("hasNext unresolved"),
+            }
+            let _ = crate::jdk::call(&mut vm, "Ljava/util/Iterator;", "next", "", &[it2]);
+            n += 1;
+        }
+        assert_eq!(n, 3, "fresh iterator sees all three");
+    }
+}
+
+#[cfg(test)]
 mod exchanger_probe_tests {
     use crate::jdk::*;
     use crate::V;
