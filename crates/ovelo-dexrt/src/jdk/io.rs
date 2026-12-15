@@ -15712,6 +15712,31 @@ fn url_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
                         &format!("{why}: {resolved}"),
                     ));
                 }
+            } else {
+                // java URL contract: the constructor is lenient about
+                // syntax but strict about the SCHEME — a spec whose
+                // scheme is missing entirely (for the plain URL(String)
+                // form) or not one of the built-in protocols throws
+                // MalformedURLException("unknown protocol"). Silently
+                // accepting garbage like "ht!tp://..." left a corrupt
+                // object whose openConnection produced nonsense
+                // (defect #124).
+                let scheme_ok = match resolved.find(':') {
+                    Some(i) if i > 0 => {
+                        let sch = &resolved[..i];
+                        sch.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'))
+                            && sch.chars().next().map(|c| c.is_ascii_alphabetic()).unwrap_or(false)
+                            && matches!(sch, "http" | "https" | "file" | "ftp" | "jar")
+                    }
+                    _ => false,
+                };
+                let is_relative_capable = base.is_empty() == false;
+                if !scheme_ok && !is_relative_capable && !componentwise {
+                    return Err(vm.throw_builtin(
+                        "Ljava/net/MalformedURLException;",
+                        &format!("unknown or invalid protocol: {resolved}"),
+                    ));
+                }
             }
             if let Some(V::Ref(h)) = args.first() {
                 if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(*h) {
@@ -29037,9 +29062,23 @@ fn inet_socket_address_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Optio
             if let V::Ref(this) = args.first().copied().unwrap_or(V::Ref(0)) {
                 let mut host_name = String::new();
                 let mut port = 0;
+                let mut bad_port: Option<i32> = None;
                 for a in &args[1..] {
                     match *a {
-                        V::I32(p) if p > 0 && p <= u16::MAX as i32 => port = p,
+                        V::I32(p) => {
+                            // java: IllegalArgumentException for port
+                            // outside 0..65535. Port zero is LEGAL (wildcard
+                            // /ephemeral). Out-of-range ports previously
+                            // fell through the guarded arm and silently
+                            // collapsed to zero — a socket then bound an
+                            // ephemeral port while the app believed it had
+                            // the requested one (defect #122/#123).
+                            if p < 0 || p > u16::MAX as i32 {
+                                bad_port = Some(p);
+                            } else {
+                                port = p;
+                            }
+                        }
                         V::Ref(h) if h != 0 => {
                             if let Some(t) = sv(vm, V::Ref(h)).or_else(|| s(vm, h)) {
                                 host_name = t;
@@ -29047,6 +29086,13 @@ fn inet_socket_address_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Optio
                         }
                         _ => {}
                     }
+                }
+                if let Some(p) = bad_port {
+                    vm.host_throw_builtin(
+                        "Ljava/lang/IllegalArgumentException;",
+                        &format!("port out of range: {p}"),
+                    );
+                    return Some(None);
                 }
                 let host_v = jstr(vm, &host_name);
                 pseudo_set(vm, this, P_INET_HOST, host_v);
@@ -41431,6 +41477,103 @@ mod file_roundtrip_probe_tests {
 }
 
 #[cfg(test)]
+mod inet_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn ivm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const ISA: &str = "Ljava/net/InetSocketAddress;";
+
+    /// InetSocketAddress host+port: getPort reads back.
+    #[test]
+    fn probe_inet_port_roundtrip() {
+        let mut vm = ivm();
+        let hn = jstr(&mut vm, "localhost");
+        let a = host(&mut vm, ISA, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, ISA, "<init>", "(Ljava/lang/String;I)V", &[a, hn, V::I32(8080)]);
+        let r = crate::jdk::call(&mut vm, ISA, "getPort", "()I", &[a]);
+        assert!(matches!(r, Ok(Some(Some(V::I32(8080))))), "port roundtrip");
+    }
+
+    /// java contract: negative port throws IllegalArgumentException.
+    #[test]
+    fn probe_inet_negative_port_throws() {
+        let mut vm = ivm();
+        let hn = jstr(&mut vm, "localhost");
+        let a = host(&mut vm, ISA, HostState::Empty);
+        let r = crate::jdk::call(&mut vm, ISA, "<init>", "(Ljava/lang/String;I)V", &[a, hn, V::I32(-1)]);
+        assert!(matches!(r, Err(_)), "negative port must throw");
+    }
+
+    /// java contract: port above 65535 throws too.
+    #[test]
+    fn probe_inet_port_overflow_throws() {
+        let mut vm = ivm();
+        let hn = jstr(&mut vm, "localhost");
+        let a = host(&mut vm, ISA, HostState::Empty);
+        let r = crate::jdk::call(&mut vm, ISA, "<init>", "(Ljava/lang/String;I)V", &[a, hn, V::I32(70000)]);
+        assert!(matches!(r, Err(_)), "port > 65535 must throw");
+    }
+
+    /// getHostName reads back the constructor host.
+    #[test]
+    fn probe_inet_hostname() {
+        let mut vm = ivm();
+        let hn = jstr(&mut vm, "example.com");
+        let a = host(&mut vm, ISA, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, ISA, "<init>", "(Ljava/lang/String;I)V", &[a, hn, V::I32(80)]);
+        let r = crate::jdk::call(&mut vm, ISA, "getHostName", "()Ljava/lang/String;", &[a]);
+        match r {
+            Ok(Some(Some(v))) => assert_eq!(v_to_s(&mut vm, v), "example.com"),
+            other => panic!("getHostName unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+
+    /// java contract: URL malformed input throws MalformedURLException.
+    #[test]
+    fn probe_url_malformed_throws() {
+        let mut vm = ivm();
+        let bad = jstr(&mut vm, "ht!tp://[bad");
+        let u = host(&mut vm, "Ljava/net/URL;", HostState::Empty);
+        let r = crate::jdk::call(&mut vm, "Ljava/net/URL;", "<init>", "(Ljava/lang/String;)V", &[u, bad]);
+        assert!(matches!(r, Err(_)), "malformed url must throw");
+    }
+
+    /// URL decomposition: protocol/host/port/path extracted.
+    #[test]
+    fn probe_url_decomposition() {
+        let mut vm = ivm();
+        let spec = jstr(&mut vm, "https://example.com:8443/path?q=1");
+        let u = host(&mut vm, "Ljava/net/URL;", HostState::Empty);
+        let r = crate::jdk::call(&mut vm, "Ljava/net/URL;", "<init>", "(Ljava/lang/String;)V", &[u, spec]);
+        assert!(matches!(r, Ok(_)), "valid url parses");
+        let proto = crate::jdk::call(&mut vm, "Ljava/net/URL;", "getProtocol", "()Ljava/lang/String;", &[u]);
+        let host = crate::jdk::call(&mut vm, "Ljava/net/URL;", "getHost", "()Ljava/lang/String;", &[u]);
+        let port = crate::jdk::call(&mut vm, "Ljava/net/URL;", "getPort", "()I", &[u]);
+        match proto {
+            Ok(Some(Some(v))) => assert_eq!(v_to_s(&mut vm, v), "https"),
+            _ => panic!("getProtocol unresolved"),
+        }
+        match host {
+            Ok(Some(Some(v))) => assert_eq!(v_to_s(&mut vm, v), "example.com"),
+            _ => panic!("getHost unresolved"),
+        }
+        assert!(matches!(port, Ok(Some(Some(V::I32(8443))))), "explicit port");
+    }
+}
+
 mod files_probe_tests {
     use crate::jdk::*;
     use crate::V;

@@ -48656,6 +48656,8 @@ the hot loop) is the unlock. NOTE the insertions here go through a
 ContentProvider (PackageProvider insert + notify per row) — provider
 change-notification per row may itself be a measurable fraction.
 
+cont.7772: indexed-access contract family verified closed in collections — get/remove/indexed-add all correctly throw IndexOutOfBounds on negative/beyond-size (pinned); indexed add at exact size is legal append per java. The silent-clamp family scan across collect.rs is now exhausted; remaining max(0) hits are internal normalization or spec-correct (skipBytes/skip negative-is-noop per InputStream spec, Vector.setSize pad semantics).
+
 cont.7771 — regression check PASS: Unjumble (game #59) on current binary
 (lane fixes through FileChannel #117 merged): score persistence intact
 (3/3 100%), level 3/4 loads a fresh correctly-decoded image from the
@@ -48672,3 +48674,5 @@ network fetch itself. CoinGecko API via retrofit/okhttp — consistent
 with the okhttp TLS modes=[] pin (cont.7756): fixing the empty
 ConnectionSpec version list should unblock cointrend end-to-end. A
 clean visual demonstration of what the okhttp fix unlocks.
+
+cont.7773: defects #122/#123/#124 closed — InetSocketAddress ctor silently collapsed out-of-range ports to zero (negative or >65535), binding ephemeral while the app believed it held the requested port; now IllegalArgumentException, with port 0 correctly legal. URL ctor silently accepted garbage schemes ("ht!tp://[bad"); java is syntax-lenient but scheme-strict — unknown/invalid protocol now throws MalformedURLException for non-componentwise forms. Suite 1980. Probe-verified healthy: inet port/hostname roundtrip, URL decomposition (protocol/host/port).

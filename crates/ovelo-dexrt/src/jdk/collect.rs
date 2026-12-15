@@ -13793,6 +13793,56 @@ mod sublist_probe_tests {
         assert!(matches!(r, Err(_)), "addAll beyond size must throw");
     }
 
+    /// indexed add(negativeIndex, element) throws too — same contract.
+    #[test]
+    fn probe_indexed_add_negative_throws() {
+        let mut vm = svm();
+        let l = list3(&mut vm);
+        let x = jstr(&mut vm, "x");
+        let r = crate::jdk::call(&mut vm, AL, "add", "(ILjava/lang/Object;)V", &[l, V::I32(-1), x]);
+        assert!(matches!(r, Err(_)), "indexed add negative must throw");
+    }
+
+    /// get(negative) throws IndexOutOfBounds — silent null would
+    /// collapse into downstream NPEs far from the source.
+    #[test]
+    fn probe_list_get_negative_throws() {
+        let mut vm = svm();
+        let l = list3(&mut vm);
+        let r = crate::jdk::call(&mut vm, AL, "get", "(I)Ljava/lang/Object;", &[l, V::I32(-1)]);
+        assert!(matches!(r, Err(_)), "get(-1) must throw");
+    }
+
+    /// remove(negative) throws too.
+    #[test]
+    fn probe_list_remove_negative_throws() {
+        let mut vm = svm();
+        let l = list3(&mut vm);
+        let r = crate::jdk::call(&mut vm, AL, "remove", "(I)Ljava/lang/Object;", &[l, V::I32(-1)]);
+        assert!(matches!(r, Err(_)), "remove(-1) must throw");
+    }
+
+    /// get beyond size throws.
+    #[test]
+    fn probe_list_get_beyond_throws() {
+        let mut vm = svm();
+        let l = list3(&mut vm);
+        let r = crate::jdk::call(&mut vm, AL, "get", "(I)Ljava/lang/Object;", &[l, V::I32(3)]);
+        assert!(matches!(r, Err(_)), "get(size) must throw");
+    }
+
+    /// indexed add beyond size+1 boundary: at size is legal (append).
+    #[test]
+    fn probe_indexed_add_at_size_legal() {
+        let mut vm = svm();
+        let l = list3(&mut vm);
+        let x = jstr(&mut vm, "x");
+        let r = crate::jdk::call(&mut vm, AL, "add", "(ILjava/lang/Object;)V", &[l, V::I32(3), x]);
+        assert!(matches!(r, Ok(_)), "add at size is legal append");
+        let sz = crate::jdk::call(&mut vm, AL, "size", "()I", &[l]);
+        assert!(matches!(sz, Ok(Some(Some(V::I32(4))))), "size grew");
+    }
+
     /// valid indexed addAll inserts at the position.
     #[test]
     fn probe_addall_valid_index() {
