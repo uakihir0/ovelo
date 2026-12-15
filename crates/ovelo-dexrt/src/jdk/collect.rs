@@ -3979,8 +3979,13 @@ fn map_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
                 "computeIfAbsent" | "computeIfPresent" | "compute" | "merge" => {
                     // Call the guest function for real when supplied.
                     let res = match name {
-                        "merge" if cur.is_some() => cur,
-                        "merge" => Some(args[2]),
+                        // java merge: absent key inserts the value without
+                        // calling the remapping function; a PRESENT key
+                        // falls through to the function call below (old,
+                        // new) — short-circuiting to the old value never
+                        // fired the function and count-merge idioms
+                        // (`merge(k, 1, Integer::sum)`) never accumulated.
+                        "merge" if cur.is_none() => Some(args[2]),
                         "computeIfAbsent" if cur.is_some() => cur,
                         "computeIfPresent" if cur.is_none() => None,
                         _ => {
@@ -6106,23 +6111,23 @@ fn hash_inner(vm: &Vm, v: V) -> V {
             Some(Obj::Str(t)) => {
                 // Java hashes UTF-16 code units — non-BMP scalars
                 // contribute both surrogate halves, not the scalar.
-                // Memoized per handle: strings are immutable and handles
-                // are stable (no GC), and HashMap-heavy paths rehash the
-                // same keys constantly.
-                use std::sync::{Mutex, OnceLock};
-                static MEMO: OnceLock<Mutex<hashbrown::HashMap<u32, i32>>> = OnceLock::new();
-                let memo = MEMO.get_or_init(|| Mutex::new(hashbrown::HashMap::new()));
-                if let Some(hit) = memo.lock().unwrap().get(&h) {
+                // Memoized per handle IN THIS VM (handles collide across
+                // vms — a process-global memo poisoned every string hash
+                // in any second vm, defect #50). Handles recycle under
+                // gc, so the memo evicts dead handles at collect time.
+                if let Some(hit) = vm.str_hash_memo.borrow().get(&h) {
                     return V::I32(*hit);
                 }
                 let hv = ovelo_dex::utf16_units(t)
                     .iter()
                     .fold(0i32, |a, c| a.wrapping_mul(31).wrapping_add(*c as i32));
-                let mut guard = memo.lock().unwrap();
-                if guard.len() > 65536 {
-                    guard.clear();
+                {
+                    let mut guard = vm.str_hash_memo.borrow_mut();
+                    if guard.len() > 65536 {
+                        guard.clear();
+                    }
+                    guard.insert(h, hv);
                 }
-                guard.insert(h, hv);
                 V::I32(hv)
             }
             Some(Obj::Host {
@@ -13049,5 +13054,115 @@ mod executor_shutdown_tests {
             &[ex],
         );
         assert_eq!(probe(&mut vm), 1, "post-shutdown inline-drained pool is terminated");
+    }
+}
+
+mod map_merge_tests {
+    use ovelo_dex::testdex::*;
+
+    use super::*;
+
+    /// defect #49 pin: Map.merge with a PRESENT key must invoke the
+    /// remapping BiFunction (oldValue, newValue) — the guard answered
+    /// the old value without ever calling it, so count-merge idioms
+    /// (`map.merge(k, 1, Integer::sum)` — the single most common merge
+    /// use) never accumulated.
+    fn mkvm() -> Vm {
+        let (bytes, _ix) = build(&[
+            C {
+                ext: false,
+                class: "Ltest/RetSecond;",
+                sup: None,
+                ifaces: &[],
+                sfields: &[],
+                ifields: &[],
+                methods: vec![M {
+                    name: "apply",
+                    ret: "Ljava/lang/Object;",
+                    params: &["Ljava/lang/Object;", "Ljava/lang/Object;"],
+                    is_virtual: true,
+                    regs: 3,
+                    ins: 3,
+                    outs: 0,
+                    insns: vec![0x0211],
+                    tries: vec![],
+                    lits: &[],
+                }],
+            },
+            C {
+                ext: false,
+                class: "Ltest/RetNull;",
+                sup: None,
+                ifaces: &[],
+                sfields: &[],
+                ifields: &[],
+                methods: vec![M {
+                    name: "apply",
+                    ret: "Ljava/lang/Object;",
+                    params: &["Ljava/lang/Object;", "Ljava/lang/Object;"],
+                    is_virtual: true,
+                    regs: 3,
+                    ins: 3,
+                    outs: 0,
+                    insns: vec![0x0012, 0x0011],
+                    tries: vec![],
+                    lits: &[],
+                }],
+            },
+        ]);
+        Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    fn merge(vm: &mut Vm, map: V, key: V, val: V, f: V) -> Option<V> {
+        match crate::jdk::call(vm, "Ljava/util/HashMap;", "merge", "", &[map, key, val, f]) {
+            Ok(Some(Some(v))) => Some(v),
+            Ok(_) => None,
+            Err(_) => panic!("merge threw"),
+        }
+    }
+
+    #[test]
+    fn map_merge_present_key_invokes_remapping_function() {
+        let mut vm = mkvm();
+        let k = crate::jdk::jdynstr(&mut vm, "k");
+        let old = crate::jdk::jdynstr(&mut vm, "old");
+        let new = crate::jdk::jdynstr(&mut vm, "new");
+        let map = host(&mut vm, "Ljava/util/HashMap;", HostState::Map(vec![(k, old)]));
+        let bifn = V::Ref(vm.instantiate("Ltest/RetSecond;").expect("bifn"));
+        let out = merge(&mut vm, map, k, new, bifn).expect("merge answers");
+        // RetSecond answers the NEW value — observable only if the
+        // function actually fired.
+        let text = crate::jdk::sv(&vm, out).unwrap_or_default();
+        assert_eq!(text, "new", "merge must apply the remapping function — got the old value means it never fired");
+        let stored = map_get(&mut vm, match map { V::Ref(h) => h, _ => 0 }, k);
+        assert_eq!(
+            stored.and_then(|v| crate::jdk::sv(&vm, v)).as_deref(),
+            Some("new"),
+            "merged value is stored"
+        );
+    }
+
+    #[test]
+    fn map_merge_absent_key_inserts_value_without_calling() {
+        let mut vm = mkvm();
+        let k = crate::jdk::jdynstr(&mut vm, "k");
+        let new = crate::jdk::jdynstr(&mut vm, "new");
+        let map = host(&mut vm, "Ljava/util/HashMap;", HostState::Map(vec![]));
+        let bifn = V::Ref(vm.instantiate("Ltest/RetSecond;").expect("bifn"));
+        let out = merge(&mut vm, map, k, new, bifn).expect("merge answers");
+        assert_eq!(crate::jdk::sv(&vm, out).as_deref(), Some("new"), "absent key inserts the value");
+    }
+
+    #[test]
+    fn map_merge_null_function_result_removes_entry() {
+        let mut vm = mkvm();
+        let k = crate::jdk::jdynstr(&mut vm, "k");
+        let old = crate::jdk::jdynstr(&mut vm, "old");
+        let new = crate::jdk::jdynstr(&mut vm, "new");
+        let map = host(&mut vm, "Ljava/util/HashMap;", HostState::Map(vec![(k, old)]));
+        let bifn = V::Ref(vm.instantiate("Ltest/RetNull;").expect("bifn"));
+        let _ = merge(&mut vm, map, k, new, bifn);
+        let stored = map_get(&mut vm, match map { V::Ref(h) => h, _ => 0 }, k);
+        assert!(stored.is_none(), "null merge result removes the entry (java contract)");
     }
 }

@@ -1400,6 +1400,13 @@ pub struct Vm {
     /// on every map scan turned composite-key lookups quadratic in
     /// deep structural equality.
     pub key_hashes: HashMap<u32, i32>,
+    /// Per-vm string content-hash memo. Handles are only unique within
+    /// one vm's heap — a PROCESS-GLOBAL memo keyed by handle collided
+    /// across vms (and across gc-recycled handles), so parallel guests
+    /// or a recreated vm read each other's string hashes; maps keyed by
+    /// strings then missed every lookup (defect #50, surfaced as the
+    /// cross-test map_string_keys interference).
+    pub(crate) str_hash_memo: std::cell::RefCell<HashMap<u32, i32>>,
     /// Installed content-provider authority → live provider handle.
     pub provider_authorities: HashMap<String, u32>,
     /// Activities whose options menu was already created.
@@ -2139,6 +2146,7 @@ impl Vm {
             menu_icon_tints: HashMap::new(),
             fw_singletons: HashMap::new(),
             key_hashes: HashMap::new(),
+            str_hash_memo: std::cell::RefCell::new(HashMap::new()),
             provider_authorities: HashMap::new(),
             activity_menu_created: hashbrown::HashSet::new(),
             pending_runnables: std::collections::VecDeque::new(),
@@ -5562,6 +5570,12 @@ impl Vm {
         self.parse_error_offsets.retain(|h, _| self.heap.get(*h).is_some());
         self.unpark_permits.retain(|h| self.heap.get(*h).is_some());
         self.int_intern.retain(|_, h| self.heap.get(*h).is_some());
+        // Handles recycle — a stale string-hash memo entry would key a
+        // DIFFERENT string after reuse, reintroducing the cross-contamination
+        // defect #50 removed globally at the per-vm level.
+        self.str_hash_memo
+            .borrow_mut()
+            .retain(|h, _| self.heap.get(*h).is_some());
         self.typevar_cache
             .borrow_mut()
             .retain(|_, h| self.heap.get(*h).is_some());
