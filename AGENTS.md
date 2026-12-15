@@ -13,6 +13,12 @@
   the window focus and corrupt measurements.
 - Census scripts must set `OVELO_PICKER_CANCEL=1` or the picker blocks.
 - Cold-boot results can be flaky — repeat before trusting a negative.
+- POSIX struct-accessor shims are ALL-OR-NOTHING: shimming a subset of a
+  family (pthread_attr_* was the case) leaves the rest falling through to
+  host_dlsym, and the two layouts mix in ONE buffer — worse than either
+  consistent world. Guest Rust std's spawn-verify chain reads back zero
+  stack size and dies EINVAL (cont.7500). Enumerate the whole family when
+  extending; prefer the GUEST-sized layout since buffers are guest-allocated.
 - INPUT INJECTION IS GLOBAL: OVELO_INPUT_SCRIPT taps/types go to whatever
   window is focused, so NEVER run a scripted app probe concurrently with
   the gate suite — the gates boot their own apps and steal focus, both
