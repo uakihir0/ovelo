@@ -31,9 +31,14 @@ pub(crate) fn call(
     } else if vm.assignable_desc(class, "Ljava/io/PrintStream;") || vm.assignable_desc(class, "Ljava/io/PrintWriter;")
     {
         print_call(vm, name, sig, args)?
-    } else if class == "Ljava/io/Writer;" {
+    } else if (class == "Ljava/io/Writer;" || class == "Ljava/io/OutputStreamWriter;" || class == "Ljava/io/BufferedWriter;" || class == "Ljava/io/StringWriter;")
+        && name != "<init>"
+    {
         // Base-class receiver: guest bytecode invokes inherited writer
         // methods through the DECLARED type (append/write/flush/close) —
+        // and concrete writer classes when the variable is declared with
+        // them (OutputStreamWriter-typed invocations never reached any
+        // write lane at all — defect #109).
         // the object itself is a StringWriter/BufferedWriter/... whose
         // sink machinery is exactly what print_call's write/append arms
         // drive. Writer.append returns the writer (Appendable contract),
@@ -1561,6 +1566,38 @@ pub(crate) fn call(
             (args.first().copied(), args.get(1).copied())
         {
             pseudo_set(vm, this, P_DATA, wrapped);
+        }
+        // Charset-bearing constructors (OutputStreamWriter(stream, cs)):
+        // capture the encoding name — and reject unknown charsets the
+        // way java does (UnsupportedEncodingException at construction,
+        // defect #111) instead of silently writing utf8.
+        if class == "Ljava/io/OutputStreamWriter;" {
+            if let Some(cs_v) = args.get(2).copied() {
+                let cs_name = match cs_v {
+                    V::Ref(h) if h != 0 => {
+                        let t = v_to_s(vm, cs_v);
+                        if t.is_empty() {
+                            charset_name(vm, h)
+                        } else {
+                            t
+                        }
+                    }
+                    _ => String::new(),
+                };
+                if !cs_name.is_empty() {
+                    if !cs_supported(&cs_name) {
+                        vm.host_throw_builtin(
+                            "Ljava/io/UnsupportedEncodingException;",
+                            &format!("unsupported charset: {cs_name}"),
+                        );
+                        return Ok(Some(None));
+                    }
+                    if let Some(V::Ref(this)) = args.first() {
+                        let cs_h = jstr(vm, &cs_name);
+                        pseudo_set(vm, *this, P_WRITER_CS, cs_h);
+                    }
+                }
+            }
         }
         Some(None)
     } else if class == "Ljava/io/ByteArrayOutputStream;" && name == "<init>" {
@@ -5194,8 +5231,44 @@ fn h_of(v: V) -> u32 {
 /// uses); without it, writes invoked through the `Writer` base type
 /// vanished to stderr and dex string assembly silently produced empty
 /// strings (K-9 boot died before startActivity, cont.940).
+/// Charset captured by an OutputStreamWriter constructor — encoding
+/// applies where the writer chain meets the byte sink (defect #110).
+pub(crate) const P_WRITER_CS: u32 = u32::MAX - 1079;
+
 fn push_strbuf(vm: &mut Vm, this: u32, t: &str) -> bool {
     let w = wrapped_writer(vm, this).unwrap_or(this);
+    // Charset captured by any OutputStreamWriter in the chain — the
+    // encoding applies where text meets the byte sink. BufferedWriter
+    // chains pass through transparently exactly like java's delegation.
+    let chain_cs: Option<String> = {
+        let mut cur = Some(this);
+        let mut found = None;
+        let mut hops = 0;
+        while let Some(h) = cur {
+            if hops > 8 {
+                break;
+            }
+            hops += 1;
+            if let Some(V::Ref(cs_h)) = pseudo_get(vm, h, P_WRITER_CS) {
+                if cs_h != 0 {
+                    found = Some(v_to_s(vm, V::Ref(cs_h)));
+                    break;
+                }
+            }
+            cur = match pseudo_get(vm, h, P_DATA) {
+                Some(V::Ref(n)) if n != 0 => Some(n),
+                _ => None,
+            };
+        }
+        found
+    };
+    // Byte sinks take the charset-encoded raw bytes; a StrBuf sink is
+    // text-native (writer-to-writer chains never re-encode in java
+    // either, since OutputStreamWriter cannot wrap a Writer).
+    let out_bytes: Vec<u8> = match &chain_cs {
+        Some(cs) => cs_encode(cs, t),
+        None => t.as_bytes().to_vec(),
+    };
     let is_strbuf = matches!(
         vm.heap.get(w),
         Some(Obj::Host {
@@ -5231,7 +5304,7 @@ fn push_strbuf(vm: &mut Vm, this: u32, t: &str) -> bool {
         }) = vm.heap.get_mut(w)
         {
             use std::io::Write as _;
-            let _ = f.write_all(t.as_bytes());
+            let _ = f.write_all(&out_bytes);
         }
         return true;
     }
@@ -5252,7 +5325,7 @@ fn push_strbuf(vm: &mut Vm, this: u32, t: &str) -> bool {
             ..
         }) = vm.heap.get_mut(w)
         {
-            std::rc::Rc::make_mut(data).extend_from_slice(t.as_bytes());
+            std::rc::Rc::make_mut(data).extend_from_slice(&out_bytes);
         }
         return true;
     }
@@ -16036,6 +16109,51 @@ fn charbuf_string(vm: &Vm, h: u32) -> Option<String> {
 
 /// Decode `bytes` under `cs`; when `eoi` is false an incomplete UTF-8
 /// tail stays unconsumed — returns (text, consumed_byte_count).
+/// Whether the writer lanes can encode with this charset — mirrors
+/// the decode-side coverage so a charset that round-trips never
+/// throws asymmetrically.
+fn cs_supported(cs: &str) -> bool {
+    let up = cs.to_uppercase().replace('-', "").replace('_', "");
+    crate::jdk::lang::legacy_encoding_of(&up).is_some()
+        || up.contains("88591")
+        || up.contains("LATIN1")
+        || up.contains("ASCII")
+        || up.contains("UTF8")
+        || up.contains("UTF16")
+        || up == "UTF"
+}
+
+/// Encode text for a writer chain — the mirror of cs_decode. UTF-16
+/// emits big-endian units per the java default; unrepresentable
+/// characters in latin-1/ascii become '?' exactly like the JDK
+/// encoder replacement.
+fn cs_encode(cs: &str, t: &str) -> Vec<u8> {
+    let up = cs.to_uppercase().replace('-', "").replace('_', "");
+    if crate::jdk::lang::legacy_encoding_of(&up).is_some() {
+        return crate::jdk::lang::charset_encode(t, &up);
+    }
+    if up.contains("88591") || up.contains("LATIN1") {
+        return t
+            .chars()
+            .map(|c| if (c as u32) < 0x100 { c as u8 } else { b'?' })
+            .collect();
+    }
+    if up.contains("ASCII") {
+        return t
+            .chars()
+            .map(|c| if (c as u32) < 0x80 { c as u8 } else { b'?' })
+            .collect();
+    }
+    if up.contains("UTF16") {
+        let mut out = Vec::with_capacity(t.len() * 2);
+        for u in t.encode_utf16() {
+            out.extend_from_slice(&u.to_be_bytes());
+        }
+        return out;
+    }
+    t.as_bytes().to_vec()
+}
+
 fn cs_decode(cs: &str, bytes: &[u8], eoi: bool) -> (String, usize) {
     // legacy CJK/Windows encodings share lang.rs's encoding_rs-backed
     // decoder — streaming chunk boundaries are byte-exact for the
@@ -41162,6 +41280,101 @@ mod json_stringer_tests {
 
 
 #[cfg(test)]
+mod stream_charset_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn scvm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// OutputStreamWriter encodes through the named charset: UTF-8 for
+    /// non-ASCII.
+    #[test]
+    fn probe_osw_utf8_encoding() {
+        let mut vm = scvm();
+        let sink = host(&mut vm, "Ljava/io/ByteArrayOutputStream;", HostState::Bytes(std::rc::Rc::new(Vec::new()), 0));
+        let cs = jstr(&mut vm, "UTF-8");
+        let w = host(&mut vm, "Ljava/io/OutputStreamWriter;", HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/OutputStreamWriter;", "<init>", "(Ljava/io/OutputStream;Ljava/lang/String;)V", &[w, sink, cs]);
+        let t = jstr(&mut vm, "é");
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/OutputStreamWriter;", "write", "(Ljava/lang/String;)V", &[w, t]);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/OutputStreamWriter;", "flush", "", &[w]);
+        if let V::Ref(h) = sink {
+            if let Some(crate::value::Obj::Host { state: crate::value::HostState::Bytes(b, _), .. }) = vm.heap.get(h) {
+                let bytes = b.as_ref().clone();
+                assert_eq!(bytes, vec![0xC3, 0xA9], "é is two utf8 bytes, got {bytes:?}");
+                return;
+            }
+        }
+        panic!("sink missing");
+    }
+
+    /// InputStreamReader decodes utf8 bytes back to chars.
+    #[test]
+    fn probe_isr_utf8_decoding() {
+        let mut vm = scvm();
+        let bytes = vm.alloc_array("B", vec![V::I32(0xC3), V::I32(0xA9)]);
+        let bais = host(&mut vm, "Ljava/io/ByteArrayInputStream;", HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/ByteArrayInputStream;", "<init>", "([B)V", &[bais, bytes]);
+        let cs = jstr(&mut vm, "UTF-8");
+        let r = host(&mut vm, "Ljava/io/InputStreamReader;", HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/InputStreamReader;", "<init>", "(Ljava/io/InputStream;Ljava/lang/String;)V", &[r, bais, cs]);
+        let g = crate::jdk::call(&mut vm, "Ljava/io/InputStreamReader;", "read", "()I", &[r]);
+        match g {
+            Ok(Some(Some(V::I32(n)))) => assert_eq!(n, 0xE9, "decodes to é"),
+            other => panic!("read unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+
+    /// ISO-8859-1 is byte-per-char identity for the low range.
+    #[test]
+    fn probe_latin1_identity() {
+        let mut vm = scvm();
+        let sink = host(&mut vm, "Ljava/io/ByteArrayOutputStream;", HostState::Bytes(std::rc::Rc::new(Vec::new()), 0));
+        let cs = jstr(&mut vm, "ISO-8859-1");
+        let w = host(&mut vm, "Ljava/io/OutputStreamWriter;", HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/OutputStreamWriter;", "<init>", "(Ljava/io/OutputStream;Ljava/lang/String;)V", &[w, sink, cs]);
+        let t = jstr(&mut vm, "é");
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/OutputStreamWriter;", "write", "(Ljava/lang/String;)V", &[w, t]);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/OutputStreamWriter;", "flush", "", &[w]);
+        if let V::Ref(h) = sink {
+            if let Some(crate::value::Obj::Host { state: crate::value::HostState::Bytes(b, _), .. }) = vm.heap.get(h) {
+                let bytes = b.as_ref().clone();
+                assert_eq!(bytes, vec![0xE9], "latin-1 single byte, got {bytes:?}");
+                return;
+            }
+        }
+        panic!("sink missing");
+    }
+
+    /// java contract: OutputStreamWriter with an unknown charset throws
+    /// UnsupportedEncodingException at construction.
+    #[test]
+    fn probe_osw_unknown_charset_throws() {
+        let mut vm = scvm();
+        let sink = host(&mut vm, "Ljava/io/ByteArrayOutputStream;", HostState::Bytes(std::rc::Rc::new(Vec::new()), 0));
+        let cs = jstr(&mut vm, "X-NOPE");
+        let w = host(&mut vm, "Ljava/io/OutputStreamWriter;", HostState::Empty);
+        let r = crate::jdk::call(&mut vm, "Ljava/io/OutputStreamWriter;", "<init>", "(Ljava/io/OutputStream;Ljava/lang/String;)V", &[w, sink, cs]);
+        // throw at construction or first write — the contract surface
+        if !matches!(r, Err(_)) {
+            let t = jstr(&mut vm, "x");
+            let r2 = crate::jdk::call(&mut vm, "Ljava/io/OutputStreamWriter;", "write", "(Ljava/lang/String;)V", &[w, t]);
+            assert!(matches!(r2, Err(_)), "unknown charset must throw at ctor or first write");
+        }
+    }
+}
+
 mod print_stream_probe_tests {
     use crate::jdk::*;
     use crate::V;
