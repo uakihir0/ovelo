@@ -47593,3 +47593,5 @@ cont.7633 — evil.spin negative: SPIN/ADD chrome renders but THE WHEEL CANVAS I
 cont.7634 — theitaliansaid POSITIVE render: colorful proverb cards (IT+EN) + star icons render correctly (left-clip text). tunerly negative: severe measure blow-up, oversized widgets. smp dark sparse.
 
 cont.7635 — fastdraw nocap (window never appeared — launch negative).
+
+cont.7636 — wortmuehle CONFIRMED custom-canvas hit-negative: clean timing test (tap at script-4s, pre-cap before, post-cap after) 100% pixel-identical; tapview/clickview both no-match (canvas-drawn text not in view tree). Board+letter tiles render hi-fi though. HARNESS LESSONS from tools/input-harness/README.md: (1) `capture` is NOT a script command — silent no-op, all script capture lines were void; (2) `clickview` bypasses hit-testing via performClick — usable to distinguish hit-frame defects from callback defects; (3) `waitidle` is the settle primitive; (4) coordinate conversion must use content-region proportion (logical 360x780), fixed tables are stale.
