@@ -47547,3 +47547,5 @@ fall through to host_dlsym. When extending shims, enumerate the WHOLE
 family (check the guest's imports with nm/otool -I style scans).
 
 cont.7615 — vocabletrainer: beta dialog TLDR dismiss chain VERIFIED (dialog-button hit works in View app) BUT START NEW SESSION no transition — likely empty wordlist gate, inconclusive. prose/freifunk sparse shells.
+
+cont.7616 — rentalcalc: SKIP onboarding chain VERIFIED → accurate empty-state main BUT actionbar + icon missing (actionbar-icon render gap), chain blocked at create. sleeptimer dark contentful. tranquilstopwatch black.
