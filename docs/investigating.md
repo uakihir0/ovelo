@@ -47803,3 +47803,5 @@ asserting all four probe lines, registered in run-all-gates.sh.
 **Impact beyond feeder**: every java.io consumer that peeks — tagsoup
 (feeder HTML->plaintext), lexer-style parsers, and any app using
 PushbackReader/FilterReader chains — was silently corrupting input.
+
+cont.7672 (this session, defects #66/#67 + shallow census): String(char[],off,len) constructor clamped negative offsets AND silently truncated over-end ranges via take() — converting a bad range into corrupt string CONTENT rather than StringIndexOutOfBoundsException (defect #66); the [B overload family already threw correctly, [C was the hole. String.codePointCount clamped negative start/end to zero and answered a plausible count for garbage ranges (defect #67). Both pinned with valid-path companions. Shallow-throw census 5.02/1243ns floor intact (lane best 1030ns) gzipped to docs/evidence/shallow-confirm-cont7672.log.gz. Suite 1692 green.
