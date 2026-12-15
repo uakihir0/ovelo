@@ -46705,6 +46705,9 @@ cont.7382 — jrpn chain positive + render negative: "Dismiss Message Forever" f
 
 cont.7370 — ref census 8.00 (765ns) — evidence ref-confirm-cont7370.log.gz. Lane saturation audit documented (negative results, do not re-litigate): BigDecimal exact division with non-terminating detection + rounding modes pinned; charset canonical names + Shift_JIS oracle bytes pinned; stream write gzip roundtrips pinned; kser escape pinned; MUTF-8 PUA escape mapping deep-pinned. Unit-level seams after 11 defects are genuinely mined out — continuing rotations plus exploratory probes at reduced frequency; considering medium-depth items (iterative JsonReader rewrite) as future candidates.
 
+cont.7371 — deep census 7.02 (1944ns) evidence deep-confirm-cont7371.log.gz. DEFECT FIXED: java.text.Normalizer was identity — normalize() returned input unchanged and isNormalized always true, corrupting every combining-sequence canonicalization (NFC(e+U+0301) must compose to U+00E9; katakana dakuten composition U+30AB+U+3099→U+30AC broken). Implemented real NFC/NFD/NFKC/NFKD via the already-present unicode-normalization dependency; form selection reads the enum constant's StrBuf name. Pin normalizer_nfc_nfd_combining_sequences green (compose/decompose/jp). Defect count this era: 12.
+cont.7371b — documented divergence: Pattern.compile CANON_EQ (128) flag is parsed into the flags bitmask but has no matching implementation (needs text-level normalization at match time across matcher/split/replace surfaces); extremely rare in real apps, noted here so it is not re-litigated as a defect mine.
+
 cont.7383 — hikar correct landscape chrome + correct status telemetry but main terrain/GL view black (GL-surface negative family).
 cont.7384 — onpc mixed: correct receiver chrome + correct not-connected state but heavy overlap (search dialog layering specimen).
 
