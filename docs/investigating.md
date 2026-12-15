@@ -46361,3 +46361,5 @@ cont.7306 — quaap.primary GAME #39 FULL LOOP: student picker → subject picke
 cont.7307 — oceannex mixed negative: correct branding/version but token-field overlaps help text (overlap family specimen).
 
 cont.7308 — oeffi (MAJOR transit) chain positive: region picker correct with network logos DB/BVG/VBB/VGN → BVG selection commits to correct Nearby Stations screen with correct no-location degradation (Cannot acquire device location — correct hardware-less behavior) + correct attribution footer.
+
+cont.7309 — easydice correct empty-state (select-dice prompt + RESET/ROLL controls).
