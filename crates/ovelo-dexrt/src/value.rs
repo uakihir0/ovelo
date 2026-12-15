@@ -207,6 +207,8 @@ pub enum DigestState {
     Md5(md5::Md5),
     /// SHA-1.
     Sha1(sha1::Sha1),
+    /// SHA-224.
+    Sha224(sha2::Sha224),
     /// SHA-256.
     Sha256(sha2::Sha256),
     /// SHA-384.
