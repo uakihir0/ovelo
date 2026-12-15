@@ -48320,3 +48320,14 @@ honest caveat: relaunch shows the empty placeholder, but the probe kills
 with SIGKILL which never fires onPause/onDestroy where Fossify saves —
 harness artifact, not evidence of a save defect. A graceful-exit probe
 path is needed for any save-on-pause verification.
+
+cont.7751 — Fossify suite depth: Gallery enumerates media folders —
+'Pictures' folder tile with correct item count '4' (media-store
+enumeration pipeline live) but the folder thumbnail shows the GREEN-
+STRIPED decode defect — cross-confirms the music-player artwork defect
+family reaches gallery thumbnails too (lane item still open). Music
+Player deeply functional: folder list 'Download — 1 Track'/'Music — 3
+Tracks' real enumeration, bottom player bar shows loaded track
+'qso-again--2026-12-12--07:10:33' with headphone icon and play button,
+full bottom nav Playlists/Folders/Artists/Albums/Tracks. Playback
+itself not yet reverified this window.
