@@ -11278,6 +11278,33 @@ mod chk_shim_tests {
         assert_eq!(rc, 0, "UDP connect to loopback succeeds through the translation");
         unsafe { close(fd) };
     }
+
+    /// connect AF_INET6 translation pin (cont.7266): Linux AF_INET6
+    /// is 10, Darwin's is 30 — the shim must rewrite the family byte
+    /// or the connect fails with EAFNOSUPPORT. A UDP6 connect to
+    /// loopback succeeds only when the family is translated.
+    #[test]
+    fn sh_connect_translates_linux_af_inet6_family() {
+        unsafe extern "C" {
+            fn socket(domain: i32, typ: i32, protocol: i32) -> i32;
+            fn close(fd: i32) -> i32;
+        }
+        // Darwin AF_INET6 socket — the shim connects it with a
+        // LINUX-format sockaddr_in6 (family 10).
+        let fd = unsafe { socket(30, 2, 0) };
+        assert!(fd >= 0, "INET6 datagram socket");
+        // Linux sockaddr_in6 (28 bytes): family u16 LE = 10, port BE,
+        // flowinfo, addr ::1 (last byte 1), scope id.
+        let mut addr = [0u8; 28];
+        addr[0] = 10;
+        addr[1] = 0;
+        addr[2] = 0;
+        addr[3] = 9;
+        addr[23] = 1; // ::1 — address field is bytes 8-23, loopback last byte
+        let rc = super::sh_connect(fd, addr.as_ptr() as usize, 28);
+        assert_eq!(rc, 0, "UDP6 connect to loopback succeeds through family translation");
+        unsafe { close(fd) };
+    }
 }
 
 #[cfg(test)]
