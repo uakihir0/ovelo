@@ -3902,6 +3902,7 @@ mod time_probe_tests {
     }
 }
 
+#[cfg(test)]
 mod tests {
     use super::*;
     use ovelo_dex::testdex::*;

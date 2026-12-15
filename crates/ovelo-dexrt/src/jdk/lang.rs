@@ -13758,6 +13758,7 @@ mod string_contract_probe_tests {
     }
 }
 
+#[cfg(test)]
 mod unicode_block_tests {
     use super::*;
     use ovelo_dex::testdex::{build, C, M};
