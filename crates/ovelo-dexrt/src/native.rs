@@ -11855,6 +11855,76 @@ mod chk_shim_tests {
         let rc2 = super::sh_alooper_poll_once(80, 0, 0, 0);
         assert_eq!(rc2, -3, "drained wake does not re-fire, got {rc2}");
     }
+
+    /// asset read/seek semantics pin (cont.7284): the AAsset emulation
+    /// must clamp reads at end-of-data and implement SEEK_SET/CUR/END
+    /// arithmetic with out-of-range rejection — games stream assets
+    /// with seek+read patterns that corrupt silently if the offsets
+    /// drift.
+    #[test]
+    fn sh_asset_seek_and_read_clamp_correctly() {
+        let data: Vec<u8> = (0u8..100).collect();
+        let token = {
+            let mut m = super::AASSETS.lock().unwrap();
+            let t = m.keys().max().unwrap_or(&0) + 1;
+            m.insert(t, (data, 0));
+            t
+        };
+        assert_eq!(super::sh_asset_len(token), 100, "length reported");
+        // Read 30 bytes from start
+        let mut buf = [0u8; 64];
+        let n = super::sh_asset_read(token, buf.as_mut_ptr() as usize, 30);
+        assert_eq!(n, 30);
+        assert_eq!(buf[0], 0);
+        assert_eq!(buf[29], 29);
+        // SEEK_CUR +10 → position 40
+        assert_eq!(super::sh_asset_seek(token, 10, 1), 40);
+        // SEEK_SET to 90, read 30 → clamped to 10 bytes
+        assert_eq!(super::sh_asset_seek(token, 90, 0), 90);
+        let n2 = super::sh_asset_read(token, buf.as_mut_ptr() as usize, 30);
+        assert_eq!(n2, 10, "read clamps at end of data");
+        assert_eq!(buf[0], 90);
+        assert_eq!(buf[9], 99);
+        // SEEK_END -5 → position 95
+        assert_eq!(super::sh_asset_seek(token, -5, 2), 95);
+        // Out-of-range rejected
+        assert_eq!(super::sh_asset_seek(token, 200, 0), -1, "beyond-end rejected");
+        assert_eq!(super::sh_asset_seek(token, -200, 0), -1, "negative rejected");
+        super::sh_asset_close(token);
+    }
+
+    /// epoll_ctl DEL semantics pin (cont.7285): after DEL the fd must
+    /// no longer surface in epoll_wait even when readable — a shim that
+    /// leaks the registration makes the guest spin on dead fds after
+    /// close, the classic epoll-use-after-remove failure.
+    #[test]
+    fn sh_epoll_ctl_del_stops_events_from_surfacing() {
+        unsafe extern "C" {
+            fn pipe(fds: *mut i32) -> i32;
+            fn close(fd: i32) -> i32;
+        }
+        let epfd = super::sh_epoll_create1(0);
+        assert!(epfd >= 0);
+        let mut fds = [0i32; 2];
+        assert_eq!(unsafe { pipe(fds.as_mut_ptr()) }, 0);
+        let mut ev = [0u8; 16];
+        unsafe {
+            (ev.as_mut_ptr() as *mut u32).write_unaligned(0x1);
+            ((ev.as_mut_ptr() as usize + 8) as *mut u64).write_unaligned(0x42);
+        }
+        assert_eq!(super::sh_epoll_ctl(epfd, 1, fds[0], ev.as_ptr() as usize), 0);
+        // Delete the registration, THEN make the pipe readable.
+        assert_eq!(super::sh_epoll_ctl(epfd, 2, fds[0], 0), 0, "DEL succeeds");
+        super::sh_write(fds[1], b"x".as_ptr() as usize, 1);
+        let mut out = [0u8; 16];
+        let n = super::sh_epoll_wait(epfd, out.as_mut_ptr() as usize, 1, 100);
+        assert_eq!(n, 0, "deleted registration must not surface, got {n}");
+        unsafe {
+            close(fds[0]);
+            close(fds[1]);
+            close(epfd);
+        }
+    }
 }
 
 #[cfg(test)]
