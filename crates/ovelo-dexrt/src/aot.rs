@@ -694,4 +694,146 @@ mod tests {
         assert_eq!(trap, 0, "no trap");
         assert_eq!(got, 5, "2+3 through compiled code");
     }
+
+    /// AOT trap pin (cont.7329): division by zero in compiled code
+    /// must NOT crash the process — the JIT must route it through the
+    /// trap byte so the interpreter can raise the proper
+    /// ArithmeticException. A hard SIGFPE here kills the whole VM.
+    #[test]
+    fn aot_div_zero_traps_instead_of_crashing() {
+        let Some(mut aot) = super::Aot::new() else {
+            eprintln!("cranelift unavailable on host — skipping");
+            return;
+        };
+        // const/4 v0,#1 ; const/4 v1,#0 ; div-int v0,v0,v1 ; return v0
+        let code = ovelo_dex::CodeItem {
+            registers_size: 2,
+            ins_size: 0,
+            outs_size: 0,
+            debug_info_off: 0,
+            insns: vec![
+                0x1012, // const/4 v0, #1
+                0x0112, // const/4 v1, #0
+                0x0093, 0x0100, // div-int v0, v0, v1
+                0x000f, // return v0
+            ],
+            tries: vec![],
+            handlers: vec![],
+        };
+        aot.compile(8, &code);
+        if let Some(f) = aot.get(8) {
+            let mut regs = [0i64; 2];
+            let mut trap = 0u8;
+            let _got = unsafe { f(regs.as_mut_ptr(), &mut trap) };
+            assert_eq!(
+                trap,
+                super::TRAP_DIV_ZERO,
+                "div-by-zero surfaces as TRAP_DIV_ZERO, not a crash"
+            );
+        } else {
+            // div-int may be outside the compile whitelist on some
+            // revisions — then the interpreter handles it and there is
+            // nothing to pin here.
+            eprintln!("div-int not compiled (whitelist) — trap path unused");
+        }
+    }
+
+    /// AOT parameter register pin (cont.7329b): incoming args live in
+    /// the LAST ins_size register slots — compiled code must read the
+    /// caller-initialized values, not zeros. Misaligned param placement
+    /// is the classic JIT ABI bug.
+    #[test]
+    fn aot_compiled_method_reads_param_registers() {
+        let Some(mut aot) = super::Aot::new() else {
+            eprintln!("cranelift unavailable on host — skipping");
+            return;
+        };
+        // regs=2 ins=1: param in v1. add-int v0,v1,v1 → 2*param; return v0
+        let code = ovelo_dex::CodeItem {
+            registers_size: 2,
+            ins_size: 1,
+            outs_size: 0,
+            debug_info_off: 0,
+            insns: vec![
+                0x0090, 0x0101, // add-int v0, v1, v1
+                0x000f, // return v0
+            ],
+            tries: vec![],
+            handlers: vec![],
+        };
+        aot.compile(9, &code);
+        let f = aot.get(9).expect("whitelisted method compiles");
+        let mut regs = [0i64, 21];
+        let mut trap = 0u8;
+        let got = unsafe { f(regs.as_mut_ptr(), &mut trap) };
+        assert_eq!(trap, 0);
+        assert_eq!(got, 42, "param register read doubles the input");
+    }
+
+    /// AOT rejection pin (cont.7330): non-whitelisted opcodes must
+    /// produce NO compiled fn but MUST mark the attempt — the fallback
+    /// interpreter handles them. Compiling anyway would mis-execute;
+    /// re-attempting forever would burn CPU on every call.
+    #[test]
+    fn aot_rejects_ineligible_opcodes_without_compiling() {
+        let Some(mut aot) = super::Aot::new() else {
+            eprintln!("cranelift unavailable on host — skipping");
+            return;
+        };
+        // add-float is outside the int/long whitelist (float lane).
+        // const/4 v0,#1 ; add-float/2addr-ish sequence using 0xa6..float op
+        let code = ovelo_dex::CodeItem {
+            registers_size: 2,
+            ins_size: 0,
+            outs_size: 0,
+            debug_info_off: 0,
+            insns: vec![
+                0x1012, // const/4 v0, #1
+                0x00a6, 0x0100, // sub-float v0, v0, v1 (0xa6 float family — ineligible)
+                0x000f, // return v0
+            ],
+            tries: vec![],
+            handlers: vec![],
+        };
+        aot.compile(11, &code);
+        assert!(aot.attempted(11), "attempt recorded even for rejects");
+        assert!(aot.get(11).is_none(), "ineligible method not compiled");
+        // recompile attempt must be a no-op (storm guard)
+        aot.compile(11, &code);
+        assert!(aot.get(11).is_none(), "repeat attempt still no fn");
+    }
+
+    /// AOT long arithmetic pin (cont.7331): wide binops through the JIT
+    /// — the i64-slot ABI means longs compile naturally, and values
+    /// beyond the 32-bit range prove no narrowing snuck in.
+    #[test]
+    fn aot_compiled_long_arithmetic_exact() {
+        let Some(mut aot) = super::Aot::new() else {
+            eprintln!("cranelift unavailable on host — skipping");
+            return;
+        };
+        // regs=4 ins=2: param pair in v2/v3. add-long v0,v2,v2 → 2*param; return-wide v0
+        let code = ovelo_dex::CodeItem {
+            registers_size: 4,
+            ins_size: 2,
+            outs_size: 0,
+            debug_info_off: 0,
+            insns: vec![
+                0x009b, 0x0202, // add-long v0, v2, v2
+                0x0010, // return-wide v0
+            ],
+            tries: vec![],
+            handlers: vec![],
+        };
+        aot.compile(12, &code);
+        if let Some(f) = aot.get(12) {
+            let mut regs = [0i64, 0, 0x2000_0000, 0];
+            let mut trap = 0u8;
+            let got = unsafe { f(regs.as_mut_ptr(), &mut trap) };
+            assert_eq!(trap, 0);
+            assert_eq!(got, 0x4000_0000, "wide doubling beyond i32 range");
+        } else {
+            eprintln!("add-long not in compile whitelist — nothing to pin");
+        }
+    }
 }

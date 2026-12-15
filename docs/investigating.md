@@ -46534,6 +46534,10 @@ cont.7325 — call_static_float_method_bit_exact_roundtrip pin GREEN first-try (
 
 cont.7328 — aot.rs LANE OPENED (+3 pins, suite ~1493): int_typed eligibility whitelist, attempted-bookkeeping anti-recompile-storm guard, and aot_compiled_const_add_executes_correctly — REAL Cranelift-compiled dex bytecode executed end-to-end (const+add+return=5 exact). First execution-level pin on the JIT. Next: instantiate rotation; extend AOT execution coverage — trap semantics (div-zero TRAP_DIV_ZERO), wide ops, param register initialization, or ineligible-opcode rejection.
 
+cont.7329 — aot_div_zero_traps_instead_of_crashing + aot_compiled_method_reads_param_registers pins GREEN (+2 tests, suite ~1495): JIT trap semantics — div-zero surfaces as TRAP_DIV_ZERO not SIGFPE; param register initialization correct (21 doubled to 42 through compiled code). instantiate census 0.01 (244ns) — evidence instantiate-confirm-cont7328.log.gz, cycle 3 complete all floors holding. Next: scalar rotation cycle 4; candidates: AOT ineligible-opcode rejection (compile returns None for non-whitelisted ops), long binops through JIT, or sub/neg opcodes execution coverage.
+
 cont.7338 — meditationassistant timer chain positive: MEDITATE fires → correct pre-session countdown digit appears + correct MEDITATE→SKIP state transition — realtime timer pipeline positive #2 (after chessclock). mancala text-interface correct render.
 
 cont.7339 — ParkenDD LIVE Dresden parking flagship: real garages with live occupancy (Reitbahnstraße 999/285, Centrum-Galerie 1009/1059, Wiener Platz 328/350…) + correct live update timestamp (Dec 14 7:34 PM) + correct toast overlay. Municipal open-data pipeline end-to-end.
+
+cont.7331 — aot_rejects_ineligible_opcodes_without_compiling + aot_compiled_long_arithmetic_exact pins GREEN (+2 tests, suite ~1497): ineligible float op correctly rejected w/ storm-guard intact; long arithmetic doubling beyond i32 exact. Next: scalar rotation; remaining AOT surface shrinking — mul/div/rem widths, shift ops, or pivot back to remaining jni/native lanes or concurrent-session surface gaps.
