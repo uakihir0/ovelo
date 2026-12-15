@@ -47654,3 +47654,5 @@ cont.7645 — libreipsum positive render: correct lorem generation + Sentences/P
 cont.7646 — deadhash inconclusive: input field tap missed (left-clip layout breaks coord guesses); tapview CALCULATE matched but with INCONSISTENT frame-vs-center (frame=234,0,328,48 but center=(281,285)) — hit-frame reporting defect specimen. No hash computed.
 
 cont.7647 — qonvert negative-ish: keypad taps pixel-identical (clean timing) + tapview "7" no-match — custom keypad input blocked. Hi-fi converter UI renders though.
+
+cont.7648 — secuso solitaire: tapview NEXT advances pager partially but final page renders half-scrolled (content horizontally clipped mid-transition — viewpager-stall evidence) and OKAY never fires. Blocked by viewpager-stall family. shoppinglistcalc dark moderate. Coordinate-conversion measurement: capture 428x880, black chrome rows 0-25, content y 26-880 (height 854) → correct conversion logical_y=(py-26)*780/854, logical_x=px*360/428. Refinement marginal vs prior heuristic; qonvert keypad failure is genuine hit-negative not coordinate error.
