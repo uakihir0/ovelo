@@ -5421,6 +5421,94 @@ mod currency_tests {
 }
 
 #[cfg(test)]
+mod bitset_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn bvm2() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const BS: &str = "Ljava/util/BitSet;";
+
+    /// set/get roundtrip.
+    #[test]
+    fn probe_bitset_set_get() {
+        let mut vm = bvm2();
+        let b = host(&mut vm, BS, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, BS, "set", "(I)V", &[b, V::I32(5)]);
+        let g5 = crate::jdk::call(&mut vm, BS, "get", "(I)Z", &[b, V::I32(5)]);
+        let g4 = crate::jdk::call(&mut vm, BS, "get", "(I)Z", &[b, V::I32(4)]);
+        assert!(matches!(g5, Ok(Some(Some(V::I32(1))))), "bit 5 set");
+        assert!(matches!(g4, Ok(Some(Some(V::I32(0))))), "bit 4 clear");
+    }
+
+    /// cardinality counts set bits.
+    #[test]
+    fn probe_bitset_cardinality() {
+        let mut vm = bvm2();
+        let b = host(&mut vm, BS, HostState::Empty);
+        for i in [3, 5, 70] {
+            let _ = crate::jdk::call(&mut vm, BS, "set", "(I)V", &[b, V::I32(i)]);
+        }
+        let r = crate::jdk::call(&mut vm, BS, "cardinality", "()I", &[b]);
+        assert!(matches!(r, Ok(Some(Some(V::I32(3))))), "3 bits");
+    }
+
+    /// flip toggles.
+    #[test]
+    fn probe_bitset_flip() {
+        let mut vm = bvm2();
+        let b = host(&mut vm, BS, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, BS, "flip", "(I)V", &[b, V::I32(2)]);
+        let g1 = crate::jdk::call(&mut vm, BS, "get", "(I)Z", &[b, V::I32(2)]);
+        assert!(matches!(g1, Ok(Some(Some(V::I32(1))))), "flipped on");
+        let _ = crate::jdk::call(&mut vm, BS, "flip", "(I)V", &[b, V::I32(2)]);
+        let g2 = crate::jdk::call(&mut vm, BS, "get", "(I)Z", &[b, V::I32(2)]);
+        assert!(matches!(g2, Ok(Some(Some(V::I32(0))))), "flipped off");
+    }
+
+    /// nextSetBit finds the next set bit at-or-after an index.
+    #[test]
+    fn probe_bitset_next_set_bit() {
+        let mut vm = bvm2();
+        let b = host(&mut vm, BS, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, BS, "set", "(I)V", &[b, V::I32(10)]);
+        let r = crate::jdk::call(&mut vm, BS, "nextSetBit", "(I)I", &[b, V::I32(0)]);
+        assert!(matches!(r, Ok(Some(Some(V::I32(10))))), "finds bit 10");
+        let r2 = crate::jdk::call(&mut vm, BS, "nextSetBit", "(I)I", &[b, V::I32(11)]);
+        assert!(matches!(r2, Ok(Some(Some(V::I32(-1))))), "none after");
+    }
+
+    /// java contract: set(negative) throws IndexOutOfBounds.
+    #[test]
+    fn probe_bitset_negative_set_throws() {
+        let mut vm = bvm2();
+        let b = host(&mut vm, BS, HostState::Empty);
+        let r = crate::jdk::call(&mut vm, BS, "set", "(I)V", &[b, V::I32(-1)]);
+        assert!(matches!(r, Err(_)), "negative index must throw");
+    }
+
+    /// high bits beyond 64 work — multi-word storage.
+    #[test]
+    fn probe_bitset_high_bits() {
+        let mut vm = bvm2();
+        let b = host(&mut vm, BS, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, BS, "set", "(I)V", &[b, V::I32(200)]);
+        let g = crate::jdk::call(&mut vm, BS, "get", "(I)Z", &[b, V::I32(200)]);
+        assert!(matches!(g, Ok(Some(Some(V::I32(1))))), "bit 200 works");
+    }
+}
+
 mod uuid_probe_tests {
     use crate::jdk::*;
     use crate::V;

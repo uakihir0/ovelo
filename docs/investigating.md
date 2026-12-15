@@ -48886,3 +48886,5 @@ with checkmark. Password field focus tap missed (coordinate aim) so
 the full connect attempt is unverified. Fidelity defects: right-edge
 text clipping (CANCE L, CONNEC), password-toggle icon overlapping the
 Password label, button icon misalignment on onboarding.
+
+cont.7789: defect #132 closed — String.getBytes(charsetName) silently fell to the UTF-8 default for unknown charset names instead of throwing UnsupportedEncodingException, producing wrongly-encoded bytes with no signal. Now throws exactly per java (validated only when a name is passed; no-arg stays UTF-8 by contract). BitSet contracts all healthy (set/get/cardinality/flip/nextSetBit/negative-throws/high-bits). string compareTo signs/equals-null-false/intern healthy. Suite 2085.

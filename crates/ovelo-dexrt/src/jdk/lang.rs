@@ -2407,6 +2407,27 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
                 .get(1)
                 .and_then(|v| sv(vm, *v))
                 .unwrap_or_else(|| "UTF-8".to_string());
+            // java: UnsupportedEncodingException for an unknown charset
+            // name — silently falling to the UTF-8 default produced
+            // wrongly-encoded bytes with no signal (defect #132). Only
+            // validated when the caller actually passed a name; the
+            // no-arg form is UTF-8 by contract.
+            if args.len() > 1 {
+                let norm = cs.to_ascii_lowercase().replace(['-', '_'], "");
+                let known = legacy_encoding_of(&cs).is_some()
+                    || matches!(
+                        norm.as_str(),
+                        "iso88591" | "latin1" | "88591" | "usascii" | "ascii"
+                            | "utf8" | "utf16" | "utf16be" | "utf16le"
+                            | "utf32" | "utf32be" | "utf32le"
+                    );
+                if !known {
+                    return Err(vm.throw_builtin(
+                        "Ljava/io/UnsupportedEncodingException;",
+                        &cs,
+                    ));
+                }
+            }
             let bs: Vec<V> = charset_encode(&t, &cs)
                 .into_iter()
                 .map(|b| V::I32(b as i8 as i32))
@@ -14563,6 +14584,109 @@ mod charset_edge_probe_tests {
 }
 
 #[cfg(test)]
+mod string_bytes_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn sbvm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const STR: &str = "Ljava/lang/String;";
+
+    /// getBytes("UTF-8") encodes non-ascii as multibyte.
+    #[test]
+    fn probe_getbytes_utf8_multibyte() {
+        let mut vm = sbvm();
+        let t = jstr(&mut vm, "é");
+        let cs = jstr(&mut vm, "UTF-8");
+        let r = crate::jdk::call(&mut vm, STR, "getBytes", "(Ljava/lang/String;)[B", &[t, cs]);
+        match r {
+            Ok(Some(Some(V::Ref(h)))) => match vm.heap.get(h) {
+                Some(Obj::Array { data, .. }) => assert_eq!(data.len(), 2, "é is 2 utf8 bytes"),
+                _ => panic!("not array"),
+            },
+            _ => panic!("getBytes unresolved"),
+        }
+    }
+
+    /// ascii string roundtrips through getBytes/new String exactly.
+    #[test]
+    fn probe_bytes_roundtrip_ascii() {
+        let mut vm = sbvm();
+        let t = jstr(&mut vm, "hello");
+        let cs = jstr(&mut vm, "UTF-8");
+        let r = crate::jdk::call(&mut vm, STR, "getBytes", "(Ljava/lang/String;)[B", &[t, cs]);
+        match r {
+            Ok(Some(Some(bytes))) => {
+                // construct new String(bytes) — ctor emulation lane
+                let s2 = host(&mut vm, STR, HostState::Empty);
+                let _ = crate::jdk::call(&mut vm, STR, "<init>", "([B)V", &[s2, bytes]);
+                let cmp = crate::jdk::call(&mut vm, STR, "equals", "(Ljava/lang/Object;)Z", &[s2, t]);
+                assert!(matches!(cmp, Ok(Some(Some(V::I32(1))))), "roundtrip equal");
+            }
+            _ => panic!("getBytes unresolved"),
+        }
+    }
+
+    /// java contract: getBytes with unknown charset throws UnsupportedEncodingException.
+    #[test]
+    fn probe_getbytes_unknown_charset_throws() {
+        let mut vm = sbvm();
+        let t = jstr(&mut vm, "x");
+        let cs = jstr(&mut vm, "NOT-A-CHARSET");
+        let r = crate::jdk::call(&mut vm, STR, "getBytes", "(Ljava/lang/String;)[B", &[t, cs]);
+        assert!(matches!(r, Err(_)), "unknown charset must throw");
+    }
+
+    /// java contract: equals(null) is false, not throw.
+    #[test]
+    fn probe_string_equals_null_false() {
+        let mut vm = sbvm();
+        let t = jstr(&mut vm, "x");
+        let r = crate::jdk::call(&mut vm, STR, "equals", "(Ljava/lang/Object;)Z", &[t, V::Ref(0)]);
+        assert!(matches!(r, Ok(Some(Some(V::I32(0))))), "null not equal");
+    }
+
+    /// compareTo ordering sign matches java.
+    #[test]
+    fn probe_string_compareto_signs() {
+        let mut vm = sbvm();
+        let a = jstr(&mut vm, "apple");
+        let b = jstr(&mut vm, "banana");
+        let r1 = crate::jdk::call(&mut vm, STR, "compareTo", "(Ljava/lang/String;)I", &[a, b]);
+        let r2 = crate::jdk::call(&mut vm, STR, "compareTo", "(Ljava/lang/String;)I", &[b, a]);
+        match (r1, r2) {
+            (Ok(Some(Some(V::I32(x)))), Ok(Some(Some(V::I32(y))))) => {
+                assert!(x < 0, "apple < banana negative");
+                assert!(y > 0, "banana > apple positive");
+            }
+            _ => panic!("compareTo unresolved"),
+        }
+    }
+
+    /// intern() returns canonical equal string.
+    #[test]
+    fn probe_string_intern() {
+        let mut vm = sbvm();
+        let t = jstr(&mut vm, "interned");
+        let r = crate::jdk::call(&mut vm, STR, "intern", "()Ljava/lang/String;", &[t]);
+        match r {
+            Ok(Some(Some(v))) => assert_eq!(v_to_s(&mut vm, v), "interned"),
+            _ => panic!("intern unresolved"),
+        }
+    }
+}
+
 mod string_split_probe_tests {
     use crate::jdk::*;
     use crate::V;
