@@ -47575,3 +47575,5 @@ cont.7624 — ademar.bitac FULL NETWORK CHAIN VERIFIED: CHECK ADDRESS fires (leg
 cont.7625 — truewatcher.tower: abstract board-game canvas renders (circular board + red pieces visible) — input untested. lanternsudoku nocap.
 
 cont.7626 — secuso tapemeasure: onboarding renders with correct explanatory image+text (left-clipped text specimen again). Camera-based, measurement unverifiable. sdcardstoryteller/trains sparse/nocap.
+
+cont.7627 — jrbpsurvey: legacy START/RESUME/TEST render, left-clip text specimen again (4th+ app). ameixamonochrome moderate. stoptheballs re-probe confirms game canvas contentful (already known).
