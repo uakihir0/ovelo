@@ -4714,6 +4714,46 @@ mod currency_tests {
     }
 
     #[test]
+    fn reentrantlock_excludes_interleaved_logical_executions() {
+        // cont.7135 regression: ovelo's cooperative workers interleave
+        // logical executions on one thread identity. Ownership keyed by
+        // the green thread made a foreign interleaved execution look
+        // like reentry — mutual exclusion collapsed. Ownership must key
+        // on the logical execution (runnable): a nested execution
+        // blocks exactly as a separate device thread would.
+        let mut vm = test_vm();
+        let lc = "Ljava/util/concurrent/locks/ReentrantLock;";
+        let lock = crate::jdk::host(&mut vm, lc, HostState::Empty);
+        // Simulate worker-attributed execution: a non-main thread with
+        // a runnable identity.
+        let worker = {
+            let v = crate::jdk::host(&mut vm, "Ljava/lang/Thread;", HostState::Empty);
+            match v { V::Ref(h) => h, _ => panic!("thread host") }
+        };
+        vm.cur_thread = worker;
+        vm.main_thread_h = worker.wrapping_add(999); // distinct main identity
+        vm.cur_runnable = 111;
+        let _ = crate::jdk::call(&mut vm, lc, "lock", "()V", &[lock]);
+        let r = crate::jdk::call(&mut vm, lc, "isHeldByCurrentThread", "()Z", &[lock]);
+        assert!(matches!(r, Ok(Some(Some(V::I32(1))))), "execution A holds");
+        // Interleave: same green thread, different logical execution.
+        vm.cur_runnable = 222;
+        let r = crate::jdk::call(&mut vm, lc, "isHeldByCurrentThread", "()Z", &[lock]);
+        assert!(matches!(r, Ok(Some(Some(V::I32(0))))), "execution B is NOT the owner");
+        let r = crate::jdk::call(&mut vm, lc, "tryLock", "()Z", &[lock]);
+        assert!(matches!(r, Ok(Some(Some(V::I32(0))))), "execution B is excluded");
+        // tryLock failure must not disturb A's holds.
+        vm.cur_runnable = 111;
+        let r = crate::jdk::call(&mut vm, lc, "getHoldCount", "()I", &[lock]);
+        assert!(matches!(r, Ok(Some(Some(V::I32(1))))), "A's hold survives B's failed tryLock");
+        let r = crate::jdk::call(&mut vm, lc, "tryLock", "()Z", &[lock]);
+        assert!(matches!(r, Ok(Some(Some(V::I32(1))))), "A reenters reentrantly");
+        let r = crate::jdk::call(&mut vm, lc, "getHoldCount", "()I", &[lock]);
+        assert!(matches!(r, Ok(Some(Some(V::I32(2))))), "reentrancy counted");
+        vm.cur_runnable = 0;
+    }
+
+    #[test]
     fn primitive_summary_statistics_follow_oracle_value_semantics() {
         let mut vm = test_vm();
         let ic = "Ljava/util/stream/IntStream;";
