@@ -47189,3 +47189,5 @@ cont.7555 — yetcalc VERIFIED ARITHMETIC: tapview 7/+/8/= all fire → display 
 cont.7556 — supershopaholic: gorgeous canvas menu (bash/STATUS HUD visible behind) BUT tapview None AND 5-point coordinate tap grid zero effect — canvas hit-negative confirmed. Pepper&Carrot reader: grid correct but episode thumbnails blank.
 
 cont.7525b — ref census 8.00 (750ns — best yet) evidence ref-confirm-cont7525.log.gz. xml end-to-end namespaced stream pin: element/attr namespace resolution, entity decoding, CDATA literal flow, document bracketing, SAX2 reverse-order prefix unmapping — the full event-stream contract pinned against hand-computed expectations. Suite growing.
+
+cont.7557 — gravityplay: LANDSCAPE game launches directly in-game — nebula canvas + starfield + HUD (gem/heart/alien counters). LIVE SIMULATION PROOF: counters change autonomously across runs (heart 37446→37439→37432 decaying, aliens 71→72→80 spawning) — real-time game loop running. Honest negatives: no player ship visible in frame; pause-button coordinate taps (landscape mapping guess grid) no effect — input UNVERIFIED, NOT counted playable.
