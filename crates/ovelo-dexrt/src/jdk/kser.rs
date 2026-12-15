@@ -485,7 +485,120 @@ fn consume_key_string_dex(vm: &mut Vm, args: &[V]) -> Option<V> {
         .flatten()
 }
 
+fn skip_whitespaces_dex(vm: &mut Vm, args: &[V]) -> Option<V> {
+    let midx = vm
+        .find_method_by_sig(LEXER, "skipWhitespaces", &[])
+        .ok()
+        .flatten()?;
+    vm.invoke_no_host(midx, args.to_vec(), crate::InvokeKind::Virtual)
+        .ok()
+        .flatten()
+}
+
+/// Full ReaderJsonLexer.skipWhitespaces state machine in Rust. The dex
+/// bytecode is:
+///   p = currentPosition
+///   loop { p = prefetchOrEof(p); if p == -1 break
+///          c = source.charAt(p); if isWs(c) { p++ } else break }
+///   currentPosition = p; return p
+/// where prefetchOrEof returns the position unchanged while it is inside
+/// the current window (negative positions included — the sticky EOF -1
+/// compares below any len), and otherwise commits the position, runs the
+/// dex ensureHaveChars refill, and restarts the scan at 0 (or -1 when the
+/// refill leaves an empty buffer at position 0). Batch-scanning the
+/// whitespace run inside one window is exact because prefetchOrEof is the
+/// identity for every in-window position; only window ends and refills
+/// re-enter the protocol. The scan dominates wall time of any large
+/// decodeFromStream — a pretty-printed multi-MB document is mostly
+/// whitespace, one interpreted loop iteration per character.
+fn skip_whitespaces_stream_fast(vm: &mut Vm, args: &[V]) -> Option<V> {
+    let h = this(args);
+    let mut p = lexer_pos(vm, h);
+    let mut refills = 0usize;
+    loop {
+        let Some(source) = lexer_source(vm, h) else {
+            return skip_whitespaces_dex(vm, args);
+        };
+        let len = seq_len(vm, source);
+        if p < len {
+            if p < 0 {
+                // sticky EOF: prefetchOrEof returns the negative position
+                // unchanged and the dex loop breaks on the -1 it can only
+                // be — any other negative is equally terminal here.
+                break;
+            }
+            let scan = (|| {
+                let b = seq_buffer(vm, source)?;
+                if let Some(Obj::Array { data, .. }) = vm.heap.get(b) {
+                    let lim = (len as usize).min(data.len());
+                    let mut i = p as usize;
+                    while i < lim {
+                        match data.get(i) {
+                            Some(v) if matches!(i32v(*v), 32 | 10 | 13 | 9) => i += 1,
+                            Some(_) => return Some(Some(i as i32)),
+                            None => return Some(None),
+                        }
+                    }
+                    Some(None)
+                } else {
+                    None
+                }
+            })();
+            match scan {
+                Some(Some(hit)) => {
+                    p = hit;
+                    break;
+                }
+                Some(None) => {
+                    // consumed whitespace up to the window end — loop back
+                    // into the refill protocol exactly as the dex does.
+                    p = len;
+                    continue;
+                }
+                None => return skip_whitespaces_dex(vm, args),
+            }
+        }
+        // p >= len: prefetchOrEof refill path — commit the position and run
+        // the dex refill, which owns reader/buffer compaction state.
+        refills += 1;
+        if refills > 1_000_000 {
+            return skip_whitespaces_dex(vm, args);
+        }
+        set_lexer_pos(vm, h, p);
+        if invoke_lexer_dex(vm, "ensureHaveChars", &[], vec![V::Ref(h)]).is_none() {
+            return skip_whitespaces_dex(vm, args);
+        }
+        let cp = lexer_pos(vm, h);
+        let nl = lexer_source(vm, h).map(|s| seq_len(vm, s)).unwrap_or(0);
+        if cp == 0 && nl == 0 {
+            p = -1;
+            break;
+        }
+        p = 0;
+    }
+    if std::env::var_os("OVELO_KSER_TRACE").is_some() {
+        static NSKIP: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let n = NSKIP.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        if n < 5 || n.is_multiple_of(1000) {
+            eprintln!("ksertrace skipws n={} p={}", n, p);
+        }
+    }
+    set_lexer_pos(vm, h, p);
+    Some(V::I32(p))
+}
+
 fn register_lexer(vm: &mut Vm) {
+    let _ = vm.register_host(
+        LEXER,
+        "skipWhitespaces",
+        "()I",
+        Rc::new(RefCell::new(|vm: &mut Vm, a: &[V]| {
+            if std::env::var_os("OVELO_KSER_NOSKIPWS").is_some() {
+                return Ok(skip_whitespaces_dex(vm, a));
+            }
+            Ok(skip_whitespaces_stream_fast(vm, a))
+        })) as crate::HostCall,
+    );
     let _ = vm.register_host(
         LEXER,
         "consumeKeyString",

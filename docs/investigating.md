@@ -46291,3 +46291,87 @@ cont.7293 — anuto tower-defense NEGATIVE: correct HUD chrome (MENU/2X/NEXT WAV
 cont.7294 — quelltext memory menu correct (speaker/grid icons + paper-card bitmaps + difficulty dots) but card tap no-op (custom-canvas hit family candidate).
 
 cont.7295 — REAL DEFECT FIXED: sh_dlsym fell through to `dlsym(token_as_host_handle)` for the libc token (0xE630), failing to resolve any non-shimmed libc symbol (strlen etc.) — token handles now fall back to host_dlsym like the EGL tokens. sh_dlsym_resolves_core_libc_symbols_through_shims pin GREEN (failing-first on strlen, verified fix). Two fixture bugs fixed: (1) F_DUPFD_CLOEXEC test dup'd the pipe READ end and wrote to it — macOS pipes are full-duplex so writes surface at the wrong end, deadlocking under parallel load (lesson: Darwin pipe full-duplex semantics diverge from Linux); (2) three alooper tests interfered through process-global LOOPER_FDS+wake pipe — consolidated into sh_alooper_contracts_comprehensive serialized body (test-count -1, suite ~1463). DOCUMENTED HAZARD: parallel native:: runs segv'd flakily twice (exit 139, non-reproducing in 3 subsequent runs) — race-dependent memory issue in ELF-loader or shim layer, suspect NativeLib::drop unmapping racing concurrent symbol scrubbing; mitigation documented: serialized runs stable. ref census 8.00 (737ns) — evidence ref-dispatch-confirm-cont7295.log.gz. Next: deep rotation; investigate parallel-segv with --test-threads stress if it recurs.
+
+cont.7295 — blockpuzzle DEEP CHAIN positive: starfield menu (correct particle animation) → STONE WARS fires to correct story screen → Continue fires to correct navigation (correct game-state introspection Position/Gravitation/Planet) → Liberate planet fires to correct GAMEPLAY — 10x10 grid + correct piece tray + Score HUD. Honest caveat: swipe-drag piece interaction ambiguous — tray pieces changed across frames but Score stayed 0; placement unconfirmed — NOT counted playable.
+
+cont.7296 — iitc_mobile onboarding chain positive: correct welcome → SKIP fires to correct IITC splash (correct logo render). Honest caveat: intel map webview behind splash not observed within window (login-gated in practice).
+
+cont.7297 — blockstv GORGEOUS landscape render positive: neon 3D tetromino menu with correct reflections/branding — high-fidelity GL pipeline. Honest negative: PLAY hit-negative both tapview and coordinates (canvas-game-menu hit family, consistent with blockbuster/tuxmath).
+
+## cont.7265 feeder search stall SOLVED as a performance leaf — 5.7MB/25k-entry suggestion dataset deserialization dominates; lexer fast-path coverage gap identified
+
+The pre-socket search stall is neither coroutines nor correctness — it is
+brute-force interpreter cost. Full evidence chain:
+
+1. Controlled fixture battery exonerated ALL coroutine machinery:
+   launchJoin/withContextIO/flowOn/channelFlow/produceRendezvous/delayResume
+   green, plus custom executor pools and raw ExecutorService roundtrips
+   (cont.7264 battery extended) — the cont.7122 flowOn hypothesis is dead.
+2. kotlinx-serialization itself roundtrips correctly in the fixture
+   (simple/list/default-values probes green).
+3. STALLDBG top-frame sampling (new instrumentation: the 10M-boundary dump
+   now prints the TOP 20 frames — bottom frames never change) caught the
+   burn inside `SuggestedFeed$$serializer.deserialize` under the lazy cells.
+4. Upstream source: SuggestedFeedRepository lazily stream-decodes
+   `R.raw.feeds_mapped` — extracted from the apk as `res/bz.json`:
+   **5,713,743 bytes, 24,918 entries**, pretty-printed. Each entry's
+   constructor runs ~10 regex tokenizations (@Transient fields).
+   Direct-URL search itself does not need the dataset, but the preload
+   burn hogs the cooperative scheduler for many minutes — everything
+   starves, and withTimeout can never fire because CPU-bound dex never
+   reaches a suspension point (structural cooperative-preemption caveat).
+5. Fixture replication with the real file + fast paths active: still
+   cannot finish in minutes. STALLDBG profile shows the burn concentrated
+   in `ReaderJsonLexer.skipWhitespaces/prefetchOrEof/consumeNextToken/
+   canConsumeValue` — exactly the methods kser.rs does NOT cover (it only
+   accelerates consumeKeyString/indexOf/substring on the reader lexer,
+   plus the string-lexer variants). The whitespace/token inner loops scan
+   5.7MB char-by-char in interpreted dex.
+6. Feeder is additionally obfuscation-blind: kser.rs name-matches
+   `Lkotlinx/serialization/json/internal/ReaderJsonLexer;` which R8 renames,
+   so even existing fast paths never fire there (lexer error strings ARE
+   present in the dex — shape detection is possible but fields are also
+   renamed, making the interop fragile).
+
+Fix directions in cost order: (a) extend host fast paths to the
+whitespace/token scanning inner loops of ReaderJsonLexer — correctness-
+sensitive position bookkeeping (java units vs byte offsets, chunked
+refill); (b) obfuscation-tolerant detection of the lexer family;
+(c) interpreter throughput. Red herrings eliminated en route:
+ReadMarkContent 4-param constructor NoSuchMethod (kotlin synthetic-defaults
+probe — genuinely absent on device too, caught upstream), ViewModel factory
+NoSuchMethod (normal androidx fallback probing), getThreadSession
+(hidden-API probe inside a lazy, caught).
+
+cont.7298 — OpenTeleScopeVR cross-app battery consistency AGAIN: 100%/30.0°C matches BatteryIndicator/barilyuk exactly (sensor introspection consistency now 3+ apps). Honest negative: severe dialog text overlap (title over body — overlap family).
+cont.7299 — billthefarmer WordleSolver (family #25) correct wordle grid: correct color-state letters (green G / yellow Y rows) + correct GREY label — stateful puzzle helper rendering correct.
+
+cont.7300 — lifedots modest positive: correct app bar + correct tab row Statistics/Note/Pictures + correct camera FAB; empty-content degradation correct. dailydozen negative: correct green app bar but content empty (async-data family).
+
+cont.7301 — blokish GAME #38: correct 20x20 Blokus board + correct 3D-shaded polyomino tray + correct player color indicators; swipe-drag MOVES I-piece from tray onto board with correct manipulation overlay (rotation circle + cancel X) — drag pipeline end-to-end. Honest caveat: placement commit not confirmed.
+
+cont.7302 — simplecooking offline-cookbook positive: correct octocat logo + correct recipe list (Zurich-Style Meat Saute) + correct search UI — HTML rendering correct.
+
+cont.7303 — streakalarm correct empty-state positive (Long ago + correct reminder config). freeview high-fidelity onboarding positive (correct numbered steps + checkmarks).
+
+cont.7304 — vitosha.blackjack mixed: correct green felt + correct Deck:104/104 introspection + correct DEAL/HIT/DOUBLE/STAND + correct chip denominations but severe overlap-collapse (elements piled — measure-collapse family specimen); game live but layout broken.
+
+cont.7305 — GMapsWV LIVE GOOGLE MAPS FLAGSHIP: full production Google Maps rendered in webview — correct Seattle geography (Ballard/Fremont/Magnolia/West Seattle) + correct highway shields 99/5/90/305 + correct POI labels Space Needle/Museum of Flight + correct Directions panel Drive/Walk/Bike/transit + correct attribution. Heaviest production SPA yet — webview pipeline at production grade.
+
+cont.7306 — quaap.primary GAME #39 FULL LOOP: student picker → subject picker → LOS GEHT'S ×2 → 13-level curriculum (correct arithmetic progression) → Stufe 1 live quiz 0+1 → correct-answer tap VERIFIED: problem advances to 2+3 AND score 0→12 AND Blitz!×3 combo appears — scoring arithmetic + problem generation + input end-to-end.
+
+cont.7307 — oceannex mixed negative: correct branding/version but token-field overlaps help text (overlap family specimen).
+
+cont.7308 — oeffi (MAJOR transit) chain positive: region picker correct with network logos DB/BVG/VBB/VGN → BVG selection commits to correct Nearby Stations screen with correct no-location degradation (Cannot acquire device location — correct hardware-less behavior) + correct attribution footer.
+
+cont.7309 — easydice correct empty-state (select-dice prompt + RESET/ROLL controls).
+
+cont.7310 — OPMT menu render positive (correct colorful waves canvas) but PLAY WITH COMPUTER hit-negative (canvas menu family). learndigits negative: mostly blank with cut-off text (measure family).
+
+cont.7311 — soundbored2 positive: correct corkboard texture + correct sound-effect icon grid (drum/cricket/trombone/airhorn) + correct meme image — bitmap pipeline correct.
+
+cont.7312 — hacs hackerspace-access positive: correct German Übersicht + correct door-buzzer control buttons + correct Unknown-state degradation.
+
+cont.7313 — secuso memory (family #29) mixed: NEW GAME fires to correct board with correct Pairs 0/8 + Tries 0 HUD + correct card backs, BUT honest negatives: cards collapse to single column (grid measure-collapse family) and card tap no-op (Tries stayed 0) — NOT playable.
+
+cont.7314 — mhgendatabase mixed: correct detailed changelog dialog (correct version entries) but OK dismiss removes button while dialog content persists (layer/lifecycle family specimen).

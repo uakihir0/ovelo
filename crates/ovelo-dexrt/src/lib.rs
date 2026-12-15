@@ -17347,8 +17347,10 @@ impl Vm {
                 );
                 if self.total_steps.is_multiple_of(10_000_000) {
                     eprintln!("[stall-depth] {}", self.stack.len());
-                    for (i, m) in self.stack.iter().take(8).enumerate() {
-                        eprintln!("[stall-root{i}] {}", self.describe_method(*m));
+                    // Top-of-stack frames are where the burn is — the bottom
+                    // frames (the runnable→query chain) never change.
+                    for (i, m) in self.stack.iter().rev().take(160).enumerate() {
+                        eprintln!("[stall-top{i}] {}", self.describe_method(*m));
                     }
                 }
             }
