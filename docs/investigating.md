@@ -49174,3 +49174,16 @@ JDK-contract commits. Bisect pending — reproduction is deterministic at
 during investigation (`delete from tasks`); recreated rows are
 test-generated. If tasks-firstboot depends on seeded content the fixture
 may need reseeding.
+
+cont.7811 (defect: Arrays.hashCode primitive-type folding): the
+content hash rolled `31*acc + hash_i32(element)` uniformly, but the
+JDK spec folds by array type — boolean elements contribute 1231/1237
+(not the stored 1/0, which made `[true]` and `[1]`-shaped contents
+collide across types and collapse buckets), float/double contribute
+their ieee bit patterns (a float element previously hashed as ZERO
+through the catch-all), long folds high bits into low rather than
+truncating them away. Content-keyed collections of primitive arrays
+(byte[][] caches, typed-array map keys) split/merge buckets exactly
+as the JDK now. Failing-first pins: boolean 1231/1237 oracles,
+floatToIntBits oracle, long high-bit distinguishability — int[]
+regression-guarded. Suite 2203 green.
