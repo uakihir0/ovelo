@@ -9623,10 +9623,34 @@ fn matcher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                     },
                     None => 0,
                 },
-                _ => i32v(arg1).max(0) as usize,
+                _ => {
+                    // java contract: a negative or past-groupCount index
+                    // throws IndexOutOfBoundsException — the max(0) clamp
+                    // silently answered group 0 and the bounds miss below
+                    // answered null (defect #88).
+                    let raw = i32v(arg1);
+                    let ngroups = rx().map(|r| r.ngroups()).unwrap_or(0) as i32;
+                    if raw < 0 || raw > ngroups {
+                        return Err(vm.throw_builtin(
+                            "Ljava/lang/IndexOutOfBoundsException;",
+                            &format!("group index {raw}, groupCount {ngroups}"),
+                        ));
+                    }
+                    raw as usize
+                }
             };
             if i == usize::MAX {
                 return Ok(Some(Some(V::Ref(0))));
+            }
+            // java contract: group before any successful match throws
+            // IllegalStateException("No match found") — answering null
+            // instead fed nulls into concat paths that then NPE'd far
+            // from the cause (defect #89).
+            if rx_spans(vm, h).is_none() {
+                return Err(vm.throw_builtin(
+                    "Ljava/lang/IllegalStateException;",
+                    "No match found",
+                ));
             }
             let chars: Vec<char> = text.chars().collect();
             let out = match rx_spans(vm, h) {
@@ -9662,8 +9686,27 @@ fn matcher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                     },
                     None => 0,
                 },
-                _ => i32v(arg1).max(0) as usize,
+                _ => {
+                    // same contract as group(int): negative or past-
+                    // groupCount throws IndexOutOfBoundsException.
+                    let raw = i32v(arg1);
+                    let ngroups = rx().map(|r| r.ngroups()).unwrap_or(0) as i32;
+                    if raw < 0 || raw > ngroups {
+                        return Err(vm.throw_builtin(
+                            "Ljava/lang/IndexOutOfBoundsException;",
+                            &format!("group index {raw}, groupCount {ngroups}"),
+                        ));
+                    }
+                    raw as usize
+                }
             };
+            if i != usize::MAX && rx_spans(vm, h).is_none() {
+                // same no-match contract as group().
+                return Err(vm.throw_builtin(
+                    "Ljava/lang/IllegalStateException;",
+                    "No match found",
+                ));
+            }
             let v = if i == usize::MAX {
                 -1
             } else {
@@ -40977,6 +41020,100 @@ mod json_stringer_tests {
 
 
 #[cfg(test)]
+mod matcher_group_bounds_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn matcher_vm() -> (crate::Vm, u32) {
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let mh = vm.alloc_host("Ljava/util/regex/Matcher;", HostState::Empty);
+        let pat = vm.heap.intern_str("(a)(b)");
+        pseudo_set(&mut vm, mh, crate::jdk::P_ACTION, V::Ref(pat));
+        let input = vm.heap.intern_str("zabz");
+        if let Some(crate::Obj::Host { state, .. }) = vm.heap.get_mut(mh) {
+            *state = HostState::Slot(V::Ref(input));
+        }
+        let _ = super::matcher_call(&mut vm, "find", &[V::Ref(mh)]);
+        (vm, mh)
+    }
+
+    /// defect #88 pin: group(-1) and group(groupCount+1) throw
+    /// IndexOutOfBoundsException — never clamp to group 0 or answer null.
+    #[test]
+    fn matcher_group_bounds_throw() {
+        let (mut vm, mh) = matcher_vm();
+        let neg = super::matcher_call(&mut vm, "group", &[V::Ref(mh), V::I32(-1)]);
+        assert!(matches!(neg, Err(_)), "group(-1) must throw");
+        let over = super::matcher_call(&mut vm, "group", &[V::Ref(mh), V::I32(3)]);
+        assert!(matches!(over, Err(_)), "group(3) with groupCount 2 must throw");
+    }
+
+    /// defect #89 pin: group before any successful match throws
+    /// IllegalStateException, not a null answer.
+    #[test]
+    fn matcher_group_before_match_throws_illegal_state() {
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let mh = vm.alloc_host("Ljava/util/regex/Matcher;", HostState::Empty);
+        let pat = vm.heap.intern_str("(a)");
+        pseudo_set(&mut vm, mh, crate::jdk::P_ACTION, V::Ref(pat));
+        let input = vm.heap.intern_str("zzz");
+        if let Some(crate::Obj::Host { state, .. }) = vm.heap.get_mut(mh) {
+            *state = HostState::Slot(V::Ref(input));
+        }
+        // no find() at all
+        let r = super::matcher_call(&mut vm, "group", &[V::Ref(mh), V::I32(0)]);
+        assert!(matches!(r, Err(_)), "group before any match must throw IllegalStateException");
+        // a failed find leaves the same contract
+        let _ = super::matcher_call(&mut vm, "find", &[V::Ref(mh)]);
+        let r2 = super::matcher_call(&mut vm, "group", &[V::Ref(mh), V::I32(0)]);
+        assert!(matches!(r2, Err(_)), "group after a failed find must throw IllegalStateException");
+    }
+
+    /// Regression pin: valid group indices still answer the captures.
+    #[test]
+    fn matcher_valid_groups_answer_captures() {
+        let (mut vm, mh) = matcher_vm();
+        let g2 = super::matcher_call(&mut vm, "group", &[V::Ref(mh), V::I32(2)]);
+        match g2 {
+            Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).as_deref(), Some("b")),
+            other => panic!("group(2) unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        let g0 = super::matcher_call(&mut vm, "group", &[V::Ref(mh), V::I32(0)]);
+        match g0 {
+            Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).as_deref(), Some("ab")),
+            _ => panic!("group(0) unresolved"),
+        }
+    }
+
+    /// defect #88 pin: start/end group indices carry the same contract.
+    #[test]
+    fn matcher_start_end_bounds_throw() {
+        let (mut vm, mh) = matcher_vm();
+        let neg = super::matcher_call(&mut vm, "start", &[V::Ref(mh), V::I32(-1)]);
+        assert!(matches!(neg, Err(_)), "start(-1) must throw");
+        let over = super::matcher_call(&mut vm, "end", &[V::Ref(mh), V::I32(3)]);
+        assert!(matches!(over, Err(_)), "end(3) must throw");
+    }
+}
+
 mod reason_phrase_tests {
     use crate::jdk::*;
     use crate::V;
