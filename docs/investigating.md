@@ -46727,3 +46727,5 @@ cont.7375 — scalar census 4.00 (862ns) evidence scalar-confirm-cont7375.log.gz
 cont.7388 — fencing.scores measure-collapse negative: correct table structure but columns severely squashed (measure family specimen).
 
 cont.7389 — cardswithcats (dozingcat) blank-negative root-caused: Flutter app (libflutter.so) — Flutter-engine surface family, lane-owned. Not a regression.
+
+cont.7390 — GAME #44: numberguesser verified — type 50 into field + GUESS fires → Tries 5→4 correct decrement + correct comparison feedback "(50) Is greater than / 50 < X" (secret > 50) — text-input + comparison-logic + counter full game loop end-to-end.
