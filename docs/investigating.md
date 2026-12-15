@@ -48228,3 +48228,17 @@ at.bitfire.davdroid-main-welcome-*.png + onboard-tasks-support/oss-page.
 Implication: standard-widget ViewPager swipe input is a WORKING chain
 primitive — onboarding chains of the stock-widget kind are now verifiable;
 only compose-FAB/icon-only and custom-canvas endpoints remain gated.
+
+cont.7746 — NOWIN census: two more activity-finish chaining specimens.
+com.briankhuu.nfcmessageboard: MainScreen onCreate fires, "opening window"
+logs, then INSTANTLY onPause/onStop/onDestroy — root activity finishing
+with no services — exit. 11 log lines total. The destroy chain starts
+before the window ever materializes: either app-side finish() in onCreate
+(permission/API guard?) or lifecycle dispatch ordering defect — minimal
+specimen, 1 dex, ideal for the chaining-gap repro.
+cat.mvmike.minimalcalendarwidget: 248 log lines, PermissionsActivity —
+finishes repeatedly ("root activity finishing" x3 in tail). Widget apps
+front a PermissionsActivity; the permission grant flow never chains to a
+successor activity — same chaining family with a permission-flow trigger.
+com.beatbridge: u=74 dark UI rendered (screenshot committed), unverified
+beyond first paint.
