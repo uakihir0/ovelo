@@ -6681,12 +6681,28 @@ fn uuid_text(msb: i64, lsb: i64) -> String {
 }
 
 fn parse_uuid_text(text: &str) -> Option<(i64, i64)> {
-    let hex: String = text.chars().filter(|c| *c != '-').collect();
-    if hex.len() != 32 || !hex.chars().all(|c| c.is_ascii_hexdigit()) {
+    // java's exact construction: five dash-separated hex components
+    // assembled as (c0 << 32 | c1 << 16 | c2, c3 << 48 | c4) — lenient
+    // about component widths like the JDK, but every component must be
+    // non-empty hex and fit its decode width. Non-hex or wrong component
+    // counts throw IllegalArgumentException in java.
+    let components: Vec<&str> = text.split('-').collect();
+    if components.len() != 5 {
         return None;
     }
-    let msb = u64::from_str_radix(&hex[..16], 16).ok()? as i64;
-    let lsb = u64::from_str_radix(&hex[16..], 16).ok()? as i64;
+    let parse = |c: &str| -> Option<u64> {
+        if c.is_empty() || c.len() > 16 || !c.chars().all(|x| x.is_ascii_hexdigit()) {
+            return None;
+        }
+        u64::from_str_radix(c, 16).ok()
+    };
+    let c0 = parse(components[0])?;
+    let c1 = parse(components[1])?;
+    let c2 = parse(components[2])?;
+    let c3 = parse(components[3])?;
+    let c4 = parse(components[4])?;
+    let msb = (c0.wrapping_shl(32) | c1.wrapping_shl(16) | c2) as i64;
+    let lsb = (c3.wrapping_shl(48) | c4) as i64;
     Some((msb, lsb))
 }
 
@@ -6787,7 +6803,16 @@ fn uuid_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
         }
         "fromString" => {
             let text = args.first().and_then(|v| sv(vm, *v)).unwrap_or_default();
-            let (msb, lsb) = parse_uuid_text(&text).unwrap_or((0, 0));
+            // java throws IllegalArgumentException for malformed input —
+            // falling back to the nil UUID silently corrupts stored-
+            // identity lookups (every malformed id aliases every other).
+            let Some((msb, lsb)) = parse_uuid_text(&text) else {
+                vm.host_throw_builtin(
+                    "Ljava/lang/IllegalArgumentException;",
+                    &format!("Invalid UUID string: {text}"),
+                );
+                return Some(Some(V::Ref(0)));
+            };
             if crate::dbg_flag("OVELO_UUIDDBG") {
                 eprintln!("[uuuid] fromString({text:?}) -> {msb:#x}/{lsb:#x}");
             }
@@ -12773,5 +12798,96 @@ mod java_string_cmp_tests {
             "astral sorts before U+E000 in UTF-16 unit order"
         );
         assert_eq!(java_string_cmp(bmp_high, astral), 1);
+    }
+}
+
+mod uuid_fromstring_tests {
+    use ovelo_dex::testdex::*;
+
+    use super::*;
+
+    fn mkvm() -> Vm {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    fn parse(vm: &mut Vm, text: &str) -> crate::Rt<Option<Option<V>>> {
+        let arg = crate::jdk::jdynstr(vm, text);
+        crate::jdk::call(vm, "Ljava/util/UUID;", "fromString", "", &[arg])
+    }
+
+    /// defect #43 pin: UUID.fromString on malformed input must throw
+    /// IllegalArgumentException — the stand-in answered the NIL UUID,
+    /// silently aliasing every malformed stored id onto the same key
+    /// (identity lookups corrupt).
+    #[test]
+    fn uuid_fromstring_malformed_throws_not_nil_uuid() {
+        let mut vm = mkvm();
+        for bad in ["not-a-uuid", "", "zzzz-zzzz-zzzz-zzzz-zzzz", "1-2-3-4", "1-2-3-4-5-6"] {
+            let out = parse(&mut vm, bad);
+            assert!(out.is_err(), "malformed {bad:?} must throw, not silently parse");
+        }
+    }
+
+    #[test]
+    fn uuid_fromstring_canonical_roundtrips() {
+        let mut vm = mkvm();
+        let canonical = "123e4567-e89b-42d3-a456-426614174000";
+        let out = match parse(&mut vm, canonical) {
+            Ok(o) => o,
+            Err(_) => panic!("canonical parse threw"),
+        };
+        let v = out.flatten().expect("present");
+        let text = match crate::jdk::call(&mut vm, "Ljava/util/UUID;", "toString", "", &[v]) {
+            Ok(Some(Some(V::Ref(h)))) => crate::jdk::sv(&vm, V::Ref(h)).unwrap_or_default(),
+            _ => panic!("toString unresolved"),
+        };
+        assert_eq!(text, canonical, "canonical uuid round-trips byte-exact");
+    }
+
+    /// nameUUIDFromBytes is MD5 of the input with version-3/variant
+    /// bits — python hashlib oracle values pin the exact bit layout
+    /// (namespace-less name-based UUIDs key content-addressed storage).
+    #[test]
+    fn uuid_nameuuidfrombytes_matches_md5_oracle() {
+        let mut vm = mkvm();
+        for (input, expect) in [
+            (b"".as_slice(), "d41d8cd9-8f00-3204-a980-0998ecf8427e"),
+            (b"hello".as_slice(), "5d41402a-bc4b-3a76-b971-9d911017c592"),
+        ] {
+            let arr = vm.heap.alloc(crate::Obj::Array {
+                elem: "B".into(),
+                data: input.iter().map(|&b| V::I32(b as i32)).collect(),
+            });
+            let out = match crate::jdk::call(&mut vm, "Ljava/util/UUID;", "nameUUIDFromBytes", "", &[V::Ref(arr)]) {
+                Ok(Some(Some(v))) => v,
+                _ => panic!("nameUUIDFromBytes unresolved"),
+            };
+            let text = match crate::jdk::call(&mut vm, "Ljava/util/UUID;", "toString", "", &[out]) {
+                Ok(Some(Some(V::Ref(h)))) => crate::jdk::sv(&vm, V::Ref(h)).unwrap_or_default(),
+                _ => panic!("toString unresolved"),
+            };
+            assert_eq!(text, expect, "nameUUIDFromBytes md5 oracle");
+        }
+    }
+
+    #[test]
+    fn uuid_fromstring_java_lenient_component_widths() {
+        // java accepts non-canonical component widths — "1-1-1-1-1" is
+        // a valid UUID in java: c0<<32|c1<<16|c2, c3<<48|c4.
+        let mut vm = mkvm();
+        let out = match parse(&mut vm, "1-1-1-1-1") {
+            Ok(o) => o,
+            Err(_) => panic!("lenient widths parse in java"),
+        };
+        assert!(out.flatten().is_some(), "1-1-1-1-1 must parse (java leniency)");
     }
 }
