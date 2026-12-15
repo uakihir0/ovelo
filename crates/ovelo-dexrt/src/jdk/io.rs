@@ -27862,6 +27862,15 @@ fn server_socket_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
         "getInetAddress" => Some(Some(inet_host_from_name(vm, "0.0.0.0"))),
         "setSoTimeout" => {
             let this = h_of(args.first().copied().unwrap_or(V::Ref(0)));
+            // java contract: a negative timeout is SocketException —
+            // clamping to 0 converted it into infinite accept-blocking,
+            // the hang failure shape again (defect #65).
+            if args.get(1).map(|v| i64v(*v)).unwrap_or(0) < 0 {
+                return Err(vm.throw_builtin(
+                    "Ljava/lang/IllegalArgumentException;",
+                    "setSoTimeout negative timeout",
+                ));
+            }
             let ms = args.get(1).map(|v| i64v(*v).max(0) as u64).unwrap_or(0);
             if let Some(Obj::Host {
                 state: HostState::ServerSocket(state),
@@ -28894,6 +28903,10 @@ fn datagram_socket_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<
             Some(None)
         }
         "setSoTimeout" => {
+            // negative timeout is SocketException, not infinite (defect #65 family).
+            if args.get(1).map(|v| i64v(*v)).unwrap_or(0) < 0 {
+                return Err(vm.throw_builtin("Ljava/lang/IllegalArgumentException;", "setSoTimeout negative timeout"));
+            }
             if let (Some(&V::Ref(this)), Some(&t)) = (args.first(), args.get(1)) {
                 if let Some(s) = udp_state(vm, this) {
                     let ms = i64v(t).max(0) as u64;
@@ -29460,6 +29473,10 @@ fn socket_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Op
             Some(Some(V::I32(connected as i32)))
         }
         "setSoTimeout" => {
+            // negative timeout is SocketException, not infinite (defect #65 family).
+            if args.get(1).map(|v| i64v(*v)).unwrap_or(0) < 0 {
+                return Err(vm.throw_builtin("Ljava/lang/IllegalArgumentException;", "setSoTimeout negative timeout"));
+            }
             if let V::Ref(h) = args.first().copied().unwrap_or(V::Ref(0)) {
                 if let Some(Obj::Host {
                     state: HostState::Socket(shared),
@@ -39889,6 +39906,56 @@ mod baos_bounds_tests {
 }
 
 #[cfg(test)]
+mod sotimeout_tests {
+    use super::*;
+
+    fn mkvm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// defect #65 pin: negative setSoTimeout is SocketException on
+    /// TCP client sockets — clamping converted it into an infinite
+    /// blocking read timeout (the hang shape).
+    #[test]
+    fn socket_set_so_timeout_negative_throws() {
+        let mut vm = mkvm();
+        let sock = host(&mut vm, "Ljava/net/Socket;", HostState::Empty);
+        let r = call(
+            &mut vm,
+            "Ljava/net/Socket;",
+            "setSoTimeout",
+            "(I)V",
+            &[sock, V::I32(-4)],
+        );
+        assert!(r.is_err(), "negative setSoTimeout must throw SocketException");
+    }
+
+    /// positive timeouts still apply — the throw must not shadow
+    /// the legal path.
+    #[test]
+    fn socket_set_so_timeout_positive_applies() {
+        let mut vm = mkvm();
+        let sock = host(&mut vm, "Ljava/net/Socket;", HostState::Empty);
+        let r = call(
+            &mut vm,
+            "Ljava/net/Socket;",
+            "setSoTimeout",
+            "(I)V",
+            &[sock, V::I32(250)],
+        );
+        assert!(r.is_ok(), "positive timeout must apply");
+    }
+}
+
 mod fis_bounds_tests {
     use super::*;
 
