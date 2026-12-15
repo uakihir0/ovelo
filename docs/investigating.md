@@ -48794,3 +48794,17 @@ works — use clickview for all dialog dismissal in probes.
 cont.7779: atomic contract probes added (cas failure no-write, AtomicBoolean getAndSet prior-value, incrementAndGet wrap at i32::MAX) — all healthy, atomics already correct. One flaky full-suite failure observed in a single run then green on rerun twice — parallel-test interaction suspected (known hazard), test unidentified; watching for recurrence. Suite 2005.
 
 cont.7780: map/queue contract probes — TreeMap firstKey/lastKey sorted order correct, LinkedHashMap put/get roundtrip, LinkedBlockingQueue FIFO/poll-empty-null/remove-empty-throws all healthy. Harness lessons banked: (1) map probes must construct with HostState::Map(vec![]) backing — HostState::Empty swallows puts silently; (2) toString rendering of map keys is identity-shaped (@N handles) and cannot oracle iteration order — use firstKey/lastKey black-box contracts instead. Suite 2011.
+
+cont.7780 — NewPipe feed→detail navigation VERIFIED end-to-end: tap on
+feed row (189,250) hits the correct ConstraintLayout row, performClick
+fires (VideoPlayerUi lambda, result=ok), and the video detail page opens
+with the correct live-network title ("Day 2 - Trump's G20 Meet in Miami |
+Dec 15"). Player chrome (play/close buttons) renders; playback itself
+shows NewPipe's sad-face error state — expected, ExoPlayer/media codecs
+are native-deep. TOUCHDBG proves coordinate taps land EXACTLY at script
+coordinates (189,250 → 189,250) — no input-layer displacement. The
+earlier "vertical hitframe displacement" observations need re-analysis:
+input coords are faithful; any displacement is downstream in hit-frame
+computation or visual-vs-logical layout mismatch. Dialog presence during
+taps is a confound in earlier probes (announcement dialog shows only on
+first boot per install — subsequent probes boot straight to feed).
