@@ -3463,3 +3463,35 @@ mod media_cursor_iter_tests {
         let _ = std::fs::remove_dir_all(&tmp);
     }
 }
+
+#[cfg(test)]
+mod pct_codec_tests {
+    /// percent codec roundtrip pin (cont.7344): SAF document ids embed
+    /// `/` and UTF-8 — the codec must escape reserved bytes exactly and
+    /// roundtrip multibyte text losslessly, or document URIs forge
+    /// path boundaries (a traversal-class defect).
+    #[test]
+    fn pct_codec_roundtrip_and_spec_vectors() {
+        use super::{pct_dec, pct_enc};
+        assert_eq!(pct_enc("abc-._~"), "abc-._~", "unreserved verbatim");
+        assert_eq!(pct_enc("a/b"), "a%2Fb", "slash escaped");
+        assert_eq!(pct_enc("100%"), "100%25", "percent escaped");
+        assert_eq!(pct_dec("a%2Fb"), "a/b", "slash decoded");
+        assert_eq!(pct_dec("100%25"), "100%");
+        let uni = "ミュージック/録音";
+        assert_eq!(pct_dec(&pct_enc(uni)), uni, "utf8 roundtrip lossless");
+        assert_eq!(pct_dec("%zz"), "%zz", "invalid hex passes through");
+        assert_eq!(pct_dec("abc%"), "abc%", "truncated escape passes through");
+    }
+
+    /// java String.hashCode pin: h = 31*h + c over UTF-16 units —
+    /// sqlite open-helper identity lookups and HashMap bucketing of
+    /// every java object depend on the exact arithmetic.
+    #[test]
+    fn java_hash_matches_spec_vectors() {
+        use super::java_hash;
+        assert_eq!(java_hash(""), 0, "empty string zero");
+        assert_eq!(java_hash("abc"), 96354, "spec vector");
+        assert_eq!(java_hash("a"), 97);
+    }
+}
