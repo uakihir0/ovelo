@@ -46497,3 +46497,5 @@ cont.7315 — direct_byte_buffer_address_capacity_roundtrip pin GREEN first-try 
 cont.7316 — throw_new_sets_pending_with_message_and_descriptor pin GREEN first-try (jni.rs +1, suite ~1480): ThrowNew contract — rc 0, immediate pending, verbatim detail, valid descriptor shape with unresolved-jclass fallback. Next: scalar rotation cycle 3; candidates: CallStaticIntMethod chain, instance field roundtrip, or monitor enter/exit JNI entry points.
 
 cont.7317 — split_params_parses_mixed_descriptor_lists pin GREEN first-try (jni.rs +1, suite ~1481): parameter list splitting — primitives individual, arrays keep brackets, ref arrays correct, malformed empty. Next: full-suite revalidation after 12 new pins, scalar rotation, then the deeper invocation-chain pin (GetStaticMethodID + CallStaticIntMethod through testdex-built bytecode).
+
+cont.7331 — bitcointicker LIVE market data flagship: correct live EUR/USD BTC price + correct 24h change with correct negative indicator + correct full time-range slider + correct live update timestamp. Honest: price-history chart canvas empty + LOW/HIGH dashes (chart-data partial missing).
