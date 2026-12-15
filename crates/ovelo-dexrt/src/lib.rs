@@ -19517,10 +19517,7 @@ impl Vm {
     }
 }
 
-// dbg_flag's registry must answer consistently across repeated lookups
-// and distinct keys — the atomic claim path must not alias slots.
 #[test]
-#[allow(unsafe_code)]
 fn reflection_exceptions_chain_through_reflective_operation() {
     // gson's record probe catches ReflectiveOperationException —
     // flattening the hierarchy broke it catalog-wide (cont.5478).
@@ -19539,6 +19536,8 @@ fn reflection_exceptions_chain_through_reflective_operation() {
     }
 }
 
+// dbg_flag's registry must answer consistently across repeated lookups
+// and distinct keys — the atomic claim path must not alias slots.
 #[test]
 #[allow(unsafe_code)]
 fn dbg_flag_registry_consistent_and_isolated() {
