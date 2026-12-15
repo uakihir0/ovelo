@@ -46797,3 +46797,5 @@ cont.7405 — shallow census evidence shallow-confirm-cont7405.log.gz. DEFECT FI
 cont.7410 — GAME #46: secuso yahtzeedicer verified — ROLL THE DICE fires → correct pip faces (2/1/4/1/4) + Round 0→1 correct increment — dice roll pipeline end-to-end.
 
 cont.7406 — instantiate census 0.01 (209ns) evidence inst-confirm-cont7406.log.gz. Full-suite revalidation 1552 passed 0 failed on the merged tree. End-to-end dispatch-chain pin added: signature_verify_through_full_dispatch_chain drives getInstance/initVerify/update/verify through crate::jdk::call exactly as guest bytecode does — the direct-call pins of this era bypass the jdk fan-out, so a module-shadowing regression would invisibly detach every crypto lane (RSA/ECDSA/cert/deflater). Pin green. Also audited: URLEncoder/Decoder saturated (astral/multi-byte/plus-space correct), Mac doFinal reset semantics correct, no fan-out shadowing of the new lanes (only unrelated dalvik annotation Signature hit). Suite 1572.
+
+cont.7411 — simplereminder correct changelog dialog render; OK tap did not visibly dismiss dialog (hit-negative candidate), FAB state change ambiguous.
