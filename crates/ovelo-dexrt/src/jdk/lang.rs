@@ -13690,6 +13690,199 @@ mod strbuf_contract_probe_tests {
     }
 }
 
+mod reflection_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn rvm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// Class.forName on a missing class throws ClassNotFoundException —
+    /// frameworks probe optional dependencies exactly this way.
+    #[test]
+    fn probe_forname_missing_throws() {
+        let mut vm = rvm();
+        let n = jstr(&mut vm, "com.does.not.Exist");
+        let r = crate::jdk::call(&mut vm, "Ljava/lang/Class;", "forName", "(Ljava/lang/String;)Ljava/lang/Class;", &[n]);
+        assert!(matches!(r, Err(_)), "forName on missing class must throw ClassNotFoundException");
+    }
+
+    /// Class.forName on java.lang.String answers a class object whose
+    /// getName roundtrips.
+    #[test]
+    fn probe_forname_roundtrip() {
+        let mut vm = rvm();
+        let n = jstr(&mut vm, "java.lang.String");
+        let r = crate::jdk::call(&mut vm, "Ljava/lang/Class;", "forName", "(Ljava/lang/String;)Ljava/lang/Class;", &[n]);
+        let c = match r {
+            Ok(Some(Some(c))) => c,
+            _ => panic!("forName(java.lang.String) unresolved"),
+        };
+        let g = crate::jdk::call(&mut vm, "Ljava/lang/Class;", "getName", "", &[c]);
+        match g {
+            Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).as_deref(), Some("java.lang.String")),
+            _ => panic!("getName unresolved"),
+        }
+    }
+
+    /// getSimpleName strips the package.
+    #[test]
+    fn probe_simple_name() {
+        let mut vm = rvm();
+        let n = jstr(&mut vm, "java.lang.String");
+        let c = match crate::jdk::call(&mut vm, "Ljava/lang/Class;", "forName", "(Ljava/lang/String;)Ljava/lang/Class;", &[n]) {
+            Ok(Some(Some(c))) => c,
+            _ => panic!("forName unresolved"),
+        };
+        let g = crate::jdk::call(&mut vm, "Ljava/lang/Class;", "getSimpleName", "", &[c]);
+        match g {
+            Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).as_deref(), Some("String")),
+            _ => panic!("getSimpleName unresolved"),
+        }
+    }
+
+    /// isInstance / isAssignableFrom direction contract.
+    #[test]
+    fn probe_class_assignability() {
+        let mut vm = rvm();
+        let n = jstr(&mut vm, "java.lang.CharSequence");
+        let cs = match crate::jdk::call(&mut vm, "Ljava/lang/Class;", "forName", "(Ljava/lang/String;)Ljava/lang/Class;", &[n]) {
+            Ok(Some(Some(c))) => c,
+            _ => panic!("forName CharSequence unresolved"),
+        };
+        let obj = jstr(&mut vm, "a string");
+        let r = crate::jdk::call(&mut vm, "Ljava/lang/Class;", "isInstance", "", &[cs, obj]);
+        match r {
+            Ok(Some(Some(V::I32(1)))) => {}
+            other => panic!("String must be instanceof CharSequence: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+
+    /// array class forName: "[Ljava.lang.String;" resolves.
+    #[test]
+    fn probe_array_class_forname() {
+        let mut vm = rvm();
+        let n = jstr(&mut vm, "[Ljava.lang.String;");
+        let r = crate::jdk::call(&mut vm, "Ljava/lang/Class;", "forName", "(Ljava/lang/String;)Ljava/lang/Class;", &[n]);
+        match r {
+            Ok(Some(Some(_))) => {}
+            other => panic!("array class forName must resolve: {}", matches!(other, Err(_))),
+        }
+    }
+}
+
+mod charset_edge_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn cvm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// java contract: Charset.forName with an unknown charset throws
+    /// UnsupportedCharsetException — apps try/catch to detect optional
+    /// charset availability.
+    #[test]
+    fn probe_unknown_charset_throws() {
+        let mut vm = cvm();
+        let name = jstr(&mut vm, "X-NO-SUCH-CHARSET");
+        let r = crate::jdk::call(&mut vm, "Ljava/nio/charset/Charset;", "forName", "", &[name]);
+        assert!(matches!(r, Err(_)), "unknown charset must throw");
+    }
+
+    /// UTF-16LE encode produces the low byte first.
+    #[test]
+    fn probe_utf16le_byte_order() {
+        let mut vm = cvm();
+        let name = jstr(&mut vm, "UTF-16LE");
+        let cs = match crate::jdk::call(&mut vm, "Ljava/nio/charset/Charset;", "forName", "", &[name]) {
+            Ok(Some(Some(c))) => c,
+            _ => panic!("UTF-16LE must exist"),
+        };
+        let s = jstr(&mut vm, "AB");
+        let r = crate::jdk::call(&mut vm, "Ljava/lang/String;", "getBytes", "(Ljava/nio/charset/Charset;)[B", &[s, cs]);
+        match r {
+            Ok(Some(Some(v))) => {
+                if let V::Ref(h) = v {
+                    if let Some(crate::value::Obj::Array { data, .. }) = vm.heap.get(h) {
+                        let bytes: Vec<u8> = data.iter().map(|x| i32v(*x) as u8).collect();
+                        assert_eq!(bytes, vec![0x41, 0x00, 0x42, 0x00], "LE low byte first");
+                    } else {
+                        panic!("not an array");
+                    }
+                }
+            }
+            _ => panic!("charset getBytes unresolved"),
+        }
+    }
+
+    /// UTF-8 roundtrip preserves astral characters.
+    #[test]
+    fn probe_utf8_astral_roundtrip() {
+        let mut vm = cvm();
+        let s = jstr(&mut vm, "a\u{1F600}b");
+        let name = jstr(&mut vm, "UTF-8");
+        let cs = match crate::jdk::call(&mut vm, "Ljava/nio/charset/Charset;", "forName", "", &[name]) {
+            Ok(Some(Some(c))) => c,
+            _ => panic!("UTF-8 must exist"),
+        };
+        let r = crate::jdk::call(&mut vm, "Ljava/lang/String;", "getBytes", "(Ljava/nio/charset/Charset;)[B", &[s, cs]);
+        let bytes = match r {
+            Ok(Some(Some(v))) => {
+                if let V::Ref(h) = v {
+                    match vm.heap.get(h) {
+                        Some(crate::value::Obj::Array { data, .. }) => data.iter().map(|x| i32v(*x) as u8).collect::<Vec<u8>>(),
+                        _ => panic!("not an array"),
+                    }
+                } else {
+                    panic!("not a ref")
+                }
+            }
+            _ => panic!("getBytes unresolved"),
+        };
+        // a (1) + emoji (4 utf8 bytes) + b (1) = 6
+        assert_eq!(bytes.len(), 6, "astral char encodes as 4 utf8 bytes, got {}", bytes.len());
+        assert_eq!(bytes[0], b'a');
+        assert_eq!(bytes[1], 0xF0, "astral utf8 lead byte");
+    }
+
+    /// java contract: new String(bytes, charset) decodes invalid UTF-8
+    /// with the replacement char, never silently dropping bytes.
+    #[test]
+    fn probe_invalid_utf8_replacement() {
+        let mut vm = cvm();
+        let bytes = vm.alloc_array("B", vec![V::I32(0x61), V::I32(-1), V::I32(0x62)]);
+        let st = host(&mut vm, "Ljava/lang/String;", HostState::Empty);
+        let cs_name = jstr(&mut vm, "UTF-8");
+        let r = crate::jdk::call(&mut vm, "Ljava/lang/String;", "<init>", "([BLjava/lang/String;)V", &[st, bytes, cs_name]);
+        let _ = r;
+        let t = crate::jdk::call(&mut vm, "Ljava/lang/String;", "length", "", &[st]);
+        match t {
+            Ok(Some(Some(V::I32(n)))) => assert_eq!(n, 3, "invalid byte becomes one replacement char: a + U+FFFD + b"),
+            other => panic!("length unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
 mod string_contract_probe_tests {
     use crate::jdk::*;
     use crate::V;
