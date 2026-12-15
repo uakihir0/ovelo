@@ -49497,3 +49497,12 @@ the two-arg replace never creates entries (java). Failing-first pins
 for the mismatch/match boundaries both directions. Census:
 instantiate lane re-confirmed at floor (0.01 allocs, 257ns). Suite
 2231 green.
+
+cont.7806 — chessclock.android FULLY FUNCTIONAL: coordinate taps
+alternate the clocks — capture shows top 9:24 (white, active, blue
+underline) vs bottom 9:37 (dimmed, inactive) after three alternating
+taps at 15s intervals, both clocks having counted real seconds only
+while active. Tap-to-switch → countdown state machine → live display
+end-to-end. Counts as a working app (utility, not game). Fidelity
+notes: gear icon rasterizes noisy/pixelated, pause icon bars render
+but chunky; layout/contrast correct otherwise.
