@@ -28899,10 +28899,22 @@ fn graphics_call(
                 },
                 _ => vec![],
             };
-            let off = i32v(args.get(1).copied().unwrap_or(V::I32(0))).max(0) as usize;
-            let len =
-                i32v(args.get(2).copied().unwrap_or(V::I32(data.len() as i32))).max(0) as usize;
-            let bytes = &data[off.min(data.len())..(off + len).min(data.len())];
+            let raw_off = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
+            let raw_len =
+                i32v(args.get(2).copied().unwrap_or(V::I32(data.len() as i32)));
+            // AOSP validates the slice eagerly: negative offset/length or
+            // offset+length past the array end throws
+            // ArrayIndexOutOfBoundsException out of decodeByteArray. The
+            // silent clamp decoded a DIFFERENT region — image pipelines
+            // slicing tiles out of a shared buffer corrupt quietly.
+            if raw_off < 0 || raw_len < 0 || raw_off as i64 + raw_len as i64 > data.len() as i64 {
+                return Err(vm.throw_builtin(
+                    "Ljava/lang/ArrayIndexOutOfBoundsException;",
+                    &format!("offset {raw_off}, length {raw_len}, array length {}", data.len()),
+                ));
+            }
+            let (off, len) = (raw_off as usize, raw_len as usize);
+            let bytes = &data[off..off + len];
             Some(bitmap_decode_opts(vm, bytes, args))
         }
         ("Landroid/graphics/BitmapFactory;", "decodeStream") => {
@@ -29401,10 +29413,21 @@ fn graphics_call(
         }
         ("Landroid/graphics/Bitmap;", "createBitmap" | "createScaledBitmap") => {
             // createBitmap(w, h, Config, ...) / createScaledBitmap(src, w, h, filter)
+            let crop = name == "createBitmap" && sig.starts_with("(Landroid/graphics/Bitmap;");
             let (w, h, src) = if name == "createScaledBitmap" {
                 (
                     i32v(args.get(1).copied().unwrap_or(V::I32(0))).max(0) as u32,
                     i32v(args.get(2).copied().unwrap_or(V::I32(0))).max(0) as u32,
+                    Some(args[0]),
+                )
+            } else if crop {
+                // createBitmap(Bitmap source, x, y, w, h[, Matrix, filter])
+                // — the leading reference is the SOURCE, not a dimension:
+                // reading it through i32v yielded 0x0 bitmaps for every
+                // region crop (thumbnail cutting, avatar clipping).
+                (
+                    i32v(args.get(3).copied().unwrap_or(V::I32(0))).max(0) as u32,
+                    i32v(args.get(4).copied().unwrap_or(V::I32(0))).max(0) as u32,
                     Some(args[0]),
                 )
             } else {
@@ -29465,6 +29488,32 @@ fn graphics_call(
                 (cw, ch, rgba)
             } else {
                 let rgba = match src.and_then(|s| bitmap_pixels(vm, s)) {
+                    Some((sw, sh, px)) if crop => {
+                        // Crop cuts the (x, y, w, h) region 1:1 — no
+                        // scaling. AOSP throws IllegalArgumentException
+                        // when the rectangle exceeds the source or w/h
+                        // are non-positive.
+                        let x = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
+                        let y = i32v(args.get(2).copied().unwrap_or(V::I32(0)));
+                        if w == 0 || h == 0 || x < 0 || y < 0
+                            || x as i64 + w as i64 > sw as i64
+                            || y as i64 + h as i64 > sh as i64
+                        {
+                            return Err(vm.throw_builtin(
+                                "Ljava/lang/IllegalArgumentException;",
+                                &format!("crop ({x},{y},{w}x{h}) outside source {sw}x{sh}"),
+                            ));
+                        }
+                        let (x, y, cw, ch) = (x as usize, y as usize, w as usize, h as usize);
+                        let mut out = vec![0u8; cw * ch * 4];
+                        for row in 0..ch {
+                            let src_row = (y + row) * sw as usize * 4 + x * 4;
+                            let dst_row = row * cw * 4;
+                            out[dst_row..dst_row + cw * 4]
+                                .copy_from_slice(&px[src_row..src_row + cw * 4]);
+                        }
+                        out
+                    }
                     Some((sw, sh, px)) => scale_rgba(sw, sh, &px, w, h),
                     None => vec![0u8; (w * h * 4) as usize],
                 };
@@ -38428,5 +38477,129 @@ mod getchars_tests {
         assert_eq!(vals[1], 0xDE00);
         assert_eq!(vals[2], 'x' as i32);
         assert_eq!(vals[3], 0, "no overflow past string end");
+    }
+}
+
+mod bitmap_decode_bounds_tests {
+    use super::*;
+
+    fn test_vm() -> Vm {
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    fn decode_region(vm: &mut Vm, len: usize, off: i32, n: i32) -> crate::Rt<Option<Option<V>>> {
+        let arr = vm.heap.alloc(Obj::Array {
+            elem: "B".into(),
+            data: (0..len).map(|i| V::I32(i as i32)).collect(),
+        });
+        crate::jdk::call(
+            vm,
+            "Landroid/graphics/BitmapFactory;",
+            "decodeByteArray",
+            "",
+            &[V::Ref(arr), V::I32(off), V::I32(n)],
+        )
+    }
+
+    /// defect #47 pin: AOSP decodeByteArray validates the slice eagerly —
+    /// negative offset/length or offset+length past the array end throws
+    /// ArrayIndexOutOfBoundsException. The silent clamp decoded a
+    /// different region, corrupting tile-slicing image pipelines.
+    #[test]
+    fn decode_byte_array_throws_on_out_of_bounds_slice() {
+        let mut vm = test_vm();
+        for (off, len) in [(-1, 4), (0, -1), (2, 20), (10, 1)] {
+            let out = decode_region(&mut vm, 8, off, len);
+            assert!(out.is_err(), "slice ({off},{len}) of len-8 array must throw");
+        }
+    }
+
+    /// defect #48 pin: createBitmap(Bitmap, x, y, w, h) crops the region
+    /// 1:1 — the overload went unread (leading ref parsed as width) and
+    /// birthed 0x0 bitmaps; even wired, scaling the whole source to the
+    /// crop size is wrong content. Pixel-exact pin: a 4x4 source whose
+    /// pixels encode their coordinates crops (1,1,2x2) to the exact
+    /// interior pixels.
+    #[test]
+    fn create_bitmap_crop_extracts_region_pixel_exact() {
+        let mut vm = test_vm();
+        // pixel (x,y) = byte value y*4+x in R channel, 255 alpha
+        let mut rgba = vec![0u8; 4 * 4 * 4];
+        for y in 0..4usize {
+            for x in 0..4usize {
+                let o = (y * 4 + x) * 4;
+                rgba[o] = (y * 4 + x) as u8;
+                rgba[o + 3] = 255;
+            }
+        }
+        let src = host(
+            &mut vm,
+            "Landroid/graphics/Bitmap;",
+            HostState::Bitmap { w: 4, h: 4, rgba: std::rc::Rc::new(rgba) },
+        );
+        let out = crate::jdk::call(
+            &mut vm,
+            "Landroid/graphics/Bitmap;",
+            "createBitmap",
+            "(Landroid/graphics/Bitmap;IIII)Landroid/graphics/Bitmap;",
+            &[src, V::I32(1), V::I32(1), V::I32(2), V::I32(2)],
+        );
+        let v = match out {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("crop createBitmap unresolved"),
+        };
+        let V::Ref(bh) = v else { panic!("crop result not ref") };
+        match vm.heap.get(bh) {
+            Some(Obj::Host {
+                state: HostState::Bitmap { w, h, rgba },
+                ..
+            }) => {
+                assert_eq!((*w, *h), (2, 2), "crop dimensions 2x2");
+                // interior pixels of the 4x4 coordinate-encoding source:
+                // (1,1)=5, (2,1)=6, (1,2)=9, (2,2)=10
+                let got: Vec<u8> = (0..4).map(|i| rgba[i * 4]).collect();
+                assert_eq!(got, vec![5u8, 6, 9, 10], "crop region is pixel-exact");
+            }
+            _ => panic!("crop result not a bitmap"),
+        }
+    }
+
+    #[test]
+    fn create_bitmap_crop_outside_source_throws() {
+        let mut vm = test_vm();
+        let src = host(
+            &mut vm,
+            "Landroid/graphics/Bitmap;",
+            HostState::Bitmap { w: 4, h: 4, rgba: std::rc::Rc::new(vec![0u8; 64]) },
+        );
+        let out = crate::jdk::call(
+            &mut vm,
+            "Landroid/graphics/Bitmap;",
+            "createBitmap",
+            "(Landroid/graphics/Bitmap;IIII)Landroid/graphics/Bitmap;",
+            &[src, V::I32(2), V::I32(2), V::I32(3), V::I32(3)],
+        );
+        assert!(out.is_err(), "crop exceeding source bounds must throw IAE");
+    }
+
+    #[test]
+    fn decode_byte_array_in_bounds_slice_does_not_throw_bounds() {
+        let mut vm = test_vm();
+        // in-bounds slices must not raise the bounds throw — decode of
+        // garbage bytes legitimately yields null (undecodable), which is
+        // a Ok path, not the AIOOBE.
+        for (off, len) in [(0, 8), (0, 0), (4, 4), (8, 0)] {
+            let out = decode_region(&mut vm, 8, off, len);
+            assert!(out.is_ok(), "in-bounds slice ({off},{len}) must not throw — got err");
+        }
     }
 }
