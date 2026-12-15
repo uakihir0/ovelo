@@ -46373,3 +46373,5 @@ cont.7312 — hacs hackerspace-access positive: correct German Übersicht + corr
 cont.7313 — secuso memory (family #29) mixed: NEW GAME fires to correct board with correct Pairs 0/8 + Tries 0 HUD + correct card backs, BUT honest negatives: cards collapse to single column (grid measure-collapse family) and card tap no-op (Tries stayed 0) — NOT playable.
 
 cont.7314 — mhgendatabase mixed: correct detailed changelog dialog (correct version entries) but OK dismiss removes button while dialog content persists (layer/lifecycle family specimen).
+
+cont.7315 — neutriNote CE FMT-LEAK SMOKING GUN: correct current datetime (Monday, Dec 14, 2026 6:19 PM — date pipeline correct) alongside LITERAL template-token leak "JustNowPastPrefix JustNowPattern JustNowPastSuffix" — proves the mechanism: pattern lookup fails and placeholder NAMES concatenate verbatim into output. Canonical fmt-leak family evidence.
