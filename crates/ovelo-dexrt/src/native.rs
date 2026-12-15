@@ -11702,6 +11702,43 @@ mod chk_shim_tests {
         assert_eq!(&buf[..8], &[0x41u8; 8], "first 8 filled");
         assert_eq!(&buf[8..], &[0xffu8; 8], "tail untouched");
     }
+
+    /// sockopt translation pin (cont.7279): Linux SOL_SOCKET is 1 but
+    /// Darwin's is 0xffff, and every SO_* option number differs —
+    /// untranslated setsockopt either errors or silently sets the wrong
+    /// option. Pure mapping verified plus an end-to-end SO_REUSEADDR
+    /// set through the shim.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn host_sockopt_translates_linux_sol_socket_matrix() {
+        assert_eq!(super::host_sockopt(1, 2), (0xffff, 0x4), "REUSEADDR");
+        assert_eq!(super::host_sockopt(1, 7), (0xffff, 0x1001), "SNDBUF");
+        assert_eq!(super::host_sockopt(1, 8), (0xffff, 0x1002), "RCVBUF");
+        assert_eq!(super::host_sockopt(1, 9), (0xffff, 0x8), "KEEPALIVE");
+        assert_eq!(super::host_sockopt(1, 4), (0xffff, 0x1007), "SO_ERROR");
+        // Non-socket levels pass through with TCP_KEEP* remapping
+        assert_eq!(super::host_sockopt(6, 5), (6, 0x101), "TCP_KEEPINTVL");
+        assert_eq!(super::host_sockopt(6, 99), (6, 99), "unknown tcp opt passthrough");
+    }
+
+    /// setsockopt end-to-end pin (cont.7279): SO_REUSEADDR through the
+    /// translation must succeed on a real socket — an untranslated
+    /// level(1)/opt(2) pair means something entirely different on
+    /// Darwin and errors out.
+    #[test]
+    fn sh_setsockopt_reuseaddr_succeeds_through_translation() {
+        let fd = super::sh_socket(2, 2, 0);
+        assert!(fd >= 0, "socket through shim");
+        let val = [1i32];
+        let rc = super::sh_setsockopt(fd, 1, 2, val.as_ptr() as usize, 4);
+        assert_eq!(rc, 0, "SO_REUSEADDR translation succeeds");
+        unsafe {
+            extern "C" {
+                fn close(fd: i32) -> i32;
+            }
+            close(fd);
+        }
+    }
 }
 
 #[cfg(test)]
