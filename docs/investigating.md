@@ -47244,3 +47244,6 @@ dies with `check-cast Ljava/util/stream/Stream; -> Lorg/jsoup/select/Elements;`
 — jsoup/Streams type confusion in feeder's HtmlToPlainText conversion.
 Both the xkcd search and the Feeder News sync hit it identically — the
 parse itself no longer fails (no more "End of input").
+
+cont.7570 — mintime: correct 3-phase timer chrome (Introduction/Main/Closing color bars) BUT labels scrambled + plus-taps no increment — compose hit-negative + measure family.
+cont.7571 — yeeemp/vanaccess.bms dark empty-state renders; hebrewcal/xnotes blank-dark.
