@@ -3574,13 +3574,9 @@ pub(crate) fn call(
                 vm.webview_requests.push((0, "ovelo-cookie-clear".to_string(), None));
                 // Removal callbacks receive Boolean.TRUE — the in-memory
                 // jar is always successfully cleared.
-                if let Some(cb) = args.get(1).copied() {
-                    if let V::Ref(ch) = cb {
-                        if ch != 0 {
-                            let t = boxed_boolean(vm, true);
-                            let _ = vm.call_virtual(ch, "onReceiveValue", &[t]);
-                        }
-                    }
+                if let Some(V::Ref(ch @ 1..)) = args.get(1).copied() {
+                    let t = boxed_boolean(vm, true);
+                    let _ = vm.call_virtual(ch, "onReceiveValue", &[t]);
                 }
                 Some(None)
             }
@@ -19265,11 +19261,7 @@ fn network_call(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &[V]) -> 
         ("Landroid/net/wifi/WifiInfo;", "getLinkSpeed") => Some(Some(V::I32(866))),
         ("Landroid/net/wifi/WifiInfo;", "getFrequency") => Some(Some(V::I32(5180))),
         ("Landroid/net/wifi/WifiInfo;", "getNetworkId") | ("Landroid/net/wifi/WifiInfo;", "getHiddenSSID") => {
-            if name == "getNetworkId" {
-                Some(Some(V::I32(0)))
-            } else {
-                Some(Some(V::I32(0)))
-            }
+            Some(Some(V::I32(0)))
         }
         ("Landroid/net/wifi/WifiManager;", "isWifiEnabled") => Some(Some(V::I32(1))),
         ("Landroid/net/wifi/WifiManager;", "getScanResults") => Some(Some(host(
@@ -22710,8 +22702,9 @@ fn package_label_for_package(vm: &Vm, pkg: &str) -> Option<String> {
     let meta = std::fs::metadata(&path).ok()?;
     let size = meta.len();
     let key = (path.clone(), size);
+    type LabelCache = hashbrown::HashMap<(std::path::PathBuf, u64), Option<String>>;
     thread_local! {
-        static LABEL_CACHE: std::cell::RefCell<Option<hashbrown::HashMap<(std::path::PathBuf, u64), Option<String>>>> =
+        static LABEL_CACHE: std::cell::RefCell<Option<LabelCache>> =
             const { std::cell::RefCell::new(None) };
     }
     // Package-inspection apps enumerate every installed package, and the
@@ -25888,11 +25881,9 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
             let apply = |c: i32| (c & 0x00FF_FFFF) | (alpha << 24);
             let out = host(vm, class, HostState::Empty);
             if let (V::Ref(oh), V::Ref(src)) = (out, args[0]) {
-                if let Some(flat) = slot_of(vm, src) {
-                    if let V::I32(c) = flat {
-                        if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(oh) {
-                            *state = HostState::Slot(V::I32(apply(c)));
-                        }
+                if let Some(V::I32(c)) = slot_of(vm, src) {
+                    if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(oh) {
+                        *state = HostState::Slot(V::I32(apply(c)));
                     }
                 }
                 for key in [P_CSL_STATES, P_CSL_COLORS, P_CSL_RESTING] {
@@ -29732,9 +29723,9 @@ mod vincenty_tests {
     #[test]
     fn bearings_use_the_converged_longitude_difference() {
         let (dist, initial, final_bearing) = vincenty_inverse(45.0, 0.0, 45.0, 90.0);
-        assert_close(dist, 6_690_232.9326, 0.1, "mid-latitude distance");
-        assert_close(initial, 54.726097228, 0.000001, "mid-latitude initial bearing");
-        assert_close(final_bearing, 125.273902772, 0.000001, "mid-latitude final bearing");
+        assert_close(dist, 6_690_232.932_6, 0.1, "mid-latitude distance");
+        assert_close(initial, 54.726097228, 0.000_001, "mid-latitude initial bearing");
+        assert_close(final_bearing, 125.273902772, 0.000_001, "mid-latitude final bearing");
     }
 
     fn test_vm() -> Vm {
@@ -29808,18 +29799,18 @@ mod vincenty_tests {
     #[test]
     fn nonconverged_antipodal_bearings_use_the_final_iteration_lambda() {
         let (dist, initial, final_bearing) = vincenty_inverse(0.0, 0.0, 0.1, 179.9);
-        assert_close(dist, 19_915_618.7483, 0.2, "near-antipodal distance");
-        assert_close(initial, -78.615563618, 0.000001, "near-antipodal initial bearing");
-        assert_close(final_bearing, -101.384005874, 0.000001, "near-antipodal final bearing");
+        assert_close(dist, 19_915_618.748_3, 0.2, "near-antipodal distance");
+        assert_close(initial, -78.615563618, 0.000_001, "near-antipodal initial bearing");
+        assert_close(final_bearing, -101.384005874, 0.000_001, "near-antipodal final bearing");
     }
 
     #[test]
     fn negative_bearings_follow_the_aosp_vincenty_contract() {
         let (dist, initial, final_bearing) =
             vincenty_inverse(35.681, 139.767, 34.693, 135.502);
-        assert_close(dist, 403_584.7997, 0.02, "tokyo-osaka distance");
-        assert_close(initial, -104.521356716, 0.000001, "tokyo-osaka initial bearing");
-        assert_close(final_bearing, -106.979902994, 0.000001, "tokyo-osaka final bearing");
+        assert_close(dist, 403_584.799_7, 0.02, "tokyo-osaka distance");
+        assert_close(initial, -104.521356716, 0.000_001, "tokyo-osaka initial bearing");
+        assert_close(final_bearing, -106.979902994, 0.000_001, "tokyo-osaka final bearing");
     }
 }
 
@@ -38567,13 +38558,14 @@ mod nsd_service_info_tests {
         );
         match name {
             Ok(Some(Some(v))) => {
-                assert_eq!(sv(&mut vm, v).unwrap_or_default(), "printer");
+                assert_eq!(sv(&vm, v).unwrap_or_default(), "printer");
             }
             _ => panic!("getServiceName must read back"),
         }
     }
 }
 
+#[cfg(test)]
 mod bitmap_decode_bounds_tests {
     use super::*;
 

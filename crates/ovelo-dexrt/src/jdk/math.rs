@@ -1990,3 +1990,117 @@ mod tests {
         assert!(cmp(&mut vm, red, q) < 0);
     }
 }
+
+
+#[cfg(test)]
+mod bigdecimal_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn bvm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    fn mk(vm: &mut crate::Vm, val: &str) -> V {
+        let c = "Ljava/math/BigDecimal;";
+        let t = jstr(vm, val);
+        let r = crate::jdk::call(vm, c, "<init>", "(Ljava/lang/String;)V", &[V::Ref(0), t]);
+        // constructors on fresh host objects
+        let _ = r;
+        let bd = host(vm, c, HostState::Empty);
+        let t2 = jstr(vm, val);
+        let _ = crate::jdk::call(vm, c, "<init>", "(Ljava/lang/String;)V", &[bd, t2]);
+        bd
+    }
+
+    fn str_of(vm: &mut crate::Vm, bd: V) -> String {
+        let r = crate::jdk::call(vm, "Ljava/math/BigDecimal;", "toString", "", &[bd]);
+        match r {
+            Ok(Some(Some(v))) => v_to_s(vm, v),
+            _ => "<unresolved>".into(),
+        }
+    }
+
+    /// BigDecimal addition preserves exact decimal arithmetic.
+    #[test]
+    fn probe_bigdecimal_add() {
+        let mut vm = bvm();
+        let a = mk(&mut vm, "0.1");
+        let b = mk(&mut vm, "0.2");
+        let r = crate::jdk::call(&mut vm, "Ljava/math/BigDecimal;", "add", "(Ljava/math/BigDecimal;)Ljava/math/BigDecimal;", &[a, b]);
+        match r {
+            Ok(Some(Some(sum))) => assert_eq!(str_of(&mut vm, sum), "0.3", "exact decimal"),
+            other => panic!("add unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+
+    /// multiply exact: 1.1 * 1.1 = 1.21 (not fp noise).
+    #[test]
+    fn probe_bigdecimal_multiply() {
+        let mut vm = bvm();
+        let a = mk(&mut vm, "1.1");
+        let b = mk(&mut vm, "1.1");
+        let r = crate::jdk::call(&mut vm, "Ljava/math/BigDecimal;", "multiply", "(Ljava/math/BigDecimal;)Ljava/math/BigDecimal;", &[a, b]);
+        match r {
+            Ok(Some(Some(p))) => assert_eq!(str_of(&mut vm, p), "1.21", "exact product"),
+            other => panic!("multiply unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+
+    /// java contract: divide that doesn't terminate throws
+    /// ArithmeticException without a rounding mode.
+    #[test]
+    fn probe_bigdecimal_divide_nonterminating_throws() {
+        let mut vm = bvm();
+        let a = mk(&mut vm, "1");
+        let b = mk(&mut vm, "3");
+        let r = crate::jdk::call(&mut vm, "Ljava/math/BigDecimal;", "divide", "(Ljava/math/BigDecimal;)Ljava/math/BigDecimal;", &[a, b]);
+        assert!(r.is_err(), "1/3 without rounding must throw");
+    }
+
+    /// compareTo is numerical, not string: 2.0 vs 2.00 are EQUAL(0)
+    /// under compareTo but not equals — the scale-aware distinction.
+    #[test]
+    fn probe_bigdecimal_compareto_scale_blind() {
+        let mut vm = bvm();
+        let a = mk(&mut vm, "2.0");
+        let b = mk(&mut vm, "2.00");
+        let r = crate::jdk::call(&mut vm, "Ljava/math/BigDecimal;", "compareTo", "(Ljava/math/BigDecimal;)I", &[a, b]);
+        assert!(matches!(r, Ok(Some(Some(V::I32(0))))), "compareTo ignores scale");
+        let e = crate::jdk::call(&mut vm, "Ljava/math/BigDecimal;", "equals", "(Ljava/lang/Object;)Z", &[a, b]);
+        assert!(matches!(e, Ok(Some(Some(V::I32(0))))), "equals is scale-aware — 2.0 != 2.00");
+    }
+
+    /// BigInteger modular arithmetic correctness.
+    #[test]
+    fn probe_biginteger_add_large() {
+        let mut vm = bvm();
+        let c = "Ljava/math/BigInteger;";
+        let t1 = jstr(&mut vm, "99999999999999999999");
+        let t2 = jstr(&mut vm, "1");
+        let a = host(&mut vm, c, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, c, "<init>", "(Ljava/lang/String;)V", &[a, t1]);
+        let b = host(&mut vm, c, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, c, "<init>", "(Ljava/lang/String;)V", &[b, t2]);
+        let r = crate::jdk::call(&mut vm, c, "add", "(Ljava/math/BigInteger;)Ljava/math/BigInteger;", &[a, b]);
+        match r {
+            Ok(Some(Some(sum))) => {
+                let s = crate::jdk::call(&mut vm, c, "toString", "", &[sum]);
+                match s {
+                    Ok(Some(Some(v))) => assert_eq!(v_to_s(&mut vm, v), "100000000000000000000", "exact bignum — beyond i64"),
+                    _ => panic!("toString unresolved"),
+                }
+            }
+            other => panic!("add unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}

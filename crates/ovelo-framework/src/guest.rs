@@ -1101,19 +1101,15 @@ impl GuestUi {
                         if let (Some(V::Ref(this)), Some(V::Ref(c))) =
                             (a.first().copied(), a.get(1).copied())
                         {
-                            if this != 0 && c != 0 {
-                                if ovelo_dexrt::pseudo_get(vm, this, ovelo_dexrt::P_CONTEXT).is_none() {
-                                    ovelo_dexrt::pseudo_set(vm, this, ovelo_dexrt::P_CONTEXT, V::Ref(c));
-                                }
+                            if this != 0 && c != 0 && ovelo_dexrt::pseudo_get(vm, this, ovelo_dexrt::P_CONTEXT).is_none() {
+                                ovelo_dexrt::pseudo_set(vm, this, ovelo_dexrt::P_CONTEXT, V::Ref(c));
                             }
                         }
                         if let (Some(V::Ref(this)), Some(V::Ref(at))) =
                             (a.first().copied(), a.get(2).copied())
                         {
-                            if this != 0 && at != 0 {
-                                if ovelo_dexrt::pseudo_get(vm, this, ovelo_dexrt::P_ATTRS).is_none() {
-                                    ovelo_dexrt::pseudo_set(vm, this, ovelo_dexrt::P_ATTRS, V::Ref(at));
-                                }
+                            if this != 0 && at != 0 && ovelo_dexrt::pseudo_get(vm, this, ovelo_dexrt::P_ATTRS).is_none() {
+                                ovelo_dexrt::pseudo_set(vm, this, ovelo_dexrt::P_ATTRS, V::Ref(at));
                             }
                         }
                         if dbg_flag("OVELO_CTORRES") {
@@ -2757,10 +2753,10 @@ impl GuestUi {
                 && legacy_decor;
             if s.w > 0 && s.h > 0 && (!vm.view_dex_layout_done(h) || vm.view_layout_published(h)) && !legacy_content_root {
                 let (pl, pt) = abs_origin(vm, &self.views, vm.dex_parent(h));
-                if std::env::var_os("OVELO_IMGDRAW").is_some() {
-                    if std::env::var("OVELO_HMEAS").ok().and_then(|v| v.parse::<u32>().ok()) == Some(h) {
-                        eprintln!("[hmeas] publish-bridged h{h} inst={:x} measured={}x{}", rc.borrow().view() as *const _ as usize, s.w, s.h);
-                    }
+                if std::env::var_os("OVELO_IMGDRAW").is_some()
+                    && std::env::var("OVELO_HMEAS").ok().and_then(|v| v.parse::<u32>().ok()) == Some(h)
+                {
+                    eprintln!("[hmeas] publish-bridged h{h} inst={:x} measured={}x{}", rc.borrow().view() as *const _ as usize, s.w, s.h);
                 }
                 vm.view_set_frame(h, l - pl, t - pt, l - pl + s.w, t - pt + s.h);
             }
@@ -3657,7 +3653,7 @@ impl GuestUi {
         class: &str,
         name: &str,
         proto: &str,
-        mut f: impl FnMut(&mut GuestUi, &mut Vm, &[V]) -> Result<Option<V>> + 'static,
+        f: impl FnMut(&mut GuestUi, &mut Vm, &[V]) -> Result<Option<V>> + 'static,
     ) {
         let ui2 = ui.clone();
         let class2 = class.to_string();
@@ -4417,6 +4413,7 @@ fn interop_redrive_eligible(parent_is_dex: bool, desc: &str, frame: Option<(i32,
 /// children array but leave the child back-link intact, so dead
 /// generations falsely "reach" the window root. Each hop must verify
 /// the parent still lists the child. Pure helper for regression tests.
+#[cfg(test)]
 fn reachability_bidirectional(
     start: u32,
     parent_of: &dyn Fn(u32) -> u32,

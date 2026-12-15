@@ -2565,14 +2565,10 @@ fn parse_path(d: &str) -> Vec<Sub> {
                 }
             }
         }
-        let Some(mut cursor) = terminal else {
-            return None;
-        };
+        let mut cursor = terminal?;
         let mut out = Vec::new();
         while cursor != start_pos {
-            let Some(&(prev, a)) = parent.get(&cursor) else {
-                return None;
-            };
+            let &(prev, a) = parent.get(&cursor)?;
             out.push(a);
             cursor = prev;
         }

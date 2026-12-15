@@ -48413,6 +48413,8 @@ exactly this class of failure; verify whether real unmodifiableList
 interception exists elsewhere or whether these null returns poison
 kotlin stdlib call sites.
 
+cont.7756: concurrent sync primitives probe-verified healthy — CountDownLatch count decrement, Semaphore tryAcquire/exhaustion-false contract, ConcurrentLinkedQueue FIFO through the concurrent lane. deep census re-confirmed 7.02 allocs/1972ns (evidence deep-confirm-cont7715.log.gz). Suite 1895+4.
+
 cont.7756 — okhttp TLS failure ROOT CAUSE PINNED to a precise mechanism.
 With Collections-wrapper toString delegation fixed, the RadioDroid error
 now reads: 'modes=[], supported protocols=[TLSv1.3, TLSv1.2]'. THE
@@ -48482,3 +48484,5 @@ GUARD ENABLED toggle) but severe overlap+clip layout breakage.
 investmenttracker: classifier false positive (stdev 43 from a subtle
 gradient) — interior is blank in truth. Census automation needs
 dark-pixel ratio AND stdev combined.
+
+cont.7757: probe-verified healthy veins (no defects — regression pins): String java-11 surface (repeat/isBlank/strip incl. negative-repeat IAE), java.time (LocalDate parse/plusDays month-rollover/isBefore, invalid-date DateTimeParseException, LocalTime, Instant epoch roundtrip), BigDecimal/BigInteger exact arithmetic (0.1+0.2=0.3 exactness, 1.1² scale, nonterminating-divide ArithmeticException, compareTo scale-blind vs equals scale-aware, bigint beyond-i64 addition). Suite 1934.

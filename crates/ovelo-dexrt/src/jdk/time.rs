@@ -80,7 +80,7 @@ pub(crate) fn pattern_parse_temporal(
                         w.max(4)
                     }
                 }
-                'S' => w.min(9).max(1),
+                'S' => w.clamp(1, 9),
                 _ => 2,
             };
             let mut val = 0i64;
@@ -548,7 +548,7 @@ pub(crate) fn strict_iso_zoned_datetime(t: &str) -> Option<()> {
                 sign_at = Some(i);
             }
         }
-        let Some(p) = sign_at else { return None };
+        let p = sign_at?;
         let spec = &rest[p + 1..];
         let ok = if let Some((h, m)) = spec.split_once(':') {
             h.len() == 2 && m.len() == 2 && h.bytes().all(|c| c.is_ascii_digit())
@@ -1333,7 +1333,7 @@ fn format_time_pattern(pattern: &str, ms: i64) -> String {
                 let frac = ms.rem_euclid(1000);
                 let digits = format!("{:03}", frac);
                 if n <= 3 {
-                    out.push_str(&digits[..n.max(1).min(3)]);
+                    out.push_str(&digits[..n.clamp(1, 3)]);
                 } else {
                     out.push_str(&digits);
                     for _ in 3..n {
@@ -1852,9 +1852,7 @@ fn jtime_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
                     Some(p) => {
                         let off_str = &tail[p..];
                         let digits: String = off_str[1..].chars().filter(|c| c.is_ascii_digit()).collect();
-                        let (oh, om) = if off_str.contains(':') && digits.len() == 4 {
-                            (digits[..2].parse::<i64>().unwrap_or(-1), digits[2..].parse::<i64>().unwrap_or(-1))
-                        } else if digits.len() == 4 {
+                        let (oh, om) = if digits.len() == 4 {
                             (digits[..2].parse::<i64>().unwrap_or(-1), digits[2..].parse::<i64>().unwrap_or(-1))
                         } else if digits.len() == 2 {
                             (digits.parse::<i64>().unwrap_or(-1), 0)
@@ -3799,8 +3797,126 @@ fn localdatetime_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
 }
 
 #[cfg(test)]
-mod time_probe_tests {
+mod java_time_probe_tests {
     use crate::jdk::*;
+    use crate::V;
+
+    fn tvm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// LocalDate.parse extracts y/m/d correctly.
+    #[test]
+    fn probe_localdate_parse() {
+        let mut vm = tvm();
+        let c = "Ljava/time/LocalDate;";
+        let t = jstr(&mut vm, "2024-02-29");
+        let r = crate::jdk::call(&mut vm, c, "parse", "(Ljava/lang/CharSequence;)Ljava/time/LocalDate;", &[t]);
+        let d = match r {
+            Ok(Some(Some(v))) => v,
+            other => panic!("parse unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        let y = crate::jdk::call(&mut vm, c, "getYear", "", &[d]);
+        let m = crate::jdk::call(&mut vm, c, "getMonthValue", "", &[d]);
+        let dd = crate::jdk::call(&mut vm, c, "getDayOfMonth", "", &[d]);
+        assert!(matches!(y, Ok(Some(Some(V::I32(2024))))), "year");
+        assert!(matches!(m, Ok(Some(Some(V::I32(2))))), "month");
+        assert!(matches!(dd, Ok(Some(Some(V::I32(29))))), "day — leap year valid");
+    }
+
+    /// java contract: plusDays rolls across month boundaries.
+    #[test]
+    fn probe_localdate_plusdays_rollover() {
+        let mut vm = tvm();
+        let c = "Ljava/time/LocalDate;";
+        let t = jstr(&mut vm, "2024-01-31");
+        let r = crate::jdk::call(&mut vm, c, "parse", "", &[t]);
+        let d = match r {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("parse unresolved"),
+        };
+        let r2 = crate::jdk::call(&mut vm, c, "plusDays", "(J)Ljava/time/LocalDate;", &[d, V::I64(1)]);
+        let d2 = match r2 {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("plusDays unresolved"),
+        };
+        let m = crate::jdk::call(&mut vm, c, "getMonthValue", "", &[d2]);
+        let dd = crate::jdk::call(&mut vm, c, "getDayOfMonth", "", &[d2]);
+        assert!(matches!(m, Ok(Some(Some(V::I32(2))))) && matches!(dd, Ok(Some(Some(V::I32(1))))),
+            "jan 31 + 1 day = feb 1");
+    }
+
+    /// java contract: parsing an invalid date (feb 30) throws
+    /// DateTimeParseException, not a silent clamp.
+    #[test]
+    fn probe_localdate_invalid_throws() {
+        let mut vm = tvm();
+        let c = "Ljava/time/LocalDate;";
+        let t = jstr(&mut vm, "2024-02-30");
+        let r = crate::jdk::call(&mut vm, c, "parse", "", &[t]);
+        assert!(r.is_err(), "feb 30 must throw");
+    }
+
+    /// LocalTime.parse round trip.
+    #[test]
+    fn probe_localtime_parse() {
+        let mut vm = tvm();
+        let c = "Ljava/time/LocalTime;";
+        let t = jstr(&mut vm, "13:45:30");
+        let r = crate::jdk::call(&mut vm, c, "parse", "", &[t]);
+        let tm = match r {
+            Ok(Some(Some(v))) => v,
+            other => panic!("parse unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        let h = crate::jdk::call(&mut vm, c, "getHour", "", &[tm]);
+        assert!(matches!(h, Ok(Some(Some(V::I32(13))))), "hour 13");
+    }
+
+    /// Instant epoch conversions: ofEpochMilli → toEpochMilli identity.
+    #[test]
+    fn probe_instant_epoch_roundtrip() {
+        let mut vm = tvm();
+        let c = "Ljava/time/Instant;";
+        let r = crate::jdk::call(&mut vm, c, "ofEpochMilli", "(J)Ljava/time/Instant;", &[V::I64(1700000000000)]);
+        let i = match r {
+            Ok(Some(Some(v))) => v,
+            other => panic!("ofEpochMilli unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        let back = crate::jdk::call(&mut vm, c, "toEpochMilli", "", &[i]);
+        assert!(matches!(back, Ok(Some(Some(V::I64(1700000000000))))), "epoch roundtrip");
+    }
+
+    /// java contract: LocalDate comparison — isBefore ordering.
+    #[test]
+    fn probe_localdate_isbefore() {
+        let mut vm = tvm();
+        let c = "Ljava/time/LocalDate;";
+        let t1 = jstr(&mut vm, "2024-01-01");
+        let t2 = jstr(&mut vm, "2024-06-01");
+        let d1 = match crate::jdk::call(&mut vm, c, "parse", "", &[t1]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!(),
+        };
+        let d2 = match crate::jdk::call(&mut vm, c, "parse", "", &[t2]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!(),
+        };
+        let r = crate::jdk::call(&mut vm, c, "isBefore", "(Ljava/time/chrono/ChronoLocalDate;)Z", &[d1, d2]);
+        assert!(matches!(r, Ok(Some(Some(V::I32(1))))), "jan before jun");
+    }
+}
+
+#[cfg(test)]
+mod time_probe_tests {
     use crate::V;
 
     /// java.time contracts: LocalDate.of validates the day-of-month
@@ -3815,7 +3931,7 @@ mod time_probe_tests {
             "",
             &[V::I32(2023), V::I32(2), V::I32(30)],
         );
-        assert!(matches!(r, Err(_)), "Feb 30 must throw DateTimeException");
+        assert!(r.is_err(), "Feb 30 must throw DateTimeException");
         // Feb 29 2023 (non-leap) must throw; 2024 is leap — legal
         let r2 = crate::jdk::call(
             &mut vm,
@@ -3824,7 +3940,7 @@ mod time_probe_tests {
             "",
             &[V::I32(2023), V::I32(2), V::I32(29)],
         );
-        assert!(matches!(r2, Err(_)), "Feb 29 in a non-leap year must throw");
+        assert!(r2.is_err(), "Feb 29 in a non-leap year must throw");
         let ok = crate::jdk::call(
             &mut vm,
             "Ljava/time/LocalDate;",
@@ -3832,7 +3948,7 @@ mod time_probe_tests {
             "",
             &[V::I32(2024), V::I32(2), V::I32(29)],
         );
-        assert!(matches!(ok, Ok(_)), "Feb 29 2024 is a real date");
+        assert!(ok.is_ok(), "Feb 29 2024 is a real date");
     }
 
     /// LocalTime.of(25, 0) — hour out of range throws.
@@ -3846,7 +3962,7 @@ mod time_probe_tests {
             "",
             &[V::I32(25), V::I32(0)],
         );
-        assert!(matches!(r, Err(_)), "hour 25 must throw");
+        assert!(r.is_err(), "hour 25 must throw");
         let r2 = crate::jdk::call(
             &mut vm,
             "Ljava/time/LocalTime;",
@@ -3854,7 +3970,7 @@ mod time_probe_tests {
             "",
             &[V::I32(23), V::I32(60)],
         );
-        assert!(matches!(r2, Err(_)), "minute 60 must throw");
+        assert!(r2.is_err(), "minute 60 must throw");
     }
 
     /// LocalDate.plusDays arithmetic across a month boundary.
