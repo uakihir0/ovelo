@@ -599,6 +599,52 @@ NEXT EXACT STEPS: (1) find what gates the guest tuple activity switch (main.rs �
 
 cont.669 — FOREGROUND SWITCH MECHANISM EXONERATED: drain_pending_activity (main.rs:1465) updates `this` promptly when pending_activity is set — no stall in the mechanism. REVISED THEORY: the entry launch is not stuck but SLOW — EntryActivity.onCreate → EntryFragment → builds ~30 template field views through the dex interpreter + repeated interpreter measure passes — tens of seconds of interpreter work. Consistent with all evidence: dex-side construction events (addRule/setText) fire across the window, foreground switch completes only at the end. THE CRITICAL PATH IS INTERPRETER/INFLATION PERFORMANCE — everything entry-related is blocked behind it. Immediate pragmatic move: longer probes (kp632 running: 460s timeout, captures t400/t430) to verify what the entry screen ACTUALLY looks like once foregrounded with all fixes in place. Then attack inflation perf (biggest cost probably recursive interpreter measure passes — drive_dex_layout_pass re-measures whole tree per gen change — measure caching/incrementalism is the long-term fix).
 
+## cont.7313 — kotlinx-serialization stream lexer fast paths (skipWhitespaces/canConsumeValue/consumeNextToken); fixture reflect burn exonerated as harness artifact
+
+Follow-up to cont.7265's direction (a). Host fast paths now cover the
+three hottest ReaderJsonLexer scanning methods, replicating bytecode
+semantics exactly:
+
+- **skipWhitespaces**: batch-scans whitespace runs natively inside each
+  buffer window; refill protocol (position commit + dex ensureHaveChars
+  delegation + restart-at-0 / EOF-at--1) mirrored per the javap'd
+  bytecode. Verified: the method disappears from the stall profile
+  entirely (previously the top lexer cost).
+- **canConsumeValue** and **consumeNextToken()**: same scan core; the
+  CHAR_TO_TOKEN table was extracted from a live CharMappings instance
+  (control chars TC_INVALID except the four ws chars; quote 1, backslash
+  2, comma 4, colon 5, {} 6/7, [] 8/9) rather than reconstructed from
+  memory. consumeNextToken consumes the token char natively.
+- Shared machinery: prefetch_step inlines prefetchOrEof (in-window is
+  identity including sticky-negative; refill commits position, invokes
+  dex ensureHaveChars, restarts at 0 or reports EOF); scan_ws_run reads
+  the heap array in place — an early version copied the window per scan,
+  which would have cost more than the interpreted loop it replaced.
+- OVELO_KSER_NOSKIPWS bisects all three off. Fixture battery green
+  (coroutines + kser probes) with zero exceptions.
+
+**Attribution correction**: the kotlin-reflect protobuf burn dominating
+the fixture's stall profile is NOT the decode path — deepened stalldbg
+frames (160) exposed the driver chain: it is the fixture harness's own
+recursive introspection battery (memberProperties walking kotlin stdlib
+type graphs, one full ProtoBuf metadata parse per class) running
+concurrently on the main thread. The decode probes run in their own
+thread. Fixture fixed to gate the direct introspect calls.
+
+**What remains**: with lexer scanning eliminated, the residual decode
+cost is the StreamingJsonDecoder/generated-serializer machine itself —
+irreducible per-token interpreter overhead (~50 tokens/sec at current
+interpreter throughput; 5.7MB/24,918-entry dataset still does not
+finish in minutes). Stream bulk I/O is exonerated (5.7MB in 64ms).
+And critically for feeder: R8 full-mode renames even kotlin-reflect
+classes there (verified zero kotlin/reflect protobuf class names in the
+feeder dex), so every name-matched fast path — lexer or protobuf — is
+blind in the actual target. Feeder-relevant leverage in cost order:
+(b) shape/fingerprint-based obfuscation-tolerant detection (hard,
+fragile), or (c) interpreter throughput (universal, hardest). The
+fast paths landed here benefit un-obfuscated kotlinx users (F-Droid
+et al) and are regression-covered by the fixture.
+
 ## cont.1523 — wave330 archaeology: extirpater OOM is semantic, not a bug
 
 us.spotco.extirpater's Drive.<init> throws OutOfMemoryError on
@@ -46377,3 +46423,7 @@ cont.7313 — secuso memory (family #29) mixed: NEW GAME fires to correct board 
 cont.7314 — mhgendatabase mixed: correct detailed changelog dialog (correct version entries) but OK dismiss removes button while dialog content persists (layer/lifecycle family specimen).
 
 cont.7296 — elf_loader_binds_weak_symbols_as_fallback pin GREEN (+1 test, native.rs ~1464 total): weak definitions bind as fallback (configurable_value=5). deep census 7.02 (2494ns) — evidence deep-throw-confirm-cont7296.log.gz. OPEN DEFECT DOCUMENTED — parallel ELF-loader segv: `for i in $(seq 1 10); do CARGO_TARGET_DIR=target/X cargo test -p ovelo-dexrt --lib native::chk_shim_tests::elf_loader -- --nocapture; done` crashes ~1-in-5 with exit 139; serialized (--test-threads=1) NEVER crashes in stress; single-test isolation never crashes — requires multiple distinct tests in flight. Crash pc inside test binary (not guest memory); [segv-in sig90] is ovelo's own handler. Eliminated candidates: mmap overlap (MAP_ANON, no fixed addr), per-lib mutex coverage of GLOBAL_SYMS/PHDR_LIBS/SONAMES. Suspects remaining: globals_scrub-vs-resolution window in DT_NEEDED test, ctor running during load with cross-lib visibility window, or dynsym parse reading unmapped-in race. Real-world impact: apps dlopen'ing from multiple threads concurrently — needs dedicated instrumentation session, deferred as top open item. Next: shallow rotation; continue shim pins while defect awaits focused hunt.
+
+cont.7315 — neutriNote CE FMT-LEAK SMOKING GUN: correct current datetime (Monday, Dec 14, 2026 6:19 PM — date pipeline correct) alongside LITERAL template-token leak "JustNowPastPrefix JustNowPattern JustNowPastSuffix" — proves the mechanism: pattern lookup fails and placeholder NAMES concatenate verbatim into output. Canonical fmt-leak family evidence.
+
+cont.7316 — bouncy (dozingcat) GAME #40: START GAME fires to correct full pinball table (wireframe + correct bumpers/rollovers) with correct score/ball-count HUD; taps launch ball — white ball visible in shooter lane + ball-count indicator decremented (hollow) + plunger gauge correct. Live physics pipeline end-to-end.
