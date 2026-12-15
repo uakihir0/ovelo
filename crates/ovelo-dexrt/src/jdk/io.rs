@@ -36975,4 +36975,69 @@ mod aes_kat_tests {
         }
     }
 
+    /// Cipher streaming-equivalence contract pin (cont.7404): the
+    /// documented design is buffer-in-update / materialize-at-doFinal —
+    /// regardless of how input is split across update() calls, doFinal
+    /// output must be identical to one-shot input. Guards against
+    /// buffer-truncation regressions in the streaming lane.
+    #[test]
+    fn cipher_update_split_equivalence_contract() {
+        use crate::V;
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let key_bytes = hex("2b7e151628aed2a6abf7158809cf4f3c");
+        let iv_bytes = hex("000102030405060708090a0b0c0d0e0f");
+        let msg: Vec<u8> = (0u8..100).map(|x| x.wrapping_mul(37).wrapping_add(11)).collect();
+
+        let run = |vm: &mut crate::Vm, splits: &[usize]| -> Vec<u8> {
+            let key = crate::jdk::host(vm, "Ljavax/crypto/SecretKeySpec;", crate::HostState::Key {
+                algorithm: "AES".into(),
+                bytes: key_bytes.clone(),
+            });
+            let ciph = crate::jdk::host(vm, "Ljavax/crypto/Cipher;", crate::HostState::Cipher {
+                algorithm: "AES/CBC/PKCS5PADDING".into(),
+                mode_cbc: true,
+                key: key_bytes.clone(),
+                iv: iv_bytes.clone(),
+                encrypt: true,
+                buffer: Vec::new(),
+            });
+            let _ = key;
+            let mut consumed = 0usize;
+            for &chunk in splits {
+                let part = vm.heap.alloc(crate::Obj::Array {
+                    elem: "B".into(),
+                    data: msg[consumed..consumed + chunk].iter().map(|&b| V::I32(b as i32)).collect(),
+                });
+                if super::cipher_call(vm, "update", &[ciph, V::Ref(part), V::I32(0), V::I32(chunk as i32)]).is_err() { panic!("update"); }
+                consumed += chunk;
+            }
+            let rest = vm.heap.alloc(crate::Obj::Array {
+                elem: "B".into(),
+                data: msg[consumed..].iter().map(|&b| V::I32(b as i32)).collect(),
+            });
+            match super::cipher_call(vm, "doFinal", &[ciph, V::Ref(rest)]) {
+                Ok(Some(Some(V::Ref(h)))) => match vm.heap.get(h) {
+                    Some(crate::Obj::Array { data, .. }) => data.iter().map(|v| crate::jdk::i32v(*v) as u8).collect(),
+                    _ => panic!("ct array"),
+                },
+                _ => panic!("doFinal"),
+            }
+        };
+
+        let one_shot = run(&mut vm, &[50]);
+        let split = run(&mut vm, &[7, 13, 30]);
+        assert_eq!(one_shot, split, "split-update output must equal one-shot");
+        assert!(!one_shot.is_empty(), "ciphertext nonempty");
+        assert!(one_shot.len() % 16 == 0, "cbc output block-aligned");
+    }
+
 }
