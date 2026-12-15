@@ -46656,3 +46656,6 @@ cont.7365 — simplestopwatch hit-negative: correct giant-digit render but tapvi
 
 cont.7366 — simplestopwatch correction: inputdbg shows tapview START matched and both down/up events delivered — button receives input but timer does not start: callback-no-effect specimen (distinct from hit-negative family).
 cont.7367 — tsukanov counter hit-negative: correct chrome + count 0 but center taps do not increment.
+
+cont.7368 — phosphor correct no-camera degradation with accurate monospaced phosphor aesthetic.
+cont.7369 — starpath permission-introspection positive: accurate per-permission status dashboard (Notification Access OFF ✗ / Notifications ON ✓ / Battery unrestricted ✓ / Delivery BLOCKED ✗ with correct Zepp/Gadgetbridge remediation / Background Listener ✓) — introspection family accumulates.
