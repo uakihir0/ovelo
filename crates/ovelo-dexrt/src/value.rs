@@ -209,6 +209,12 @@ pub enum DigestState {
     Sha1(sha1::Sha1),
     /// SHA-224.
     Sha224(sha2::Sha224),
+    /// SHA3-256.
+    Sha3_256(sha3::Sha3_256),
+    /// SHA3-512.
+    Sha3_512(sha3::Sha3_512),
+    /// Keccak-256 (pre-standardization SHA3 padding — Ethereum/web3).
+    Keccak256(sha3::Keccak256),
     /// SHA-256.
     Sha256(sha2::Sha256),
     /// SHA-384.
