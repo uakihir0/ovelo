@@ -11198,6 +11198,22 @@ mod chk_shim_tests {
         let rc2 = super::sh_syscall(9999, 0, 0, 0);
         assert_eq!(rc2, -1, "unknown syscall fails");
     }
+
+    /// sincos paired-output pin (cont.7262): bionic's sincos writes
+    /// BOTH outputs through separate pointers — sin and cos of the
+    /// same argument must land in their own slots without cross-
+    /// clobbering, exact for the double and float shims.
+    #[test]
+    fn sincos_writes_paired_outputs_to_separate_slots() {
+        let (mut s, mut c) = (0f64, 0f64);
+        super::sh_sincos(1.0, &mut s as *mut f64, &mut c as *mut f64);
+        assert!((s - 1.0f64.sin()).abs() < 1e-15);
+        assert!((c - 1.0f64.cos()).abs() < 1e-15);
+        let (mut sf, mut cf) = (0f32, 0f32);
+        super::sh_sincosf(1.0, &mut sf as *mut f32, &mut cf as *mut f32);
+        assert!((sf - 1.0f32.sin()).abs() < 1e-6);
+        assert!((cf - 1.0f32.cos()).abs() < 1e-6);
+    }
 }
 
 #[cfg(test)]
