@@ -48331,3 +48331,22 @@ Tracks' real enumeration, bottom player bar shows loaded track
 'qso-again--2026-12-12--07:10:33' with headphone icon and play button,
 full bottom nav Playlists/Folders/Artists/Albums/Tracks. Playback
 itself not yet reverified this window.
+
+cont.7752 — tapview coordinate corruption captured with precise numbers.
+Targeting 'qso-again' in Fossify Music Player: the scan resolves the
+CORRECT view — CurrentTrackBar frame=0,587,360,651 — but (a) the debug
+center prints (180,683) while the frame center is (180,619) — internally
+inconsistent — and (b) the final emitted physical coordinate is
+(1166,91): outside the 472px-wide window in every plausible scale, y=91
+near the top while the target sits at the bottom. Result: tap lands in
+void, 100% pixel-identical. The walk-up offset summation in
+view_center_by_text_kind and/or the frame_text_center raster fallback
+mixes coordinate spaces — the raster text index is physical-scaled while
+direct view centers are logical; aggregate matches prefer the raster
+fallback. This is the precise mechanism behind a large fraction of
+'tapview hit but nothing happens' negatives. NOTE the simple direct-view
+coordinate path DOES work in some apps (DAVdroid checkmark tap landed
+correctly, cont.7745) — corruption is path/hierarchy-specific.
+Also: Glide album-art loads fail with FileNotFoundException on
+content://media/external/audio/albumart/ — the albumart content-provider
+backing is missing (musicplayer log).
