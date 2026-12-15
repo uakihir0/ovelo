@@ -41626,7 +41626,6 @@ mod urlconnection_probe_tests {
 #[cfg(test)]
 mod filelock_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     const FL: &str = "Ljava/nio/channels/FileLock;";
 

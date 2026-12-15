@@ -1994,7 +1994,7 @@ pub(crate) fn call(
                         ..
                     }) = vm.heap.get_mut(paths_h)
                     {
-                        if !items.iter().any(|&x| x == pj) {
+                        if !items.contains(&pj) {
                             items.push(pj);
                         }
                     }
