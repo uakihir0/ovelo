@@ -14773,6 +14773,94 @@ mod string_split_probe_tests {
 }
 
 #[cfg(test)]
+mod math_contract_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn mvm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const M: &str = "Ljava/lang/Math;";
+    const SM: &str = "Ljava/lang/StrictMath;";
+
+    /// floorDiv rounds toward -inf: -7/2 = -4 (not -3 truncating).
+    #[test]
+    fn probe_floordiv_negative() {
+        let mut vm = mvm();
+        let r = crate::jdk::call(&mut vm, M, "floorDiv", "(II)I", &[V::I32(-7), V::I32(2)]);
+        assert!(matches!(r, Ok(Some(Some(V::I32(-4))))), "floorDiv(-7,2)=-4");
+    }
+
+    /// floorMod keeps divisor sign: -7 mod 2 = 1.
+    #[test]
+    fn probe_floormod_negative() {
+        let mut vm = mvm();
+        let r = crate::jdk::call(&mut vm, M, "floorMod", "(II)I", &[V::I32(-7), V::I32(2)]);
+        assert!(matches!(r, Ok(Some(Some(V::I32(1))))), "floorMod(-7,2)=1");
+    }
+
+    /// addExact throws ArithmeticException on int overflow.
+    #[test]
+    fn probe_addexact_overflow_throws() {
+        let mut vm = mvm();
+        let r = crate::jdk::call(&mut vm, M, "addExact", "(II)I", &[V::I32(i32::MAX), V::I32(1)]);
+        assert!(matches!(r, Err(_)), "addExact overflow must throw");
+    }
+
+    /// multiplyExact overflows long too.
+    #[test]
+    fn probe_multiplyexact_long_overflow() {
+        let mut vm = mvm();
+        let r = crate::jdk::call(&mut vm, M, "multiplyExact", "(JJ)J", &[V::I64(i64::MAX), V::I64(2)]);
+        assert!(matches!(r, Err(_)), "multiplyExact overflow must throw");
+    }
+
+    /// round halves go up: round(2.5)=3, round(-2.5)=-2.
+    #[test]
+    fn probe_round_half_up() {
+        let mut vm = mvm();
+        let r1 = crate::jdk::call(&mut vm, M, "round", "(D)J", &[V::F64(2.5)]);
+        let r2 = crate::jdk::call(&mut vm, M, "round", "(D)J", &[V::F64(-2.5)]);
+        assert!(matches!(r1, Ok(Some(Some(V::I64(3))))), "round(2.5)=3");
+        assert!(matches!(r2, Ok(Some(Some(V::I64(-2))))), "round(-2.5)=-2");
+    }
+
+    /// min/max propagate NaN.
+    #[test]
+    fn probe_min_max_nan() {
+        let mut vm = mvm();
+        let nan = V::F64(f64::NAN);
+        let r1 = crate::jdk::call(&mut vm, M, "min", "(DD)D", &[nan, V::F64(1.0)]);
+        let r2 = crate::jdk::call(&mut vm, M, "max", "(DD)D", &[nan, V::F64(1.0)]);
+        match r1 {
+            Ok(Some(Some(V::F64(v)))) => assert!(v.is_nan(), "min propagates NaN"),
+            _ => panic!("min unresolved"),
+        }
+        match r2 {
+            Ok(Some(Some(V::F64(v)))) => assert!(v.is_nan(), "max propagates NaN"),
+            _ => panic!("max unresolved"),
+        }
+    }
+
+    /// abs(MIN_VALUE) stays MIN_VALUE per IEEE contract.
+    #[test]
+    fn probe_abs_min_value() {
+        let mut vm = mvm();
+        let r = crate::jdk::call(&mut vm, M, "abs", "(I)I", &[V::I32(i32::MIN)]);
+        assert!(matches!(r, Ok(Some(Some(V::I32(i32::MIN))))), "abs(MIN) wraps to MIN");
+    }
+}
+
 mod reference_probe_tests {
     use crate::jdk::*;
     use crate::V;

@@ -49016,3 +49016,5 @@ cont.7797: defect #134 closed — NavigableSet element navigation (floor/ceiling
 cont.7798: defect #135 closed — NavigableSet range views headSet/tailSet/subSet unimplemented (unresolved null). Implemented via sorted-backing filter with correct inclusivity (headSet-exclusive, tailSet-inclusive, subSet [from,to), boolean overloads take the flag) plus descending-view inversion via nav_desc and comparator carry-over. Suite 2125.
 
 cont.7799: SparseArray contract probes all healthy — get/get-default/miss-null, sorted keyAt, indexOfKey ~insertion encoding, remove. Harness trap recurred: host-state must be HostState::Map not Empty for sparse puts (Empty swallows writes silently).
+
+cont.7800: Math contract probes all healthy — floorDiv/floorMod negative-sign semantics, addExact/multiplyExact overflow ArithmeticException, round half-up (±2.5), min/max NaN propagation, abs(MIN_VALUE) wrap.
