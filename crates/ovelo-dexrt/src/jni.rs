@@ -3070,6 +3070,63 @@ fn jni_test_vm_lock() -> std::sync::MutexGuard<'static, ()> {
 }
 
 #[test]
+fn call_static_float_method_bit_exact_roundtrip() {
+    // float jvalue pin (cont.7325): JNI jfloat narrows to 32 bits —
+    // NaN payloads, negative zero, and subnormals must survive the
+    // f32/f64 conversion boundaries in both directions. Graphics and
+    // sensor natives corrupt visibly when the conversion truncates or
+    // re-extends incorrectly.
+    use ovelo_dex::testdex::{build, C, M};
+    let (bytes, _ix) = build(&[C {
+        ext: false,
+        class: "Ltest/T;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "ident",
+            lits: &[],
+            ret: "F",
+            params: &["F"],
+            is_virtual: false,
+            regs: 1,
+            ins: 1,
+            outs: 0,
+            insns: vec![
+                0x000f, // return v0 (the float param)
+            ],
+            tries: vec![],
+        }],
+    }]);
+    let mut host_vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let _jni_test_vm_lock = jni_test_vm_lock();
+    with_vm(&mut host_vm, |_v| {
+        let mut v = vm();
+        let ci = v.type_index_of("Ltest/T;").unwrap();
+        let g = v
+            .find_method_on_chain_sig(ci, "ident", &["F"])
+            .expect("resolution ok")
+            .expect("ident resolves");
+        v.jni_mids.push(g);
+        let mid = v.jni_mids.len() as u64;
+        drop(v);
+        for bits in [
+            0.0f32.to_bits(),
+            (-0.0f32).to_bits(),
+            f32::NAN.to_bits(),
+            f32::INFINITY.to_bits(),
+            1u32, // smallest subnormal
+            0.1f32.to_bits(),
+        ] {
+            let jvalues: [u64; 1] = [bits as u64];
+            let got = call_static_float_method_a(0, 0, mid, jvalues.as_ptr() as u64);
+            assert_eq!(got as u32, bits, "bit-exact for {bits:#x}");
+        }
+    });
+}
+
+#[test]
 fn static_int_field_roundtrip_through_jni() {
     // static field pin (cont.7324): GetStaticIntField/SetStaticIntField
     // carry native configuration into class-level state (feature flags,
