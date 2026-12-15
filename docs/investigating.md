@@ -46541,3 +46541,5 @@ cont.7338 — meditationassistant timer chain positive: MEDITATE fires → corre
 cont.7339 — ParkenDD LIVE Dresden parking flagship: real garages with live occupancy (Reitbahnstraße 999/285, Centrum-Galerie 1009/1059, Wiener Platz 328/350…) + correct live update timestamp (Dec 14 7:34 PM) + correct toast overlay. Municipal open-data pipeline end-to-end.
 
 cont.7331 — aot_rejects_ineligible_opcodes_without_compiling + aot_compiled_long_arithmetic_exact pins GREEN (+2 tests, suite ~1497): ineligible float op correctly rejected w/ storm-guard intact; long arithmetic doubling beyond i32 exact. Next: scalar rotation; remaining AOT surface shrinking — mul/div/rem widths, shift ops, or pivot back to remaining jni/native lanes or concurrent-session surface gaps.
+
+cont.7340 — nyaapantsu easter-egg chain positive: correct Megumin splash → tap fires to correct main screen (correct lavender branding + correct Renge bitmap + correct upload FAB + loading spinner — async torrent list pending).
