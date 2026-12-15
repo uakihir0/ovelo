@@ -46166,3 +46166,5 @@ cont.7267 — sh_epoll_wait_reports_readable_pipe_as_epollin pin GREEN (+1 test,
 cont.7266 — beecount correct changelog dialog (correct version history with correct dates 2.7.6 2026-04-14) + correct welcome but layering overlap; OK tap ambiguous (underlying buttons changed but dialog persisted — layered dialogs). fossify filemanager/lembra dense positives.
 
 cont.7267 — tessella high-fidelity welcome render but Blank-canvas tap negative (compose hit family, consistent with prior Tessella note). packageexplorer/dandelior/trackworktime dense positives.
+
+cont.7268 — gpstest correct GNSS introspection degradation (GPS/GNSS is disabled correct + correct dialog) — correct hardware-absent behavior. sleepywifi/maceditor/networktools dense positives.
