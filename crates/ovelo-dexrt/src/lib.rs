@@ -543,6 +543,13 @@ pub struct Vm {
     /// frozen after load, so (class, name+params) answers are permanent
     /// in both directions.
     pub(crate) chain_sig_memo: std::cell::RefCell<hashbrown::HashMap<ChainSigKey, Option<GIdx>>>,
+    /// Per-class memo for the onDraw/dispatchDraw override pair
+    /// `has_custom_draw` re-asks for every view every frame — the
+    /// chain_sig memo still pays a string format per lookup, which
+    /// starves the frame loop on view-heavy screens (Fossify Math
+    /// input starvation, cont.7790). Class method tables are frozen
+    /// after load, so the answer is permanent.
+    pub(crate) custom_draw_memo: std::cell::RefCell<hashbrown::HashMap<GIdx, bool>>,
     /// Package name of the guest app, set by the launcher so
     /// `Context.getPackageName` etc. answer correctly.
     pub guest_package: Option<String>,
@@ -2023,6 +2030,7 @@ impl Vm {
             bc_init_memo: std::cell::RefCell::new(hashbrown::HashMap::new()),
             coll_kind_memo: std::cell::RefCell::new(hashbrown::HashMap::new()),
             chain_sig_memo: std::cell::RefCell::new(hashbrown::HashMap::new()),
+            custom_draw_memo: std::cell::RefCell::new(hashbrown::HashMap::new()),
             guest_package: None,
             guest_app_class: None,
             guest_root: std::env::temp_dir().join("ovelo-guest"),
@@ -7279,9 +7287,21 @@ impl Vm {
     /// Whether this view paints through a dex `onDraw`/`dispatchDraw`
     /// override rather than only through the host widget model.
     pub fn has_custom_draw(&self, h: u32) -> bool {
-        self.has_dex_virtual(h, "onDraw", &["Landroid/graphics/Canvas;"])
-            || self.has_dex_virtual(h, "dispatchDraw", &["Landroid/graphics/Canvas;"])
-            || jdk::view::surface_bitmap(self, h).is_some()
+        let overridden = match self.heap.class_of(h) {
+            Some(ci) => {
+                let cached = self.custom_draw_memo.borrow().get(&ci).copied();
+                if let Some(hit) = cached {
+                    hit
+                } else {
+                    let v = self.has_dex_virtual(h, "onDraw", &["Landroid/graphics/Canvas;"])
+                        || self.has_dex_virtual(h, "dispatchDraw", &["Landroid/graphics/Canvas;"]);
+                    self.custom_draw_memo.borrow_mut().insert(ci, v);
+                    v
+                }
+            }
+            None => false,
+        };
+        overridden || jdk::view::surface_bitmap(self, h).is_some()
     }
 
     /// Does `h` have a dex-defined override of `name(params)` on its
