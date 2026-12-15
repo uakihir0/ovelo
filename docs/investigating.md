@@ -46683,3 +46683,6 @@ cont.7374 — dinogame correct wallpaper-editor chrome (radios/seekbars correct 
 cont.7375 — AntennaPod (major podcast app) navigation chain positive: correct main shell + accurate 5-tab bottom nav → Subscriptions tab fires → correct subscriptions screen with accurate empty state and correct FAB.
 cont.7376 — AntennaPod FAB hit-negative confirmed with correct coordinates: tap at FAB center (282,628 logical) does not open add-podcast — FAB-negative family specimen (AntennaPod/secuso ToDoList/willbsp Habits; contrast RUTMath view-FAB positive — compose-vs-view asymmetry).
 cont.7377 — binaryeye correct scanner chrome + accurate no-camera degradation toast.
+
+cont.7378 — kaesekaestchen content-negative: correct app bar, blank game body.
+cont.7379 — cpuspy correct tab chrome but empty content (kernel /proc introspection gap — expected on non-Linux host, honest negative).
