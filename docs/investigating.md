@@ -46599,3 +46599,5 @@ cont.7350 — wordgame.nian chain positive: correct Swedish menu → NIAN fires 
 cont.7347 — util.rs lane opened: java_math_min_max_ieee_semantics + chain_kind_codec_roundtrips pins GREEN (+2 tests, suite ~1515): java-spec NaN propagation and signed-zero ordering exact, stream chain codec roundtrip. All formerly zero-test lanes now opened except glue.rs (334 lines). Next: ref rotation; diminishing cheap lanes — consider glue.rs final opening then docs/evidence census-floors refresh with latest numbers.
 
 cont.7351 — orrery SOLAR SYSTEM flagship: correct concentric orbits with correct planet positions + correct live date/time header + correct moon phase computation (Waxing Crescent 9%) + correct orbital speed readout + correct serif typography. Astronomy pipeline end-to-end (#4 after AstroClock/Planetario/Planisphere).
+
+cont.7352 — veldsoft ithaka chain positive: SINGLE PLAYER fires → correct 4-color piece arrangement renders (bitmap pieces in correct starting positions) — board bitmap pipeline positive. Honest: no grid lines/panel chrome visible. mobapp.game menu correct but Play hit-negative.
