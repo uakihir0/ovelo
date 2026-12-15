@@ -19555,10 +19555,12 @@ fn iv_spec_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
 pub(crate) const P_CIPHER_AAD: u64 = 0xFFFD_FF30;
 /// Signature algorithm family discriminator ("RSA"/"ECDSA"/"ECDSA-P1363")
 /// — the digest in P_DATA is shared, the verify branch keys on this.
-pub(crate) const P_SIG_FAMILY: u64 = 0xFFFD_FF31;
+/// (FF31/FF32 collided with view.rs's P_WRAPPED_DRAWABLE/P_RIPPLE_MASK —
+/// renumbered into the FF6x free range.)
+pub(crate) const P_SIG_FAMILY: u64 = 0xFFFD_FF64;
 /// Deflater compressed-output carrier (paired with P_CIPHER_AAD as the
 /// drain cursor and P_KS_MODES as the drain-complete flag).
-pub(crate) const P_META2: u64 = 0xFFFD_FF32;
+pub(crate) const P_META2: u64 = 0xFFFD_FF65;
 pub(crate) const P_KS_MODES: u64 = 0xFFFD_FF5D;
 pub(crate) const P_KS_PADS: u64 = 0xFFFD_FF22;
 pub(crate) const P_KS_KEYSIZE: u64 = 0xFFFD_FF23;
