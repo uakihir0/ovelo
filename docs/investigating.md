@@ -48278,6 +48278,8 @@ buttons — correct shapes) BUT clickview 'Continue without sync' hit=false
 x3 — compose-rendered buttons never index; compose hit-frame family
 reconfirmed as the gate for tasks.org onboarding chain.
 
+cont.7748: number-parse probes healthy (empty/junk/overflow rejection, sign/leading-zero/bounds valid forms, whitespace rejection, Long overflow boundary, scientific notation + NaN literal, radix parsing with per-radix digit validation). jdk surface saturation continues.
+
 cont.7748 — ROOT FIX: unicode block regex classes unblock the Fossify
 suite. Every Fossify app (10 installed: filemanager/calendar/clock/
 contacts/gallery/keyboard/math/messages/musicplayer/notes) shares the
