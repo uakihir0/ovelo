@@ -46199,6 +46199,10 @@ cont.7275 — chubbyclick correct metronome render (100 BPM+4 beats+controls) bu
 
 cont.7275 — sh_fstat_converts_mtime_to_linux_timespec_offsets pin GREEN (+1 test, native.rs ~1439 total): timespec field conversion — mtime sec at guest offset 88 (~now) + nsec in [0,1e9) at 96; guards the cache-invalidation-defeat failure class. shallow census re-confirmed isolated: 5.02 allocs/throw — evidence shallow-throw-confirm-cont7275.log.gz. Next: instantiate rotation; native lanes narrowing — mmap prot/flag translation remains, then the ELF-loader lane (needs fixture .so).
 
+cont.7276 — bluelinesolarinfo epoch-leak REPRODUCIBILITY confirmed: same 1969-12-31 16:00:00 leak reappears across boots — time/fmt family stable not flaky (matches farrellton reproducibility). gotify/torchie/baumann browser dense positives.
+
 cont.7276 — sh_guest_mmap_anonymous_writable_file_backed_fails pin GREEN (+1 test, native.rs ~1440 total): mmap emulation semantics — anonymous mappings writable via guest malloc zone, file-backed deliberately MAP_FAILED so sqlite WAL consumers take fallback paths (deliberate-design pin, not a defect). instantiate census re-confirmed isolated: 0.01 allocs/call — evidence instantiate-confirm-cont7276.log.gz. Census rotation complete again (7272-7276). Next: scalar rotation; native quick lanes exhausted-ish — next segment should build the ELF-loader fixture lane or pivot to remaining chk-shim family (strcpy_chk/memmove_chk etc.).
 
 cont.7277 — sh_memmove_chk_preserves_overlap_semantics + sh_memcpy_chk_within_capacity_copies_exact pins GREEN (+2 tests, native.rs ~1442 total): memmove overlap byte-exactness BOTH directions (memcpy-substitution defect class) + memcpy_chk in-bound byte-exactness/return-value. scalar census re-confirmed isolated: 4.00 allocs/call — evidence scalar-confirm-cont7277.log.gz. Next: ref rotation; chk family continues — memset_chk/read_chk in-bound, or ELF-loader fixture lane build.
+
+cont.7277 — caniwebview partial: LOAD tap changed toolbar state (hamburger→back arrow, interaction fired) but webview content did not visibly load. don/slimbook/focal dense positives.
