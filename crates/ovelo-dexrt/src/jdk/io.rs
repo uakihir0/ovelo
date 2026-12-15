@@ -20442,13 +20442,18 @@ fn keyagreement_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>
     Ok(Some(match name {
         "getInstance" => {
             let alg = args.first().and_then(|v| sv(vm, *v)).unwrap_or_default().to_ascii_uppercase();
-            if alg != "ECDH" {
+            if !matches!(alg.as_str(), "ECDH" | "XDH" | "X25519") {
                 return Err(vm.throw_builtin(
                     "Ljava/security/NoSuchAlgorithmException;",
-                    "only ECDH key agreement is available",
+                    "only ECDH/X25519 key agreement is available",
                 ));
             }
-            Some(host(vm, "Ljavax/crypto/KeyAgreement;", HostState::Empty))
+            let ka = host(vm, "Ljavax/crypto/KeyAgreement;", HostState::Empty);
+            if let V::Ref(h) = ka {
+                let av = jstr(vm, &alg);
+                pseudo_set(vm, h, P_DATA, av);
+            }
+            Some(ka)
         }
         "init" => {
             pseudo_set(vm, this, P_META, args.get(1).copied().unwrap_or(V::Ref(0)));
@@ -20480,7 +20485,14 @@ fn keyagreement_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>
                 },
                 _ => Vec::new(),
             };
-            let secret = ecdh_p256(&priv_bytes, &peer_spki).unwrap_or_default();
+            let alg = pseudo_get(vm, this, P_DATA)
+                .and_then(|v| sv(vm, v))
+                .unwrap_or_else(|| "ECDH".to_string());
+            let secret = if alg.starts_with("X") {
+                x25519_agree(&priv_bytes, &peer_spki).unwrap_or_default()
+            } else {
+                ecdh_p256(&priv_bytes, &peer_spki).unwrap_or_default()
+            };
             // byte[] form for the no-arg call; SecretKeySpec-wrapped for
             // the algorithm-string overload
             if args.len() >= 2 {
@@ -20499,6 +20511,35 @@ fn keyagreement_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>
         }
         _ => return Ok(None),
     }))
+}
+
+/// X25519 key agreement (RFC 7748): private key is the raw 32-byte
+/// scalar (optionally in the fixed-prefix PKCS#8 wrapper), the peer key
+/// is the raw 32-byte public key or its SPKI wrapper
+/// (302e300506032b656e032100 — OID 1.3.101.110).
+fn x25519_agree(priv_bytes: &[u8], peer_bytes: &[u8]) -> Option<Vec<u8>> {
+    const SPKI_PREFIX: [u8; 12] = [
+        0x30, 0x2a, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x6e, 0x03, 0x21, 0x00,
+    ];
+    const PKCS8_PREFIX: [u8; 16] = [
+        0x30, 0x2e, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x6e, 0x04, 0x22, 0x04,
+        0x20,
+    ];
+    let scalar: &[u8] = if priv_bytes.len() == 48 && priv_bytes[..16] == PKCS8_PREFIX {
+        &priv_bytes[16..]
+    } else {
+        priv_bytes
+    };
+    let peer: &[u8] = if peer_bytes.len() == 44 && peer_bytes[..12] == SPKI_PREFIX {
+        &peer_bytes[12..]
+    } else {
+        peer_bytes
+    };
+    let sk_arr: &[u8; 32] = scalar.try_into().ok()?;
+    let pk_arr: &[u8; 32] = peer.try_into().ok()?;
+    let secret = x25519_dalek::StaticSecret::from(*sk_arr);
+    let public = x25519_dalek::PublicKey::from(*pk_arr);
+    Some(secret.diffie_hellman(&public).to_bytes().to_vec())
 }
 
 /// X509EncodedKeySpec / PKCS8EncodedKeySpec: the spec object is a plain
@@ -38659,6 +38700,58 @@ mod aes_kat_tests {
             other => panic!("verify failed: err={}", other.is_err()),
         };
         assert_eq!(ok, 1, "NONEwithECDSA roundtrip — no double hashing");
+    }
+
+    /// X25519 KeyAgreement oracle (cont.7431): pyca/cryptography RFC
+    /// 7748 vectors — seedA 000102…1f with peer pubB derives the shared
+    /// secret byte-exact, through both raw-32-byte and PKCS#8/SPKI
+    /// wrapper key shapes. E2E-encrypted messaging and modern VPN
+    /// clients key off this agreement.
+    #[test]
+    fn x25519_agreement_matches_cryptography_oracle() {
+        use crate::V;
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let pkcs8_a = hex("302e020100300506032b656e04220420000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f");
+        let spki_b = hex("302a300506032b656e032100358072d6365880d1aeea329adf9121383851ed21a28e3b75e965d0d2cd166254");
+        let want = hex("9663aa1da97e848a914a436d04163dfbb89178f107f1b5b77ed3854203382854");
+        // primitive level, both wrapper and raw shapes
+        assert_eq!(super::x25519_agree(&pkcs8_a, &spki_b).expect("wrapped"), want, "pkcs8/spki wrapped");
+        let raw_a: Vec<u8> = (0u8..32).collect();
+        let raw_b = hex("358072d6365880d1aeea329adf9121383851ed21a28e3b75e965d0d2cd166254");
+        assert_eq!(super::x25519_agree(&raw_a, &raw_b).expect("raw"), want, "raw 32-byte");
+        // dispatch level: KeyAgreement.getInstance("XDH")
+        let priv_h = crate::jdk::host(&mut vm, "Ljava/security/Key;", crate::HostState::Key {
+            algorithm: "X25519".to_string(),
+            bytes: pkcs8_a.clone(),
+        });
+        let pub_h = crate::jdk::host(&mut vm, "Ljava/security/Key;", crate::HostState::Key {
+            algorithm: "X25519".to_string(),
+            bytes: spki_b.clone(),
+        });
+        let alg = crate::jdk::jstr(&mut vm, "XDH");
+        let ka = match crate::jdk::call(&mut vm, "Ljavax/crypto/KeyAgreement;", "getInstance", "(Ljava/lang/String;)Ljavax/crypto/KeyAgreement;", &[alg]) {
+            Ok(Some(Some(v))) => v,
+            other => panic!("getInstance XDH: err={}", other.is_err()),
+        };
+        super::keyagreement_call(&mut vm, "init", &[ka, priv_h]).map_err(|_| "init").unwrap();
+        super::keyagreement_call(&mut vm, "doPhase", &[ka, pub_h, V::I32(1)]).map_err(|_| "doPhase").unwrap();
+        let secret = match super::keyagreement_call(&mut vm, "generateSecret", &[ka]) {
+            Ok(Some(Some(V::Ref(h)))) => match vm.heap.get(h) {
+                Some(crate::Obj::Array { data, .. }) => data.iter().map(|v| crate::jdk::i32v(*v) as u8).collect::<Vec<u8>>(),
+                _ => panic!("secret bytes"),
+            },
+            other => panic!("generateSecret: err={}", other.is_err()),
+        };
+        assert_eq!(secret, want, "dispatch-level X25519 shared secret");
     }
 
     /// Ed25519 oracle (cont.7428): pyca/cryptography vector — seed
