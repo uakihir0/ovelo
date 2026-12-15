@@ -47679,6 +47679,8 @@ cont.7653 — voyagerfiles FLAGSHIP positive: file manager renders hi-fi materia
 
 cont.7654 — voyagerfiles FILE-SYSTEM PIPELINE VERIFIED END-TO-END: tapping Internal storage navigates into real directory listing — actual folders (A2DPVol/Android/DCIM/Documents/CustomRiddle.ovelo-bak etc) with CORRECT TIMESTAMPS (2026-12-08 through 2026-12-15 — live) + breadcrumb storage>emulated>0 + filter chips + search. Real filesystem enumeration works. DISCRIMINATING EVIDENCE: Fossify file manager showed empty list (async-load family) but voyagerfiles enumerates fine — the defect is app-specific not universal.
 
+cont.7657 (this session, defect #58 — documented-not-fixed item closed): TimerTask is single-use in java — scheduling an already-scheduled/fired/cancelled task throws IllegalStateException, but the lane silently re-armed: periodic tasks double-fired and cancelled tasks revived. Fixed with the exact contract (P_TIMER_SCHEDULED sticks once set; task-level P_TIMER_CANCELLED covers cancel-before-schedule). The pseudo_key_offsets_are_globally_unique audit caught my first key colliding with view.rs's P_PICKER_LISTENER — moved to 5332; the audit earning its keep again. 3 pins: reuse-throws, cancelled-throws, fresh-tasks-fine. ref census 8.00/764ns best-yet gzipped cont7655. Suite 1674 green.
+
 cont.7655 — dolidroidpro positive render (Dolibarr URL input + START). Server-dependent.
 
 cont.7656 — hexviewer: OPEN tapview matched but frame-vs-center inconsistency AGAIN (frame=5,5,353,53 logical yet center=(180,618)) and tap no effect — either hit-frame defect or SAF picker unavailable (system file-picker UI likely absent — structural). butterfly sparse; grocerymanager moderate.

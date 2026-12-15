@@ -57,6 +57,7 @@ const P_TIMER_TARGET: u32 = u32::MAX - 827;
 const P_TIMER_PERIOD: u32 = u32::MAX - 828;
 const P_TIMER_CANCELLED: u32 = u32::MAX - 829;
 const P_TIMER_WRAPPER: u32 = u32::MAX - 830;
+const P_TIMER_SCHEDULED: u32 = u32::MAX - 5332;
 
 fn stream_items(vm: &mut Vm, v: V) -> Vec<V> {
     // A lazy Matcher.results() stream carries no materialized items —
@@ -1415,6 +1416,24 @@ pub(crate) fn call(
                     let Some(V::Ref(task)) = args.get(1).copied() else {
                         return Ok(Some(None));
                     };
+                    // java contract: a TimerTask is single-use —
+                    // scheduling one already scheduled, fired, or
+                    // cancelled is IllegalStateException. Silently
+                    // re-arming double-fires periodic tasks and revives
+                    // cancelled ones (documented-not-fixed until now).
+                    if pseudo_get(vm, task, P_TIMER_SCHEDULED).is_some() {
+                        return Err(vm.throw_builtin(
+                            "Ljava/lang/IllegalStateException;",
+                            "Task already scheduled or cancelled",
+                        ));
+                    }
+                    if pseudo_get(vm, task, P_TIMER_CANCELLED).is_some() {
+                        return Err(vm.throw_builtin(
+                            "Ljava/lang/IllegalStateException;",
+                            "Task already cancelled",
+                        ));
+                    }
+                    pseudo_set(vm, task, P_TIMER_SCHEDULED, V::I32(1));
                     // Overload discrimination by argument TYPE: the (task,
                     // long[, period]) forms carry scalar delays; the (task,
                     // Date[, period]) forms carry a Date REFERENCE. Reading
@@ -5273,6 +5292,105 @@ mod util_tests {
             "date overload must fire at the date (~now+10000), not immediately — due-now = {}",
             due - now
         );
+    }
+
+    /// defect #58 pin: java TimerTask is single-use — rescheduling a
+    /// scheduled/fired task or scheduling a cancelled one throws
+    /// IllegalStateException. Silently re-arming double-fires periodic
+    /// tasks and revives cancelled ones.
+    #[test]
+    fn timer_task_reuse_throws_illegal_state() {
+        use super::*;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let timer = host(&mut vm, "Ljava/util/Timer;", HostState::Empty);
+        let task = host(&mut vm, "Ljava/util/TimerTask;", HostState::Empty);
+        let first = call(
+            &mut vm,
+            "Ljava/util/Timer;",
+            "schedule",
+            "",
+            &[timer, task, V::I64(1000)],
+        );
+        assert!(first.is_ok(), "first schedule must succeed");
+        let second = call(
+            &mut vm,
+            "Ljava/util/Timer;",
+            "schedule",
+            "",
+            &[timer, task, V::I64(1000)],
+        );
+        assert!(second.is_err(), "rescheduling a live task must throw ISE");
+    }
+
+    #[test]
+    fn timer_cancelled_task_schedule_throws() {
+        use super::*;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let timer = host(&mut vm, "Ljava/util/Timer;", HostState::Empty);
+        let task = host(&mut vm, "Ljava/util/TimerTask;", HostState::Empty);
+        // Cancel before ever scheduling — legal, then scheduling must throw.
+        let c = call(
+            &mut vm,
+            "Ljava/util/TimerTask;",
+            "cancel",
+            "",
+            &[task],
+        );
+        assert!(c.is_ok(), "cancel on unscheduled task is legal");
+        let r = call(
+            &mut vm,
+            "Ljava/util/Timer;",
+            "schedule",
+            "",
+            &[timer, task, V::I64(1000)],
+        );
+        assert!(r.is_err(), "scheduling a cancelled task must throw ISE");
+    }
+
+    #[test]
+    fn timer_fresh_tasks_each_schedule_fine() {
+        use super::*;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let timer = host(&mut vm, "Ljava/util/Timer;", HostState::Empty);
+        // Distinct fresh tasks on the same timer — always legal.
+        for _ in 0..3 {
+            let t = host(&mut vm, "Ljava/util/TimerTask;", HostState::Empty);
+            let r = call(
+                &mut vm,
+                "Ljava/util/Timer;",
+                "schedule",
+                "",
+                &[timer, t, V::I64(500)],
+            );
+            assert!(r.is_ok(), "fresh task must schedule");
+        }
     }
 
     #[test]
