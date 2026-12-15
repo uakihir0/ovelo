@@ -27204,6 +27204,9 @@ fn socket_channel_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<
             let mut tmp = vec![0u8; remaining.min(65536)];
             let got = {
                 let mut st = shared.borrow_mut();
+                if st.closed {
+                    return Err(vm.throw_builtin("Ljava/nio/channels/ClosedChannelException;", "channel closed"));
+                }
                 if st.plain.is_none() && st.tls.is_none() {
                     return Err(vm.throw_builtin("Ljava/nio/channels/NotYetConnectedException;", "not connected"));
                 }
@@ -27249,6 +27252,9 @@ fn socket_channel_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<
                 _ => vec![],
             };
             let mut st = shared.borrow_mut();
+            if st.closed {
+                return Err(vm.throw_builtin("Ljava/nio/channels/ClosedChannelException;", "channel closed"));
+            }
             if st.plain.is_none() && st.tls.is_none() {
                 return Err(vm.throw_builtin("Ljava/nio/channels/NotYetConnectedException;", "not connected"));
             }
@@ -31351,9 +31357,13 @@ mod regex_matcher_tests {
         let mut back = [0u8; 5];
         peer.read_exact(&mut back).unwrap();
         assert_eq!(&back, b"world", "host peer must receive the channel bytes");
-        // close reports honestly
+        // close reports honestly — and post-close IO throws
+        // ClosedChannelException rather than reading the surviving stream
         socket_channel_call(&mut vm, "close", &[sc]).ok();
         assert!(matches!(socket_channel_call(&mut vm, "isOpen", &[sc]), Ok(Some(Some(V::I32(0))))));
+        let buf2 = super::byte_arr(&mut vm, &[0u8; 4]);
+        assert!(socket_channel_call(&mut vm, "read", &[sc, buf2]).is_err(), "read after close must throw");
+        assert!(socket_channel_call(&mut vm, "write", &[sc, buf2]).is_err(), "write after close must throw");
         server_socket_channel_call(&mut vm, "close", &[ch]).ok();
         assert!(matches!(server_socket_channel_call(&mut vm, "isOpen", &[ch]), Ok(Some(Some(V::I32(0))))));
     }
