@@ -17349,7 +17349,7 @@ impl Vm {
                     eprintln!("[stall-depth] {}", self.stack.len());
                     // Top-of-stack frames are where the burn is — the bottom
                     // frames (the runnable→query chain) never change.
-                    for (i, m) in self.stack.iter().rev().take(20).enumerate() {
+                    for (i, m) in self.stack.iter().rev().take(160).enumerate() {
                         eprintln!("[stall-top{i}] {}", self.describe_method(*m));
                     }
                 }
