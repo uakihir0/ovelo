@@ -47407,3 +47407,5 @@ cont.7590 — tridenta: accurate material3 notice dialog BUT Accept tap doesn't 
 cont.7591 — hsware.neo BPM tap counter VERIFIED: 5 spaced taps → Beat Count exactly 5, BPM 172 (60000/350ms = 171.4 correct arithmetic), Interval ~360 consistent with spacing. Input→counting→arithmetic end-to-end.
 
 cont.7592 — maze_squirrel GAME #57: pre/post capture diff after d-pad taps shows squirrel sprite displacement + HUD counter increment (x5→x6) + acorn graphic change. CONTROL PROOF: identical no-input run yields 100.0% pixel-identical captures — game has zero spontaneous animation, so all change is causally input-driven. Landscape logical mapping ~capture/1.1 works. High-fidelity maze/sprites/HUD rendering.
+
+cont.7593 — CORRECTION: maze_squirrel was already counted playable at cont.7049 (#26). cont.7592 is NOT a new game — it is new evidence resolving the cont.7386 open loop: movement input NOW causally verified via no-input control (100% pixel-identical) vs tap-run diff. Game count stays 56.
