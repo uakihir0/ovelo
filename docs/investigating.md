@@ -46371,3 +46371,5 @@ cont.7311 — soundbored2 positive: correct corkboard texture + correct sound-ef
 cont.7312 — hacs hackerspace-access positive: correct German Übersicht + correct door-buzzer control buttons + correct Unknown-state degradation.
 
 cont.7313 — secuso memory (family #29) mixed: NEW GAME fires to correct board with correct Pairs 0/8 + Tries 0 HUD + correct card backs, BUT honest negatives: cards collapse to single column (grid measure-collapse family) and card tap no-op (Tries stayed 0) — NOT playable.
+
+cont.7314 — mhgendatabase mixed: correct detailed changelog dialog (correct version entries) but OK dismiss removes button while dialog content persists (layer/lifecycle family specimen).
