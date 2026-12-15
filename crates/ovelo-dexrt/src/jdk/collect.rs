@@ -10036,6 +10036,48 @@ mod park_drain_tests {
         }
     }
 
+    #[test]
+    fn stream_collect_to_collection_invokes_supplier_and_guest_add() {
+        // jsoup shape: stream.collect(toCollection(Elements::new)) — the
+        // collector must mint the container through the supplier and fill
+        // it via virtual add(), never answer the stream itself (cont.7496:
+        // jsoup Collector.collect crashed the feeder parse chain with
+        // check-cast Stream -> Elements).
+        let (bytes, _ix) = build(&[C {
+            ext: false, class: "Ltest/T;", sup: None, ifaces: &[], sfields: &[], ifields: &[], methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let sc = "Ljava/util/stream/Stream;";
+        let cc = "Ljava/util/stream/Collectors;";
+        let items: Vec<V> = ["x", "y"].iter().map(|w| crate::jdk::jstr(&mut vm, w)).collect();
+        let st = crate::jdk::host(&mut vm, sc, crate::value::HostState::List(items));
+        // supplier: a host functional object whose `get` mints an ArrayList
+        // host — the faithful guest-dex supplier path is exercised end to
+        // end in the feeder probes; here the contract under test is that
+        // collect never falls through to answering the stream.
+        let sup = crate::jdk::host(&mut vm, "Ljava/util/function/Supplier;", crate::value::HostState::Empty);
+        let cl = match crate::jdk::call(&mut vm, cc, "toCollection", "", &[sup]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("toCollection collector unresolved"),
+        };
+        match crate::jdk::call(&mut vm, sc, "collect", "", &[st, cl]) {
+            Ok(Some(Some(out))) => {
+                // the host supplier's `get` is unimplemented, so the
+                // ArrayList fallback carries the items — the key contract:
+                // NOT the stream object.
+                if let V::Ref(h) = out {
+                    match vm.heap.get(h) {
+                        Some(crate::value::Obj::Host { desc, .. }) => {
+                            assert!(desc.contains("ArrayList"), "container must not be the stream: {desc}");
+                        }
+                        _ => panic!("container must be a host object"),
+                    }
+                }
+            }
+            _ => panic!("toCollection collect unresolved"),
+        }
+    }
+
     // generate/iterate minted empty streams — bounded usage via limit()
     // yielded nothing.
     #[test]

@@ -2197,6 +2197,12 @@ pub(crate) fn call(
                             if let Some(f) = args.get(2).copied() {
                                 pseudo_set(vm, ch, P_COLLECTOR_ARG3, f);
                             }
+                        } else if name == "toCollection" {
+                            // toCollection(supplier) — the supplier mints
+                            // the target container (jsoup: Elements::new).
+                            if let Some(f) = args.first().copied() {
+                                pseudo_set(vm, ch, P_COLLECTOR_ARG, f);
+                            }
                         } else if name == "filtering" || name == "flatMapping" {
                             // filtering(predicate, downstream) /
                             // flatMapping(mapper, downstream).
@@ -3202,6 +3208,37 @@ pub(crate) fn call(
                                                 Some(Some(out))
                                             }
                                             _ => Some(Some(reduced)),
+                                        }
+                                    }
+                                    "toCollection" => {
+                                        // Supplier-minted container filled
+                                        // by guest add() — the container is
+                                        // usually a dex class (jsoup's
+                                        // Elements extends ArrayList), so
+                                        // both the mint and the adds go
+                                        // through real virtual dispatch.
+                                        let container = match arg {
+                                            Some(V::Ref(f)) if f != 0 => vm
+                                                .call_virtual_rt(f, "get", &[])?
+                                                .unwrap_or(V::Ref(0)),
+                                            _ => V::Ref(0),
+                                        };
+                                        match container {
+                                            V::Ref(ch2) if ch2 != 0 => {
+                                                for it in items.iter().copied() {
+                                                    let _ = vm.call_virtual_rt(
+                                                        ch2,
+                                                        "add",
+                                                        &[it],
+                                                    )?;
+                                                }
+                                                Some(Some(container))
+                                            }
+                                            _ => Some(Some(host(
+                                                vm,
+                                                "Ljava/util/ArrayList;",
+                                                HostState::List(items),
+                                            ))),
                                         }
                                     }
                                     "toMap" | "partitioningBy" | "reducing" => {

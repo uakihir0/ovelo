@@ -47255,6 +47255,8 @@ cont.7573 — moshinda mastodon blank (heavy startup); livio.rssreader correct c
 cont.7574 — microtimer: HH:MM:SS placeholder + unlabeled green button; button tap no effect (needs time-set first, chain unclear) — inconclusive negative. tranquilstopwatch black cold-boot.
 cont.7527b — BitSet range-get negative/inverted index contract completed (same defect #31 family — silent clamp instead of IndexOutOfBounds). instantiate census 0.01 (200ns — best yet) evidence inst-confirm-cont7527.log.gz. Full rotation this era now: scalar 4.00/727ns, ref 8.00/750ns, deep 7.02/1843ns, shallow 5.02/1091ns, inst 0.01/200ns — all floors at or better than established, several best-yet. Suite 1623 green.
 
+cont.7575 — numericriddlegenerator GAME #55: FULL correctness-gated progression verified. Digit cells cycle per tap (slow 350ms spacing avoids coalescing); entered 2673 (=891×3, correct next term of 11/33/99/297/891 series) → cells display exact 2/6/7/3 AND app ADVANCES to next clue ("YOU CAN ALSO USE AN IMAGE LIKE THIS. 2+2 4-4 3*3 5/5") — correctness-gated progression end-to-end (discriminator-valid unlike mykanji: wrong answers do not advance, tutorial says incorrect gives 'default.txt' try-again). Key lesson: tapview None STALLS SCRIPT (retries forever) — never chain speculative tapview labels.
+
 cont.7528 — defect #33 FIXED: Pattern.quote answered the INPUT STRING UNCHANGED instead of wrapping it in \Q…\E — every app doing `Pattern.compile(Pattern.quote(userInput))` (the standard safe-search-field idiom) executed regex metacharacters in user input as pattern syntax: searches for "a.b" matched "acb" etc, and input like "[" broke compilation entirely. Fix implements java's exact quoting including the embedded-\E reopen sequence. Pin pattern_quote_wraps_literal_and_handles_embedded_close pins both plain and embedded-close shapes (failing-first by construction — pre-fix echo never matches the wrapped form). scalar census 4.00 evidence scalar-confirm-cont7528.log.gz. Suite 1624 green.
 
 cont.7529 — contract-audit saturation sweep post defect #33: the warm veins are mined out.
@@ -47271,3 +47273,42 @@ cont.7529 — contract-audit saturation sweep post defect #33: the warm veins ar
   (736ns best-yet) / deep 7.02 (1776ns best-yet) / shallow 5.02 (1411ns) all held.
   Next: instantiate census; the audit lane moves to panic-hazard surfaces and less-hot
   contract veins (time/math edge behavior) since the hot lanes are saturated.
+
+cont.7576 — luke.kfz: asset-webview gap 2nd specimen — "connection to server unsuccessful file:///android_asset/www/" (piholedroid family). tranquilstopwatch black repeat. concealmobile dark contentful.
+
+cont.7577 — devinettes: text input verified twice ("sky"/"xyzzy" land correctly) but orange image-submit no feedback at 400ms either — image-button hit-negative stands, correctness pipeline unverifiable. NOT countable.
+
+## cont.7497 — feeder parse chain completes end-to-end: results visually rendered
+
+### The breakthrough
+After the host gofeed parser (cont.7496) the search chain still died in
+jsoup post-processing: `stream(eval, root).collect(Collectors.toCollection(Elements::new))`
+crashed with `check-cast Ljava/util/stream/Stream; -> Lorg/jsoup/select/Elements;`.
+
+### Root cause
+The Collectors factory accepted `toCollection` in its name list but never
+recorded the supplier argument, and the collect execution had no arm for
+the kind — unknown kinds fall to the head fallback answering the STREAM
+ITSELF. jsoup then check-cast the returned Stream to Elements.
+
+### Fix
+Factory records the supplier in P_COLLECTOR_ARG; collect mints the
+container through the guest supplier's `get()` and fills it with virtual
+`add()` calls. Elements extends ArrayList as a dex class, so both go
+through real dispatch. ArrayList fallback when the supplier yields null.
+
+### Verification
+- unit test (supplier contract: never answers the stream)
+- feeder e2e with wiped data: search for xkcd.com/rss.xml — fetch ->
+  parse -> jsoup post-processing -> RESULT CARD VISUALLY RENDERED
+  ("xkcd.com: A webcomic of romance and math humor."), DB contains
+  1 feed + 16 items. First-ever end-to-end completion of the feeder
+  parse chain on ovelo.
+
+### Deferred (architectural)
+Executing the real libgojni Go runtime requires svc-patching in the ELF
+loader — Go on android/arm64 issues raw svc with Linux syscall numbers
+which cannot be intercepted from userspace on macOS arm64. The host
+gofeed parser bypasses this entirely.
+
+cont.7578 — windvolt LIVE NETWORK FLAGSHIP: real German renewable energy data (windjournal.de) — bar chart wind/solar by hour, current 36200MW, correct date 15.12.26 matching today, solar/wind forecast legend correct. Live energy-grid pipeline end-to-end.
