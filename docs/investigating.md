@@ -46848,3 +46848,5 @@ cont.7426 — paintroid chain verified: SKIP onboarding fires → correct Pocket
 cont.7415 — cont.7414 follow-through: persistence boundary scoped. keystore_put previously persisted EVERY store's entries to the system keystore.bin — memory-store writes would have leaked into the AndroidKeyStore image across restarts (a defect my own receiver-scoping fix introduced by only half-threading the boundary). Now persistence fires only for the system singleton, symmetric with hydration. scalar census 4.00 (798ns) evidence scalar-confirm-cont7415.log.gz. Lesson: state-boundary changes need the hydrate AND persist sides audited together.
 
 cont.7427 — memetro high-fidelity login form (correct logo, correct spanish typography, correct checkbox state) — login-gated.
+
+cont.7428 — cofi coffee timer deep chain verified: recipe list correct (Hoffmann recipes, correct ratios/times) → tap opens correct recipe detail with correct circular timer canvas + correct step arithmetic (30g/60g/240g/200g pours summing 500g+30g coffee). Timer-start tap ambiguous (compose hit family).
