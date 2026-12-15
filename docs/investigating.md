@@ -48498,3 +48498,14 @@ propagation reaching the surface. flip_a_coin's mid-scene black box has
 zero webkit refs though (pure programmatic ui) — so black boxes are NOT
 exclusively webview; either two families share the symptom or the
 flip_a_coin box is a different mechanism (unrendered custom view).
+
+cont.7760 — sqliteviewer empty-list anatomy: FileManagerActivity starts
+clean (Countly telemetry confirms), the ONLY stub is cosmetic
+createCircularReveal, zero throws. The list shows '..' but no children —
+File.listFiles answers empty rather than null/crash. Contrast:
+VoyagerFiles enumerates /storage/emulated/0 correctly with live
+timestamps. So directory enumeration works on SOME paths — the failing
+variable is probably WHICH root the app picks (SAF vs legacy external
+storage path) or a permission-gated branch answering empty. Evidence
+pin for the async-fill family: it is NOT universally async — for
+sqliteviewer the fill completes with empty content.
