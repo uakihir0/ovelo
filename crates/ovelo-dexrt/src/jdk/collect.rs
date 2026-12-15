@@ -231,6 +231,7 @@ use std::rc::Rc;
 /// the last index `next` returned (`-1` before/after a remove). Kept as
 /// pseudo fields so `HostState::Iter` can remain a cheap snapshot.
 const P_UNMOD_BACKING: u32 = u32::MAX - 5333;
+const P_ITER_UNMOD: u32 = u32::MAX - 5334;
 const P_ITER_SOURCE: u32 = u32::MAX - 50;
 const P_ITER_LAST: u32 = u32::MAX - 51;
 const P_ITER_DESC: u32 = u32::MAX - 52;
@@ -2362,7 +2363,18 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
         }
         let mut fwd = args.to_vec();
         fwd[0] = backing;
-        return list_call(vm, name, sig, &fwd);
+        let out = list_call(vm, name, sig, &fwd)?;
+        // java: iterators over unmodifiable views throw UOE on remove —
+        // tag the delegated iterator so iter_call enforces it.
+        if matches!(name, "iterator" | "listIterator") {
+            if let Some(Some(V::Ref(ih))) = out {
+                if ih != 0 {
+                    pseudo_set(vm, ih, P_ITER_UNMOD, V::I32(1));
+                }
+                return Ok(Some(Some(V::Ref(ih))));
+            }
+        }
+        return Ok(out);
     }
     Ok(match name {
         // CopyOnWriteArrayList contract: append only when `equals`-absent,
@@ -4984,6 +4996,12 @@ fn iter_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
             Some(Some(V::I32(n)))
         }
         "remove" => {
+            if pseudo_get(vm, h, P_ITER_UNMOD).is_some() {
+                return Err(vm.throw_builtin(
+                    "Ljava/lang/UnsupportedOperationException;",
+                    "remove on unmodifiable iterator",
+                ));
+            }
             let last = match pseudo_get(vm, h, P_ITER_LAST) {
                 Some(V::I32(n)) => n,
                 _ => -1,
@@ -13307,6 +13325,27 @@ mod unmodifiable_tests {
             let r = crate::jdk::call(&mut vm, "Ljava/util/ArrayList;", name, sig, &a);
             assert!(r.is_err(), "{name} through unmodifiable view must throw");
         }
+    }
+
+    #[test]
+    fn unmodifiable_iterator_remove_throws() {
+        let mut vm = test_vm();
+        let backing = host(&mut vm, "Ljava/util/ArrayList;", HostState::List(vec![V::I32(1)]));
+        let w = wrap_list(&mut vm, backing);
+        let it = match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/ArrayList;",
+            "iterator",
+            "()Ljava/util/Iterator;",
+            &[w],
+        ) {
+            Ok(Some(Some(it))) => it,
+            _ => panic!("iterator must answer"),
+        };
+        // Advance once so remove would otherwise be legal.
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/Iterator;", "next", "()Ljava/lang/Object;", &[it]);
+        let r = crate::jdk::call(&mut vm, "Ljava/util/Iterator;", "remove", "()V", &[it]);
+        assert!(r.is_err(), "remove through unmodifiable iterator must throw UOE");
     }
 
     #[test]

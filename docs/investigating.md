@@ -47740,6 +47740,8 @@ cont.7663 — meteocool PARTIAL: onboarding chain verified — hi-fi artwork, ta
 
 cont.7664 — sensor batch: batterytemperature renders plausible 30.0°C + graph axis (authenticity unverifiable, round number suspect); sensorkraken renders but PROBE tapview no-effect (frame/center inconsistent again); ehhelper/anothermonitor contentful renders; wattz/selinux moderate; waterreminder sparse.
 
+cont.7665 (this session, defect #59 completion): the documented limitation closes — iterators over unmodifiable views now throw UOE on remove (tagged at delegation time, enforced in iter_call). scalar census 4.00/744ns gzipped cont7664. Suite 1682 green.
+
 cont.7665 — us.spotco.maps FLAGSHIP: real vector map tile rendering end-to-end — Seattle street grid with accurate labels (Ballard/Fremont/Magnolia/West Seattle/Columbia City), highway shields (90/520/99), water bodies, POI markers, directions mode chrome. Live vector-tile raster pipeline verified. sicmu shows correct legacy changelog dialog (CLOSE chain target); etar/doodle/robot36 moderate sparse; romote/delta/logicaldefence sparse.
 
 cont.7666 — spotco.maps interaction negative: swipe input delivered (inputdbg confirms) but zero pixel change pre/post — map pan gesture not processed (custom GL-surface gesture family, consistent with canvas hit-negative family). Render flagship stands; interaction is the gap.
