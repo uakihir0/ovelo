@@ -41522,6 +41522,90 @@ mod file_roundtrip_probe_tests {
 }
 
 #[cfg(test)]
+mod datastream_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn dvm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// ByteArrayOutputStream write/toByteArray roundtrip.
+    #[test]
+    fn probe_baos_roundtrip() {
+        let mut vm = dvm();
+        let b = host(&mut vm, "Ljava/io/ByteArrayOutputStream;", HostState::Bytes(std::rc::Rc::new(vec![]), 0));
+        let arr = vm.alloc_array("B", vec![V::I32(72), V::I32(105)]);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/ByteArrayOutputStream;", "write", "([B)V", &[b, arr]);
+        let r = crate::jdk::call(&mut vm, "Ljava/io/ByteArrayOutputStream;", "toByteArray", "()[B", &[b]);
+        match r {
+            Ok(Some(Some(v))) => {
+                let data: Vec<i32> = match v {
+                    V::Ref(h) => match vm.heap.get(h) {
+                        Some(Obj::Array { data, .. }) => data.iter().map(|x| i32v(*x)).collect(),
+                        _ => vec![],
+                    },
+                    _ => vec![],
+                };
+                assert_eq!(data, vec![72, 105], "bytes roundtrip");
+            }
+            _ => panic!("toByteArray unresolved"),
+        }
+    }
+
+    /// java contract: ByteArrayOutputStream.write(arr, negativeOffset, len) throws IOOBE.
+    #[test]
+    fn probe_baos_write_negative_offset_throws() {
+        let mut vm = dvm();
+        let b = host(&mut vm, "Ljava/io/ByteArrayOutputStream;", HostState::Bytes(std::rc::Rc::new(vec![]), 0));
+        let arr = vm.alloc_array("B", vec![V::I32(1), V::I32(2)]);
+        let r = crate::jdk::call(&mut vm, "Ljava/io/ByteArrayOutputStream;", "write", "([BII)V", &[b, arr, V::I32(-1), V::I32(1)]);
+        assert!(matches!(r, Err(_)), "negative offset must throw");
+    }
+
+    /// java contract: write beyond array end throws too.
+    #[test]
+    fn probe_baos_write_overflow_throws() {
+        let mut vm = dvm();
+        let b = host(&mut vm, "Ljava/io/ByteArrayOutputStream;", HostState::Bytes(std::rc::Rc::new(vec![]), 0));
+        let arr = vm.alloc_array("B", vec![V::I32(1), V::I32(2)]);
+        let r = crate::jdk::call(&mut vm, "Ljava/io/ByteArrayOutputStream;", "write", "([BII)V", &[b, arr, V::I32(1), V::I32(5)]);
+        assert!(matches!(r, Err(_)), "overflow must throw");
+    }
+
+    /// size() tracks written bytes.
+    #[test]
+    fn probe_baos_size_tracks() {
+        let mut vm = dvm();
+        let b = host(&mut vm, "Ljava/io/ByteArrayOutputStream;", HostState::Bytes(std::rc::Rc::new(vec![]), 0));
+        let arr = vm.alloc_array("B", vec![V::I32(1), V::I32(2), V::I32(3)]);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/ByteArrayOutputStream;", "write", "([B)V", &[b, arr]);
+        let r = crate::jdk::call(&mut vm, "Ljava/io/ByteArrayOutputStream;", "size", "()I", &[b]);
+        assert!(matches!(r, Ok(Some(Some(V::I32(3))))), "size is 3");
+    }
+
+    /// reset() empties the buffer.
+    #[test]
+    fn probe_baos_reset() {
+        let mut vm = dvm();
+        let b = host(&mut vm, "Ljava/io/ByteArrayOutputStream;", HostState::Bytes(std::rc::Rc::new(vec![]), 0));
+        let arr = vm.alloc_array("B", vec![V::I32(1)]);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/ByteArrayOutputStream;", "write", "([B)V", &[b, arr]);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/ByteArrayOutputStream;", "reset", "()V", &[b]);
+        let r = crate::jdk::call(&mut vm, "Ljava/io/ByteArrayOutputStream;", "size", "()I", &[b]);
+        assert!(matches!(r, Ok(Some(Some(V::I32(0))))), "size zero after reset");
+    }
+}
+
 mod inet_probe_tests {
     use crate::jdk::*;
     use crate::V;
