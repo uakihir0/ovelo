@@ -12271,3 +12271,31 @@ const P_RANDOM_STATE: u32 = u32::MAX - 1412;
 pub(crate) fn list_snapshot_census(vm: &crate::Vm, h: u32) -> Option<Vec<V>> {
     super::list_snapshot(vm, h)
 }
+
+#[cfg(test)]
+mod java_string_cmp_tests {
+    /// java string ordering pin (cont.7349): String.compareTo orders
+    /// by UTF-16 UNIT, not byte — astral characters (lead surrogates
+    /// 0xD800+) sort before BMP chars U+E000+, the reverse of UTF-8
+    /// byte order. TreeMap/TreeSet keys with emoji or CJK extension
+    /// text misorder silently if byte order sneaks in.
+    #[test]
+    fn java_string_cmp_utf16_unit_ordering() {
+        use super::java_string_cmp;
+        assert_eq!(java_string_cmp("abc", "abd"), -1, "ascii lexicographic");
+        assert_eq!(java_string_cmp("abc", "abc"), 0);
+        assert_eq!(java_string_cmp("abd", "abc"), 1);
+        assert_eq!(java_string_cmp("ab", "abc"), -1, "prefix sorts first");
+        // U+10000 (astral, lead surrogate 0xD800) vs U+E000 (BMP):
+        // UTF-16 unit order puts the astral char FIRST (0xD800 < 0xE000)
+        // even though UTF-8 byte order reverses it.
+        let astral = "\u{10000}";
+        let bmp_high = "\u{e000}";
+        assert_eq!(
+            java_string_cmp(astral, bmp_high),
+            -1,
+            "astral sorts before U+E000 in UTF-16 unit order"
+        );
+        assert_eq!(java_string_cmp(bmp_high, astral), 1);
+    }
+}
