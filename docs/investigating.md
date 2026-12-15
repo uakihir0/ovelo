@@ -47370,3 +47370,5 @@ attachments → enclosures (url/size/mime), content_html → content with
 content_text/summary → description fallback, id → guid, RFC3339 dates
 passing through. Detection by leading '{' in parse_feed_bytes. Unit test
 covers items/authors/tags/attachments/date passthrough.
+
+cont.7588 — DartChecker: accurate dartboard canvas + setup chrome BUT START tap transitions to black screen — input fires, game activity launches, game surface renders black (GL-surface family). Also tofu glyphs in some buttons, checkbox-over-text overlap.
