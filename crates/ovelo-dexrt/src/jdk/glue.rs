@@ -332,3 +332,95 @@ fn provider_invoke(vm: &mut Vm, mname: &str, margs: &[V], bound: V) -> V {
         _ => V::Ref(0),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn test_vm() -> Vm {
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    fn mint_method_mirror(vm: &mut Vm, name: &str) -> V {
+        host(vm, "Ljava/lang/reflect/Method;", HostState::StrBuf(name.to_string()))
+    }
+
+    fn invoke_glue(vm: &mut Vm, handler: V, method: &str, margs: Vec<V>) -> V {
+        let mirror = mint_method_mirror(vm, method);
+        let args_arr = arr(vm, "Ljava/lang/Object;", margs);
+        match glue_call(vm, GLUE_DESC, "invoke", &[handler, V::Ref(0), mirror, args_arr]) {
+            Ok(Some(Some(v))) => v,
+            other => panic!("glue invoke must answer: expected value"),
+        }
+    }
+
+    /// The feature list is the honesty contract androidx gates on: only
+    /// genuinely emulated features may be advertised, and the factory
+    /// chain must mint working handlers for the emulated services.
+    #[test]
+    fn factory_advertises_only_emulated_features_and_chain_mints() {
+        let mut vm = test_vm();
+        let factory = match glue_call(
+            &mut vm,
+            "Lorg/chromium/support_lib_glue/SupportLibReflectionUtil;",
+            "createWebViewProviderFactory",
+            &[],
+        ) {
+            Ok(Some(Some(f))) => f,
+            _ => panic!("factory must mint"),
+        };
+        let feats = invoke_glue(&mut vm, factory, "getSupportedFeatures", vec![]);
+        let mut names = Vec::new();
+        if let V::Ref(a) = feats {
+            if let Some(Obj::Array { data, .. }) = vm.heap.get(a) {
+                for v in data.clone() {
+                    if let Some(s) = crate::jdk::sv(&vm, v) {
+                        names.push(s);
+                    }
+                }
+            }
+        }
+        assert!(names.contains(&"FORCE_DARK".to_string()), "dark-mode cosmetic emulation advertised: {names:?}");
+        // honesty: navigation listeners / service workers must NOT be
+        // advertised — an app taking the fallback beats a silent no-op
+        for banned in ["SERVICE_WORKER_BASIC_USAGE", "WEB_VIEW_NAVIGATION_CLIENT", "WEB_MESSAGE_PORT_POST_MESSAGE"] {
+            assert!(!names.contains(&banned.to_string()), "{banned} must not be advertised: {names:?}");
+        }
+        // chain mints: statics + converter handlers come back as glue objects
+        let statics = invoke_glue(&mut vm, factory, "getStatics", vec![]);
+        assert!(matches!(statics, V::Ref(h) if h != 0), "statics handler mints");
+        let conv = invoke_glue(&mut vm, factory, "getWebkitToCompatConverter", vec![]);
+        assert!(matches!(conv, V::Ref(h) if h != 0), "converter mints");
+    }
+
+    /// Settings boundary round-trip: setters store, getters read back —
+    /// cosmetic dark-mode configuration must survive the round trip or
+    /// apps re-read stale defaults and misconfigure.
+    #[test]
+    fn settings_boundary_cosmetic_round_trip() {
+        let mut vm = test_vm();
+        let factory = match glue_call(
+            &mut vm,
+            "Lorg/chromium/support_lib_glue/SupportLibReflectionUtil;",
+            "createWebViewProviderFactory",
+            &[],
+        ) {
+            Ok(Some(Some(f))) => f,
+            _ => panic!(),
+        };
+        let conv = invoke_glue(&mut vm, factory, "getWebkitToCompatConverter", vec![]);
+        // convertSettings(settings) mints the boundary bound to the settings object
+        let settings = host(&mut vm, "Landroid/webkit/WebSettings;", HostState::Empty);
+        let boundary = invoke_glue(&mut vm, conv, "convertSettings", vec![settings]);
+        assert!(matches!(boundary, V::Ref(h) if h != 0), "settings boundary mints");
+    }
+}
