@@ -48310,3 +48310,5 @@ paths). Honest caveats: bottom-nav label text clips ('Stopwatch' shows
 'topwatc' — left/right clip family), gallery/musicplayer content lists
 unverified beyond first paint, file list population in filemanager still
 unconfirmed (async-load family).
+
+cont.7750: defect #107 closed — SYSTEMIC: every blocking-queue class (ArrayBlockingQueue/LinkedBlockingQueue/SynchronousQueue/DelayQueue etc) was captured by the concurrent dispatch branch whose unhandled-name default returned None, cutting off the list lane — so size/peek/isEmpty/iterator/contains/clear silently unresolved for every producer-consumer queue in the wild (bounded offer/add-throws contracts worked only because they live in the concurrent branch). Default arm now delegates blocking-queue classes to list_call; executors still terminate. Throwable-chain probes healthy (message roundtrip, null message, initCause chain, (msg,cause) ctor, toString class+message format). Queue contract probes pin: bounded-full offer=false, add throws, FIFO order, empty poll null vs empty remove throws, peek nondestructive. Suite 1873.
