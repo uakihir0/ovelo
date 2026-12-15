@@ -1076,6 +1076,18 @@ pub(crate) fn call(
             }
             "execute" => {
                 if let (V::Ref(ex), V::Ref(r)) = (args[0], args[1]) {
+                    // java default rejection policy (AbortPolicy): tasks
+                    // submitted after shutdown throw
+                    // RejectedExecutionException. Silent acceptance ran
+                    // them on a zombie executor — lifecycle teardowns
+                    // (activity destruction, library close) then kept
+                    // executing work the app believed dead.
+                    if pseudo_get(vm, ex, u32::MAX - 5331).is_some() {
+                        return Err(vm.throw_builtin(
+                            "Ljava/util/concurrent/RejectedExecutionException;",
+                            "executor already shut down",
+                        ));
+                    }
                     // Executor jobs are async — defer to the work queue
                     // (they run on a worker thread at the next drain).
                     // A single-thread executor additionally serializes
@@ -1089,6 +1101,13 @@ pub(crate) fn call(
                 // queue as execute. The wrapper completes the returned future
                 // when the worker drain reaches it.
                 if let (V::Ref(ex), V::Ref(task)) = (args[0], args[1]) {
+                    // AbortPolicy rejection — same shutdown gate as execute.
+                    if pseudo_get(vm, ex, u32::MAX - 5331).is_some() {
+                        return Err(vm.throw_builtin(
+                            "Ljava/util/concurrent/RejectedExecutionException;",
+                            "executor already shut down",
+                        ));
+                    }
                     // AbstractExecutorService.submit is defined in terms of
                     // virtual newTaskFor/execute. Dex subclasses such as
                     // Guava's listening decorator override those methods and
@@ -13027,6 +13046,70 @@ mod executor_shutdown_tests {
             methods: vec![],
         }]);
         Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// RejectedExecutionException pins: execute/submit after shutdown
+    /// throw per java's default AbortPolicy — silent acceptance ran work
+    /// on zombie executors after lifecycle teardown.
+    #[test]
+    fn executor_execute_after_shutdown_rejected() {
+        let mut vm = mkvm();
+        let ex = host(
+            &mut vm,
+            "Ljava/util/concurrent/ThreadPoolExecutor;",
+            HostState::Empty,
+        );
+        let task = host(&mut vm, "Ljava/lang/Object;", HostState::Empty);
+        // Before shutdown: accepted.
+        let pre = crate::jdk::call(
+            &mut vm,
+            "Ljava/util/concurrent/ThreadPoolExecutor;",
+            "execute",
+            "(Ljava/lang/Runnable;)V",
+            &[ex, task],
+        );
+        assert!(pre.is_ok(), "execute before shutdown must be accepted");
+        let _ = crate::jdk::call(
+            &mut vm,
+            "Ljava/util/concurrent/ThreadPoolExecutor;",
+            "shutdown",
+            "()V",
+            &[ex],
+        );
+        let post = crate::jdk::call(
+            &mut vm,
+            "Ljava/util/concurrent/ThreadPoolExecutor;",
+            "execute",
+            "(Ljava/lang/Runnable;)V",
+            &[ex, task],
+        );
+        assert!(post.is_err(), "execute after shutdown must throw RejectedExecutionException");
+    }
+
+    #[test]
+    fn executor_submit_after_shutdown_rejected() {
+        let mut vm = mkvm();
+        let ex = host(
+            &mut vm,
+            "Ljava/util/concurrent/ThreadPoolExecutor;",
+            HostState::Empty,
+        );
+        let task = host(&mut vm, "Ljava/lang/Object;", HostState::Empty);
+        let _ = crate::jdk::call(
+            &mut vm,
+            "Ljava/util/concurrent/ThreadPoolExecutor;",
+            "shutdownNow",
+            "()Ljava/util/List;",
+            &[ex],
+        );
+        let post = crate::jdk::call(
+            &mut vm,
+            "Ljava/util/concurrent/ThreadPoolExecutor;",
+            "submit",
+            "(Ljava/lang/Runnable;)Ljava/util/concurrent/Future;",
+            &[ex, task],
+        );
+        assert!(post.is_err(), "submit after shutdownNow must throw RejectedExecutionException");
     }
 
     /// defect #45 pin: shutdownNow must answer a (possibly empty) LIST —
