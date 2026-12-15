@@ -48454,3 +48454,14 @@ LISTENING instance — a view-identity/rebuild mismatch, or (c) onTouch
 override path (x2 refs) handles taps instead and the missing P_LISTENER
 is correct behavior with the defect lying in touch dispatch to overrides.
 Needs a OVELO_TOUCHDBG registration-trace probe to discriminate.
+
+cont.7757c — flip_a_coin resolved structurally: full lifecycle completes
+(onCreate..onPostResume) with ZERO setOnClickListener calls — the single
+dex reference is never exercised. Taps DO reach the window (inputdbg
+dispatch confirmed). The rendering shows a custom-drawn coin scene —
+large coin glyph, black box artifact where a result view should be, FLIP
+pill at the very bottom edge (y~740 logical, my tap at y600 missed it).
+This is a custom-render/touch-override app in the canvas-input family,
+not a listener-registration defect. The black-box artifact (a fully
+black rectangle mid-scene) is a separate unresolved rendering defect —
+possibly a TextView with unrendered text or a nine-patch decode failure.
