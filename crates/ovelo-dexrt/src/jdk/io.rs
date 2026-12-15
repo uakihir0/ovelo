@@ -33083,7 +33083,6 @@ pub(crate) fn keystore_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Op
             };
             Some(V::I32(hit as i32))
         }
-        "isCertificateEntry" => Some(V::I32(0)),
         "getKey" => {
             let hit = match (args.first().copied(), args.get(1).copied().and_then(|v| sv(vm, v))) {
                 (Some(V::Ref(h)), Some(alias)) => {
@@ -33141,12 +33140,40 @@ pub(crate) fn keystore_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Op
             }
             None
         }
-        "getCertificate"
-        | "getEntry"
+        "getCertificate" => {
+            // certificate entries share the key-entry map — the alias
+            // lookup is identical, and trust-store composition in apps
+            // (load(null) → setCertificateEntry per bundled CA → hand
+            // to TrustManager) depends on the cert actually persisting.
+            let hit = match (args.first().copied(), args.get(1).copied().and_then(|v| sv(vm, v))) {
+                (Some(V::Ref(h)), Some(alias)) => keystore_lookup(vm, h, &alias),
+                _ => None,
+            };
+            Some(hit.unwrap_or(V::Ref(0)))
+        }
+        "isCertificateEntry" => {
+            let iscert = match (args.first().copied(), args.get(1).copied().and_then(|v| sv(vm, v))) {
+                (Some(V::Ref(h)), Some(alias)) => keystore_lookup(vm, h, &alias)
+                    .map(|v| matches!(v, V::Ref(x) if x != 0 && matches!(vm.heap.get(x), Some(Obj::Host { desc, .. }) if desc.contains("Certificate"))))
+                    .unwrap_or(false),
+                _ => false,
+            };
+            Some(V::I32(iscert as i32))
+        }
+        "setCertificateEntry" => {
+            if let (Some(alias), Some(entry)) = (
+                args.get(1).copied().and_then(|v| sv(vm, v)),
+                args.get(2).copied(),
+            ) {
+                keystore_put(vm, &alias, entry);
+            }
+            None
+        }
+        "getEntry"
         | "getCertificateAlias"
         | "getCreationDate"
         | "getCertificateChain" => Some(V::Ref(0)),
-        "store" | "setCertificateEntry" => None,
+        "store" => None,
         _ => return Ok(None),
     }))
 }
@@ -37038,6 +37065,63 @@ mod aes_kat_tests {
         assert_eq!(one_shot, split, "split-update output must equal one-shot");
         assert!(!one_shot.is_empty(), "ciphertext nonempty");
         assert!(one_shot.len() % 16 == 0, "cbc output block-aligned");
+    }
+
+    /// KeyStore certificate-entry roundtrip pin (cont.7405):
+    /// setCertificateEntry previously swallowed the cert silently and
+    /// getCertificate always answered null — trust-store composition
+    /// (load(null) → setCertificateEntry per bundled CA → TrustManager)
+    /// lost every certificate. Now: store/lookup roundtrips the same
+    /// object identity, isCertificateEntry discriminates cert entries
+    /// from key entries.
+    #[test]
+    fn keystore_certificate_entries_roundtrip() {
+        use crate::V;
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+
+        let ty = crate::jdk::jstr(&mut vm, "AndroidKeyStore");
+        let ks = match super::keystore_call(&mut vm, "getInstance", &[ty]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("getInstance"),
+        };
+        let alias = crate::jdk::jstr(&mut vm, "my-ca");
+        let cert = crate::jdk::host(
+            &mut vm,
+            "Ljava/security/cert/X509Certificate;",
+            crate::HostState::Bytes(std::rc::Rc::new(vec![0x30, 0x82]), 0),
+        );
+        if super::keystore_call(&mut vm, "setCertificateEntry", &[ks, alias, cert]).is_err() { panic!("setCertificateEntry"); }
+
+        let alias2 = crate::jdk::jstr(&mut vm, "my-ca");
+        let got = match super::keystore_call(&mut vm, "getCertificate", &[ks, alias2]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("getCertificate"),
+        };
+        assert_eq!(got, cert, "certificate roundtrips object identity");
+
+        let alias3 = crate::jdk::jstr(&mut vm, "my-ca");
+        let iscert = match super::keystore_call(&mut vm, "isCertificateEntry", &[ks, alias3]) {
+            Ok(Some(Some(V::I32(x)))) => x,
+            other => panic!("isCertificateEntry"),
+        };
+        assert_eq!(iscert, 1, "cert entry recognized");
+
+        // unknown alias → null certificate, isCertificateEntry false
+        let nope = crate::jdk::jstr(&mut vm, "absent");
+        let got2 = match super::keystore_call(&mut vm, "getCertificate", &[ks, nope]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("getCertificate2"),
+        };
+        assert!(matches!(got2, V::Ref(0)), "absent alias yields null");
     }
 
 }
