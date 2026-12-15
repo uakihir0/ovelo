@@ -46287,3 +46287,5 @@ cont.7292 — openbeauty (Open Beauty Facts, MAJOR) deep onboarding chain positi
 
 cont.7293 — anuto tower-defense NEGATIVE: correct HUD chrome (MENU/2X/NEXT WAVE + tower context menu STRATEGY/LOCK TARGET/ENHANCE/UPGRADE/SELL) but game field canvas black (game-surface family); tutorial chain flaky. NOT playable.
 cont.7294 — quelltext memory menu correct (speaker/grid icons + paper-card bitmaps + difficulty dots) but card tap no-op (custom-canvas hit family candidate).
+
+cont.7295 — blockpuzzle DEEP CHAIN positive: starfield menu (correct particle animation) → STONE WARS fires to correct story screen → Continue fires to correct navigation (correct game-state introspection Position/Gravitation/Planet) → Liberate planet fires to correct GAMEPLAY — 10x10 grid + correct piece tray + Score HUD. Honest caveat: swipe-drag piece interaction ambiguous — tray pieces changed across frames but Score stayed 0; placement unconfirmed — NOT counted playable.
