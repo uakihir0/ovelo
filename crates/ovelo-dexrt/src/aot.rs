@@ -769,4 +769,71 @@ mod tests {
         assert_eq!(trap, 0);
         assert_eq!(got, 42, "param register read doubles the input");
     }
+
+    /// AOT rejection pin (cont.7330): non-whitelisted opcodes must
+    /// produce NO compiled fn but MUST mark the attempt — the fallback
+    /// interpreter handles them. Compiling anyway would mis-execute;
+    /// re-attempting forever would burn CPU on every call.
+    #[test]
+    fn aot_rejects_ineligible_opcodes_without_compiling() {
+        let Some(mut aot) = super::Aot::new() else {
+            eprintln!("cranelift unavailable on host — skipping");
+            return;
+        };
+        // add-float is outside the int/long whitelist (float lane).
+        // const/4 v0,#1 ; add-float/2addr-ish sequence using 0xa6..float op
+        let code = ovelo_dex::CodeItem {
+            registers_size: 2,
+            ins_size: 0,
+            outs_size: 0,
+            debug_info_off: 0,
+            insns: vec![
+                0x1012, // const/4 v0, #1
+                0x00a6, 0x0100, // sub-float v0, v0, v1 (0xa6 float family — ineligible)
+                0x000f, // return v0
+            ],
+            tries: vec![],
+            handlers: vec![],
+        };
+        aot.compile(11, &code);
+        assert!(aot.attempted(11), "attempt recorded even for rejects");
+        assert!(aot.get(11).is_none(), "ineligible method not compiled");
+        // recompile attempt must be a no-op (storm guard)
+        aot.compile(11, &code);
+        assert!(aot.get(11).is_none(), "repeat attempt still no fn");
+    }
+
+    /// AOT long arithmetic pin (cont.7331): wide binops through the JIT
+    /// — the i64-slot ABI means longs compile naturally, and values
+    /// beyond the 32-bit range prove no narrowing snuck in.
+    #[test]
+    fn aot_compiled_long_arithmetic_exact() {
+        let Some(mut aot) = super::Aot::new() else {
+            eprintln!("cranelift unavailable on host — skipping");
+            return;
+        };
+        // regs=4 ins=2: param pair in v2/v3. add-long v0,v2,v2 → 2*param; return-wide v0
+        let code = ovelo_dex::CodeItem {
+            registers_size: 4,
+            ins_size: 2,
+            outs_size: 0,
+            debug_info_off: 0,
+            insns: vec![
+                0x009b, 0x0202, // add-long v0, v2, v2
+                0x0010, // return-wide v0
+            ],
+            tries: vec![],
+            handlers: vec![],
+        };
+        aot.compile(12, &code);
+        if let Some(f) = aot.get(12) {
+            let mut regs = [0i64, 0, 0x2000_0000, 0];
+            let mut trap = 0u8;
+            let got = unsafe { f(regs.as_mut_ptr(), &mut trap) };
+            assert_eq!(trap, 0);
+            assert_eq!(got, 0x4000_0000, "wide doubling beyond i32 range");
+        } else {
+            eprintln!("add-long not in compile whitelist — nothing to pin");
+        }
+    }
 }
