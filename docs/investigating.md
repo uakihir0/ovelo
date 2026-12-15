@@ -47426,3 +47426,5 @@ cont.7594 — accelerace steering negative: hold-left vs hold-right runs produce
 cont.7595 — batch: de1984 correct teal chrome+bottom nav BUT severe text scramble/overlap corruption in list rows, dialog text clipped (layout-fidelity negative). notecryptpro contentful shell. reverb/olauncher sparse.
 
 cont.7596 — paynoway: asset-webview gap specimen 3 (file:///android_asset/www connection unsuccessful — same family as piholedroid/luke.kfz). Confirms structural gap affects Cordova-style asset-www apps broadly. routingapp contentful shell. translator no window.
+
+cont.7597 — fish.rings INCONCLUSIVE via control technique: pre/post diff ratio identical (0.3082) WITH and WITHOUT input — startup shuffle animation dominates the window, input effect undetectable. Control technique correctly rejects false positive. Negative on rotation input (unverified).
