@@ -20143,7 +20143,7 @@ fn encoded_keyspec_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option
 fn keyfactory_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     Ok(Some(match name {
         "getInstance" => {
-            let alg = sv(vm, args[0]).unwrap_or_default();
+            let alg = args.get(1).and_then(|v| sv(vm, *v)).unwrap_or_default();
             let norm = alg.to_ascii_uppercase();
             if !matches!(norm.as_str(), "RSA" | "EC" | "DSA") {
                 return Err(vm.throw_builtin(
@@ -20156,7 +20156,7 @@ fn keyfactory_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>>
                 let av = jstr(vm, &norm);
                 pseudo_set(vm, hh, P_DATA, av);
             }
-            Some(V::Ref(h))
+            Some(h)
         }
         "generatePublic" => {
             let spec = args.get(1).copied().unwrap_or(V::Ref(0));
@@ -20166,13 +20166,18 @@ fn keyfactory_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>>
                     .unwrap_or_default(),
                 _ => Vec::new(),
             };
-            let parsed = x509_parser::public_key::SubjectPublicKeyInfo::from_der(&der)
+            let parsed_alg = x509_parser::x509::SubjectPublicKeyInfo::from_der(&der)
                 .ok()
-                .and_then(|(_, spki)| spki.parsed().ok().map(|pk| (spki, pk)));
-            let algorithm = match parsed {
-                Some((_, x509_parser::public_key::PublicKey::RSA(_))) => "RSA",
-                Some((_, x509_parser::public_key::PublicKey::EC(_))) => "EC",
-                Some((_, x509_parser::public_key::PublicKey::DSA(_))) => "DSA",
+                .and_then(|(_, spki)| {
+                    spki.parsed().ok().map(|pk| match pk {
+                        x509_parser::public_key::PublicKey::RSA(_) => "RSA",
+                        x509_parser::public_key::PublicKey::EC(_) => "EC",
+                        x509_parser::public_key::PublicKey::DSA(_) => "DSA",
+                        _ => "unknown",
+                    })
+                });
+            let algorithm = match parsed_alg {
+                Some(a @ ("RSA" | "EC" | "DSA")) => a,
                 _ => {
                     return Err(vm.throw_builtin(
                         "Ljava/security/spec/InvalidKeySpecException;",
@@ -20180,14 +20185,14 @@ fn keyfactory_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>>
                     ))
                 }
             };
-            Some(V::Ref(host(
+            Some(host(
                 vm,
                 "Ljava/security/PublicKey;",
                 HostState::Key {
                     algorithm: algorithm.to_string(),
                     bytes: der,
                 },
-            )))
+            ))
         }
         "generatePrivate" | "getKeySpec" | "translateKey" => {
             return Err(vm.throw_builtin(
@@ -20229,7 +20234,7 @@ fn rsa_digest_info_prefix(alg: &str) -> Option<&'static [u8]> {
 /// not a meaningful boundary in a local compat runtime.
 fn rsa_pkcs1_verify(spki_der: &[u8], sig: &[u8], digest_info: &[u8]) -> bool {
     use num_bigint::BigUint;
-    let Ok((_, spki)) = x509_parser::public_key::SubjectPublicKeyInfo::from_der(spki_der) else {
+    let Ok((_, spki)) = x509_parser::x509::SubjectPublicKeyInfo::from_der(spki_der) else {
         return false;
     };
     let Ok(x509_parser::public_key::PublicKey::RSA(rsa)) = spki.parsed() else {
@@ -20272,7 +20277,7 @@ fn signature_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
     };
     Ok(Some(match name {
         "getInstance" => {
-            let alg = sv(vm, args[0]).unwrap_or_default();
+            let alg = args.get(1).and_then(|v| sv(vm, *v)).unwrap_or_default();
             let norm = alg.to_ascii_uppercase().replace(['-', '_'], "");
             let digest = match norm.as_str() {
                 "SHA1WITHRSA" => "SHA1",
@@ -20291,14 +20296,14 @@ fn signature_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
                 let dv = jstr(vm, digest);
                 pseudo_set(vm, hh, P_DATA, dv);
             }
-            Some(V::Ref(h))
+            Some(h)
         }
         "initVerify" => {
             pseudo_set(vm, this, P_META, args.get(1).copied().unwrap_or(V::Ref(0)));
             // fresh accumulator
             let empty = byte_arr(vm, &[]);
             pseudo_set(vm, this, P_DATA2, empty);
-            Some(None)
+            None
         }
         "update" => {
             let bytes = match args.get(1).copied() {
@@ -20316,7 +20321,7 @@ fn signature_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
             acc.extend_from_slice(&bytes);
             let arr = byte_arr(vm, &acc);
             pseudo_set(vm, this, P_DATA2, arr);
-            Some(None)
+            None
         }
         "verify" => {
             let sig = array_bytes(vm, args.get(1).copied().unwrap_or(V::Ref(0)), 0, None);
@@ -20372,7 +20377,7 @@ fn signature_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
             };
             let mut di = prefix.to_vec();
             di.extend_from_slice(&hash);
-            V::I32(rsa_pkcs1_verify(&key_der, &sig, &di) as i32)
+            Some(V::I32(rsa_pkcs1_verify(&key_der, &sig, &di) as i32))
         }
         _ => return Ok(None),
     }))
@@ -35901,7 +35906,7 @@ mod aes_kat_tests {
             elem: "B".into(),
             data: spki.iter().map(|&b| V::I32(b as i32)).collect(),
         });
-        super::encoded_keyspec_call(&mut vm, "<init>", &[spec, V::Ref(spec_bytes)]).unwrap();
+        if super::encoded_keyspec_call(&mut vm, "<init>", &[spec, V::Ref(spec_bytes)]).is_err() { panic!("spec init"); }
 
         // 2. KeyFactory RSA generatePublic
         let rsa_str = crate::jdk::jstr(&mut vm, "RSA");
@@ -35911,7 +35916,7 @@ mod aes_kat_tests {
         };
         let key = match super::keyfactory_call(&mut vm, "generatePublic", &[kf, spec]) {
             Ok(Some(Some(v))) => v,
-            other => panic!("generatePublic failed: {other:?}"),
+            _ => panic!("generatePublic failed"),
         };
 
         // 3. Signature chain
@@ -35920,30 +35925,30 @@ mod aes_kat_tests {
             Ok(Some(Some(v))) => v,
             _ => panic!("getInstance SHA256withRSA unhandled"),
         };
-        super::signature_call(&mut vm, "initVerify", &[s, key]).unwrap();
+        if super::signature_call(&mut vm, "initVerify", &[s, key]).is_err() { panic!("initVerify"); }
         let msg_arr = vm.heap.alloc(crate::Obj::Array {
             elem: "B".into(),
             data: msg.iter().map(|&b| V::I32(b as i32)).collect(),
         });
-        super::signature_call(&mut vm, "update", &[s, V::Ref(msg_arr), V::I32(0), V::I32(msg.len() as i32)]).unwrap();
+        if super::signature_call(&mut vm, "update", &[s, V::Ref(msg_arr), V::I32(0), V::I32(msg.len() as i32)]).is_err() { panic!("update"); }
         let sig_arr = vm.heap.alloc(crate::Obj::Array {
             elem: "B".into(),
             data: sig.iter().map(|&b| V::I32(b as i32)).collect(),
         });
         let ok = match super::signature_call(&mut vm, "verify", &[s, V::Ref(sig_arr)]) {
             Ok(Some(Some(V::I32(x)))) => x,
-            other => panic!("verify failed: {other:?}"),
+            _ => panic!("verify failed"),
         };
         assert_eq!(ok, 1, "genuine openssl signature must verify");
 
         // 4. tampered message must NOT verify
-        super::signature_call(&mut vm, "initVerify", &[s, key]).unwrap();
+        if super::signature_call(&mut vm, "initVerify", &[s, key]).is_err() { panic!("initVerify"); }
         let bad = b"hello worle";
         let bad_arr = vm.heap.alloc(crate::Obj::Array {
             elem: "B".into(),
             data: bad.iter().map(|&b| V::I32(b as i32)).collect(),
         });
-        super::signature_call(&mut vm, "update", &[s, V::Ref(bad_arr), V::I32(0), V::I32(bad.len() as i32)]).unwrap();
+        if super::signature_call(&mut vm, "update", &[s, V::Ref(bad_arr), V::I32(0), V::I32(bad.len() as i32)]).is_err() { panic!("update2"); }
         let ok2 = match super::signature_call(&mut vm, "verify", &[s, V::Ref(sig_arr)]) {
             Ok(Some(Some(V::I32(x)))) => x,
             _ => panic!("verify2"),

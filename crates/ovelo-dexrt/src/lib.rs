@@ -17946,10 +17946,10 @@ impl Vm {
                     // null casts to anything.
                     v if Self::scalar_is_zero(v) => 0,
                     v if self.scalar_is_instance(v, gi(ins.idx.unwrap_or(0))) => 0,
-                    _ => {
+                    v => {
                         return Err(self.throw_builtin(
                             "Ljava/lang/ClassCastException;",
-                            "check-cast on primitive",
+                            &format!("check-cast on primitive {v:?}"),
                         ))
                     }
                 };
