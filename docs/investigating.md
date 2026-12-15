@@ -48655,3 +48655,5 @@ batching/fast-path in the insertion machinery (or JIT-tier speedup of
 the hot loop) is the unlock. NOTE the insertions here go through a
 ContentProvider (PackageProvider insert + notify per row) — provider
 change-notification per row may itself be a measurable fraction.
+
+cont.7772: indexed-access contract family verified closed in collections — get/remove/indexed-add all correctly throw IndexOutOfBounds on negative/beyond-size (pinned); indexed add at exact size is legal append per java. The silent-clamp family scan across collect.rs is now exhausted; remaining max(0) hits are internal normalization or spec-correct (skipBytes/skip negative-is-noop per InputStream spec, Vector.setSize pad semantics).
