@@ -46717,3 +46717,5 @@ cont.7373 — SHA-256 oracle pin green: FIPS 180-4 "abc" vector through getInsta
 cont.7385 — accelerace live-render positive: continuous neon racer gameplay renders correctly (accurate centerline/trees/enemy car/player car glow/pause/score HUD) — tap input triggers countdown restart (state change evidence) but steering direction control unverified/ambiguous — render positive, gameplay not counted.
 
 cont.7386 — maze_squirrel live-render positive: accurate maze tiles/squirrel sprite/collectibles/HUD counters/pause — high-fidelity game render. Movement unverified: tap on tiles and swipe both failed to move the squirrel (control scheme unresolved — render positive, gameplay not counted).
+
+cont.7387 — quaap computationaldemonology hit-negative: correct intro render but PROTECT button tap does not fire (bottom-edge button hit-negative specimen).
