@@ -46143,6 +46143,8 @@ cont.7261 — bikalo random-pick CHAIN VERIFIED: Drück mich tap fired → corre
 
 cont.7261 — syscall_routes_getrandom_and_rejects_unknown pin GREEN (+1 test, native.rs 1422 total): aarch64 SYS_getrandom(278) routes into the getrandom shim (the getrandom crate probes this raw path); unknown syscall numbers fail -1/ENOSYS without crashing. instantiate census re-confirmed isolated: 0.01 allocs/call (267ns) — evidence instantiate-confirm-cont7261.log.gz. Next: scalar census rotation; native lane continues — sincos paired-output, sh_read/sh_write guest-memory translation edges.
 
+cont.7262 — miroir high-fidelity compose dark dashboard (correct STOPPED status+tab state+START STREAMING+preset chips; honest: chip labels clipped — measure family). audiovisualizer/habsgleich dense positives.
+
 cont.7262 — sincos_writes_paired_outputs_to_separate_slots pin GREEN (+1 test, native.rs 1423 total): bionic sincos/sincosf write both outputs through separate pointers without cross-clobbering — exact for double and float shims. scalar census re-confirmed isolated: 4.00 allocs/call (771ns) — evidence scalar-confirm-cont7262.log.gz. Next: ref census rotation; native lane continues — sh_read/sh_write guest-memory translation edges, vsnprintf_chk.
 
 cont.7263 — sh_read_empty_nonblocking_pipe_yields_linux_eagain pin GREEN (+1 test, native.rs 1424 total): Darwin→Linux errno translation — non-blocking empty pipe read yields LINUX EAGAIN(11) not Darwin 35; guest retry logic keys on Linux numbers. ref census re-confirmed isolated: 8.00 allocs/call (843ns) — evidence ref-dispatch-confirm-cont7263.log.gz. Next: deep census rotation; native lane continues — sh_connect sockaddr family translation, host_msg_flags mapping, or back to dexrt composite lanes.
