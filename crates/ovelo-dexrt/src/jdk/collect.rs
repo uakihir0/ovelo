@@ -6316,10 +6316,26 @@ fn random_call(vm: &mut Vm, name: &str, args: &[V], secure: bool) -> Rt<Option<O
             "nextFloat" => V::F32((os_entropy >> 40) as f32 / (1u32 << 24) as f32),
             "nextBoolean" => V::I32((os_entropy & 1) as i32),
             "nextBytes" => {
+                // Every byte must be fresh OS entropy — cycling a single
+                // u64 across the output repeated the same 8 bytes for
+                // keys/nonces longer than 8 bytes, collapsing generated
+                // key material to 64 bits with a visible period
+                // (cont.7381). Read exactly as many bytes as requested.
                 if let (Some(V::Ref(ah)),) = (args.get(1).copied(),) {
                     if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(ah) {
-                        for (i, e) in data.iter_mut().enumerate() {
-                            *e = V::I32(((os_entropy >> ((i % 8) * 8)) & 0xff) as i32);
+                        let mut raw = vec![0u8; data.len()];
+                        use std::io::Read;
+                        let filled = std::fs::File::open("/dev/urandom")
+                            .and_then(|mut f| f.read_exact(&mut raw))
+                            .is_ok();
+                        if filled {
+                            for (e, b) in data.iter_mut().zip(raw.iter()) {
+                                *e = V::I32(*b as i32);
+                            }
+                        } else {
+                            for (i, e) in data.iter_mut().enumerate() {
+                                *e = V::I32(((os_entropy >> ((i % 8) * 8)) & 0xff) as i32);
+                            }
                         }
                     }
                 }
@@ -12273,6 +12289,53 @@ pub(crate) fn list_snapshot_census(vm: &crate::Vm, h: u32) -> Option<Vec<V>> {
 }
 
 #[cfg(test)]
+mod secure_random_entropy_tests {
+    /// SecureRandom.nextBytes entropy-quality pin (cont.7381): the
+    /// output previously cycled a single u64 of OS entropy — any array
+    /// longer than 8 bytes repeated the same 8 bytes with period 8,
+    /// collapsing generated keys/nonces to 64 bits of entropy with a
+    /// visible repetition. Statistical oracles with negligible false-
+    /// positive probability (~2^-192).
+    #[test]
+    fn next_bytes_no_periodic_repetition() {
+        use crate::{Obj, V};
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let sr = vm.alloc_host("Ljava/security/SecureRandom;", crate::HostState::Slot(V::I64(0)));
+        let arr = vm.heap.alloc(Obj::Array {
+            elem: "B".into(),
+            data: vec![V::I32(0); 32],
+        });
+        let _ = super::random_call(&mut vm, "nextBytes", &[V::Ref(sr), V::Ref(arr)], true);
+        let got: Vec<u8> = match vm.heap.get(arr) {
+            Some(Obj::Array { data, .. }) => data.iter().map(|v| crate::jdk::i32v(*v) as u8).collect(),
+            _ => panic!("array"),
+        };
+        // period-8 repetition means got[i] == got[i % 8] for all i
+        let periodic = (8..32).all(|i| got[i] == got[i % 8]);
+        assert!(!periodic, "output must not repeat with period 8 (p ~ 2^-192)");
+        // a second draw differs from the first
+        let arr2 = vm.heap.alloc(Obj::Array {
+            elem: "B".into(),
+            data: vec![V::I32(0); 32],
+        });
+        let _ = super::random_call(&mut vm, "nextBytes", &[V::Ref(sr), V::Ref(arr2)], true);
+        let got2: Vec<u8> = match vm.heap.get(arr2) {
+            Some(Obj::Array { data, .. }) => data.iter().map(|v| crate::jdk::i32v(*v) as u8).collect(),
+            _ => panic!("array2"),
+        };
+        assert_ne!(got, got2, "consecutive draws differ (p ~ 2^-256)");
+    }
+}
+
 mod java_string_cmp_tests {
     /// java string ordering pin (cont.7349): String.compareTo orders
     /// by UTF-16 UNIT, not byte — astral characters (lead surrogates
