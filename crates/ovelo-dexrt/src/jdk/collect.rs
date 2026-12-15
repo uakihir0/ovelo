@@ -13811,6 +13811,197 @@ mod unmodifiable_tests {
 }
 
 #[cfg(test)]
+mod iterator_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn ivm2() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const AL: &str = "Ljava/util/ArrayList;";
+    const IT: &str = "Ljava/util/Iterator;";
+
+    fn iter_of(vm: &mut crate::Vm, items: &[&str]) -> (V, V) {
+        let l = host(vm, AL, HostState::List(vec![]));
+        for x in items {
+            let xx = jstr(vm, x);
+            let _ = crate::jdk::call(vm, AL, "add", "(Ljava/lang/Object;)Z", &[l, xx]);
+        }
+        let r = crate::jdk::call(vm, AL, "iterator", "()Ljava/util/Iterator;", &[l]);
+        let it = match r {
+            Ok(Some(Some(v))) => v,
+            _ => V::Ref(0),
+        };
+        (l, it)
+    }
+
+    /// basic iteration walks elements in order.
+    #[test]
+    fn probe_iterator_walks() {
+        let mut vm = ivm2();
+        let (_l, it) = iter_of(&mut vm, &["a", "b"]);
+        let h1 = crate::jdk::call(&mut vm, IT, "hasNext", "()Z", &[it]);
+        assert!(matches!(h1, Ok(Some(Some(V::I32(1))))), "has first");
+        let n1 = crate::jdk::call(&mut vm, IT, "next", "()Ljava/lang/Object;", &[it]);
+        match n1 {
+            Ok(Some(Some(v))) => assert_eq!(v_to_s(&mut vm, v), "a"),
+            _ => panic!("next unresolved"),
+        }
+    }
+
+    /// java contract: next() past exhaustion throws NoSuchElementException.
+    #[test]
+    fn probe_iterator_exhausted_throws() {
+        let mut vm = ivm2();
+        let (_l, it) = iter_of(&mut vm, &["a"]);
+        let _ = crate::jdk::call(&mut vm, IT, "next", "()Ljava/lang/Object;", &[it]);
+        let r = crate::jdk::call(&mut vm, IT, "next", "()Ljava/lang/Object;", &[it]);
+        assert!(matches!(r, Err(_)), "exhausted next must throw");
+    }
+
+    /// iterator.remove removes the last returned element from the backing list.
+    #[test]
+    fn probe_iterator_remove() {
+        let mut vm = ivm2();
+        let (l, it) = iter_of(&mut vm, &["a", "b"]);
+        let _ = crate::jdk::call(&mut vm, IT, "next", "()Ljava/lang/Object;", &[it]);
+        let _ = crate::jdk::call(&mut vm, IT, "remove", "()V", &[it]);
+        let sz = crate::jdk::call(&mut vm, AL, "size", "()I", &[l]);
+        assert!(matches!(sz, Ok(Some(Some(V::I32(1))))), "size 1 after remove");
+        let g = crate::jdk::call(&mut vm, AL, "get", "(I)Ljava/lang/Object;", &[l, V::I32(0)]);
+        match g {
+            Ok(Some(Some(v))) => assert_eq!(v_to_s(&mut vm, v), "b", "a was removed"),
+            _ => panic!("get unresolved"),
+        }
+    }
+
+    /// java contract: remove before next throws IllegalStateException.
+    #[test]
+    fn probe_iterator_remove_before_next_throws() {
+        let mut vm = ivm2();
+        let (_l, it) = iter_of(&mut vm, &["a"]);
+        let r = crate::jdk::call(&mut vm, IT, "remove", "()V", &[it]);
+        assert!(matches!(r, Err(_)), "remove before next must throw IllegalState");
+    }
+
+    /// java contract: remove twice in a row throws IllegalStateException.
+    #[test]
+    fn probe_iterator_remove_twice_throws() {
+        let mut vm = ivm2();
+        let (_l, it) = iter_of(&mut vm, &["a"]);
+        let _ = crate::jdk::call(&mut vm, IT, "next", "()Ljava/lang/Object;", &[it]);
+        let _ = crate::jdk::call(&mut vm, IT, "remove", "()V", &[it]);
+        let r = crate::jdk::call(&mut vm, IT, "remove", "()V", &[it]);
+        assert!(matches!(r, Err(_)), "double remove must throw IllegalState");
+    }
+}
+
+mod optional_probe_tests2 {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn ovm2() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const OPT: &str = "Ljava/util/Optional;";
+
+    /// ofNullable(null) is empty; orElse yields the fallback.
+    #[test]
+    fn probe_optional_nullable_empty() {
+        let mut vm = ovm2();
+        let r = crate::jdk::call(&mut vm, OPT, "ofNullable", "(Ljava/lang/Object;)Ljava/util/Optional;", &[V::Ref(0)]);
+        match r {
+            Ok(Some(Some(o))) => {
+                let e = crate::jdk::call(&mut vm, OPT, "isEmpty", "()Z", &[o]);
+                assert!(matches!(e, Ok(Some(Some(V::I32(1))))), "empty true");
+                let fb = jstr(&mut vm, "fb");
+                let oe = crate::jdk::call(&mut vm, OPT, "orElse", "(Ljava/lang/Object;)Ljava/lang/Object;", &[o, fb]);
+                match oe {
+                    Ok(Some(Some(v))) => assert_eq!(v_to_s(&mut vm, v), "fb", "fallback yielded"),
+                    _ => panic!("orElse unresolved"),
+                }
+            }
+            _ => panic!("ofNullable unresolved"),
+        }
+    }
+
+    /// java contract: Optional.of(null) throws NPE immediately.
+    #[test]
+    fn probe_optional_of_null_throws() {
+        let mut vm = ovm2();
+        let r = crate::jdk::call(&mut vm, OPT, "of", "(Ljava/lang/Object;)Ljava/util/Optional;", &[V::Ref(0)]);
+        assert!(matches!(r, Err(_)), "of(null) must throw NPE");
+    }
+
+    /// java contract: get() on empty throws NoSuchElementException.
+    #[test]
+    fn probe_optional_get_empty_throws() {
+        let mut vm = ovm2();
+        let r = crate::jdk::call(&mut vm, OPT, "empty", "()Ljava/util/Optional;", &[]);
+        match r {
+            Ok(Some(Some(o))) => {
+                let g = crate::jdk::call(&mut vm, OPT, "get", "()Ljava/lang/Object;", &[o]);
+                assert!(matches!(g, Err(_)), "get on empty must throw");
+            }
+            _ => panic!("empty unresolved"),
+        }
+    }
+
+    /// of(value) present: isPresent true, get returns it.
+    #[test]
+    fn probe_optional_present() {
+        let mut vm = ovm2();
+        let x = jstr(&mut vm, "v");
+        let r = crate::jdk::call(&mut vm, OPT, "of", "(Ljava/lang/Object;)Ljava/util/Optional;", &[x]);
+        match r {
+            Ok(Some(Some(o))) => {
+                let p = crate::jdk::call(&mut vm, OPT, "isPresent", "()Z", &[o]);
+                assert!(matches!(p, Ok(Some(Some(V::I32(1))))), "present true");
+                let g = crate::jdk::call(&mut vm, OPT, "get", "()Ljava/lang/Object;", &[o]);
+                match g {
+                    Ok(Some(Some(v))) => assert_eq!(v_to_s(&mut vm, v), "v"),
+                    _ => panic!("get unresolved"),
+                }
+            }
+            _ => panic!("of unresolved"),
+        }
+    }
+
+    /// orElseThrow on empty throws (NoSuchElement).
+    #[test]
+    fn probe_optional_orelse_throw_empty() {
+        let mut vm = ovm2();
+        let r = crate::jdk::call(&mut vm, OPT, "empty", "()Ljava/util/Optional;", &[]);
+        match r {
+            Ok(Some(Some(o))) => {
+                let g = crate::jdk::call(&mut vm, OPT, "orElseThrow", "()Ljava/lang/Object;", &[o]);
+                assert!(matches!(g, Err(_)), "orElseThrow empty must throw");
+            }
+            _ => panic!("empty unresolved"),
+        }
+    }
+}
+
 mod collections_util_probe_tests {
     use crate::jdk::*;
     use crate::V;
