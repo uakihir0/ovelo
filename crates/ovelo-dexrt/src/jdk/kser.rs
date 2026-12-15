@@ -530,10 +530,17 @@ fn prefetch_step(vm: &mut Vm, h: u32, p: i32) -> std::result::Result<i32, ()> {
     }
     let cp = lexer_pos(vm, h);
     let nl = lexer_source(vm, h).map(|s| seq_len(vm, s)).unwrap_or(0);
-    if cp == 0 && nl == 0 {
-        Ok(-1)
-    } else {
+    // javap'd truth: prefetchOrEof returns 0 ONLY when the refill left the
+    // cursor at 0 with a non-empty window — every other state is EOF(-1).
+    // The cp != 0 case is the sticky post-EOF mechanism: once a refill hit
+    // end-of-input, preload sets threshold = -1, ensureHaveChars becomes a
+    // no-op, the cursor keeps its committed nonzero position, and every
+    // subsequent prefetch reports EOF. An earlier draft inverted this
+    // (0 unless cp == 0 && len == 0) and resurrected consumed input.
+    if cp == 0 && nl != 0 {
         Ok(0)
+    } else {
+        Ok(-1)
     }
 }
 
@@ -822,7 +829,9 @@ fn register_lexer(vm: &mut Vm) {
         "canConsumeValue",
         "()Z",
         Rc::new(RefCell::new(|vm: &mut Vm, a: &[V]| {
-            if std::env::var_os("OVELO_KSER_NOSKIPWS").is_some() {
+            if std::env::var_os("OVELO_KSER_NOSKIPWS").is_some()
+                || std::env::var_os("OVELO_KSER_NOCCV").is_some()
+            {
                 return Ok(can_consume_value_dex(vm, a));
             }
             Ok(can_consume_value_fast(vm, a))
@@ -833,7 +842,9 @@ fn register_lexer(vm: &mut Vm) {
         "consumeNextToken",
         "(C)V",
         Rc::new(RefCell::new(|vm: &mut Vm, a: &[V]| {
-            if std::env::var_os("OVELO_KSER_NOSKIPWS").is_some() {
+            if std::env::var_os("OVELO_KSER_NOSKIPWS").is_some()
+                || std::env::var_os("OVELO_KSER_NOCNTC").is_some()
+            {
                 return Ok(consume_next_token_char_dex(vm, a));
             }
             Ok(consume_next_token_char_fast(vm, a))
@@ -844,7 +855,9 @@ fn register_lexer(vm: &mut Vm) {
         "consumeNextToken",
         "()B",
         Rc::new(RefCell::new(|vm: &mut Vm, a: &[V]| {
-            if std::env::var_os("OVELO_KSER_NOSKIPWS").is_some() {
+            if std::env::var_os("OVELO_KSER_NOSKIPWS").is_some()
+                || std::env::var_os("OVELO_KSER_NOCNT").is_some()
+            {
                 return Ok(consume_next_token_dex(vm, a));
             }
             Ok(consume_next_token_fast(vm, a))
@@ -855,7 +868,9 @@ fn register_lexer(vm: &mut Vm) {
         "skipWhitespaces",
         "()I",
         Rc::new(RefCell::new(|vm: &mut Vm, a: &[V]| {
-            if std::env::var_os("OVELO_KSER_NOSKIPWS").is_some() {
+            if std::env::var_os("OVELO_KSER_NOSKIPWS").is_some()
+                || std::env::var_os("OVELO_KSER_NOWS").is_some()
+            {
                 return Ok(skip_whitespaces_dex(vm, a));
             }
             Ok(skip_whitespaces_stream_fast(vm, a))
