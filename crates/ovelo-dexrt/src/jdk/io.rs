@@ -6037,11 +6037,25 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 match args.get(1) {
                     Some(&V::Ref(bh)) => {
                         if let Some(Obj::Array { data: src, .. }) = vm.heap.get(bh) {
-                            let off = args.get(2).map(|v| i64v(*v).max(0) as usize).unwrap_or(0);
-                            let want = args
+                            // Java contract: write(byte[],off,len) throws
+                            // IndexOutOfBoundsException for off<0, len<0,
+                            // off+len beyond the array — silent clamping
+                            // corrupts the byte stream the caller thinks
+                            // it wrote (defect #53; BAOS is everywhere).
+                            let raw_off = args.get(2).map(|v| i64v(*v)).unwrap_or(0);
+                            let arr_len = src.len() as i64;
+                            let raw_len = args
                                 .get(3)
-                                .map(|v| i64v(*v).max(0) as usize)
-                                .unwrap_or(src.len());
+                                .map(|v| i64v(*v))
+                                .unwrap_or(arr_len - raw_off);
+                            if raw_off < 0 || raw_len < 0 || raw_len > arr_len - raw_off {
+                                return Err(vm.throw_builtin(
+                                    "Ljava/lang/IndexOutOfBoundsException;",
+                                    &format!("baos write off={raw_off} len={raw_len} array.length={arr_len}"),
+                                ));
+                            }
+                            let off = raw_off as usize;
+                            let want = raw_len as usize;
                             chunk = src
                                 .iter()
                                 .skip(off)
@@ -39680,6 +39694,90 @@ mod fc_posread_tests {
             &[ch, buf, V::I64(0)],
         );
         assert!(r2.is_ok(), "position 0 read must not throw");
+    }
+}
+
+#[cfg(test)]
+mod baos_bounds_tests {
+    use super::*;
+
+    fn test_vm() -> Vm {
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    fn write3(vm: &mut Vm, baos: V, buf: V, off: i32, len: i32) -> Result<Option<Option<V>>, crate::E> {
+        crate::jdk::call(
+            vm,
+            "Ljava/io/ByteArrayOutputStream;",
+            "write",
+            "([BII)V",
+            &[baos, buf, V::I32(off), V::I32(len)],
+        )
+    }
+
+    #[test]
+    fn baos_write_negative_offset_throws() {
+        let mut vm = test_vm();
+        let b = host(&mut vm, "Ljava/io/ByteArrayOutputStream;", HostState::Bytes(std::rc::Rc::new(vec![]), 0));
+        let buf = arr(&mut vm, "[B", vec![V::I32(1); 8]);
+        assert!(write3(&mut vm, b, buf, -1, 2).is_err(), "negative off must throw");
+    }
+
+    #[test]
+    fn baos_write_overflow_throws() {
+        let mut vm = test_vm();
+        let b = host(&mut vm, "Ljava/io/ByteArrayOutputStream;", HostState::Bytes(std::rc::Rc::new(vec![]), 0));
+        let buf = arr(&mut vm, "[B", vec![V::I32(1); 8]);
+        assert!(write3(&mut vm, b, buf, 6, 4).is_err(), "off+len beyond array must throw");
+    }
+
+    #[test]
+    fn baos_write_negative_len_throws() {
+        let mut vm = test_vm();
+        let b = host(&mut vm, "Ljava/io/ByteArrayOutputStream;", HostState::Bytes(std::rc::Rc::new(vec![]), 0));
+        let buf = arr(&mut vm, "[B", vec![V::I32(1); 8]);
+        assert!(write3(&mut vm, b, buf, 0, -3).is_err(), "negative len must throw");
+    }
+
+    #[test]
+    fn baos_write_exact_fit_and_content_correct() {
+        let mut vm = test_vm();
+        let b = host(&mut vm, "Ljava/io/ByteArrayOutputStream;", HostState::Bytes(std::rc::Rc::new(vec![]), 0));
+        let buf = arr(&mut vm, "[B", (10..18).map(V::I32).collect());
+        // off=2 len=4 exact fit (2+4<=8): writes bytes 12,13,14,15.
+        assert!(write3(&mut vm, b, buf, 2, 4).is_ok(), "exact-fit write legal");
+        let r = crate::jdk::call(
+            &mut vm,
+            "Ljava/io/ByteArrayOutputStream;",
+            "size",
+            "()I",
+            &[b],
+        );
+        assert!(matches!(r, Ok(Some(Some(V::I32(4))))), "size must be 4");
+    }
+
+    #[test]
+    fn baos_write_full_array_overload_unaffected() {
+        let mut vm = test_vm();
+        let b = host(&mut vm, "Ljava/io/ByteArrayOutputStream;", HostState::Bytes(std::rc::Rc::new(vec![]), 0));
+        let buf = arr(&mut vm, "[B", vec![V::I32(7); 5]);
+        let r = crate::jdk::call(
+            &mut vm,
+            "Ljava/io/ByteArrayOutputStream;",
+            "write",
+            "([B)V",
+            &[b, buf],
+        );
+        assert!(r.is_ok(), "write(byte[]) full overload must work");
     }
 }
 
