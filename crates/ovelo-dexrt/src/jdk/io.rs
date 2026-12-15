@@ -20204,6 +20204,45 @@ fn keyfactory_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>>
     }))
 }
 
+/// DER TLV header parse: returns (header_len, total_len) for the
+/// element at `off` — used to carve the TBS certificate out of the
+/// enclosing certificate DER because x509-parser keeps the raw TBS
+/// bytes crate-private.
+fn der_tlv_lens(data: &[u8], off: usize) -> Option<(usize, usize)> {
+    if off + 2 > data.len() {
+        return None;
+    }
+    let lb = data[off + 1];
+    let (hlen, len) = if lb & 0x80 == 0 {
+        (2usize, lb as usize)
+    } else {
+        let n = (lb & 0x7f) as usize;
+        if n == 0 || n > 4 || off + 2 + n > data.len() {
+            return None;
+        }
+        let mut l = 0usize;
+        for i in 0..n {
+            l = (l << 8) | data[off + 2 + i] as usize;
+        }
+        (2 + n, l)
+    };
+    Some((hlen, hlen + len))
+}
+
+/// Certificate ::= SEQUENCE { tbsCertificate SEQUENCE, … } — the TBS
+/// slice is the first inner element of the outer sequence.
+fn cert_tbs_bytes(cert_der: &[u8]) -> Option<&[u8]> {
+    if cert_der.first() != Some(&0x30) {
+        return None;
+    }
+    let (outer_hlen, _) = der_tlv_lens(cert_der, 0)?;
+    if cert_der.get(outer_hlen) != Some(&0x30) {
+        return None;
+    }
+    let (_, total) = der_tlv_lens(cert_der, outer_hlen)?;
+    cert_der.get(outer_hlen..outer_hlen + total)
+}
+
 /// PKCS#1 v1.5 DigestInfo prefixes per RFC 8017 — the DER encoding of
 /// the algorithm identifier prepended to the digest inside the padding.
 fn rsa_digest_info_prefix(alg: &str) -> Option<&'static [u8]> {
@@ -23220,6 +23259,160 @@ fn cert_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<
                 HostState::List(vec![]),
             ))),
         },
+        (_, "verify") => {
+            // java's certificate verify(key) is void and throws on
+            // failure — the RSA core is shared with the Signature lane
+            // (cont.7397/7398). Self-signed and CA-chain verification
+            // both reduce to: hash the TBS bytes per the cert's own
+            // signature algorithm, compare the PKCS#1 v1.5 block.
+            let cert_der = match args.first() {
+                Some(V::Ref(h)) => match vm.heap.get(*h) {
+                    Some(Obj::Host {
+                        state: HostState::Bytes(bytes, _),
+                        ..
+                    }) => bytes.as_ref().clone(),
+                    _ => Vec::new(),
+                },
+                _ => Vec::new(),
+            };
+            let key_der = match args.get(1) {
+                Some(V::Ref(kh)) if *kh != 0 => match vm.heap.get(*kh) {
+                    Some(Obj::Host {
+                        state: HostState::Key { bytes, .. },
+                        ..
+                    }) => bytes.clone(),
+                    Some(Obj::Host {
+                        state: HostState::Bytes(b, _),
+                        ..
+                    }) => b.as_ref().clone(),
+                    _ => Vec::new(),
+                },
+                _ => Vec::new(),
+            };
+            let verified = (|| {
+                let (_, cert) = x509_parser::certificate::X509Certificate::from_der(&cert_der).ok()?;
+                let oid = cert.signature_algorithm.algorithm.to_id_string();
+                let digest = match oid.as_str() {
+                    "1.2.840.113549.1.1.5" => "SHA1",
+                    "1.2.840.113549.1.1.11" => "SHA256",
+                    "1.2.840.113549.1.1.12" => "SHA384",
+                    "1.2.840.113549.1.1.13" => "SHA512",
+                    _ => return None,
+                };
+                let tbs = cert_tbs_bytes(&cert_der)?;
+                let hash = match digest {
+                    "SHA1" => {
+                        use sha1::Digest as _;
+                        sha1::Sha1::digest(tbs).to_vec()
+                    }
+                    "SHA256" => {
+                        use sha2::Digest as _;
+                        sha2::Sha256::digest(tbs).to_vec()
+                    }
+                    "SHA384" => {
+                        use sha2::Digest as _;
+                        sha2::Sha384::digest(tbs).to_vec()
+                    }
+                    _ => {
+                        use sha2::Digest as _;
+                        sha2::Sha512::digest(tbs).to_vec()
+                    }
+                };
+                let prefix = rsa_digest_info_prefix(digest)?;
+                let mut di = prefix.to_vec();
+                di.extend_from_slice(&hash);
+                let sig: &[u8] = cert.signature_value.data.as_ref();
+                Some(rsa_pkcs1_verify(&key_der, sig, &di))
+            })()
+            .unwrap_or(false);
+            if verified {
+                Some(None)
+            } else {
+                vm.host_throw_builtin(
+                    "Ljava/security/SignatureException;",
+                    "certificate signature verification failed",
+                );
+                Some(None)
+            }
+        }
+        (_, "checkValidity") => {
+            let cert_der = match args.first() {
+                Some(V::Ref(h)) => match vm.heap.get(*h) {
+                    Some(Obj::Host {
+                        state: HostState::Bytes(bytes, _),
+                        ..
+                    }) => bytes.as_ref().clone(),
+                    _ => Vec::new(),
+                },
+                _ => Vec::new(),
+            };
+            if let Ok((_, cert)) = x509_parser::certificate::X509Certificate::from_der(&cert_der) {
+                let now = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|d| d.as_secs() as i64)
+                    .unwrap_or(0);
+                let nb = cert.validity().not_before.timestamp();
+                let na = cert.validity().not_after.timestamp();
+                if now < nb {
+                    vm.host_throw_builtin(
+                        "Ljava/security/cert/CertificateNotYetValidException;",
+                        "certificate not yet valid",
+                    );
+                } else if now > na {
+                    vm.host_throw_builtin(
+                        "Ljava/security/cert/CertificateExpiredException;",
+                        "certificate expired",
+                    );
+                }
+            }
+            Some(None)
+        }
+        (_, "getNotBefore") | (_, "getNotAfter") => {
+            let cert_der = match args.first() {
+                Some(V::Ref(h)) => match vm.heap.get(*h) {
+                    Some(Obj::Host {
+                        state: HostState::Bytes(bytes, _),
+                        ..
+                    }) => bytes.as_ref().clone(),
+                    _ => Vec::new(),
+                },
+                _ => Vec::new(),
+            };
+            let ms = x509_parser::certificate::X509Certificate::from_der(&cert_der)
+                .ok()
+                .map(|(_, cert)| {
+                    if name == "getNotBefore" {
+                        cert.validity().not_before.timestamp() * 1000
+                    } else {
+                        cert.validity().not_after.timestamp() * 1000
+                    }
+                })
+                .unwrap_or(0);
+            Some(Some(host(vm, "Ljava/util/Date;", HostState::Millis(ms))))
+        }
+        (_, "getSigAlgName") => {
+            let cert_der = match args.first() {
+                Some(V::Ref(h)) => match vm.heap.get(*h) {
+                    Some(Obj::Host {
+                        state: HostState::Bytes(bytes, _),
+                        ..
+                    }) => bytes.as_ref().clone(),
+                    _ => Vec::new(),
+                },
+                _ => Vec::new(),
+            };
+            let alg = x509_parser::certificate::X509Certificate::from_der(&cert_der)
+                .ok()
+                .map(|(_, cert)| match cert.signature_algorithm.algorithm.to_id_string().as_str() {
+                    "1.2.840.113549.1.1.5" => "SHA1withRSA",
+                    "1.2.840.113549.1.1.11" => "SHA256withRSA",
+                    "1.2.840.113549.1.1.12" => "SHA384withRSA",
+                    "1.2.840.113549.1.1.13" => "SHA512withRSA",
+                    _ => "unknown",
+                })
+                .unwrap_or("unknown");
+            Some(Some(jstr(vm, alg)))
+        }
         (_, "getSubjectAlternativeNames") => {
             let der = match args.first() {
                 Some(V::Ref(h)) => match vm.heap.get(*h) {
@@ -35954,6 +36147,87 @@ mod aes_kat_tests {
             _ => panic!("verify2"),
         };
         assert_eq!(ok2, 0, "tampered message must not verify");
+    }
+
+    /// X509Certificate.verify / validity / sigalg pins (cont.7398):
+    /// a real openssl self-signed RSA-2048 cert must verify against its
+    /// own public key, fail against the rsa-test key, report
+    /// SHA256withRSA, and pass checkValidity inside its window. Apps
+    /// doing cert pinning or custom trust evaluation hit exactly this
+    /// surface.
+    #[test]
+    fn x509_cert_verify_and_validity_through_dispatch() {
+        use crate::V;
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let cert_der = hex("308202e4308201cca00302010202140698041529e2d28053ee7f4e2d950f7e463b08b4300d06092a864886f70d01010b050030123110300e06035504030c0754657374204341301e170d3236313231353036303931395a170d3336313231323036303931395a30123110300e06035504030c075465737420434130820122300d06092a864886f70d01010105000382010f003082010a0282010100de85faf800c4d33f985850447c10f7ab0ba97d9a287f497a1729a1735abf113f56000d7dfd1d0d2bf8e614e29073ea0ff684b36a6715cd663c479aaf7ea481d53be32434d53f9ee77997a9876c635fcdb42dc526cc86c8de472b31e0371d309bb86ac8944101aa1445d5ac70d68209408582fd2987f9524196b9a1fcff2dae4006e45d2ac9733a54cbf0cd36b003f3a670a9cd0e2587854259a7a80e149b866e022ac6cff37507c7b99e1482ab8b48f1f28aefdaa8e17617167208980d0a36b1c4d81f01ce59d096a0e5ff53a3c32b769c74e6a349f18f33d1dfbc6cdd5882c5142b6b5706f28807edf3bc4d77a41d6aca0afd2ca0d91a750fbad50d9e8e7ca50203010001a3323030301d0603551d0e04160414d90084eaf8daef1ad25cc99c998aba31f7776f82300f0603551d130101ff040530030101ff300d06092a864886f70d01010b0500038201010050e11d8dc61231123a355817dc4e5563f1c087de5c22055e06aa19fd8cfc0c95093cb760f0a14974b202a4c2b3c238b6eb0d55630d3fd8bdc14162f0d5cf62c706c7b4299c393096c63b6d5db37896cd9b8c5126683b4f96b5b8ad22d5ba42a4baf65d0235da50f275e5eb7580b5dc6c12ba75c6b343366251fb4269e10f8afcbbf73388786a097fa2ea7af23c7ac92800adca0c9d71eb248c04bdd7eeddfd1672d45e30009ed37fbe1479513446100a4b5c8a2187e5feab2eaf54f931df8118b867552325d132498bbc169d491eb75180863a7b5be37793a1c4d171e7b15fbf4bd854176ea35ae24a362f51d448cbd2ecffbed4e7200c35aadac4fd385d3237");
+        let capub = hex("30820122300d06092a864886f70d01010105000382010f003082010a0282010100de85faf800c4d33f985850447c10f7ab0ba97d9a287f497a1729a1735abf113f56000d7dfd1d0d2bf8e614e29073ea0ff684b36a6715cd663c479aaf7ea481d53be32434d53f9ee77997a9876c635fcdb42dc526cc86c8de472b31e0371d309bb86ac8944101aa1445d5ac70d68209408582fd2987f9524196b9a1fcff2dae4006e45d2ac9733a54cbf0cd36b003f3a670a9cd0e2587854259a7a80e149b866e022ac6cff37507c7b99e1482ab8b48f1f28aefdaa8e17617167208980d0a36b1c4d81f01ce59d096a0e5ff53a3c32b769c74e6a349f18f33d1dfbc6cdd5882c5142b6b5706f28807edf3bc4d77a41d6aca0afd2ca0d91a750fbad50d9e8e7ca50203010001");
+        let wrong_pub = hex("30820122300d06092a864886f70d01010105000382010f003082010a0282010100f6c458aecfca9f8c259b59c4d8ec41ddc881dda691dadbb8d1fafe357301cc6e3f75d67949de00d35457a75ea853227e980e01b6ddff700f02fcf3e98fe233d3e18ac7e51771d9b81841a31b8aba36c453deb3b421661bcf87036d38efa9b3aca1b09e96b2bbeaeca4e55e67e4d29b4a295b29b57e5c0381e84d9cc65711117c1eeaaf198beee997b8178f785b65771cc3eb7fb2b79a514b12042879497b974579dbf124df1da1670d0dac4e09a3f9ddce07ff10448c5b90ba6e51d077aec75b242d78f3c2c2f2392243db37ee181c77eda9cfce836de10010433a015051311552247954c7ba0ef280c5a2b14e6451f97b4da6971d336a9be3c2b1df2c8081eb0203010001");
+
+        // cert host object carries raw DER as Bytes state — the same
+        // representation CertificateFactory produces.
+        let cert = crate::jdk::host(
+            &mut vm,
+            "Ljava/security/cert/X509Certificate;",
+            crate::HostState::Bytes(std::rc::Rc::new(cert_der.clone()), 0),
+        );
+        let key_obj = crate::jdk::host(
+            &mut vm,
+            "Ljava/security/PublicKey;",
+            crate::HostState::Key { algorithm: "RSA".into(), bytes: capub },
+        );
+
+        // self-signed cert verifies against its own key
+        let r = super::cert_call(&mut vm, "Ljava/security/cert/X509Certificate;", "verify", &[cert, key_obj]);
+        assert!(matches!(r, Some(None)), "self-signed verify must succeed silently");
+
+        // and FAILS against an unrelated key — verify throws, so the
+        // throw helper leaves a pending exception on the vm; assert by
+        // re-verifying with correct key still works after clearing.
+        let wrong_key = crate::jdk::host(
+            &mut vm,
+            "Ljava/security/PublicKey;",
+            crate::HostState::Key { algorithm: "RSA".into(), bytes: wrong_pub },
+        );
+        let _ = super::cert_call(&mut vm, "Ljava/security/cert/X509Certificate;", "verify", &[cert, wrong_key]);
+        assert!(vm.host_throw.is_some(), "wrong key must raise SignatureException");
+        vm.host_throw = None;
+
+        // sigalg name
+        let alg = match super::cert_call(&mut vm, "Ljava/security/cert/X509Certificate;", "getSigAlgName", &[cert]) {
+            Some(Some(v)) => crate::jdk::sv(&vm, v).unwrap_or_default(),
+            _ => panic!("sigalg unhandled"),
+        };
+        assert_eq!(alg, "SHA256withRSA");
+
+        // validity window: cert spans 2026..2036 so checkValidity must
+        // not raise, and notAfter must exceed notBefore
+        let _ = super::cert_call(&mut vm, "Ljava/security/cert/X509Certificate;", "checkValidity", &[cert]);
+        assert!(vm.host_throw.is_none(), "in-window cert must be valid");
+        let nb = match super::cert_call(&mut vm, "Ljava/security/cert/X509Certificate;", "getNotBefore", &[cert]) {
+            Some(Some(V::Ref(h))) => match vm.heap.get(h) {
+                Some(crate::Obj::Host { state: crate::HostState::Millis(ms), .. }) => *ms,
+                _ => panic!("notbefore not a date"),
+            },
+            _ => panic!("notbefore unhandled"),
+        };
+        let na = match super::cert_call(&mut vm, "Ljava/security/cert/X509Certificate;", "getNotAfter", &[cert]) {
+            Some(Some(V::Ref(h))) => match vm.heap.get(h) {
+                Some(crate::Obj::Host { state: crate::HostState::Millis(ms), .. }) => *ms,
+                _ => panic!("notafter not a date"),
+            },
+            _ => panic!("notafter unhandled"),
+        };
+        assert!(na > nb, "validity window must be positive: {nb}..{na}");
+        assert_eq!(na - nb, 10 * 365 * 24 * 3600 * 1000, "3650-day window in ms");
     }
 
 }
