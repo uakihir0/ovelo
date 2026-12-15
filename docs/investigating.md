@@ -48877,6 +48877,65 @@ its + FAB is icon-only compose — hitframe-blocked like the rest.
 
 cont.7788: defects #130/#131 closed — ArrayDeque silently accepted null elements (corrupting the null-means-empty protocol: a later poll returning that null was indistinguishable from exhaustion), and removeFirst/removeLast/pop on empty deques answered null instead of throwing NoSuchElementException while only the poll family may return null. Both fixed and pinned. Merge lesson banked: an edit to a heavily-contended lane silently vanished in a union merge — grep for the fix marker after merging before trusting the test result; reapplication was needed. Suite 2073.
 
+cont.7789 — Conversations (eu.siacs, top-tier XMPP client) chain
+VERIFIED multi-step: onboarding renders → clickview "I ALREADY HAVE AN
+ACCOUNT" opens the login form → tap XMPP address field + type enters
+"test@conversations.im" correctly (keyboard input end-to-end) → the
+form validation state machine responds: CONNECT button morphs to NEXT
+with checkmark. Password field focus tap missed (coordinate aim) so
+the full connect attempt is unverified. Fidelity defects: right-edge
+text clipping (CANCE L, CONNEC), password-toggle icon overlapping the
+Password label, button icon misalignment on onboarding.
+
 cont.7789: defect #132 closed — String.getBytes(charsetName) silently fell to the UTF-8 default for unknown charset names instead of throwing UnsupportedEncodingException, producing wrongly-encoded bytes with no signal. Now throws exactly per java (validated only when a name is passed; no-arg stays UTF-8 by contract). BitSet contracts all healthy (set/get/cardinality/flip/nextSetBit/negative-throws/high-bits). string compareTo signs/equals-null-false/intern healthy. Suite 2085.
 
 cont.7790: datastream + legacy-collection contract probes all healthy — DataOutput/InputStream int/long/UTF big-endian roundtrips, EOF read throws EOFException; Vector elementAt/addElement legacy API, Enumeration walk/exhaustion, Stack peek-non-destructive/empty-pop-EmptyStackException, Hashtable roundtrip + null-value rejection. Saturation evidence continues to accumulate: the defect-discovery rate across core-java contract probing has collapsed (last 6 batches fully green on first pass except #130-#132).
+
+## cont.7789 — Uri.getQueryParameters plural: the type-safe navigation root cause
+
+**Symptom chain**: every compose app using type-safe navigation (K-9
+onboarding among them) died at graph creation with `navigation
+destination <filled-route> is not a direct child of this NavGraph`.
+8+ input gates failed in r41 with this single leaf.
+
+**Root cause**: `android.net.Uri.getQueryParameters` (PLURAL) had no
+implementation arm in the Uri dispatch. The singular `getQueryParameter`,
+`getQueryParameterNames`, and `getPathSegments` all had correct AOSP
+implementations, but the plural fell through to the trailing else that
+returns the raw query substring as a java/lang/String — type-confusing
+the `List<String>` return slot. androidx navigation's
+`NavDeepLink.parseQuery` calls `uri.getQueryParameters(paramName)` on the
+route PATTERN to scan values for `{arg}` placeholders; the garbled return
+meant the placeholder scan never fired, so every query-arg deep link was
+built with an empty argument list and a wrong regex (the escaped literal
+instead of the capture group). `matchRoute` then always answered null for
+filled routes carrying query arguments, and `NavGraphNavigator` rejected
+the type-safe start destination. Path-arg routes were unaffected — the
+bisecting control probe (`pathhome/{id}` with filled start `pathhome/7`)
+navigated cleanly, which confined the leaf to the query machinery before
+the reflective autopsy exposed the corrupt ParamQuery state.
+
+**Why the probes missed it for so long**: every primitive replication —
+regex construction, `Regex.escape`, scheme detection, Uri roundtrip,
+even `getQueryParameter` singular — behaves correctly in isolation. The
+chain only breaks inside the androidx-internal use of the PLURAL variant.
+The decisive instrument was reading the real NavDeepLink's private fields
+reflectively in-process (`paramRegex=[\QaccountId\E] args=[]` — visibly
+wrong versus the expected `([\s\S]+?)?$` capture shape), then replicating
+the exact plural call. Lesson: when primitive replication keeps passing
+but the real chain fails, reflectively autopsy the REAL objects' internal
+state — the corruption is visible in the intermediates even when every
+input and output looks right.
+
+**Fix**: proper AOSP plural implementation — decoded values for every
+occurrence of the key in order, null entries for bare keys, empty list
+for absent keys, query terminated at the fragment. Verification: fixture
+lands all three NavHost shapes (type-safe object route, string route with
+query placeholders, path-arg control) plus the runtime navigate() to a
+second type-safe destination. Regression gate: tools/tsnav-verify.sh.
+
+**Blast radius**: beyond navigation, any app iterating repeated query
+parameters (`?a=1&a=2`) or using the plural API at all read garbage. Uri
+is one of the most framework-central types; this class of
+singular-implemented/plural-missing asymmetry is worth auditing for
+across the android.net surface.

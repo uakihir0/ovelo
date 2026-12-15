@@ -41699,7 +41699,7 @@ mod regex_group_probe_tests {
         let m = matcher(&mut vm, "(a)", "a");
         let _ = crate::jdk::call(&mut vm, MTC, "find", "()Z", &[m]);
         let r = crate::jdk::call(&mut vm, MTC, "group", "(I)Ljava/lang/String;", &[m, V::I32(5)]);
-        assert!(matches!(r, Err(_)), "group(5) must throw");
+        assert!(r.is_err(), "group(5) must throw");
     }
 
     /// matches() anchors the whole input — "abc" does not match "b".
@@ -41721,6 +41721,7 @@ mod regex_group_probe_tests {
     }
 }
 
+#[cfg(test)]
 mod datastream_probe_tests {
     use crate::jdk::*;
     use crate::V;
