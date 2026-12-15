@@ -628,7 +628,21 @@ pub(crate) fn call(
         if name == "generateSeed" {
             // Self-seeding entropy read straight from the OS source — same
             // contract as nextBytes but allocating the array itself.
-            let n = args.get(1).copied().map(i32v).unwrap_or(0).max(0) as usize;
+            // java allocates `new byte[numBytes]` — a negative count is
+            // NegativeArraySizeException, not a silent empty array
+            // (defect #68). The count arrives at args[0]: generateSeed is
+            // STATIC and real invoke-static dispatch passes no receiver
+            // placeholder — reading args[1] starved every call down to a
+            // zero-length seed regardless of the requested count
+            // (defect #69, same shape as defect #18).
+            let raw_n = args.first().copied().map(i32v).unwrap_or(0);
+            if raw_n < 0 {
+                return Err(vm.throw_builtin(
+                    "Ljava/lang/NegativeArraySizeException;",
+                    &raw_n.to_string(),
+                ));
+            }
+            let n = raw_n as usize;
             use std::io::Read;
             let mut raw = vec![0u8; n];
             let _ = std::fs::File::open("/dev/urandom")
@@ -13386,6 +13400,60 @@ mod unmodifiable_tests {
             &[w, k3],
         );
         assert!(matches!(r2, Ok(Some(Some(V::I32(7))))), "map view get delegates");
+    }
+}
+
+mod secure_random_seed_tests {
+    use super::*;
+
+    fn mkvm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// defect #68 pin: negative generateSeed count is
+    /// NegativeArraySizeException — java allocates new byte[numBytes].
+    #[test]
+    fn generate_seed_negative_count_throws() {
+        let mut vm = mkvm();
+        let r = crate::jdk::call(
+            &mut vm,
+            "Ljava/security/SecureRandom;",
+            "generateSeed",
+            "(I)[B",
+            &[V::I32(-2)],
+        );
+        assert!(r.is_err(), "negative seed count must throw NegativeArraySizeException");
+    }
+
+    /// positive counts yield exactly that many bytes of entropy.
+    #[test]
+    fn generate_seed_positive_count_exact_length() {
+        let mut vm = mkvm();
+        let r = crate::jdk::call(
+            &mut vm,
+            "Ljava/security/SecureRandom;",
+            "generateSeed",
+            "(I)[B",
+            &[V::I32(16)],
+        );
+        match r {
+            Ok(Some(Some(V::Ref(h)))) => match vm.heap.get(h) {
+                Some(crate::Obj::Array { data, .. }) => {
+                    assert_eq!(data.len(), 16, "seed array must be exactly 16 bytes");
+                }
+                _ => panic!("seed result must be an array"),
+            },
+            _ => panic!("generateSeed must return an array"),
+        }
     }
 }
 
