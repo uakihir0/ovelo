@@ -47135,3 +47135,36 @@ cont.7515c — Accept-contract latent defect fixed in BOTH server accept paths: 
 cont.7534 — com.clicc: GAME #52 VERIFIED — completes the cont.7111 partial: ACCEPT dialog → EASY difficulty → in-game color taps land and SCORING VERIFIED: Record increments 0→1 after a correct-color tap (Score resets to 0 on wrong taps per game rules — correct Stroop-game behavior). Input → correct-color detection → persistent record update end-to-end. Honest caveats: circle positions shuffle each round so blind scripted tapping can't sustain a run; "Score" label overlap minor; the verification relied on one correct hit in a 4-position sequence, not sustained play.
 
 cont.7515d — piholedroid asset-webview gap dispositioned as probe-direction (not unit-actionable): the file:///android_asset/ pipeline is fully built end-to-end (extract_webview_assets mirrors APK assets into data_dir/files/webview-assets with traversal-hardening → WebViewRequest::LoadFile → WKWebView loadFileURL with read-access root), so the observed "connection to the server was unsuccessful" means extraction silently failed or the join missed — the chain short-circuits through `?` and falls back to loading the unresolvable raw file: URL. Next probe direction for the parallel session: OVELO_WVDBG + check whether ~/.ovelo data_dir files/webview-assets/www/index.html materializes for piholedroid; if absent the gap is in vm.apk_res population or asset_paths enumeration, if present the gap is the WKWebView read-access root. No unit defect found at the mechanism level.
+
+## cont.7494 — feeder "End of input" leaf isolated to the libgojni native parse path
+
+Evidence chain (feeder e2e6 run + fixture replication):
+
+1. The search chain now completes END-TO-END VISUALLY: spinner resolves and
+   the result card renders ("Failed to parse RSS feed / End of input /
+   [Add anyway]"). The composition/network/Kodein pipeline is fully live.
+2. The guest receives ALL response bytes: netdbg read dumps happen in
+   socket_read_paced — the guest-visible layer — and the xkcd response
+   (headers + full 945-byte gzip body) was consumed in a single read of
+   n=1396; the 76KB Feeder News feed was fully consumed in 4107-byte
+   chunks totalling exactly Content-Length.
+3. gzip is NOT the leaf: the Feeder News sync fails with the SAME
+   "End of input" error on a PLAINTEXT response (Content-Length 76859
+   matched the uncompressed fixture fetch exactly).
+4. Fixture replication ALL PASSES: okhttp 4.12 fetch of xkcd (2988 bytes
+   exact), Feeder News (76859/76859 byte-exact), httpbin transparent gzip
+   (enc=null + plaintext JSON — the full transparent path), local
+   GZIPOutputStream→GZIPInputStream round-trip, raw Inflater nowrap
+   round-trip. TLS/streams/gzip/okio machinery is sound.
+5. feeder's parse is NATIVE: FeedParser.parseFeedBytes delegates to
+   goFeedAdapter.parseBody — gomobile-compiled Go code in
+   lib/arm64-v8a/libgojni.so (the same .so whose load logged
+   `elf.unresolved: clearenv`). "End of input" is consistent with the Go
+   XML parser receiving empty or truncated input — i.e. the leaf is the
+   JNI byte-array handoff or the native execution of the Go runtime
+   itself (goroutine scheduler fidelity in the ELF loader).
+
+Next leverage: a JNI byte-array probe — a fixture .so that reports the
+length+content of a passed jbyteArray — or instrument the JNIEnv call
+trace for the parseBody call specifically. Deferred: needs a focused
+native-execution probe session.
