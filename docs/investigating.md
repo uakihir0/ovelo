@@ -48775,3 +48775,5 @@ responds to swipes. NOTE: intro swipe-verification earlier (cont.7775 era)
 was page-flip only — the app was already dead underneath. Lane target:
 host streams terminal-operations type fidelity. Repro: probe
 org.isoron.uhabits, crash is in first 3s.
+
+cont.7778: defects #127/#128 closed — CountDownLatch(negative) silently clamped to zero making the latch permanently open (callers awaiting init gates never blocked), Semaphore(negative) silently accepted corrupting bounded-resource idioms; both now IllegalArgumentException per java. Healthy pinned: latch countdown semantics, zero floor on overcount, semaphore acquire/release roundtrip, tryAcquire-empty false. Suite 2002.

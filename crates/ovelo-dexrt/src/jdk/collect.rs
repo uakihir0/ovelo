@@ -833,7 +833,18 @@ pub(crate) fn call(
         };
         match name {
             "<init>" => {
-                pseudo_set(vm, h, P_DATA, V::I32(i32v(args.get(1).copied().unwrap_or(V::I32(1)))));
+                // java: IllegalArgumentException for negative permits —
+                // silently accepting left a semaphore whose drain/tryAcquire
+                // behavior no bounded-resource caller could rely on
+                // (defect #128).
+                let n = i32v(args.get(1).copied().unwrap_or(V::I32(1)));
+                if n < 0 {
+                    return Err(vm.throw_builtin(
+                        "Ljava/lang/IllegalArgumentException;",
+                        &format!("permits < 0: {n}"),
+                    ));
+                }
+                pseudo_set(vm, h, P_DATA, V::I32(n));
                 return Ok(Some(None));
             }
             "acquire" | "acquireUninterruptibly" => {
@@ -8334,12 +8345,19 @@ fn latch_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     }
     Ok(match name {
         "<init>" => {
+            // java: IllegalArgumentException for a negative count — the
+            // silent clamp to zero made the latch permanently open, so
+            // callers awaiting initialization gates never blocked at all
+            // (defect #127).
+            let n = i64v(args.get(1).copied().unwrap_or(V::I32(0)));
+            if n < 0 {
+                return Err(vm.throw_builtin(
+                    "Ljava/lang/IllegalArgumentException;",
+                    &format!("count < 0: {n}"),
+                ));
+            }
             if let V::Ref(h) = args[0] {
-                set_count(
-                    vm,
-                    h,
-                    i64v(args.get(1).copied().unwrap_or(V::I32(0))).max(0),
-                );
+                set_count(vm, h, n);
             }
             Some(None)
         }
@@ -13751,6 +13769,92 @@ mod unmodifiable_tests {
 }
 
 #[cfg(test)]
+mod latch_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn lvm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const CDL: &str = "Ljava/util/concurrent/CountDownLatch;";
+    const SEM: &str = "Ljava/util/concurrent/Semaphore;";
+
+    /// countDown decrements; getCount reflects it.
+    #[test]
+    fn probe_latch_countdown() {
+        let mut vm = lvm();
+        let l = host(&mut vm, CDL, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, CDL, "<init>", "(I)V", &[l, V::I32(2)]);
+        let _ = crate::jdk::call(&mut vm, CDL, "countDown", "()V", &[l]);
+        let r = crate::jdk::call(&mut vm, CDL, "getCount", "()J", &[l]);
+        assert!(matches!(r, Ok(Some(Some(V::I64(1))))), "count is 1 after one countDown");
+    }
+
+    /// java contract: CountDownLatch(negative) throws IllegalArgumentException.
+    #[test]
+    fn probe_latch_negative_throws() {
+        let mut vm = lvm();
+        let l = host(&mut vm, CDL, HostState::Empty);
+        let r = crate::jdk::call(&mut vm, CDL, "<init>", "(I)V", &[l, V::I32(-1)]);
+        assert!(matches!(r, Err(_)), "negative count must throw");
+    }
+
+    /// countDown below zero is a no-op per java (count never goes negative).
+    #[test]
+    fn probe_latch_floor_zero() {
+        let mut vm = lvm();
+        let l = host(&mut vm, CDL, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, CDL, "<init>", "(I)V", &[l, V::I32(1)]);
+        let _ = crate::jdk::call(&mut vm, CDL, "countDown", "()V", &[l]);
+        let _ = crate::jdk::call(&mut vm, CDL, "countDown", "()V", &[l]);
+        let r = crate::jdk::call(&mut vm, CDL, "getCount", "()J", &[l]);
+        assert!(matches!(r, Ok(Some(Some(V::I64(0))))), "count floors at zero");
+    }
+
+    /// Semaphore acquire/release roundtrip availablePermits.
+    #[test]
+    fn probe_semaphore_permits() {
+        let mut vm = lvm();
+        let sm = host(&mut vm, SEM, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, SEM, "<init>", "(I)V", &[sm, V::I32(2)]);
+        let _ = crate::jdk::call(&mut vm, SEM, "acquire", "()V", &[sm]);
+        let r = crate::jdk::call(&mut vm, SEM, "availablePermits", "()I", &[sm]);
+        assert!(matches!(r, Ok(Some(Some(V::I32(1))))), "one permit consumed");
+        let _ = crate::jdk::call(&mut vm, SEM, "release", "()V", &[sm]);
+        let r2 = crate::jdk::call(&mut vm, SEM, "availablePermits", "()I", &[sm]);
+        assert!(matches!(r2, Ok(Some(Some(V::I32(2))))), "permit released");
+    }
+
+    /// java contract: Semaphore(negative) throws IllegalArgumentException.
+    #[test]
+    fn probe_semaphore_negative_throws() {
+        let mut vm = lvm();
+        let sm = host(&mut vm, SEM, HostState::Empty);
+        let r = crate::jdk::call(&mut vm, SEM, "<init>", "(I)V", &[sm, V::I32(-3)]);
+        assert!(matches!(r, Err(_)), "negative permits must throw");
+    }
+
+    /// tryAcquire on empty semaphore returns false rather than blocking.
+    #[test]
+    fn probe_semaphore_try_acquire_empty() {
+        let mut vm = lvm();
+        let sm = host(&mut vm, SEM, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, SEM, "<init>", "(I)V", &[sm, V::I32(0)]);
+        let r = crate::jdk::call(&mut vm, SEM, "tryAcquire", "()Z", &[sm]);
+        assert!(matches!(r, Ok(Some(Some(V::I32(0))))), "tryAcquire empty false");
+    }
+}
+
 mod sublist_probe_tests {
     use crate::jdk::*;
     use crate::V;
