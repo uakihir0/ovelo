@@ -11089,6 +11089,28 @@ impl Vm {
         // thread racing them crashed MF at boot with "RefCell already
         // borrowed" in type_desc_of.
         let _vmlock = jni::vm_lock();
+        // Worker-thread method-entry tracer (cont.7324 tooling): the
+        // feeder pre-network stall leaves every worker idle with zero
+        // forensic evidence — the suspension point is invisible. Tracing
+        // only non-main threads keeps the volume bounded in the exact
+        // window that matters: the burst of worker activity after a job
+        // is submitted, ending at the frame that never resumes. Main
+        // thread excluded — its animation churn swamps everything.
+        static WTRACE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        if *WTRACE.get_or_init(|| std::env::var_os("OVELO_WTRACE").is_some()) {
+            let is_main = self
+                .runnable_main
+                .get(&self.cur_runnable)
+                .copied()
+                .unwrap_or(false);
+            if !is_main {
+                eprintln!(
+                    "[wtrace] {:?} {}",
+                    std::thread::current().id(),
+                    self.describe_method(midx)
+                );
+            }
+        }
         // Root the argument backing for the GC scan: refs sitting in this
         // Rust-heap Vec are invisible to both the coroutine-stack scan and
         // the register scan, so a collection firing while the callee chain
