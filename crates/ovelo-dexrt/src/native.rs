@@ -12201,6 +12201,37 @@ mod chk_shim_tests {
             assert_eq!(f(), 5, "weak definition binds as fallback");
         }
     }
+
+    /// dl_iterate_phdr pin (cont.7300): loaded guest libraries must be
+    /// visible to phdr iteration — crash handlers and libunwind walk
+    /// this to find their unwind tables. The callback must observe at
+    /// least the fixture library with a non-null name and phdrs.
+    #[test]
+    fn sh_dl_iterate_phdr_reports_loaded_guest_libs() {
+        let elf = include_bytes!("../tests/fixtures/libelfbase.so");
+        let _elf_serial = ELF_TEST_LOCK.lock().unwrap();
+        let lib = super::load_so("elfphdr-7300", elf).expect("fixture loads");
+        let want_bias = lib.base() as u64;
+        unsafe extern "C" fn cb(info: *mut c_void, _sz: usize, data: *mut c_void) -> i32 {
+            // dlpi_addr u64 @0, dlpi_name ptr @8, dlpi_phdr @16
+            let addr = unsafe { (info as *const u64).read_unaligned() };
+            let name = unsafe { ((info as usize + 8) as *const usize).read_unaligned() };
+            let phdr = unsafe { ((info as usize + 16) as *const usize).read_unaligned() };
+            if addr != 0 && name != 0 && phdr != 0 {
+                unsafe { (data as *mut u64).write_unaligned(addr) };
+            }
+            0
+        }
+        let mut seen: u64 = 0;
+        let rc = super::sh_dl_iterate_phdr(
+            cb as *const c_void,
+            &mut seen as *mut u64 as *mut c_void,
+        );
+        assert_eq!(rc, 0, "iteration completes");
+        assert_ne!(seen, 0, "at least one loaded lib reported with valid fields");
+        assert_eq!(seen, want_bias, "the fixture lib itself is reported");
+        drop(lib);
+    }
 }
 
 #[cfg(test)]

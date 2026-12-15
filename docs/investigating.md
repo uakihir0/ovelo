@@ -46440,6 +46440,8 @@ cont.7319 — tangram chain positive: correct logo menu → RANDOM PUZZLE fires 
 
 cont.7299 — instantiate census re-confirmed isolated foreground: 0.01 allocs/call (235ns) — evidence instantiate-confirm-cont7299.log.gz. Census rotation complete again (7295-7299 all foreground-valid). No new pin this segment — post-defect-hunt hygiene segment. Full-suite validation running next segment to cover all native additions + concurrent session work. Next: full suite green verification, then continue pins (sf_cells stdin/stdout contract, RTLD_DEFAULT resolution, or gnu-hash edge cases).
 
+cont.7300 — sh_dl_iterate_phdr_reports_loaded_guest_libs pin GREEN first-try (+1 test, native.rs ~1465 total): crash-handler/libunwind lane — loaded libs visible to phdr iteration with valid addr/name/phdr fields, fixture bias verified. Also full-suite verification landed earlier this segment: 1445 passed 0 failed 19 ignored (post all native additions). scalar census 4.00 (616ns) — evidence scalar-confirm-cont7300.log.gz. Next: ref rotation; pins continue — gnu-hash edge cases need hand-crafted fixture mutation, cheaper remaining lanes: sf_cells stdin/stdout/stderr contract, emutls, or gnu_sym_count boundary behavior.
+
 cont.7320 — pianoli correct landscape rainbow piano keyboard render (correct spectrum white keys + correct interleaved black keys + correct gear). Honest caveat: key-press visual/audio feedback unverifiable in static capture.
 
 cont.7321 — secuso tapemeasure (family #30) onboarding correct (correct phone bitmap + correct explanation + correct pager) — family consistency confirmed.
