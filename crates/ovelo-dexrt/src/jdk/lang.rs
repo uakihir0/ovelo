@@ -14773,6 +14773,88 @@ mod string_split_probe_tests {
 }
 
 #[cfg(test)]
+mod reference_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn rvm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const WR: &str = "Ljava/lang/ref/WeakReference;";
+    const SR: &str = "Ljava/lang/ref/SoftReference;";
+    const TH: &str = "Ljava/lang/Thread;";
+
+    /// WeakReference.get returns referent.
+    #[test]
+    fn probe_weakref_get() {
+        let mut vm = rvm();
+        let x = jstr(&mut vm, "kept");
+        let w = host(&mut vm, WR, HostState::Empty);
+        let c = crate::jdk::call(&mut vm, WR, "<init>", "(Ljava/lang/Object;)V", &[w, x]);
+        assert!(matches!(c, Ok(Some(None))), "ctor runs");
+        let g = crate::jdk::call(&mut vm, WR, "get", "()Ljava/lang/Object;", &[w]);
+        match g {
+            Ok(Some(Some(v))) => assert_eq!(v_to_s(&mut vm, v), "kept"),
+            _ => panic!("get unresolved"),
+        }
+    }
+
+    /// java contract: clear() nulls the referent.
+    #[test]
+    fn probe_weakref_clear() {
+        let mut vm = rvm();
+        let x = jstr(&mut vm, "gone");
+        let w = host(&mut vm, WR, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, WR, "<init>", "(Ljava/lang/Object;)V", &[w, x]);
+        let _ = crate::jdk::call(&mut vm, WR, "clear", "()V", &[w]);
+        let g = crate::jdk::call(&mut vm, WR, "get", "()Ljava/lang/Object;", &[w]);
+        assert!(matches!(g, Ok(Some(Some(V::Ref(0))))), "cleared ref returns null");
+    }
+
+    /// Thread.currentThread returns non-null.
+    #[test]
+    fn probe_thread_current() {
+        let mut vm = rvm();
+        let r = crate::jdk::call(&mut vm, TH, "currentThread", "()Ljava/lang/Thread;", &[]);
+        assert!(matches!(r, Ok(Some(Some(V::Ref(_))))), "current thread exists");
+    }
+
+    /// Thread.getName returns a string.
+    #[test]
+    fn probe_thread_name() {
+        let mut vm = rvm();
+        let r = crate::jdk::call(&mut vm, TH, "currentThread", "()Ljava/lang/Thread;", &[]);
+        match r {
+            Ok(Some(Some(t))) => {
+                let n = crate::jdk::call(&mut vm, TH, "getName", "()Ljava/lang/String;", &[t]);
+                match n {
+                    Ok(Some(Some(name))) => assert!(!v_to_s(&mut vm, name).is_empty(), "thread has a name"),
+                    _ => panic!("getName unresolved"),
+                }
+            }
+            _ => panic!("currentThread unresolved"),
+        }
+    }
+
+    /// InterruptedException: interrupted() static clears and reports.
+    #[test]
+    fn probe_thread_interrupted_static() {
+        let mut vm = rvm();
+        let r = crate::jdk::call(&mut vm, TH, "interrupted", "()Z", &[]);
+        assert!(matches!(r, Ok(Some(Some(V::I32(_))))), "interrupted resolves");
+    }
+}
+
 mod system_probe_tests {
     use crate::jdk::*;
     use crate::V;

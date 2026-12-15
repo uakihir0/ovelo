@@ -48979,3 +48979,5 @@ cont.7792: defect #133 closed — CompletableFuture.isDone answered constant-tru
 cont.7793: base64 contract probes all healthy — RFC 4648 encode vector (hello/aGVsbG8=), encode/decode roundtrip, android.util.Base64 decode, illegal-input IllegalArgumentException. Harness lesson: byte-array readback is vm.heap.get(h) with Obj::Array { data, .. } struct variant, not a method.
 
 cont.7794: File path contract probes all healthy — getName/getParent/isAbsolute/exists-false. Harness trap: File objects construct via host(vm, F, HostState::Path) not a ctor call (host-only framework classes never fire direct ctors — existing file_roundtrip/file_ops probes already used this correctly).
+
+cont.7795: reference/thread contract probes all healthy — WeakReference referent get/clear-null, Thread currentThread/getName/interrupted. Harness lesson banked: host-object ctor probes need the receiver as args[0] with referent at args[1]; passing only the referent makes slot_put a no-op and the probe vacuous.
