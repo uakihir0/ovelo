@@ -47636,3 +47636,5 @@ cont.7639 — batch: bluepass4 faithful bluetooth settings render (bt-dependent)
 cont.7640 — malarm FAB hit-negative — compose FAB hit-negative specimen 5 (org.tasks/AntennaPod/secuso/it.diab/malarm). Empty-state render correct otherwise.
 
 cont.7641 — possin (bitcoin POS): rich contentful render — Accept Payment banner, settings icon grid, Vermont Secure branding — but severe left-clip (icons cut at right edge). ttrssreader moderate; shaarlier dark.
+
+cont.7642 — S.N.A.K.E black-surface negative. mastermindy: fmt-leak specimen "#%1$d" raw on screen (String.format token leak family, 3rd after tacticmaster/neutriNote) + broken layout. ahorcado sparse.
