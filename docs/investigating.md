@@ -46208,3 +46208,5 @@ cont.7277 — sh_memmove_chk_preserves_overlap_semantics + sh_memcpy_chk_within_
 cont.7277 — caniwebview partial: LOAD tap changed toolbar state (hamburger→back arrow, interaction fired) but webview content did not visibly load. don/slimbook/focal dense positives.
 
 cont.7278 — sh_read_chk_within_capacity_reads_exact + sh_memset_chk_within_capacity_fills_exact pins GREEN (+2 tests, native.rs ~1444 total): read_chk byte-exact 15-byte payload roundtrip + memset_chk exact 8-byte fill with untouched tail. chk family in-bound coverage now: memcpy/memmove/memset/read/strchr/strcat/snprintf/sprintf/sscanf. ref census re-confirmed isolated: 8.00 allocs/call — evidence ref-dispatch-confirm-cont7278.log.gz. Next: deep rotation; remaining quick lanes thinning — next major lane is the ELF-loader fixture harness.
+
+cont.7278 — blockbuster correct menu render (correct logo bitmap+sound toggle+field size) but Start hit-negative (canvas menu family). bobball dense positive.
