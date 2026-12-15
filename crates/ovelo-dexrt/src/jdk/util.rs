@@ -1415,7 +1415,21 @@ pub(crate) fn call(
                     let Some(V::Ref(task)) = args.get(1).copied() else {
                         return Ok(Some(None));
                     };
-                    let delay = i64num(args.get(2).copied().unwrap_or(V::I64(0))).max(0);
+                    // Overload discrimination by argument TYPE: the (task,
+                    // long[, period]) forms carry scalar delays; the (task,
+                    // Date[, period]) forms carry a Date REFERENCE. Reading
+                    // the reference through i64num yielded 0 — calendar-
+                    // scheduled tasks fired IMMEDIATELY instead of at their
+                    // date (defect #44). java treats past dates as
+                    // fire-immediately, so the delay clamps at zero either
+                    // way.
+                    let second = args.get(2).copied().unwrap_or(V::I64(0));
+                    let delay = match second {
+                        V::Ref(h) if h != 0 => {
+                            (crate::jdk::time::millis_of(vm, second) - now_ms()).max(0)
+                        }
+                        v => i64num(v).max(0),
+                    };
                     // Both `schedule(task, delay, period)` and
                     // `scheduleAtFixedRate(task, delay, period)` repeat;
                     // the method name alone does not indicate repetition.
@@ -5220,6 +5234,83 @@ mod currency_tests {
 
 #[cfg(test)]
 mod util_tests {
+    /// defect #44 pin (cont.7609): Timer.schedule(task, Date) must fire
+    /// AT THE DATE — the overload was read through the scalar path
+    /// (i64num of a ref = 0), firing calendar-scheduled tasks
+    /// IMMEDIATELY. Observable through the delayed queue's due time.
+    #[test]
+    fn timer_schedule_date_overload_fires_at_date_not_immediately() {
+        use super::*;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let timer = host(&mut vm, "Ljava/util/Timer;", HostState::Empty);
+        let task = host(&mut vm, "Ljava/util/TimerTask;", HostState::Empty);
+        let now = crate::jdk::now_ms();
+        let date = host(&mut vm, "Ljava/util/Date;", HostState::Millis(now + 10_000));
+        let out = call(
+            &mut vm,
+            "Ljava/util/Timer;",
+            "schedule",
+            "",
+            &[timer, task, V::Ref(match date { V::Ref(h) => h, _ => 0 })],
+        );
+        assert!(out.is_ok(), "schedule dispatch must resolve");
+        let due = vm
+            .delayed_runnables
+            .last()
+            .map(|(_, _, due)| *due as i64)
+            .expect("a delayed runnable is enqueued");
+        assert!(
+            due >= now + 9_000,
+            "date overload must fire at the date (~now+10000), not immediately — due-now = {}",
+            due - now
+        );
+    }
+
+    #[test]
+    fn timer_schedule_scalar_delay_overload_unchanged() {
+        use super::*;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let timer = host(&mut vm, "Ljava/util/Timer;", HostState::Empty);
+        let task = host(&mut vm, "Ljava/util/TimerTask;", HostState::Empty);
+        let now = crate::jdk::now_ms();
+        let out = call(
+            &mut vm,
+            "Ljava/util/Timer;",
+            "schedule",
+            "",
+            &[timer, task, V::I64(5_000)],
+        );
+        assert!(out.is_ok(), "scalar schedule dispatch must resolve");
+        let due = vm
+            .delayed_runnables
+            .last()
+            .map(|(_, _, due)| *due as i64)
+            .expect("a delayed runnable is enqueued");
+        assert!(
+            (now + 4_000..=now + 6_500).contains(&due),
+            "scalar delay fires at now+5000 — due-now = {}",
+            due - now
+        );
+    }
+
     /// java Math.min/max IEEE pin (cont.7347): Java semantics differ
     /// from naive f64::min — NaN propagates, and signed zero ordering
     /// is specified (-0.0 < +0.0 for min, reverse for max). Streams
