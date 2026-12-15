@@ -13769,6 +13769,167 @@ mod unmodifiable_tests {
 }
 
 #[cfg(test)]
+mod map_order_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn mvm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const LHM: &str = "Ljava/util/LinkedHashMap;";
+    const TM: &str = "Ljava/util/TreeMap;";
+    const LBQ: &str = "Ljava/util/concurrent/LinkedBlockingQueue;";
+
+    /// LinkedHashMap put/get roundtrip works.
+    #[test]
+    fn probe_linkedhashmap_put_get() {
+        let mut vm = mvm();
+        let m = host(&mut vm, LHM, HostState::Map(vec![]));
+        let _ = crate::jdk::call(&mut vm, LHM, "<init>", "()V", &[m]);
+        let kk = jstr(&mut vm, "k");
+        let vv = jstr(&mut vm, "v");
+        let _ = crate::jdk::call(&mut vm, LHM, "put", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", &[m, kk, vv]);
+        let g = crate::jdk::call(&mut vm, LHM, "get", "(Ljava/lang/Object;)Ljava/lang/Object;", &[m, kk]);
+        match g {
+            Ok(Some(Some(v))) => assert_eq!(v_to_s(&mut vm, v), "v"),
+            _ => panic!("get unresolved"),
+        }
+    }
+
+    /// TreeMap firstKey returns the SORTED-first key — the defining
+    /// contract. Insertion order c,a,b: firstKey must be "a".
+    #[test]
+    fn probe_treemap_first_key_sorted() {
+        let mut vm = mvm();
+        let m = host(&mut vm, TM, HostState::Map(vec![]));
+        let _ = crate::jdk::call(&mut vm, TM, "<init>", "()V", &[m]);
+        for k in ["c", "a", "b"] {
+            let kk = jstr(&mut vm, k);
+            let vv = jstr(&mut vm, k);
+            let _ = crate::jdk::call(&mut vm, TM, "put", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", &[m, kk, vv]);
+        }
+        let r = crate::jdk::call(&mut vm, TM, "firstKey", "()Ljava/lang/Object;", &[m]);
+        match r {
+            Ok(Some(Some(v))) => assert_eq!(v_to_s(&mut vm, v), "a", "sorted-first key"),
+            _ => panic!("firstKey unresolved"),
+        }
+    }
+
+    /// TreeMap lastKey returns the sorted-last key.
+    #[test]
+    fn probe_treemap_last_key_sorted() {
+        let mut vm = mvm();
+        let m = host(&mut vm, TM, HostState::Map(vec![]));
+        let _ = crate::jdk::call(&mut vm, TM, "<init>", "()V", &[m]);
+        for k in ["c", "a", "b"] {
+            let kk = jstr(&mut vm, k);
+            let vv = jstr(&mut vm, k);
+            let _ = crate::jdk::call(&mut vm, TM, "put", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", &[m, kk, vv]);
+        }
+        let r = crate::jdk::call(&mut vm, TM, "lastKey", "()Ljava/lang/Object;", &[m]);
+        match r {
+            Ok(Some(Some(v))) => assert_eq!(v_to_s(&mut vm, v), "c", "sorted-last key"),
+            _ => panic!("lastKey unresolved"),
+        }
+    }
+
+    /// LinkedBlockingQueue FIFO: offer then poll returns in order.
+    #[test]
+    fn probe_queue_fifo() {
+        let mut vm = mvm();
+        let q = host(&mut vm, LBQ, HostState::List(vec![]));
+        let x = jstr(&mut vm, "first");
+        let y = jstr(&mut vm, "second");
+        let _ = crate::jdk::call(&mut vm, LBQ, "offer", "(Ljava/lang/Object;)Z", &[q, x]);
+        let _ = crate::jdk::call(&mut vm, LBQ, "offer", "(Ljava/lang/Object;)Z", &[q, y]);
+        let r = crate::jdk::call(&mut vm, LBQ, "poll", "()Ljava/lang/Object;", &[q]);
+        match r {
+            Ok(Some(Some(v))) => assert_eq!(v_to_s(&mut vm, v), "first", "fifo order"),
+            _ => panic!("poll unresolved"),
+        }
+    }
+
+    /// poll on empty queue returns null, not an exception.
+    #[test]
+    fn probe_queue_poll_empty_null() {
+        let mut vm = mvm();
+        let q = host(&mut vm, LBQ, HostState::List(vec![]));
+        let r = crate::jdk::call(&mut vm, LBQ, "poll", "()Ljava/lang/Object;", &[q]);
+        assert!(matches!(r, Ok(Some(Some(V::Ref(0))))), "empty poll null");
+    }
+
+    /// java contract: remove on empty queue throws NoSuchElementException.
+    #[test]
+    fn probe_queue_remove_empty_throws() {
+        let mut vm = mvm();
+        let q = host(&mut vm, LBQ, HostState::List(vec![]));
+        let r = crate::jdk::call(&mut vm, LBQ, "remove", "()Ljava/lang/Object;", &[q]);
+        assert!(matches!(r, Err(_)), "remove empty must throw NoSuchElement");
+    }
+}
+
+mod atomic_probe_tests2 {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const AI: &str = "Ljava/util/concurrent/atomic/AtomicInteger;";
+    const AB: &str = "Ljava/util/concurrent/atomic/AtomicBoolean;";
+
+    /// compareAndSet fails when expected mismatches and does not write.
+    #[test]
+    fn probe_cas_failure_no_write() {
+        let mut vm = avm();
+        let a = host(&mut vm, AI, HostState::Slot(V::I32(5)));
+        let r = crate::jdk::call(&mut vm, AI, "compareAndSet", "(II)Z", &[a, V::I32(4), V::I32(9)]);
+        assert!(matches!(r, Ok(Some(Some(V::I32(0))))), "cas mismatch false");
+        let g = crate::jdk::call(&mut vm, AI, "get", "()I", &[a]);
+        assert!(matches!(g, Ok(Some(Some(V::I32(5))))), "value unchanged");
+    }
+
+    /// AtomicBoolean getAndSet returns the prior value.
+    #[test]
+    fn probe_atomic_boolean_getandset() {
+        let mut vm = avm();
+        let a = host(&mut vm, AB, HostState::Slot(V::I32(0)));
+        let r = crate::jdk::call(&mut vm, AB, "getAndSet", "(Z)Z", &[a, V::I32(1)]);
+        assert!(matches!(r, Ok(Some(Some(V::I32(0))))), "prior false returned");
+        let g = crate::jdk::call(&mut vm, AB, "get", "()Z", &[a]);
+        assert!(matches!(g, Ok(Some(Some(V::I32(1))))), "now true");
+    }
+
+    /// incrementAndGet wraps at i32::MAX per java atomic semantics.
+    #[test]
+    fn probe_atomic_increment_wraps() {
+        let mut vm = avm();
+        let a = host(&mut vm, AI, HostState::Slot(V::I32(i32::MAX)));
+        let r = crate::jdk::call(&mut vm, AI, "incrementAndGet", "()I", &[a]);
+        assert!(matches!(r, Ok(Some(Some(V::I32(i32::MIN))))), "wraps to MIN");
+    }
+}
+
 mod latch_probe_tests {
     use crate::jdk::*;
     use crate::V;
@@ -13894,7 +14055,7 @@ mod sublist_probe_tests {
         let x = jstr(&mut vm, "x");
         let _ = crate::jdk::call(&mut vm, AL, "add", "(Ljava/lang/Object;)Z", &[src, x]);
         let r = crate::jdk::call(&mut vm, AL, "addAll", "(ILjava/util/Collection;)Z", &[l, V::I32(-1), src]);
-        assert!(matches!(r, Err(_)), "addAll negative index must throw");
+        assert!(r.is_err(), "addAll negative index must throw");
     }
 
     /// addAll beyond size throws too.
@@ -13906,7 +14067,7 @@ mod sublist_probe_tests {
         let x = jstr(&mut vm, "x");
         let _ = crate::jdk::call(&mut vm, AL, "add", "(Ljava/lang/Object;)Z", &[src, x]);
         let r = crate::jdk::call(&mut vm, AL, "addAll", "(ILjava/util/Collection;)Z", &[l, V::I32(10), src]);
-        assert!(matches!(r, Err(_)), "addAll beyond size must throw");
+        assert!(r.is_err(), "addAll beyond size must throw");
     }
 
     /// indexed add(negativeIndex, element) throws too — same contract.
@@ -13916,7 +14077,7 @@ mod sublist_probe_tests {
         let l = list3(&mut vm);
         let x = jstr(&mut vm, "x");
         let r = crate::jdk::call(&mut vm, AL, "add", "(ILjava/lang/Object;)V", &[l, V::I32(-1), x]);
-        assert!(matches!(r, Err(_)), "indexed add negative must throw");
+        assert!(r.is_err(), "indexed add negative must throw");
     }
 
     /// get(negative) throws IndexOutOfBounds — silent null would
@@ -13926,7 +14087,7 @@ mod sublist_probe_tests {
         let mut vm = svm();
         let l = list3(&mut vm);
         let r = crate::jdk::call(&mut vm, AL, "get", "(I)Ljava/lang/Object;", &[l, V::I32(-1)]);
-        assert!(matches!(r, Err(_)), "get(-1) must throw");
+        assert!(r.is_err(), "get(-1) must throw");
     }
 
     /// remove(negative) throws too.
@@ -13935,7 +14096,7 @@ mod sublist_probe_tests {
         let mut vm = svm();
         let l = list3(&mut vm);
         let r = crate::jdk::call(&mut vm, AL, "remove", "(I)Ljava/lang/Object;", &[l, V::I32(-1)]);
-        assert!(matches!(r, Err(_)), "remove(-1) must throw");
+        assert!(r.is_err(), "remove(-1) must throw");
     }
 
     /// get beyond size throws.
@@ -13944,7 +14105,7 @@ mod sublist_probe_tests {
         let mut vm = svm();
         let l = list3(&mut vm);
         let r = crate::jdk::call(&mut vm, AL, "get", "(I)Ljava/lang/Object;", &[l, V::I32(3)]);
-        assert!(matches!(r, Err(_)), "get(size) must throw");
+        assert!(r.is_err(), "get(size) must throw");
     }
 
     /// indexed add beyond size+1 boundary: at size is legal (append).
@@ -13954,7 +14115,7 @@ mod sublist_probe_tests {
         let l = list3(&mut vm);
         let x = jstr(&mut vm, "x");
         let r = crate::jdk::call(&mut vm, AL, "add", "(ILjava/lang/Object;)V", &[l, V::I32(3), x]);
-        assert!(matches!(r, Ok(_)), "add at size is legal append");
+        assert!(r.is_ok(), "add at size is legal append");
         let sz = crate::jdk::call(&mut vm, AL, "size", "()I", &[l]);
         assert!(matches!(sz, Ok(Some(Some(V::I32(4))))), "size grew");
     }
@@ -14018,14 +14179,14 @@ mod sublist_probe_tests {
         let mut vm = svm();
         let l = list3(&mut vm);
         let r = crate::jdk::call(&mut vm, AL, "subList", "(II)Ljava/util/List;", &[l, V::I32(2), V::I32(1)]);
-        assert!(matches!(r, Err(_)), "inverted range must throw");
+        assert!(r.is_err(), "inverted range must throw");
         let r2 = crate::jdk::call(&mut vm, AL, "subList", "(II)Ljava/util/List;", &[l, V::I32(0), V::I32(10)]);
-        assert!(matches!(r2, Err(_)), "beyond-size range must throw");
+        assert!(r2.is_err(), "beyond-size range must throw");
     }
 }
 
+#[cfg(test)]
 mod arrays_copy_probe_tests {
-    use crate::jdk::*;
     use crate::V;
 
     fn avm() -> crate::Vm {
@@ -14070,7 +14231,7 @@ mod arrays_copy_probe_tests {
         let mut vm = avm();
         let arr = vm.alloc_array("I", vec![V::I32(1)]);
         let r = crate::jdk::call(&mut vm, A, "copyOf", "([II)[I", &[arr, V::I32(-1)]);
-        assert!(matches!(r, Err(_)), "negative copyOf must throw");
+        assert!(r.is_err(), "negative copyOf must throw");
     }
 
     /// copyOfRange extracts the window.
@@ -14099,7 +14260,7 @@ mod arrays_copy_probe_tests {
         let mut vm = avm();
         let arr = vm.alloc_array("I", vec![V::I32(1), V::I32(2)]);
         let r = crate::jdk::call(&mut vm, A, "copyOfRange", "([III)[I", &[arr, V::I32(2), V::I32(1)]);
-        assert!(matches!(r, Err(_)), "inverted range must throw");
+        assert!(r.is_err(), "inverted range must throw");
     }
 
     /// fill sets every element.
@@ -14108,7 +14269,7 @@ mod arrays_copy_probe_tests {
         let mut vm = avm();
         let arr = vm.alloc_array("I", vec![V::I32(0), V::I32(0), V::I32(0)]);
         let _ = crate::jdk::call(&mut vm, A, "fill", "([II)V", &[arr, V::I32(7)]);
-        let r = crate::jdk::call(&mut vm, A, "copyOf", "([II)[I", &[arr, V::I32(3)]);
+        let _ = crate::jdk::call(&mut vm, A, "copyOf", "([II)[I", &[arr, V::I32(3)]);
         // read back through the original array's elements
         if let V::Ref(h) = arr {
             if let Some(crate::value::Obj::Array { data, .. }) = vm.heap.get(h) {
@@ -14120,6 +14281,7 @@ mod arrays_copy_probe_tests {
     }
 }
 
+#[cfg(test)]
 mod timeunit_probe_tests {
     use crate::jdk::*;
     use crate::V;

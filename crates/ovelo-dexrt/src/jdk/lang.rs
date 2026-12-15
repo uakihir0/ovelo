@@ -14593,7 +14593,7 @@ mod strbuf_edge_probe_tests {
         let mut vm = bvm();
         let b = sb_with(&mut vm, "abc");
         let r = crate::jdk::call(&mut vm, SB, "setLength", "(I)V", &[b, V::I32(-1)]);
-        assert!(matches!(r, Err(_)), "setLength(-1) must throw");
+        assert!(r.is_err(), "setLength(-1) must throw");
     }
 
     /// setLength(grow) pads with null chars and length reports the new size.
@@ -14613,7 +14613,7 @@ mod strbuf_edge_probe_tests {
         let b = sb_with(&mut vm, "ab");
         let x = jstr(&mut vm, "X");
         let r = crate::jdk::call(&mut vm, SB, "insert", "(ILjava/lang/String;)Ljava/lang/StringBuilder;", &[b, V::I32(10), x]);
-        assert!(matches!(r, Err(_)), "insert beyond length must throw");
+        assert!(r.is_err(), "insert beyond length must throw");
     }
 
     /// insert negative index throws too.
@@ -14623,7 +14623,7 @@ mod strbuf_edge_probe_tests {
         let b = sb_with(&mut vm, "ab");
         let x = jstr(&mut vm, "X");
         let r = crate::jdk::call(&mut vm, SB, "insert", "(ILjava/lang/String;)Ljava/lang/StringBuilder;", &[b, V::I32(-1), x]);
-        assert!(matches!(r, Err(_)), "insert negative must throw");
+        assert!(r.is_err(), "insert negative must throw");
     }
 
     /// delete range reversed (start > end) throws.
@@ -14632,7 +14632,7 @@ mod strbuf_edge_probe_tests {
         let mut vm = bvm();
         let b = sb_with(&mut vm, "abcd");
         let r = crate::jdk::call(&mut vm, SB, "delete", "(II)Ljava/lang/StringBuilder;", &[b, V::I32(3), V::I32(1)]);
-        assert!(matches!(r, Err(_)), "delete start>end must throw");
+        assert!(r.is_err(), "delete start>end must throw");
     }
 
     /// charAt negative throws.
@@ -14641,7 +14641,7 @@ mod strbuf_edge_probe_tests {
         let mut vm = bvm();
         let b = sb_with(&mut vm, "ab");
         let r = crate::jdk::call(&mut vm, SB, "charAt", "(I)C", &[b, V::I32(-1)]);
-        assert!(matches!(r, Err(_)), "charAt(-1) must throw");
+        assert!(r.is_err(), "charAt(-1) must throw");
     }
 
     /// replace inverted range throws.
@@ -14651,10 +14651,11 @@ mod strbuf_edge_probe_tests {
         let b = sb_with(&mut vm, "abcd");
         let x = jstr(&mut vm, "X");
         let r = crate::jdk::call(&mut vm, SB, "replace", "(IILjava/lang/String;)Ljava/lang/StringBuilder;", &[b, V::I32(3), V::I32(1), x]);
-        assert!(matches!(r, Err(_)), "replace start>end must throw");
+        assert!(r.is_err(), "replace start>end must throw");
     }
 }
 
+#[cfg(test)]
 mod string_contract_probe_tests {
     use crate::jdk::*;
     use crate::V;

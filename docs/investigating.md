@@ -48790,3 +48790,7 @@ rows (logical y=177 AND y=330) both hit the top tab bar — the hitframe
 vertical mapping is not a simple offset, needs lane measurement. Dialog
 buttons are unreachable by coordinate tap (displacement) but clickview
 works — use clickview for all dialog dismissal in probes.
+
+cont.7779: atomic contract probes added (cas failure no-write, AtomicBoolean getAndSet prior-value, incrementAndGet wrap at i32::MAX) — all healthy, atomics already correct. One flaky full-suite failure observed in a single run then green on rerun twice — parallel-test interaction suspected (known hazard), test unidentified; watching for recurrence. Suite 2005.
+
+cont.7780: map/queue contract probes — TreeMap firstKey/lastKey sorted order correct, LinkedHashMap put/get roundtrip, LinkedBlockingQueue FIFO/poll-empty-null/remove-empty-throws all healthy. Harness lessons banked: (1) map probes must construct with HostState::Map(vec![]) backing — HostState::Empty swallows puts silently; (2) toString rendering of map keys is identity-shaped (@N handles) and cannot oracle iteration order — use firstKey/lastKey black-box contracts instead. Suite 2011.

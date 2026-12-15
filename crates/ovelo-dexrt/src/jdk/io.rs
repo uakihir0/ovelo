@@ -15775,7 +15775,7 @@ fn url_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
                     }
                     _ => false,
                 };
-                let is_relative_capable = base.is_empty() == false;
+                let is_relative_capable = !base.is_empty();
                 if !scheme_ok && !is_relative_capable && !componentwise {
                     return Err(vm.throw_builtin(
                         "Ljava/net/MalformedURLException;",
@@ -41559,7 +41559,7 @@ mod inet_probe_tests {
         let hn = jstr(&mut vm, "localhost");
         let a = host(&mut vm, ISA, HostState::Empty);
         let r = crate::jdk::call(&mut vm, ISA, "<init>", "(Ljava/lang/String;I)V", &[a, hn, V::I32(-1)]);
-        assert!(matches!(r, Err(_)), "negative port must throw");
+        assert!(r.is_err(), "negative port must throw");
     }
 
     /// java contract: port above 65535 throws too.
@@ -41569,7 +41569,7 @@ mod inet_probe_tests {
         let hn = jstr(&mut vm, "localhost");
         let a = host(&mut vm, ISA, HostState::Empty);
         let r = crate::jdk::call(&mut vm, ISA, "<init>", "(Ljava/lang/String;I)V", &[a, hn, V::I32(70000)]);
-        assert!(matches!(r, Err(_)), "port > 65535 must throw");
+        assert!(r.is_err(), "port > 65535 must throw");
     }
 
     /// getHostName reads back the constructor host.
@@ -41593,7 +41593,7 @@ mod inet_probe_tests {
         let bad = jstr(&mut vm, "ht!tp://[bad");
         let u = host(&mut vm, "Ljava/net/URL;", HostState::Empty);
         let r = crate::jdk::call(&mut vm, "Ljava/net/URL;", "<init>", "(Ljava/lang/String;)V", &[u, bad]);
-        assert!(matches!(r, Err(_)), "malformed url must throw");
+        assert!(r.is_err(), "malformed url must throw");
     }
 
     /// URL decomposition: protocol/host/port/path extracted.
@@ -41603,7 +41603,7 @@ mod inet_probe_tests {
         let spec = jstr(&mut vm, "https://example.com:8443/path?q=1");
         let u = host(&mut vm, "Ljava/net/URL;", HostState::Empty);
         let r = crate::jdk::call(&mut vm, "Ljava/net/URL;", "<init>", "(Ljava/lang/String;)V", &[u, spec]);
-        assert!(matches!(r, Ok(_)), "valid url parses");
+        assert!(r.is_ok(), "valid url parses");
         let proto = crate::jdk::call(&mut vm, "Ljava/net/URL;", "getProtocol", "()Ljava/lang/String;", &[u]);
         let host = crate::jdk::call(&mut vm, "Ljava/net/URL;", "getHost", "()Ljava/lang/String;", &[u]);
         let port = crate::jdk::call(&mut vm, "Ljava/net/URL;", "getPort", "()I", &[u]);
@@ -41619,6 +41619,7 @@ mod inet_probe_tests {
     }
 }
 
+#[cfg(test)]
 mod files_probe_tests {
     use crate::jdk::*;
     use crate::V;
