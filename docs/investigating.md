@@ -48876,3 +48876,13 @@ SpotIt renders settings menu with correct permission introspection
 its + FAB is icon-only compose — hitframe-blocked like the rest.
 
 cont.7788: defects #130/#131 closed — ArrayDeque silently accepted null elements (corrupting the null-means-empty protocol: a later poll returning that null was indistinguishable from exhaustion), and removeFirst/removeLast/pop on empty deques answered null instead of throwing NoSuchElementException while only the poll family may return null. Both fixed and pinned. Merge lesson banked: an edit to a heavily-contended lane silently vanished in a union merge — grep for the fix marker after merging before trusting the test result; reapplication was needed. Suite 2073.
+
+cont.7789 — Conversations (eu.siacs, top-tier XMPP client) chain
+VERIFIED multi-step: onboarding renders → clickview "I ALREADY HAVE AN
+ACCOUNT" opens the login form → tap XMPP address field + type enters
+"test@conversations.im" correctly (keyboard input end-to-end) → the
+form validation state machine responds: CONNECT button morphs to NEXT
+with checkmark. Password field focus tap missed (coordinate aim) so
+the full connect attempt is unverified. Fidelity defects: right-edge
+text clipping (CANCE L, CONNEC), password-toggle icon overlapping the
+Password label, button icon misalignment on onboarding.
