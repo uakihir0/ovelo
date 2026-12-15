@@ -47598,6 +47598,41 @@ cont.7636 — wortmuehle CONFIRMED custom-canvas hit-negative: clean timing test
 
 cont.7636 (this session, defects #49/#50 — the systemic one): Map.merge with a present key never invoked the remapping BiFunction — the guard answered the old value directly, so `merge(k, 1, Integer::sum)` count-merge idioms (the most common merge use in existence) never accumulated. Failing-first pins: present-key-invokes / absent-key-inserts-without-calling / null-result-removes-entry, all through real dispatch with dex lambda fixtures. THEN the interference investigation: adding those tests deterministically failed map_string_keys_hash_by_content_across_representations with left=107 — the java hash of "k", the merge test's key — even single-threaded. Root cause defect #50: the string content-hash memo was a PROCESS-GLOBAL static keyed by raw handle; handles are only unique per vm heap, so any second vm in the process (multi-app, vm recreation, parallel tests) read the first vm's string hashes — every string-keyed map lookup in the second vm missed systematically. Fixed by vm-localizing the memo with gc-time eviction of recycled handles. Suite 1650 green with everything re-enabled. scalar census 4.00/774ns confirmed gzipped. This defect class (process-global keyed-by-handle caches) warrants a sweep — grep for other OnceLock/static HashMap<u32 caches keyed by guest handles.
 
+cont.7637 — clickview retests negative: libresudoku Play + iTrack Start Workout both no-match (labels not indexed even for clickview — compose-raster indexing doesn't cover these, possibly Flutter/custom). clickview did not unblock either. Harness lesson stands for View-hierarchy apps.
+
 cont.7637 (this session, defect-class sweep closed): audited every process-global HashMap/static cache in the runtime for the defect #50 pattern (guest-handle keys). Result: clean. native.rs statics key on host pointers/fds (legitimately process-global — host memory and fds ARE process resources); jdk/gl.rs STATES keys on the GL object id but the design is a single shared host GL context (GL20 const 0), so cross-vm state is intentional; main_run_entries is #[cfg(test)]-only instrumentation. Defect #50 stands alone; class closed.
 
 cont.7641 (this session, defect #51): RandomAccessFile read(byte[],off,len)/write(byte[],off,len) silently clamped negative off/len to 0 (`.max(0)`) and silently truncated off+len overflow (saturating_sub.min) — the java contract is IndexOutOfBoundsException; framing protocols probing lengths read corruption instead. Fixed both lanes with the exact contract (off<0 || len<0 || len>arr.len-off throws; read(byte[])/write(byte[]) delegate as len=arr.len so the 2-arg overloads are unaffected). Failing-first is self-evident (no throw path existed) and pinned 6 tests: negative off / negative len / overflowing len on read, overflowing write, exact-fit+zero-len-at-end legal, plain-array overload unaffected. Also added RandomAccessFile to host_supers parentage (DataOutput/DataInput/Closeable — caught by the materialized-host-classes audit once pins materialized it). ref census floor re-confirmed 8.00/804ns gzipped cont7640. Suite 1656 green.
+
+## cont.7501 — feeder create-feed chain verified to the radio section; real-mouse drag MOVE leaf fixed
+
+### Verification progress (e2eD/E/F probe series)
+- Search result card tap navigates to the Edit/Create feed screen: URL
+  prefilled, all settings toggles and radio groups render (visual proof).
+- Scripted swipe scrolls the create-feed form correctly (input-script
+  swipe synthesizes its own move events).
+- tapview xkcd.com resolves and taps the card — coordinate scaling
+  pitfall: input-script logical coordinates are ~0.7x the capture pixels
+  (a tap aimed with capture coordinates at the card center overshot
+  below it). tapview is the robust primitive.
+
+### Real-mouse drag leaf (fixed)
+Users could not scroll anything with a real mouse drag: CursorMoved
+events updated cursor position but never emitted MotionAction::Move —
+input.rs pointer_move had zero callers. Scripted swipes synthesize moves
+themselves so the whole gate suite was blind to it. Fix: CursorMoved
+queues a Move event while pointer_down. This is a class of leaf worth
+remembering: host-input paths untested because every gate drives input
+through the script channel.
+
+### Remaining chain unknowns
+- OK button sits below even the radio section; tapview OK did not reach
+  it with two swipes. e2eF retries with three.
+- Title field empty on the create screen may be correct-by-design
+  (defaultTitle fallback at save time) — not confirmed a leaf.
+
+cont.7638 — F-Droid regression-watch: at 45s repo update still incomplete ("updating app repositories..." + spinner) with modal "changed app hiding" dialog blocking; tapview "Review settings" FIRES (compose dialog button hit works here — counterevidence to universal compose-hit-negative) → faithful settings screen (theme/dynamic colors toggle/update intervals "in 3 hours"/"in 22 hours"). App list never reached within 45s — whether regression or slow repo fetch unresolved; user-reported watch item.
+
+cont.7639 — batch: bluepass4 faithful bluetooth settings render (bt-dependent); numerus/goodecho/malarm sparse shells; socks5 sparse.
+
+cont.7640 — malarm FAB hit-negative — compose FAB hit-negative specimen 5 (org.tasks/AntennaPod/secuso/it.diab/malarm). Empty-state render correct otherwise.
