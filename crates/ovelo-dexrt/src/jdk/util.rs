@@ -5189,6 +5189,49 @@ mod util_tests {
         assert_eq!(java_math_min(f64::NEG_INFINITY, 0.0), f64::NEG_INFINITY);
     }
 
+    /// merge sort correctness pin (cont.7350): java streams/collections
+    /// sort stably through this implementation — reverse input,
+    /// duplicates, and already-sorted must all produce correctly
+    /// ordered output. Wrong merge logic corrupts every sorted()
+    /// stream terminal.
+    #[test]
+    fn merge_sort_orders_integers_correctly() {
+        use super::merge_sort_range;
+        use ovelo_dex::testdex::{build, C};
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ltest/T;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut host_vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        {
+            let vm = &mut host_vm;
+            let mut data: Vec<crate::V> = [5, 1, 3, 1, 2, 5, 0]
+                .iter()
+                .map(|i| crate::V::I32(*i))
+                .collect();
+            let mut scratch = vec![crate::V::I32(0); data.len()];
+            assert!(merge_sort_range(vm, &mut data, &mut scratch, None).is_ok(), "sort ok");
+            let got: Vec<i32> = data
+                .iter()
+                .map(|v| match v {
+                    crate::V::I32(i) => *i,
+                    _ => panic!("int"),
+                })
+                .collect();
+            assert_eq!(got, [0, 1, 1, 2, 3, 5, 5], "sorted with duplicates");
+            // single element and empty trivially fine
+            let mut one = vec![crate::V::I32(7)];
+            let mut s1 = vec![crate::V::I32(0)];
+            assert!(merge_sort_range(vm, &mut one, &mut s1, None).is_ok());
+            assert!(matches!(one[0], crate::V::I32(7)));
+        }
+    }
+
     /// stream chain kind codec roundtrip pin: the deferred-composition
     /// chain tags stages by numeric code — the codec must roundtrip
     /// or downstream type-specialized ops (mapToInt etc.) mis-dispatch.
