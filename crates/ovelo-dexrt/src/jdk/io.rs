@@ -13690,7 +13690,22 @@ fn format_call(vm: &mut Vm, name: &str, args: &[V]) -> Result<Option<Option<V>>,
             "Ljava/text/DecimalFormat;",
             HostState::StrBuf("#,##0%".into()),
         ))),
-        "getAvailableLocales" => Some(Some(arr(vm, "Ljava/util/Locale;", vec![]))),
+        "getAvailableLocales" => {
+            // A working set of the common locales — constant-empty starved
+            // every availability scan (`for l in Locale.getAvailableLocales()`),
+            // which locale pickers and resource fallback chains drive.
+            const LOCALES: &[&str] = &[
+                "en-US", "en-GB", "ja-JP", "de-DE", "fr-FR", "es-ES", "it-IT",
+                "pt-BR", "pt-PT", "zh-CN", "zh-TW", "ko-KR", "ru-RU", "nl-NL",
+                "pl-PL", "tr-TR", "ar-SA", "hi-IN", "th-TH", "vi-VN", "id-ID",
+                "sv-SE", "da-DK", "fi-FI", "nb-NO", "cs-CZ", "hu-HU", "el-GR",
+            ];
+            let items: Vec<V> = LOCALES
+                .iter()
+                .map(|tag| host(vm, "Ljava/util/Locale;", HostState::StrBuf((*tag).into())))
+                .collect();
+            Some(Some(arr(vm, "Ljava/util/Locale;", items)))
+        }
         "getDecimalSeparator" => Some(Some(V::I32('.' as i32))),
         "getGroupingSeparator" => Some(Some(V::I32(',' as i32))),
         "get2DigitYearStart" | "set2DigitYearStart" => Some(Some(V::Ref(0))),
@@ -40873,6 +40888,50 @@ mod json_stringer_tests {
 
 
 #[cfg(test)]
+mod available_locales_tests {
+    use crate::jdk::*;
+
+    /// defect #82 pin: getAvailableLocales must answer a working set —
+    /// constant-empty starved every availability scan.
+    #[test]
+    fn available_locales_non_empty_and_wellformed() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let r = crate::jdk::call(&mut vm, "Ljava/util/Locale;", "getAvailableLocales", "", &[]);
+        let h = match r {
+            Ok(Some(Some(V::Ref(h)))) if h != 0 => h,
+            other => panic!("getAvailableLocales unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        let n = match vm.heap.get(h) {
+            Some(crate::Obj::Array { data, .. }) => data.len(),
+            _ => panic!("not an array"),
+        };
+        assert!(n >= 10, "working set must carry the common locales, got {n}");
+        // each element is a live Locale host carrying a language tag
+        if let Some(crate::Obj::Array { data, .. }) = vm.heap.get(h) {
+            for item in data.clone() {
+                let V::Ref(lh) = item else {
+                    panic!("locale element must be a reference");
+                };
+                assert!(lh != 0, "locale element must be non-null");
+                let lang = crate::jdk::call(&mut vm, "Ljava/util/Locale;", "getLanguage", "", &[item]);
+                match lang {
+                    Ok(Some(Some(V::Ref(_)))) => {}
+                    _ => panic!("getLanguage unresolved on available locale"),
+                }
+            }
+        }
+    }
+}
+
 mod aes_kat_tests {
     fn hex(s: &str) -> Vec<u8> {
         (0..s.len())
