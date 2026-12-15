@@ -46208,3 +46208,5 @@ cont.7277 — sh_memmove_chk_preserves_overlap_semantics + sh_memcpy_chk_within_
 cont.7277 — caniwebview partial: LOAD tap changed toolbar state (hamburger→back arrow, interaction fired) but webview content did not visibly load. don/slimbook/focal dense positives.
 
 cont.7278 — blockbuster correct menu render (correct logo bitmap+sound toggle+field size) but Start hit-negative (canvas menu family). bobball dense positive.
+
+cont.7279 — lingva correct compose render + correct error degradation (Uh oh backend error — Lingva instances often down in real world too). nocknock/networktoggle dense positives.
