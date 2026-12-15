@@ -46672,3 +46672,6 @@ cont.7365 — GL matrix oracle pins x3 more GREEN: invertM roundtrip inverse-tim
 cont.7372 — klingonassistant correct chrome but search icon tap does not open search field (hit-negative candidate).
 
 cont.7366 — chacha20_rfc8439_keystream_vector pin GREEN first-try: RFC 8439 A.1 zero-key/zero-nonce/counter-0 keystream exact-match + 200-byte roundtrip crossing the block boundary + block-divergence (counter increments). ChaCha20 lane joins AES-CTR/ECB/CBC in standard-vector coverage. deep census 7.02 (1955ns) — evidence deep-throw-confirm-cont7366.log.gz. Suite 1529/0 full revalidation. Next: shallow census + seam probes — candidate: gzip/zlib stream roundtrip pins or HMAC RFC 2202 vectors.
+
+cont.7373 — joeld minesweeper (compose) partial-negative: New Game fires → correct game chrome (mine count 8, live 0s timer, flag toggle) but board renders as solid gold rectangle with no visible cells — compose grid-cell render negative specimen (distinct from view-family minesweeper positive: bitmap-tile discriminator holds).
+cont.7374 — dinogame correct wallpaper-editor chrome (radios/seekbars correct states).
