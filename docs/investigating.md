@@ -46539,3 +46539,5 @@ cont.7329 — aot_div_zero_traps_instead_of_crashing + aot_compiled_method_reads
 cont.7338 — meditationassistant timer chain positive: MEDITATE fires → correct pre-session countdown digit appears + correct MEDITATE→SKIP state transition — realtime timer pipeline positive #2 (after chessclock). mancala text-interface correct render.
 
 cont.7331 — aot_rejects_ineligible_opcodes_without_compiling + aot_compiled_long_arithmetic_exact pins GREEN (+2 tests, suite ~1497): ineligible float op correctly rejected w/ storm-guard intact; long arithmetic doubling beyond i32 exact. Next: scalar rotation; remaining AOT surface shrinking — mul/div/rem widths, shift ops, or pivot back to remaining jni/native lanes or concurrent-session surface gaps.
+
+cont.7333 — aot_compiled_sub_mul_operand_order + aot_compiled_shift_semantics pins GREEN (+2 tests, suite ~1499): operand order (7-3)*2=8 exact, shl through JIT. scalar census 4.00 (687ns — latency normal again) — evidence scalar-confirm-cont7331.log.gz. Next: suite hits ~1500 milestone — full revalidation + housekeeping; then remaining AOT widths or value.rs/zero-test lanes.

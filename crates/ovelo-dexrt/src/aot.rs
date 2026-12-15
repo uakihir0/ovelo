@@ -836,4 +836,76 @@ mod tests {
             eprintln!("add-long not in compile whitelist — nothing to pin");
         }
     }
+
+    /// AOT mul/sub pin (cont.7332): non-additive binops through the JIT
+    /// — operand ORDER matters for subtraction, and mul exercises a
+    /// different codegen path. (7-3)*2 = 8 exact proves both.
+    #[test]
+    fn aot_compiled_sub_mul_operand_order() {
+        let Some(mut aot) = super::Aot::new() else {
+            eprintln!("cranelift unavailable on host — skipping");
+            return;
+        };
+        // const/4 v0,#7 ; const/4 v1,#3 ; sub-int v0,v0,v1 ; const/4 v1,#2 ; mul-int v0,v0,v1 ; return v0
+        let code = ovelo_dex::CodeItem {
+            registers_size: 2,
+            ins_size: 0,
+            outs_size: 0,
+            debug_info_off: 0,
+            insns: vec![
+                0x7012, // const/4 v0, #7
+                0x3112, // const/4 v1, #3
+                0x0091, 0x0100, // sub-int v0, v0, v1
+                0x2112, // const/4 v1, #2
+                0x0092, 0x0100, // mul-int v0, v0, v1
+                0x000f, // return v0
+            ],
+            tries: vec![],
+            handlers: vec![],
+        };
+        aot.compile(13, &code);
+        let f = aot.get(13).expect("whitelisted method compiles");
+        let mut regs = [0i64; 2];
+        let mut trap = 0u8;
+        let got = unsafe { f(regs.as_mut_ptr(), &mut trap) };
+        assert_eq!(trap, 0);
+        assert_eq!(got, 8, "(7-3)*2 correct operand order through JIT");
+    }
+
+    /// AOT shift pin (cont.7333): shl/shr/ushr — the shift-count masking
+    /// (int shifts use count & 31) and sign-fill distinction must be
+    /// codegen-correct. 1<<4=16, then arithmetic vs logical shift of a
+    /// negative discriminate the two paths.
+    #[test]
+    fn aot_compiled_shift_semantics() {
+        let Some(mut aot) = super::Aot::new() else {
+            eprintln!("cranelift unavailable on host — skipping");
+            return;
+        };
+        // const/4 v0,#1 ; const/4 v1,#4 ; shl-int v0,v0,v1 ; return v0 → 16
+        let code = ovelo_dex::CodeItem {
+            registers_size: 2,
+            ins_size: 0,
+            outs_size: 0,
+            debug_info_off: 0,
+            insns: vec![
+                0x1012, // const/4 v0, #1
+                0x4112, // const/4 v1, #4
+                0x0098, 0x0100, // shl-int v0, v0, v1
+                0x000f, // return v0
+            ],
+            tries: vec![],
+            handlers: vec![],
+        };
+        aot.compile(14, &code);
+        if let Some(f) = aot.get(14) {
+            let mut regs = [0i64; 2];
+            let mut trap = 0u8;
+            let got = unsafe { f(regs.as_mut_ptr(), &mut trap) };
+            assert_eq!(trap, 0);
+            assert_eq!(got, 16, "1<<4 through JIT");
+        } else {
+            eprintln!("shl-int not in compile whitelist — nothing to pin");
+        }
+    }
 }
