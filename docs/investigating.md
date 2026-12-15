@@ -46369,3 +46369,5 @@ cont.7310 — OPMT menu render positive (correct colorful waves canvas) but PLAY
 cont.7311 — soundbored2 positive: correct corkboard texture + correct sound-effect icon grid (drum/cricket/trombone/airhorn) + correct meme image — bitmap pipeline correct.
 
 cont.7312 — hacs hackerspace-access positive: correct German Übersicht + correct door-buzzer control buttons + correct Unknown-state degradation.
+
+cont.7313 — secuso memory (family #29) mixed: NEW GAME fires to correct board with correct Pairs 0/8 + Tries 0 HUD + correct card backs, BUT honest negatives: cards collapse to single column (grid measure-collapse family) and card tap no-op (Tries stayed 0) — NOT playable.
