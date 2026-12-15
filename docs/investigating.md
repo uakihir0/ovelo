@@ -46615,3 +46615,5 @@ cont.7352 — civil_conversion_roundtrips_and_anchors pin GREEN (time.rs deepene
 cont.7354 — nheengare correct Nheengatu dictionary: correct alphabetical indigenous-language wordlist with correct diacritic shaping (anhũ/apuã/aramenhúntu) — diacritic pipeline positive.
 
 cont.7355 — trackworktime mixed: correct storage-permission dialog text but missing scrim dimming (background fully visible) + background table shows heavy column overlap — overlap+scrim-missing specimen. Contrast: F-Droid dialog scrim renders correctly — scrim pipeline partial/app-variable.
+
+cont.7356 — devinettes partial chain positive: riddle-list tap fires → correct Sphinx riddle opens + TEXT INPUT VERIFIED ("man" typed into guess field correctly) but image-submit button hit-negative — text-input positive + image-button hit-negative specimen.
