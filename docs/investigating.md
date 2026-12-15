@@ -47479,3 +47479,5 @@ cont.7602 — batch: it.diab accurate compose shell BUT FAB tap no effect — co
 cont.7603 — batch: skillapp coachmark overlay doesn't dismiss on tap (overlay hit-negative family — markor/F-Droid scrim kin). mucke blank. appshelf contentful shell. ahorcado blank.
 
 cont.7604 — batch: hamfisted/starlingmap blank. pto sparse shell.
+
+cont.7605 — kingpong CAMPAIGN tap no effect even with corrected landscape mapping (capture/1.1) — full-canvas game hit-negative confirmed (canvas-input family, same as supershopaholic).
