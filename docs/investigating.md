@@ -48042,3 +48042,5 @@ unexpectedly the collect crashes exactly as observed.
 Next: capture the exception message + cause chain (run in flight).
 
 cont.7700: defects #94/#95 closed — Arrays.asList fixed-size and empty/singleton immutable contracts: structural mutations (add/remove/clear family) now throw UnsupportedOperationException while set() stays legal on asList, matching java exactly; both silently accepted mutations before. Equality probes (elementwise list equals/hashCode/Arrays.equals) verified healthy in the same batch. Suite 1756 zero regressions.
+
+cont.7700 — Wikipedia onboarding chain hit-frame-blocked: taps at the arrow control coordinates land but never advance (hit-frame displacement family, consistent with NewPipe bottom-nav mis-taps). Icon-only controls (arrow buttons without text) additionally cannot be clickview-targeted. The two structural unlocks pending in the lane remain: hit-frame coordinate computation + icon-glyph/content-description indexing.
