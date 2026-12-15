@@ -41020,6 +41020,77 @@ mod json_stringer_tests {
 
 
 #[cfg(test)]
+mod stream_contract_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn mk_baos() -> (crate::Vm, V) {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let h = host(&mut vm, "Ljava/io/ByteArrayOutputStream;", HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/ByteArrayOutputStream;", "<init>", "()V", &[h]);
+        (vm, h)
+    }
+
+    /// java contract: ByteArrayOutputStream.write(byte[],off,len) throws
+    /// IndexOutOfBoundsException on negative/overrun windows.
+    #[test]
+    fn probe_baos_write_bounds() {
+        let (mut vm, h) = mk_baos();
+        let src = vm.alloc_array("B", vec![V::I32(1), V::I32(2), V::I32(3)]);
+        let neg = crate::jdk::call(&mut vm, "Ljava/io/ByteArrayOutputStream;", "write", "([BII)V", &[h, src, V::I32(-1), V::I32(2)]);
+        assert!(matches!(neg, Err(_)), "negative write offset must throw");
+        let over = crate::jdk::call(&mut vm, "Ljava/io/ByteArrayOutputStream;", "write", "([BII)V", &[h, src, V::I32(1), V::I32(5)]);
+        assert!(matches!(over, Err(_)), "overflowing write window must throw");
+    }
+
+    /// java contract: write(byte[],off,len) with len 0 is a no-op success,
+    /// and valid writes accumulate.
+    #[test]
+    fn probe_baos_valid_write_accumulates() {
+        let (mut vm, h) = mk_baos();
+        let src = vm.alloc_array("B", vec![V::I32(65), V::I32(66), V::I32(67)]);
+        let r = crate::jdk::call(&mut vm, "Ljava/io/ByteArrayOutputStream;", "write", "([BII)V", &[h, src, V::I32(0), V::I32(3)]);
+        assert!(matches!(r, Ok(_)), "valid write must succeed");
+        let sz = crate::jdk::call(&mut vm, "Ljava/io/ByteArrayOutputStream;", "size", "", &[h]);
+        match sz {
+            Ok(Some(Some(V::I32(3)))) => {}
+            other => panic!("size must reflect the write: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+
+    /// java contract: ByteArrayInputStream.skip negative returns 0.
+    #[test]
+    fn probe_bais_skip_negative_zero() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let payload = vm.alloc_array("B", vec![V::I32(1), V::I32(2), V::I32(3)]);
+        let h = host(&mut vm, "Ljava/io/ByteArrayInputStream;", HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/ByteArrayInputStream;", "<init>", "([B)V", &[h, payload]);
+        let r = crate::jdk::call(&mut vm, "Ljava/io/ByteArrayInputStream;", "skip", "", &[h, V::I64(-5)]);
+        match r {
+            Ok(Some(Some(V::I64(0)))) | Ok(Some(Some(V::I32(0)))) => {}
+            other => panic!("negative skip must answer 0: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
 mod matcher_group_bounds_tests {
     use crate::jdk::*;
     use crate::V;
