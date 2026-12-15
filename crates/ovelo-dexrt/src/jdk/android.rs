@@ -37711,6 +37711,30 @@ mod json_parser_tests {
     /// JSON surrogate-pair pin (cont.7338): non-BMP scalars (emoji)
     /// arrive as \uD8xx\uDCxx escape pairs and must combine into
     /// the single scalar value, not two replacement chars.
+    /// JSON number formats pin (cont.7339): exponent, negative
+    /// exponent, fractional — scientific notation is standard in
+    /// API payloads and a partial parser silently drops or
+    /// mis-parses values.
+    /// JSON whitespace/empty-structure pin (cont.7340): whitespace
+    /// is legal between all tokens and empty object/array are valid
+    /// values — lenient readers and pretty-printed payloads depend
+    /// on both.
+    #[test]
+    fn json_parser_whitespace_and_empty_structures() {
+        assert!(matches!(parse("  {  }  "), Some(JsonValue::Obj(ref e)) if e.is_empty()));
+        assert!(matches!(parse("[ ]"), Some(JsonValue::Arr(ref a)) if a.is_empty()));
+        assert!(matches!(parse(" [ 1 , 2 ] "), Some(JsonValue::Arr(ref a)) if a.len() == 2));
+        assert!(matches!(parse("\t\n null"), Some(JsonValue::Null)));
+    }
+
+    #[test]
+    fn json_parser_number_formats() {
+        assert!(matches!(parse("1e3"), Some(JsonValue::Num(n)) if n == 1000.0));
+        assert!(matches!(parse("2.5E-2"), Some(JsonValue::Num(n)) if (n - 0.025).abs() < 1e-12));
+        assert!(matches!(parse("-0.5"), Some(JsonValue::Num(n)) if n == -0.5));
+        assert!(matches!(parse("0"), Some(JsonValue::Num(n)) if n == 0.0));
+    }
+
     #[test]
     fn json_parser_surrogate_pairs_combine() {
         // U+1F600 😀 = \uD83D\uDE00
