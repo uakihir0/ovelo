@@ -19,6 +19,11 @@
   consistent world. Guest Rust std's spawn-verify chain reads back zero
   stack size and dies EINVAL (cont.7500). Enumerate the whole family when
   extending; prefer the GUEST-sized layout since buffers are guest-allocated.
+- Input-script logical coordinates are ~0.7x the screencapture pixels
+  (logical vs physical scaling) — a tap aimed at a card center using
+  capture coordinates lands below it. Prefer `tapview <text>` which
+  resolves visible text at fire time; use raw coordinates only for
+  elements with no text.
 - INPUT INJECTION IS GLOBAL: OVELO_INPUT_SCRIPT taps/types go to whatever
   window is focused, so NEVER run a scripted app probe concurrently with
   the gate suite — the gates boot their own apps and steal focus, both
