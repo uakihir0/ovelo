@@ -48846,3 +48846,9 @@ dialog compositing transparency defect prominent again (overlapping
 unrelated texts bleed through the dialog surface). Shopping List
 (com.woefe) renders app bar but list body empty (async-fill or
 first-run empty). Randomix renders themed intro splash.
+
+cont.7784: sublist read-through implemented — the long-documented desync gap is closed. Views now refresh their snapshot from the backing list on every access, so direct backing-list mutations after view creation are visible through the view (pinned: parent set() visible through view get()). Window end clamps leniently to current parent length rather than throwing ConcurrentModification, matching the collections implementation's fail-fast-free design (documented deviation, deliberate). Suite 2042.
+
+cont.7785: defect #129 closed — Collections.min/max of an empty collection returned null instead of throwing NoSuchElementException, collapsing into downstream NPEs far from the violation. Collections utility contracts otherwise all healthy (sort/reverse/rotate/binarySearch-found+missing/frequency/disjoint/min-max/fill). scalar census re-confirmed 4.00 allocs/834ns (evidence scalar-confirm-cont7728.log.gz). Suite 2051.
+
+cont.7786: regex group-reference contracts all healthy — replaceAll $1 capture substitution, group(1)/group(2) extraction, groupCount, group-beyond-throws, matches full-anchor vs lookingAt prefix-anchor semantics. Harness lesson: python heredoc regex escapes need QUADRUPLE backslash (\\\\w in python source emits \\w into the Rust file). Suite 2057.

@@ -41522,6 +41522,108 @@ mod file_roundtrip_probe_tests {
 }
 
 #[cfg(test)]
+mod regex_group_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn rvm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const PAT: &str = "Ljava/util/regex/Pattern;";
+    const MTC: &str = "Ljava/util/regex/Matcher;";
+
+    fn matcher(vm: &mut crate::Vm, pat: &str, text: &str) -> V {
+        let p = jstr(vm, pat);
+        let compiled = crate::jdk::call(vm, PAT, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[p]);
+        let Ok(Some(Some(c))) = compiled else { return V::Ref(0) };
+        let t = jstr(vm, text);
+        let m = crate::jdk::call(vm, PAT, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[c, t]);
+        match m {
+            Ok(Some(Some(mm))) => mm,
+            _ => V::Ref(0),
+        }
+    }
+
+    /// replaceAll with $1 group reference substitutes the capture.
+    #[test]
+    fn probe_replace_group_reference() {
+        let mut vm = rvm();
+        let m = matcher(&mut vm, "(\\w+)@(\\w+)", "user@host");
+        let rep = jstr(&mut vm, "$2/$1");
+        let r = crate::jdk::call(&mut vm, MTC, "replaceAll", "(Ljava/lang/String;)Ljava/lang/String;", &[m, rep]);
+        match r {
+            Ok(Some(Some(v))) => assert_eq!(v_to_s(&mut vm, v), "host/user", "groups swapped"),
+            _ => panic!("replaceAll unresolved"),
+        }
+    }
+
+    /// group(1) after a successful match returns the capture.
+    #[test]
+    fn probe_group_capture() {
+        let mut vm = rvm();
+        let m = matcher(&mut vm, "(\\d+)-(\\d+)", "12-34");
+        let f = crate::jdk::call(&mut vm, MTC, "find", "()Z", &[m]);
+        assert!(matches!(f, Ok(Some(Some(V::I32(1))))), "match found");
+        let g1 = crate::jdk::call(&mut vm, MTC, "group", "(I)Ljava/lang/String;", &[m, V::I32(1)]);
+        let g2 = crate::jdk::call(&mut vm, MTC, "group", "(I)Ljava/lang/String;", &[m, V::I32(2)]);
+        match g1 {
+            Ok(Some(Some(v))) => assert_eq!(v_to_s(&mut vm, v), "12", "group 1"),
+            _ => panic!("group1 unresolved"),
+        }
+        match g2 {
+            Ok(Some(Some(v))) => assert_eq!(v_to_s(&mut vm, v), "34", "group 2"),
+            _ => panic!("group2 unresolved"),
+        }
+    }
+
+    /// groupCount reflects capture count.
+    #[test]
+    fn probe_group_count() {
+        let mut vm = rvm();
+        let m = matcher(&mut vm, "(a)(b)(c)", "abc");
+        let r = crate::jdk::call(&mut vm, MTC, "groupCount", "()I", &[m]);
+        assert!(matches!(r, Ok(Some(Some(V::I32(3))))), "3 groups");
+    }
+
+    /// java contract: group(beyondCount) throws IndexOutOfBounds.
+    #[test]
+    fn probe_group_beyond_throws() {
+        let mut vm = rvm();
+        let m = matcher(&mut vm, "(a)", "a");
+        let _ = crate::jdk::call(&mut vm, MTC, "find", "()Z", &[m]);
+        let r = crate::jdk::call(&mut vm, MTC, "group", "(I)Ljava/lang/String;", &[m, V::I32(5)]);
+        assert!(matches!(r, Err(_)), "group(5) must throw");
+    }
+
+    /// matches() anchors the whole input — "abc" does not match "b".
+    #[test]
+    fn probe_matches_full_anchor() {
+        let mut vm = rvm();
+        let m = matcher(&mut vm, "b", "abc");
+        let r = crate::jdk::call(&mut vm, MTC, "matches", "()Z", &[m]);
+        assert!(matches!(r, Ok(Some(Some(V::I32(0))))), "partial input not a match");
+    }
+
+    /// lookingAt anchors only the prefix — "abc" lookingAt "a" true.
+    #[test]
+    fn probe_looking_at_prefix() {
+        let mut vm = rvm();
+        let m = matcher(&mut vm, "a", "abc");
+        let r = crate::jdk::call(&mut vm, MTC, "lookingAt", "()Z", &[m]);
+        assert!(matches!(r, Ok(Some(Some(V::I32(1))))), "prefix match true");
+    }
+}
+
 mod datastream_probe_tests {
     use crate::jdk::*;
     use crate::V;
@@ -41569,7 +41671,7 @@ mod datastream_probe_tests {
         let b = host(&mut vm, "Ljava/io/ByteArrayOutputStream;", HostState::Bytes(std::rc::Rc::new(vec![]), 0));
         let arr = vm.alloc_array("B", vec![V::I32(1), V::I32(2)]);
         let r = crate::jdk::call(&mut vm, "Ljava/io/ByteArrayOutputStream;", "write", "([BII)V", &[b, arr, V::I32(-1), V::I32(1)]);
-        assert!(matches!(r, Err(_)), "negative offset must throw");
+        assert!(r.is_err(), "negative offset must throw");
     }
 
     /// java contract: write beyond array end throws too.
@@ -41579,7 +41681,7 @@ mod datastream_probe_tests {
         let b = host(&mut vm, "Ljava/io/ByteArrayOutputStream;", HostState::Bytes(std::rc::Rc::new(vec![]), 0));
         let arr = vm.alloc_array("B", vec![V::I32(1), V::I32(2)]);
         let r = crate::jdk::call(&mut vm, "Ljava/io/ByteArrayOutputStream;", "write", "([BII)V", &[b, arr, V::I32(1), V::I32(5)]);
-        assert!(matches!(r, Err(_)), "overflow must throw");
+        assert!(r.is_err(), "overflow must throw");
     }
 
     /// size() tracks written bytes.
@@ -41606,6 +41708,7 @@ mod datastream_probe_tests {
     }
 }
 
+#[cfg(test)]
 mod inet_probe_tests {
     use crate::jdk::*;
     use crate::V;

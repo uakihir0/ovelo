@@ -2406,6 +2406,39 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
     let Some(&V::Ref(h)) = args.first() else {
         return Ok(None);
     };
+    // subList read-through: the view's snapshot is refreshed from the
+    // backing list on every access, so mutations made directly on the
+    // backing list after view creation are visible through the view
+    // (the documented desync gap). Window end clamps to the parent's
+    // current length — java actually throws ConcurrentModification on
+    // structural parent mutation, but leniency here matches the rest of
+    // the collections implementation's fail-fast-free design.
+    if let Some(V::Ref(parent)) = pseudo_get(vm, h, P_SUBLIST_PARENT) {
+        if parent != 0 {
+            let start = pseudo_get(vm, h, P_SUBLIST_START)
+                .map(i32v)
+                .unwrap_or_default()
+                .max(0) as usize;
+            let end = pseudo_get(vm, h, P_SUBLIST_END)
+                .map(i32v)
+                .unwrap_or_default()
+                .max(0) as usize;
+            let window: Vec<V> = match list_ref(vm, parent) {
+                Some(pl) => {
+                    let hi = end.min(pl.len());
+                    if start < hi {
+                        pl[start..hi].to_vec()
+                    } else {
+                        Vec::new()
+                    }
+                }
+                None => Vec::new(),
+            };
+            if let Some(l) = list_mut(vm, h) {
+                *l = window;
+            }
+        }
+    }
     // Fixed-size/immutable receiver contracts (defects #94/#95):
     // Arrays$ArrayList is fixed-SIZE — structural mutations (anything
     // size-changing) throw UnsupportedOperationException while set()
@@ -5702,6 +5735,15 @@ fn collections_static(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
                 V::Ref(h) => list_snapshot(vm, h).unwrap_or_default(),
                 _ => vec![],
             };
+            // java: NoSuchElementException for an empty collection —
+            // returning null instead collapsed into downstream NPEs far
+            // from the actual contract violation (defect #129).
+            if l.is_empty() {
+                return Err(vm.throw_builtin(
+                    "Ljava/util/NoSuchElementException;",
+                    "min/max of empty collection",
+                ));
+            }
             let mut best: Option<V> = None;
             for b in l {
                 best = Some(match best {
@@ -13769,6 +13811,143 @@ mod unmodifiable_tests {
 }
 
 #[cfg(test)]
+mod collections_util_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn cvm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const COLS: &str = "Ljava/util/Collections;";
+    const AL: &str = "Ljava/util/ArrayList;";
+
+    fn list_of(vm: &mut crate::Vm, items: &[&str]) -> V {
+        let l = host(vm, AL, HostState::List(vec![]));
+        for x in items {
+            let xx = jstr(vm, x);
+            let _ = crate::jdk::call(vm, AL, "add", "(Ljava/lang/Object;)Z", &[l, xx]);
+        }
+        l
+    }
+
+    fn get_s(vm: &mut crate::Vm, l: V, i: i32) -> String {
+        let g = crate::jdk::call(vm, AL, "get", "(I)Ljava/lang/Object;", &[l, V::I32(i)]);
+        match g {
+            Ok(Some(Some(v))) => v_to_s(vm, v),
+            _ => "?".into(),
+        }
+    }
+
+    /// reverse reverses in place.
+    #[test]
+    fn probe_reverse() {
+        let mut vm = cvm();
+        let l = list_of(&mut vm, &["a", "b", "c"]);
+        let _ = crate::jdk::call(&mut vm, COLS, "reverse", "(Ljava/util/List;)V", &[l]);
+        assert_eq!(get_s(&mut vm, l, 0), "c");
+        assert_eq!(get_s(&mut vm, l, 2), "a");
+    }
+
+    /// rotate by positive distance shifts right.
+    #[test]
+    fn probe_rotate() {
+        let mut vm = cvm();
+        let l = list_of(&mut vm, &["a", "b", "c", "d"]);
+        let _ = crate::jdk::call(&mut vm, COLS, "rotate", "(Ljava/util/List;I)V", &[l, V::I32(1)]);
+        assert_eq!(get_s(&mut vm, l, 0), "d", "rotate right by 1: last becomes first");
+        assert_eq!(get_s(&mut vm, l, 1), "a");
+    }
+
+    /// sort orders ascending.
+    #[test]
+    fn probe_sort() {
+        let mut vm = cvm();
+        let l = list_of(&mut vm, &["c", "a", "b"]);
+        let _ = crate::jdk::call(&mut vm, COLS, "sort", "(Ljava/util/List;)V", &[l]);
+        assert_eq!(get_s(&mut vm, l, 0), "a");
+        assert_eq!(get_s(&mut vm, l, 2), "c");
+    }
+
+    /// binarySearch on sorted list finds the index.
+    #[test]
+    fn probe_binary_search_found() {
+        let mut vm = cvm();
+        let l = list_of(&mut vm, &["a", "b", "c"]);
+        let k = jstr(&mut vm, "b");
+        let r = crate::jdk::call(&mut vm, COLS, "binarySearch", "(Ljava/util/List;Ljava/lang/Object;)I", &[l, k]);
+        assert!(matches!(r, Ok(Some(Some(V::I32(1))))), "index 1");
+    }
+
+    /// binarySearch missing returns negative insertion-point encoding.
+    #[test]
+    fn probe_binary_search_missing_negative() {
+        let mut vm = cvm();
+        let l = list_of(&mut vm, &["a", "b", "c"]);
+        let k = jstr(&mut vm, "bb");
+        let r = crate::jdk::call(&mut vm, COLS, "binarySearch", "(Ljava/util/List;Ljava/lang/Object;)I", &[l, k]);
+        match r {
+            Ok(Some(Some(V::I32(i)))) => assert!(i < 0, "missing key negative, got {i}"),
+            _ => panic!("binarySearch unresolved"),
+        }
+    }
+
+    /// frequency counts occurrences.
+    #[test]
+    fn probe_frequency() {
+        let mut vm = cvm();
+        let l = list_of(&mut vm, &["a", "b", "a", "a"]);
+        let k = jstr(&mut vm, "a");
+        let r = crate::jdk::call(&mut vm, COLS, "frequency", "(Ljava/util/Collection;Ljava/lang/Object;)I", &[l, k]);
+        assert!(matches!(r, Ok(Some(Some(V::I32(3))))), "frequency 3");
+    }
+
+    /// disjoint true for no common elements.
+    #[test]
+    fn probe_disjoint() {
+        let mut vm = cvm();
+        let l1 = list_of(&mut vm, &["a", "b"]);
+        let l2 = list_of(&mut vm, &["c", "d"]);
+        let r = crate::jdk::call(&mut vm, COLS, "disjoint", "(Ljava/util/Collection;Ljava/util/Collection;)Z", &[l1, l2]);
+        assert!(matches!(r, Ok(Some(Some(V::I32(1))))), "disjoint true");
+    }
+
+    /// min/max return the extremes.
+    #[test]
+    fn probe_min_max() {
+        let mut vm = cvm();
+        let l = list_of(&mut vm, &["c", "a", "b"]);
+        let rmin = crate::jdk::call(&mut vm, COLS, "min", "(Ljava/util/Collection;)Ljava/lang/Object;", &[l]);
+        let rmax = crate::jdk::call(&mut vm, COLS, "max", "(Ljava/util/Collection;)Ljava/lang/Object;", &[l]);
+        match rmin {
+            Ok(Some(Some(v))) => assert_eq!(v_to_s(&mut vm, v), "a", "min is a"),
+            _ => panic!("min unresolved"),
+        }
+        match rmax {
+            Ok(Some(Some(v))) => assert_eq!(v_to_s(&mut vm, v), "c", "max is c"),
+            _ => panic!("max unresolved"),
+        }
+    }
+
+    /// java contract: min of empty collection throws NoSuchElementException.
+    #[test]
+    fn probe_min_empty_throws() {
+        let mut vm = cvm();
+        let l = list_of(&mut vm, &[]);
+        let r = crate::jdk::call(&mut vm, COLS, "min", "(Ljava/util/Collection;)Ljava/lang/Object;", &[l]);
+        assert!(matches!(r, Err(_)), "min empty must throw");
+    }
+}
+
 mod map_null_probe_tests {
     use crate::jdk::*;
     use crate::V;
@@ -13797,7 +13976,7 @@ mod map_null_probe_tests {
         let m = host(&mut vm, HM, HostState::Map(vec![]));
         let vv = jstr(&mut vm, "v");
         let r = crate::jdk::call(&mut vm, HM, "put", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", &[m, V::Ref(0), vv]);
-        assert!(matches!(r, Ok(_)), "null key put legal in HashMap");
+        assert!(r.is_ok(), "null key put legal in HashMap");
         let g = crate::jdk::call(&mut vm, HM, "get", "(Ljava/lang/Object;)Ljava/lang/Object;", &[m, V::Ref(0)]);
         match g {
             Ok(Some(Some(v))) => assert_eq!(v_to_s(&mut vm, v), "v", "null-key get roundtrip"),
@@ -13812,7 +13991,7 @@ mod map_null_probe_tests {
         let m = host(&mut vm, CHM, HostState::Map(vec![]));
         let vv = jstr(&mut vm, "v");
         let r = crate::jdk::call(&mut vm, CHM, "put", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", &[m, V::Ref(0), vv]);
-        assert!(matches!(r, Err(_)), "chm null key must throw");
+        assert!(r.is_err(), "chm null key must throw");
     }
 
     /// ConcurrentHashMap rejects null values too.
@@ -13822,7 +14001,7 @@ mod map_null_probe_tests {
         let m = host(&mut vm, CHM, HostState::Map(vec![]));
         let kk = jstr(&mut vm, "k");
         let r = crate::jdk::call(&mut vm, CHM, "put", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", &[m, kk, V::Ref(0)]);
-        assert!(matches!(r, Err(_)), "chm null value must throw");
+        assert!(r.is_err(), "chm null value must throw");
     }
 
     /// HashMap permits null VALUES.
@@ -13832,13 +14011,14 @@ mod map_null_probe_tests {
         let m = host(&mut vm, HM, HostState::Map(vec![]));
         let kk = jstr(&mut vm, "k");
         let r = crate::jdk::call(&mut vm, HM, "put", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", &[m, kk, V::Ref(0)]);
-        assert!(matches!(r, Ok(_)), "null value legal in HashMap");
+        assert!(r.is_ok(), "null value legal in HashMap");
         // containsKey distinguishes present-null from absent
         let c = crate::jdk::call(&mut vm, HM, "containsKey", "(Ljava/lang/Object;)Z", &[m, kk]);
         assert!(matches!(c, Ok(Some(Some(V::I32(1))))), "containsKey true for null-value entry");
     }
 }
 
+#[cfg(test)]
 mod map_order_probe_tests {
     use crate::jdk::*;
     use crate::V;
@@ -14206,6 +14386,36 @@ mod sublist_probe_tests {
         let g = crate::jdk::call(&mut vm, AL, "get", "(I)Ljava/lang/Object;", &[l, V::I32(1)]);
         match g {
             Ok(Some(Some(V::Ref(h)))) if h != 0 => assert_eq!(v_to_s(&mut vm, V::Ref(h)), "x", "inserted at index 1"),
+            _ => panic!("get unresolved"),
+        }
+    }
+
+    /// backing-list mutations after sublist creation are visible
+    /// through the view (read-through sync).
+    #[test]
+    fn probe_sublist_read_through() {
+        let mut vm = svm();
+        let parent = host(&mut vm, AL, HostState::List(vec![]));
+        for x in ["a", "b", "c", "d"] {
+            let xx = jstr(&mut vm, x);
+            let _ = crate::jdk::call(&mut vm, AL, "add", "(Ljava/lang/Object;)Z", &[parent, xx]);
+        }
+        // build sublist view of [1,3)
+        let sub = host(&mut vm, AL, HostState::List(vec![]));
+        if let V::Ref(sh) = sub {
+            let pb = crate::jdk::jstr(&mut vm, "");
+            let _ = pb;
+            pseudo_set(&mut vm, sh, P_SUBLIST_PARENT, parent);
+            pseudo_set(&mut vm, sh, P_SUBLIST_START, V::I32(1));
+            pseudo_set(&mut vm, sh, P_SUBLIST_END, V::I32(3));
+        }
+        // mutate the backing list DIRECTLY after view creation
+        let z = jstr(&mut vm, "z");
+        let _ = crate::jdk::call(&mut vm, AL, "set", "(ILjava/lang/Object;)Ljava/lang/Object;", &[parent, V::I32(1), z]);
+        // read through the view must see "z", not the stale "b"
+        let g = crate::jdk::call(&mut vm, AL, "get", "(I)Ljava/lang/Object;", &[sub, V::I32(0)]);
+        match g {
+            Ok(Some(Some(v))) => assert_eq!(v_to_s(&mut vm, v), "z", "backing mutation visible through view"),
             _ => panic!("get unresolved"),
         }
     }
