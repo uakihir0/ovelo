@@ -34784,3 +34784,71 @@ mod json_stringer_tests {
         assert_eq!(out, "[0,1,2]", "got: {out}");
     }
 }
+
+
+#[cfg(test)]
+mod aes_kat_tests {
+    fn hex(s: &str) -> Vec<u8> {
+        (0..s.len())
+            .step_by(2)
+            .map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap())
+            .collect()
+    }
+
+    /// NIST SP800-38A F.5.1 CTR-AES128 known-answer (cont.7361): the
+    /// counter-mode keystream must match the standard vectors or every
+    /// CTR-mode ciphertext is garbage — apps use CTR for encrypted
+    /// databases and disk formats.
+    #[test]
+    fn aes_ctr_nist_sp800_38a_vector() {
+        let key = hex("2b7e151628aed2a6abf7158809cf4f3c");
+        let iv = hex("f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff");
+        let pt = hex("6bc1bee22e409f96e93d7e117393172a");
+        let want = hex("874d6191b620e3261bef6864990db6ce");
+        let ct = super::aes_ctr_crypt(&key, &iv, &pt).expect("ctr");
+        assert_eq!(ct, want, "first CTR block must match NIST vector");
+        // second block exercises the counter increment
+        let pt2 = hex("6bc1bee22e409f96e93d7e117393172aae2d8a571e03ac9c9eb76fac45af8e51");
+        let want2 = hex("874d6191b620e3261bef6864990db6ce9806f66b7970fdff8617187bb9fffdff");
+        let ct2 = super::aes_ctr_crypt(&key, &iv, &pt2).expect("ctr2");
+        assert_eq!(ct2, want2, "two-block CTR incl counter increment");
+        // decryption is the same operation (stream mode)
+        let back = super::aes_ctr_crypt(&key, &iv, &ct2).expect("ctr-dec");
+        assert_eq!(back, pt2, "CTR roundtrip");
+    }
+
+    /// AES-128 ECB single zero-block known-answer (FIPS-197 example):
+    /// zero key, zero plaintext -> 66e94bd4... — the CMAC subkey
+    /// derivation path depends on exactly this transformation.
+    #[test]
+    fn aes_ecb_zero_block_fips197() {
+        let key = [0u8; 16];
+        let pt = [0u8; 16];
+        let want = hex("66e94bd4ef8a2c3b884cfa59ca342b2e");
+        let ct = super::aes_block_crypt(&key, &[], &pt, true, true, true).expect("ecb");
+        assert_eq!(ct, want, "ECB zero-block must match FIPS-197");
+        let back = super::aes_block_crypt(&key, &[], &ct, false, true, true).expect("ecb-dec");
+        assert_eq!(back, pt.to_vec(), "ECB roundtrip");
+    }
+
+    /// NIST SP800-38A F.2.1 CBC-AES128 known-answer through the
+    /// NoPadding block path: exercises the chaining logic — a broken
+    /// chain still passes single-block tests.
+    #[test]
+    fn aes_cbc_nist_sp800_38a_vector() {
+        let key = hex("2b7e151628aed2a6abf7158809cf4f3c");
+        let iv = hex("000102030405060708090a0b0c0d0e0f");
+        let pt = hex(
+            "6bc1bee22e409f96e93d7e117393172aae2d8a571e03ac9c9eb76fac45af8e51\
+             30c81c46a35ce411e5fbc1191a0a52ef",
+        );
+        let want = hex(
+            "7649abac8119b246cee98e9b12e9197d5086cb9b507219ee95db113a917678b2\
+             73bed6b8e3c1743b7116e69e22229516",
+        );
+        let ct = super::aes_block_crypt(&key, &iv, &pt, true, false, true).expect("cbc");
+        assert_eq!(ct, want, "CBC 3-block chaining must match NIST");
+        let back = super::aes_block_crypt(&key, &iv, &ct, false, false, true).expect("cbc-dec");
+        assert_eq!(back, pt, "CBC roundtrip");
+    }
+}
