@@ -46211,6 +46211,8 @@ cont.7278 — sh_read_chk_within_capacity_reads_exact + sh_memset_chk_within_cap
 
 cont.7278 — blockbuster correct menu render (correct logo bitmap+sound toggle+field size) but Start hit-negative (canvas menu family). bobball dense positive.
 
+cont.7279 — host_sockopt_translates_linux_sol_socket_matrix + sh_setsockopt_reuseaddr_succeeds_through_translation pins GREEN (+2 tests, native.rs ~1446 total): SOL_SOCKET level(1→0xffff) + SO_* option renumbering matrix pure-pin + end-to-end setsockopt roundtrip. SO_ERROR errno retranslation noted as additional coverage inside getsockopt path (linux_errno lane already pinned cont.7263). deep census re-confirmed isolated: 7.02 allocs/throw — evidence deep-throw-confirm-cont7279.log.gz. Next: shallow rotation; socket lane continues — sh_socket domain/type translation pin, or bind/listen/accept roundtrip.
+
 cont.7279 — lingva correct compose render + correct error degradation (Uh oh backend error — Lingva instances often down in real world too). nocknock/networktoggle dense positives.
 
 cont.7280 — kechi correct board render (pink/blue pieces correct) but piece taps hit-negative (honest). toodoo/anonaddy/hacs dense positives.
