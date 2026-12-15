@@ -15575,8 +15575,9 @@ fn textutils_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
         "formatSimple" => Some(args.first().copied()),
         "writeToParcel" => Some(None),
         "getTrimmedLength" => {
+            // UTF-16 unit count per java contract (cont.7358).
             let len = sv(vm, args.first().copied().unwrap_or(V::Ref(0)))
-                .map(|t| t.trim().chars().count() as i32)
+                .map(|t| crate::jdk::text::utf16_len(t.trim()))
                 .unwrap_or(0);
             Some(Some(V::I32(len)))
         }

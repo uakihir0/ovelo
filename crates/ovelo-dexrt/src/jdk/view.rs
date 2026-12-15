@@ -10151,10 +10151,12 @@ pub(crate) fn call(
             }
         })),
         "length" => {
+            // java contract: UTF-16 unit count, not chars — an EditText
+            // holding one emoji must report length 2 (cont.7358).
             let len = pseudo_get(vm, this, P_TEXT)
                 .or_else(|| attr_find(vm, this, "text"))
                 .and_then(|v| text_value_string(vm, v))
-                .map(|t| t.chars().count() as i32)
+                .map(|t| crate::jdk::text::utf16_len(&t))
                 .unwrap_or(0);
             Some(Some(V::I32(len)))
         }

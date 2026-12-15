@@ -1699,6 +1699,13 @@ fn line_starts(lines: &[(String, f32)]) -> Vec<i64> {
 
 
 
+
+/// Length in UTF-16 units — what every java CharSequence.length()
+/// must return. chars().count() undercounts astral text (cont.7358).
+pub(crate) fn utf16_len(s: &str) -> i32 {
+    s.chars().map(|c| c.len_utf16()).sum::<usize>() as i32
+}
+
 /// Caret offset (UTF-16 units) nearest to horizontal position `x`
 /// within one line — walks real per-glyph advances; astral chars
 /// advance the offset by TWO units (cont.7357).
@@ -3540,6 +3547,19 @@ mod line_starts_tests {
         // BMP sanity: plain ascii behaves char=unit
         assert_eq!(offset_for_x("abc", 1000.0, size), 3, "ascii end");
         assert!(x_for_offset("abc", 2, size) > x_for_offset("abc", 1, size));
+    }
+
+
+    /// utf16_len pin (cont.7358): CharSequence.length() is a UTF-16
+    /// unit count by java contract — astral chars count two.
+    #[test]
+    fn utf16_len_counts_units() {
+        use super::utf16_len;
+        assert_eq!(utf16_len("hello"), 5);
+        assert_eq!(utf16_len(""), 0);
+        assert_eq!(utf16_len("\u{1F600}"), 2, "one emoji = two units");
+        assert_eq!(utf16_len("a\u{1F600}b"), 4);
+        assert_eq!(utf16_len("éé"), 2, "BMP non-ascii still one unit each");
     }
 }
 
