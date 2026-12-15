@@ -47205,3 +47205,8 @@ cont.7563 — superfreeze onboarding correct; shareviahttp correct PICK FILES ch
 cont.7564 — boardgameclock DEEP CHAIN partial: SKIP→NEW GAME→setup form (Game Name/Mode/CHESS CLOCK/1h 0m 0s/Round 5m correct w/ overlap defects)→CONFIRM→player-list screen all correct. "Add a player" fires but expansion content blank — chain stalls at player creation. 4-level navigation verified, final step negative.
 
 cont.7565 — passwordgenerator: template cards render but titles clipped to single glyph + card taps no effect — card hit-negative/content-clip negative.
+
+cont.7566 — all_in_gold: GORGEOUS archery target render (concentric gold rings correct) + correct Elevation 2.90/Windage/Distance 20m controls — BUT target taps register no arrows: canvas hit-negative.
+cont.7567 — spencerpages Coin Collection: correct dark drawer+welcome dialog, OK dismisses BUT stuck at drawer menu (scrim tap no close) — drawer-scrim negative.
+cont.7568 — tichu.counter REGRESSION-ish: QUICK PLAY tapview resolves (73,421) far-left of actual button text — compose hit-frame displacement, no fire (prior session had it working — displacement specimen).
+cont.7569 — feedexfork: correct dark chrome but feed list empty (network or adapter); robot36 sparse; downgrader/virtualsoftkeys simple renders.
