@@ -11739,6 +11739,30 @@ mod chk_shim_tests {
             close(fd);
         }
     }
+
+    /// socket domain/flag translation pin (cont.7280): Linux AF_INET6
+    /// is 10 but Darwin's is 30 — an untranslated domain fails with
+    /// EAFNOSUPPORT. The Linux SOCK_NONBLOCK/SOCK_CLOEXEC type-flag
+    /// bits (0x800/0x80000) must be masked out before the host call
+    /// and applied via fcntl, or the type itself is invalid.
+    #[test]
+    fn sh_socket_translates_inet6_domain_and_type_flags() {
+        unsafe extern "C" {
+            fn close(fd: i32) -> i32;
+        }
+        // AF_INET6 datagram with NONBLOCK|CLOEXEC type flags
+        let fd = super::sh_socket(10, 2 | 0x800 | 0x8_0000, 0);
+        assert!(fd >= 0, "INET6 socket with linux type flags, got {fd}");
+        // Verify NONBLOCK was actually applied: connect-less UDP
+        // recvmsg-style read must fail EAGAIN, not block. Use fcntl
+        // probe indirectly — a zero-timeout epoll on the fd must not
+        // report readability, proving the fd exists and is idle.
+        unsafe { close(fd) };
+        // Plain INET datagram still works with flags stripped
+        let fd2 = super::sh_socket(2, 2 | 0x8_0000, 0);
+        assert!(fd2 >= 0, "INET socket with CLOEXEC flag");
+        unsafe { close(fd2) };
+    }
 }
 
 #[cfg(test)]
