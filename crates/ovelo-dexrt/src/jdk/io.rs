@@ -671,7 +671,7 @@ pub(crate) fn call(
                     let slice = if timeout_ms == i64::MAX {
                         20
                     } else {
-                        (timeout_ms as u64).min(20) as u64
+                        (timeout_ms as u64).min(20)
                     };
                     std::thread::sleep(std::time::Duration::from_millis(slice.max(1)));
                 }
@@ -2626,10 +2626,7 @@ pub(crate) fn call(
             // it (the locale-first overload included) or every real
             // invocation type-mismatches its first conversion.
             let (fmt, flat) = fmt_unpack(vm, args);
-            let out = match simple_format(vm, &fmt, &flat) {
-                Ok(o) => o,
-                Err(e) => return Err(e),
-            };
+            let out = simple_format(vm, &fmt, &flat)?;
             if let V::Ref(h) = args.first().copied().unwrap_or(V::Ref(0)) {
                 // the Formatter writes into its construction appendable
                 // when one was captured (see the <init> arm in misc_fmt)
@@ -3101,7 +3098,7 @@ fn validate_decimal_format_pattern(pattern: &str) -> Result<(), String> {
         .copied()
         .collect();
     if integer_digits.iter().enumerate().any(|(idx, c)| {
-        *c == '0' && integer_digits[idx + 1..].iter().any(|later| *later == '#')
+        *c == '0' && integer_digits[idx + 1..].contains(&'#')
     }) {
         return Err(malformed());
     }
@@ -3113,7 +3110,7 @@ fn validate_decimal_format_pattern(pattern: &str) -> Result<(), String> {
             .copied()
             .collect();
         if fraction_digits.iter().enumerate().any(|(idx, c)| {
-            *c == '#' && fraction_digits[idx + 1..].iter().any(|later| *later == '0')
+            *c == '#' && fraction_digits[idx + 1..].contains(&'0')
         }) {
             return Err(format!("Unexpected '0' in pattern \"{pattern}\""));
         }
@@ -4883,10 +4880,7 @@ fn print_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
             // (3 frame entries) as the locale overload and treated the
             // array itself as the format string.
             let (fmt, flat) = fmt_unpack(vm, args);
-            let t = match simple_format(vm, &fmt, &flat) {
-                Ok(t) => t,
-                Err(e) => return Err(e),
-            };
+            let t = simple_format(vm, &fmt, &flat)?;
             if !push_strbuf(vm, h_of(args[0]), &t) {
                 eprint!("{t}");
             }
@@ -4896,7 +4890,7 @@ fn print_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
             // BufferedWriter.newLine writes the system line separator —
             // a newline on every host this runtime supports.
             if !push_strbuf(vm, h_of(args[0]), "\n") {
-                eprint!("\n");
+                eprintln!();
             }
             Some(None)
         }
@@ -8636,7 +8630,7 @@ fn pattern_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
             // oracle: echoes the exact compile bitmask (CASE_INSENSITIVE
             // |MULTILINE reads back 10), zero when no flags were given.
             let f = match args.first() {
-                Some(V::Ref(h)) => pseudo_get(vm, *h, P_RX_FLAGS).map(|v| i32v(v)).unwrap_or(0),
+                Some(V::Ref(h)) => pseudo_get(vm, *h, P_RX_FLAGS).map(i32v).unwrap_or(0),
                 _ => 0,
             };
             Some(Some(V::I32(f)))
@@ -10865,8 +10859,7 @@ mod format_oracle_tests {
                 "s" => crate::jdk::jstr(vm, val),
                 "null" => V::Ref(0),
                 "bool" => {
-                    let x = crate::jdk::host(vm, "Ljava/lang/Boolean;", crate::jdk::HostState::Slot(V::I32(if val == "true" { 1 } else { 0 })));
-                    x
+                    crate::jdk::host(vm, "Ljava/lang/Boolean;", crate::jdk::HostState::Slot(V::I32(if val == "true" { 1 } else { 0 })))
                 }
                 "byte" => {
                     crate::jdk::host(vm, "Ljava/lang/Byte;", crate::jdk::HostState::Slot(V::I32(val.parse::<i32>().unwrap() as i8 as i32)))
@@ -11008,11 +11001,11 @@ mod format_oracle_tests {
         ] {
             let supers = crate::Vm::builtin_supers(exact);
             assert!(
-                supers.iter().any(|s| *s == "Ljava/util/IllegalFormatException;"),
+                supers.contains(&"Ljava/util/IllegalFormatException;"),
                 "{exact} must chain through IllegalFormatException"
             );
             assert!(
-                supers.iter().any(|s| *s == "Ljava/lang/IllegalArgumentException;"),
+                supers.contains(&"Ljava/lang/IllegalArgumentException;"),
                 "{exact} must chain through IllegalArgumentException"
             );
         }
@@ -11181,7 +11174,7 @@ fn fmt_strpad(width_spec: &str, upper: bool, t: &str) -> String {
     let left = spec_body.starts_with('-');
     let digits_start = spec_body
         .trim_start_matches('-')
-        .trim_start_matches(|c| matches!(c, '+' | ' ' | ',' | '(' | '#' | '0'));
+        .trim_start_matches(['+', ' ', ',', '(', '#', '0']);
     let width: usize = digits_start
         .chars()
         .take_while(|c| c.is_ascii_digit())
@@ -11273,7 +11266,7 @@ fn simple_format_impl(vm: &mut Vm, fmt: &str, args: &[V]) -> Rt<String> {
                     b'0' if fi + 1 < sb.len() && sb[fi + 1].is_ascii_digit() => {
                         return Err(vm.throw_builtin(
                             "Ljava/util/IllegalFormatFlagsException;",
-                            &format!("Flags = '0'"),
+                            "Flags = '0'",
                         ));
                     }
                     b'+' | b' ' | b',' | b'(' => fi += 1,
@@ -11530,7 +11523,7 @@ fn simple_format_impl(vm: &mut Vm, fmt: &str, args: &[V]) -> Rt<String> {
                     for ch in digits.chars() {
                         if ch.is_ascii_digit() {
                             let remaining = ndigits - seen;
-                            if seen > 0 && remaining % 3 == 0 {
+                            if seen > 0 && remaining.is_multiple_of(3) {
                                 grouped.push(',');
                             }
                             seen += 1;
@@ -11594,7 +11587,7 @@ fn simple_format_impl(vm: &mut Vm, fmt: &str, args: &[V]) -> Rt<String> {
                     };
                     let digits_start = spec_body
                         .trim_start_matches('-')
-                        .trim_start_matches(|c| matches!(c, '+' | ' ' | ',' | '(' | '#' | '0'));
+                        .trim_start_matches(['+', ' ', ',', '(', '#', '0']);
                     let width: usize = digits_start
                         .chars()
                         .take_while(|c| c.is_ascii_digit())
@@ -11758,7 +11751,7 @@ fn simple_format_impl(vm: &mut Vm, fmt: &str, args: &[V]) -> Rt<String> {
                     let neg_prefix = t.starts_with('-') || t.starts_with('(');
                     let body_start = if neg_prefix { 1 } else { 0 };
                     let int_end = t[body_start..]
-                        .find(|c| c == '.' || c == 'e' || c == 'E' || c == 'p' || c == 'P')
+                        .find(['.', 'e', 'E', 'p', 'P'])
                         .map(|i| i + body_start)
                         .unwrap_or(t.len());
                     let int_part = &t[body_start..int_end];
@@ -12039,9 +12032,9 @@ fn simple_format_impl(vm: &mut Vm, fmt: &str, args: &[V]) -> Rt<String> {
                         let nanos = if let (TA::Inst(_), V::Ref(h)) = (ta, v) {
                             crate::jdk::pseudo_get(vm, h, crate::jdk::time::P_INSTANT_NANO)
                                 .map(i64v)
-                                .unwrap_or(milli as i64 * 1_000_000)
+                                .unwrap_or(milli * 1_000_000)
                         } else {
-                            milli as i64 * 1_000_000
+                            milli * 1_000_000
                         };
                         format!("{nanos:09}")
                     }
@@ -12751,7 +12744,7 @@ fn decimal_parse_number(
             lexical.push('-');
         }
         lexical.push_str(&mag.digits);
-        lexical.extend(std::iter::repeat('0').take(zeros));
+        lexical.extend(std::iter::repeat_n('0', zeros));
         if let Ok(l) = lexical.parse::<i64>() {
             return Ok((DecimalParsed::Long(l), end));
         }
@@ -13868,7 +13861,7 @@ fn json_obj(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
                     // its current behavior.
                     return Err(vm.throw_builtin(
                         "Lorg/json/JSONException;",
-                        &format!("Value of type java.lang.String cannot be converted to JSONObject: {}", &src.chars().take(40).collect::<String>())
+                        &format!("Value of type java.lang.String cannot be converted to JSONObject: {}", src.chars().take(40).collect::<String>())
                     ));
                 }
             }
@@ -14132,7 +14125,7 @@ fn json_arr(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                             // array throws where AOSP throws.
                             return Err(vm.throw_builtin(
                                 "Lorg/json/JSONException;",
-                                &format!("Value of type java.lang.String cannot be converted to JSONArray: {}", &src.chars().take(40).collect::<String>())
+                                &format!("Value of type java.lang.String cannot be converted to JSONArray: {}", src.chars().take(40).collect::<String>())
                             ));
                         }
                     } else {
@@ -15778,14 +15771,11 @@ fn charset_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Opti
             // oracle: aliases canonicalize (latin1 -> ISO-8859-1). The
             // unknown-name throw is intercepted in the outer dispatcher
             // where the Result channel exists.
-            match crate::jdk::lang::canonical_charset_name(&n) {
-                Some(canon) => Some(Some(host(
+            crate::jdk::lang::canonical_charset_name(&n).map(|canon| Some(host(
                     vm,
                     "Ljava/nio/charset/Charset;",
                     HostState::StrBuf(canon),
-                ))),
-                None => None,
-            }
+                )))
         }
         "name" | "displayName" | "toString" => {
             let n = s(
@@ -25663,7 +25653,7 @@ mod stream_forward_tests {
         let mut vm = bare_vm();
         let input = jstr(&mut vm, "a~b c\u{4e2d}");
         let out = url_codec(&mut vm, "encode", &[input]).flatten();
-        let Some(encoded) = out.and_then(|v| sv(&mut vm, v)) else {
+        let Some(encoded) = out.and_then(|v| sv(&vm, v)) else {
             panic!("encode must answer a string");
         };
         // java URLEncoder: alnum + .-*_ safe, space -> '+', rest %XX utf-8

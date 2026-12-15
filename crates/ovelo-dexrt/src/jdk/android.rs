@@ -229,7 +229,7 @@ impl<'a> JsonParser<'a> {
         // char mangled every non-ASCII string into mojibake
         // ("é" → "Ã©", cont.7338 failing-first).
         let mut out: Vec<u8> = Vec::new();
-        let mut push_char = |out: &mut Vec<u8>, c: char| {
+        let push_char = |out: &mut Vec<u8>, c: char| {
             let mut buf = [0u8; 4];
             out.extend_from_slice(c.encode_utf8(&mut buf).as_bytes());
         };
@@ -4845,7 +4845,7 @@ pub(crate) fn call(
                 // nonempty object; the value itself never adds one.
                 let n = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
                 let stack = jw_get(vm, this, u32::MAX - 5307);
-                if stack.chars().last() == Some('O') {
+                if stack.ends_with('O') {
                     jw_write(vm, this, ",");
                 }
                 if matches!(stack.chars().last(), Some('o') | Some('O')) {
@@ -5640,7 +5640,7 @@ pub(crate) fn call(
             // services enabled the framework returns the caller's own
             // default — apps pass their intended timeout as the fallback.
             "getRecommendedTimeoutMillis" => {
-                Some(Some(V::I32(args.get(1).copied().map(|v| i32v(v)).unwrap_or(0))))
+                Some(Some(V::I32(args.get(1).copied().map(i32v).unwrap_or(0))))
             }
             "getEnabledAccessibilityServiceList" | "getInstalledAccessibilityServiceList"
             | "getAccessibilityServiceList" => {
@@ -6203,7 +6203,7 @@ pub(crate) fn call(
             "get" => {
                 let field = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
                 let now = crate::jdk::time::millis_of(vm, args.first().copied().unwrap_or(V::I64(0)));
-                let secs = (now / 1000) as i64;
+                let secs = now / 1000;
                 // civil-from-days math (Howard Hinnant's algorithm) in
                 // the GMT timezone the runtime canonicalizes to.
                 let days = secs.div_euclid(86400);
@@ -18872,7 +18872,7 @@ fn resolve_color_id_impl(vm: &mut Vm, res_id: u32, chain: Option<&[u32]>) -> u32
                                         }
                                         break;
                                     }
-                                    0x10 | 0x11 | 0x12 => {
+                                    0x10..=0x12 => {
                                         data = 0xFF00_0000 | (next.data & 0x00FF_FFFF);
                                         resolved = true;
                                         break;
@@ -19171,7 +19171,7 @@ fn network_call(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &[V]) -> 
         ("Landroid/net/wifi/WifiInfo;", "getIpAddress") => {
             let ip = match args.first() {
                 Some(V::Ref(h)) => pseudo_get(vm, *h, P_WIFI_IP)
-                    .map(|v| i32v(v))
+                    .map(i32v)
                     .unwrap_or(0),
                 _ => 0,
             };
@@ -22630,7 +22630,7 @@ fn package_label_for_package(vm: &Vm, pkg: &str) -> Option<String> {
     let key = (path.clone(), size);
     thread_local! {
         static LABEL_CACHE: std::cell::RefCell<Option<hashbrown::HashMap<(std::path::PathBuf, u64), Option<String>>>> =
-            std::cell::RefCell::new(None);
+            const { std::cell::RefCell::new(None) };
     }
     // Package-inspection apps enumerate every installed package, and the
     // census launches one process per app — a process-local cache still
@@ -22677,7 +22677,7 @@ fn package_label_for_package(vm: &Vm, pkg: &str) -> Option<String> {
     }
     if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&cache_path) {
         use std::io::Write;
-        let lbl = out.clone().unwrap_or_default().replace('\t', " ").replace('\n', " ");
+        let lbl = out.clone().unwrap_or_default().replace(['\t', '\n'], " ");
         let _ = writeln!(f, "{}\t{}\t{}", path.display(), size, lbl);
     }
     LABEL_CACHE.with(|c| {
@@ -23108,11 +23108,10 @@ fn html_text(input: &str) -> String {
                 .trim_end_matches('/');
             match name {
                 "br" => out.push('\n'),
-                "p" | "div" | "li" | "ul" | "ol" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" => {
-                    if !out.is_empty() && !out.ends_with('\n') {
+                "p" | "div" | "li" | "ul" | "ol" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6"
+                    if !out.is_empty() && !out.ends_with('\n') => {
                         out.push('\n');
                     }
-                }
                 _ => {}
             }
             continue;
@@ -23509,7 +23508,7 @@ fn pm_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                     },
                     _ => None,
                 };
-                let mut pkg = args.iter().skip(1).find_map(|a| str_arg(a)).unwrap_or_default();
+                let mut pkg = args.iter().skip(1).find_map(str_arg).unwrap_or_default();
                 if pkg.is_empty() {
                     for a in args.iter().skip(1) {
                         if let V::Ref(ai) = a {
@@ -23849,7 +23848,7 @@ fn query_corpus(vm: &mut Vm, action: &str, kind: &str) -> Vec<V> {
     type ApkScan = (u64, Filters);
     thread_local! {
         static SCAN: RefCell<Option<Rc<HashMap<std::path::PathBuf, ApkScan>>>> =
-            RefCell::new(None);
+            const { RefCell::new(None) };
     }
     let mut out = Vec::new();
     if action.is_empty() || std::env::var("OVELO_NOCORPUS").is_ok() {

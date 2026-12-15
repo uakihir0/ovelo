@@ -1522,7 +1522,7 @@ pub(crate) fn call(
                     if crate::dbg_flag("OVELO_PARKDBG") {
                         static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
                         let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                        if n % 500 == 0 {
+                        if n.is_multiple_of(500) {
                             let frames: Vec<String> =
                                 vm.describe_stack().iter().rev().take(8).cloned().collect();
                             eprintln!("[parkdbg] absorb-park n={n} frames: {}", frames.join(" | "));
@@ -7137,7 +7137,7 @@ fn bitset_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Option<Option<
             let nbytes = if n == 0 {
                 0
             } else {
-                (n - 1) * 8 + (64 - words[n - 1].leading_zeros() as usize + 7) / 8
+                (n - 1) * 8 + (64 - words[n - 1].leading_zeros() as usize).div_ceil(8)
             };
             let mut out = Vec::with_capacity(nbytes);
             for i in 0..nbytes {
@@ -7214,7 +7214,7 @@ fn bitset_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Option<Option<
                                 let start = (base + pos).min(bytes.len());
                                 let end = lim.map(|l| base + l).unwrap_or(bytes.len()).min(bytes.len()).max(start);
                                 let region = &bytes[start..end];
-                                let nwords = (region.len() + 7) / 8;
+                                let nwords = region.len().div_ceil(8);
                                 words = vec![0u64; nwords];
                                 for (i, b) in region.iter().enumerate() {
                                     words[i / 8] |= (*b as u64) << ((i % 8) * 8);
@@ -7234,7 +7234,7 @@ fn bitset_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Option<Option<
                         }
                     } else {
                         let bytes: Vec<u8> = data.iter().map(|v| i32v(*v) as u8).collect();
-                        let nwords = (bytes.len() + 7) / 8;
+                        let nwords = bytes.len().div_ceil(8);
                         words = vec![0u64; nwords.max(1)];
                         for (i, b) in bytes.iter().enumerate() {
                             words[i / 8] |= (*b as u64) << ((i % 8) * 8);
@@ -11541,7 +11541,7 @@ mod tests {
         assert!(matches!(nc, Ok(Some(Some(V::I32(4))))), "nextClearBit(3) = 4");
         let ts = crate::jdk::call(&mut vm, bc, "toString", "", &[b]);
         if let Ok(Some(Some(v))) = ts {
-            assert_eq!(sv(&mut vm, v).unwrap_or_default(), "{3, 65}", "oracle: toString");
+            assert_eq!(sv(&vm, v).unwrap_or_default(), "{3, 65}", "oracle: toString");
         } else {
             panic!("toString unresolved");
         }
@@ -11561,7 +11561,7 @@ mod tests {
         let _ = crate::jdk::call(&mut vm, bc, "flip", "(II)V", &[hf, V::I32(2), V::I32(6)]);
         let ts = crate::jdk::call(&mut vm, bc, "toString", "", &[hf]);
         if let Ok(Some(Some(v))) = ts {
-            assert_eq!(sv(&mut vm, v).unwrap_or_default(), "{3, 4, 5}", "oracle: flip combination");
+            assert_eq!(sv(&vm, v).unwrap_or_default(), "{3, 4, 5}", "oracle: flip combination");
         }
         // review regression: get(from,to) answers a NEW shifted BitSet
         let gr = crate::jdk::call(&mut vm, bc, "get", "(II)Ljava/util/BitSet;", &[b, V::I32(3), V::I32(66)]);
