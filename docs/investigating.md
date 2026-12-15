@@ -47033,3 +47033,5 @@ cont.7494z — DATA-BACKED REJECT: the cont.7487b "non-uniform input scale struc
 cont.7503 — woheller69 audiometry dialog-dismiss chain VERIFIED: Ok fires → dialog dismissed → exact hEARtest main screen (CALIBRATION/INSTRUCTIONS buttons) — woheller family #15 positive.
 
 cont.7504 — com.example.dozencalc: KEYPAD INPUT VERIFIED — tapview digit taps land exactly: display shows "78" after tapping 7 then 8 — View-keypad input pipeline positive (consistent with secuso PIN evidence; compose keypads remain broken). org.ghostrain exact settings render; chessclock reproduces prior positive.
+
+cont.7505 — dozencalc FULL ARITHMETIC VERIFIED: 7 + 8 = display shows "13;0000" — correct dozenal arithmetic (15 decimal = 13 base-12)! Complete calculator chain end-to-end: digit entry → operator → exact base-conversion arithmetic. Honest note: display uses ; as dozenal radix separator per app design.
