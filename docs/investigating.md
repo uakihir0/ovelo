@@ -49439,3 +49439,9 @@ fixed arity overloads bind ahead of varargs for direct argument lists,
 so a single array-typed parameter in the signature is always the
 varargs form — the lane now unpacks it (failing-first pin: two-element
 array reads back as size 2). Suite green.
+
+cont.7803 — termux unsuitable target: dies in Application.onCreate
+chained reflection failures — HiddenApiBypass.invoke unresolved,
+android/os/SELinux.getContext/getFileContext DEX_UNSUPPORTED. Termux
+depends on hidden-API reflection internals + native bootstrap
+execution; deprioritized (edge-system internals, low generalization).
