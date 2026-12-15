@@ -10,6 +10,7 @@ pub(crate) mod collect;
 pub(crate) mod db;
 pub(crate) mod gfx;
 pub(crate) mod glue;
+pub(crate) mod gofeed;
 pub(crate) mod gl;
 pub(crate) mod http;
 pub(crate) mod io;
@@ -4395,6 +4396,15 @@ pub(crate) fn call(
     }
     if class.starts_with("Lorg/chromium/") {
         if let Some(r) = glue::glue_call(vm, class, name, args)? {
+            return Ok(Some(r));
+        }
+    }
+    // feeder's gomobile feed parser bridge — implemented host-side
+    // because the full Go runtime cannot execute without svc
+    // interposition (cont.7495). Class name is JNI-stable (binding
+    // names survive R8 since the native side keys on them).
+    if class == "Lgofeedandroid/Gofeedandroid;" {
+        if let Some(r) = gofeed::gofeed_call(vm, name, args)? {
             return Ok(Some(r));
         }
     }

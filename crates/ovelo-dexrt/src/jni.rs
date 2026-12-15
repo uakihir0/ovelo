@@ -2718,10 +2718,17 @@ pub(crate) fn load_native_lib(vm: &mut Vm, arg: &str, absolute: bool) -> Rt<Opti
                 .collect()
         })
         .unwrap_or_default();
+    // libgojni (gomobile): the Go runtime boots on load and dies at the
+    // raw-syscall wall (cont.7495 — svc interposition does not exist),
+    // killing the whole process before any guest code runs. Its entire
+    // JNI surface used by feeder (parseBodyBytes/parseBodyString) is
+    // host-implemented in jdk::gofeed, so skipping loses nothing and
+    // saves the app.
+    let inherently_unloadable = path.contains("glide-webp") || path.contains("libgojni");
     let denied = if crate::dbg_flag("OVELO_NO_SKIP_LIBS") {
         skip.iter().any(|n| path.contains(n.as_str()))
     } else {
-        path.contains("glide-webp") || skip.iter().any(|n| path.contains(n.as_str()))
+        inherently_unloadable || skip.iter().any(|n| path.contains(n.as_str()))
     };
     if denied {
         eprintln!("[jni] loadLibrary {arg}: {path} skipped (denylist)");
