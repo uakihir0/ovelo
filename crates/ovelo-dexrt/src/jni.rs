@@ -3070,6 +3070,159 @@ fn jni_test_vm_lock() -> std::sync::MutexGuard<'static, ()> {
 }
 
 #[test]
+fn call_static_float_method_bit_exact_roundtrip() {
+    // float jvalue pin (cont.7325): JNI jfloat narrows to 32 bits —
+    // NaN payloads, negative zero, and subnormals must survive the
+    // f32/f64 conversion boundaries in both directions. Graphics and
+    // sensor natives corrupt visibly when the conversion truncates or
+    // re-extends incorrectly.
+    use ovelo_dex::testdex::{build, C, M};
+    let (bytes, _ix) = build(&[C {
+        ext: false,
+        class: "Ltest/T;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "ident",
+            lits: &[],
+            ret: "F",
+            params: &["F"],
+            is_virtual: false,
+            regs: 1,
+            ins: 1,
+            outs: 0,
+            insns: vec![
+                0x000f, // return v0 (the float param)
+            ],
+            tries: vec![],
+        }],
+    }]);
+    let mut host_vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let _jni_test_vm_lock = jni_test_vm_lock();
+    with_vm(&mut host_vm, |_v| {
+        let mut v = vm();
+        let ci = v.type_index_of("Ltest/T;").unwrap();
+        let g = v
+            .find_method_on_chain_sig(ci, "ident", &["F"])
+            .expect("resolution ok")
+            .expect("ident resolves");
+        v.jni_mids.push(g);
+        let mid = v.jni_mids.len() as u64;
+        drop(v);
+        for bits in [
+            0.0f32.to_bits(),
+            (-0.0f32).to_bits(),
+            f32::NAN.to_bits(),
+            f32::INFINITY.to_bits(),
+            1u32, // smallest subnormal
+            0.1f32.to_bits(),
+        ] {
+            let jvalues: [u64; 1] = [bits as u64];
+            let got = call_static_float_method_a(0, 0, mid, jvalues.as_ptr() as u64);
+            assert_eq!(got as u32, bits, "bit-exact for {bits:#x}");
+        }
+    });
+}
+
+#[test]
+fn static_int_field_roundtrip_through_jni() {
+    // static field pin (cont.7324): GetStaticIntField/SetStaticIntField
+    // carry native configuration into class-level state (feature flags,
+    // native library version counters). Typed conversion must be exact
+    // or dex-side sget sees corrupted values.
+    use ovelo_dex::testdex::{build, C};
+    let (bytes, _ix) = build(&[C {
+        ext: false,
+        class: "Ltest/T;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[("I", "counter")],
+        ifields: &[],
+        methods: vec![],
+    }]);
+    let mut host_vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let _jni_test_vm_lock = jni_test_vm_lock();
+    with_vm(&mut host_vm, |_v| {
+        let mut v = vm();
+        let ci = v.type_index_of("Ltest/T;").unwrap();
+        let g = v
+            .find_field_by_name(ci, "counter", true, Some("I"))
+            .expect("static field resolves");
+        v.jni_fids.push(g);
+        let fid = v.jni_fids.len() as u64;
+        drop(v);
+        assert_eq!(get_static_int_field(0, 0, fid), 0, "fresh static zero");
+        set_static_int_field(0, 0, fid, 77);
+        assert_eq!(get_static_int_field(0, 0, fid) as i32, 77, "roundtrip");
+        set_static_int_field(0, 0, fid, i32::MIN as u64);
+        assert_eq!(
+            get_static_int_field(0, 0, fid) as i32,
+            i32::MIN,
+            "i32::MIN bit-exact"
+        );
+    });
+}
+
+#[test]
+fn call_static_double_method_bit_exact_roundtrip() {
+    // double jvalue pin (cont.7323): JNI doubles cross as bit patterns
+    // in jvalue.d — NaN payloads, negative zero, and subnormals must
+    // survive intact because crypto/sensor/math natives depend on
+    // exactness. The method is pure pass-through so any bit flip is
+    // isolated to the marshalling layer.
+    use ovelo_dex::testdex::{build, C, M};
+    let (bytes, _ix) = build(&[C {
+        ext: false,
+        class: "Ltest/T;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "ident",
+            lits: &[],
+            ret: "D",
+            params: &["D"],
+            is_virtual: false,
+            regs: 2,
+            ins: 2,
+            outs: 0,
+            insns: vec![
+                0x0010, // return-wide v0 (the param pair)
+            ],
+            tries: vec![],
+        }],
+    }]);
+    let mut host_vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let _jni_test_vm_lock = jni_test_vm_lock();
+    with_vm(&mut host_vm, |_v| {
+        let mut v = vm();
+        let ci = v.type_index_of("Ltest/T;").unwrap();
+        let g = v
+            .find_method_on_chain_sig(ci, "ident", &["D"])
+            .expect("resolution ok")
+            .expect("ident resolves");
+        v.jni_mids.push(g);
+        let mid = v.jni_mids.len() as u64;
+        drop(v);
+        for bits in [
+            0.0f64.to_bits(),
+            (-0.0f64).to_bits(),
+            f64::NAN.to_bits(),
+            f64::INFINITY.to_bits(),
+            1u64, // smallest subnormal
+            0.1f64.to_bits(),
+        ] {
+            let jvalues: [u64; 1] = [bits];
+            let got = call_static_double_method_a(0, 0, mid, jvalues.as_ptr() as u64);
+            assert_eq!(got, bits, "bit-exact for {bits:#x}");
+        }
+    });
+}
+
+#[test]
 fn virtual_dispatch_through_jni_resolves_override() {
     // virtual dispatch pin (cont.7322): JNI CallIntMethod with a mid
     // resolved on a base class must dispatch to the receiver's ACTUAL
