@@ -155,6 +155,8 @@ pub(crate) fn call(
         crc32_call(vm, name, args)
     } else if class == "Ljava/util/zip/Adler32;" {
         adler32_call(vm, name, args)
+    } else if class == "Ljava/util/zip/Deflater;" {
+        deflater_call(vm, name, args)?
     } else if class == "Ljava/util/zip/Inflater;" {
         inflater_call(vm, name, args)?
     } else if class == "Ldalvik/system/CloseGuard;" {
@@ -19494,6 +19496,9 @@ pub(crate) const P_CIPHER_AAD: u64 = 0xFFFD_FF30;
 /// Signature algorithm family discriminator ("RSA"/"ECDSA"/"ECDSA-P1363")
 /// — the digest in P_DATA is shared, the verify branch keys on this.
 pub(crate) const P_SIG_FAMILY: u64 = 0xFFFD_FF31;
+/// Deflater compressed-output carrier (paired with P_CIPHER_AAD as the
+/// drain cursor and P_KS_MODES as the drain-complete flag).
+pub(crate) const P_META2: u64 = 0xFFFD_FF32;
 pub(crate) const P_KS_MODES: u64 = 0xFFFD_FF5D;
 pub(crate) const P_KS_PADS: u64 = 0xFFFD_FF22;
 pub(crate) const P_KS_KEYSIZE: u64 = 0xFFFD_FF23;
@@ -24178,6 +24183,134 @@ fn adler32_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
         }
         _ => None,
     }
+}
+
+/// java.util.zip.Deflater: input accumulates in P_DATA2-carried buffer;
+/// compression runs once at first deflate() after finish() over the
+/// whole input and deflate() drains the compressed bytes chunk-wise.
+/// This matches the dominant app shape (setInput once → finish →
+/// drain). deflate() before finish() legitimately answers 0 bytes —
+/// java permits the compressor to buffer arbitrarily. The constructor's
+/// nowrap bit selects raw deflate vs the zlib wrapper (java default is
+/// zlib-wrapped). Pseudo slots: P_DATA=nowrap, P_DATA2=input bytes,
+/// P_DATA3=adler of input, P_META=finish-called, P_META2=compressed
+/// bytes, P_CIPHER_AAD=drain cursor, P_KS_MODES=drain-complete.
+fn deflater_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+    let this = match args.first() {
+        Some(V::Ref(h)) => *h,
+        _ => 0,
+    };
+    Ok(Some(match name {
+        "<init>" => {
+            let nowrap = args.iter().skip(1).rev().find_map(|v| match v {
+                V::I32(x) => Some(*x != 0),
+                _ => None,
+            }).unwrap_or(false);
+            pseudo_set(vm, this, P_DATA, V::I32(nowrap as i32));
+            let empty = byte_arr(vm, &[]);
+            pseudo_set(vm, this, P_DATA2, empty);
+            pseudo_set(vm, this, P_DATA3, V::I32(1));
+            pseudo_set(vm, this, P_META, V::I32(0));
+            None
+        }
+        "setInput" => {
+            let bytes = array_bytes(vm, args.get(1).copied().unwrap_or(V::Ref(0)), {
+                args.get(2).map(|v| i32v(*v).max(0)).unwrap_or(0) as usize
+            }, args.get(3).map(|v| i32v(*v).max(0) as usize));
+            let prior = pseudo_get(vm, this, P_DATA2)
+                .map(|v| array_bytes(vm, v, 0, None))
+                .unwrap_or_default();
+            let mut acc = prior;
+            acc.extend_from_slice(&bytes);
+            let mut s1: u32 = (pseudo_get(vm, this, P_DATA3).map(|v| i32v(v)).unwrap_or(1) as u32) & 0xffff;
+            let mut s2: u32 = ((pseudo_get(vm, this, P_DATA3).map(|v| i32v(v)).unwrap_or(1) as u32) >> 16) & 0xffff;
+            for &b in &bytes {
+                s1 = (s1 + b as u32) % 65521;
+                s2 = (s2 + s1) % 65521;
+            }
+            pseudo_set(vm, this, P_DATA3, V::I32(((s2 << 16) | s1) as i32));
+            let arr = byte_arr(vm, &acc);
+            pseudo_set(vm, this, P_DATA2, arr);
+            None
+        }
+        "finish" => {
+            pseudo_set(vm, this, P_META, V::I32(1));
+            None
+        }
+        "finished" => {
+            let fin = pseudo_get(vm, this, P_META).map(|v| i32v(v)).unwrap_or(0);
+            let drained = pseudo_get(vm, this, P_KS_MODES).map(|v| i32v(v)).unwrap_or(0);
+            Some(V::I32((fin != 0 && drained != 0) as i32))
+        }
+        "needsInput" => {
+            let fin = pseudo_get(vm, this, P_META).map(|v| i32v(v)).unwrap_or(0);
+            Some(V::I32((fin == 0) as i32))
+        }
+        "getAdler" => {
+            let a = pseudo_get(vm, this, P_DATA3).map(|v| i32v(v)).unwrap_or(1);
+            Some(V::I32(a))
+        }
+        "deflate" => {
+            let mut compressed = pseudo_get(vm, this, P_META2)
+                .map(|v| array_bytes(vm, v, 0, None))
+                .unwrap_or_default();
+            if compressed.is_empty() {
+                let input = pseudo_get(vm, this, P_DATA2)
+                    .map(|v| array_bytes(vm, v, 0, None))
+                    .unwrap_or_default();
+                let nowrap = pseudo_get(vm, this, P_DATA).map(|v| i32v(v)).unwrap_or(0) != 0;
+                use std::io::Write as _;
+                compressed = if nowrap {
+                    let mut enc = flate2::write::DeflateEncoder::new(Vec::new(), flate2::Compression::default());
+                    enc.write_all(&input).ok();
+                    enc.finish().unwrap_or_default()
+                } else {
+                    let mut enc = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::default());
+                    enc.write_all(&input).ok();
+                    enc.finish().unwrap_or_default()
+                };
+                let arr = byte_arr(vm, &compressed);
+                pseudo_set(vm, this, P_META2, arr);
+                pseudo_set(vm, this, P_CIPHER_AAD, V::I32(0));
+            }
+            let pos = pseudo_get(vm, this, P_CIPHER_AAD).map(|v| i32v(v)).unwrap_or(0).max(0) as usize;
+            let avail_out = args.get(3).map(|v| i32v(*v).max(0) as usize).unwrap_or(usize::MAX);
+            let outoff = args.get(2).map(|v| i32v(*v).max(0)).unwrap_or(0) as usize;
+            let remaining = compressed.len().saturating_sub(pos);
+            let n = remaining.min(avail_out);
+            if n > 0 {
+                if let Some(V::Ref(outarr)) = args.get(1).copied() {
+                    if let Some(Obj::Array { data: dst, .. }) = vm.heap.get_mut(outarr) {
+                        for (i, b) in compressed[pos..pos + n].iter().enumerate() {
+                            if let Some(slot) = dst.get_mut(outoff + i) {
+                                *slot = V::I32(*b as i8 as i32);
+                            }
+                        }
+                    }
+                }
+                let newpos = pos + n;
+                pseudo_set(vm, this, P_CIPHER_AAD, V::I32(newpos as i32));
+                if newpos >= compressed.len() {
+                    pseudo_set(vm, this, P_KS_MODES, V::I32(1));
+                }
+            } else if remaining == 0 && !compressed.is_empty() {
+                pseudo_set(vm, this, P_KS_MODES, V::I32(1));
+            }
+            Some(V::I32(n as i32))
+        }
+        "reset" => {
+            let empty = byte_arr(vm, &[]);
+            pseudo_set(vm, this, P_DATA2, empty);
+            pseudo_set(vm, this, P_DATA3, V::I32(1));
+            pseudo_set(vm, this, P_META, V::I32(0));
+            pseudo_set(vm, this, P_META2, V::I32(0));
+            pseudo_set(vm, this, P_CIPHER_AAD, V::I32(0));
+            pseudo_set(vm, this, P_KS_MODES, V::I32(0));
+            None
+        }
+        "end" => None,
+        _ => return Ok(None),
+    }))
 }
 
 fn inflater_bytes(vm: &Vm, v: V) -> Vec<u8> {
@@ -36745,6 +36878,101 @@ mod aes_kat_tests {
         };
         let r2 = super::keyfactory_call(&mut vm, "generatePublic", &[kf2, spec2]);
         assert!(r2.is_err(), "garbage key bytes must throw InvalidKeySpecException");
+    }
+
+    /// java.util.zip.Deflater roundtrip oracle (cont.7403): the class
+    /// was entirely absent — apps compressing custom protocol payloads
+    /// hit the void. Zlib-wrapped default: 0x78 magic header, correct
+    /// adler32 trailer; nowrap variant emits raw deflate. Roundtrip
+    /// through flate2 decode verifies structural validity; getAdler
+    /// matches the python zlib oracle for the same input.
+    #[test]
+    fn deflater_zlib_and_nowrap_roundtrip() {
+        use crate::V;
+        use std::io::Read as _;
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let msg = b"hello world hello world hello world";
+
+        for nowrap in [false, true] {
+            let d = crate::jdk::host(&mut vm, "Ljava/util/zip/Deflater;", crate::HostState::Empty);
+            if super::deflater_call(&mut vm, "<init>", &[d, V::I32(-1), V::I32(nowrap as i32)]).is_err() { panic!("init"); }
+            let arr = vm.heap.alloc(crate::Obj::Array {
+                elem: "B".into(),
+                data: msg.iter().map(|&b| V::I32(b as i32)).collect(),
+            });
+            if super::deflater_call(&mut vm, "setInput", &[d, V::Ref(arr), V::I32(0), V::I32(msg.len() as i32)]).is_err() { panic!("setInput"); }
+            if super::deflater_call(&mut vm, "finish", &[d]).is_err() { panic!("finish"); }
+            // drain in two chunks to exercise the cursor
+            let out1 = vm.heap.alloc(crate::Obj::Array {
+                elem: "B".into(),
+                data: vec![V::I32(0); 8],
+            });
+            let n1 = match super::deflater_call(&mut vm, "deflate", &[d, V::Ref(out1), V::I32(0), V::I32(8)]) {
+                Ok(Some(Some(V::I32(x)))) => x as usize,
+                _ => panic!("deflate1"),
+            };
+            let out2 = vm.heap.alloc(crate::Obj::Array {
+                elem: "B".into(),
+                data: vec![V::I32(0); 256],
+            });
+            let n2 = match super::deflater_call(&mut vm, "deflate", &[d, V::Ref(out2), V::I32(0), V::I32(256)]) {
+                Ok(Some(Some(V::I32(x)))) => x as usize,
+                _ => panic!("deflate2"),
+            };
+            assert!(n1 > 0, "first chunk nonempty");
+            let mut compressed: Vec<u8> = Vec::new();
+            if let Some(crate::Obj::Array { data, .. }) = vm.heap.get(out1) {
+                compressed.extend(data[..n1].iter().map(|v| crate::jdk::i32v(*v) as u8));
+            }
+            if let Some(crate::Obj::Array { data, .. }) = vm.heap.get(out2) {
+                compressed.extend(data[..n2].iter().map(|v| crate::jdk::i32v(*v) as u8));
+            }
+            // finished() after full drain
+            let fin = match super::deflater_call(&mut vm, "finished", &[d]) {
+                Ok(Some(Some(V::I32(x)))) => x,
+                _ => panic!("finished"),
+            };
+            assert_eq!(fin, 1, "finished after drain (nowrap={nowrap})");
+
+            // structural checks
+            if nowrap {
+                assert_eq!(compressed[0], 0xcb, "raw deflate starts with the block bytes");
+                let mut dec = flate2::read::DeflateDecoder::new(&compressed[..]);
+                let mut back = Vec::new();
+                dec.read_to_end(&mut back).expect("inflate raw");
+                assert_eq!(back, msg.to_vec(), "raw roundtrip");
+            } else {
+                assert_eq!(compressed[0], 0x78, "zlib magic");
+                let mut dec = flate2::read::ZlibDecoder::new(&compressed[..]);
+                let mut back = Vec::new();
+                dec.read_to_end(&mut back).expect("inflate zlib");
+                assert_eq!(back, msg.to_vec(), "zlib roundtrip");
+                // adler32 trailer = python zlib oracle 0xef930d55 for this input
+                let trailer = u32::from_be_bytes([
+                    compressed[compressed.len() - 4],
+                    compressed[compressed.len() - 3],
+                    compressed[compressed.len() - 2],
+                    compressed[compressed.len() - 1],
+                ]);
+                assert_eq!(trailer, 0xef930d55, "zlib adler trailer");
+            }
+
+            // getAdler tracks input regardless of wrapper
+            let adler = match super::deflater_call(&mut vm, "getAdler", &[d]) {
+                Ok(Some(Some(V::I32(x)))) => x as u32,
+                _ => panic!("getAdler"),
+            };
+            assert_eq!(adler, 0xef930d55, "getAdler oracle");
+        }
     }
 
 }
