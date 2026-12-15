@@ -48052,3 +48052,41 @@ cont.7702 — AAT (Activity Tracker) boots to functional menu: Activity/Cockpit 
 cont.7703 — BatteryIndicator HIGH-FIDELITY: accurate battery status screen — big 100%, Charging (AC) green status, Since-100% timer, 30.0C temperature, 5.0V voltage, Good Health, VIEW BATTERY USE button. Host battery introspection pipeline fully working with excellent visual fidelity.
 
 cont.7704: defects #96/#97 closed — Optional.of(null) silently wrapped instead of NPE; get/orElseThrow on empty answered null instead of NoSuchElementException, and orElseGet never invoked the supplier (now it does). Queue/deque probes (FIFO/LIFO ordering, empty poll-vs-remove contracts, PriorityQueue least-first) and stream probes (BAOS write bounds/accumulation, BAIS negative skip) all verified healthy. Suite 1766.
+
+cont.7704 — ShizuWall FUNCTIONAL: enumerates the actual installed-package inventory correctly (real store apps listed: /data/data/com.android.talk, 10-bit Clock Widget, 12345-Learn Counting, 1toX, 2026 Football Fixtures each with info icons+toggles) beneath a correct Setup-required banner — PackageManager introspection pipeline verified end-to-end against the real store. baldphone renders contentfully (452u) in same wave; beatbridge mostly blank (104u); nfcmessageboard+minimalcalendarwidget+openmaps+libchecker nocap in 18s fast windows.
+
+cont.7705 — census wave continues: Lyrion (LMS music client) renders correct dark settings shell (server discovery, interface, orientation — left-clip family visible); decredaddressscanner contentful (286u); baldie wave earlier. Long-tail census ongoing at ~2 apps/40s for the fast-booting tier.
+
+cont.7706 — Shattered Pixel Dungeon present-but-blank at 25s (libGDX GL surface family — expected negative pending GL pipeline work); tictactoe/emmanuelmess nocap. Store note: shatteredpixel IS installed — popular-game tier present in inventory.
+
+cont.7707 — Diaguard (diabetes tracker) renders correct dark medical dashboard: First-visit prompt, Reminder-in, Average Day/Week/Month, Estimated HbA1c, No-data-available, green theme. piratedice nocap in fast window.
+
+## cont.7605 — reversal: paging regeneration WORKS; earlier repro was probe artifacts
+
+With the factory fixed to create a fresh PagingSource per generation
+(the reuse ISE in cont.7604 was legitimate paging behavior catching MY
+probe bug — paging explicitly forbids reusing a source instance), the
+full regeneration chain fires correctly in ovelo:
+
+- invalidation -> generation2 emitted -> fresh load (items=2) -> list
+  presentation — WORKS
+- foreign-hierarchy cancel+join returns — WORKS
+- kotlinx Mutex contention round-trip — WORKS
+
+Every layer of the paging machinery is now exonerated in the fixture:
+Room core flows, invalidation tracker, callback dispatch, generation
+switching, nested cancellation, join, mutex, combine/scan/mapLatest.
+The feeder fresh-boot leaf is NOT in any of these — remaining untested
+variants in feeder's exact chain: (a) @RawQuery(observedEntities)
+invalidation — the count flow driving the NothingToRead empty state is
+a RawQuery, and all fixture proofs used plain @Query; (b) cachedIn —
+feeder consumes the pager through .cachedIn(viewModelScope), the
+sharing/replay layer the probes so far bypassed; (c) feeder-level
+timing/threading outside library machinery. Discriminator arms for (a)
+and (b) in flight.
+
+Debugging-lesson worth recording: a probe mismatch can counterfeit a
+leaf for hours — the INVALID probe shape (no PagingData consumption,
+source reuse) reproduced the symptom perfectly while proving nothing.
+Verify probe fidelity against real API contracts before trusting a
+negative, especially when the symptom is absence-of-behavior.
