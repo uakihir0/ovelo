@@ -47437,6 +47437,19 @@ cont.7595 — batch: de1984 correct teal chrome+bottom nav BUT severe text scram
 
 cont.7596 — paynoway: asset-webview gap specimen 3 (file:///android_asset/www connection unsuccessful — same family as piholedroid/luke.kfz). Confirms structural gap affects Cordova-style asset-www apps broadly. routingapp contentful shell. translator no window.
 
+cont.7536 — defect #39 FIXED: Collections.shuffle was `l.reverse()` — a "deterministic stand-in"
+  that made every shuffle the exact reverse order. Music players shuffling playlists, card/
+  quiz apps randomizing order all produced one fixed permutation — loudly user-visible. Java
+  contract is Fisher-Yates: for i in size..2 swap(i-1, rnd.nextInt(i)). Implemented exactly,
+  with the two-arg overload drawing through VIRTUAL dispatch on the caller's Random (custom
+  Random subclasses observe their own nextInt, seeded reproducibility is bit-exact) and the
+  one-arg form drawing OS entropy like a fresh java Random. Pinned failing-first via
+  collections_shuffle_is_seeded_random_not_reverse with the bit-exact oracle [1,2,3,4,5] +
+  Random(42) → [2,3,4,5,1] (python-computed LCG oracle) plus same-seed reproducibility.
+  Full WORKSPACE re-verification: 3531 tests passed, 0 failed across all crates (dexrt 1632).
+  Census rotation next: scalar. rotate/fill/copy/replaceAll audited — rotate mod-normalizes,
+  copy throws on short destination, replaceAll dispatches the operator — all contract-exact.
+
 cont.7597 — fish.rings INCONCLUSIVE via control technique: pre/post diff ratio identical (0.3082) WITH and WITHOUT input — startup shuffle animation dominates the window, input effect undetectable. Control technique correctly rejects false positive. Negative on rotation input (unverified).
 
 cont.7598 — batch: zephyrlogger accurate field icons + correct no-BT degradation BUT appbar text overlap. tagdrop contentful. recordtimedroid sparse shell. translit blank.

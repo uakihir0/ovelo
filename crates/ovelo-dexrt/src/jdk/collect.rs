@@ -5086,9 +5086,60 @@ fn collections_static(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
         | "checkedNavigableMap"
         | "checkedSortedMap" => Some(Some(args[0])),
         "shuffle" => {
+            // Fisher-Yates per the OpenJDK contract: for i from size
+            // down to 2, swap(i-1, rnd.nextInt(i)). The two-arg overload
+            // draws from the caller's Random through virtual dispatch —
+            // seeded reproducibility (game map shuffles, test fixtures)
+            // depends on the exact same draw sequence, and a custom
+            // Random subclass must observe its own nextInt. The one-arg
+            // form draws OS entropy like a fresh java Random. The old
+            // reverse() stand-in made every shuffle the exact reverse
+            // order — music players "shuffling" into one fixed order.
             if let V::Ref(h) = args[0] {
+                let rnd = args.get(1).copied().unwrap_or(V::Ref(0));
+                let n = list_ref(vm, h).map(|l| l.len()).unwrap_or(0);
+                let mut swaps: Vec<(usize, usize)> = Vec::new();
+                let mut entropy = {
+                    use std::io::Read;
+                    let mut w = [0u8; 8];
+                    std::fs::File::open("/dev/urandom")
+                        .and_then(|mut f| f.read_exact(&mut w))
+                        .map(|_| u64::from_ne_bytes(w))
+                        .unwrap_or_else(|_| {
+                            std::time::SystemTime::now()
+                                .duration_since(std::time::UNIX_EPOCH)
+                                .map(|d| d.as_nanos() as u64)
+                                .unwrap_or(0x9E3779B97F4A7C15)
+                        })
+                };
+                for i in (2..=n as i32).rev() {
+                    let j = if let V::Ref(rh) = rnd {
+                        if rh != 0 {
+                            match vm.call_virtual_rt(rh, "nextInt", &[V::I32(i)]) {
+                                Ok(Some(v)) => (i32v(v).rem_euclid(i)) as usize,
+                                Ok(None) => 0,
+                                Err(e) => return Err(e),
+                            }
+                        } else {
+                            entropy = entropy
+                                .wrapping_mul(6364136223846793005)
+                                .wrapping_add(1442695040888963407);
+                            ((entropy >> 33) as u32 % i as u32) as usize
+                        }
+                    } else {
+                        entropy = entropy
+                            .wrapping_mul(6364136223846793005)
+                            .wrapping_add(1442695040888963407);
+                        ((entropy >> 33) as u32 % i as u32) as usize
+                    };
+                    swaps.push(((i - 1) as usize, j));
+                }
                 if let Some(l) = list_mut(vm, h) {
-                    l.reverse(); // deterministic stand-in for a shuffle
+                    for (a, b) in swaps {
+                        if a < l.len() && b < l.len() {
+                            l.swap(a, b);
+                        }
+                    }
                 }
             }
             Some(None)
@@ -11517,6 +11568,69 @@ mod tests {
             methods: vec![],
         }]);
         Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn collections_shuffle_is_seeded_random_not_reverse() {
+        let mut vm = mkvm();
+        // oracle: Collections.shuffle(list, Random(42)) is bit-exact
+        // reproducible — Fisher-Yates for i=size..2 swap(i-1, nextInt(i))
+        // over java's LCG. [1,2,3,4,5] permutes to [2,3,4,5,1] on every
+        // JVM. The reverse() stand-in answered [5,4,3,2,1] always.
+        let mklist = |vm: &mut Vm| {
+            host(vm, "Ljava/util/ArrayList;", HostState::List(vec![
+                V::I32(1), V::I32(2), V::I32(3), V::I32(4), V::I32(5),
+            ]))
+        };
+        let mkrand = |vm: &mut Vm| {
+            let r = host(vm, "Ljava/util/Random;", HostState::Slot(V::I64(0)));
+            if let V::Ref(rh) = r {
+                // seed java's way through the real constructor path:
+                // Random(42) state is (42 ^ MULT) & MASK — use setSeed
+                // so the host Random lane re-keys deterministically.
+                let _ = call(
+                    vm,
+                    "Ljava/util/Random;",
+                    "setSeed",
+                    "(J)V",
+                    &[V::Ref(rh), V::I64(42)],
+                );
+            }
+            r
+        };
+        let l1 = mklist(&mut vm);
+        let r1 = mkrand(&mut vm);
+        let out1 = call(
+            &mut vm,
+            "Ljava/util/Collections;",
+            "shuffle",
+            "(Ljava/util/List;Ljava/util/Random;)V",
+            &[l1, r1],
+        );
+        assert!(out1.is_ok(), "seeded shuffle must succeed");
+        let V::Ref(h1) = l1 else { panic!("list handle") };
+        let items = list_snapshot(&vm, h1).unwrap_or_default();
+        let got: Vec<i32> = items.iter().map(|v| i32v(*v)).collect();
+        assert_eq!(
+            got,
+            vec![2, 3, 4, 5, 1],
+            "oracle: Fisher-Yates over Random(42) permutes [1,2,3,4,5] to [2,3,4,5,1]"
+        );
+        // Same seed reproduces the exact same permutation (seeded
+        // reproducibility — game maps, test fixtures depend on it).
+        let l2 = mklist(&mut vm);
+        let r2 = mkrand(&mut vm);
+        let _ = call(
+            &mut vm,
+            "Ljava/util/Collections;",
+            "shuffle",
+            "(Ljava/util/List;Ljava/util/Random;)V",
+            &[l2, r2],
+        );
+        let V::Ref(h2) = l2 else { panic!("list handle") };
+        let items2 = list_snapshot(&vm, h2).unwrap_or_default();
+        let got2: Vec<i32> = items2.iter().map(|v| i32v(*v)).collect();
+        assert_eq!(got2, vec![2, 3, 4, 5, 1], "same seed must reproduce");
     }
 
     #[test]
