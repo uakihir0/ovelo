@@ -46603,3 +46603,5 @@ cont.7349 — java_string_cmp_utf16_unit_ordering pin GREEN first-try (collect.r
 cont.7351 — orrery SOLAR SYSTEM flagship: correct concentric orbits with correct planet positions + correct live date/time header + correct moon phase computation (Waxing Crescent 9%) + correct orbital speed readout + correct serif typography. Astronomy pipeline end-to-end (#4 after AstroClock/Planetario/Planisphere).
 
 cont.7352 — veldsoft ithaka chain positive: SINGLE PLAYER fires → correct 4-color piece arrangement renders (bitmap pieces in correct starting positions) — board bitmap pipeline positive. Honest: no grid lines/panel chrome visible. mobapp.game menu correct but Play hit-negative.
+
+cont.7353 — bubble correct menu but PLAY OFFLINE hit-negative (possibly nickname-gated); emoji tofu glyph corruption specimen in greeting.
