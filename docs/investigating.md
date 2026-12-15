@@ -46591,3 +46591,5 @@ cont.7348 — lincal correct changelog dialog. piratedice/clock31 no window (sta
 cont.7344 — db.rs lane deepened: pct_codec_roundtrip_and_spec_vectors + java_hash_matches_spec_vectors pins GREEN (+2 tests, suite ~1511): SAF percent codec exact roundtrip incl utf8/invalid-escape passthrough, java hashCode spec vectors. Next: scalar rotation cycle 5; util/xml low-density lanes remain, plus glue.rs smallest zero-test file.
 
 cont.7349 — GAME #42: kanaquiz verified — correct hiragana render (お) → correct-answer tap fires → quiz advances to next kana (え) + Score label appears. Quiz progression loop end-to-end.
+
+cont.7346 — xml.rs lane deepened: qname_split_and_ns_resolution + parse_text_xml_event_sequence pins GREEN (+2 tests, suite ~1513): namespace scoping/prefix semantics, balanced event stream with text. scalar census 4.00 (847ns) — evidence scalar-confirm-cont7346.log.gz (first 7344 census attempt died on the in-flight xml.rs compile error; re-measured clean foreground per process rule). Next: ref rotation; util.rs (7 tests/5166 lines) is the sparsest remaining lane.

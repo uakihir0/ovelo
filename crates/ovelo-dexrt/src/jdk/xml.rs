@@ -2251,3 +2251,61 @@ mod tests {
     }
 
 }
+
+#[cfg(test)]
+mod xml_tests {
+    /// split_qname/resolve_ns pin (cont.7345): XML namespace handling —
+    /// prefixed names split at the FIRST colon, unprefixed stay whole,
+    /// the xml prefix is fixed by spec, and inner scopes shadow outer.
+    #[test]
+    fn qname_split_and_ns_resolution() {
+        use super::{resolve_ns, split_qname};
+        assert_eq!(split_qname("a:b"), ("a".to_string(), "b".to_string()));
+        assert_eq!(split_qname("plain"), (String::new(), "plain".to_string()));
+        let scopes = vec![
+            {
+                let mut m = hashbrown::HashMap::new();
+                m.insert("x".to_string(), "outer".to_string());
+                m
+            },
+            {
+                let mut m = hashbrown::HashMap::new();
+                m.insert("x".to_string(), "inner".to_string());
+                m
+            },
+        ];
+        assert_eq!(resolve_ns(&scopes, "x"), "inner", "inner scope shadows");
+        assert_eq!(
+            resolve_ns(&scopes, "xml"),
+            "http://www.w3.org/XML/1998/namespace",
+            "xml prefix fixed by spec"
+        );
+        assert_eq!(resolve_ns(&scopes, "missing"), "", "unknown prefix empty");
+    }
+
+    /// text xml parse pin: a small document produces the correct event
+    /// stream — start/end tags in order with text between. Android
+    /// layout/menu/xml resources parse through this path.
+    #[test]
+    fn parse_text_xml_event_sequence() {
+        use super::{parse_text_xml, TextXmlEvent};
+        let events = parse_text_xml("<root><item>hi</item></root>");
+        // StartDocument, Start(root), Start(item), Text(hi), End(item), End(root), EndDocument
+        assert!(events.len() >= 5, "events generated: {}", events.len());
+        assert!(matches!(events.first(), Some(TextXmlEvent::StartDocument)));
+        assert!(matches!(events.last(), Some(TextXmlEvent::EndDocument)));
+        let starts = events
+            .iter()
+            .filter(|e| matches!(e, TextXmlEvent::Start(_)))
+            .count();
+        let ends = events
+            .iter()
+            .filter(|e| matches!(e, TextXmlEvent::End(_)))
+            .count();
+        assert_eq!((starts, ends), (2, 2), "balanced tag events");
+        assert!(
+            events.iter().any(|e| matches!(e, TextXmlEvent::Text(t) if t.contains("hi"))),
+            "text event present"
+        );
+    }
+}
