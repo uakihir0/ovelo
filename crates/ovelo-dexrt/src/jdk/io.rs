@@ -34908,4 +34908,31 @@ mod aes_kat_tests {
         let back = super::aes_block_crypt(&key, &iv, &ct, false, false, true).expect("cbc-dec");
         assert_eq!(back, pt, "CBC roundtrip");
     }
+
+
+    /// RFC 8439 A.1 ChaCha20 keystream known-answer (cont.7366):
+    /// zero key, zero nonce, counter 0 — encrypting zero plaintext
+    /// must reproduce the reference keystream block exactly; the
+    /// quarter-round ordering or constants being off corrupts every
+    /// ChaCha20 ciphertext invisibly (it still roundtrips).
+    #[test]
+    fn chacha20_rfc8439_keystream_vector() {
+        let key = [0u8; 32];
+        let nonce = [0u8; 12];
+        let pt = [0u8; 64];
+        let ct = super::chacha20_xor(&key, &nonce, &pt).expect("chacha");
+        let want = hex(
+            "76b8e0ada0f13d90405d6ae55386bd28bdd219b8a08ded1aa836efcc8b770dc7\
+             da41597c5157488d7724e03fb8d84a376a43b8f41518a11cc387b669b2ee6586",
+        );
+        assert_eq!(ct, want, "RFC 8439 keystream block 0");
+        // roundtrip on real data crosses the block boundary
+        let data: Vec<u8> = (0..200u32).map(|i| (i * 7 % 256) as u8).collect();
+        let ct2 = super::chacha20_xor(&key, &nonce, &data).expect("enc");
+        assert_ne!(ct2, data, "ciphertext differs");
+        let back = super::chacha20_xor(&key, &nonce, &ct2).expect("dec");
+        assert_eq!(back, data, "stream cipher roundtrip incl counter increment");
+        // second block must differ from the first — counter increments
+        assert_ne!(&ct2[64..128], &ct2[0..64], "blocks differ");
+    }
 }
