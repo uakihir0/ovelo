@@ -46180,3 +46180,5 @@ cont.7270 — sh_fcntl_translates_linux_flock_layout pin GREEN (+1 test, native.
 cont.7270 — blitzortung LIVE-DATA FLAGSHIP: 13,152 lightning strikes/60min live count + correct live OSM map Europe/Africa + correct time-bucketed strike legend + correct live strike-rate chart 256.6/min + correct scale/attribution. Real-time lightning detection network pipeline end-to-end.
 
 cont.7271 — guest_oflags_translates_bionic_bits_to_darwin pin GREEN (+1 test, native.rs ~1435 total): open-flags bit-value renumbering matrix — O_CREAT/APPEND/NONBLOCK/TRUNC Linux→Darwin verified, O_PATH/O_DIRECT dropped-not-leaked, accmode passthrough, no raw Linux bit survival. instantiate census re-confirmed isolated: 0.01 allocs/call — evidence instantiate-confirm-cont7271.log.gz. Census rotation complete (cont.7267-7271). Next: scalar rotation; remaining native lanes — stat struct layout conversion (128 vs 144 bytes — noted in convert_guest_stat comment as stack-corruption class), epoll ET/ONESHOT semantics, or pivot to hybrid lanes.
+
+cont.7271 — mediadatefix correct structure but text overlap chaos (measure/layering family). ricordamelo dense positive.
