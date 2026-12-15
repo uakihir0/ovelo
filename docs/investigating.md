@@ -47838,3 +47838,5 @@ navigation (re-composes the screen — if items appear only after
 navigation, the leaf is invalidation-triggered re-emission, not the
 data pipeline). Caveat: a 304 Not Modified answer would invalidate the
 repro — the feed row retains its etag.
+
+cont.7677 (this session, defect #72): FileChannel.position(newPosition) negative clamped to zero — silently rewinding the channel and corrupting every subsequent read/write offset; java is IllegalArgumentException. Positive reposition pinned reading back exactly. ByteArrayInputStream(off,len) audited: java itself does not throw there (pos/count clamp semantics in OpenJDK) — current clamp approximates it; the copy-vs-live-array divergence is a documented deeper lane, not a clamp defect. Suite 1697 green.
