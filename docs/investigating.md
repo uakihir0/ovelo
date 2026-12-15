@@ -46803,3 +46803,5 @@ cont.7411 — simplereminder correct changelog dialog render; OK tap did not vis
 cont.7407 — RSA decryption implemented completing the cipher both directions: pkcs8_rsa_private_key walks PrivateKeyInfo→RSAPrivateKey manually (x509-parser has no private-key surface) extracting (n,d) with DER sign-padding strip; rsa_pkcs1_decrypt validates type-2 padding shape before stripping. KeyFactory.generatePublic side-companion generatePrivate now parses PKCS#8 into PrivateKey objects. Pin rsa_pkcs1_decrypts_openssl_ciphertext green: real openssl pkeyutl ciphertext of "secret42" decrypts byte-exact, bit-flipped ct fails, runtime encrypt→decrypt roundtrip. Suite 1573. RSA lane now complete for software keys: sign-verify, cert-verify, encrypt AND decrypt.
 
 cont.7412 — unjumbleapp gzip defect specimen: app reaches network download then fails with "Error: invalid gzip stream" — GZIPInputStream/deflate handling gap in runtime (lane evidence, distinct from connectivity false-negative family since download was attempted).
+
+cont.7413 — blackjack (raffer) correct table render (accurate felt zones/bankroll/terminal aesthetic) but Place Bet hit-negative.
