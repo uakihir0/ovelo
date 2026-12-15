@@ -20562,6 +20562,10 @@ fn secret_key_factory_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Opt
 /// 12-byte nonce, block counter starting at 0. KDBX4 uses this for the
 /// inner protected stream ( KeePass pads the nonce to 12 bytes ).
 fn chacha20_xor(key: &[u8], nonce: &[u8], data: &[u8]) -> Option<Vec<u8>> {
+    chacha20_xor_counter(key, nonce, data, 0)
+}
+
+fn chacha20_xor_counter(key: &[u8], nonce: &[u8], data: &[u8], initial_counter: u32) -> Option<Vec<u8>> {
     if key.len() != 32 || nonce.len() != 12 {
         return None;
     }
@@ -20576,7 +20580,7 @@ fn chacha20_xor(key: &[u8], nonce: &[u8], data: &[u8]) -> Option<Vec<u8>> {
         s[b] = (s[b] ^ s[c]).rotate_left(7);
     }
     let mut out = Vec::with_capacity(data.len());
-    let mut counter: u32 = 0;
+    let mut counter: u32 = initial_counter;
     let mut offset = 0;
     while offset < data.len() {
         let mut st = [0u32; 16];
@@ -20625,6 +20629,104 @@ fn chacha20_xor(key: &[u8], nonce: &[u8], data: &[u8]) -> Option<Vec<u8>> {
         counter = counter.wrapping_add(1);
     }
     Some(out)
+}
+
+/// Poly1305 one-time authenticator per RFC 8439 §2.5. Implemented over
+/// num-bigint (already a dependency): the accumulator is a 130-bit
+/// number and the prime is 2^130-5, so the BigUint reduction IS the
+/// spec math — no limb cleverness to get wrong. AEAD tag sizes are
+/// tiny; performance is irrelevant here.
+fn poly1305_mac(key: &[u8], msg: &[u8]) -> [u8; 16] {
+    use num_bigint::BigUint;
+    let mut rb = [0u8; 16];
+    rb.copy_from_slice(&key[..16]);
+    // clamp r per spec
+    rb[3] &= 15;
+    rb[7] &= 15;
+    rb[11] &= 15;
+    rb[15] &= 15;
+    rb[4] &= 252;
+    rb[8] &= 252;
+    rb[12] &= 252;
+    let r = BigUint::from_bytes_le(&rb);
+    let s = BigUint::from_bytes_le(&key[16..32]);
+    let p = (BigUint::from(1u32) << 130u32) - BigUint::from(5u32);
+    let mut acc = BigUint::from(0u32);
+    for chunk in msg.chunks(16) {
+        // each block is the little-endian number with a 1 bit appended
+        // at position 8*len — the appended bit is ALWAYS present, even
+        // for full 16-byte blocks.
+        let mut block = chunk.to_vec();
+        block.push(1);
+        let n = BigUint::from_bytes_le(&block);
+        acc = ((acc + n) * &r) % &p;
+    }
+    acc += s;
+    let mut out = [0u8; 16];
+    let le = acc.to_bytes_le();
+    let n = le.len().min(16);
+    out[..n].copy_from_slice(&le[..n]);
+    out
+}
+
+/// ChaCha20-Poly1305 AEAD per RFC 8439 §2.8: the one-time key is the
+/// first 32 bytes of the counter-0 keystream block; data encrypts from
+/// counter 1; the MAC input is aad‖pad16‖ct‖pad16‖le64(len)‖le64(len).
+fn chacha20_poly1305_seal(key: &[u8], nonce: &[u8], aad: &[u8], plaintext: &[u8]) -> Option<Vec<u8>> {
+    let zero = vec![0u8; 64];
+    let block0 = chacha20_xor_counter(key, nonce, &zero, 0)?;
+    let mut otk = [0u8; 32];
+    otk.copy_from_slice(&block0[..32]);
+    let ct = chacha20_xor_counter(key, nonce, plaintext, 1)?;
+    let mut mac_data = Vec::with_capacity(aad.len() + ct.len() + 64);
+    mac_data.extend_from_slice(aad);
+    while !mac_data.len().is_multiple_of(16) {
+        mac_data.push(0);
+    }
+    mac_data.extend_from_slice(&ct);
+    while !mac_data.len().is_multiple_of(16) {
+        mac_data.push(0);
+    }
+    mac_data.extend_from_slice(&(aad.len() as u64).to_le_bytes());
+    mac_data.extend_from_slice(&(ct.len() as u64).to_le_bytes());
+    let tag = poly1305_mac(&otk, &mac_data);
+    let mut out = ct;
+    out.extend_from_slice(&tag);
+    Some(out)
+}
+
+/// AEAD open: input is ciphertext‖tag — a tag mismatch yields None,
+/// which the caller surfaces as AEADBadTagException. Compare in
+/// constant shape (single accumulator, no early exit).
+fn chacha20_poly1305_open(key: &[u8], nonce: &[u8], aad: &[u8], ct_tag: &[u8]) -> Option<Vec<u8>> {
+    if ct_tag.len() < 16 {
+        return None;
+    }
+    let (ct, tag) = ct_tag.split_at(ct_tag.len() - 16);
+    let zero = vec![0u8; 64];
+    let block0 = chacha20_xor_counter(key, nonce, &zero, 0)?;
+    let mut otk = [0u8; 32];
+    otk.copy_from_slice(&block0[..32]);
+    let mut mac_data = Vec::with_capacity(aad.len() + ct.len() + 64);
+    mac_data.extend_from_slice(aad);
+    while !mac_data.len().is_multiple_of(16) {
+        mac_data.push(0);
+    }
+    mac_data.extend_from_slice(ct);
+    while !mac_data.len().is_multiple_of(16) {
+        mac_data.push(0);
+    }
+    mac_data.extend_from_slice(&(aad.len() as u64).to_le_bytes());
+    mac_data.extend_from_slice(&(ct.len() as u64).to_le_bytes());
+    let expect = poly1305_mac(&otk, &mac_data);
+    let mut diff = 0u8;
+    for i in 0..16 {
+        diff |= expect[i] ^ tag[i];
+    }
+    if diff != 0 {
+        return None;
+    }
+    chacha20_xor_counter(key, nonce, ct, 1)
 }
 
 /// AES-CTR: keystream is the ECB encryption of a big-endian counter
@@ -21253,6 +21355,45 @@ pub(crate) fn cipher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Opti
                 let mut iv12 = iv.clone();
                 while iv12.len() < 12 {
                     iv12.insert(0, 0);
+                }
+                // ChaCha20/Poly1305/NoPadding (tink-style modern AEAD —
+                // banked since cont.7380-pre): tag appended on seal,
+                // verified-then-stripped on open, mismatch throws.
+                if algo.contains("CHACHA20") && algo.contains("POLY1305") {
+                    let aad = match args.first() {
+                        Some(V::Ref(h)) => pseudo_get(vm, *h, P_CIPHER_AAD)
+                            .map(|v| array_bytes(vm, v, 0, None))
+                            .unwrap_or_default(),
+                        _ => Vec::new(),
+                    };
+                    let nonce = &iv12[..12.min(iv12.len())];
+                    let r = if encrypt {
+                        chacha20_poly1305_seal(&key, nonce, &aad, &data)
+                    } else {
+                        chacha20_poly1305_open(&key, nonce, &aad, &data)
+                    };
+                    let out = match r {
+                        Some(o) => o,
+                        None if !encrypt && !data.is_empty() => {
+                            return Err(vm.throw_builtin(
+                                "Ljavax/crypto/AEADBadTagException;",
+                                "tag mismatch",
+                            ));
+                        }
+                        None => Vec::new(),
+                    };
+                    if let (Some(V::Ref(outarr)), Some(outoff)) = (args.get(4).copied(), args.get(5).copied()) {
+                        let off = i32v(outoff).max(0) as usize;
+                        if let Some(Obj::Array { data: dst, .. }) = vm.heap.get_mut(outarr) {
+                            for (i, b) in out.iter().enumerate() {
+                                if let Some(slot) = dst.get_mut(off + i) {
+                                    *slot = V::I32(*b as i8 as i32);
+                                }
+                            }
+                        }
+                        return Ok(Some(Some(V::I32(out.len() as i32))));
+                    }
+                    return Ok(Some(Some(byte_arr(vm, &out))));
                 }
                 let out = if algo.to_lowercase().contains("chacha") {
                     chacha20_xor(&key, &iv12[..12.min(iv12.len())], &data).unwrap_or_default()
@@ -36348,6 +36489,46 @@ mod aes_kat_tests {
             };
             assert_eq!(ok2, 0, "bit-flipped {label} signature must not verify");
         }
+    }
+
+    /// RFC 8439 §2.5.2 Poly1305 + §2.8.2 AEAD known-answer vectors
+    /// (cont.7400): the ChaCha20/Poly1305/NoPadding JCA transformation
+    /// was unimplemented (banked since cont.7380-pre) — tink-style
+    /// modern AEAD apps hit it. BigUint poly1305 reduces exactly mod
+    /// 2^130-5; wrong limb/clamp math fails these vectors loudly.
+    #[test]
+    fn chacha20_poly1305_rfc8439_aead_vector() {
+        // §2.5.2 pure poly1305 vector
+        let key = hex("85d6be7857556d337f4452fe42d506a80103808afb0db2fd4abff6af4149f51b");
+        let tag = super::poly1305_mac(&key, b"Cryptographic Forum Research Group");
+        assert_eq!(tag.to_vec(), hex("a8061dc1305136c6c22b8baf0c0127a9"), "poly1305 standalone");
+
+        // §2.8.2 full AEAD vector
+        let key = hex("808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f");
+        let nonce = hex("070000004041424344454647");
+        let aad = hex("50515253c0c1c2c3c4c5c6c7");
+        let pt = b"Ladies and Gentlemen of the class of '99: If I could offer you only one tip for the future, sunscreen would be it.";
+        let want_ct = hex("d31a8d34648e60db7b86afbc53ef7ec2a4aded51296e08fea9e2b5a736ee62d63dbea45e8ca9671282fafb69da92728b1a71de0a9e060b2905d6a5b67ecd3b3692ddbd7f2d778b8c9803aee328091b58fab324e4fad675945585808b4831d7bc3ff4def08e4b7a9de576d26586cec64b6116");
+        let want_tag = hex("1ae10b594f09e26a7e902ecbd0600691");
+
+        let sealed = super::chacha20_poly1305_seal(&key, &nonce, &aad, pt).expect("seal");
+        let mut want = want_ct.clone();
+        want.extend_from_slice(&want_tag);
+        assert_eq!(sealed, want, "AEAD seal must match RFC vector ct‖tag");
+
+        let opened = super::chacha20_poly1305_open(&key, &nonce, &aad, &sealed).expect("open");
+        assert_eq!(opened, pt.to_vec(), "AEAD roundtrip");
+
+        // tag corruption MUST fail — flipping any bit anywhere
+        let mut bad = sealed.clone();
+        let n = bad.len();
+        bad[n - 1] ^= 1;
+        assert!(super::chacha20_poly1305_open(&key, &nonce, &aad, &bad).is_none(), "corrupt tag");
+        let mut bad2 = sealed.clone();
+        bad2[0] ^= 1;
+        assert!(super::chacha20_poly1305_open(&key, &nonce, &aad, &bad2).is_none(), "corrupt ct");
+        // wrong aad fails too
+        assert!(super::chacha20_poly1305_open(&key, &nonce, &[], &sealed).is_none(), "wrong aad");
     }
 
 }
