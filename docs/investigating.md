@@ -46712,3 +46712,5 @@ cont.7383 — hikar correct landscape chrome + correct status telemetry but main
 cont.7384 — onpc mixed: correct receiver chrome + correct not-connected state but heavy overlap (search dialog layering specimen).
 
 cont.7385 — accelerace live-render positive: continuous neon racer gameplay renders correctly (accurate centerline/trees/enemy car/player car glow/pause/score HUD) — tap input triggers countdown restart (state change evidence) but steering direction control unverified/ambiguous — render positive, gameplay not counted.
+
+cont.7386 — maze_squirrel live-render positive: accurate maze tiles/squirrel sprite/collectibles/HUD counters/pause — high-fidelity game render. Movement unverified: tap on tiles and swipe both failed to move the squirrel (control scheme unresolved — render positive, gameplay not counted).
