@@ -1752,12 +1752,56 @@ pub(crate) fn call(
                     }
                 }
                 "getStringArray" => Some(Some(arr(vm, "Ljava/lang/String;", vec![]))),
-                "getKeys" | "keySet" | "containsKey" => Some(match name {
-                    "containsKey" => Some(V::I32(0)),
-                    "keySet" => Some(host(vm, "Ljava/util/Set;", HostState::List(vec![]))),
-                    _ => Some(host(vm, "Ljava/util/Enumeration;", HostState::Empty)),
-                }),
-                "getObject" => Some(Some(V::Ref(0))),
+                "getKeys" | "keySet" | "containsKey" => {
+                    // Real key views over the bundle's map — the constant
+                    // empty answers made key enumeration invisible
+                    // (config-driven UIs iterating bundle keys rendered
+                    // nothing) and containsKey lied for every loaded key
+                    // (defect #78).
+                    let h = match args.first() {
+                        Some(V::Ref(hh)) => *hh,
+                        _ => 0,
+                    };
+                    let keys: Vec<V> = match vm.heap.get(h) {
+                        Some(Obj::Host {
+                            state: HostState::Map(entries),
+                            ..
+                        }) => entries.iter().map(|(k, _)| *k).collect(),
+                        _ => vec![],
+                    };
+                    Some(match name {
+                        "containsKey" => {
+                            let key = args.get(1).copied().unwrap_or(V::Ref(0));
+                            let hit = map_get(vm, h, key);
+                            Some(V::I32(match hit {
+                                Some(v) if !is_null(v) => 1,
+                                _ => 0,
+                            }))
+                        }
+                        "keySet" => Some(host(vm, "Ljava/util/Set;", HostState::List(keys))),
+                        // getKeys is an Enumeration — the shared
+                        // iteration lane reads HostState::Iter(items,pos).
+                        _ => Some(host(
+                            vm,
+                            "Ljava/util/Enumeration;",
+                            HostState::Iter(std::rc::Rc::new(keys), 0),
+                        )),
+                    })
+                }
+                "getObject" => {
+                    // Real map lookup mirroring getString — constant null
+                    // starved every object-valued resource (defect #79).
+                    let h = args.first().copied().unwrap_or(V::Ref(0));
+                    let key = args.get(1).copied().unwrap_or(V::Ref(0));
+                    let hit = map_get(vm, match h { V::Ref(hh) => hh, _ => 0 }, key);
+                    match hit {
+                        Some(v) if !is_null(v) => Some(Some(v)),
+                        _ => {
+                            let k = sv(vm, key).unwrap_or_default();
+                            Some(Some(jstr(vm, &k)))
+                        }
+                    }
+                }
                 _ => None,
             }
         } else if class == "Ljava/util/Currency;" {
@@ -5258,6 +5302,104 @@ mod currency_tests {
 }
 
 #[cfg(test)]
+mod resource_bundle_tests {
+    use super::*;
+
+    fn bundle_vm() -> (crate::Vm, V) {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let k1 = crate::jdk::jstr(&mut vm, "alpha");
+        let v1 = crate::jdk::jstr(&mut vm, "one");
+        let k2 = crate::jdk::jstr(&mut vm, "beta");
+        let v2 = crate::jdk::jstr(&mut vm, "two");
+        let b = crate::jdk::host(
+            &mut vm,
+            "Ljava/util/PropertyResourceBundle;",
+            HostState::Map(vec![(k1, v1), (k2, v2)]),
+        );
+        (vm, b)
+    }
+
+    /// defect #78 pin: containsKey answers truthfully for loaded keys.
+    #[test]
+    fn bundle_contains_key_true_for_loaded_key() {
+        let (mut vm, b) = bundle_vm();
+        let key = crate::jdk::jstr(&mut vm, "alpha");
+        let r = crate::jdk::call(
+            &mut vm,
+            "Ljava/util/PropertyResourceBundle;",
+            "containsKey",
+            "",
+            &[b, key],
+        );
+        assert!(matches!(r, Ok(Some(Some(V::I32(1))))), "loaded key must be present");
+    }
+
+    #[test]
+    fn bundle_contains_key_false_for_missing() {
+        let (mut vm, b) = bundle_vm();
+        let key = crate::jdk::jstr(&mut vm, "gamma");
+        let r = crate::jdk::call(
+            &mut vm,
+            "Ljava/util/PropertyResourceBundle;",
+            "containsKey",
+            "",
+            &[b, key],
+        );
+        assert!(matches!(r, Ok(Some(Some(V::I32(0))))), "missing key must be absent");
+    }
+
+    /// defect #78 pin: keySet enumerates the real keys.
+    #[test]
+    fn bundle_key_set_carries_loaded_keys() {
+        let (mut vm, b) = bundle_vm();
+        let r = crate::jdk::call(
+            &mut vm,
+            "Ljava/util/PropertyResourceBundle;",
+            "keySet",
+            "",
+            &[b],
+        );
+        match r {
+            Ok(Some(Some(V::Ref(h)))) => match vm.heap.get(h) {
+                Some(crate::Obj::Host { state: HostState::List(items), .. }) => {
+                    assert_eq!(items.len(), 2, "keySet must carry both keys");
+                }
+                _ => panic!("keySet must be a list-backed set"),
+            },
+            _ => panic!("keySet unresolved"),
+        }
+    }
+
+    /// defect #79 pin: getObject performs the real lookup.
+    #[test]
+    fn bundle_get_object_reads_back_value() {
+        let (mut vm, b) = bundle_vm();
+        let key = crate::jdk::jstr(&mut vm, "beta");
+        let r = crate::jdk::call(
+            &mut vm,
+            "Ljava/util/PropertyResourceBundle;",
+            "getObject",
+            "",
+            &[b, key],
+        );
+        match r {
+            Ok(Some(Some(v))) => {
+                assert_eq!(sv(&mut vm, v).unwrap_or_default(), "two");
+            }
+            _ => panic!("getObject must read back the value"),
+        }
+    }
+}
+
 mod util_tests {
     /// defect #44 pin (cont.7609): Timer.schedule(task, Date) must fire
     /// AT THE DATE — the overload was read through the scalar path
