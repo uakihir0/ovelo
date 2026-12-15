@@ -20,7 +20,7 @@ cd "$(dirname "$0")/.."
 cargo build -q -p ovelo-cli 2>/dev/null
 pkill -f "ovelo run" 2>/dev/null || true
 sleep 1
-if [ ! -d "$HOME/.ovelo/store/apps/io.apkrun.fixture.reflectrepro@a2f3893391ae70e6" ]; then
+if ! ls -d "$HOME/.ovelo/store/apps/io.apkrun.fixture.reflectrepro@"* >/dev/null 2>&1; then
     echo "HARNESS: reflectrepro fixture not installed in the store"
     exit 2
 fi

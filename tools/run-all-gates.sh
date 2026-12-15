@@ -2,7 +2,7 @@
 # run-all-gates.sh — every deterministic end-to-end regression gate in
 # sequence (cont.318). Run on an otherwise-idle machine: the canonical
 # sweep is wall-clock sensitive (cont.306 addendum). Expect 35-50 minutes
-# (18 gates as of cont.7321; machine contention stretches it further).
+# (19 gates as of cont.7405; machine contention stretches it further).
 #
 # usage: tools/run-all-gates.sh
 # exit nonzero if any gate fails; prints a summary at the end
@@ -62,6 +62,7 @@ run reviewer bash tools/reviewer-verify.sh
 # closure): corruption in the lexer refill machinery passes every UI gate
 # but breaks real JSON parsing — exact-content assertion required.
 run kser-stream bash tools/kser-stream-verify.sh
+run coroshapes bash tools/coroshapes-verify.sh
 run fossbrowser bash tools/fossbrowser-verify.sh
 echo "=== gate summary ==="
 printf "%b\n" "$results"
