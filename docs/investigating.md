@@ -47127,3 +47127,5 @@ cont.7515 — NIO channel networking implemented (blocking-mode subset): the con
 cont.7532 — gruzzolo high-fidelity onboarding (exact gradient feature cards); sigseg worldmap landscape shell but map canvas blank (bitmap-canvas family); motioneyeclient/ulogger dense dark.
 
 cont.7515b — Channel ByteBuffer-window fidelity pinned: nio_channel_read_write_use_real_bytebuffer_windows proves channel IO honors real ByteBuffer.allocate slot-backed windows (base/pos/limit pseudos) — position advances exactly by the transfer count, bytes land at base+pos. The first pin used raw arrays which double as backing stores; guest code allocates real buffers, and the window arithmetic is the divergence-prone part. Also hardened in the same commit series: SocketChannel.open(addr) eager connect per the java contract (static arg shape — no receiver), NetworkChannel setOption/getOption/supportedOptions surface, shutdownInput/Output chaining. Suite 1603 green.
+
+cont.7533 — wave: gtfsrealtimemap/FindMyBus exact onboarding with emoji (needs feed URL setup, deep chain impractical); opensecretsanta/scalelauncher render; onelist/onelist blank.
