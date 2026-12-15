@@ -739,6 +739,19 @@ fn date_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             Some(Some(V::I32(s as i32)))
         }
         "hashCode" => Some(Some(V::I32((ms ^ (ms >> 32)) as i32))),
+        // Static Date.parse(String) — deprecated but still used by apps
+        // for HTTP dates and repo timestamps. Stubbed it returned 0-ish
+        // garbage that poisoned F-Droid's update-shortcircuit logic
+        // (RepoUpdateWorker started, compared dates, never fetched).
+        "parse" => {
+            let v = match args.first() {
+                Some(V::Ref(r)) if *r != 0 => {
+                    s(vm, *r).map(|t| parse_date(&t)).unwrap_or(0)
+                }
+                _ => 0,
+            };
+            Some(Some(V::I64(v)))
+        }
         _ => None,
     })
 }

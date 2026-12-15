@@ -13403,6 +13403,7 @@ mod unmodifiable_tests {
     }
 }
 
+#[cfg(test)]
 mod secure_random_seed_tests {
     use super::*;
 
@@ -13457,6 +13458,7 @@ mod secure_random_seed_tests {
     }
 }
 
+#[cfg(test)]
 mod map_merge_tests {
     use ovelo_dex::testdex::*;
 
