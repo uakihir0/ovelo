@@ -5735,6 +5735,15 @@ fn collections_static(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
                 V::Ref(h) => list_snapshot(vm, h).unwrap_or_default(),
                 _ => vec![],
             };
+            // java: NoSuchElementException for an empty collection —
+            // returning null instead collapsed into downstream NPEs far
+            // from the actual contract violation (defect #129).
+            if l.is_empty() {
+                return Err(vm.throw_builtin(
+                    "Ljava/util/NoSuchElementException;",
+                    "min/max of empty collection",
+                ));
+            }
             let mut best: Option<V> = None;
             for b in l {
                 best = Some(match best {
@@ -13802,6 +13811,143 @@ mod unmodifiable_tests {
 }
 
 #[cfg(test)]
+mod collections_util_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn cvm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const COLS: &str = "Ljava/util/Collections;";
+    const AL: &str = "Ljava/util/ArrayList;";
+
+    fn list_of(vm: &mut crate::Vm, items: &[&str]) -> V {
+        let l = host(vm, AL, HostState::List(vec![]));
+        for x in items {
+            let xx = jstr(vm, x);
+            let _ = crate::jdk::call(vm, AL, "add", "(Ljava/lang/Object;)Z", &[l, xx]);
+        }
+        l
+    }
+
+    fn get_s(vm: &mut crate::Vm, l: V, i: i32) -> String {
+        let g = crate::jdk::call(vm, AL, "get", "(I)Ljava/lang/Object;", &[l, V::I32(i)]);
+        match g {
+            Ok(Some(Some(v))) => v_to_s(vm, v),
+            _ => "?".into(),
+        }
+    }
+
+    /// reverse reverses in place.
+    #[test]
+    fn probe_reverse() {
+        let mut vm = cvm();
+        let l = list_of(&mut vm, &["a", "b", "c"]);
+        let _ = crate::jdk::call(&mut vm, COLS, "reverse", "(Ljava/util/List;)V", &[l]);
+        assert_eq!(get_s(&mut vm, l, 0), "c");
+        assert_eq!(get_s(&mut vm, l, 2), "a");
+    }
+
+    /// rotate by positive distance shifts right.
+    #[test]
+    fn probe_rotate() {
+        let mut vm = cvm();
+        let l = list_of(&mut vm, &["a", "b", "c", "d"]);
+        let _ = crate::jdk::call(&mut vm, COLS, "rotate", "(Ljava/util/List;I)V", &[l, V::I32(1)]);
+        assert_eq!(get_s(&mut vm, l, 0), "d", "rotate right by 1: last becomes first");
+        assert_eq!(get_s(&mut vm, l, 1), "a");
+    }
+
+    /// sort orders ascending.
+    #[test]
+    fn probe_sort() {
+        let mut vm = cvm();
+        let l = list_of(&mut vm, &["c", "a", "b"]);
+        let _ = crate::jdk::call(&mut vm, COLS, "sort", "(Ljava/util/List;)V", &[l]);
+        assert_eq!(get_s(&mut vm, l, 0), "a");
+        assert_eq!(get_s(&mut vm, l, 2), "c");
+    }
+
+    /// binarySearch on sorted list finds the index.
+    #[test]
+    fn probe_binary_search_found() {
+        let mut vm = cvm();
+        let l = list_of(&mut vm, &["a", "b", "c"]);
+        let k = jstr(&mut vm, "b");
+        let r = crate::jdk::call(&mut vm, COLS, "binarySearch", "(Ljava/util/List;Ljava/lang/Object;)I", &[l, k]);
+        assert!(matches!(r, Ok(Some(Some(V::I32(1))))), "index 1");
+    }
+
+    /// binarySearch missing returns negative insertion-point encoding.
+    #[test]
+    fn probe_binary_search_missing_negative() {
+        let mut vm = cvm();
+        let l = list_of(&mut vm, &["a", "b", "c"]);
+        let k = jstr(&mut vm, "bb");
+        let r = crate::jdk::call(&mut vm, COLS, "binarySearch", "(Ljava/util/List;Ljava/lang/Object;)I", &[l, k]);
+        match r {
+            Ok(Some(Some(V::I32(i)))) => assert!(i < 0, "missing key negative, got {i}"),
+            _ => panic!("binarySearch unresolved"),
+        }
+    }
+
+    /// frequency counts occurrences.
+    #[test]
+    fn probe_frequency() {
+        let mut vm = cvm();
+        let l = list_of(&mut vm, &["a", "b", "a", "a"]);
+        let k = jstr(&mut vm, "a");
+        let r = crate::jdk::call(&mut vm, COLS, "frequency", "(Ljava/util/Collection;Ljava/lang/Object;)I", &[l, k]);
+        assert!(matches!(r, Ok(Some(Some(V::I32(3))))), "frequency 3");
+    }
+
+    /// disjoint true for no common elements.
+    #[test]
+    fn probe_disjoint() {
+        let mut vm = cvm();
+        let l1 = list_of(&mut vm, &["a", "b"]);
+        let l2 = list_of(&mut vm, &["c", "d"]);
+        let r = crate::jdk::call(&mut vm, COLS, "disjoint", "(Ljava/util/Collection;Ljava/util/Collection;)Z", &[l1, l2]);
+        assert!(matches!(r, Ok(Some(Some(V::I32(1))))), "disjoint true");
+    }
+
+    /// min/max return the extremes.
+    #[test]
+    fn probe_min_max() {
+        let mut vm = cvm();
+        let l = list_of(&mut vm, &["c", "a", "b"]);
+        let rmin = crate::jdk::call(&mut vm, COLS, "min", "(Ljava/util/Collection;)Ljava/lang/Object;", &[l]);
+        let rmax = crate::jdk::call(&mut vm, COLS, "max", "(Ljava/util/Collection;)Ljava/lang/Object;", &[l]);
+        match rmin {
+            Ok(Some(Some(v))) => assert_eq!(v_to_s(&mut vm, v), "a", "min is a"),
+            _ => panic!("min unresolved"),
+        }
+        match rmax {
+            Ok(Some(Some(v))) => assert_eq!(v_to_s(&mut vm, v), "c", "max is c"),
+            _ => panic!("max unresolved"),
+        }
+    }
+
+    /// java contract: min of empty collection throws NoSuchElementException.
+    #[test]
+    fn probe_min_empty_throws() {
+        let mut vm = cvm();
+        let l = list_of(&mut vm, &[]);
+        let r = crate::jdk::call(&mut vm, COLS, "min", "(Ljava/util/Collection;)Ljava/lang/Object;", &[l]);
+        assert!(matches!(r, Err(_)), "min empty must throw");
+    }
+}
+
 mod map_null_probe_tests {
     use crate::jdk::*;
     use crate::V;
