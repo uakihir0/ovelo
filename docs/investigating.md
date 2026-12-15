@@ -46519,3 +46519,5 @@ cont.7321 — interpreter_throw_inside_jni_call_becomes_pending pin GREEN first-
 cont.7336 — countforme high-fidelity interval timer render + correct derived arithmetic (10:00 block / 1:00 cycle = 10 cycles computed correctly) but START hit-negative.
 
 cont.7322 — virtual_dispatch_through_jni_resolves_override pin GREEN first-try (jni.rs +1, suite ~1487): base-class mid dispatches to actual subclass override through JNI — Android callback pattern secured. Next: deep rotation; candidates: double/float jvalue bit conversion, string object method invocation (length() on jstring), or static field Get/SetStaticIntField roundtrip.
+
+cont.7337 — F-Droid regression evidence (user-noted: app list previously rendered): correct chrome (app bar + icons + 3-tab nav) + correct scrim/dialog render ("New F-Droid changed app hiding") BUT (1) scrim tap does not dismiss dialog — dialog-scrim hit-negative specimen, (2) "Fetching app repositories…" never completes within 150s — repo-fetch stall, no network errors in log. Previously-working app list regression confirmed reproducible; two independent defects gate it (dialog dismissal + repo fetch).
