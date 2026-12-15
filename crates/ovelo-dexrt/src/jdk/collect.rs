@@ -4803,6 +4803,26 @@ fn map_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
             let prev = map_put(vm, h, args[1], args[2]);
             Some(Some(prev.unwrap_or(V::Ref(0))))
         }
+        "replace" => {
+            // (key, value): unconditional swap answering the previous
+            // value — but ONLY when the key is already mapped (java:
+            // replace never creates entries). (key, old, new): the
+            // conditional form answering boolean.
+            if args.len() >= 4 {
+                let cur = map_get(vm, h, args[1]);
+                let hit = cur.is_some_and(|c| value_eq(vm, c, args[2]));
+                if hit {
+                    map_put(vm, h, args[1], args[3]);
+                }
+                Some(Some(V::I32(hit as i32)))
+            } else {
+                let prev = map_get(vm, h, args[1]);
+                if prev.is_some() {
+                    map_put(vm, h, args[1], args[2]);
+                }
+                Some(Some(prev.unwrap_or(V::Ref(0))))
+            }
+        }
         "putIfAbsent" => {
             let prev = map_get(vm, h, args[1]);
             if prev.is_none() {
@@ -4885,7 +4905,19 @@ fn map_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
                     .unwrap_or_default();
                 eprintln!("[map] get h={h} key={ks} -> {hit} @{caller}");
             }
-            if name == "remove" || name == "removeObject" {
+            if (name == "remove" || name == "removeObject") && args.len() >= 3 {
+                // ConcurrentMap.remove(key, value) — conditional form:
+                // the entry drops ONLY when the mapped value equals, and
+                // the answer is boolean. The unconditional form's value
+                // answer never applies here (a logic gate, not just race
+                // protection — guests branch on the boolean).
+                let cur = map_get(vm, h, args[1]);
+                let hit = cur.is_some_and(|c| value_eq(vm, c, args[2]));
+                if hit {
+                    map_remove(vm, h, args[1]);
+                }
+                Some(Some(V::I32(hit as i32)))
+            } else if name == "remove" || name == "removeObject" {
                 Some(Some(map_remove(vm, h, args[1]).unwrap_or(V::Ref(0))))
             } else {
                 // Primitive-valued sparse maps return a numeric default on a
@@ -17387,6 +17419,92 @@ mod atomic_probe_tests {
         let g = crate::jdk::call(&mut vm, "Ljava/util/concurrent/ConcurrentHashMap;", "get", "", &[m, k]);
         match g {
             Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).as_deref(), Some("v1"), "value unchanged after failed putIfAbsent"),
+            _ => panic!("get unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod chm_conditional_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    const CHM: &str = "Ljava/util/concurrent/ConcurrentHashMap;";
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// remove(key, value) removes ONLY when the mapped value equals —
+    /// the conditional form is a logic gate, not just race protection.
+    #[test]
+    fn probe_chm_conditional_remove() {
+        let mut vm = avm();
+        let m = host(&mut vm, CHM, HostState::Map(vec![]));
+        let k = jstr(&mut vm, "k");
+        let v1 = jstr(&mut vm, "v1");
+        let v2 = jstr(&mut vm, "v2");
+        let _ = crate::jdk::call(&mut vm, CHM, "put", "", &[m, k, v1]);
+        // wrong value: must NOT remove, returns false
+        let r = crate::jdk::call(&mut vm, CHM, "remove", "(Ljava/lang/Object;Ljava/lang/Object;)Z", &[m, k, v2]);
+        match r {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "mismatched conditional remove answers false"),
+            _ => panic!("conditional remove unresolved"),
+        }
+        // entry survives
+        match crate::jdk::call(&mut vm, CHM, "get", "", &[m, k]) {
+            Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).as_deref(), Some("v1"), "entry survives mismatched remove"),
+            _ => panic!("get unresolved"),
+        }
+        // right value: removes, returns true
+        let r2 = crate::jdk::call(&mut vm, CHM, "remove", "(Ljava/lang/Object;Ljava/lang/Object;)Z", &[m, k, v1]);
+        match r2 {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "matched conditional remove answers true"),
+            _ => panic!("conditional remove unresolved"),
+        }
+        match crate::jdk::call(&mut vm, CHM, "get", "", &[m, k]) {
+            Ok(Some(Some(v))) => assert!(matches!(v, V::Ref(0) | V::I32(0)), "entry gone after matched remove"),
+            _ => panic!("get unresolved"),
+        }
+    }
+
+    /// replace(key, old, new) swaps only on a value match.
+    #[test]
+    fn probe_chm_conditional_replace() {
+        let mut vm = avm();
+        let m = host(&mut vm, CHM, HostState::Map(vec![]));
+        let k = jstr(&mut vm, "k");
+        let v1 = jstr(&mut vm, "v1");
+        let v2 = jstr(&mut vm, "v2");
+        let v3 = jstr(&mut vm, "v3");
+        let _ = crate::jdk::call(&mut vm, CHM, "put", "", &[m, k, v1]);
+        // wrong old: no swap, false
+        let r = crate::jdk::call(&mut vm, CHM, "replace", "(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)Z", &[m, k, v2, v3]);
+        match r {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "mismatched replace false"),
+            _ => panic!("conditional replace unresolved"),
+        }
+        match crate::jdk::call(&mut vm, CHM, "get", "", &[m, k]) {
+            Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).as_deref(), Some("v1"), "value unchanged"),
+            _ => panic!("get unresolved"),
+        }
+        // right old: swap, true
+        let r2 = crate::jdk::call(&mut vm, CHM, "replace", "(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)Z", &[m, k, v1, v3]);
+        match r2 {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "matched replace true"),
+            _ => panic!("conditional replace unresolved"),
+        }
+        match crate::jdk::call(&mut vm, CHM, "get", "", &[m, k]) {
+            Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).as_deref(), Some("v3"), "value swapped"),
             _ => panic!("get unresolved"),
         }
     }

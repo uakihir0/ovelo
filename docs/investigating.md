@@ -49485,3 +49485,15 @@ but clickview Skip does not advance — compose hitframe family again
 classic tree). birday dove artwork accurate. waterreminder blank +
 magenta blob (the tint evidence). gotosleep NOWIN. sidestep/drinkable
 render. yarc pending classification.
+
+cont.7825 (defect: ConcurrentMap conditional remove/replace violated):
+remove(key, value) deleted the entry UNCONDITIONALLY — the boolean
+gate every concurrent structure branches on was decoration, and the
+entry vanished even when the caller's expected value mismatched.
+replace(key, old, new) was entirely unresolved (falling through to
+null), and replace(key, value) missing. All three implemented exactly:
+conditional forms answer the boolean and mutate only on a value match;
+the two-arg replace never creates entries (java). Failing-first pins
+for the mismatch/match boundaries both directions. Census:
+instantiate lane re-confirmed at floor (0.01 allocs, 257ns). Suite
+2231 green.
