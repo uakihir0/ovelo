@@ -41522,6 +41522,222 @@ mod file_roundtrip_probe_tests {
 }
 
 #[cfg(test)]
+mod bytebuffer_probe_tests2 {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn bbvm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const BB: &str = "Ljava/nio/ByteBuffer;";
+
+    fn bb(vm: &mut crate::Vm, cap: i32) -> V {
+        let r = crate::jdk::call(vm, BB, "allocate", "(I)Ljava/nio/ByteBuffer;", &[V::I32(cap)]);
+        match r {
+            Ok(Some(Some(b))) => b,
+            _ => V::Ref(0),
+        }
+    }
+
+    /// allocate sets capacity and position zero.
+    #[test]
+    fn probe_bb_allocate_state() {
+        let mut vm = bbvm();
+        let b = bb(&mut vm, 16);
+        let cap = crate::jdk::call(&mut vm, BB, "capacity", "()I", &[b]);
+        let pos = crate::jdk::call(&mut vm, BB, "position", "()I", &[b]);
+        assert!(matches!(cap, Ok(Some(Some(V::I32(16))))), "capacity 16");
+        assert!(matches!(pos, Ok(Some(Some(V::I32(0))))), "position 0");
+    }
+
+    /// remaining tracks limit-position.
+    #[test]
+    fn probe_bb_remaining() {
+        let mut vm = bbvm();
+        let b = bb(&mut vm, 8);
+        let _ = crate::jdk::call(&mut vm, BB, "put", "(B)Ljava/nio/ByteBuffer;", &[b, V::I32(1)]);
+        let _ = crate::jdk::call(&mut vm, BB, "flip", "()Ljava/nio/Buffer;", &[b]);
+        let r = crate::jdk::call(&mut vm, BB, "remaining", "()I", &[b]);
+        assert!(matches!(r, Ok(Some(Some(V::I32(1))))), "remaining 1");
+    }
+}
+
+mod file_path_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn fpvm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const F: &str = "Ljava/io/File;";
+
+    fn file(vm: &mut crate::Vm, path: &str) -> V {
+        host(vm, F, HostState::Path(path.to_string()))
+    }
+
+    /// getName returns final component.
+    #[test]
+    fn probe_file_getname() {
+        let mut vm = fpvm();
+        let f = file(&mut vm, "/a/b/c.txt");
+        let r = crate::jdk::call(&mut vm, F, "getName", "()Ljava/lang/String;", &[f]);
+        match r {
+            Ok(Some(Some(n))) => assert_eq!(v_to_s(&mut vm, n), "c.txt"),
+            _ => panic!("getName unresolved"),
+        }
+    }
+
+    /// getParent strips final component.
+    #[test]
+    fn probe_file_getparent() {
+        let mut vm = fpvm();
+        let f = file(&mut vm, "/a/b/c.txt");
+        let r = crate::jdk::call(&mut vm, F, "getParent", "()Ljava/lang/String;", &[f]);
+        match r {
+            Ok(Some(Some(n))) => assert_eq!(v_to_s(&mut vm, n), "/a/b"),
+            _ => panic!("getParent unresolved"),
+        }
+    }
+
+    /// isAbsolute true for leading slash.
+    #[test]
+    fn probe_file_isabsolute() {
+        let mut vm = fpvm();
+        let abs = file(&mut vm, "/x/y");
+        let rel = file(&mut vm, "x/y");
+        let r1 = crate::jdk::call(&mut vm, F, "isAbsolute", "()Z", &[abs]);
+        let r2 = crate::jdk::call(&mut vm, F, "isAbsolute", "()Z", &[rel]);
+        assert!(matches!(r1, Ok(Some(Some(V::I32(1))))), "absolute true");
+        assert!(matches!(r2, Ok(Some(Some(V::I32(0))))), "relative false");
+    }
+
+    /// exists false for nonexistent path.
+    #[test]
+    fn probe_file_exists_false() {
+        let mut vm = fpvm();
+        let f = file(&mut vm, "/nonexistent-ovelo-probe-path-12345");
+        let r = crate::jdk::call(&mut vm, F, "exists", "()Z", &[f]);
+        assert!(matches!(r, Ok(Some(Some(V::I32(0))))), "nonexistent is false");
+    }
+}
+
+mod datainput_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn divm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const DOS: &str = "Ljava/io/DataOutputStream;";
+    const DIS: &str = "Ljava/io/DataInputStream;";
+    const BAOS: &str = "Ljava/io/ByteArrayOutputStream;";
+    const BAIS: &str = "Ljava/io/ByteArrayInputStream;";
+
+    /// writeInt/readInt roundtrip big-endian.
+    #[test]
+    fn probe_dataint_roundtrip() {
+        let mut vm = divm();
+        let baos = host(&mut vm, BAOS, HostState::Bytes(std::rc::Rc::new(vec![]), 0));
+        let dos = host(&mut vm, DOS, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, DOS, "<init>", "(Ljava/io/OutputStream;)V", &[dos, baos]);
+        let _ = crate::jdk::call(&mut vm, DOS, "writeInt", "(I)V", &[dos, V::I32(0x01020304)]);
+        let raw = crate::jdk::call(&mut vm, BAOS, "toByteArray", "()[B", &[baos]);
+        let bais = host(&mut vm, BAIS, HostState::Empty);
+        if let Ok(Some(Some(bytes))) = raw {
+            let _ = crate::jdk::call(&mut vm, BAIS, "<init>", "([B)V", &[bais, bytes]);
+        }
+        let dis = host(&mut vm, DIS, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, DIS, "<init>", "(Ljava/io/InputStream;)V", &[dis, bais]);
+        let r = crate::jdk::call(&mut vm, DIS, "readInt", "()I", &[dis]);
+        assert!(matches!(r, Ok(Some(Some(V::I32(0x01020304))))), "int roundtrip");
+    }
+
+    /// writeLong/readLong roundtrip.
+    #[test]
+    fn probe_datalong_roundtrip() {
+        let mut vm = divm();
+        let baos = host(&mut vm, BAOS, HostState::Bytes(std::rc::Rc::new(vec![]), 0));
+        let dos = host(&mut vm, DOS, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, DOS, "<init>", "(Ljava/io/OutputStream;)V", &[dos, baos]);
+        let _ = crate::jdk::call(&mut vm, DOS, "writeLong", "(J)V", &[dos, V::I64(0x0102030405060708)]);
+        let raw = crate::jdk::call(&mut vm, BAOS, "toByteArray", "()[B", &[baos]);
+        let bais = host(&mut vm, BAIS, HostState::Empty);
+        if let Ok(Some(Some(bytes))) = raw {
+            let _ = crate::jdk::call(&mut vm, BAIS, "<init>", "([B)V", &[bais, bytes]);
+        }
+        let dis = host(&mut vm, DIS, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, DIS, "<init>", "(Ljava/io/InputStream;)V", &[dis, bais]);
+        let r = crate::jdk::call(&mut vm, DIS, "readLong", "()J", &[dis]);
+        assert!(matches!(r, Ok(Some(Some(V::I64(0x0102030405060708))))), "long roundtrip");
+    }
+
+    /// java contract: readInt past EOF throws EOFException.
+    #[test]
+    fn probe_read_past_eof_throws() {
+        let mut vm = divm();
+        let empty = vm.alloc_array("B", vec![]);
+        let bais = host(&mut vm, BAIS, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, BAIS, "<init>", "([B)V", &[bais, empty]);
+        let dis = host(&mut vm, DIS, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, DIS, "<init>", "(Ljava/io/InputStream;)V", &[dis, bais]);
+        let r = crate::jdk::call(&mut vm, DIS, "readInt", "()I", &[dis]);
+        assert!(matches!(r, Err(_)), "read past EOF must throw EOFException");
+    }
+
+    /// writeUTF/readUTF roundtrip with length prefix.
+    #[test]
+    fn probe_datautf_roundtrip() {
+        let mut vm = divm();
+        let baos = host(&mut vm, BAOS, HostState::Bytes(std::rc::Rc::new(vec![]), 0));
+        let dos = host(&mut vm, DOS, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, DOS, "<init>", "(Ljava/io/OutputStream;)V", &[dos, baos]);
+        let s = jstr(&mut vm, "hello utf");
+        let _ = crate::jdk::call(&mut vm, DOS, "writeUTF", "(Ljava/lang/String;)V", &[dos, s]);
+        let raw = crate::jdk::call(&mut vm, BAOS, "toByteArray", "()[B", &[baos]);
+        let bais = host(&mut vm, BAIS, HostState::Empty);
+        if let Ok(Some(Some(bytes))) = raw {
+            let _ = crate::jdk::call(&mut vm, BAIS, "<init>", "([B)V", &[bais, bytes]);
+        }
+        let dis = host(&mut vm, DIS, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, DIS, "<init>", "(Ljava/io/InputStream;)V", &[dis, bais]);
+        let r = crate::jdk::call(&mut vm, DIS, "readUTF", "()Ljava/lang/String;", &[dis]);
+        match r {
+            Ok(Some(Some(v))) => assert_eq!(v_to_s(&mut vm, v), "hello utf"),
+            _ => panic!("readUTF unresolved"),
+        }
+    }
+}
+
 mod regex_group_probe_tests {
     use crate::jdk::*;
     use crate::V;
@@ -41602,7 +41818,7 @@ mod regex_group_probe_tests {
         let m = matcher(&mut vm, "(a)", "a");
         let _ = crate::jdk::call(&mut vm, MTC, "find", "()Z", &[m]);
         let r = crate::jdk::call(&mut vm, MTC, "group", "(I)Ljava/lang/String;", &[m, V::I32(5)]);
-        assert!(matches!(r, Err(_)), "group(5) must throw");
+        assert!(r.is_err(), "group(5) must throw");
     }
 
     /// matches() anchors the whole input — "abc" does not match "b".
@@ -41624,6 +41840,7 @@ mod regex_group_probe_tests {
     }
 }
 
+#[cfg(test)]
 mod datastream_probe_tests {
     use crate::jdk::*;
     use crate::V;

@@ -48902,3 +48902,96 @@ listener+invalidate+render cycle — the deepest shared wall behind
 "async fill never completes" and "tap does nothing" observations
 everywhere. Lane note: interaction responsiveness, not just boot
 latency, is dominated by interpreter throughput.
+
+cont.7790: datastream + legacy-collection contract probes all healthy — DataOutput/InputStream int/long/UTF big-endian roundtrips, EOF read throws EOFException; Vector elementAt/addElement legacy API, Enumeration walk/exhaustion, Stack peek-non-destructive/empty-pop-EmptyStackException, Hashtable roundtrip + null-value rejection. Saturation evidence continues to accumulate: the defect-discovery rate across core-java contract probing has collapsed (last 6 batches fully green on first pass except #130-#132).
+
+## cont.7789 — Uri.getQueryParameters plural: the type-safe navigation root cause
+
+**Symptom chain**: every compose app using type-safe navigation (K-9
+onboarding among them) died at graph creation with `navigation
+destination <filled-route> is not a direct child of this NavGraph`.
+8+ input gates failed in r41 with this single leaf.
+
+**Root cause**: `android.net.Uri.getQueryParameters` (PLURAL) had no
+implementation arm in the Uri dispatch. The singular `getQueryParameter`,
+`getQueryParameterNames`, and `getPathSegments` all had correct AOSP
+implementations, but the plural fell through to the trailing else that
+returns the raw query substring as a java/lang/String — type-confusing
+the `List<String>` return slot. androidx navigation's
+`NavDeepLink.parseQuery` calls `uri.getQueryParameters(paramName)` on the
+route PATTERN to scan values for `{arg}` placeholders; the garbled return
+meant the placeholder scan never fired, so every query-arg deep link was
+built with an empty argument list and a wrong regex (the escaped literal
+instead of the capture group). `matchRoute` then always answered null for
+filled routes carrying query arguments, and `NavGraphNavigator` rejected
+the type-safe start destination. Path-arg routes were unaffected — the
+bisecting control probe (`pathhome/{id}` with filled start `pathhome/7`)
+navigated cleanly, which confined the leaf to the query machinery before
+the reflective autopsy exposed the corrupt ParamQuery state.
+
+**Why the probes missed it for so long**: every primitive replication —
+regex construction, `Regex.escape`, scheme detection, Uri roundtrip,
+even `getQueryParameter` singular — behaves correctly in isolation. The
+chain only breaks inside the androidx-internal use of the PLURAL variant.
+The decisive instrument was reading the real NavDeepLink's private fields
+reflectively in-process (`paramRegex=[\QaccountId\E] args=[]` — visibly
+wrong versus the expected `([\s\S]+?)?$` capture shape), then replicating
+the exact plural call. Lesson: when primitive replication keeps passing
+but the real chain fails, reflectively autopsy the REAL objects' internal
+state — the corruption is visible in the intermediates even when every
+input and output looks right.
+
+**Fix**: proper AOSP plural implementation — decoded values for every
+occurrence of the key in order, null entries for bare keys, empty list
+for absent keys, query terminated at the fragment. Verification: fixture
+lands all three NavHost shapes (type-safe object route, string route with
+query placeholders, path-arg control) plus the runtime navigate() to a
+second type-safe destination. Regression gate: tools/tsnav-verify.sh.
+
+**Blast radius**: beyond navigation, any app iterating repeated query
+parameters (`?a=1&a=2`) or using the plural API at all read garbage. Uri
+is one of the most framework-central types; this class of
+singular-implemented/plural-missing asymmetry is worth auditing for
+across the android.net surface.
+
+cont.7791: ByteBuffer allocate-state (capacity/position-zero) and remaining-tracking healthy — the pre-existing bytebuffer_probe_tests already covered put-advance/flip/overflow/underflow/endian/clear. Harness trap hit AGAIN: duplicate mod name bytebuffer_probe_tests (pre-existing at io.rs) — grep for mod names before adding probes.
+
+## cont.7790 — K-9 onboarding unblocked end-to-end; interpreter loop hoisting batch
+
+**K-9 verification**: with the Uri.getQueryParameters plural fix
+(cont.7789) the typing gate passes on the real app — K-9's type-safe
+onboarding graph composes, the email field accepts input, and 16/16
+scripted keystroke events land with the OCR-read field showing the typed
+address. The r41 mass failure wave (12/21, all K-9/notes input gates)
+traced to this single leaf; gates that exercise plain string navigation
+were never affected because feeder-style path-arg routes match through a
+different regex shape that never consults the plural API.
+
+**Interpreter loop-invariant hoisting** (5c6d81bed, journaled here for
+the record): exec_frame_loop read three OnceLock-static environment
+gates (worker quantum, activation accounting, clinit-suspend) plus
+re-derived the quantum inside the per-instruction dispatch path; step()
+read four debug-flag environment variables per instruction through
+separate OnceLock layers. Every interpreted instruction paid 3-4 extra
+atomic loads and branch chains. Hoisted: quantum is read once per frame
+entry and re-read only on resume; the four step() debug flags are
+consolidated into a single bitmask OnceLock read once. Semantics-neutral
+— the flags are process-lifetime constants. Also deduped the physical
+mouse-drag MOVE push in event_loop (the CursorMoved handler queued the
+motion event twice, doubling real-mouse drag speed — invisible to gates
+because scripted input bypasses the physical cursor path entirely).
+
+**Measurement caveat**: the synthetic dense-loop bench test
+(interp_dense_loop_throughput, currently ignored) exists for quantifying
+the win, but AOT-tiering evidence (the methods that matter all touch
+arrays/fields, outside the integer whitelist) suggests interpreter
+micro-optimizations are second-order versus the tier-2 callback
+architecture question. Census first, then decide.
+
+cont.7792: defect #133 closed — CompletableFuture.isDone answered constant-true when the done pseudo key was absent (fresh futures), so every pending future reported completion before complete(). Now absent state answers false; complete() still sets done=true (probe_verified failing-first). ExecutorService creation healthy. Census: deep-throw re-confirmed 7.02/2506ns.
+
+cont.7793: base64 contract probes all healthy — RFC 4648 encode vector (hello/aGVsbG8=), encode/decode roundtrip, android.util.Base64 decode, illegal-input IllegalArgumentException. Harness lesson: byte-array readback is vm.heap.get(h) with Obj::Array { data, .. } struct variant, not a method.
+
+cont.7794: File path contract probes all healthy — getName/getParent/isAbsolute/exists-false. Harness trap: File objects construct via host(vm, F, HostState::Path) not a ctor call (host-only framework classes never fire direct ctors — existing file_roundtrip/file_ops probes already used this correctly).
+
+cont.7795: reference/thread contract probes all healthy — WeakReference referent get/clear-null, Thread currentThread/getName/interrupted. Harness lesson banked: host-object ctor probes need the receiver as args[0] with referent at args[1]; passing only the referent makes slot_put a no-op and the probe vacuous.

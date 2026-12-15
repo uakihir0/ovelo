@@ -16268,6 +16268,71 @@ fn uri_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                     .map(|x| jstr(vm, x))
                     .collect();
                 Some(Some(host(vm, "Ljava/util/List;", HostState::List(segs))))
+            } else if name == "getQueryParameters" {
+                // AOSP: decoded values for every occurrence of the key,
+                // in order; bare keys contribute null entries; absent
+                // keys answer an EMPTY list. The fallback returned the
+                // whole raw query as a String — type-confusing the
+                // List<String> return and breaking androidx navigation's
+                // query-argument deep-link matching wholesale (cont.7747).
+                let key = sv(vm, args[1]).unwrap_or_default();
+                let decode = |enc: &str| -> String {
+                    let tb = enc.as_bytes();
+                    let mut bytes: Vec<u8> = Vec::with_capacity(tb.len());
+                    let mut i = 0;
+                    while i < tb.len() {
+                        match tb[i] {
+                            b'%' if i + 2 < tb.len() => {
+                                let hex = |b: u8| -> Option<u8> {
+                                    match b {
+                                        b'0'..=b'9' => Some(b - b'0'),
+                                        b'a'..=b'f' => Some(b - b'a' + 10),
+                                        b'A'..=b'F' => Some(b - b'A' + 10),
+                                        _ => None,
+                                    }
+                                };
+                                match (hex(tb[i + 1]), hex(tb[i + 2])) {
+                                    (Some(h), Some(l)) => {
+                                        bytes.push(h * 16 + l);
+                                        i += 3;
+                                    }
+                                    _ => {
+                                        bytes.push(b'%');
+                                        i += 1;
+                                    }
+                                }
+                            }
+                            b'+' => {
+                                bytes.push(b' ');
+                                i += 1;
+                            }
+                            c => {
+                                bytes.push(c);
+                                i += 1;
+                            }
+                        }
+                    }
+                    String::from_utf8_lossy(&bytes).into_owned()
+                };
+                let after_scheme = text.split('?').nth(1).unwrap_or("");
+                let q = after_scheme.split('#').next().unwrap_or("");
+                let mut out: Vec<V> = Vec::new();
+                for kv in q.split('&') {
+                    if kv.is_empty() {
+                        continue;
+                    }
+                    let (k, v) = match kv.split_once('=') {
+                        Some((k, v)) => (k, Some(v)),
+                        None => (kv, None),
+                    };
+                    if decode(k) == key {
+                        out.push(match v {
+                            Some(vv) => jstr(vm, &decode(vv)),
+                            None => V::Ref(0),
+                        });
+                    }
+                }
+                Some(Some(host(vm, "Ljava/util/List;", HostState::List(out))))
             } else if name.contains("QueryParameterNames") {
                 // AOSP: the query keys in first-occurrence order (the
                 // backing is a LinkedHashSet — duplicates collapse).
@@ -16288,6 +16353,38 @@ fn uri_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                     }
                 }
                 Some(Some(host(vm, "Ljava/util/Set;", HostState::List(keys))))
+            } else if name == "getQuery" || name == "getEncodedQuery" {
+                // Query is the segment between '?' and '#'; absent when
+                // there is no '?'. A uri carrying only a fragment must
+                // not answer the fragment here (the shared fallback did,
+                // inverting absent-vs-present checks downstream).
+                let part = match text.split_once('#') {
+                    Some((before_frag, _)) => before_frag.split('?').nth(1),
+                    None => text.split('?').nth(1),
+                };
+                match part {
+                    Some(q) => Some(Some(jstr(vm, q))),
+                    None => Some(Some(V::Ref(0))),
+                }
+            } else if name == "getFragment" || name == "getEncodedFragment" {
+                // Fragment is everything after '#'; absent when there is
+                // no '#'. The shared fallback answered the query segment
+                // instead whenever both were present.
+                match text.split_once('#') {
+                    Some((_, frag)) => Some(Some(jstr(vm, frag))),
+                    None => Some(Some(V::Ref(0))),
+                }
+            } else if name == "getUserInfo" {
+                // userinfo is the user@ prefix of the authority, absent
+                // without '@'.
+                let after_scheme = text.split_once("://").map(|(_, x)| x).unwrap_or("");
+                let authority = after_scheme.split(['/', '?', '#']).next().unwrap_or("");
+                match authority.rsplit_once('@') {
+                    Some((user, _)) if !authority.starts_with('@') => {
+                        Some(Some(jstr(vm, user)))
+                    }
+                    _ => Some(Some(V::Ref(0))),
+                }
             } else {
                 let part = text.split(['?', '#']).nth(1).unwrap_or("");
                 Some(Some(jstr(vm, part)))

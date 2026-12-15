@@ -13838,6 +13838,189 @@ mod unmodifiable_tests {
 }
 
 #[cfg(test)]
+mod future_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn fvm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const CF: &str = "Ljava/util/concurrent/CompletableFuture;";
+    const ES: &str = "Ljava/util/concurrent/Executors;";
+    const FJ: &str = "Ljava/util/concurrent/ForkJoinTask;";
+
+    /// CompletableFuture completedFuture returns completed result.
+    #[test]
+    fn probe_completable_completed() {
+        let mut vm = fvm();
+        let x = jstr(&mut vm, "done");
+        let r = crate::jdk::call(&mut vm, CF, "completedFuture", "(Ljava/lang/Object;)Ljava/util/concurrent/CompletableFuture;", &[x]);
+        match r {
+            Ok(Some(Some(f))) => {
+                let g = crate::jdk::call(&mut vm, CF, "get", "()Ljava/lang/Object;", &[f]);
+                match g {
+                    Ok(Some(Some(v))) => assert_eq!(v_to_s(&mut vm, v), "done"),
+                    _ => panic!("get unresolved"),
+                }
+            }
+            _ => panic!("completedFuture unresolved"),
+        }
+    }
+
+    /// CompletableFuture complete stores value, get returns it.
+    #[test]
+    fn probe_completable_complete() {
+        let mut vm = fvm();
+        let f = host(&mut vm, CF, HostState::Empty);
+        let x = jstr(&mut vm, "later");
+        let c = crate::jdk::call(&mut vm, CF, "complete", "(Ljava/lang/Object;)Z", &[f, x]);
+        assert!(matches!(c, Ok(Some(Some(V::I32(1))))), "complete returns true");
+        let g = crate::jdk::call(&mut vm, CF, "get", "()Ljava/lang/Object;", &[f]);
+        match g {
+            Ok(Some(Some(v))) => assert_eq!(v_to_s(&mut vm, v), "later"),
+            _ => panic!("get unresolved"),
+        }
+    }
+
+    /// isDone false before complete, true after.
+    #[test]
+    fn probe_completable_isdone() {
+        let mut vm = fvm();
+        let f = host(&mut vm, CF, HostState::Empty);
+        let d0 = crate::jdk::call(&mut vm, CF, "isDone", "()Z", &[f]);
+        assert!(matches!(d0, Ok(Some(Some(V::I32(0))))), "not done before complete");
+        let x = jstr(&mut vm, "v");
+        let _ = crate::jdk::call(&mut vm, CF, "complete", "(Ljava/lang/Object;)Z", &[f, x]);
+        let d1 = crate::jdk::call(&mut vm, CF, "isDone", "()Z", &[f]);
+        assert!(matches!(d1, Ok(Some(Some(V::I32(1))))), "done after complete");
+    }
+
+    /// Executors.newSingleThreadExecutor creates a working pool.
+    #[test]
+    fn probe_single_thread_executor() {
+        let mut vm = fvm();
+        let r = crate::jdk::call(&mut vm, ES, "newSingleThreadExecutor", "()Ljava/util/concurrent/ExecutorService;", &[]);
+        assert!(matches!(r, Ok(Some(Some(V::Ref(_))))), "executor created");
+    }
+}
+
+mod vector_legacy_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn vvm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const VEC: &str = "Ljava/util/Vector;";
+    const STK: &str = "Ljava/util/Stack;";
+    const HT: &str = "Ljava/util/Hashtable;";
+    const ENUM: &str = "Ljava/util/Enumeration;";
+
+    /// Vector elementAt/addElement legacy API roundtrip.
+    #[test]
+    fn probe_vector_legacy_api() {
+        let mut vm = vvm();
+        let v = host(&mut vm, VEC, HostState::List(vec![]));
+        let x = jstr(&mut vm, "x");
+        let _ = crate::jdk::call(&mut vm, VEC, "addElement", "(Ljava/lang/Object;)V", &[v, x]);
+        let r = crate::jdk::call(&mut vm, VEC, "elementAt", "(I)Ljava/lang/Object;", &[v, V::I32(0)]);
+        match r {
+            Ok(Some(Some(e))) => assert_eq!(v_to_s(&mut vm, e), "x"),
+            _ => panic!("elementAt unresolved"),
+        }
+    }
+
+    /// Enumeration hasMoreElements/nextElement walk.
+    #[test]
+    fn probe_vector_enumeration() {
+        let mut vm = vvm();
+        let v = host(&mut vm, VEC, HostState::List(vec![]));
+        let x = jstr(&mut vm, "x");
+        let _ = crate::jdk::call(&mut vm, VEC, "addElement", "(Ljava/lang/Object;)V", &[v, x]);
+        let en = crate::jdk::call(&mut vm, VEC, "elements", "()Ljava/util/Enumeration;", &[v]);
+        match en {
+            Ok(Some(Some(e))) => {
+                let hm = crate::jdk::call(&mut vm, ENUM, "hasMoreElements", "()Z", &[e]);
+                assert!(matches!(hm, Ok(Some(Some(V::I32(1))))), "has more");
+                let nx = crate::jdk::call(&mut vm, ENUM, "nextElement", "()Ljava/lang/Object;", &[e]);
+                match nx {
+                    Ok(Some(Some(el))) => assert_eq!(v_to_s(&mut vm, el), "x"),
+                    _ => panic!("nextElement unresolved"),
+                }
+                let hm2 = crate::jdk::call(&mut vm, ENUM, "hasMoreElements", "()Z", &[e]);
+                assert!(matches!(hm2, Ok(Some(Some(V::I32(0))))), "exhausted");
+            }
+            _ => panic!("elements unresolved"),
+        }
+    }
+
+    /// Stack peek returns top without removing.
+    #[test]
+    fn probe_stack_peek() {
+        let mut vm = vvm();
+        let st = host(&mut vm, STK, HostState::List(vec![]));
+        let x = jstr(&mut vm, "top");
+        let _ = crate::jdk::call(&mut vm, STK, "push", "(Ljava/lang/Object;)Ljava/lang/Object;", &[st, x]);
+        let _ = crate::jdk::call(&mut vm, STK, "peek", "()Ljava/lang/Object;", &[st]);
+        let sz = crate::jdk::call(&mut vm, STK, "size", "()I", &[st]);
+        assert!(matches!(sz, Ok(Some(Some(V::I32(1))))), "peek does not remove");
+    }
+
+    /// java contract: Stack.pop/peek on empty throws EmptyStackException.
+    #[test]
+    fn probe_stack_empty_pop_throws() {
+        let mut vm = vvm();
+        let st = host(&mut vm, STK, HostState::List(vec![]));
+        let r = crate::jdk::call(&mut vm, STK, "pop", "()Ljava/lang/Object;", &[st]);
+        assert!(matches!(r, Err(_)), "empty pop must throw EmptyStackException");
+    }
+
+    /// Hashtable legacy put/get roundtrip.
+    #[test]
+    fn probe_hashtable_roundtrip() {
+        let mut vm = vvm();
+        let h = host(&mut vm, HT, HostState::Map(vec![]));
+        let k = jstr(&mut vm, "k");
+        let v = jstr(&mut vm, "v");
+        let _ = crate::jdk::call(&mut vm, HT, "put", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", &[h, k, v]);
+        let g = crate::jdk::call(&mut vm, HT, "get", "(Ljava/lang/Object;)Ljava/lang/Object;", &[h, k]);
+        match g {
+            Ok(Some(Some(e))) => assert_eq!(v_to_s(&mut vm, e), "v"),
+            _ => panic!("get unresolved"),
+        }
+    }
+
+    /// Hashtable rejects null values (unlike HashMap).
+    #[test]
+    fn probe_hashtable_null_value_throws() {
+        let mut vm = vvm();
+        let h = host(&mut vm, HT, HostState::Map(vec![]));
+        let k = jstr(&mut vm, "k");
+        let r = crate::jdk::call(&mut vm, HT, "put", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", &[h, k, V::Ref(0)]);
+        assert!(matches!(r, Err(_)), "hashtable null value must throw");
+    }
+}
+
 mod deque_probe_tests {
     use crate::jdk::*;
     use crate::V;
@@ -14264,10 +14447,11 @@ mod collections_util_probe_tests {
         let mut vm = cvm();
         let l = list_of(&mut vm, &[]);
         let r = crate::jdk::call(&mut vm, COLS, "min", "(Ljava/util/Collection;)Ljava/lang/Object;", &[l]);
-        assert!(matches!(r, Err(_)), "min empty must throw");
+        assert!(r.is_err(), "min empty must throw");
     }
 }
 
+#[cfg(test)]
 mod map_null_probe_tests {
     use crate::jdk::*;
     use crate::V;
