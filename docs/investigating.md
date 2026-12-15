@@ -46565,3 +46565,5 @@ cont.7342 — diatronome chromatic tuner canvas flagship: correct curved cents s
 cont.7343 — gauguin mixed: live game timer verified counting up (00:04→00:06 across probes — realtime timer pipeline #3) + correct calcudoku rules text BUT severe layer collision (help text overlaps grid, grid lines render behind text) — overlap family specimen; grid cells/cages not distinguishable.
 
 cont.7344 — reteclock desk-clock positive: correct large-form time + correct full date (Mon Dec 14 2026 — correct weekday) + correct live seconds display — wall-clock pipeline correct.
+
+cont.7345 — targeted game batch: billthefarmer crossword (family #26) correct grid+numbered cells; spacetraderclassic stunning canvas render (starfield/planets/3D ship/pixel font) but START hit-negative both tapview and coordinates — canvas-menu hit-negative family again; tobiasbielefeld solitaire correct chrome, content loading (async).
