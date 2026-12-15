@@ -47159,3 +47159,43 @@ cont.7541 — eidetic memory game: memorize-phase renders (numbered cards) then 
 cont.7520 — defect #28 FIXED: the kotlin-random fast path shadowed the BASE classes `Lkotlin/random/Random;` and `Lkotlin/random/AbstractPlatformRandom;` — but seeded instances (XorWowRandom extends Random directly) dispatch through exactly those owners, and kotlin's contract makes Random(seed) sequences DETERMINISTIC (games use them for procedural generation / replay verification). The time-mixed xorshift shadow de-determinized every seeded stream, and `nextBits(bitCount)` shared the modulo-bias nextInt handler — `bits % bitCount` is a near-empty distribution where the contract is the low bitCount bits. Fix: fast path restricted to the non-seeded global instances (Random$Default / PlatformThreadLocalRandom) whose contracts carry no reproducibility guarantee; nextBits got its own correct implementation (upper-bits-zero shift). Pins: seeded_random_keeps_dex_implementation proves the base-class dex body survives registration (failing-first by construction — the hosts-first dispatch at call_builtin guarantees the pre-fix shadow), kotlin_next_bits_respects_bit_width_contract pins the width contract with a vacuous-pass guard. Suite 1610 green.
 
 cont.7521 — defect #29 FIXED: IntProgression.isEmpty fast path ignored step direction — kotlin's contract is `if (step > 0) first > last else first < last`, so every non-empty DOWN-progression (`10 downTo 0`, extremely common in kotlin loops) reported empty=true and inverted empties reported false. Any app code gating on range.isEmpty() for downTo ranges misbehaved. Pin int_progression_is_empty_is_step_direction_aware covers all four quadrants (up/down × empty/non-empty) and is non-vacuous by construction (dex body returns constant 7, so a 0/1 pass proves the fast path fired). shallow-throw census 5.02 (1075ns) evidence shallow-confirm-cont7521.log.gz. Suite 1611 green.
+Next leverage: a JNI byte-array probe — a fixture .so that reports the
+length+content of a passed jbyteArray — or instrument the JNIEnv call
+trace for the parseBody call specifically. Deferred: needs a focused
+native-execution probe session.
+
+## cont.7495 — libgojni load cascade fixed; Go runtime boots then hits the raw-syscall wall
+
+Root-caused the feeder "End of input" parse failure end to end:
+
+1. The exception chain (TRACE_THROW): `EOFException: End of input` raised in
+   the streaming JSON lexer (`Ld43;.a0`) while deserializing the result of
+   `GoFeedAdapter.fromJson` — upstream of it,
+   `gofeedandroid.Gofeedandroid.parseBodyBytes` appears in the stub tail.
+2. Cause: `lib/arm64-v8a/libgojni.so` never loaded — load_tree failed on
+   `elf.unresolved: clearenv` (a glibc-ism with no macOS libSystem
+   counterpart). With the library absent every native method fell to the
+   stub path, the parse returned null/empty, and the JSON lexer read EOF
+   at position 0. gzip/TLS/okio were all exonerated by fixture replication
+   (cont.7494) — the bytes arrive perfectly; they just never reach a parser.
+3. Fix cascade (this commit): `clearenv`/`secure_getenv` no-op-success shims,
+   `setresuid`/`setresgid` no-op shims, and a Bionic-layout pthread_attr
+   family (init/destroy/setdetachstate/getstack/getstacksize/getattr_np) —
+   host libSystem's pthread_attr layout is incompatible, and getattr_np has
+   no macOS counterpart at all (values filled from the real host stack via
+   pthread_get_stackaddr_np/pthread_get_stacksize_np).
+4. Result: the library LOADS and the Go runtime BOOTS — sigaction probes
+   with the classic Go SA_SIGINFO|SA_ONSTACK|SA_RESTART pattern (flags
+   0x18000004) appear for signals 7/8/11 — then the process dies with
+   `mach-exc type=7 pc=0`.
+
+DEFERRED architectural leaf: Go runtimes issue raw `svc` instructions with
+LINUX syscall numbers (futex et al.) — unlike libc-using JNI libs whose
+syscalls all happen inside host libSystem shims. On macOS arm64 a raw svc
+cannot be intercepted from userspace and Linux numbers alias onto wrong
+mach/BSD syscalls. Executing a full gomobile runtime therefore needs svc
+interposition — e.g. scanning loaded images for `svc` opcodes and patching
+them into emulation traps (a major project), or a hypervisor. Until then
+feeder feed parsing cannot complete natively. What IS needed to resume:
+implement svc patching in the ELF loader or accept a pure-Kotlin fallback
+feed parser shim keyed on gofeedandroid.parseBodyBytes.
