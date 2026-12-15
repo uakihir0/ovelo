@@ -46651,3 +46651,6 @@ cont.7363 — duorem network-introspection negative specimen: correct card UI bu
 cont.7364 — c_beam correct high-fidelity c-base station bitmap + correct tabs.
 
 cont.7365 — simplestopwatch hit-negative: correct giant-digit render but tapview START does not start the timer (00:00 unchanged after 5s).
+
+cont.7366 — simplestopwatch correction: inputdbg shows tapview START matched and both down/up events delivered — button receives input but timer does not start: callback-no-effect specimen (distinct from hit-negative family).
+cont.7367 — tsukanov counter hit-negative: correct chrome + count 0 but center taps do not increment.
