@@ -46428,6 +46428,8 @@ cont.7315 — neutriNote CE FMT-LEAK SMOKING GUN: correct current datetime (Mond
 
 cont.7316 — bouncy (dozingcat) GAME #40: START GAME fires to correct full pinball table (wireframe + correct bumpers/rollovers) with correct score/ball-count HUD; taps launch ball — white ball visible in shooter lane + ball-count indicator decremented (hollow) + plunger gauge correct. Live physics pipeline end-to-end.
 
+cont.7297 — suite determinism restored: ELF_TEST_LOCK serializes the 10 elf_loader tests among themselves — 12/12 parallel stress runs green (was ~1-in-5 segv). The underlying concurrent load+drop loader defect remains OPEN and documented in cont.7296 — the lock is test-harness determinism, not a fix. shallow census 5.02 (1453ns) — evidence shallow-throw-confirm-cont7297.log.gz. Next: instantiate rotation; continue shim/ELF pins.
+
 cont.7317 — wallet_test (schildbach bitcoin) positive: correct REQUEST/SEND COINS + correct safety disclaimer.
 
 cont.7318 — webtube LIVE YOUTUBE FLAGSHIP: production YouTube SPA renders correct — correct logo/chrome + correct Try-searching empty feed + correct Sign in + correct bottom nav. YouTube-grade production webview evidence.
