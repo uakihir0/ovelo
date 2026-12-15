@@ -7186,6 +7186,48 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
         }
         "Ljava/util/concurrent/Semaphore;" => &["Ljava/io/Serializable;", OBJ],
         "Ljava/util/concurrent/TimeUnit;" => &["Ljava/lang/Enum;", OBJ],
+        // cont.7439 hierarchy completions — the materialized-host-class
+        // audit pin found these gaps: intermediate instanceof/casts
+        // (SecretKey, Runnable-adjacent types, stream Closeable) failed
+        // for host objects even though java guarantees them.
+        "Ljava/lang/Class;" => &[
+            "Ljava/lang/reflect/Type;",
+            "Ljava/lang/reflect/GenericDeclaration;",
+            "Ljava/lang/reflect/AnnotatedElement;",
+            "Ljava/io/Serializable;",
+            OBJ,
+        ],
+        "Ljava/lang/invoke/MethodHandle;" | "Ljava/net/InterfaceAddress;" | "Ljava/nio/charset/CoderResult;"
+        | "Ljava/util/prefs/Preferences;" | "Ljavax/net/ssl/SSLParameters;" | "Ljavax/net/ssl/KeyManagerFactory;"
+        | "Ljavax/net/ssl/TrustManagerFactory;" => &[OBJ],
+        "Ljava/net/CookieStore;" | "Ljava/time/temporal/TemporalAdjuster;" | "Lorg/apache/http/StatusLine;"
+        | "Lorg/xml/sax/XMLReader;" => &[OBJ],
+        "Ljava/nio/file/DirectoryStream;" => &[
+            "Ljava/io/Closeable;",
+            "Ljava/lang/AutoCloseable;",
+            "Ljava/lang/Iterable;",
+            OBJ,
+        ],
+        "Ljava/nio/file/Path;" => &[
+            "Ljava/lang/Comparable;",
+            "Ljava/lang/Iterable;",
+            "Ljava/nio/file/Watchable;",
+            OBJ,
+        ],
+        "Ljava/nio/file/attribute/FileTime;" => &["Ljava/lang/Comparable;", "Ljava/io/Serializable;", OBJ],
+        "Ljava/text/BreakIterator;" | "Ljava/util/jar/Manifest;" => &["Ljava/lang/Cloneable;", OBJ],
+        "Ljava/time/temporal/ChronoUnit;" => &["Ljava/time/temporal/TemporalUnit;", "Ljava/lang/Enum;", OBJ],
+        "Ljava/util/stream/Stream;" | "Ljava/util/stream/IntStream;" => &[
+            "Ljava/util/stream/BaseStream;",
+            "Ljava/lang/AutoCloseable;",
+            OBJ,
+        ],
+        "Ljavax/crypto/SecretKeySpec;" => &[
+            "Ljavax/crypto/SecretKey;",
+            "Ljava/security/Key;",
+            "Ljava/io/Serializable;",
+            OBJ,
+        ],
         "Ljava/util/concurrent/Executor;"
         | "Ljava/util/concurrent/ExecutorService;"
         | "Ljava/util/concurrent/ScheduledExecutorService;"
