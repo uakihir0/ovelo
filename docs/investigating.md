@@ -47198,3 +47198,6 @@ cont.7559 — USTravelConverter: bundled photo backgrounds render; text input la
 cont.7560 — AccA: correct "No Root / AccA requires ROOT" introspection degradation + correct bottom nav — root-detection honest negative.
 cont.7561 — redtrigger/gallery.memories blank; fr.hellpc.mirror sparse.
 cont.7526 — defect #30 FIXED: malformed XML silently truncated — quick_xml read errors exited the parse loop and a FALSE EndDocument was appended, so corrupt/truncated network or config XML parsed as if complete (the worst corruption class: invisible data loss). Now the event stream carries a Malformed marker: the pull parser throws XmlPullParserException when the cursor advances into it (repeatedly, matching real parser behavior after apps catch-and-retry), and the SAX path raises SAXParseException instead of completing a partial document. Pin malformed_xml_marks_error_instead_of_truncating proves detection fires, no false EndDocument follows Malformed, and valid documents are unaffected. deep-throw census 7.02 (1843ns) evidence deep-confirm-cont7526.log.gz. Suite 1617 green.
+
+cont.7562 — siteswapgenerator: correct form render, GENERATE fires+navigates BUT results blank — async-compute stall or adapter-content negative.
+cont.7563 — superfreeze onboarding correct; shareviahttp correct PICK FILES chrome (file-picker gated); ttrss/freifunk sparse/blank.
