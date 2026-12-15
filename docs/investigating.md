@@ -47573,3 +47573,5 @@ cont.7624 (this session, defects #47/#48): BitmapFactory.decodeByteArray silentl
 cont.7624 — ademar.bitac FULL NETWORK CHAIN VERIFIED: CHECK ADDRESS fires (legacy View chain), text input lands, CHECK queries live network — balance result screen shows the exact address 1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa + precise 8-decimal balance "7.87239545 BTC" (leading digit(s) left-clipped — the recurring left-clip defect). Live-network query→parse→display end-to-end. CHANGE/SAVE buttons render. iTrack FitTrack: beautiful hi-fi compose render but Start Workout 100% hit-negative (compose hit family). birthdayadapter moderate.
 
 cont.7625 — truewatcher.tower: abstract board-game canvas renders (circular board + red pieces visible) — input untested. lanternsudoku nocap.
+
+cont.7626 — secuso tapemeasure: onboarding renders with correct explanatory image+text (left-clipped text specimen again). Camera-based, measurement unverifiable. sdcardstoryteller/trains sparse/nocap.
