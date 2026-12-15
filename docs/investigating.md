@@ -46278,3 +46278,5 @@ cont.7291 — sh_dlopen_system_libs_return_stable_token_handles pin GREEN (+1 te
 cont.7290 — blorpblorp CROSS-APP CONSISTENCY FLAGSHIP: second independent Lemmy client renders IDENTICAL live federated feed as voyager — same posts (soulslike giveaway 129 comments/138 votes, IYKYK VHS photo), correct attributions, correct relative times, correct bottom nav. Two independent apps agreeing on live network data = strong pipeline-consistency evidence.
 
 cont.7291 — justchess menu chain positive (Single Player → Black/White chooser correct, honest text overlap) but board NEGATIVE: after White the screen shows decorative piece bitmaps + NEW GAME but NO chessboard — board canvas missing (canvas-family); NEW GAME tap no-op. NOT playable.
+
+cont.7292 — openbeauty (Open Beauty Facts, MAJOR) deep onboarding chain positive: welcome pager correct → SKIP fires to correct analytics consent (DECLINE/GRANT) → DECLINE fires to correct main screen — correct barcode-cosmetics logo + correct tagline + correct bottom nav Scan/Compare/Home/History/Your lists + correct search bar. Onboarding end-to-end.
