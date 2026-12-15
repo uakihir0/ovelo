@@ -46601,5 +46601,13 @@ cont.7347 — util.rs lane opened: java_math_min_max_ieee_semantics + chain_kind
 cont.7349 — java_string_cmp_utf16_unit_ordering pin GREEN first-try (collect.rs deepened, suite ~1516): UTF-16 unit ordering verified — astral chars correctly sort BEFORE U+E000 BMP (reverse of UTF-8 byte order), implementation correct. Next: deep rotation cycle 5; cheap-lane saturation approaching — most pure-helper surfaces now pinned across native/jni/aot/value/gl/http/kser/db/xml/util/collect. Remaining directions: VM-harness-dependent integration pins (merge sort, stream chains), or repeat verification cadence.
 
 cont.7351 — orrery SOLAR SYSTEM flagship: correct concentric orbits with correct planet positions + correct live date/time header + correct moon phase computation (Waxing Crescent 9%) + correct orbital speed readout + correct serif typography. Astronomy pipeline end-to-end (#4 after AstroClock/Planetario/Planisphere).
+<<<<<<< HEAD
 
 cont.7350 — merge_sort_orders_integers_correctly pin GREEN (util.rs deepened, suite ~1517): sort correctness with duplicates/reverse/single through VM-harness — first integration-level pin using direct &mut Vm (simpler than jni's global-slot harness since these helpers take vm explicitly). Next: deep rotation cycle 5; integration-pin template now proven for collect/util internals.
+||||||| 2a9416efe
+=======
+
+cont.7352 — veldsoft ithaka chain positive: SINGLE PLAYER fires → correct 4-color piece arrangement renders (bitmap pieces in correct starting positions) — board bitmap pipeline positive. Honest: no grid lines/panel chrome visible. mobapp.game menu correct but Play hit-negative.
+>>>>>>> 48f15146c6cc538fc9ff2bc2edd90ce07360861b
+
+cont.7351 — deep census 7.02 (1985ns) evidence deep-throw-confirm-cont7350.log.gz. Rotation position: shallow next.
