@@ -8756,8 +8756,14 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
         "Ljava/security/MessageDigest;"
         | "Ljava/security/KeyStore;"
         | "Ljava/security/Signature;"
+        | "Ljava/security/KeyFactory;"
+        | "Ljava/security/KeyPair;"
+        | "Ljava/security/KeyPairGenerator;"
+        | "Ljava/security/spec/X509EncodedKeySpec;"
+        | "Ljava/security/spec/PKCS8EncodedKeySpec;"
         | "Ljavax/crypto/Cipher;"
         | "Ljavax/crypto/Mac;"
+        | "Ljavax/crypto/KeyAgreement;"
         | "Landroid/security/keystore/KeyGenParameterSpec;"
         | "Landroid/security/keystore/KeyGenParameterSpec$Builder;"
         | "Ljavax/crypto/KeyGenerator;"
@@ -8765,6 +8771,11 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
         | "Ljavax/crypto/spec/IvParameterSpec;"
         | "Ljavax/crypto/spec/PBEKeySpec;"
         | "Ljavax/crypto/spec/GCMParameterSpec;" => &[OBJ],
+        // JCA: PrivateKey extends Key — apps branching on key type
+        // (cipher init validation, keychain inspection) need the link.
+        "Ljava/security/PrivateKey;" | "Ljava/security/PublicKey;" => {
+            &["Ljava/security/Key;", "Ljava/io/Serializable;", OBJ]
+        }
         _ => &[],
     }
 }

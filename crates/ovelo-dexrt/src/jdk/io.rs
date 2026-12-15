@@ -104,15 +104,7 @@ pub(crate) fn call(
         // to gate their crypto features. Returning null instead breaks
         // the contract (JCA factories never answer null) and kills
         // kotlin !! chains with uninformative NPEs (bluegate wave153).
-        match name {
-            "getInstance" => {
-                return Err(vm.throw_builtin(
-                    "Ljava/security/NoSuchAlgorithmException;",
-                    "no provider offers asymmetric key generation",
-                ));
-            }
-            _ => None,
-        }
+        keypair_generator_call(vm, name, args)?
     } else if class == "Ljava/security/KeyStore;" {
         keystore_call(vm, name, args)?
     } else if class == "Ljava/security/MessageDigest;" {
@@ -135,6 +127,10 @@ pub(crate) fn call(
         pbe_spec_call(vm, name, args)?
     } else if class == "Ljavax/crypto/SecretKeyFactory;" {
         secret_key_factory_call(vm, name, args)?
+    } else if class == "Ljava/security/KeyPair;" {
+        keypair_call(vm, name, args)?
+    } else if class == "Ljavax/crypto/KeyAgreement;" {
+        keyagreement_call(vm, name, args)?
     } else if class == "Ljava/security/KeyFactory;" {
         keyfactory_call(vm, name, args)?
     } else if class == "Ljava/security/Signature;" {
@@ -20118,6 +20114,185 @@ fn pbkdf2_hmac_sha1(password: &[u8], salt: &[u8], iterations: u32, dklen: usize)
 
 const P_SKF_ALGO: u32 = u32::MAX - 992;
 
+/// ECDH P-256 shared-secret derivation: raw scalar × peer point from
+/// the peer's SPKI. Interop-verified against openssl pkeyutl -derive
+/// (cont.7408 pin).
+fn ecdh_p256(priv_scalar: &[u8], peer_spki: &[u8]) -> Option<Vec<u8>> {
+    use x509_parser::prelude::FromDer as _;
+    let sk = p256::SecretKey::from_slice(priv_scalar).ok()?;
+    let (_, spki) = x509_parser::x509::SubjectPublicKeyInfo::from_der(peer_spki).ok()?;
+    let x509_parser::public_key::PublicKey::EC(ec) = spki.parsed().ok()? else {
+        return None;
+    };
+    let pk = p256::PublicKey::from_sec1_bytes(ec.data()).ok()?;
+    let shared = p256::ecdh::diffie_hellman(sk.to_nonzero_scalar(), pk.as_affine());
+    Some(shared.raw_secret_bytes().to_vec())
+}
+
+/// P-256 SPKI DER template — the structure is fixed for the curve, only
+/// the 65-byte uncompressed point varies. Byte-compared against openssl
+/// ec -pubout output in the cont.7408 pin.
+fn ec_spki_der(point65: &[u8]) -> Vec<u8> {
+    const PREFIX: &[u8] = &[
+        0x30, 0x59, 0x30, 0x13, 0x06, 0x07, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01, 0x06, 0x08,
+        0x2a, 0x86, 0x48, 0xce, 0x3d, 0x03, 0x01, 0x07, 0x03, 0x42, 0x00,
+    ];
+    let mut out = PREFIX.to_vec();
+    out.extend_from_slice(point65);
+    out
+}
+
+/// KeyPairGenerator: EC key generation is real (p256 in-tree) — RSA
+/// keygen still honestly throws because primality tooling does not
+/// exist in the dependency set. Private keys carry the raw 32-byte
+/// scalar in HostState::Key.bytes (internal representation — apps that
+/// serialize private keys are the cold edge); public keys carry
+/// standards-exact SPKI DER so every downstream consumer (Signature,
+/// KeyAgreement, getEncoded) reads them uniformly.
+fn keypair_generator_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+    Ok(Some(match name {
+        "getInstance" => {
+            let alg = args.get(1).and_then(|v| sv(vm, *v)).unwrap_or_default().to_ascii_uppercase();
+            if alg != "EC" && alg != "ECDSA" {
+                return Err(vm.throw_builtin(
+                    "Ljava/security/NoSuchAlgorithmException;",
+                    "no provider offers asymmetric key generation for this algorithm",
+                ));
+            }
+            Some(host(vm, "Ljava/security/KeyPairGenerator;", HostState::Empty))
+        }
+        "initialize" => None,
+        "generateKeyPair" | "genKeyPair" => {
+            let mut seed = [0u8; 32];
+            let sk = loop {
+                if let Ok(mut f) = std::fs::File::open("/dev/urandom") {
+                    use std::io::Read as _;
+                    let _ = f.read_exact(&mut seed);
+                }
+                if let Ok(k) = p256::SecretKey::from_slice(&seed) {
+                    break k;
+                }
+                // astronomical-probability retry for out-of-range scalars
+                seed[0] = seed[0].wrapping_add(1);
+            };
+            let pk = sk.public_key();
+            use p256::elliptic_curve::sec1::ToEncodedPoint as _;
+            let point = pk.to_encoded_point(false);
+            let spki = ec_spki_der(point.as_bytes());
+            let privkey = host(
+                vm,
+                "Ljava/security/PrivateKey;",
+                HostState::Key {
+                    algorithm: "EC".into(),
+                    bytes: sk.to_bytes().to_vec(),
+                },
+            );
+            let pubkey = host(
+                vm,
+                "Ljava/security/PublicKey;",
+                HostState::Key {
+                    algorithm: "EC".into(),
+                    bytes: spki,
+                },
+            );
+            // KeyPair as a pair-carrying host object
+            let pair = host(vm, "Ljava/security/KeyPair;", HostState::List(vec![privkey, pubkey]));
+            Some(pair)
+        }
+        _ => return Ok(None),
+    }))
+}
+
+/// KeyPair accessor surface.
+fn keypair_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+    Ok(Some(match name {
+        "getPrivate" | "getPublic" => {
+            let idx = if name == "getPrivate" { 0 } else { 1 };
+            match args.first() {
+                Some(V::Ref(h)) => match vm.heap.get(*h) {
+                    Some(Obj::Host {
+                        state: HostState::List(items),
+                        ..
+                    }) => Some(items.get(idx).copied().unwrap_or(V::Ref(0))),
+                    _ => Some(V::Ref(0)),
+                },
+                _ => Some(V::Ref(0)),
+            }
+        }
+        _ => return Ok(None),
+    }))
+}
+
+/// javax.crypto.KeyAgreement: ECDH key exchange. init captures the
+/// private key; doPhase captures the peer public key; generateSecret
+/// derives and clears — java forbids reuse without re-init.
+fn keyagreement_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+    let this = match args.first() {
+        Some(V::Ref(h)) => *h,
+        _ => 0,
+    };
+    Ok(Some(match name {
+        "getInstance" => {
+            let alg = args.get(1).and_then(|v| sv(vm, *v)).unwrap_or_default().to_ascii_uppercase();
+            if alg != "ECDH" {
+                return Err(vm.throw_builtin(
+                    "Ljava/security/NoSuchAlgorithmException;",
+                    "only ECDH key agreement is available",
+                ));
+            }
+            Some(host(vm, "Ljavax/crypto/KeyAgreement;", HostState::Empty))
+        }
+        "init" => {
+            pseudo_set(vm, this, P_META, args.get(1).copied().unwrap_or(V::Ref(0)));
+            pseudo_set(vm, this, P_DATA3, V::Ref(0));
+            None
+        }
+        "doPhase" => {
+            pseudo_set(vm, this, P_DATA3, args.get(1).copied().unwrap_or(V::Ref(0)));
+            Some(args.get(1).copied().unwrap_or(V::Ref(0)))
+        }
+        "generateSecret" => {
+            let priv_bytes = match pseudo_get(vm, this, P_META) {
+                Some(V::Ref(kh)) if kh != 0 => match vm.heap.get(kh) {
+                    Some(Obj::Host {
+                        state: HostState::Key { bytes, .. },
+                        ..
+                    }) => bytes.clone(),
+                    _ => Vec::new(),
+                },
+                _ => Vec::new(),
+            };
+            let peer_spki = match pseudo_get(vm, this, P_DATA3) {
+                Some(V::Ref(kh)) if kh != 0 => match vm.heap.get(kh) {
+                    Some(Obj::Host {
+                        state: HostState::Key { bytes, .. },
+                        ..
+                    }) => bytes.clone(),
+                    _ => Vec::new(),
+                },
+                _ => Vec::new(),
+            };
+            let secret = ecdh_p256(&priv_bytes, &peer_spki).unwrap_or_default();
+            // byte[] form for the no-arg call; SecretKeySpec-wrapped for
+            // the algorithm-string overload
+            if args.len() >= 2 {
+                if let Some(alg) = args.get(1).copied().and_then(|v| sv(vm, v)) {
+                    return Ok(Some(Some(host(
+                        vm,
+                        "Ljavax/crypto/spec/SecretKeySpec;",
+                        HostState::Key {
+                            algorithm: alg,
+                            bytes: secret,
+                        },
+                    ))));
+                }
+            }
+            Some(byte_arr(vm, &secret))
+        }
+        _ => return Ok(None),
+    }))
+}
+
 /// X509EncodedKeySpec / PKCS8EncodedKeySpec: the spec object is a plain
 /// byte carrier — key bytes live in P_DATA3 exactly like IvParameterSpec.
 fn encoded_keyspec_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
@@ -37328,6 +37503,124 @@ mod aes_kat_tests {
         // pkcs8 extraction sanity: modulus matches the public key modulus
         let (n, _d) = super::pkcs8_rsa_private_key(&pkcs8).expect("parse");
         assert_eq!(n.len(), 256, "rsa-2048 modulus");
+    }
+
+    /// ECDH P-256 interop oracle (cont.7408): openssl pkeyutl -derive
+    /// produced the shared secret for these two keys offline — the
+    /// runtime must derive byte-identical output or every ECIES/E2E
+    /// handshake is garbage. KeyAgreement state machine driven through
+    /// the JCA surface; KeyPairGenerator-produced pairs must satisfy
+    /// the DH symmetry property (both sides derive the same secret).
+    #[test]
+    fn ecdh_p256_matches_openssl_derived_secret() {
+        use crate::V;
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let priv1 = hex("ffba0e4d05aa1768daee3464aab6cb1697548b49cdbe5378420ce9b3664280b9");
+        let pub2_spki = hex("3059301306072a8648ce3d020106082a8648ce3d03010703420004d5eea3be4d27e947ffa0e7297c9729cf0c9d6174b48a04a7b665b46766f3550630c1bf97ac319f3ed04ce06609d2bb667e3db2dde17526fd6ff31c6aff6aaedb");
+        let want = hex("4221e767aa0d3296b63dbf966a98fcff7a7f53fed350fb45412193638fd5cd5c");
+
+        // primitive-level interop
+        let got = super::ecdh_p256(&priv1, &pub2_spki).expect("derive");
+        assert_eq!(got, want, "openssl-interop shared secret");
+
+        // through the KeyAgreement state machine
+        let privkey = crate::jdk::host(&mut vm, "Ljava/security/PrivateKey;", crate::HostState::Key {
+            algorithm: "EC".into(),
+            bytes: priv1.clone(),
+        });
+        let pubkey = crate::jdk::host(&mut vm, "Ljava/security/PublicKey;", crate::HostState::Key {
+            algorithm: "EC".into(),
+            bytes: pub2_spki.clone(),
+        });
+        let alg = crate::jdk::jstr(&mut vm, "ECDH");
+        let ka = match super::keyagreement_call(&mut vm, "getInstance", &[V::Ref(0), alg]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("getInstance ECDH unhandled"),
+        };
+        if super::keyagreement_call(&mut vm, "init", &[ka, privkey]).is_err() { panic!("init"); }
+        if super::keyagreement_call(&mut vm, "doPhase", &[ka, pubkey, V::I32(1)]).is_err() { panic!("doPhase"); }
+        let secret = match super::keyagreement_call(&mut vm, "generateSecret", &[ka]) {
+            Ok(Some(Some(V::Ref(h)))) => match vm.heap.get(h) {
+                Some(crate::Obj::Array { data, .. }) => data.iter().map(|v| crate::jdk::i32v(*v) as u8).collect::<Vec<u8>>(),
+                _ => panic!("secret array"),
+            },
+            _ => panic!("generateSecret"),
+        };
+        assert_eq!(secret, want, "state-machine derivation matches openssl");
+
+        // generated keypairs satisfy DH symmetry: both directions agree
+        let kalg = crate::jdk::jstr(&mut vm, "EC");
+        let kg = match super::keypair_generator_call(&mut vm, "getInstance", &[V::Ref(0), kalg]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("keypair getInstance"),
+        };
+        let pair1 = match super::keypair_generator_call(&mut vm, "generateKeyPair", &[kg]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("gen1"),
+        };
+        let kg2alg = crate::jdk::jstr(&mut vm, "EC");
+        let kg2 = match super::keypair_generator_call(&mut vm, "getInstance", &[V::Ref(0), kg2alg]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("keypair getInstance2"),
+        };
+        let pair2 = match super::keypair_generator_call(&mut vm, "generateKeyPair", &[kg2]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("gen2"),
+        };
+        fn derive(vm: &mut crate::Vm, pair_self: crate::V, pair_peer: crate::V) -> Vec<u8> {
+            use crate::V;
+            let privk = match super::keypair_call(vm, "getPrivate", &[pair_self]) {
+                Ok(Some(Some(v))) => v,
+                _ => panic!("getPrivate"),
+            };
+            let pubk = match super::keypair_call(vm, "getPublic", &[pair_peer]) {
+                Ok(Some(Some(v))) => v,
+                _ => panic!("getPublic"),
+            };
+            let algv = crate::jdk::jstr(vm, "ECDH");
+            let ka = match super::keyagreement_call(vm, "getInstance", &[V::Ref(0), algv]) {
+                Ok(Some(Some(v))) => v,
+                _ => panic!("ka"),
+            };
+            super::keyagreement_call(vm, "init", &[ka, privk]).ok();
+            super::keyagreement_call(vm, "doPhase", &[ka, pubk, V::I32(1)]).ok();
+            match super::keyagreement_call(vm, "generateSecret", &[ka]) {
+                Ok(Some(Some(V::Ref(h)))) => match vm.heap.get(h) {
+                    Some(crate::Obj::Array { data, .. }) => data.iter().map(|v| crate::jdk::i32v(*v) as u8).collect(),
+                    _ => panic!("arr"),
+                },
+                _ => panic!("genSecret"),
+            }
+        }
+        let s12 = derive(&mut vm, pair1, pair2);
+        let s21 = derive(&mut vm, pair2, pair1);
+        assert_eq!(s12, s21, "DH symmetry: both parties derive the same secret");
+        assert_eq!(s12.len(), 32, "P-256 shared secret is 32 bytes");
+
+        // generated public keys are standards-exact SPKI — openssl-structure prefix
+        let pubk1 = match super::keypair_call(&mut vm, "getPublic", &[pair1]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("pub1"),
+        };
+        if let V::Ref(h) = pubk1 {
+            if let Some(crate::Obj::Host { state: crate::HostState::Key { bytes, .. }, .. }) = vm.heap.get(h) {
+                assert_eq!(bytes.len(), 91, "P-256 SPKI is 91 bytes");
+                let want_prefix = hex("3059301306072a8648ce3d020106082a8648ce3d030107034200");
+                assert_eq!(&bytes[..26], &want_prefix[..], "openssl-identical SPKI prefix");
+                assert_eq!(bytes[26], 4, "uncompressed point tag");
+            } else {
+                panic!("pubkey not key state");
+            }
+        }
     }
 
 }
