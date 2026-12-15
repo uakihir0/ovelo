@@ -5129,11 +5129,19 @@ fn collections_static(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
         }
         "swap" => {
             if let V::Ref(h) = args[0] {
+                let n = list_ref(vm, h).map(|l| l.len()).unwrap_or(0);
+                let (a, b) = (i32v(args[1]), i32v(args[2]));
+                // IndexOutOfBoundsException when either index is out of
+                // range — a silent no-op swaps nothing and the caller
+                // never learns its permutation logic is broken.
+                if a < 0 || b < 0 || a as usize >= n || b as usize >= n {
+                    return Err(vm.throw_builtin(
+                        "Ljava/lang/IndexOutOfBoundsException;",
+                        &format!("swap({a}, {b}) on size {n}"),
+                    ));
+                }
                 if let Some(l) = list_mut(vm, h) {
-                    let (a, b) = (i32v(args[1]) as usize, i32v(args[2]) as usize);
-                    if a < l.len() && b < l.len() {
-                        l.swap(a, b);
-                    }
+                    l.swap(a as usize, b as usize);
                 }
             }
             Some(None)
@@ -11509,6 +11517,54 @@ mod tests {
             methods: vec![],
         }]);
         Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn collections_swap_throws_on_out_of_range_index() {
+        let mut vm = mkvm();
+        // oracle: Collections.swap throws IndexOutOfBoundsException when
+        // either index is out of range — a silent no-op leaves the list
+        // unswapped and the caller never learns its permutation broke.
+        let lv = host(&mut vm, "Ljava/util/ArrayList;", HostState::List(vec![
+            V::I32(1), V::I32(2), V::I32(3),
+        ]));
+        let neg = call(
+            &mut vm,
+            "Ljava/util/Collections;",
+            "swap",
+            "(Ljava/util/List;II)V",
+            &[lv, V::I32(-1), V::I32(2)],
+        );
+        assert!(neg.is_err(), "negative index must throw");
+        let lv2 = host(&mut vm, "Ljava/util/ArrayList;", HostState::List(vec![
+            V::I32(1), V::I32(2), V::I32(3),
+        ]));
+        let over = call(
+            &mut vm,
+            "Ljava/util/Collections;",
+            "swap",
+            "(Ljava/util/List;II)V",
+            &[lv2, V::I32(0), V::I32(3)],
+        );
+        assert!(over.is_err(), "at-length index must throw");
+        // Valid swap still permutes — the regression anchor.
+        let lv3 = host(&mut vm, "Ljava/util/ArrayList;", HostState::List(vec![
+            V::I32(1), V::I32(2), V::I32(3),
+        ]));
+        let ok = call(
+            &mut vm,
+            "Ljava/util/Collections;",
+            "swap",
+            "(Ljava/util/List;II)V",
+            &[lv3, V::I32(0), V::I32(2)],
+        );
+        assert!(ok.is_ok(), "valid swap must succeed");
+        let V::Ref(lh) = lv3 else { panic!("list handle") };
+        let items = list_snapshot(&vm, lh).unwrap_or_default();
+        assert!(
+            matches!(items[0], V::I32(3)) && matches!(items[2], V::I32(1)),
+            "valid swap permutes the elements"
+        );
     }
 
     /// Failing-first pin for the cont.1985 FairEmail finding:
