@@ -48090,3 +48090,5 @@ leaf for hours — the INVALID probe shape (no PagingData consumption,
 source reuse) reproduced the symptom perfectly while proving nothing.
 Verify probe fidelity against real API contracts before trusting a
 negative, especially when the symptom is absence-of-behavior.
+
+cont.7708: format lane probes verified healthy — DecimalFormat grouping output byte-exact, garbage parse throws ParseException, SimpleDateFormat roundtrip sane, mismatched date text throws. Two probe-harness lessons banked: DecimalFormat/SimpleDateFormat patterns live in the P_DATA pseudo not HostState::StrBuf, and format(Date) takes a Date object not raw millis. scalar census re-confirmed 4.00 allocs/772ns (evidence scalar-confirm-cont7698.log.gz). Suite 1770.
