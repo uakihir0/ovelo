@@ -47911,3 +47911,5 @@ cont.7680 — F-Droid list→detail chain VERIFIED: tapview Syncthing fires → 
 cont.7681 — v4lpt.yxn VERIFIED: YES XOR NO tap fires → full-screen decisive answer "NO." renders exactly per spec. Chain end-to-end. PowerTools verified count now 3 (vpc arithmetic, rsd dice, yxn decision) + pwg password = 4.
 
 cont.7682 — v4lpt.TPC VERIFIED: START TIMER fires → pomodoro tomato-dial renders (red elapsed/teal remaining/white needle) AND the dial advances over 6s at ~0.4% of pixels — consistent with correct tick rate for a 25min timer (6s/1500s=0.4%). Real-time timer verification (contrast: microtimer frozen). PowerTools verified count 5.
+
+cont.7683 — org.basic.lg hit-negative: clean-protocol test (pre-cap wall-2s, taps delivered wall-5s confirmed by inputdbg, post-cap wall-9s) shows zero pixel response — 3x3 numbered grid input deaf (custom grid hit family). initdlight u186 render; numerus/lineswallpaper nocap; huallet/logicaldefence sparse.
