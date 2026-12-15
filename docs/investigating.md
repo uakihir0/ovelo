@@ -47105,3 +47105,5 @@ cont.7511 — DEFECT #27 fixed: ServerSocket wildcard bind silently rebound to e
 cont.7524 — app.fedilab.mobilizon: LIVE FEDIVERSE EVENTS FLAGSHIP — real Mobilizon.fr instance data end-to-end: exact event poster decoded (L'homme et la nature exhibition), exact date cards (Mon 16 Nov 2026 / Wed 16 Dec 2026), #Exposition tag, exact search chrome. Honest note: hero title clipped behind appbar (overlap artifact). Wave: woheller audio_analyzer dense; birthdayadapter render.
 
 cont.7525 — crazyfliecontrol2: exact LANDSCAPE drone-controller canvas — dual joystick rings with nubs, exact P/R/T/Y telemetry zeros, correct battery N/A degenerate. Swipe-drag on left stick: no visible nub displacement — inconclusive (landscape coordinate mapping still unresolved, rest position unknown). retekey exact IME settings list.
+
+cont.7526 — org.primftpd: exact full server-settings UI (ftp/12345/Stopped, storage radios, permission introspection all-true) but appbar play-button tap no state change + ftp port 12345 unreachable — consistent with localtube: SERVER SOCKETS are a confirmed structural gap (UI lifecycle may flip but no actual listening socket reaches host).
