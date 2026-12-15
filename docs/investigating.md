@@ -47201,3 +47201,5 @@ cont.7526 — defect #30 FIXED: malformed XML silently truncated — quick_xml r
 
 cont.7562 — siteswapgenerator: correct form render, GENERATE fires+navigates BUT results blank — async-compute stall or adapter-content negative.
 cont.7563 — superfreeze onboarding correct; shareviahttp correct PICK FILES chrome (file-picker gated); ttrss/freifunk sparse/blank.
+
+cont.7564 — boardgameclock DEEP CHAIN partial: SKIP→NEW GAME→setup form (Game Name/Mode/CHESS CLOCK/1h 0m 0s/Round 5m correct w/ overlap defects)→CONFIRM→player-list screen all correct. "Add a player" fires but expansion content blank — chain stalls at player creation. 4-level navigation verified, final step negative.
