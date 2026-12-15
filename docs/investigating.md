@@ -46846,3 +46846,5 @@ cont.7414 — DEFECT #19 FIXED: KeyStore type-independent singleton cross-contam
 cont.7426 — paintroid chain verified: SKIP onboarding fires → correct Pocket Paint main canvas + correct full tool chrome (Tools/Brush/Color/Layers, seekbar, color preview). Negative: canvas swipe does not draw a stroke (draw-input negative specimen).
 
 cont.7415 — cont.7414 follow-through: persistence boundary scoped. keystore_put previously persisted EVERY store's entries to the system keystore.bin — memory-store writes would have leaked into the AndroidKeyStore image across restarts (a defect my own receiver-scoping fix introduced by only half-threading the boundary). Now persistence fires only for the system singleton, symmetric with hydration. scalar census 4.00 (798ns) evidence scalar-confirm-cont7415.log.gz. Lesson: state-boundary changes need the hydrate AND persist sides audited together.
+
+cont.7427 — memetro high-fidelity login form (correct logo, correct spanish typography, correct checkbox state) — login-gated.
