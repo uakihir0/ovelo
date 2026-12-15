@@ -46773,3 +46773,5 @@ cont.7399 — deep census 7.02 (2506ns) evidence deep-confirm-cont7399.log.gz. E
 cont.7400 — shallow census 5.02 (1060ns) evidence shallow-confirm-cont7400.log.gz. cont.7380-pre banked item CLOSED: ChaCha20/Poly1305/NoPadding JCA transformation implemented with ZERO new dependencies — poly1305 over num-bigint BigUint (already a dep; accumulator arithmetic is literally the spec: (acc+n)*r mod 2^130-5), chacha20 refactored to counter-parameterized core (counter-0 block yields the one-time key, data encrypts from counter 1). Seal appends the tag, open verifies constant-shape before stripping — mismatch throws AEADBadTagException, corrupt ct/tag/aad all rejected. RFC 8439 §2.5.2 standalone poly1305 vector AND §2.8.2 full AEAD vector both match byte-exact. Pin chacha20_poly1305_rfc8439_aead_vector green. Suite 1566.
 
 cont.7403 — gruzzolo high-fidelity onboarding positive: correct gradients/illustrations/feature cards — compose render quality specimen.
+
+cont.7404 — eidetic memory-game render positive: correct digit memorization cards + correct heart lives HUD.
