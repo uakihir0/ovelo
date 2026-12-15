@@ -3317,3 +3317,42 @@ fn farr_write(vm: &mut Vm, v: &V, off: &V, m: &[f32]) {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    /// GL matrix pin (cont.7342): column-major multiply correctness —
+    /// a transposed mul silently mirrors every rendered frame.
+    /// identity is neutral, and a translation matrix must move points
+    /// by its offset.
+    #[test]
+    fn matrix_mul_identity_and_translation() {
+        use super::{apply, ident, mul};
+        let id = ident();
+        // translation by (2,3,4) in column-major: offsets in column 3
+        let mut t = ident();
+        t[12] = 2.0;
+        t[13] = 3.0;
+        t[14] = 4.0;
+        assert_eq!(mul(&id, &t), t, "identity is neutral");
+        assert_eq!(mul(&t, &id), t, "identity neutral both orders");
+        let got = apply(&t, [1.0, 1.0, 1.0, 1.0]);
+        assert_eq!(got, [3.0, 4.0, 5.0, 1.0], "translation moves points");
+        // translation composition: t1*t2 offsets add
+        let mut t2 = ident();
+        t2[12] = 10.0;
+        let comp = mul(&t, &t2);
+        let got2 = apply(&comp, [0.0, 0.0, 0.0, 1.0]);
+        assert_eq!(got2[0], 12.0, "composed translations add");
+    }
+
+    /// argb conversion pin: channel ordering (alpha high), clamping,
+    /// and rounding — color channels swapped here tint every draw.
+    #[test]
+    fn argb_packs_channels_correctly() {
+        use super::argb;
+        assert_eq!(argb(&[1.0, 0.0, 0.0, 1.0]), 0xFFFF0000, "red");
+        assert_eq!(argb(&[0.0, 1.0, 0.0, 1.0]), 0xFF00FF00, "green");
+        assert_eq!(argb(&[0.0, 0.0, 1.0, 0.0]), 0x000000FF, "blue zero alpha");
+        assert_eq!(argb(&[2.0, -1.0, 0.5, 1.0]), 0xFFFF0080, "clamped + rounded");
+    }
+}
