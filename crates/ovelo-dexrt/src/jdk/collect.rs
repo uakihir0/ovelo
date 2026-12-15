@@ -2388,6 +2388,39 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
     let Some(&V::Ref(h)) = args.first() else {
         return Ok(None);
     };
+    // Fixed-size/immutable receiver contracts (defects #94/#95):
+    // Arrays$ArrayList is fixed-SIZE — structural mutations (anything
+    // size-changing) throw UnsupportedOperationException while set()
+    // stays legal; the empty/singleton collections are fully immutable.
+    // Both silently accepted mutations before.
+    let rdesc = match vm.heap.get(h) {
+        Some(Obj::Host { desc, .. }) => desc.clone(),
+        _ => String::new(),
+    };
+    if !rdesc.is_empty() {
+        let structural = matches!(
+            name,
+            "add" | "addAll" | "remove" | "removeObject" | "clear" | "removeAll"
+                | "retainAll" | "removeIf" | "addElement" | "insertElementAt"
+                | "removeElement" | "removeElementAt" | "removeAllElements"
+        );
+        let fully_immutable = rdesc.contains("EmptyList;")
+            || rdesc.contains("SingletonList;")
+            || rdesc.contains("EmptySet;")
+            || rdesc.contains("Unmodifiable");
+        if structural && (rdesc == "Ljava/util/Arrays$ArrayList;" || fully_immutable) {
+            return Err(vm.throw_builtin(
+                "Ljava/lang/UnsupportedOperationException;",
+                "fixed-size or immutable collection",
+            ));
+        }
+        if fully_immutable && name == "set" {
+            return Err(vm.throw_builtin(
+                "Ljava/lang/UnsupportedOperationException;",
+                "immutable collection",
+            ));
+        }
+    }
     // Unmodifiable-view interception (defect #59): mutations throw
     // UnsupportedOperationException; reads re-dispatch on the backing so
     // the view stays live like java's.
@@ -13614,6 +13647,74 @@ mod unmodifiable_tests {
 }
 
 #[cfg(test)]
+mod arrays_aslist_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn aslist_vm() -> (crate::Vm, V) {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let items = vm.alloc_array("Ljava/lang/Object;", vec![V::I32(1), V::I32(2), V::I32(3)]);
+        let r = crate::jdk::call(&mut vm, "Ljava/util/Arrays;", "asList", "", &[items]);
+        let l = match r {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("asList unresolved"),
+        };
+        (vm, l)
+    }
+
+    /// java contract: Arrays.asList is fixed-size — add/remove throw
+    /// UnsupportedOperationException, but set works and writes through
+    /// to the backing array.
+    #[test]
+    fn probe_aslist_fixed_size_contract() {
+        let (mut vm, l) = aslist_vm();
+        let add = crate::jdk::call(&mut vm, "Ljava/util/Arrays$ArrayList;", "add", "(Ljava/lang/Object;)Z", &[l, V::I32(4)]);
+        assert!(matches!(add, Err(_)), "asList add must throw UOE");
+        let rm = crate::jdk::call(&mut vm, "Ljava/util/Arrays$ArrayList;", "remove", "(I)", &[l, V::I32(0)]);
+        assert!(matches!(rm, Err(_)), "asList remove must throw UOE");
+    }
+
+    /// Regression pin: set on asList is legal (fixed-SIZE, not immutable).
+    #[test]
+    fn probe_aslist_set_is_legal() {
+        let (mut vm, l) = aslist_vm();
+        let r = crate::jdk::call(&mut vm, "Ljava/util/Arrays$ArrayList;", "set", "", &[l, V::I32(0), V::I32(99)]);
+        assert!(matches!(r, Ok(_)), "asList set is legal in java");
+    }
+
+    /// java contract: Collections.emptyList is immutable AND fixed —
+    /// any mutation throws UOE.
+    #[test]
+    fn probe_empty_list_immutable() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let r = crate::jdk::call(&mut vm, "Ljava/util/Collections;", "emptyList", "", &[]);
+        let l = match r {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("emptyList unresolved"),
+        };
+        let add = crate::jdk::call(&mut vm, "Ljava/util/Collections$EmptyList;", "add", "(Ljava/lang/Object;)Z", &[l, V::I32(1)]);
+        assert!(matches!(add, Err(_)), "emptyList mutation must throw UOE");
+    }
+}
+
 mod map_contract_probe_tests {
     use crate::jdk::*;
     use crate::V;

@@ -48040,3 +48040,5 @@ is an IllegalStateException subclass — if a generation channel closes
 unexpectedly the collect crashes exactly as observed.
 
 Next: capture the exception message + cause chain (run in flight).
+
+cont.7700: defects #94/#95 closed — Arrays.asList fixed-size and empty/singleton immutable contracts: structural mutations (add/remove/clear family) now throw UnsupportedOperationException while set() stays legal on asList, matching java exactly; both silently accepted mutations before. Equality probes (elementwise list equals/hashCode/Arrays.equals) verified healthy in the same batch. Suite 1756 zero regressions.
