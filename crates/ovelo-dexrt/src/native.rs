@@ -11236,6 +11236,20 @@ mod chk_shim_tests {
             close(fds[1]);
         }
     }
+
+    /// recv/send flags translation pin (cont.7264): Linux
+    /// MSG_DONTWAIT (0x40) must map to the Darwin value (0x80); the
+    /// stable low bits (OOB/PEEK/DONTROUTE/EOR) pass through; unknown
+    /// high bits are dropped rather than leaking into the host call.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn host_msg_flags_translates_dontwait_and_passes_low_bits() {
+        assert_eq!(super::host_msg_flags(0x40) & 0x80, 0x80, "DONTWAIT maps");
+        assert_eq!(super::host_msg_flags(0x02) & 0x02, 0x02, "PEEK passes");
+        assert_eq!(super::host_msg_flags(0x01) & 0x01, 0x01, "OOB passes");
+        // Linux 0x40 must not survive as 0x40 in the host value
+        assert_eq!(super::host_msg_flags(0x40) & 0x40, 0, "linux bit dropped");
+    }
 }
 
 #[cfg(test)]
