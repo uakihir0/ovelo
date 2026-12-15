@@ -47169,6 +47169,11 @@ cont.7544 — mentalmath: Start delivered but no transition (mode/operation sele
 
 cont.7523 — instantiate census 0.01 (247ns) evidence inst-confirm-cont7522.log.gz; http.rs base64 oracle pin (RFC 4648 vectors + urlsafe substitution-only relationship + padding shape) — thinnest jdk file coverage improving. Suite 1613 green.
 
+cont.7545 — privacyfriendlybattleship: SKIP→menu fires; RANDOM PLACEMENT enters game state machine (Player 1/Time/Attempts:00, HELP/FIRE buttons) BUT sea grid NOT rendered — vector board-canvas family (chess/dame/ludo). Honest negative.
+cont.7546 — privacyfriendlyrecknoningskills: SKIP→NEW GAME enters quiz but severe measure-collapse — operands/keypad text invisible. Negative.
+cont.7547 — mentalmath final verdict: callback-no-effect (mode unselectable — selector icons missing).
+
+cont.7548 — privacyfriendlydicer GAME #54: OKAY wizard→main; ROLL THE DICE fires → 5 dice re-roll to new pip faces AND "Sum: 20" EXACTLY matches visible pips (5+1+4+4+6=20) — random-roll + correct arithmetic end-to-end. Honest caveat: mild label overlap (measure family), pip rendering correct.
 cont.7524 — ArrayAsSequence.charAt contract tightening: out-of-range access now throws IndexOutOfBoundsException per the CharSequence contract instead of answering a silent zero that would corrupt lexer state invisibly (mis-indexing is exactly the entry.json corruption family shape — fail loud, not corrupt quiet). The internal `get` buffer accessor stays lenient by design. Pin array_as_sequence_charat_throws_out_of_bounds covers in-range exactness + at-length/negative/far throws. Also noted-but-deferred divergence (documented, not blindly implemented): parse_text_xml silently truncates malformed XML (quick_xml Err exits the loop and EndDocument is appended) where real XmlPullParser throws XmlPullParserException — fixing needs error plumbing through the event consumer; no app evidence yet. Suite 1614 green.
 
 cont.7525 — scalar census 4.00 (727ns) evidence scalar-confirm-cont7525.log.gz. xml qname/namespace oracle pin: split_qname shapes, the xml-prefix spec binding, unbound-prefix empty resolution, inner-scope shadowing — the namespace resolution contract every XML-consuming app depends on. Suite 1615 green.
