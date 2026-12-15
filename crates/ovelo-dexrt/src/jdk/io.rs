@@ -41185,7 +41185,7 @@ mod print_stream_probe_tests {
         // printing to a valid stream must not throw even in odd shapes
         let s = jstr(&mut vm, "");
         let r = crate::jdk::call(&mut vm, "Ljava/io/PrintStream;", "println", "(Ljava/lang/String;)V", &[ps, s]);
-        assert!(matches!(r, Ok(_)), "println never throws per java contract");
+        assert!(r.is_ok(), "println never throws per java contract");
     }
 
     /// format %s through the print lane composes.
@@ -41200,6 +41200,7 @@ mod print_stream_probe_tests {
     }
 }
 
+#[cfg(test)]
 mod bytebuffer_probe_tests {
     use crate::jdk::*;
     use crate::V;
@@ -41251,7 +41252,7 @@ mod bytebuffer_probe_tests {
         let b = alloc_bb(&mut vm, 1);
         let _ = crate::jdk::call(&mut vm, BB, "put", "(B)Ljava/nio/ByteBuffer;", &[b, V::I32(1)]);
         let r = crate::jdk::call(&mut vm, BB, "put", "(B)Ljava/nio/ByteBuffer;", &[b, V::I32(2)]);
-        assert!(matches!(r, Err(_)), "overflow put must throw BufferOverflowException");
+        assert!(r.is_err(), "overflow put must throw BufferOverflowException");
     }
 
     /// flip sets limit=position, position=0; get then reads written data.
@@ -41280,7 +41281,7 @@ mod bytebuffer_probe_tests {
         let b = alloc_bb(&mut vm, 4);
         let _ = crate::jdk::call(&mut vm, BB, "flip", "()Ljava/nio/Buffer;", &[b]);
         let r = crate::jdk::call(&mut vm, BB, "get", "()B", &[b]);
-        assert!(matches!(r, Err(_)), "get with nothing written must throw BufferUnderflowException");
+        assert!(r.is_err(), "get with nothing written must throw BufferUnderflowException");
     }
 
     /// putInt writes big-endian by default; getInt reads it back.
@@ -41312,6 +41313,7 @@ mod bytebuffer_probe_tests {
     }
 }
 
+#[cfg(test)]
 mod fis_probe_tests {
     use crate::jdk::*;
     use crate::V;
