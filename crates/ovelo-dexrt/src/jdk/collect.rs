@@ -3854,6 +3854,37 @@ fn map_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
                     .unwrap_or_default();
                 eprintln!("[map] put h={h} key={ks} @{caller}");
             }
+            // java contract: Hashtable rejects null keys AND values with
+            // NPE; TreeMap (natural ordering) rejects null keys — both
+            // silently accepted before, corrupting lookups with entries
+            // java code correctly expects to be impossible (defects
+            // #92/#93).
+            let rdesc = match vm.heap.get(h) {
+                Some(Obj::Host { desc, .. }) => desc.clone(),
+                _ => String::new(),
+            };
+            let null_key = matches!(args[1], V::Ref(0));
+            let null_val = matches!(args[2], V::Ref(0));
+            // ConcurrentHashMap rejects null keys and values too (the
+            // null-as-absent ambiguity is unresolvable concurrently).
+            if rdesc.contains("Concurrent") && rdesc.contains("Map;") && (null_key || null_val) {
+                return Err(vm.throw_builtin(
+                    "Ljava/lang/NullPointerException;",
+                    "ConcurrentHashMap rejects null keys and values",
+                ));
+            }
+            if rdesc.ends_with("Hashtable;") && (null_key || null_val) {
+                return Err(vm.throw_builtin(
+                    "Ljava/lang/NullPointerException;",
+                    "Hashtable rejects null keys and values",
+                ));
+            }
+            if rdesc.ends_with("TreeMap;") && null_key {
+                return Err(vm.throw_builtin(
+                    "Ljava/lang/NullPointerException;",
+                    "TreeMap natural ordering cannot compare null keys",
+                ));
+            }
             let prev = map_put(vm, h, args[1], args[2]);
             Some(Some(prev.unwrap_or(V::Ref(0))))
         }
@@ -13583,6 +13614,157 @@ mod unmodifiable_tests {
 }
 
 #[cfg(test)]
+mod map_contract_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn mmap(desc: &str) -> (crate::Vm, V) {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let m = host(&mut vm, desc, HostState::Map(vec![]));
+        (vm, m)
+    }
+
+    /// java contract: HashMap permits exactly one null key — the entry
+    /// must store and read back like any other.
+    #[test]
+    fn probe_hashmap_null_key_roundtrip() {
+        let (mut vm, m) = mmap("Ljava/util/HashMap;");
+        let v = jstr(&mut vm, "value");
+        let put = crate::jdk::call(&mut vm, "Ljava/util/HashMap;", "put", "", &[m, V::Ref(0), v]);
+        assert!(matches!(put, Ok(_)), "HashMap null-key put is legal in java");
+        let get = crate::jdk::call(&mut vm, "Ljava/util/HashMap;", "get", "", &[m, V::Ref(0)]);
+        match get {
+            Ok(Some(Some(got))) => {
+                assert_eq!(sv(&vm, got).as_deref(), Some("value"), "null-key entry must read back");
+            }
+            _ => panic!("null-key get unresolved"),
+        }
+        let ck = crate::jdk::call(&mut vm, "Ljava/util/HashMap;", "containsKey", "", &[m, V::Ref(0)]);
+        match ck {
+            Ok(Some(Some(V::I32(1)))) => {}
+            _ => panic!("containsKey(null) must answer true after put"),
+        }
+    }
+
+    /// java contract: Hashtable rejects null keys AND null values with NPE.
+    #[test]
+    fn probe_hashtable_null_rejected() {
+        let (mut vm, m) = mmap("Ljava/util/Hashtable;");
+        let v = jstr(&mut vm, "value");
+        let put = crate::jdk::call(&mut vm, "Ljava/util/Hashtable;", "put", "", &[m, V::Ref(0), v]);
+        assert!(matches!(put, Err(_)), "Hashtable null-key put must throw NPE");
+        let k = jstr(&mut vm, "key");
+        let put2 = crate::jdk::call(&mut vm, "Ljava/util/Hashtable;", "put", "", &[m, k, V::Ref(0)]);
+        assert!(matches!(put2, Err(_)), "Hashtable null-value put must throw NPE");
+    }
+
+    /// java contract: TreeMap with natural ordering rejects null keys
+    /// (cannot compare) with NPE.
+    #[test]
+    fn probe_treemap_null_key_rejected() {
+        let (mut vm, m) = mmap("Ljava/util/TreeMap;");
+        let v = jstr(&mut vm, "value");
+        let put = crate::jdk::call(&mut vm, "Ljava/util/TreeMap;", "put", "", &[m, V::Ref(0), v]);
+        assert!(matches!(put, Err(_)), "TreeMap null-key put must throw NPE");
+    }
+}
+
+mod equality_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn mk(vm: &mut crate::Vm, items: Vec<V>) -> V {
+        host(vm, "Ljava/util/ArrayList;", HostState::List(items))
+    }
+
+    /// java contract: List.equals is elementwise — two lists with the
+    /// same elements in order are equal even across implementations.
+    #[test]
+    fn probe_list_equals_elementwise() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let a = mk(&mut vm, vec![V::I32(1), V::I32(2)]);
+        let b = mk(&mut vm, vec![V::I32(1), V::I32(2)]);
+        let r = crate::jdk::call(&mut vm, "Ljava/util/ArrayList;", "equals", "", &[a, b]);
+        match r {
+            Ok(Some(Some(V::I32(1)))) => {}
+            other => panic!("elementwise-equal lists must be equals: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        let c = mk(&mut vm, vec![V::I32(1), V::I32(3)]);
+        let r2 = crate::jdk::call(&mut vm, "Ljava/util/ArrayList;", "equals", "", &[a, c]);
+        match r2 {
+            Ok(Some(Some(V::I32(0)))) => {}
+            _ => panic!("differing lists must be unequal"),
+        }
+    }
+
+    /// java contract: list hashCode is the elementwise rolling hash —
+    /// equal lists must hash equal or HashMap keys break.
+    #[test]
+    fn probe_list_hashcode_elementwise_consistent() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let a = mk(&mut vm, vec![V::I32(1), V::I32(2)]);
+        let b = mk(&mut vm, vec![V::I32(1), V::I32(2)]);
+        let ha = crate::jdk::call(&mut vm, "Ljava/util/ArrayList;", "hashCode", "", &[a]);
+        let hb = crate::jdk::call(&mut vm, "Ljava/util/ArrayList;", "hashCode", "", &[b]);
+        match (ha, hb) {
+            (Ok(Some(Some(V::I32(x)))), Ok(Some(Some(V::I32(y))))) => {
+                assert_eq!(x, y, "equal lists must hash equal (java specified algorithm)");
+                // java spec: 31*(31*1 + 1) + 2-hash... at minimum not the identity hash
+            }
+            _ => panic!("hashCode unresolved"),
+        }
+    }
+
+    /// Arrays.equals(int[], int[]) elementwise.
+    #[test]
+    fn probe_arrays_equals_elementwise() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let a = vm.alloc_array("I", vec![V::I32(1), V::I32(2)]);
+        let b = vm.alloc_array("I", vec![V::I32(1), V::I32(2)]);
+        let r = crate::jdk::call(&mut vm, "Ljava/util/Arrays;", "equals", "", &[a, b]);
+        match r {
+            Ok(Some(Some(V::I32(1)))) => {}
+            other => panic!("Arrays.equals elementwise must answer true: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
 mod list_iter_mutation_tests {
     use crate::jdk::*;
     use crate::V;
