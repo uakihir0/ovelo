@@ -47579,3 +47579,5 @@ cont.7626 — secuso tapemeasure: onboarding renders with correct explanatory im
 cont.7627 — jrbpsurvey: legacy START/RESUME/TEST render, left-clip text specimen again (4th+ app). ameixamonochrome moderate. stoptheballs re-probe confirms game canvas contentful (already known).
 
 cont.7628 — libresudoku Play CONFIRMED hit-negative: coord tap + tapview both fail, pre/post 100% pixel-identical — compose hit family again blocks entry to game. Hi-fi main screen renders correctly otherwise.
+
+cont.7629 — nicotind: faithful server-connect form (left-clip again). accapp/soundcraftmixer sparse. Left-clip pattern now 5+ specimens — solid structural defect family.
