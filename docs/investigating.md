@@ -48748,3 +48748,5 @@ continuation-posting and worker queue-feeding, inside the kotlinx
 dispatcher emulation — NOT in the frame loop, NOT in the promotion scan.
 
 cont.7777: StringBuilder mutation contract family probe-verified healthy — setLength negative throws / grow pads / insert beyond+negative throw / delete reversed throws / charAt negative throws / replace inverted throws. All already correct; pinned permanently. Journal heredoc lesson: backticks in entries execute under bash when the delimiter is unquoted — use quoted heredoc delimiters or avoid backticks.
+
+cont.7778: defects #127/#128 closed — CountDownLatch(negative) silently clamped to zero making the latch permanently open (callers awaiting init gates never blocked), Semaphore(negative) silently accepted corrupting bounded-resource idioms; both now IllegalArgumentException per java. Healthy pinned: latch countdown semantics, zero floor on overcount, semaphore acquire/release roundtrip, tryAcquire-empty false. Suite 2002.
