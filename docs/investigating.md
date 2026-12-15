@@ -48566,3 +48566,13 @@ wake path is suspect.
 cont.7764: defects #115/#116 closed — array-range validation: (a) FileOutputStream/SAF-file write(byte[],off,len) silently clamped negative/overflowing windows and wrote the WRONG BYTES into files (data corruption class) — now throws IndexOutOfBoundsException before any byte lands; (b) PushbackReader.unread(char[],off,len) same family. Valid-window regression probes pin the exact byte window round trip. Suite 1940.
 
 cont.7765: defect #117 closed — FileChannel positional write with a negative position clamped to zero and silently overwrote the START of the file (data corruption class, positional-write twin of #52 which covered read/position/transferFrom). Now throws IllegalArgumentException. Positional-read verified already correct from the #52 era. instantiate census re-confirmed 0.01 allocs/272ns (evidence inst-confirm-cont7765.log.gz). Suite 1942.
+
+cont.7764 — balancetheball renders its game scene with surprising
+fidelity: dark field, white ball at rest position (top-left), black
+target circle dead center, both instruction texts ('Tilt your device to
+hold the ball in the target for 3 seconds', 'Tap to reset') crisp.
+UNPLAYABLE though — it is a pure-accelerometer game and without sensor
+emulation the ball can never move. Not a defect: a platform-capability
+gap. Counts as rendering-verified, not as a playable game. Sensor
+emulation (fixed zero/accelerometer feed) is a possible future unlock
+for the whole tilt-game tier.
