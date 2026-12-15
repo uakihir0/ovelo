@@ -9897,7 +9897,7 @@ pub(crate) fn call(
         // ever fed back into host-side Class.forName (glue.rs), so the
         // shared host classloader object is faithful.
         "getWebViewClassLoader" if class == "Landroid/webkit/WebView;" => {
-            Some(Some(host(vm, "Ljava/lang/ClassLoader;", HostState::Empty)))
+            Some(Some(fw_singleton(vm, "Ljava/lang/ClassLoader;")))
         }
         "setWebViewClient" if is_webview_desc(vm, class) => {
             let client = args.get(1).copied().unwrap_or(V::Ref(0));

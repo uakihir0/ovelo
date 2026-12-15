@@ -27602,7 +27602,17 @@ fn socket_read_paced(
             }
             Some(Ok(n)) => {
                 if crate::dbg_flag("OVELO_NETDBG") {
-                    eprintln!("[netdbg] read n={n}");
+                    let head: String = buf[..n.min(120)]
+                        .iter()
+                        .map(|&b| {
+                            if b.is_ascii_graphic() || b == b' ' {
+                                b as char
+                            } else {
+                                '.'
+                            }
+                        })
+                        .collect();
+                    eprintln!("[netdbg] read n={n} head={head:?}");
                 }
                 return Ok(n);
             }

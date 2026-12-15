@@ -1502,6 +1502,57 @@ pub const NORMAL_PERMISSIONS: &[&str] = &[
 /// that zone's pointer here so OVELO_ZONECHECK can name it.
 #[doc(hidden)]
 pub static RUST_ZONE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+/// OVELO_HITDBG shared counters — needles from the env var, per-needle hit
+/// counts; see `exec_frame` for the counting site and the step loop for the
+/// periodic dump.
+static HITDBG_NEEDLES: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
+static HITDBG_COUNTS: std::sync::OnceLock<std::sync::Mutex<Vec<u64>>> =
+    std::sync::OnceLock::new();
+
+fn hitdbg_needles() -> &'static [String] {
+    HITDBG_NEEDLES.get_or_init(|| {
+        std::env::var("OVELO_HITDBG")
+            .map(|v| v.split(',').map(|s| s.to_string()).collect())
+            .unwrap_or_default()
+    })
+}
+
+fn hitdbg_hit(midx: GIdx, vm: &Vm) {
+    let needles = hitdbg_needles();
+    if needles.is_empty() {
+        return;
+    }
+    let desc = vm.describe_method(midx);
+    let mut counts = HITDBG_COUNTS
+        .get_or_init(|| std::sync::Mutex::new(Vec::new()))
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    if counts.len() < needles.len() {
+        counts.resize(needles.len(), 0);
+    }
+    for (i, n) in needles.iter().enumerate() {
+        if desc.contains(n.as_str()) {
+            counts[i] += 1;
+        }
+    }
+}
+
+fn hitdbg_dump() {
+    let needles = hitdbg_needles();
+    if needles.is_empty() {
+        return;
+    }
+    if let Some(mtx) = HITDBG_COUNTS.get() {
+        let counts = mtx.lock().unwrap_or_else(|e| e.into_inner());
+        let line = needles
+            .iter()
+            .zip(counts.iter())
+            .map(|(n, c)| format!("{n}={c}"))
+            .collect::<Vec<_>>()
+            .join(" ");
+        eprintln!("[hitdbg] {line}");
+    }
+}
 
 /// Diagnostics: `malloc_zone_check` every process zone; aborts at the
 /// first corrupt one naming `tag` — a milestone in OVELO_ZONECHECK runs.
@@ -16500,6 +16551,10 @@ impl Vm {
         // below (panics leak entries, which only skews later probes).
         static CSK: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
         let cs_on = *CSK.get_or_init(|| std::env::var_os("OVELO_CALLSTACK").is_some());
+        // OVELO_HITDBG=needle1,needle2 — count method-entry hits per needle;
+        // totals print from the interpreter step loop (eprintln, survives
+        // block-buffering loss on timeout kills).
+        hitdbg_hit(loc.midx, self);
         thread_local! {
             static CSTK: std::cell::RefCell<Vec<String>> =
                 const { std::cell::RefCell::new(Vec::new()) };
@@ -17359,6 +17414,7 @@ impl Vm {
                 );
                 if self.total_steps.is_multiple_of(10_000_000) {
                     eprintln!("[stall-depth] {}", self.stack.len());
+                    hitdbg_dump();
                     // Top-of-stack frames are where the burn is — the bottom
                     // frames (the runnable→query chain) never change.
                     for (i, m) in self.stack.iter().rev().take(160).enumerate() {
