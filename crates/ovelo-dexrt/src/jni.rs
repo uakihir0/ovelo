@@ -3070,6 +3070,47 @@ fn jni_test_vm_lock() -> std::sync::MutexGuard<'static, ()> {
 }
 
 #[test]
+fn throw_new_sets_pending_with_message_and_descriptor() {
+    // ThrowNew pin (cont.7316): the native error-reporting path —
+    // the pending throwable must carry the caller's detail message
+    // verbatim and a sane class descriptor even when the jclass
+    // argument doesn't resolve (defensive fallback), and it must be
+    // observable through ExceptionOccurred immediately.
+    use ovelo_dex::testdex::{build, C};
+    let (bytes, _ix) = build(&[C {
+        ext: false,
+        class: "Ltest/T;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![],
+    }]);
+    let mut host_vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let _jni_test_vm_lock = jni_test_vm_lock();
+    with_vm(&mut host_vm, |_v| {
+        let msg = b"boom-detail\0";
+        let rc = throw_new(0, 0, msg.as_ptr() as u64);
+        assert_eq!(rc, 0, "ThrowNew returns 0 (success) per JNI spec");
+        let pending = exception_occurred(0);
+        assert_ne!(pending, 0, "throwable pending immediately");
+        let v = vm();
+        match v.heap.get(pending as u32) {
+            Some(Obj::Throwable { descriptor, detail, .. }) => {
+                assert_eq!(detail, "boom-detail", "detail message verbatim");
+                assert!(
+                    descriptor.starts_with('L') && descriptor.ends_with(';'),
+                    "valid descriptor shape, got {descriptor}"
+                );
+            }
+            other => panic!("pending must be a Throwable, got {other:?}"),
+        }
+        drop(v);
+        exception_clear(0);
+    });
+}
+
+#[test]
 fn direct_byte_buffer_address_capacity_roundtrip() {
     // NewDirectByteBuffer pin (cont.7315): the zero-copy channel
     // between native heap and guest nio — GetDirectBufferAddress must
