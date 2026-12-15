@@ -47565,3 +47565,5 @@ cont.7620 (this session): hygiene+census rotation segment — full workspace ver
 cont.7621 — dev.tagmacro (NFC macro app): faithful empty-state render — correct instructions text, correct bottom nav Tags/Log/Settings. NFC-hardware-bound so interaction depth limited. savertuner: list renders but content LEFT-CLIPPED at window edge (measure/clip defect). babybook/murinelauncher sparse shells.
 
 cont.7622 — feedexfork: actionbar renders but feed content empty (async-load family). subtitlescreen: renders instructions+SHOW OVERLAY but LEFT-CLIPPED text — second specimen of left-clip defect after savertuner (cont.7621), pattern: measure/clip shifting content off-window. yeeemp sparse.
+
+cont.7623 — privacyfriendlyshoppinglist: ONBOARDING CHAIN WORKS — tapview NEXT×3 advances pager (page dots advance, OKAY appears) then OKAY reaches main screen. POSITIVE CORRECTION: viewpager-stall is NOT universal across secuso apps (sudoku stalls, shoppinglist advances). Final onboarding page content empty (blue). Main screen: correct empty list + FAB renders but icon missing + coord tap on FAB no effect (inconclusive — coords or hit-negative).
