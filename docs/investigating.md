@@ -48607,6 +48607,34 @@ cont.7767: format vein probe-verified healthy — MessageFormat positional subst
 
 cont.7768: defects #118/#119 closed — reflection Array contracts: (a) newInstance silently accepted negative dimensions instead of throwing NegativeArraySizeException (zero-length arrays collapsing reflective framework element handling); (b) getLength answered zero for non-array arguments and null instead of throwing IllegalArgumentException/NullPointerException — reflective scans silently collapsed into empty loops. Files statics probe-verified healthy (exists contract, readAllBytes round trip). Suite 1955.
 
+cont.7768 — uhabits (Loop Habit Tracker, top-downloaded) stall is NOT the
+Room wedge: decisive crash specimen. onCreateOptionsMenu crashes with
+kotlin UninitializedPropertyAccessException 'lateinit property menu has
+not been initialized' — the activity freezes blank after onResume. The
+framework's menu-callback ordering is the suspect: something accesses
+the menu lateinit before the inflation/assignment completes, or
+onCreateOptionsMenu fires in an order real Android never produces.
+Small 15-line log — clean minimal repro specimen for the menu-ordering
+lane. This is a DIFFERENT family from both the Room wedge and the
+async-fill shells.
+
 cont.7769: multidimensional Array.newInstance probe-verified healthy (nested dims allocate correctly). Method.invoke lane audited — already heavily engineered (InvocationTargetException wrapping, primitive boxing, mirror dispatch exact-overload resolution). Full workspace suite re-verified: 2122 passed 0 failed.
 
 cont.7770: defect #120 closed — subList writes hit only the view's private snapshot and never landed in the backing list (java: subList is a write-through VIEW). set() now forwards into the backing list at the window offset while keeping the snapshot in sync. Remaining documented limitation: direct backing-list mutations after sublist creation still desync the snapshot reads (full read-through would require view redirection at every read lane — deferred as low-value versus implementation risk). Arrays copy/fill contracts probe-verified healthy (copyOf padding, negative-length throw, copyOfRange window/inverted-throw, fill). Suite 1965.
+
+cont.7769 — CRITICAL CONTRAST for the F-Droid regression pin: fdroidclassic
+(the classic fork) insertion pipeline RUNS on the same binary — 4079 log
+lines of continuous InstalledAppProviderSer insertAppIntoDb progress over
+75s, reaching ru.henridellal.* (near-alphabetical-end of the 2157-app
+store) — but the window never appears because insertion is throughput-
+limited, NOT wedged. Two distinct families now cleanly separated:
+(a) official F-Droid post-integrity TOTAL STALL = true wedge/regression
+(cont.7763 pin stands — zero progress in 10+ minutes); (b) fdroidclassic
++ K-9 migration = progress-but-glacially-slow = the SQLite write
+throughput wall. The scheduler-fix regression theory for (a) is
+strengthened by the contrast: if the wake path were universally broken,
+fdroidclassic insertions (also coroutine/Room-driven) would stall too —
+so the breakage is specific to whatever synchronization primitive the
+official app's repository-query path uses. tictactoe segv persists
+unchanged (pc=0x0 null jump, reproducible). openmaps stalls 4 lines in
+after ViewUtils reflection miss — unrelated shallow specimen.

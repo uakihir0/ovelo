@@ -2960,6 +2960,27 @@ mod tests {
         assert_eq!(find_span("(?i)[a-z]+", "ABC"), Some((0, 3)));
     }
 
+    // `\p{InXxx}` Unicode block references were compile errors — every
+    // java regex using block membership (text shaping and normalization
+    // libraries, e.g. glide's `\p{InCombiningDiacriticalMarks}+` init)
+    // crashed its owning clinit with PatternSyntaxException.
+    #[test]
+    fn unicode_block_references_match_ranges() {
+        // Oracle: U+0301 COMBINING ACUTE ACCENT is inside
+        // CombiningDiacriticalMarks (0300-036F); ASCII is not.
+        assert_eq!(find_span("\\p{InCombiningDiacriticalMarks}+", "a\u{301}\u{300}"), Some((1, 3)));
+        assert_eq!(find_span("\\p{InCombiningDiacriticalMarks}", "abc"), None);
+        // Hiragana block: あ inside, ASCII/katakana outside.
+        assert_eq!(find_span("\\p{InHiragana}", "xあy"), Some((1, 2)));
+        assert_eq!(find_span("\\p{InHiragana}", "ア"), None);
+        // Negated form: everything outside the block.
+        assert_eq!(find_span("\\P{InBasicLatin}", "abあ"), Some((2, 3)));
+        // Inside an explicit character class too.
+        assert_eq!(find_span("[\\p{InGreek}]+", "xαβy"), Some((1, 3)));
+        // Unknown blocks still throw rather than miscompile.
+        assert!(super::Rx::compile("\\p{InNotARealBlockName}").is_err());
+    }
+
     fn find_all(pat: &str, input: &str) -> Vec<(usize, usize)> {
         let rx = super::Rx::compile(pat).unwrap();
         let chars = t(input);
