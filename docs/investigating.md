@@ -46934,3 +46934,5 @@ cont.7456 — woheller audiometry: OK dialog dismiss fires → correct main menu
 
 cont.7457 — house.of.cards negative: overlapping bitmap pile (measure-collapse). omninotes onboarding renders but next-arrow taps don't advance (hit family).
 cont.7430 — NONEwithRSA/NONEwithECDSA signature variants implemented: the pre-hashed-input algorithms custom JWT/cert-transparency flows use. RAW/ NONE digest sentinels pass accumulated bytes through un-hashed; RSA path skips the DigestInfo prefix (type-1 padding over the raw payload — exactly openssl pkeyutl rsa_padding_mode:pkcs1 semantics). Pins: none_with_rsa_matches_openssl — byte-exact openssl oracle sign+verify through real dispatch (deterministic padding makes RSA v1.5 signatures true oracles) + none_with_ecdsa_signs_raw_digest roundtrip. ref census 8.00 (815ns) evidence ref-confirm-cont7430.log.gz. Suite 1581 green.
+
+cont.7458 — monocles mail onboarding chain verified: NEXT fires → correct account-setup screen (Email field, MANUAL SETUP/NEXT, SIGN UP).
