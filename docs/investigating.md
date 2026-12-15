@@ -46987,3 +46987,6 @@ cont.7485 — scorehub follow-up: coordinate-tap field focus + type Alice + ADD 
 cont.7486 — eu.veldsoft.fish.rings: gorgeous bead-ring puzzle board fully rendered (colored beads, rotation arrows, zbingo bead logotype) — bitmap-board renders confirmed again, but rotation-arrow tap no effect (veldsoft canvas hit-negative consistent with dice.overflow).
 cont.7487 — com.aurora.store (major): high-fidelity onboarding (exact icon rows, license/privacy entries) — Next tapview DELIVERED a0/a1 but pager does not advance: callback-no-effect specimen #4.
 cont.7488 — org.thosp.yourlocalweather/me.gloeckl.fallasleep/com.mookie.circo/org.xbmc.kore/com.kidozh.discuzhub.fdroid: contentful renders. app.pachli blank (u=70 — compose family).
+
+cont.7489 — app.hexodus.ios: spherical hex-minesweeper renders exactly (hex-grid sphere, mine count 170, timer 0, undo/reset/flag/help chrome) — in-game from launch; cell tap produced no reveal/timer-start (canvas hit-negative or vertical-mapping uncertainty — honest-unverified).
+cont.7490 — app.chompass: high-fidelity compose onboarding (exact typography, feature rows); ca.rmen.nounours contentful render.
