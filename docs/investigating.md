@@ -47184,3 +47184,6 @@ cont.7552 — faketraveler: severe measure-collapse (all content squashed top ba
 cont.7553 — ameixamonochrome: menu correct w/ icons; Icons tap fires but grid content blank white card — adapter-content negative.
 cont.7554 — swiftp_free / ru.netstatus.app: blank launches.
 cont.7525 — scalar census 4.00 (727ns) evidence scalar-confirm-cont7525.log.gz. xml qname/namespace oracle pin: split_qname shapes, the xml-prefix spec binding, unbound-prefix empty resolution, inner-scope shadowing — the namespace resolution contract every XML-consuming app depends on. Suite 1615 green.
+
+cont.7555 — yetcalc VERIFIED ARITHMETIC: tapview 7/+/8/= all fire → display shows "15" — correct integer arithmetic end-to-end (programmer calculator). Honest caveats: display text tiny/mispositioned top-left instead of large right-aligned; keycap press-state artifacts frozen (π/checkmark overlays) — cosmetic measure/ripple defects, arithmetic correct.
+cont.7556 — supershopaholic: gorgeous canvas menu (bash/STATUS HUD visible behind) BUT tapview None AND 5-point coordinate tap grid zero effect — canvas hit-negative confirmed. Pepper&Carrot reader: grid correct but episode thumbnails blank.
