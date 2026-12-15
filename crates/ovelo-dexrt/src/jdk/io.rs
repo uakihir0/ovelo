@@ -41141,6 +41141,71 @@ mod json_stringer_tests {
 
 
 #[cfg(test)]
+mod data_stream_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn dvm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// writeInt/readInt roundtrip is big-endian per the java spec.
+    #[test]
+    fn probe_data_stream_int_roundtrip() {
+        let mut vm = dvm();
+        let sink = host(&mut vm, "Ljava/io/ByteArrayOutputStream;", HostState::Bytes(std::rc::Rc::new(Vec::new()), 0));
+        let dos = host(&mut vm, "Ljava/io/DataOutputStream;", HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/DataOutputStream;", "<init>", "", &[dos, sink]);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/DataOutputStream;", "writeInt", "", &[dos, V::I32(0x01020304)]);
+        let bytes = match vm.heap.get(match sink { V::Ref(h) => h, _ => 0 }) {
+            Some(crate::value::Obj::Host { state: crate::value::HostState::Bytes(b, _), .. }) => b.as_ref().clone(),
+            _ => panic!("sink missing"),
+        };
+        assert!(bytes.len() >= 4, "writeInt emits 4 bytes, got {}", bytes.len());
+        assert_eq!(&bytes[..4], &[1, 2, 3, 4], "big-endian byte order per java spec");
+    }
+
+    /// readInt past end of stream throws EOFException, never zero.
+    #[test]
+    fn probe_data_input_eof_throws() {
+        let mut vm = dvm();
+        let payload = vm.alloc_array("B", vec![V::I32(1)]);
+        let bais = host(&mut vm, "Ljava/io/ByteArrayInputStream;", HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/ByteArrayInputStream;", "<init>", "([B)V", &[bais, payload]);
+        let dis = host(&mut vm, "Ljava/io/DataInputStream;", HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/DataInputStream;", "<init>", "", &[dis, bais]);
+        let r = crate::jdk::call(&mut vm, "Ljava/io/DataInputStream;", "readInt", "", &[dis]);
+        assert!(matches!(r, Err(_)), "readInt with 1 byte available must throw EOFException");
+    }
+
+    /// writeUTF/readUTF roundtrip with modified UTF-8 length prefix.
+    #[test]
+    fn probe_data_utf_roundtrip() {
+        let mut vm = dvm();
+        let sink = host(&mut vm, "Ljava/io/ByteArrayOutputStream;", HostState::Bytes(std::rc::Rc::new(Vec::new()), 0));
+        let dos = host(&mut vm, "Ljava/io/DataOutputStream;", HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/DataOutputStream;", "<init>", "", &[dos, sink]);
+        let s = jstr(&mut vm, "hello");
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/DataOutputStream;", "writeUTF", "", &[dos, s]);
+        let bytes = match vm.heap.get(match sink { V::Ref(h) => h, _ => 0 }) {
+            Some(crate::value::Obj::Host { state: crate::value::HostState::Bytes(b, _), .. }) => b.as_ref().clone(),
+            _ => panic!("sink missing"),
+        };
+        // 2-byte length prefix (5) + 5 ascii bytes
+        assert_eq!(bytes.len(), 7, "writeUTF = 2-byte length + payload, got {}", bytes.len());
+        assert_eq!(&bytes[..2], &[0, 5], "big-endian length prefix");
+    }
+}
+
 mod regex_compile_probe_tests {
     use crate::jdk::*;
     use crate::V;

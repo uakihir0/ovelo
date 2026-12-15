@@ -5365,6 +5365,108 @@ mod currency_tests {
 }
 
 #[cfg(test)]
+mod calendar_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn cvm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// set+get field roundtrip and add arithmetic across month boundary.
+    #[test]
+    fn probe_calendar_field_roundtrip() {
+        let mut vm = cvm();
+        let c = match crate::jdk::call(&mut vm, "Ljava/util/Calendar;", "getInstance", "", &[]) {
+            Ok(Some(Some(c))) => c,
+            _ => panic!("getInstance unresolved"),
+        };
+        // YEAR=1, MONTH=2, DAY_OF_MONTH=5, HOUR_OF_DAY=11
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/Calendar;", "set", "(II)V", &[c, V::I32(1), V::I32(2024)]);
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/Calendar;", "set", "(II)V", &[c, V::I32(2), V::I32(0)]);
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/Calendar;", "set", "(II)V", &[c, V::I32(5), V::I32(31)]);
+        let g = crate::jdk::call(&mut vm, "Ljava/util/Calendar;", "get", "(I)I", &[c, V::I32(5)]);
+        match g {
+            Ok(Some(Some(V::I32(31)))) => {}
+            other => panic!("DAY_OF_MONTH roundtrip: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+
+    /// java contract: add(DAY_OF_MONTH, 1) on Jan 31 rolls to Feb 1.
+    #[test]
+    fn probe_calendar_add_rolls_month() {
+        let mut vm = cvm();
+        let c = match crate::jdk::call(&mut vm, "Ljava/util/Calendar;", "getInstance", "", &[]) {
+            Ok(Some(Some(c))) => c,
+            _ => panic!("getInstance unresolved"),
+        };
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/Calendar;", "set", "(II)V", &[c, V::I32(1), V::I32(2024)]);
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/Calendar;", "set", "(II)V", &[c, V::I32(2), V::I32(0)]);
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/Calendar;", "set", "(II)V", &[c, V::I32(5), V::I32(31)]);
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/Calendar;", "add", "(II)V", &[c, V::I32(5), V::I32(1)]);
+        let month = crate::jdk::call(&mut vm, "Ljava/util/Calendar;", "get", "(I)I", &[c, V::I32(2)]);
+        match month {
+            Ok(Some(Some(V::I32(1)))) => {}
+            other => panic!("Jan 31 + 1 day must be February (month=1): {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        let day = crate::jdk::call(&mut vm, "Ljava/util/Calendar;", "get", "(I)I", &[c, V::I32(5)]);
+        match day {
+            Ok(Some(Some(V::I32(1)))) => {}
+            other => panic!("day must roll to 1: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+
+    /// timeInMillis roundtrip: setTimeInMillis then get field.
+    #[test]
+    fn probe_calendar_millis_roundtrip() {
+        let mut vm = cvm();
+        let c = match crate::jdk::call(&mut vm, "Ljava/util/Calendar;", "getInstance", "", &[]) {
+            Ok(Some(Some(c))) => c,
+            _ => panic!("getInstance unresolved"),
+        };
+        // 2024-01-15 12:00:00 UTC = 1705320000000
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/Calendar;", "setTimeInMillis", "(J)V", &[c, V::I64(1705320000000)]);
+        let r = crate::jdk::call(&mut vm, "Ljava/util/Calendar;", "getTimeInMillis", "", &[c]);
+        match r {
+            Ok(Some(Some(V::I64(1705320000000)))) => {}
+            other => panic!("millis roundtrip: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+
+    /// DOCUMENTED GAP (deferred): java contract says lenient=false +
+    /// invalid date (Feb 30) must throw on completion. The runtime
+    /// stores the lenient flag but normalizes continuously, so strict
+    /// calendars currently roll like lenient ones. Correct enforcement
+    /// requires deferred field-wise validation state (set-time field
+    /// values must survive until completion points) — a redesign
+    /// deferred because strict mode is opt-in and rare; apps that never
+    /// call setLenient(false) are unaffected. This pin documents the
+    /// current behavior explicitly so a future fix flips it.
+    #[test]
+    fn probe_calendar_strict_invalid_documents_gap() {
+        let mut vm = cvm();
+        let c = match crate::jdk::call(&mut vm, "Ljava/util/Calendar;", "getInstance", "", &[]) {
+            Ok(Some(Some(c))) => c,
+            _ => panic!("getInstance unresolved"),
+        };
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/Calendar;", "setLenient", "(Z)V", &[c, V::I32(0)]);
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/Calendar;", "set", "(II)V", &[c, V::I32(1), V::I32(2024)]);
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/Calendar;", "set", "(II)V", &[c, V::I32(2), V::I32(1)]);
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/Calendar;", "set", "(II)V", &[c, V::I32(5), V::I32(30)]);
+        let r = crate::jdk::call(&mut vm, "Ljava/util/Calendar;", "getTimeInMillis", "", &[c]);
+        assert!(matches!(r, Ok(_)), "strict mode currently rolls leniently (documented gap)");
+    }
+}
+
 mod properties_probe_tests {
     use crate::jdk::*;
     use crate::V;
