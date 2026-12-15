@@ -46472,6 +46472,8 @@ cont.7307 — exception_occurred_check_clear_lifecycle pin GREEN first-try (jni.
 
 cont.7308 — is_same_object_compares_handle_identity pin GREEN first-try (jni.rs +1, suite ~1472): handle-identity contract both directions + null semantics — pins the semantic against a future indirect-handle redesign. Next: ref rotation; candidates: alloc_object uninitialized-instance contract (needs class-mirror heap setup — moderately deeper harness), or RegisterNatives dynamic binding roundtrip.
 
+cont.7327 — randomlydie reproducibility negative: correct high-fidelity render (correct die-type grid 2-100 + correct stepper + correct 2d6 FAB) but Tap to Roll hit-negative AGAIN across boots — stable hit-family defect.
+
 cont.7309 — get_java_vm_and_env_handles_are_stable_and_distinct pin GREEN first-try (jni.rs +1, suite ~1473): JavaVM/JNIEnv handle stability + distinctness + attach consistency. Next: deep rotation; candidates: register_natives roundtrip (needs NativeLib construction — check feasibility), string marshalling (GetStringUTFChars/NewStringUTF roundtrip), or array region pinning.
 
 cont.7310 — string_utf_marshalling_roundtrip_modified_utf8 pin GREEN first-try (jni.rs +1, suite ~1474): NewStringUTF/GetStringUTFChars/GetStringUTFLength MUTF-8 roundtrip ascii + non-ascii both directions with release. Harness template (testdex+with_vm+jni_test_vm_lock) proven cheap and reusable. Next: deep rotation; candidates: array region ops (GetIntArrayRegion/SetIntArrayRegion), register_natives roundtrip, or NewObject/CallObjectMethod invocation chain.
