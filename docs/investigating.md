@@ -48232,3 +48232,21 @@ primitive — onboarding chains of the stock-widget kind are now verifiable;
 only compose-FAB/icon-only and custom-canvas endpoints remain gated.
 
 cont.7746: file-ops probes healthy (createNewFile honest booleans, delete/remove truthfulness, real byte length through guest FileOutputStream writes, renameTo, mkdirs + isDirectory/isFile discrimination) — even host-filesystem mutations through the sandbox are correct. Harness lesson banked again: fixtures must be written THROUGH guest lanes — host-side std::fs writes land outside the guest sandbox and probe-negative results are meaningless.
+
+cont.7746 — NOWIN census: two more activity-finish chaining specimens.
+com.briankhuu.nfcmessageboard: MainScreen onCreate fires, "opening window"
+logs, then INSTANTLY onPause/onStop/onDestroy — root activity finishing
+with no services — exit. 11 log lines total. The destroy chain starts
+before the window ever materializes: either app-side finish() in onCreate
+(permission/API guard?) or lifecycle dispatch ordering defect — minimal
+specimen, 1 dex, ideal for the chaining-gap repro.
+cat.mvmike.minimalcalendarwidget: 248 log lines, PermissionsActivity —
+finishes repeatedly ("root activity finishing" x3 in tail). Widget apps
+front a PermissionsActivity; the permission grant flow never chains to a
+successor activity — same chaining family with a permission-flow trigger.
+com.beatbridge: u=74 dark UI rendered (screenshot committed), unverified
+beyond first paint.
+
+## cont.7746 — ROOT FIX: Condition.await suspension — feeder post-sync freeze dead end-to-end
+
+The months-long feeder post-sync freeze (empty state persists after sync, total UI death, reboot required) is root-fixed. Chain of the leaf: executor worker threads are implemented as guest runnables looping `queue.take()`; an idle take is normal, but the Lock/Condition await implementation host-spun in 1ms sleeps INSIDE the executing activation — since activations run within the scheduler tick, the tick never returned: no frames, no input dispatch, no non-nested work, CPU ~1% (nanosleep). The wedge formed the moment the executor first went idle — exactly after a sync storm — explaining every observation: library machinery provably correct (invalidation fired, requeries ran returning correct counts, paging reloaded all 16 rows), input death (host events never read), frozen spinner (no frame production), boot-time normality (executor never idle while work streamed), fixture non-reproduction (trivial work volumes never idle the pool). Caught via `sample(1)` on the wedged process — full host stack of the spinning drain activation — then tagged-sleep instrumentation pinned the exact site (`condwait`), and awaiter-identity tracing showed a single obfuscated worker class re-entering await on one ReentrantLock. Fix mirrors the lock-acquisition loops: worker coroutines `suspend_worker_until` out of the await; only truly un-suspendable main activations keep nested drains. Verified end-to-end: feeder repopulates the article list in-process after sync (titles/snippets/dates all correct), frames animate continuously, input fully responsive (search bar opens). Tests 1819 green. Regression probe: ExecutorProbe in the fixture — heartbeat ticks must survive executor idling and late tasks must still run. Methodology lesson now proven twice this lane: `sample <pid>` on a live wedged process beats hours of blind repro cycles — use it FIRST for any freeze/wedge investigation.
