@@ -8377,7 +8377,6 @@ fn atomic_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Optio
     // generic CAS below reads args[2] as the new value and would
     // corrupt the stamp.
     if class.contains("AtomicStampedReference") || class.contains("AtomicMarkableReference") {
-        let stamped = class.contains("Stamped");
         return match name {
             "<init>" => {
                 slot_put(vm, h, args.get(1).copied().unwrap_or(V::Ref(0)));
