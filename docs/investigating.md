@@ -47859,6 +47859,8 @@ cont.7674 — cointrend/fdroid deep-throw analysis: (1) cointrend clinit poison 
 
 cont.7675 — v4lpt.pwg VERIFIED WORKFLOW: tapview GENERATE fires (frame/center consistent) → pronounceable password appears in display field (TULMU-GARJA-VIRDI-LILOR-SULKA-Di29" — follows stated rules: uppercase+1 lowercase+digits+special). Generation pipeline end-to-end. Left-clip artifact on first chars (family). friendalert/swap/share_to_folder moderate renders; dartstrainer/freifunk/screenshotsharer sparse; esupnfctagdroid legacy render correct but NFC-dependent.
 
+cont.7681 (this session, defect #77): NsdServiceInfo setters were no-ops while getters answered constants — programmatic construction round-trips broke (setPort(9100) then getPort() read 0). Now a real value carrier with pseudo-key storage (5335-5338, collision-audited). URL/URI accessors audited: genuinely implemented (url_parts parsing, raw/decoded asymmetry correct). Suite 1705 green.
+
 cont.7676 — v4lpt.vpc VERIFIED ARITHMETIC: volume% alcohol calculator — coordinate-tap focused both fields, typed 500/5, result "Mass of pure alcohol: 19.7 g" exactly correct (500×0.05×0.789=19.7). Full input→compute→display chain. All 8 v4lpt PowerTools render contentfully (legacy View family); gdp is SAF-blocked (SELECT IMAGES picker).
 
 cont.7677 — v4lpt.rsd VERIFIED: ROLL SOME DICE tapview fires → dice screen renders with correct pip arithmetic (5+6=11, sum displayed on all four table sides). Chain end-to-end. PowerTools family continues to be a high-yield legacy-View vein.

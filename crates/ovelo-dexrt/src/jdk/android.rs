@@ -8469,12 +8469,44 @@ pub(crate) fn call(
             _ => None,
         }
     } else if class == "Landroid/net/nsd/NsdServiceInfo;" {
+        // Value carrier: setters STORE and getters READ BACK — the
+        // constant answers broke the round-trip for apps that build
+        // registration info programmatically (setPort then getPort
+        // read 0 regardless).
+        const P_NSD_NAME: u32 = u32::MAX - 5335;
+        const P_NSD_TYPE: u32 = u32::MAX - 5336;
+        const P_NSD_PORT: u32 = u32::MAX - 5337;
+        const P_NSD_HOST: u32 = u32::MAX - 5338;
+        let this = match args.first() {
+            Some(V::Ref(h)) => *h,
+            _ => 0,
+        };
         match name {
             "<init>" => Some(None),
-            n if n.starts_with("set") => Some(None),
-            "getServiceName" | "getServiceType" => Some(Some(jstr(vm, ""))),
-            "getPort" => Some(Some(V::I32(0))),
-            "getHost" => Some(Some(V::Ref(0))),
+            "setServiceName" => {
+                pseudo_set(vm, this, P_NSD_NAME, args.get(1).copied().unwrap_or(V::Ref(0)));
+                Some(None)
+            }
+            "setServiceType" => {
+                pseudo_set(vm, this, P_NSD_TYPE, args.get(1).copied().unwrap_or(V::Ref(0)));
+                Some(None)
+            }
+            "setPort" => {
+                pseudo_set(vm, this, P_NSD_PORT, args.get(1).copied().unwrap_or(V::I32(0)));
+                Some(None)
+            }
+            "setHost" => {
+                pseudo_set(vm, this, P_NSD_HOST, args.get(1).copied().unwrap_or(V::Ref(0)));
+                Some(None)
+            }
+            "getServiceName" => Some(Some(
+                pseudo_get(vm, this, P_NSD_NAME).unwrap_or_else(|| jstr(vm, "")),
+            )),
+            "getServiceType" => Some(Some(
+                pseudo_get(vm, this, P_NSD_TYPE).unwrap_or_else(|| jstr(vm, "")),
+            )),
+            "getPort" => Some(Some(pseudo_get(vm, this, P_NSD_PORT).unwrap_or(V::I32(0)))),
+            "getHost" => Some(Some(pseudo_get(vm, this, P_NSD_HOST).unwrap_or(V::Ref(0)))),
             _ => None,
         }
     } else if class == "Landroid/content/pm/PackageManager$ComponentInfoFlags;"
@@ -38481,6 +38513,67 @@ mod getchars_tests {
 }
 
 #[cfg(test)]
+mod nsd_service_info_tests {
+    use super::*;
+
+    /// defect #77 pin: NsdServiceInfo is a value carrier — setters
+    /// store, getters read back. Constant answers broke the
+    /// programmatic-construction round-trip.
+    #[test]
+    fn nsd_service_info_round_trips_values() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let info = host(&mut vm, "Landroid/net/nsd/NsdServiceInfo;", HostState::Empty);
+        let svc = crate::jdk::jstr(&mut vm, "printer");
+        let _ = crate::jdk::call(
+            &mut vm,
+            "Landroid/net/nsd/NsdServiceInfo;",
+            "setServiceName",
+            "",
+            &[info, svc],
+        );
+        let _ = crate::jdk::call(
+            &mut vm,
+            "Landroid/net/nsd/NsdServiceInfo;",
+            "setPort",
+            "",
+            &[info, V::I32(9100)],
+        );
+        let port = crate::jdk::call(
+            &mut vm,
+            "Landroid/net/nsd/NsdServiceInfo;",
+            "getPort",
+            "",
+            &[info],
+        );
+        assert!(
+            matches!(port, Ok(Some(Some(V::I32(9100))))),
+            "getPort must read back the stored 9100"
+        );
+        let name = crate::jdk::call(
+            &mut vm,
+            "Landroid/net/nsd/NsdServiceInfo;",
+            "getServiceName",
+            "",
+            &[info],
+        );
+        match name {
+            Ok(Some(Some(v))) => {
+                assert_eq!(sv(&mut vm, v).unwrap_or_default(), "printer");
+            }
+            _ => panic!("getServiceName must read back"),
+        }
+    }
+}
+
 mod bitmap_decode_bounds_tests {
     use super::*;
 
