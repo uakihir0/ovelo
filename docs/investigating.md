@@ -46826,3 +46826,5 @@ cont.7418 — USTravelConverter correct photo banners + labels; input chain inco
 cont.7419 — pulse fitness tracker high-fidelity compose rendering: correct dark theme, correct live date (Monday 14 December), correct week strip, correct workout cards with correct sets/reps/rest arithmetic, correct bottom nav. Card-expand tap did not expand (compose hit family).
 
 cont.7420 — GAME #48: gmdice (GameMaster Dice) verified — 3D20 tap fires → correct three die results 11·10·6 (all valid 1-20) + correct history entry — multi-dice roll pipeline end-to-end.
+
+cont.7421 — deskclock first-run scroll verified (swipe scrolls correctly through feature list) but bottom action buttons render without labels (button-text missing specimen).
