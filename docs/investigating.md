@@ -46517,3 +46517,5 @@ cont.7335 — meteocool mixed: onboarding chain fires (CONTINUE → correct Loca
 cont.7321 — interpreter_throw_inside_jni_call_becomes_pending pin GREEN first-try (jni.rs +1, suite ~1486): exception propagation — real div-by-zero ArithmeticException inside JNI-invoked bytecode returns zero value + pends correctly + materializes exact type. ref census 8.00 (872ns) — evidence ref-dispatch-confirm-cont7320.log.gz. Next: deep rotation; candidates: virtual instance dispatch through JNI (override resolution end-to-end), double/float jvalue conversion, or exception NOT cleared between calls isolation.
 
 cont.7336 — countforme high-fidelity interval timer render + correct derived arithmetic (10:00 block / 1:00 cycle = 10 cycles computed correctly) but START hit-negative.
+
+cont.7322 — virtual_dispatch_through_jni_resolves_override pin GREEN first-try (jni.rs +1, suite ~1487): base-class mid dispatches to actual subclass override through JNI — Android callback pattern secured. Next: deep rotation; candidates: double/float jvalue bit conversion, string object method invocation (length() on jstring), or static field Get/SetStaticIntField roundtrip.
