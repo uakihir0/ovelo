@@ -47260,3 +47260,36 @@ cont.7575 — numericriddlegenerator GAME #55: FULL correctness-gated progressio
 cont.7528 — defect #33 FIXED: Pattern.quote answered the INPUT STRING UNCHANGED instead of wrapping it in \Q…\E — every app doing `Pattern.compile(Pattern.quote(userInput))` (the standard safe-search-field idiom) executed regex metacharacters in user input as pattern syntax: searches for "a.b" matched "acb" etc, and input like "[" broke compilation entirely. Fix implements java's exact quoting including the embedded-\E reopen sequence. Pin pattern_quote_wraps_literal_and_handles_embedded_close pins both plain and embedded-close shapes (failing-first by construction — pre-fix echo never matches the wrapped form). scalar census 4.00 evidence scalar-confirm-cont7528.log.gz. Suite 1624 green.
 
 cont.7576 — luke.kfz: asset-webview gap 2nd specimen — "connection to server unsuccessful file:///android_asset/www/" (piholedroid family). tranquilstopwatch black repeat. concealmobile dark contentful.
+
+## cont.7497 — feeder parse chain completes end-to-end: results visually rendered
+
+### The breakthrough
+After the host gofeed parser (cont.7496) the search chain still died in
+jsoup post-processing: `stream(eval, root).collect(Collectors.toCollection(Elements::new))`
+crashed with `check-cast Ljava/util/stream/Stream; -> Lorg/jsoup/select/Elements;`.
+
+### Root cause
+The Collectors factory accepted `toCollection` in its name list but never
+recorded the supplier argument, and the collect execution had no arm for
+the kind — unknown kinds fall to the head fallback answering the STREAM
+ITSELF. jsoup then check-cast the returned Stream to Elements.
+
+### Fix
+Factory records the supplier in P_COLLECTOR_ARG; collect mints the
+container through the guest supplier's `get()` and fills it with virtual
+`add()` calls. Elements extends ArrayList as a dex class, so both go
+through real dispatch. ArrayList fallback when the supplier yields null.
+
+### Verification
+- unit test (supplier contract: never answers the stream)
+- feeder e2e with wiped data: search for xkcd.com/rss.xml — fetch ->
+  parse -> jsoup post-processing -> RESULT CARD VISUALLY RENDERED
+  ("xkcd.com: A webcomic of romance and math humor."), DB contains
+  1 feed + 16 items. First-ever end-to-end completion of the feeder
+  parse chain on ovelo.
+
+### Deferred (architectural)
+Executing the real libgojni Go runtime requires svc-patching in the ELF
+loader — Go on android/arm64 issues raw svc with Linux syscall numbers
+which cannot be intercepted from userspace on macOS arm64. The host
+gofeed parser bypasses this entirely.
