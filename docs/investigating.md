@@ -47670,3 +47670,5 @@ cont.7650 — billthefarmer print positive: styled help text with correct hyperl
 cont.7651 — yucata envoy positive render: correct auth-required degraded state (Games waiting/total X + incomplete login message). Needs credentials.
 
 cont.7651b — klingonassistant dark empty-state render; translator nocap; sanskritbasics/grocerymanager sparse.
+
+cont.7654 (this session, defects #56/#57 — high-value text lane): android.text Spannable family charAt returned NUL/zero chars for negative or out-of-range indices instead of throwing IndexOutOfBoundsException, and subSequence silently truncated instead of throwing — every text-field-containing app does these calls constantly; a bug-induced out-of-range access read corruption instead of failing loudly at the true fault site. Both fixed with the exact CharSequence contract (start<0/end<start/end>len/empty-at-length-legal). Pins verify real content extraction plus all violation shapes. Note: spannable_call is Option-returning so the throw goes through host_throw_builtin — the #32 boundary conversion delivers it to guests correctly, verified by the pins. Suite 1671 green.
