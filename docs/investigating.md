@@ -46812,3 +46812,5 @@ cont.7409 — TYPE-HIERARCHY PLUMBING GAP FIXED: KeyPair/KeyAgreement/KeyPairGen
 cont.7409b — ref census 8.00 (880ns) evidence ref-confirm-cont7409.log.gz. Stale target dir cleaned (7408s). Disk 12Gi headroom.
 
 cont.7414 — DartChecker mixed: correct config UI + accurate dartboard wedge render but START leads to black game screen (game-surface negative family). Also checkbox-overlaps-text measure specimen.
+
+cont.7410 — SIGNATURE.SIGN LANE COMPLETED: initSign/sign implemented end-to-end. RSA PKCS#1 v1.5 signing byte-exact against openssl ("sign me" test vector, deterministic padding — the strongest possible oracle). ECDSA signs with RFC 6979 deterministic k through p256 hazmat PrehashSigner, DER output for classic variants, fixed-width r‖s for P1363; roundtrips through the verify lane. Signatures of arbitrary app content (jwt client assertions, license responses, Android Keystore-style signing) now work. deep census running.
