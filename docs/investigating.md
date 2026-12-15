@@ -48058,3 +48058,33 @@ cont.7705 — census wave continues: Lyrion (LMS music client) renders correct d
 cont.7706 — Shattered Pixel Dungeon present-but-blank at 25s (libGDX GL surface family — expected negative pending GL pipeline work); tictactoe/emmanuelmess nocap. Store note: shatteredpixel IS installed — popular-game tier present in inventory.
 
 cont.7707 — Diaguard (diabetes tracker) renders correct dark medical dashboard: First-visit prompt, Reminder-in, Average Day/Week/Month, Estimated HbA1c, No-data-available, green theme. piratedice nocap in fast window.
+
+## cont.7605 — reversal: paging regeneration WORKS; earlier repro was probe artifacts
+
+With the factory fixed to create a fresh PagingSource per generation
+(the reuse ISE in cont.7604 was legitimate paging behavior catching MY
+probe bug — paging explicitly forbids reusing a source instance), the
+full regeneration chain fires correctly in ovelo:
+
+- invalidation -> generation2 emitted -> fresh load (items=2) -> list
+  presentation — WORKS
+- foreign-hierarchy cancel+join returns — WORKS
+- kotlinx Mutex contention round-trip — WORKS
+
+Every layer of the paging machinery is now exonerated in the fixture:
+Room core flows, invalidation tracker, callback dispatch, generation
+switching, nested cancellation, join, mutex, combine/scan/mapLatest.
+The feeder fresh-boot leaf is NOT in any of these — remaining untested
+variants in feeder's exact chain: (a) @RawQuery(observedEntities)
+invalidation — the count flow driving the NothingToRead empty state is
+a RawQuery, and all fixture proofs used plain @Query; (b) cachedIn —
+feeder consumes the pager through .cachedIn(viewModelScope), the
+sharing/replay layer the probes so far bypassed; (c) feeder-level
+timing/threading outside library machinery. Discriminator arms for (a)
+and (b) in flight.
+
+Debugging-lesson worth recording: a probe mismatch can counterfeit a
+leaf for hours — the INVALID probe shape (no PagingData consumption,
+source reuse) reproduced the symptom perfectly while proving nothing.
+Verify probe fidelity against real API contracts before trusting a
+negative, especially when the symptom is absence-of-behavior.
