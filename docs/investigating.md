@@ -47405,3 +47405,5 @@ cont.7589 — klock: setup→SUBMIT chain fires to two-player clock screen (TAP 
 cont.7590 — tridenta: accurate material3 notice dialog BUT Accept tap doesn't dismiss (compose dialog-button hit-negative). asciitext/redtrigger sparse shells.
 
 cont.7591 — hsware.neo BPM tap counter VERIFIED: 5 spaced taps → Beat Count exactly 5, BPM 172 (60000/350ms = 171.4 correct arithmetic), Interval ~360 consistent with spacing. Input→counting→arithmetic end-to-end.
+
+cont.7592 — maze_squirrel GAME #57: pre/post capture diff after d-pad taps shows squirrel sprite displacement + HUD counter increment (x5→x6) + acorn graphic change. CONTROL PROOF: identical no-input run yields 100.0% pixel-identical captures — game has zero spontaneous animation, so all change is causally input-driven. Landscape logical mapping ~capture/1.1 works. High-fidelity maze/sprites/HUD rendering.
