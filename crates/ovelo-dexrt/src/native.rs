@@ -12083,6 +12083,25 @@ mod chk_shim_tests {
         // bare CI machines — null there is correct behavior since
         // Vulkan is an optional Android feature guests must probe.
     }
+
+    /// ELF soname dedup pin (cont.7292): loading the same soname twice
+    /// must not double-map or re-run constructors — the second load
+    /// resolves to the already-loaded image. Bionic semantics: one
+    /// soname, one image, ctors exactly once.
+    #[test]
+    fn elf_loader_dedups_repeated_soname_loads() {
+        let elf = include_bytes!("../tests/fixtures/libelfbase.so");
+        let name = "libdedup-pin-7292.so";
+        let mut lookup = |_n: &str| -> Option<Vec<u8>> { None };
+        let first = super::load_tree(name, elf, &mut lookup).expect("first load");
+        assert_eq!(first.len(), 1, "first load maps the library");
+        let second = super::load_tree(name, elf, &mut lookup).expect("second load");
+        assert_eq!(
+            second.len(),
+            0,
+            "second load of same soname dedups to the existing image"
+        );
+    }
 }
 
 #[cfg(test)]
