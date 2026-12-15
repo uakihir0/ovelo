@@ -41431,6 +41431,79 @@ mod file_roundtrip_probe_tests {
 }
 
 #[cfg(test)]
+mod files_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn fvm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const F: &str = "Ljava/nio/file/Files;";
+
+    /// exists is true after creation through guest file lanes, false
+    /// for a nonexistent path.
+    #[test]
+    fn probe_files_exists_contract() {
+        let mut vm = fvm();
+        // create through a guest FileOutputStream so the sandbox path is real
+        let path = jstr(&mut vm, "files-probe.bin");
+        let fos = host(&mut vm, "Ljava/io/FileOutputStream;", HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/FileOutputStream;", "<init>", "(Ljava/lang/String;)V", &[fos, path]);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/FileOutputStream;", "close", "", &[fos]);
+        // exists needs a Path object — construct through Paths.get
+        let ps = jstr(&mut vm, "files-probe.bin");
+        let r = crate::jdk::call(&mut vm, "Ljava/nio/file/Paths;", "get", "(Ljava/lang/String;[Ljava/lang/String;)Ljava/nio/file/Path;", &[ps, V::Ref(0)]);
+        let p = match r {
+            Ok(Some(Some(p))) => p,
+            other => {
+                // Paths.get may be unresolved — fall back to string arg
+                panic!("Paths.get unresolved: {}", matches!(other, Ok(Some(Some(_)))))
+            }
+        };
+        let e = crate::jdk::call(&mut vm, F, "exists", "(Ljava/nio/file/Path;[Ljava/nio/file/LinkOption;)Z", &[p, V::Ref(0)]);
+        assert!(matches!(e, Ok(Some(Some(V::I32(1))))), "exists true for created file");
+    }
+
+    /// java contract: readAllBytes round trips file content.
+    #[test]
+    fn probe_files_readallbytes() {
+        let mut vm = fvm();
+        let path = jstr(&mut vm, "files-probe.bin");
+        let fos = host(&mut vm, "Ljava/io/FileOutputStream;", HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/FileOutputStream;", "<init>", "(Ljava/lang/String;)V", &[fos, path]);
+        let payload = vm.alloc_array("B", vec![V::I32(65), V::I32(66)]);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/FileOutputStream;", "write", "([B)V", &[fos, payload]);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/FileOutputStream;", "close", "", &[fos]);
+        let ps = jstr(&mut vm, "files-probe.bin");
+        let r = crate::jdk::call(&mut vm, "Ljava/nio/file/Paths;", "get", "(Ljava/lang/String;[Ljava/lang/String;)Ljava/nio/file/Path;", &[ps, V::Ref(0)]);
+        let p = match r {
+            Ok(Some(Some(p))) => p,
+            _ => panic!("Paths.get unresolved"),
+        };
+        let rb = crate::jdk::call(&mut vm, F, "readAllBytes", "(Ljava/nio/file/Path;)[B", &[p]);
+        match rb {
+            Ok(Some(Some(V::Ref(h)))) if h != 0 => {
+                if let Some(crate::value::Obj::Array { data, .. }) = vm.heap.get(h) {
+                    assert_eq!(data.len(), 2, "two bytes round trip");
+                } else {
+                    panic!("not an array");
+                }
+            }
+            other => panic!("readAllBytes unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
 mod array_range_probe_tests {
     use crate::jdk::*;
     use crate::V;
