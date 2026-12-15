@@ -7,6 +7,8 @@
 //! handled by the caller hiding the overlay while native Android overlays are
 //! open.
 
+#![allow(non_snake_case)]
+
 use std::path::PathBuf;
 
 /// A navigation or script request forwarded from the guest WebView.
@@ -213,8 +215,8 @@ mod macos {
             .and_then(|u| u.absoluteString())
             .map(|s| s.to_string())
             .unwrap_or_default();
-        let code = unsafe { error.code() };
-        let desc = unsafe { error.localizedDescription() }.to_string();
+        let code = error.code();
+        let desc = error.localizedDescription().to_string();
         if let Ok(mut q) = NAV_EVENTS.lock() {
             q.push_back(WebViewNavEvent::Failed { url, code: code as i64, desc });
         }
@@ -539,9 +541,9 @@ mod macos {
                         }
                     }
                     WebViewRequest::SetJavaScriptEnabled(enabled) => {
-                        let prefs = unsafe { wv.configuration().preferences() };
+                        let prefs = unsafe { wv.configuration().defaultWebpagePreferences() };
                         unsafe {
-                            prefs.setJavaScriptEnabled(enabled);
+                            prefs.setAllowsContentJavaScript(enabled);
                         }
                     }
                     WebViewRequest::SetTextZoom(zoom) => {
