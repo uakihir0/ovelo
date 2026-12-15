@@ -46894,3 +46894,5 @@ cont.7423 — DES/3DES CIPHER LANE OPENED: javax.crypto.Cipher "DES"/"DESede" tr
 cont.7444 — babydots high-contrast shape canvas live (shapes animate/rearrange between frames; tap-spawn pipeline plausible-positive).
 
 cont.7445 — metronome chain verified: ACKNOWLEDGED dismisses note dialog revealing play control (dialog chain works); layout overlap artifacts on arc dial (measure family).
+
+cont.7446 — mindustry negative: black surface + single corrupted scanline (GL/native game surface family).
