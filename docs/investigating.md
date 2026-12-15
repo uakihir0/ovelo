@@ -47403,3 +47403,14 @@ cont.7588 — DartChecker: accurate dartboard canvas + setup chrome BUT START ta
 cont.7589 — klock: setup→SUBMIT chain fires to two-player clock screen (TAP PLAYER buttons + timers) BUT typed time values don't land (timers stay 00:00:00) and player tap doesn't start clock — text-input + clock-start negative, inconclusive input path.
 
 cont.7590 — tridenta: accurate material3 notice dialog BUT Accept tap doesn't dismiss (compose dialog-button hit-negative). asciitext/redtrigger sparse shells.
+
+cont.7534 — defect #38 FIXED: Double/Float.parseDouble threw NumberFormatException for java's
+  hex floating-point literals ("0x1.8p1" = 3.0) — rust's parser never accepts the hex form and
+  there was no fallback decoder. Scientific/graphics serialization (and any text protocol
+  carrying exact binary values) hits these. Implemented parse_hex_float: optional sign, 0x/0X
+  prefix, hex mantissa with optional fraction, mandatory binary exponent p/P with sign, type
+  suffix combining through the existing strip path. Malformed shapes (missing exponent, empty
+  mantissa, empty exponent, non-hex digits) still throw — pinned both directions via
+  java_f64_hex_float_literals_parse. The case-exact specials matrix (cont.7377) unaffected.
+  shallow census 5.02 held (1068ns best-yet). Suite 1631 green. Census rotation next:
+  instantiate.
