@@ -49270,6 +49270,22 @@ coherent in BOTH directions or neither — a read-only refresh layered on
 a snapshot design is worse than either consistent world, the same shape
 as the pthread_attr all-or-nothing lesson (cont.7745-era).
 
+cont.7798 — BLACK-BOX FAMILY cross-app census + tint hypothesis: black
+opaque rectangles where icons/images belong now confirmed across
+flashlight (toggle buttons + flashlight icon — simplemobiletools,
+pure-stock-widget app, sharpest minimal repro), aegis IMPORT arrow
+icon, randomix roulette illustration, moneytracker content area.
+KEY CONTRAST: untinted bitmap/vector art renders CORRECTLY in the same
+apps (aegis logo artwork, omninotes document illustration, easyfitness
+bodybuilder art) while small TINTED icons become blobs. Hypothesis:
+the colorfilter tint-multiply path (PR #725) zeroes RGB or alpha when
+applying tint to vector/icon drawables — tinted drawables paint their
+bounds opaque black. Lane verification path: flashlight SOS toggle
+icon is a tinted vector in pure stock widgets — check whether the
+drawable renders correct WITHOUT tint and black with tint. If
+confirmed, one fix unblobs icon rendering across the entire app
+population — currently the single most visible fidelity defect.
+
 cont.7814 (defect: URLConnection doInput/useCaches self-contradiction):
 setDoInput/setUseCaches sat in the void no-op arm while the getters
 answered constant-true — a guest setting doInput=false for a POST-only
@@ -49304,3 +49320,16 @@ runnable-queue machinery until the phase moves, forceTermination wakes
 everyone. Probe pins: negative ctor IAE, register growth, the
 one-of-two no-trip/two-of-two trip boundary, arrival reset, zero-party
 termination, single-party await non-blocking. Suite 2217 green.
+
+cont.7799 — moneytracker ADD INCOME chain: clickview hits and the
+full Add-income form opens (correct current date 2026-12-15, time,
+Default account row, Price/Title/Notes fields, save FAB). CRITICAL
+FIDELITY PIN: the category field displays
+"androidx/appcompat/widget/AppCompatAutoCompleteTextView@2c..." — a
+raw object toString as user-visible text. Same family as UnicodePad's
+l$b@460a font-name leak but now blocking a form field in a finance
+app. Either the dex toString override is not being invoked through
+the stringification path, or a view object itself is being fed as
+text upstream. Lane target: audit the object→string conversion paths
+(adapter getView text binding + setText non-String values) for
+default-Object-toString fallthrough.
