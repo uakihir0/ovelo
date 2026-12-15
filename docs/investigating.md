@@ -46351,3 +46351,5 @@ cont.7301 — blokish GAME #38: correct 20x20 Blokus board + correct 3D-shaded p
 cont.7302 — simplecooking offline-cookbook positive: correct octocat logo + correct recipe list (Zurich-Style Meat Saute) + correct search UI — HTML rendering correct.
 
 cont.7303 — streakalarm correct empty-state positive (Long ago + correct reminder config). freeview high-fidelity onboarding positive (correct numbered steps + checkmarks).
+
+cont.7304 — vitosha.blackjack mixed: correct green felt + correct Deck:104/104 introspection + correct DEAL/HIT/DOUBLE/STAND + correct chip denominations but severe overlap-collapse (elements piled — measure-collapse family specimen); game live but layout broken.
