@@ -14835,19 +14835,26 @@ fn url_codec(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
     } else {
         // %XX bytes are UTF-8 — decode the byte stream, not per-byte
         // Latin-1 chars (multi-byte input like %E3%81%82 must reassemble).
+        // java contract: a malformed percent sequence (non-hex digits or
+        // a dangling tail) throws IllegalArgumentException — silently
+        // passing the raw '%' through corrupted query strings into forms
+        // the server side then misread (defect #100).
         let mut bytes: Vec<u8> = Vec::with_capacity(t.len());
         let tb = t.as_bytes();
         let mut i = 0;
+        let mut malformed = false;
         while i < tb.len() {
             match tb[i] {
-                b'%' if i + 3 <= tb.len() => {
-                    if let Ok(n) = u8::from_str_radix(&t[i + 1..i + 3], 16) {
-                        bytes.push(n);
-                        i += 3;
-                    } else {
-                        bytes.push(b'%');
-                        i += 1;
+                b'%' => {
+                    if i + 3 <= tb.len() {
+                        if let Ok(n) = u8::from_str_radix(&t[i + 1..i + 3], 16) {
+                            bytes.push(n);
+                            i += 3;
+                            continue;
+                        }
                     }
+                    malformed = true;
+                    break;
                 }
                 b'+' => {
                     bytes.push(b' ');
@@ -14858,6 +14865,13 @@ fn url_codec(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                     i += 1;
                 }
             }
+        }
+        if malformed {
+            vm.host_throw_builtin(
+                "Ljava/lang/IllegalArgumentException;",
+                "URLDecoder: incomplete or malformed percent sequence",
+            );
+            return Some(None);
         }
         crate::jdk::lang::charset_decode(&bytes, "UTF-8")
     };
@@ -41020,6 +41034,90 @@ mod json_stringer_tests {
 
 
 #[cfg(test)]
+mod net_codec_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn nvm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// URLEncoder/URLDecoder round trip: spaces become +, unicode
+    /// becomes percent-encoded UTF-8, and decode restores exactly.
+    #[test]
+    fn probe_url_codec_roundtrip() {
+        let mut vm = nvm();
+        let raw = jstr(&mut vm, "a b+c%日本");
+        let enc = crate::jdk::call(&mut vm, "Ljava/net/URLEncoder;", "encode", "", &[raw]);
+        let ev = match enc {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("encode unresolved"),
+        };
+        let es = sv(&vm, ev).unwrap_or_default();
+        assert!(es.contains('+'), "space must encode as plus: {es}");
+        assert!(es.contains("%"), "non-ascii must percent-encode: {es}");
+        assert!(!es.contains(' '), "no raw space survives: {es}");
+        let dec = crate::jdk::call(&mut vm, "Ljava/net/URLDecoder;", "decode", "", &[ev]);
+        match dec {
+            Ok(Some(Some(v))) => {
+                assert_eq!(sv(&vm, v).as_deref(), Some("a b+c%日本"), "round trip exact");
+            }
+            _ => panic!("decode unresolved"),
+        }
+    }
+
+    /// java contract: URLDecoder rejects a dangling % sequence with
+    /// IllegalArgumentException, never silent corruption.
+    #[test]
+    fn probe_url_decoder_dangling_percent_throws() {
+        let mut vm = nvm();
+        let bad = jstr(&mut vm, "100%zz");
+        let r = crate::jdk::call(&mut vm, "Ljava/net/URLDecoder;", "decode", "", &[bad]);
+        assert!(matches!(r, Err(_)), "dangling percent must throw IllegalArgumentException");
+    }
+
+    /// URL component decomposition: host/port/path/query land in the
+    /// right getters.
+    #[test]
+    fn probe_url_component_decomposition() {
+        let mut vm = nvm();
+        let spec = jstr(&mut vm, "https://example.com:8443/p/q?x=1#frag");
+        let u = crate::jdk::call(&mut vm, "Ljava/net/URL;", "<init>", "(Ljava/lang/String;)V", &[spec]);
+        let _ = u;
+        let uh = host(&mut vm, "Ljava/net/URL;", HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, "Ljava/net/URL;", "<init>", "(Ljava/lang/String;)V", &[uh, spec]);
+        let hostq = crate::jdk::call(&mut vm, "Ljava/net/URL;", "getHost", "", &[uh]);
+        match hostq {
+            Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).as_deref(), Some("example.com")),
+            _ => panic!("getHost unresolved"),
+        }
+        let port = crate::jdk::call(&mut vm, "Ljava/net/URL;", "getPort", "", &[uh]);
+        match port {
+            Ok(Some(Some(V::I32(8443)))) => {}
+            other => panic!("getPort must answer 8443: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        let path = crate::jdk::call(&mut vm, "Ljava/net/URL;", "getPath", "", &[uh]);
+        match path {
+            Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).as_deref(), Some("/p/q")),
+            _ => panic!("getPath unresolved"),
+        }
+        let proto = crate::jdk::call(&mut vm, "Ljava/net/URL;", "getProtocol", "", &[uh]);
+        match proto {
+            Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).as_deref(), Some("https")),
+            _ => panic!("getProtocol unresolved"),
+        }
+    }
+}
+
 mod stream_contract_probe_tests {
     use crate::jdk::*;
     use crate::V;
