@@ -47581,3 +47581,5 @@ cont.7627 — jrbpsurvey: legacy START/RESUME/TEST render, left-clip text specim
 cont.7628 — libresudoku Play CONFIRMED hit-negative: coord tap + tapview both fail, pre/post 100% pixel-identical — compose hit family again blocks entry to game. Hi-fi main screen renders correctly otherwise.
 
 cont.7629 — nicotind: faithful server-connect form (left-clip again). accapp/soundcraftmixer sparse. Left-clip pattern now 5+ specimens — solid structural defect family.
+
+cont.7630 — truewatcher.tower: board taps inconclusive (capture timing unreliable; pre/post identical but both possibly post-tap). Canvas board game — deprioritized.
