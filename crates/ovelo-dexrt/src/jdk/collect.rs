@@ -1536,8 +1536,49 @@ pub(crate) fn call(
                 }
                 Some(Some(V::Ref(0)))
             }
-            "isDone" | "isCancelled" => Some(Some(V::I32(1))),
-            "cancel" => Some(Some(V::I32(1))),
+            "isDone" => {
+                // Read the future's real completion state — a constant
+                // true told guests their just-submitted pending task
+                // had finished, and polling loops skipped the wait and
+                // read null results. Unmarked placeholder futures keep
+                // the legacy eager answer (the inline executor usually
+                // completes before submit returns).
+                let st = match args.first().copied().unwrap_or(V::Ref(0)) {
+                    V::Ref(h) => pseudo_get(vm, h, P_FUTURE_DONE),
+                    _ => None,
+                };
+                Some(Some(V::I32(match st {
+                    Some(V::I32(d)) => d,
+                    _ => 1,
+                })))
+            }
+            "isCancelled" => {
+                let st = match args.first().copied().unwrap_or(V::Ref(0)) {
+                    V::Ref(h) => pseudo_get(vm, h, P_FT_CANCELLED),
+                    _ => None,
+                };
+                Some(Some(V::I32(match st {
+                    Some(V::I32(c)) => c,
+                    _ => 0,
+                })))
+            }
+            "cancel" => {
+                // java: cancel answers false once the task is done
+                // (whether completed or already cancelled); a pending
+                // task transitions to cancelled+done exactly once.
+                let h = match args.first().copied() {
+                    Some(V::Ref(h)) => h,
+                    _ => 0,
+                };
+                let done = matches!(pseudo_get(vm, h, P_FUTURE_DONE), Some(V::I32(1)));
+                if h == 0 || done {
+                    Some(Some(V::I32(0)))
+                } else {
+                    pseudo_set(vm, h, P_FT_CANCELLED, V::I32(1));
+                    pseudo_set(vm, h, P_FUTURE_DONE, V::I32(1));
+                    Some(Some(V::I32(1)))
+                }
+            }
             "park" | "parkNanos" | "parkUntil" => {
                 if crate::dbg_flag("OVELO_CORDBG") {
                     eprintln!(
@@ -16802,6 +16843,86 @@ mod atomic_probe_tests {
         match g {
             Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).as_deref(), Some("v1"), "value unchanged after failed putIfAbsent"),
             _ => panic!("get unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod executor_future_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    const FUT: &str = "Ljava/util/concurrent/Future;";
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// defect: executor-lane futures answered isDone/isCancelled=true and
+    /// cancel=true as CONSTANTS. A freshly submitted (still pending)
+    /// future is not done; cancellation follows the java state machine.
+    #[test]
+    fn probe_pending_future_is_not_done() {
+        let mut vm = avm();
+        let f = host(&mut vm, FUT, HostState::Slot(V::Ref(0)));
+        let V::Ref(fh) = f else { panic!() };
+        pseudo_set(&mut vm, fh, P_FUTURE_DONE, V::I32(0));
+        match crate::jdk::call(&mut vm, FUT, "isDone", "", &[f]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "pending future must answer isDone=false"),
+            _ => panic!("isDone unresolved"),
+        }
+    }
+
+    /// cancel on a pending future succeeds once; the second attempt and
+    /// cancellation of an already-done future both answer false.
+    #[test]
+    fn probe_future_cancel_state_machine() {
+        let mut vm = avm();
+        let f = host(&mut vm, FUT, HostState::Slot(V::Ref(0)));
+        let V::Ref(fh) = f else { panic!() };
+        pseudo_set(&mut vm, fh, P_FUTURE_DONE, V::I32(0));
+        match crate::jdk::call(&mut vm, FUT, "cancel", "", &[f, V::I32(1)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "pending cancel succeeds"),
+            _ => panic!("cancel unresolved"),
+        }
+        match crate::jdk::call(&mut vm, FUT, "isCancelled", "", &[f]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "cancelled flag readable"),
+            _ => panic!("isCancelled unresolved"),
+        }
+        match crate::jdk::call(&mut vm, FUT, "isDone", "", &[f]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "cancelled future is done"),
+            _ => panic!("isDone unresolved"),
+        }
+        match crate::jdk::call(&mut vm, FUT, "cancel", "", &[f, V::I32(1)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "second cancel answers false"),
+            _ => panic!("cancel unresolved"),
+        }
+    }
+
+    /// A completed (never cancelled) future refuses cancellation.
+    #[test]
+    fn probe_done_future_cancel_false() {
+        let mut vm = avm();
+        let f = host(&mut vm, FUT, HostState::Slot(V::Ref(0)));
+        let V::Ref(fh) = f else { panic!() };
+        pseudo_set(&mut vm, fh, P_FUTURE_DONE, V::I32(1));
+        pseudo_set(&mut vm, fh, P_FT_CANCELLED, V::I32(0));
+        match crate::jdk::call(&mut vm, FUT, "cancel", "", &[f, V::I32(0)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "done future refuses cancel"),
+            _ => panic!("cancel unresolved"),
+        }
+        match crate::jdk::call(&mut vm, FUT, "isCancelled", "", &[f]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "never cancelled"),
+            _ => panic!("isCancelled unresolved"),
         }
     }
 }

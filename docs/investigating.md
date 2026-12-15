@@ -49060,3 +49060,20 @@ ctor/read round-trips, stamp-mismatch CAS rejection leaving both
 halves unmoved, attemptStamp, markable boolean tags, adder
 increment/decrement/add sums, sumThenReset pre-reset answer + post-reset
 zero, double-width accumulation. Suite 2174 green.
+
+cont.7808 (defect: executor-future isCancelled constant-false + lane
+shadowing lesson): probes for the executor future state machine caught
+cancel() answering true while isCancelled forever answered false —
+guests verifying cancellation would re-run "cancelled" work. The first
+fix landed in collect.rs's executors lane and the probe STILL failed:
+module-shadowing lesson reconfirmed — util.rs's Future/CompletableFuture
+lane explicitly lists `Ljava/util/concurrent/Future;` and fires earlier
+in the fan-out, making the collect.rs arms dead for that class (the
+three-dimensional shadowing rule strikes again; both copies now carry
+the correct state machine regardless). The real fix: cancel() already
+marked the future with a "cancelled" sentinel string in P_DATA —
+isCancelled now reads that marker (completeExceptionally stores a
+throwable object there instead, so the string comparison distinguishes
+them). Failing-first pins: pending future isDone=false, cancel state
+machine (pending cancel true → isCancelled/isDone true → second cancel
+false), done-future cancel refusal. Suite 2177 green.
