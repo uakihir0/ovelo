@@ -47743,3 +47743,5 @@ cont.7664 — sensor batch: batterytemperature renders plausible 30.0°C + graph
 cont.7665 — us.spotco.maps FLAGSHIP: real vector map tile rendering end-to-end — Seattle street grid with accurate labels (Ballard/Fremont/Magnolia/West Seattle/Columbia City), highway shields (90/520/99), water bodies, POI markers, directions mode chrome. Live vector-tile raster pipeline verified. sicmu shows correct legacy changelog dialog (CLOSE chain target); etar/doodle/robot36 moderate sparse; romote/delta/logicaldefence sparse.
 
 cont.7666 — spotco.maps interaction negative: swipe input delivered (inputdbg confirms) but zero pixel change pre/post — map pan gesture not processed (custom GL-surface gesture family, consistent with canvas hit-negative family). Render flagship stands; interaction is the gap.
+
+cont.7667 — sicmu PARTIAL: CLOSE chain fires (tapview match consistent frame), music player main renders with real media metadata (seed-tone durations 0:10), but seed-tone tapview no-match (list rows unindexed) and playback not verified; red selection triangle appears on row 2 — some selection state arrived but playback start unproven.
