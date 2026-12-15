@@ -48973,3 +48973,5 @@ the win, but AOT-tiering evidence (the methods that matter all touch
 arrays/fields, outside the integer whitelist) suggests interpreter
 micro-optimizations are second-order versus the tier-2 callback
 architecture question. Census first, then decide.
+
+cont.7792: defect #133 closed — CompletableFuture.isDone answered constant-true when the done pseudo key was absent (fresh futures), so every pending future reported completion before complete(). Now absent state answers false; complete() still sets done=true (probe_verified failing-first). ExecutorService creation healthy. Census: deep-throw re-confirmed 7.02/2506ns.

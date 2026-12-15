@@ -13838,6 +13838,82 @@ mod unmodifiable_tests {
 }
 
 #[cfg(test)]
+mod future_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn fvm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const CF: &str = "Ljava/util/concurrent/CompletableFuture;";
+    const ES: &str = "Ljava/util/concurrent/Executors;";
+    const FJ: &str = "Ljava/util/concurrent/ForkJoinTask;";
+
+    /// CompletableFuture completedFuture returns completed result.
+    #[test]
+    fn probe_completable_completed() {
+        let mut vm = fvm();
+        let x = jstr(&mut vm, "done");
+        let r = crate::jdk::call(&mut vm, CF, "completedFuture", "(Ljava/lang/Object;)Ljava/util/concurrent/CompletableFuture;", &[x]);
+        match r {
+            Ok(Some(Some(f))) => {
+                let g = crate::jdk::call(&mut vm, CF, "get", "()Ljava/lang/Object;", &[f]);
+                match g {
+                    Ok(Some(Some(v))) => assert_eq!(v_to_s(&mut vm, v), "done"),
+                    _ => panic!("get unresolved"),
+                }
+            }
+            _ => panic!("completedFuture unresolved"),
+        }
+    }
+
+    /// CompletableFuture complete stores value, get returns it.
+    #[test]
+    fn probe_completable_complete() {
+        let mut vm = fvm();
+        let f = host(&mut vm, CF, HostState::Empty);
+        let x = jstr(&mut vm, "later");
+        let c = crate::jdk::call(&mut vm, CF, "complete", "(Ljava/lang/Object;)Z", &[f, x]);
+        assert!(matches!(c, Ok(Some(Some(V::I32(1))))), "complete returns true");
+        let g = crate::jdk::call(&mut vm, CF, "get", "()Ljava/lang/Object;", &[f]);
+        match g {
+            Ok(Some(Some(v))) => assert_eq!(v_to_s(&mut vm, v), "later"),
+            _ => panic!("get unresolved"),
+        }
+    }
+
+    /// isDone false before complete, true after.
+    #[test]
+    fn probe_completable_isdone() {
+        let mut vm = fvm();
+        let f = host(&mut vm, CF, HostState::Empty);
+        let d0 = crate::jdk::call(&mut vm, CF, "isDone", "()Z", &[f]);
+        assert!(matches!(d0, Ok(Some(Some(V::I32(0))))), "not done before complete");
+        let x = jstr(&mut vm, "v");
+        let _ = crate::jdk::call(&mut vm, CF, "complete", "(Ljava/lang/Object;)Z", &[f, x]);
+        let d1 = crate::jdk::call(&mut vm, CF, "isDone", "()Z", &[f]);
+        assert!(matches!(d1, Ok(Some(Some(V::I32(1))))), "done after complete");
+    }
+
+    /// Executors.newSingleThreadExecutor creates a working pool.
+    #[test]
+    fn probe_single_thread_executor() {
+        let mut vm = fvm();
+        let r = crate::jdk::call(&mut vm, ES, "newSingleThreadExecutor", "()Ljava/util/concurrent/ExecutorService;", &[]);
+        assert!(matches!(r, Ok(Some(Some(V::Ref(_))))), "executor created");
+    }
+}
+
 mod vector_legacy_probe_tests {
     use crate::jdk::*;
     use crate::V;

@@ -3910,7 +3910,11 @@ pub(crate) fn call(
                         });
                         Some(Some(V::I32(match (name, done) {
                             ("isDone", Some(v)) => i32v(v),
-                            ("isDone", None) => 1,
+                            // java: a fresh CompletableFuture is NOT done —
+                            // absent state must answer false (defect #133);
+                            // the constant-1 default made every pending
+                            // future report completion before complete().
+                            ("isDone", None) => 0,
                             _ => 0,
                         })))
                     } else if name == "complete" {
