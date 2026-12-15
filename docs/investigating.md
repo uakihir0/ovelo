@@ -47493,3 +47493,5 @@ cont.7604 — batch: hamfisted/starlingmap blank. pto sparse shell.
 cont.7605 — kingpong CAMPAIGN tap no effect even with corrected landscape mapping (capture/1.1) — full-canvas game hit-negative confirmed (canvas-input family, same as supershopaholic).
 
 cont.7606 — evil.spin: text input lands correctly in fake-entry field BUT wheel canvas doesn't render (canvas-render family) — spin verification impossible. countaway no window/PKG_INVALID.
+
+cont.7607 — tichu.counter FULL LOOP VERIFIED: coordinate tap fires QUICK PLAY (tapview hit-frame displaced but coordinates work) → digit 5 lands in keypad → Team B auto-computes 95 (correct complementary tichu arithmetic, sums to 100) → tapview OK commits round → Round 1→Round 2 transition, totals accumulate, history row written. KEY LESSON: lower keypad rows miss on coordinate taps (vertical drift) but tapview raster-resolution hits them — tapview is the fallback input path for drift-affected regions.
