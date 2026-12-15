@@ -46716,6 +46716,8 @@ cont.7373 — SHA-256 oracle pin green: FIPS 180-4 "abc" vector through getInsta
 
 cont.7385 — accelerace live-render positive: continuous neon racer gameplay renders correctly (accurate centerline/trees/enemy car/player car glow/pause/score HUD) — tap input triggers countdown restart (state change evidence) but steering direction control unverified/ambiguous — render positive, gameplay not counted.
 
+cont.7374 — instantiate-bare census 0.01 (280ns) evidence inst-confirm-cont7374.log.gz. DEFECT FIXED: Inflater.getAdler() was hardcoded 0 — apps verifying decompressed data integrity via the adler checksum read garbage. InflaterState now carries the running Adler-32 packed as (b<<16)|a, folded per inflate output chunk, reset to 1 on reset. Pin inflater_getadler_tracks_output green (zlib.compress oracle: adler 0x3a2e067d for "hello hello hello"). Defect count this era: 13.
+
 cont.7386 — maze_squirrel live-render positive: accurate maze tiles/squirrel sprite/collectibles/HUD counters/pause — high-fidelity game render. Movement unverified: tap on tiles and swipe both failed to move the squirrel (control scheme unresolved — render positive, gameplay not counted).
 
 cont.7387 — quaap computationaldemonology hit-negative: correct intro render but PROTECT button tap does not fire (bottom-edge button hit-negative specimen).

@@ -23380,6 +23380,7 @@ fn inflater_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                     pos: 0,
                     zlib_header: !nowrap,
                     finished: false,
+                    adler: 1,
                 }));
             }
             Some(None)
@@ -23439,6 +23440,13 @@ fn inflater_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                             let consumed = (st.engine.total_in() - before_in) as usize;
                             produced = (st.engine.total_out() - before_out) as usize;
                             st.pos = (st.pos + consumed).min(st.input.len());
+                            let mut a = st.adler & 0xffff;
+                            let mut b = st.adler >> 16;
+                            for &byte in out.iter().take(produced) {
+                                a = (a + byte as u32) % 65521;
+                                b = (b + a) % 65521;
+                            }
+                            st.adler = (b << 16) | a;
                             if matches!(status, flate2::Status::StreamEnd) {
                                 st.finished = true;
                             }
@@ -23501,6 +23509,7 @@ fn inflater_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 st.input.clear();
                 st.pos = 0;
                 st.finished = false;
+                st.adler = 1;
             }
             Some(None)
         }
@@ -23529,7 +23538,16 @@ fn inflater_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             };
             Some(Some(V::I64(r as i64)))
         }
-        "getAdler" => Some(Some(V::I64(0))),
+        "getAdler" => {
+            let a = match vm.heap.get(this) {
+                Some(Obj::Host {
+                    state: HostState::Inflater(st),
+                    ..
+                }) => st.adler,
+                _ => 1,
+            };
+            Some(Some(V::I64(a as i64)))
+        }
         _ => return Ok(None),
     })
 }
@@ -35214,6 +35232,57 @@ mod aes_kat_tests {
         };
         let want2 = hex("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
         assert_eq!(out2, want2, "digest must reset state (empty-input hash)");
+    }
+
+
+    /// Inflater.getAdler pin (cont.7374): was hardcoded 0 — any app
+    /// verifying decompressed data via the adler checksum read garbage.
+    /// Oracle: zlib.compress("hello hello hello") trailer adler is
+    /// 0x3a2e067d; after full inflation getAdler must equal it.
+    #[test]
+    fn inflater_getadler_tracks_output() {
+        use crate::V;
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let this = crate::jdk::host(&mut vm, "Ljava/util/zip/Inflater;", crate::HostState::Empty);
+        // <init>(boolean nowrap=false) — zlib-wrapped stream
+        super::inflater_call(&mut vm, "<init>", &[this, V::I32(0)]).ok();
+        let zdata = hex("789ccb48cdc9c957c84090003a2e067d");
+        let arr = vm.heap.alloc(crate::Obj::Array {
+            elem: "B".into(),
+            data: zdata.iter().map(|&b| crate::V::I32(b as i32)).collect(),
+        });
+        super::inflater_call(&mut vm, "setInput", &[this, V::Ref(arr), V::I32(0), V::I32(zdata.len() as i32)]).ok();
+        let out = vm.heap.alloc(crate::Obj::Array {
+            elem: "B".into(),
+            data: vec![crate::V::I32(0); 64],
+        });
+        let mut total = 0i32;
+        for _ in 0..8 {
+            match super::inflater_call(&mut vm, "inflate", &[this, V::Ref(out), V::I32(0), V::I32(64)]) {
+                Ok(Some(Some(V::I32(n)))) => {
+                    total += n;
+                    if n == 0 {
+                        break;
+                    }
+                }
+                other => panic!("inflate must produce: {total}"),
+            }
+        }
+        assert_eq!(total, 17, "hello hello hello is 17 bytes");
+        let adler = match super::inflater_call(&mut vm, "getAdler", &[this]) {
+            Ok(Some(Some(V::I64(a)))) => a as u64,
+            _ => panic!("getAdler must produce I64"),
+        };
+        assert_eq!(adler, 0x3a2e067d, "adler32 of uncompressed output");
     }
 
 }
