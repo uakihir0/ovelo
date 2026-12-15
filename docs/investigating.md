@@ -46295,3 +46295,48 @@ cont.7295 — blockpuzzle DEEP CHAIN positive: starfield menu (correct particle 
 cont.7296 — iitc_mobile onboarding chain positive: correct welcome → SKIP fires to correct IITC splash (correct logo render). Honest caveat: intel map webview behind splash not observed within window (login-gated in practice).
 
 cont.7297 — blockstv GORGEOUS landscape render positive: neon 3D tetromino menu with correct reflections/branding — high-fidelity GL pipeline. Honest negative: PLAY hit-negative both tapview and coordinates (canvas-game-menu hit family, consistent with blockbuster/tuxmath).
+
+## cont.7265 feeder search stall SOLVED as a performance leaf — 5.7MB/25k-entry suggestion dataset deserialization dominates; lexer fast-path coverage gap identified
+
+The pre-socket search stall is neither coroutines nor correctness — it is
+brute-force interpreter cost. Full evidence chain:
+
+1. Controlled fixture battery exonerated ALL coroutine machinery:
+   launchJoin/withContextIO/flowOn/channelFlow/produceRendezvous/delayResume
+   green, plus custom executor pools and raw ExecutorService roundtrips
+   (cont.7264 battery extended) — the cont.7122 flowOn hypothesis is dead.
+2. kotlinx-serialization itself roundtrips correctly in the fixture
+   (simple/list/default-values probes green).
+3. STALLDBG top-frame sampling (new instrumentation: the 10M-boundary dump
+   now prints the TOP 20 frames — bottom frames never change) caught the
+   burn inside `SuggestedFeed$$serializer.deserialize` under the lazy cells.
+4. Upstream source: SuggestedFeedRepository lazily stream-decodes
+   `R.raw.feeds_mapped` — extracted from the apk as `res/bz.json`:
+   **5,713,743 bytes, 24,918 entries**, pretty-printed. Each entry's
+   constructor runs ~10 regex tokenizations (@Transient fields).
+   Direct-URL search itself does not need the dataset, but the preload
+   burn hogs the cooperative scheduler for many minutes — everything
+   starves, and withTimeout can never fire because CPU-bound dex never
+   reaches a suspension point (structural cooperative-preemption caveat).
+5. Fixture replication with the real file + fast paths active: still
+   cannot finish in minutes. STALLDBG profile shows the burn concentrated
+   in `ReaderJsonLexer.skipWhitespaces/prefetchOrEof/consumeNextToken/
+   canConsumeValue` — exactly the methods kser.rs does NOT cover (it only
+   accelerates consumeKeyString/indexOf/substring on the reader lexer,
+   plus the string-lexer variants). The whitespace/token inner loops scan
+   5.7MB char-by-char in interpreted dex.
+6. Feeder is additionally obfuscation-blind: kser.rs name-matches
+   `Lkotlinx/serialization/json/internal/ReaderJsonLexer;` which R8 renames,
+   so even existing fast paths never fire there (lexer error strings ARE
+   present in the dex — shape detection is possible but fields are also
+   renamed, making the interop fragile).
+
+Fix directions in cost order: (a) extend host fast paths to the
+whitespace/token scanning inner loops of ReaderJsonLexer — correctness-
+sensitive position bookkeeping (java units vs byte offsets, chunked
+refill); (b) obfuscation-tolerant detection of the lexer family;
+(c) interpreter throughput. Red herrings eliminated en route:
+ReadMarkContent 4-param constructor NoSuchMethod (kotlin synthetic-defaults
+probe — genuinely absent on device too, caught upstream), ViewModel factory
+NoSuchMethod (normal androidx fallback probing), getThreadSession
+(hidden-API probe inside a lazy, caught).
