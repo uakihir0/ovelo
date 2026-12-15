@@ -3070,6 +3070,45 @@ fn jni_test_vm_lock() -> std::sync::MutexGuard<'static, ()> {
 }
 
 #[test]
+fn byte_array_width_packing_roundtrip() {
+    // byte array width pin (cont.7312): jbyte arrays pack at 1-byte
+    // stride — a stride bug here corrupts every binary blob exchange
+    // (protobuf, compressed data, crypto). Width masking matters too:
+    // values must roundtrip as exact bytes with no leakage into
+    // neighbors.
+    use ovelo_dex::testdex::{build, C};
+    let (bytes, _ix) = build(&[C {
+        ext: false,
+        class: "Ltest/T;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![],
+    }]);
+    let mut host_vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let _jni_test_vm_lock = jni_test_vm_lock();
+    with_vm(&mut host_vm, |_v| {
+        let a = new_byte_array(0, 8);
+        assert_ne!(a, 0);
+        assert_eq!(get_array_length(0, a), 8);
+        let src: [u8; 8] = [0x00, 0xFF, 0x80, 0x7F, 1, 2, 3, 0xAA];
+        set_byte_array_region(0, a, 0, 8, src.as_ptr() as u64);
+        let mut out = [0u8; 8];
+        get_byte_array_region(0, a, 0, 8, out.as_mut_ptr() as u64);
+        assert_eq!(out, src, "byte-exact roundtrip incl high-bit values");
+        // single-byte window in the middle must not leak to neighbors
+        let one: [u8; 1] = [0x55];
+        set_byte_array_region(0, a, 3, 1, one.as_ptr() as u64);
+        let mut out2 = [0u8; 8];
+        get_byte_array_region(0, a, 0, 8, out2.as_mut_ptr() as u64);
+        assert_eq!(out2[3], 0x55, "window write landed");
+        assert_eq!(out2[2], 0x80, "left neighbor untouched");
+        assert_eq!(out2[4], 1, "right neighbor untouched");
+    });
+}
+
+#[test]
 fn int_array_region_roundtrip_and_zero_init() {
     // primitive array region pin (cont.7311): NewIntArray /
     // SetIntArrayRegion / GetIntArrayRegion are the standard bulk
