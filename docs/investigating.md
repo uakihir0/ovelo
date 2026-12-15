@@ -48279,3 +48279,34 @@ x3 — compose-rendered buttons never index; compose hit-frame family
 reconfirmed as the gate for tasks.org onboarding chain.
 
 cont.7748: number-parse probes healthy (empty/junk/overflow rejection, sign/leading-zero/bounds valid forms, whitespace rejection, Long overflow boundary, scientific notation + NaN literal, radix parsing with per-radix digit validation). jdk surface saturation continues.
+
+cont.7748 — ROOT FIX: unicode block regex classes unblock the Fossify
+suite. Every Fossify app (10 installed: filemanager/calendar/clock/
+contacts/gallery/keyboard/math/messages/musicplayer/notes) shares the
+commons library whose ConstantsKt.<clinit> compiles
+\p{InCombiningDiacriticalMarks}+ for diacritic stripping; the missing
+\p{InXxx} block-class support threw PatternSyntaxException in clinit,
+crashing SplashActivity onCreate before any chaining — the entire suite
+sat on black splash windows (the 'Fossify black regression' feared in
+cont.7747 was this, not a scheduler side effect). Fix adds
+ClassItem::URange + the Unicode block table with correct \P/\p{^}
+negation threading. Verified end-to-end: filemanager SplashActivity now
+chains to MainActivity and renders full Material UI (action bar with
+icons, Internal tab, + FAB, Files/Recents/Storage bottom nav) — u 100
+(black) to 174. File list itself empty so far — async-load family
+question remains open. Tests 1846 green. Suite-wide batch verification
+follows.
+
+cont.7749 — Fossify suite batch verification after the regex fix: ALL 8
+probed apps render real content (was black splash for the whole suite):
+calendar u=174, clock u=244 (live clock 18:32:29 + correct date Tue 15
+Dec + Clock/Alarm/Stopwatch/Timer bottom nav), contacts u=191, gallery
+u=232, math u=155, messages u=157, musicplayer u=209, notes u=145.
+Fossify Math ARITHMETIC VERIFIED end-to-end: clickview 7/+/3/= all
+hit=true, display shows '7+3' with correct result '10' — input,
+computation and display pipeline all live. Calculator glyphs render
+non-mirrored here (unlike yetcalc's mirrored digits — different render
+paths). Honest caveats: bottom-nav label text clips ('Stopwatch' shows
+'topwatc' — left/right clip family), gallery/musicplayer content lists
+unverified beyond first paint, file list population in filemanager still
+unconfirmed (async-load family).
