@@ -46552,8 +46552,14 @@ cont.7341 — toberquizz correct high-fidelity welcome typography but country-se
 
 cont.7335 — value.rs lane opened: default_for_returns_descriptor_typed_zero pin GREEN first-try (+1 test, suite ~1498): typed zero per descriptor — widths correct (I64 for J), refs null. Next: ref rotation; SocketState/InflaterState are deeper value.rs surfaces (need fd/state harness), PaintState.draw_argb cheap candidate.
 
+cont.7341b — veldsoft klondike NEW GAME fires → FULL correct solitaire board render: correct green felt + correct 7-column tableau with correct cascading ranks/suits + correct foundation aces + correct stock with card-back pattern + correct waste slot — bitmap card pipeline end-to-end (consistent with tile-canvas hypothesis: bitmap-based boards render). Honest: card-move interaction unverified; second probe showed layout instability (board compressed — resize-sensitive layout).
+
 cont.7336 — paint_draw_argb_tint_alpha_multiplies pin GREEN first-try (value.rs +1, suite ~1499): untinted verbatim, full-alpha tint, alpha multiplication 128 exact, RGB from tint. Next: ref rotation; suite ~1500 milestone imminent — remaining lanes: InflaterState deflate streaming, SocketState read/write, or back to res.rs expansion.
 
 cont.7337 — ref census 8.00 (1068ns) evidence ref-dispatch-confirm-cont7336.log.gz verified non-empty. Rotation position: deep next. Pin pipeline continuing — candidates: ZipStream entry iteration through real zip bytes (ovelo_apk zip parse), JsonReader cursor semantics, or housekeeping consolidation of evidence index in census-floors doc.
 
 cont.7338 — REAL DEFECT FIXED: JsonParser mangled all non-ASCII strings — byte-at-a-time `_ => out.push(b as char)` decoded raw UTF-8 input latin-1 style, so "héllo" became "hÃ©llo" in EVERY API response/config/payload parsed through android.util.JsonReader. Failing-first pin json_parser_raw_utf8_strings_not_mojibake confirmed corruption, fixed with raw-byte accumulation + end UTF-8 decode; ALSO fixed surrogate-pair combining (emoji \uD83D\uDE00 → single scalar, previously double replacement-char). Pins: scalars/nesting, unicode escapes, raw-utf8, surrogate pairs (4 tests GREEN, suite ~1502). Full-suite revalidation: 1483 passed 0 failed. Next: deep rotation; this latin-1-mangling pattern class is worth auditing — grep for other `as char` byte-push sites in parsers.
+
+cont.7342 — diatronome chromatic tuner canvas flagship: correct curved cents scale with correct red out-of-tune zones + correct needle + correct solfège note naming (Sol#4) + correct cents deviation. Honest: frequency readout (19 999 Hz) implausible for G#4 — no-input fallback artifact suspect.
+
+cont.7343 — gauguin mixed: live game timer verified counting up (00:04→00:06 across probes — realtime timer pipeline #3) + correct calcudoku rules text BUT severe layer collision (help text overlaps grid, grid lines render behind text) — overlap family specimen; grid cells/cages not distinguishable.
