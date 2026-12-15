@@ -49051,3 +49051,19 @@ workaround) — "New note" → type title → clickview OK hits the
 MaterialButton (not the ButtonBarLayout container) → "test memo" tab
 created. Root cause of the container shadowing: class-name substring
 "Button" matched ButtonBarLayout + aggregated child-text matching.
+
+cont.7807 (atomic tagged-reference + adder family): implemented
+AtomicStampedReference/AtomicMarkableReference (tag in P_DATA, widened
+4-arg compareAndSet validating BOTH expected reference identity and
+expected stamp/mark — the generic CAS path read args[2] as the new
+value and would have corrupted the tag; ABA-protection users like
+lock-free list algorithms depend on the tag check) plus
+LongAdder/DoubleAdder/LongAccumulator/DoubleAccumulator (single-cell
+implementation — the cooperative runtime has no contention to stripe;
+LongAccumulator applies its binary operator via applyAsLong/applyAsDouble
+virtual dispatch and remembers the ctor identity in P_DATA so
+reset/getThenReset restore it rather than zeroing). Probe pins:
+ctor/read round-trips, stamp-mismatch CAS rejection leaving both
+halves unmoved, attemptStamp, markable boolean tags, adder
+increment/decrement/add sums, sumThenReset pre-reset answer + post-reset
+zero, double-width accumulation. Suite 2174 green.

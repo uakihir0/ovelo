@@ -45,7 +45,9 @@
 
 - Every generated `mod *_probe_tests` must be `#[cfg(test)]` before commit;
   otherwise the non-test library compiles all helpers and strict Clippy fails
-  with dead-code/unused-import errors.
+  with dead-code/unused-import errors. Never insert a new probe module between
+  an existing `#[cfg(test)]` attribute and the module it annotates — that
+  steals the attribute and leaves the older module compiled into production.
 - Prefer `assert!(r.is_err(), ...)` over `assert!(matches!(r, Err(_)), ...)`.
 - Remove unused probe constants/imports and run the strict workspace Clippy
   command before pushing a probe-generation wave.

@@ -8371,6 +8371,166 @@ fn atomic_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Optio
     if class.contains("Array") {
         return atomic_array_call(vm, class, h, name, args);
     }
+    // AtomicStampedReference / AtomicMarkableReference — the reference
+    // sits in the slot, the stamp/mark tag in P_DATA. Their widened
+    // compareAndSet takes (expectRef, newRef, expectTag, newTag); the
+    // generic CAS below reads args[2] as the new value and would
+    // corrupt the stamp.
+    if class.contains("AtomicStampedReference") || class.contains("AtomicMarkableReference") {
+        let stamped = class.contains("Stamped");
+        return match name {
+            "<init>" => {
+                slot_put(vm, h, args.get(1).copied().unwrap_or(V::Ref(0)));
+                pseudo_set(vm, h, P_DATA, args.get(2).copied().unwrap_or(V::I32(0)));
+                Some(V::Ref(0))
+            }
+            "getReference" | "get" if args.len() < 2 => {
+                Some(slot_of(vm, h).unwrap_or(V::Ref(0)))
+            }
+            "getStamp" | "isMarked" => {
+                Some(pseudo_get(vm, h, P_DATA).unwrap_or(V::I32(0)))
+            }
+            "get" => {
+                // get(tagHolder[]): deposit the tag into element 0 and
+                // answer the reference — boolean[] for markable, int[]
+                // for stamped.
+                let tag = pseudo_get(vm, h, P_DATA).unwrap_or(V::I32(0));
+                if let Some(V::Ref(ah)) = args.get(1) {
+                    if *ah != 0 {
+                        if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(*ah) {
+                            if let Some(slot) = data.first_mut() {
+                                *slot = tag;
+                            }
+                        }
+                    }
+                }
+                Some(slot_of(vm, h).unwrap_or(V::Ref(0)))
+            }
+            "set" => {
+                slot_put(vm, h, args.get(1).copied().unwrap_or(V::Ref(0)));
+                pseudo_set(vm, h, P_DATA, args.get(2).copied().unwrap_or(V::I32(0)));
+                Some(V::Ref(0))
+            }
+            "compareAndSet" | "weakCompareAndSet" => {
+                let cur = slot_of(vm, h).unwrap_or(V::Ref(0));
+                let tag = pseudo_get(vm, h, P_DATA).unwrap_or(V::I32(0));
+                let nullish = |v: V| matches!(v, V::I32(0) | V::Ref(0));
+                let ref_eq = match (cur, args.get(1).copied().unwrap_or(V::Ref(0))) {
+                    (V::Ref(x), V::Ref(y)) => x == y,
+                    (a, b) if nullish(a) && nullish(b) => true,
+                    (a, b) => value_eq(vm, a, b),
+                };
+                let tag_eq = value_eq(
+                    vm,
+                    tag,
+                    args.get(3).copied().unwrap_or(V::I32(0)),
+                );
+                let ok = ref_eq && tag_eq;
+                if ok {
+                    slot_put(vm, h, args.get(2).copied().unwrap_or(V::Ref(0)));
+                    pseudo_set(vm, h, P_DATA, args.get(4).copied().unwrap_or(V::I32(0)));
+                }
+                Some(V::I32(ok as i32))
+            }
+            "attemptStamp" => {
+                let cur = slot_of(vm, h).unwrap_or(V::Ref(0));
+                let exp = args.get(1).copied().unwrap_or(V::Ref(0));
+                let ref_eq = match (cur, exp) {
+                    (V::Ref(x), V::Ref(y)) => x == y,
+                    (a, b) if matches!(a, V::I32(0) | V::Ref(0))
+                        && matches!(b, V::I32(0) | V::Ref(0)) => true,
+                    (a, b) => value_eq(vm, a, b),
+                };
+                if ref_eq {
+                    pseudo_set(vm, h, P_DATA, args.get(2).copied().unwrap_or(V::I32(0)));
+                }
+                Some(V::I32(ref_eq as i32))
+            }
+            _ => None,
+        }
+        .map(Some)
+    }
+    // LongAdder/DoubleAdder (+Accumulator) — one cell is enough: the
+    // cooperative runtime has no contention to stripe across, and the
+    // observable contract is the summed value.
+    if class.contains("LongAdder") || class.contains("DoubleAdder") || class.contains("Accumulator") {
+        let is_double = class.contains("Double");
+        let zero = if is_double { V::F64(0.0) } else { V::I64(0) };
+        return match name {
+            "<init>" => {
+                // LongAccumulator(fn, identity): the function rides in
+                // P_COMPONENT, the identity seeds the sum slot and is
+                // remembered under P_DATA so reset/getThenReset restore it.
+                if args.len() >= 3 {
+                    let id = args.get(2).copied().unwrap_or(zero);
+                    pseudo_set(vm, h, P_COMPONENT, args.get(1).copied().unwrap_or(V::Ref(0)));
+                    pseudo_set(vm, h, P_DATA, id);
+                    slot_put(vm, h, id);
+                } else {
+                    slot_put(vm, h, zero);
+                }
+                Some(V::Ref(0))
+            }
+            "add" | "increment" | "decrement" | "accumulate" => {
+                let cur = slot_of(vm, h).unwrap_or(zero);
+                let next = if name == "accumulate" {
+                    let x = args.get(1).copied().unwrap_or(zero);
+                    let op = pseudo_get(vm, h, P_COMPONENT).unwrap_or(V::Ref(0));
+                    let mname = if is_double { "applyAsDouble" } else { "applyAsLong" };
+                    match op {
+                        V::Ref(fh) if fh != 0 => vm
+                            .call_virtual_rt(fh, mname, &[cur, x])
+                            .ok()
+                            .flatten()
+                            .unwrap_or(cur),
+                        _ => cur,
+                    }
+                } else {
+                    let delta = if name == "add" {
+                        args.get(1).copied().unwrap_or(zero)
+                    } else if name == "decrement" {
+                        if is_double { V::F64(-1.0) } else { V::I64(-1) }
+                    } else {
+                        if is_double { V::F64(1.0) } else { V::I64(1) }
+                    };
+                    if is_double {
+                        V::F64(f64v(cur) + f64v(delta))
+                    } else {
+                        V::I64(i64v(cur).wrapping_add(i64v(delta)))
+                    }
+                };
+                slot_put(vm, h, next);
+                Some(V::Ref(0))
+            }
+            "sum" | "get" | "longValue" | "intValue" | "floatValue" | "doubleValue"
+            | "sumThenReset" | "getThenReset" => {
+                let cur = slot_of(vm, h).unwrap_or(zero);
+                if name == "sumThenReset" || name == "getThenReset" {
+                    // Reset to the ctor-seeded identity kept under
+                    // P_DATA (plain adders have none → zero).
+                    let base = pseudo_get(vm, h, P_DATA).unwrap_or(zero);
+                    slot_put(vm, h, base);
+                }
+                Some(match name {
+                    "longValue" | "sum" | "get" | "sumThenReset" | "getThenReset"
+                        if !is_double =>
+                    {
+                        V::I64(i64v(cur))
+                    }
+                    "intValue" => V::I32(i64v(cur) as i32),
+                    "floatValue" => V::F32(f64v(cur) as f32),
+                    _ => V::F64(f64v(cur)),
+                })
+            }
+            "reset" => {
+                let base = pseudo_get(vm, h, P_DATA).unwrap_or(zero);
+                slot_put(vm, h, base);
+                Some(V::Ref(0))
+            }
+            _ => None,
+        }
+        .map(Some)
+    }
     match name {
         "<init>" => {
             // AtomicX(v): seed the slot — otherwise `get()` reads 0
@@ -14196,6 +14356,7 @@ mod cyclicbarrier_probe_tests {
     }
 }
 
+#[cfg(test)]
 mod joiner_probe_tests {
     use crate::jdk::*;
 
@@ -16642,6 +16803,174 @@ mod atomic_probe_tests {
         match g {
             Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).as_deref(), Some("v1"), "value unchanged after failed putIfAbsent"),
             _ => panic!("get unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod atomic_stamped_probe_tests {
+    use crate::jdk::*;
+
+    fn call(
+        vm: &mut crate::Vm,
+        class: &str,
+        name: &str,
+        args: &[crate::V],
+    ) -> crate::jdk::Rt<Option<Option<crate::V>>> {
+        crate::jdk::call(vm, class, name, "", args)
+    }
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const STAMPED: &str = "Ljava/util/concurrent/atomic/AtomicStampedReference;";
+    const MARKABLE: &str = "Ljava/util/concurrent/atomic/AtomicMarkableReference;";
+    const LONGADDER: &str = "Ljava/util/concurrent/atomic/LongAdder;";
+    const DOUBLEADDER: &str = "Ljava/util/concurrent/atomic/DoubleAdder;";
+
+    /// AtomicStampedReference ctor seeds both halves; getStamp/getReference read them.
+    #[test]
+    fn probe_stamped_ctor_and_reads() {
+        let mut vm = avm();
+        let s1 = jstr(&mut vm, "v1");
+        let a = host(&mut vm, STAMPED, HostState::Empty);
+        let r = call(&mut vm, STAMPED, "<init>", &[a, s1, crate::V::I32(7)]);
+        assert!(r.is_ok(), "stamped ctor unresolved");
+        match call(&mut vm, STAMPED, "getStamp", &[a]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 7, "ctor stamp readable"),
+            _ => panic!("getStamp unresolved"),
+        }
+        match call(&mut vm, STAMPED, "getReference", &[a]) {
+            Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).as_deref(), Some("v1")),
+            _ => panic!("getReference unresolved"),
+        }
+    }
+
+    /// 4-arg compareAndSet updates ref+stamp only when BOTH expected halves match.
+    #[test]
+    fn probe_stamped_cas_stamp_mismatch_rejected() {
+        let mut vm = avm();
+        let s1 = jstr(&mut vm, "v1");
+        let s2 = jstr(&mut vm, "v2");
+        let a = host(&mut vm, STAMPED, HostState::Empty);
+        let _ = call(&mut vm, STAMPED, "<init>", &[a, s1, crate::V::I32(7)]);
+        // wrong expected stamp -> rejected, nothing moves
+        match call(&mut vm, STAMPED, "compareAndSet", &[a, s1, s2, crate::V::I32(0), crate::V::I32(9)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "stamp mismatch must reject"),
+            _ => panic!("compareAndSet unresolved"),
+        }
+        match call(&mut vm, STAMPED, "getReference", &[a]) {
+            Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).as_deref(), Some("v1"), "rejected CAS must not move ref"),
+            _ => panic!("getReference unresolved"),
+        }
+        match call(&mut vm, STAMPED, "getStamp", &[a]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 7, "rejected CAS must not move stamp"),
+            _ => panic!("getStamp unresolved"),
+        }
+        // correct stamp -> accepted, both halves move
+        match call(&mut vm, STAMPED, "compareAndSet", &[a, s1, s2, crate::V::I32(7), crate::V::I32(9)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "matching CAS accepted"),
+            _ => panic!("compareAndSet unresolved"),
+        }
+        match call(&mut vm, STAMPED, "getReference", &[a]) {
+            Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).as_deref(), Some("v2")),
+            _ => panic!("getReference unresolved"),
+        }
+        match call(&mut vm, STAMPED, "getStamp", &[a]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 9),
+            _ => panic!("getStamp unresolved"),
+        }
+    }
+
+    /// attemptStamp moves only the stamp when the reference matches.
+    #[test]
+    fn probe_stamped_attempt_stamp() {
+        let mut vm = avm();
+        let s1 = jstr(&mut vm, "v1");
+        let a = host(&mut vm, STAMPED, HostState::Empty);
+        let _ = call(&mut vm, STAMPED, "<init>", &[a, s1, crate::V::I32(1)]);
+        match call(&mut vm, STAMPED, "attemptStamp", &[a, s1, crate::V::I32(42)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "matching ref accepts restamp"),
+            _ => panic!("attemptStamp unresolved"),
+        }
+        match call(&mut vm, STAMPED, "getStamp", &[a]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 42),
+            _ => panic!("getStamp unresolved"),
+        }
+    }
+
+    /// AtomicMarkableReference boolean tag round-trips through isMarked.
+    #[test]
+    fn probe_markable_boolean_tag() {
+        let mut vm = avm();
+        let s1 = jstr(&mut vm, "m1");
+        let s2 = jstr(&mut vm, "m2");
+        let a = host(&mut vm, MARKABLE, HostState::Empty);
+        let _ = call(&mut vm, MARKABLE, "<init>", &[a, s1, crate::V::I32(1)]);
+        match call(&mut vm, MARKABLE, "isMarked", &[a]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "ctor mark readable"),
+            _ => panic!("isMarked unresolved"),
+        }
+        // CAS with wrong expected mark rejected
+        match call(&mut vm, MARKABLE, "compareAndSet", &[a, s1, s2, crate::V::I32(0), crate::V::I32(0)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "mark mismatch must reject"),
+            _ => panic!("compareAndSet unresolved"),
+        }
+        // correct mark accepted
+        match call(&mut vm, MARKABLE, "compareAndSet", &[a, s1, s2, crate::V::I32(1), crate::V::I32(0)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1),
+            _ => panic!("compareAndSet unresolved"),
+        }
+        match call(&mut vm, MARKABLE, "isMarked", &[a]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "mark moved by CAS"),
+            _ => panic!("isMarked unresolved"),
+        }
+    }
+
+    /// LongAdder increment/add sum and reset semantics.
+    #[test]
+    fn probe_longadder_sum_reset() {
+        let mut vm = avm();
+        let a = host(&mut vm, LONGADDER, HostState::Empty);
+        let _ = call(&mut vm, LONGADDER, "<init>", &[a]);
+        let _ = call(&mut vm, LONGADDER, "add", &[a, crate::V::I64(5)]);
+        let _ = call(&mut vm, LONGADDER, "increment", &[a]);
+        let _ = call(&mut vm, LONGADDER, "decrement", &[a]);
+        match call(&mut vm, LONGADDER, "sum", &[a]) {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v), 5, "5+1-1"),
+            _ => panic!("sum unresolved"),
+        }
+        match call(&mut vm, LONGADDER, "sumThenReset", &[a]) {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v), 5, "sumThenReset answers pre-reset sum"),
+            _ => panic!("sumThenReset unresolved"),
+        }
+        match call(&mut vm, LONGADDER, "sum", &[a]) {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v), 0, "reset to zero"),
+            _ => panic!("sum unresolved"),
+        }
+    }
+
+    /// DoubleAdder accumulates in double width.
+    #[test]
+    fn probe_doubleadder_sum() {
+        let mut vm = avm();
+        let a = host(&mut vm, DOUBLEADDER, HostState::Empty);
+        let _ = call(&mut vm, DOUBLEADDER, "<init>", &[a]);
+        let _ = call(&mut vm, DOUBLEADDER, "add", &[a, crate::V::F64(2.5)]);
+        let _ = call(&mut vm, DOUBLEADDER, "add", &[a, crate::V::F64(0.5)]);
+        match call(&mut vm, DOUBLEADDER, "sum", &[a]) {
+            Ok(Some(Some(crate::V::F64(d)))) => assert!((d - 3.0).abs() < 1e-9),
+            other => panic!("double sum unresolved: {:?}", other.is_err()),
         }
     }
 }
