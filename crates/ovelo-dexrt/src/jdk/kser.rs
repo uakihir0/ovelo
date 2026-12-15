@@ -1426,3 +1426,49 @@ pub(crate) fn register(vm: &mut Vm) {
     register_lexer(vm);
     register_string_lexer(vm);
 }
+
+#[cfg(test)]
+mod tests {
+    /// kotlinx-serialization token classification pin (cont.7343):
+    /// the lexer dispatches on these exact classes — the boundary
+    /// characters (delimiters vs literals vs whitespace) determine
+    /// where tokens split in every serialized payload.
+    #[test]
+    fn token_class_boundaries_exact() {
+        use super::token_class;
+        assert_eq!(token_class(34), 1, "quote");
+        assert_eq!(token_class(92), 2, "backslash");
+        assert_eq!(token_class(32), 3, "space is whitespace");
+        assert_eq!(token_class(9), 3, "tab whitespace");
+        assert_eq!(token_class(44), 4, "comma");
+        assert_eq!(token_class(58), 5, "colon");
+        assert_eq!(token_class(123), 6, "open brace");
+        assert_eq!(token_class(125), 7, "close brace");
+        assert_eq!(token_class(91), 8, "open bracket");
+        assert_eq!(token_class(93), 9, "close bracket");
+        assert_eq!(token_class(0), 127, "control chars class 127");
+        assert_eq!(token_class(31), 127);
+        assert_eq!(token_class('a' as i32), 0, "literal chars class 0");
+        assert_eq!(token_class(126), 0, "tilde boundary");
+        assert_eq!(token_class(127), 0, "DEL is outside the 0..126 range guard");
+    }
+
+    /// JSON string escaping pin: quotes, backslashes, and control
+    /// chars must escape per spec; multibyte chars pass through as
+    /// UTF-16 units (NOT latin-1 mangled — the cont.7338 defect class).
+    #[test]
+    fn escape_json_units_escapes_correctly() {
+        use super::escape_json_units;
+        let got = escape_json_units("say \"hi\"");
+        let s: String = char::decode_utf16(got.iter().copied())
+            .map(|r| r.unwrap())
+            .collect();
+        assert_eq!(s, "\"say \\\"hi\\\"\"", "quotes escaped, wrapped");
+        let ctrl = escape_json_units("a\u{1}b");
+        let cs: String = char::decode_utf16(ctrl.iter().copied()).map(|r| r.unwrap()).collect();
+        assert!(cs.contains("\\u0001"), "control char unicode-escaped: {cs}");
+        let uni = escape_json_units("héllo");
+        let us: String = char::decode_utf16(uni.iter().copied()).map(|r| r.unwrap()).collect();
+        assert_eq!(us, "\"héllo\"", "non-ascii passes through intact");
+    }
+}
