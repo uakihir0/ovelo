@@ -1589,3 +1589,40 @@ pub(crate) fn framework_attr_name(id: u32) -> Option<&'static str> {
         .ok()
         .map(|i| FRAMEWORK_ATTRS[i].1)
 }
+
+#[cfg(test)]
+mod tests {
+    /// Table invariant pins (cont.7368): the binary search is only as
+    /// correct as the SORT ORDER of this generated table — a single
+    /// out-of-order row silently unresolves every attr in some id
+    /// range, breaking AttributeSet lookups app-wide.
+    #[test]
+    fn framework_attrs_table_is_sorted_and_unique() {
+        let t = super::FRAMEWORK_ATTRS;
+        for w in t.windows(2) {
+            assert!(
+                w[0].0 < w[1].0,
+                "table must be strictly sorted: {:#x} ({}) then {:#x} ({})",
+                w[0].0, w[0].1, w[1].0, w[1].1
+            );
+        }
+        assert!(t.len() > 500, "AOSP public-final table is large: {}", t.len());
+    }
+
+    /// Oracle entries: canonical AOSP attr ids every app uses — if the
+    /// generated table drifts from AOSP public-final, layout parsing
+    /// mis-resolves core attributes.
+    #[test]
+    fn framework_attr_name_oracle_entries() {
+        use super::framework_attr_name as n;
+        assert_eq!(n(0x010100b3), Some("layout_gravity"), "doc-anchored id");
+        assert_eq!(n(0x010100d0), Some("id"));
+        assert_eq!(n(0x010100f4), Some("layout_width"));
+        assert_eq!(n(0x010100f5), Some("layout_height"));
+        assert_eq!(n(0x01010000), Some("theme"));
+        assert_eq!(n(0x0101000e), Some("enabled"));
+        assert_eq!(n(0x0101002d), Some("action"));
+        assert_eq!(n(0xdeadbeef), None, "unknown ids resolve to None");
+        assert_eq!(n(0x00000001), None, "non-framework ids resolve to None");
+    }
+}
