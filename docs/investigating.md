@@ -48486,3 +48486,15 @@ gradient) — interior is blank in truth. Census automation needs
 dark-pixel ratio AND stdev combined.
 
 cont.7757: probe-verified healthy veins (no defects — regression pins): String java-11 surface (repeat/isBlank/strip incl. negative-repeat IAE), java.time (LocalDate parse/plusDays month-rollover/isBefore, invalid-date DateTimeParseException, LocalTime, Instant epoch roundtrip), BigDecimal/BigInteger exact arithmetic (0.1+0.2=0.3 exactness, 1.1² scale, nonterminating-divide ArithmeticException, compareTo scale-blind vs equals scale-aware, bigint beyond-i64 addition). Suite 1934.
+
+cont.7759 — black-box cards family IDENTIFIED as WebView surfaces:
+privacycell dex carries 40 WebView + 13 android.webkit references, zero
+compose — the three large solid-black rectangles ARE WebView instances.
+No stubs fire, no throws — the webview pipeline 'succeeds' silently into
+opaque black fills. Note the family now has two rendering modes in
+evidence: white-blank (woheller69.browser, meteocool) vs black-solid
+(privacycell) — the difference is probably the window/background color
+propagation reaching the surface. flip_a_coin's mid-scene black box has
+zero webkit refs though (pure programmatic ui) — so black boxes are NOT
+exclusively webview; either two families share the symptom or the
+flip_a_coin box is a different mechanism (unrendered custom view).
