@@ -807,11 +807,29 @@ fn cal_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
             set_millis(vm, h, v);
             Some(None)
         }
-        "getInstance" => Some(Some(host(
-            vm,
-            "Ljava/util/GregorianCalendar;",
-            HostState::Millis(now_ms()),
-        ))),
+        "getInstance" => {
+            // getInstance(TimeZone) / (Locale) / (TimeZone, Locale) —
+            // the zone argument must carry into the instance exactly
+            // like the constructor overloads do: ignoring it made every
+            // zoned field computation resolve against the HOST zone
+            // instead (world-clock and flight apps read wrong hours).
+            let h = host(vm, "Ljava/util/GregorianCalendar;", HostState::Millis(now_ms()));
+            if let V::Ref(gh) = h {
+                for a in args {
+                    if let V::Ref(zh) = a {
+                        if *zh != 0 {
+                            if let Some(Obj::Host { desc, .. }) = vm.heap.get(*zh) {
+                                if desc_is_a(desc, "Ljava/util/TimeZone;") {
+                                    pseudo_set(vm, gh, P_TZ, *a);
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            Some(Some(h))
+        }
         "getTimeInMillis" => Some(Some(V::I64(ms))),
         "setTimeInMillis" => {
             set_millis(vm, h, i64v(args[1]));
@@ -4704,6 +4722,44 @@ mod tests {
     // wheel-driven date pickers never changed their value. Both now
     // operate in the calendar's zone wall time, and roll wraps within
     // its field's range without carrying.
+    /// defect #71 pin: Calendar.getInstance(TimeZone) must carry the
+    /// zone like the constructor overloads — ignoring it resolved
+    /// field extraction against the HOST zone instead.
+    #[test]
+    fn calendar_get_instance_carries_timezone() {
+        let mut vm = tvm();
+        let zid = jstr(&mut vm, "GMT+05:00");
+        let zone = match crate::jdk::call(&mut vm, "Ljava/util/TimeZone;", "getTimeZone", "", &[zid])
+        {
+            Ok(Some(Some(z))) => z,
+            _ => panic!("getTimeZone unresolved"),
+        };
+        let cal = match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/Calendar;",
+            "getInstance",
+            "(Ljava/util/TimeZone;)Ljava/util/Calendar;",
+            &[zone],
+        ) {
+            Ok(Some(Some(c))) => c,
+            _ => panic!("getInstance(TimeZone) unresolved"),
+        };
+        // Pin the millis to epoch 0 — 1970-01-01 05:00 wall in GMT+5.
+        let V::Ref(ch) = cal else { panic!() };
+        crate::jdk::time::set_millis(&mut vm, ch, 0);
+        let r = crate::jdk::call(
+            &mut vm,
+            "Ljava/util/Calendar;",
+            "get",
+            "(I)I",
+            &[cal, V::I32(11)],
+        );
+        assert!(
+            matches!(r, Ok(Some(Some(V::I32(5))))),
+            "HOUR_OF_DAY must be 5 in GMT+5"
+        );
+    }
+
     #[test]
     fn calendar_add_and_roll_use_zone_wall_time() {
         let (bytes, _ix) = build(&[C {
