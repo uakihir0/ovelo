@@ -47676,3 +47676,5 @@ cont.7652 — simple_random_stock PARTIAL positive: coordinate tap on DOW JONES 
 cont.7653 — voyagerfiles FLAGSHIP positive: file manager renders hi-fi material UI with LIVE STORAGE INTROSPECTION — "Internal storage 112.3 GB / 122.5 GB" where 122.5 GB matches host's real 123Gi total capacity. Category icons/Document Tree/Trash/Remote Connections (SFTP/FTP/SMB/WebDAV) all render correctly. createpdf onboarding correct (phone mockup). connectbot/dolidroidpro moderate.
 
 cont.7654 — voyagerfiles FILE-SYSTEM PIPELINE VERIFIED END-TO-END: tapping Internal storage navigates into real directory listing — actual folders (A2DPVol/Android/DCIM/Documents/CustomRiddle.ovelo-bak etc) with CORRECT TIMESTAMPS (2026-12-08 through 2026-12-15 — live) + breadcrumb storage>emulated>0 + filter chips + search. Real filesystem enumeration works. DISCRIMINATING EVIDENCE: Fossify file manager showed empty list (async-load family) but voyagerfiles enumerates fine — the defect is app-specific not universal.
+
+cont.7655 — dolidroidpro positive render (Dolibarr URL input + START). Server-dependent.
