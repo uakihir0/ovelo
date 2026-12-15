@@ -48389,3 +48389,24 @@ canceled-picker probe path never reaches. The full-pipeline verification
 in cont.7726/7746-era ran on a binary that had interacted through the
 dialog. Needs a decision probe: tap through onboarding first, then
 watch whether insertion starts.
+
+cont.7755 — okhttp TLS failure anatomy now visible (Arrays.toString fix):
+the RadioDroid error reads 'modes=java/util/Collections$UnmodifiableList
+@5d17, supported protocols=[TLSv1.3, TLSv1.2]'. Two sharp facts: (a) the
+runtime's socket layer correctly supplies [TLSv1.3, TLSv1.2]; (b) the
+modes list renders as INSTANCE IDENTITY of a Collections wrapper — its
+virtual toString fell back in v_to_s, meaning the object is a guest
+Instance rather than a host-backed java.util wrapper, OR the wrapper
+class is not host-modelled. The intersection itself is enum-identity
+based (TlsVersion constants compared by contains) — suspect enum
+constant duplication or a conversion path that re-creates enum
+instances: strings are NOT involved in the intersection itself, but
+TlsVersion.forJavaName conversion of the socket's string array IS — if
+that lookup fails the enabled list empties. Both mechanisms are
+consistent with NewPipe working (its spec setup skips the failing
+conversion path). NOTE the runtime oddity spotted en passant:
+collect.rs 'unmodifiableCollection0'/'synchronizedCollection0' answer
+V::Ref(0) — null — which any defensive unwrapping chain would turn into
+exactly this class of failure; verify whether real unmodifiableList
+interception exists elsewhere or whether these null returns poison
+kotlin stdlib call sites.
