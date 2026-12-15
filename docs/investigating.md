@@ -48250,3 +48250,28 @@ beyond first paint.
 ## cont.7746 — ROOT FIX: Condition.await suspension — feeder post-sync freeze dead end-to-end
 
 The months-long feeder post-sync freeze (empty state persists after sync, total UI death, reboot required) is root-fixed. Chain of the leaf: executor worker threads are implemented as guest runnables looping `queue.take()`; an idle take is normal, but the Lock/Condition await implementation host-spun in 1ms sleeps INSIDE the executing activation — since activations run within the scheduler tick, the tick never returned: no frames, no input dispatch, no non-nested work, CPU ~1% (nanosleep). The wedge formed the moment the executor first went idle — exactly after a sync storm — explaining every observation: library machinery provably correct (invalidation fired, requeries ran returning correct counts, paging reloaded all 16 rows), input death (host events never read), frozen spinner (no frame production), boot-time normality (executor never idle while work streamed), fixture non-reproduction (trivial work volumes never idle the pool). Caught via `sample(1)` on the wedged process — full host stack of the spinning drain activation — then tagged-sleep instrumentation pinned the exact site (`condwait`), and awaiter-identity tracing showed a single obfuscated worker class re-entering await on one ReentrantLock. Fix mirrors the lock-acquisition loops: worker coroutines `suspend_worker_until` out of the await; only truly un-suspendable main activations keep nested drains. Verified end-to-end: feeder repopulates the article list in-process after sync (titles/snippets/dates all correct), frames animate continuously, input fully responsive (search bar opens). Tests 1819 green. Regression probe: ExecutorProbe in the fixture — heartbeat ticks must survive executor idling and late tasks must still run. Methodology lesson now proven twice this lane: `sample <pid>` on a live wedged process beats hours of blind repro cycles — use it FIRST for any freeze/wedge investigation.
+
+cont.7747 — Condition.await scheduler fix (7988528b9) re-verification batch.
+K-9/Thunderbird: NOWIN resolved to WIN — window now opens and the
+UpgradeDatabaseActivity chain starts (previously nothing after lifecycle);
+u=87 blank window at 30s though — chain still stalls downstream (SLF4J
+NOP lines then silence — migration/executor depth), partial progress not
+full fix. nfcmessageboard unchanged (instant finish — genuinely different
+root cause), tinymusicplayer unchanged, libchecker unchanged (3-line
+pre-activity wedge — different family). RadioDroid: chrome+tabs render,
+network download attempts fire but okhttp 'acceptable protocols' failure
+PERSISTS (x2) — confirmed independent of scheduler, station list empty.
+feedexfork: action-bar icons now render (hamburger/refresh/edit/search/
+overflow — lane #131 effect visible), FAB circle present; content black —
+fresh install has no feeds, empty correct but empty-state text missing.
+Fossify filemanager: BLACK window regression candidate — previously
+rendered shell with empty list, now fully black (u=100) — needs
+attention; possibly boot race or scheduler-fix side effect.
+org.woheller69.browser: NOT a wedge — 97577 log lines show the StevenBlack
+adblock hosts file downloading and streaming through processing; window
+absence is slow foreground processing of a huge file, not a defect.
+org.tasks: onboarding renders beautifully (blue checkmark hero, Add
+account filled button, Continue without sync / Import backup outlined
+buttons — correct shapes) BUT clickview 'Continue without sync' hit=false
+x3 — compose-rendered buttons never index; compose hit-frame family
+reconfirmed as the gate for tasks.org onboarding chain.
