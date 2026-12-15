@@ -47012,3 +47012,5 @@ cont.7494 — com.dozingcatsoftware.dodge REPRODUCES game #21 (already counted i
 
 cont.7495 — secuso minesweeper RETEST on current build: SKIP→NEW GAME chain fires, full 5x9 tile board renders exactly (mine counter 7, MARK MINES toggle) — but tile taps still don't reveal: custom-grid hit-negative persists (consistent with cont.6479); honest negative reconfirmed.
 cont.7496 — unprobed-gameish wave: de.blocklink.pigrid onboarding chrome renders but page content missing; com.plusplay.app correct empty state (No videos found); org.olgsoft.apipepanic blank (u=77); lanternsudoku/countaway windows never appeared.
+
+cont.7497 — startup negatives: lanternsudoku + countaway windows never appear even on retry (cold-boot-independent startup failures); apipepanic blank reconfirmed.
