@@ -11456,6 +11456,32 @@ mod chk_shim_tests {
         // Linux bit values must not survive untranslated
         assert_eq!(t(0x40) & 0x40, 0, "no raw Linux O_CREAT leakage");
     }
+
+    /// stat layout conversion pin (cont.7272): Darwin struct stat is
+    /// 144 bytes, Linux/AArch64 asm-generic is 128 with completely
+    /// different field offsets — writing the host struct directly
+    /// corrupts 16 bytes of caller stack past the guest buffer. The
+    /// conversion must place size at the Linux offset (48) and a sane
+    /// mode at offset 16.
+    #[test]
+    fn sh_fstat_converts_to_linux_stat_layout() {
+        unsafe extern "C" {
+            fn close(fd: i32) -> i32;
+        }
+        let path = b"/tmp/ovelo-stat-pin-7272 ";
+        let fd = super::sh_open(path.as_ptr() as *const i8, 0x42, 0o644); // RDWR|CREAT
+        assert!(fd >= 0);
+        let payload = [0xabu8; 1234];
+        super::sh_write(fd, payload.as_ptr() as usize, 1234);
+        let mut st = [0u8; 128];
+        let rc = super::sh_fstat(fd, st.as_mut_ptr());
+        assert_eq!(rc, 0, "fstat through conversion shim");
+        let size = unsafe { ((st.as_ptr() as usize + 48) as *const i64).read_unaligned() };
+        assert_eq!(size, 1234, "st_size must land at Linux offset 48, got {size}");
+        let mode = unsafe { ((st.as_ptr() as usize + 16) as *const u32).read_unaligned() };
+        assert_eq!(mode & 0o170000, 0o100000, "regular-file mode bits at offset 16, got {mode:o}");
+        unsafe { close(fd) };
+    }
 }
 
 #[cfg(test)]
