@@ -46653,3 +46653,5 @@ cont.7362 — fmt_f64/fmt_f32 oracle-vector pins x2 GREEN (16 double + 7 float v
 cont.7364 — c_beam correct high-fidelity c-base station bitmap + correct tabs.
 
 cont.7365 — simplestopwatch hit-negative: correct giant-digit render but tapview START does not start the timer (00:00 unchanged after 5s).
+
+cont.7363 — REAL ROBUSTNESS DEFECT FIXED #10: android.util.JsonReader backing JsonParser recursed UNBOUNDED on untrusted input — a 5000-deep nested array exhausted the native stack (fatal crash, uncatchable) for any app parsing deep JSON. Added depth cap 128 matching the io.rs parser precedent; json_parser_deep_nesting_capped pin GREEN (5000-deep rejected gracefully, 100-deep valid nesting still parses). Known honest divergence: android's real JsonReader is iterative and handles arbitrary depth — the cap trades spec-completeness for not-crashing; iterative rewrite banked as possible future improvement. Suite ~1539.
