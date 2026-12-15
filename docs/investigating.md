@@ -49269,3 +49269,19 @@ gate green end-to-end (typed title persists); lib 2199+1 green.
 coherent in BOTH directions or neither — a read-only refresh layered on
 a snapshot design is worse than either consistent world, the same shape
 as the pthread_attr all-or-nothing lesson (cont.7745-era).
+
+cont.7798 — BLACK-BOX FAMILY cross-app census + tint hypothesis: black
+opaque rectangles where icons/images belong now confirmed across
+flashlight (toggle buttons + flashlight icon — simplemobiletools,
+pure-stock-widget app, sharpest minimal repro), aegis IMPORT arrow
+icon, randomix roulette illustration, moneytracker content area.
+KEY CONTRAST: untinted bitmap/vector art renders CORRECTLY in the same
+apps (aegis logo artwork, omninotes document illustration, easyfitness
+bodybuilder art) while small TINTED icons become blobs. Hypothesis:
+the colorfilter tint-multiply path (PR #725) zeroes RGB or alpha when
+applying tint to vector/icon drawables — tinted drawables paint their
+bounds opaque black. Lane verification path: flashlight SOS toggle
+icon is a tinted vector in pure stock widgets — check whether the
+drawable renders correct WITHOUT tint and black with tint. If
+confirmed, one fix unblobs icon rendering across the entire app
+population — currently the single most visible fidelity defect.
