@@ -47391,3 +47391,5 @@ cont.7588 — DartChecker: accurate dartboard canvas + setup chrome BUT START ta
 cont.7589 — klock: setup→SUBMIT chain fires to two-player clock screen (TAP PLAYER buttons + timers) BUT typed time values don't land (timers stay 00:00:00) and player tap doesn't start clock — text-input + clock-start negative, inconclusive input path.
 
 cont.7590 — tridenta: accurate material3 notice dialog BUT Accept tap doesn't dismiss (compose dialog-button hit-negative). asciitext/redtrigger sparse shells.
+
+cont.7591 — hsware.neo BPM tap counter VERIFIED: 5 spaced taps → Beat Count exactly 5, BPM 172 (60000/350ms = 171.4 correct arithmetic), Interval ~360 consistent with spacing. Input→counting→arithmetic end-to-end.
