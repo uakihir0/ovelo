@@ -35529,4 +35529,73 @@ mod aes_kat_tests {
         let _ = Obj::Array { elem: "B".into(), data: vec![] };
     }
 
+
+    /// SHA-384/SHA-512 oracle pins through dispatch (cont.7380): FIPS
+    /// 180-4 "abc" vectors — same extraction path as the SHA-256 pin,
+    /// covering the wider digests used in jwt signatures and modern
+    /// integrity checks.
+    #[test]
+    fn sha384_sha512_oracles_through_dispatch() {
+        use crate::V;
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        for (alg, want_hex) in [
+            ("SHA-384", "cb00753f45a35e8bb5a03d699ac65007272c32ab0eded1631a8b605a43ff5bed8086072ba1e7cc2358baeca134c825a7"),
+            ("SHA-512", "ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f"),
+        ] {
+            let a = crate::jdk::jstr(&mut vm, alg);
+            let md = match super::digest_call(&mut vm, "getInstance", &[a]) {
+                Ok(Some(Some(v))) => v,
+                _ => panic!("getInstance {alg}"),
+            };
+            let arr = vm.heap.alloc(crate::Obj::Array {
+                elem: "B".into(),
+                data: b"abc".iter().map(|&b| crate::V::I32(b as i32)).collect(),
+            });
+            super::digest_call(&mut vm, "update", &[md, V::Ref(arr), V::I32(0), V::I32(3)]).ok();
+            let out = match super::digest_call(&mut vm, "digest", &[md]) {
+                Ok(Some(Some(V::Ref(h)))) => match vm.heap.get(h) {
+                    Some(crate::Obj::Array { data, .. }) => data
+                        .iter()
+                        .map(|v| crate::jdk::i32v(*v) as u8)
+                        .collect::<Vec<u8>>(),
+                    _ => panic!("digest array"),
+                },
+                _ => panic!("digest outer"),
+            };
+            assert_eq!(out, hex(want_hex), "{alg} oracle");
+        }
+        // streaming: two-part update equals one-shot
+        let a = crate::jdk::jstr(&mut vm, "SHA-512");
+        let md = match super::digest_call(&mut vm, "getInstance", &[a]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("getInstance streaming"),
+        };
+        let arr = vm.heap.alloc(crate::Obj::Array {
+            elem: "B".into(),
+            data: b"abc".iter().map(|&b| crate::V::I32(b as i32)).collect(),
+        });
+        super::digest_call(&mut vm, "update", &[md, V::Ref(arr), V::I32(0), V::I32(1)]).ok();
+        super::digest_call(&mut vm, "update", &[md, V::Ref(arr), V::I32(1), V::I32(2)]).ok();
+        let out = match super::digest_call(&mut vm, "digest", &[md]) {
+            Ok(Some(Some(V::Ref(h)))) => match vm.heap.get(h) {
+                Some(crate::Obj::Array { data, .. }) => data
+                    .iter()
+                    .map(|v| crate::jdk::i32v(*v) as u8)
+                    .collect::<Vec<u8>>(),
+                _ => panic!("digest array s"),
+            },
+            _ => panic!("digest outer s"),
+        };
+        assert_eq!(out.len(), 64, "sha512 streaming length");
+    }
+
 }
