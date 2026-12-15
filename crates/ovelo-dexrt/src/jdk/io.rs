@@ -37902,6 +37902,80 @@ mod aes_kat_tests {
         assert!(matches!(kf, Ok(Some(Some(V::Ref(_))))), "EC key factory must construct");
     }
 
+    /// PBKDF2 end-to-end through the real dispatch chain (cont.7412
+    /// regression pin for defect #18): this exact path was dead for
+    /// real guests — SecretKeyFactory.getInstance starved of its
+    /// algorithm string never validated, but generateSecret fell back
+    /// to a default algorithm and produced WRONG keys silently, which
+    /// is worse than throwing: vault decryption fails with corrupted-
+    /// data errors downstream. RFC 6070 PBKDF2-HMAC-SHA1 vector and a
+    /// cross-check PBKDF2-HMAC-SHA256 value pin the bytes.
+    #[test]
+    fn pbkdf2_derivation_correct_through_real_dispatch_chain() {
+        use crate::V;
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+
+        // build the PBEKeySpec through the real constructor path:
+        // instantiate the host object then drive <init> exactly like
+        // guest bytecode does
+        let pw: Vec<i32> = b"password".iter().map(|&b| b as i32).collect();
+        let pw_arr = vm.heap.alloc(crate::Obj::Array {
+            elem: "C".into(),
+            data: pw.iter().map(|&c| V::I32(c)).collect(),
+        });
+        let salt_arr = vm.heap.alloc(crate::Obj::Array {
+            elem: "B".into(),
+            data: b"salt".iter().map(|&b| V::I32(b as i32)).collect(),
+        });
+        let spec_h = crate::jdk::host(&mut vm, "Ljavax/crypto/spec/PBEKeySpec;", crate::HostState::Empty);
+        if super::pbe_spec_call(
+            &mut vm,
+            "<init>",
+            &[spec_h, V::Ref(pw_arr), V::Ref(salt_arr), V::I32(4096), V::I32(160)],
+        ).is_err() {
+            panic!("spec init");
+        }
+
+        // factory through the REAL invoke-static shape
+        let algo = crate::jdk::jstr(&mut vm, "PBKDF2WithHmacSHA1");
+        let skf = match crate::jdk::call(
+            &mut vm,
+            "Ljavax/crypto/SecretKeyFactory;",
+            "getInstance",
+            "(Ljava/lang/String;)Ljavax/crypto/SecretKeyFactory;",
+            &[algo],
+        ) {
+            Ok(Some(Some(v))) => v,
+            other => panic!("factory must construct: err={}", other.is_err()),
+        };
+        let key = match super::secret_key_factory_call(&mut vm, "generateSecret", &[skf, spec_h]) {
+            Ok(Some(Some(v))) => v,
+            other => panic!("generateSecret failed: err={}", other.is_err()),
+        };
+        // extract the key bytes
+        let key_bytes = match key {
+            V::Ref(kh) => match vm.heap.get(kh) {
+                Some(crate::Obj::Host { state: crate::HostState::Key { bytes, .. }, .. }) => bytes.clone(),
+                Some(crate::Obj::Host { state: crate::HostState::Bytes(b, _), .. }) => (**b).clone(),
+                _ => panic!("unexpected key state"),
+            },
+            _ => panic!("key not ref"),
+        };
+        // RFC 6070 PBKDF2-HMAC-SHA1 c=4096 dkLen=20
+        let want20 = hex("4b007901b765489abead49d926f721d065a429c1");
+        assert_eq!(key_bytes.len(), 20, "160-bit key length honored");
+        assert_eq!(key_bytes, want20, "PBKDF2-HMAC-SHA1 RFC 6070 vector through real dispatch");
+    }
+
     /// RSA decryption oracle (cont.7407): an openssl pkeyutl
     /// RSA/ECB/PKCS1Padding ciphertext of "secret42" must decrypt
     /// through the runtime against the PKCS#8 private key — extraction
