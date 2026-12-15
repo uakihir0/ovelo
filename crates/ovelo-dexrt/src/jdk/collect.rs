@@ -13769,6 +13769,115 @@ mod unmodifiable_tests {
 }
 
 #[cfg(test)]
+mod map_order_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn mvm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const LHM: &str = "Ljava/util/LinkedHashMap;";
+    const TM: &str = "Ljava/util/TreeMap;";
+    const LBQ: &str = "Ljava/util/concurrent/LinkedBlockingQueue;";
+
+    /// LinkedHashMap put/get roundtrip works.
+    #[test]
+    fn probe_linkedhashmap_put_get() {
+        let mut vm = mvm();
+        let m = host(&mut vm, LHM, HostState::Map(vec![]));
+        let _ = crate::jdk::call(&mut vm, LHM, "<init>", "()V", &[m]);
+        let kk = jstr(&mut vm, "k");
+        let vv = jstr(&mut vm, "v");
+        let _ = crate::jdk::call(&mut vm, LHM, "put", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", &[m, kk, vv]);
+        let g = crate::jdk::call(&mut vm, LHM, "get", "(Ljava/lang/Object;)Ljava/lang/Object;", &[m, kk]);
+        match g {
+            Ok(Some(Some(v))) => assert_eq!(v_to_s(&mut vm, v), "v"),
+            _ => panic!("get unresolved"),
+        }
+    }
+
+    /// TreeMap firstKey returns the SORTED-first key — the defining
+    /// contract. Insertion order c,a,b: firstKey must be "a".
+    #[test]
+    fn probe_treemap_first_key_sorted() {
+        let mut vm = mvm();
+        let m = host(&mut vm, TM, HostState::Map(vec![]));
+        let _ = crate::jdk::call(&mut vm, TM, "<init>", "()V", &[m]);
+        for k in ["c", "a", "b"] {
+            let kk = jstr(&mut vm, k);
+            let vv = jstr(&mut vm, k);
+            let _ = crate::jdk::call(&mut vm, TM, "put", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", &[m, kk, vv]);
+        }
+        let r = crate::jdk::call(&mut vm, TM, "firstKey", "()Ljava/lang/Object;", &[m]);
+        match r {
+            Ok(Some(Some(v))) => assert_eq!(v_to_s(&mut vm, v), "a", "sorted-first key"),
+            _ => panic!("firstKey unresolved"),
+        }
+    }
+
+    /// TreeMap lastKey returns the sorted-last key.
+    #[test]
+    fn probe_treemap_last_key_sorted() {
+        let mut vm = mvm();
+        let m = host(&mut vm, TM, HostState::Map(vec![]));
+        let _ = crate::jdk::call(&mut vm, TM, "<init>", "()V", &[m]);
+        for k in ["c", "a", "b"] {
+            let kk = jstr(&mut vm, k);
+            let vv = jstr(&mut vm, k);
+            let _ = crate::jdk::call(&mut vm, TM, "put", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", &[m, kk, vv]);
+        }
+        let r = crate::jdk::call(&mut vm, TM, "lastKey", "()Ljava/lang/Object;", &[m]);
+        match r {
+            Ok(Some(Some(v))) => assert_eq!(v_to_s(&mut vm, v), "c", "sorted-last key"),
+            _ => panic!("lastKey unresolved"),
+        }
+    }
+
+    /// LinkedBlockingQueue FIFO: offer then poll returns in order.
+    #[test]
+    fn probe_queue_fifo() {
+        let mut vm = mvm();
+        let q = host(&mut vm, LBQ, HostState::List(vec![]));
+        let x = jstr(&mut vm, "first");
+        let y = jstr(&mut vm, "second");
+        let _ = crate::jdk::call(&mut vm, LBQ, "offer", "(Ljava/lang/Object;)Z", &[q, x]);
+        let _ = crate::jdk::call(&mut vm, LBQ, "offer", "(Ljava/lang/Object;)Z", &[q, y]);
+        let r = crate::jdk::call(&mut vm, LBQ, "poll", "()Ljava/lang/Object;", &[q]);
+        match r {
+            Ok(Some(Some(v))) => assert_eq!(v_to_s(&mut vm, v), "first", "fifo order"),
+            _ => panic!("poll unresolved"),
+        }
+    }
+
+    /// poll on empty queue returns null, not an exception.
+    #[test]
+    fn probe_queue_poll_empty_null() {
+        let mut vm = mvm();
+        let q = host(&mut vm, LBQ, HostState::List(vec![]));
+        let r = crate::jdk::call(&mut vm, LBQ, "poll", "()Ljava/lang/Object;", &[q]);
+        assert!(matches!(r, Ok(Some(Some(V::Ref(0))))), "empty poll null");
+    }
+
+    /// java contract: remove on empty queue throws NoSuchElementException.
+    #[test]
+    fn probe_queue_remove_empty_throws() {
+        let mut vm = mvm();
+        let q = host(&mut vm, LBQ, HostState::List(vec![]));
+        let r = crate::jdk::call(&mut vm, LBQ, "remove", "()Ljava/lang/Object;", &[q]);
+        assert!(matches!(r, Err(_)), "remove empty must throw NoSuchElement");
+    }
+}
+
 mod atomic_probe_tests2 {
     use crate::jdk::*;
     use crate::V;
