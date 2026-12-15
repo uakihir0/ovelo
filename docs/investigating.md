@@ -49596,3 +49596,10 @@ replacement. Test-authoring trap re-hit and fixed: inserting a probe
 before a `fn` whose `#[test]` attribute sits ABOVE the anchor detaches
 the attribute from the original test — always anchor on the attribute
 line itself, not the fn line.
+
+cont.7831 (lock diagnostic surface completed): getReadLockCount and
+hasQueuedThread(s) implemented — the last missing ReentrantReadWriteLock
+readers — readers count answers live state, queued-thread diagnostics
+answer the honest cooperative steady-state false. The j.u.c.locks
+method surface is now complete. Census: scalar lane re-confirmed at
+floor (4.00 allocs, 929ns). Suite 2246 green.
