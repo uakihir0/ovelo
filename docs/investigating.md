@@ -48828,3 +48828,7 @@ cointrend. Both repro: org.wikipedia fresh boot, input arrow@6s,
 Skip@9.5s, arrow@14s. Fidelity note: onboarding pages 2-3 are missing
 their hero illustrations (large blank white areas where vector art
 should be) — image-loading gap worth its own look.
+
+cont.7782: BAOS + map-null contract probes all healthy — ByteArrayOutputStream write/toByteArray/size/reset/negative-offset-throws/overflow-throws correct; HashMap null-key+null-value legal with containsKey discrimination; ConcurrentHashMap null key+value throw. Harness lesson: vm.alloc_array("B", vec![...]) is the byte-array constructor; HostState::Bytes takes (Rc, offset) pair. Core java contract veins now saturated across collections/io/text/net/concurrency — probe-first scanning yields green on first pass nearly everywhere. Suite 2020.
+
+cont.7783: System + UUID + String.split + java.time contract probes ALL healthy on first pass — currentTimeMillis plausibility, nanoTime monotonicity, getProperty version-shape/unknown-null, lineSeparator, identityHashCode stability, UUID random-distinct/string-shape/roundtrip/equality, split trailing-empty-removal/leading-kept/negative-limit/regex-semantics/no-match, Duration roundtrip/plus, LocalDate decompose/invalid-leap-throws/month13-throws/plusDays-month-crossing. Core-java contract probing is now saturated: seven consecutive probe batches across seven files green on first run. Suite 2041.

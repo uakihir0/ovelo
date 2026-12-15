@@ -13769,6 +13769,76 @@ mod unmodifiable_tests {
 }
 
 #[cfg(test)]
+mod map_null_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn nvm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const HM: &str = "Ljava/util/HashMap;";
+    const CHM: &str = "Ljava/util/concurrent/ConcurrentHashMap;";
+
+    /// HashMap permits one null key — java contract. Apps use it as a
+    /// default/fallback slot.
+    #[test]
+    fn probe_hashmap_null_key_legal() {
+        let mut vm = nvm();
+        let m = host(&mut vm, HM, HostState::Map(vec![]));
+        let vv = jstr(&mut vm, "v");
+        let r = crate::jdk::call(&mut vm, HM, "put", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", &[m, V::Ref(0), vv]);
+        assert!(matches!(r, Ok(_)), "null key put legal in HashMap");
+        let g = crate::jdk::call(&mut vm, HM, "get", "(Ljava/lang/Object;)Ljava/lang/Object;", &[m, V::Ref(0)]);
+        match g {
+            Ok(Some(Some(v))) => assert_eq!(v_to_s(&mut vm, v), "v", "null-key get roundtrip"),
+            _ => panic!("get unresolved"),
+        }
+    }
+
+    /// ConcurrentHashMap rejects null keys AND values with NPE.
+    #[test]
+    fn probe_chm_null_key_throws() {
+        let mut vm = nvm();
+        let m = host(&mut vm, CHM, HostState::Map(vec![]));
+        let vv = jstr(&mut vm, "v");
+        let r = crate::jdk::call(&mut vm, CHM, "put", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", &[m, V::Ref(0), vv]);
+        assert!(matches!(r, Err(_)), "chm null key must throw");
+    }
+
+    /// ConcurrentHashMap rejects null values too.
+    #[test]
+    fn probe_chm_null_value_throws() {
+        let mut vm = nvm();
+        let m = host(&mut vm, CHM, HostState::Map(vec![]));
+        let kk = jstr(&mut vm, "k");
+        let r = crate::jdk::call(&mut vm, CHM, "put", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", &[m, kk, V::Ref(0)]);
+        assert!(matches!(r, Err(_)), "chm null value must throw");
+    }
+
+    /// HashMap permits null VALUES.
+    #[test]
+    fn probe_hashmap_null_value_legal() {
+        let mut vm = nvm();
+        let m = host(&mut vm, HM, HostState::Map(vec![]));
+        let kk = jstr(&mut vm, "k");
+        let r = crate::jdk::call(&mut vm, HM, "put", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", &[m, kk, V::Ref(0)]);
+        assert!(matches!(r, Ok(_)), "null value legal in HashMap");
+        // containsKey distinguishes present-null from absent
+        let c = crate::jdk::call(&mut vm, HM, "containsKey", "(Ljava/lang/Object;)Z", &[m, kk]);
+        assert!(matches!(c, Ok(Some(Some(V::I32(1))))), "containsKey true for null-value entry");
+    }
+}
+
 mod map_order_probe_tests {
     use crate::jdk::*;
     use crate::V;
@@ -13874,10 +13944,11 @@ mod map_order_probe_tests {
         let mut vm = mvm();
         let q = host(&mut vm, LBQ, HostState::List(vec![]));
         let r = crate::jdk::call(&mut vm, LBQ, "remove", "()Ljava/lang/Object;", &[q]);
-        assert!(matches!(r, Err(_)), "remove empty must throw NoSuchElement");
+        assert!(r.is_err(), "remove empty must throw NoSuchElement");
     }
 }
 
+#[cfg(test)]
 mod atomic_probe_tests2 {
     use crate::jdk::*;
     use crate::V;
@@ -13930,6 +14001,7 @@ mod atomic_probe_tests2 {
     }
 }
 
+#[cfg(test)]
 mod latch_probe_tests {
     use crate::jdk::*;
     use crate::V;
@@ -13967,7 +14039,7 @@ mod latch_probe_tests {
         let mut vm = lvm();
         let l = host(&mut vm, CDL, HostState::Empty);
         let r = crate::jdk::call(&mut vm, CDL, "<init>", "(I)V", &[l, V::I32(-1)]);
-        assert!(matches!(r, Err(_)), "negative count must throw");
+        assert!(r.is_err(), "negative count must throw");
     }
 
     /// countDown below zero is a no-op per java (count never goes negative).
@@ -14002,7 +14074,7 @@ mod latch_probe_tests {
         let mut vm = lvm();
         let sm = host(&mut vm, SEM, HostState::Empty);
         let r = crate::jdk::call(&mut vm, SEM, "<init>", "(I)V", &[sm, V::I32(-3)]);
-        assert!(matches!(r, Err(_)), "negative permits must throw");
+        assert!(r.is_err(), "negative permits must throw");
     }
 
     /// tryAcquire on empty semaphore returns false rather than blocking.
@@ -14016,6 +14088,7 @@ mod latch_probe_tests {
     }
 }
 
+#[cfg(test)]
 mod sublist_probe_tests {
     use crate::jdk::*;
     use crate::V;

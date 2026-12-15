@@ -14563,6 +14563,182 @@ mod charset_edge_probe_tests {
 }
 
 #[cfg(test)]
+mod string_split_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn spvm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const STR: &str = "Ljava/lang/String;";
+
+    fn split_len(vm: &mut crate::Vm, text: &str, pat: &str) -> i32 {
+        let t = jstr(vm, text);
+        let p = jstr(vm, pat);
+        let r = crate::jdk::call(vm, STR, "split", "(Ljava/lang/String;)[Ljava/lang/String;", &[t, p]);
+        match r {
+            Ok(Some(Some(V::Ref(h)))) => match vm.heap.get(h) {
+                Some(Obj::Array { data, .. }) => data.len() as i32,
+                _ => -99,
+            },
+            _ => -98,
+        }
+    }
+
+    /// java contract: trailing empty strings are REMOVED in split.
+    /// "a,b,," split "," → ["a","b"] length 2, not 4.
+    #[test]
+    fn probe_split_trailing_empty_removed() {
+        let mut vm = spvm();
+        let n = split_len(&mut vm, "a,b,,", ",");
+        assert_eq!(n, 2, "trailing empties removed, got len {n}");
+    }
+
+    /// leading empty strings are KEPT.
+    #[test]
+    fn probe_split_leading_empty_kept() {
+        let mut vm = spvm();
+        let n = split_len(&mut vm, ",a,b", ",");
+        assert_eq!(n, 3, "leading empty kept, got len {n}");
+    }
+
+    /// split with limit keeps trailing empties when limit negative.
+    #[test]
+    fn probe_split_negative_limit_keeps_all() {
+        let mut vm = spvm();
+        let t = jstr(&mut vm, "a,b,,");
+        let p = jstr(&mut vm, ",");
+        let r = crate::jdk::call(&mut vm, STR, "split", "(Ljava/lang/String;I)[Ljava/lang/String;", &[t, p, V::I32(-1)]);
+        let n = match r {
+            Ok(Some(Some(V::Ref(h)))) => match vm.heap.get(h) {
+                Some(Obj::Array { data, .. }) => data.len() as i32,
+                _ => -99,
+            },
+            _ => -98,
+        };
+        assert_eq!(n, 4, "negative limit keeps trailing empties, got len {n}");
+    }
+
+    /// split on regex metacharacter pattern treats it as regex (not literal).
+    /// "a.b" split "." (regex any) → empty array, while split "\." → ["a","b"].
+    #[test]
+    fn probe_split_is_regex() {
+        let mut vm = spvm();
+        // pattern "." as regex matches every char — result is empty
+        let n = split_len(&mut vm, "ab", ".");
+        assert_eq!(n, 0, "dot-as-regex consumes everything, got len {n}");
+    }
+
+    /// no-match input returns the whole string as single element.
+    #[test]
+    fn probe_split_no_match_whole() {
+        let mut vm = spvm();
+        let n = split_len(&mut vm, "abc", ",");
+        assert_eq!(n, 1, "single-element result, got len {n}");
+    }
+}
+
+mod system_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn svm2() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const SYS: &str = "Ljava/lang/System;";
+
+    /// currentTimeMillis is plausible epoch millis (after 2020).
+    #[test]
+    fn probe_current_time_plausible() {
+        let mut vm = svm2();
+        let r = crate::jdk::call(&mut vm, SYS, "currentTimeMillis", "()J", &[]);
+        match r {
+            Ok(Some(Some(V::I64(ms)))) => assert!(ms > 1_577_836_800_000, "after 2020-01-01"),
+            _ => panic!("currentTimeMillis unresolved"),
+        }
+    }
+
+    /// nanoTime is monotonic non-decreasing across two calls.
+    #[test]
+    fn probe_nano_time_monotonic() {
+        let mut vm = svm2();
+        let r1 = crate::jdk::call(&mut vm, SYS, "nanoTime", "()J", &[]);
+        let r2 = crate::jdk::call(&mut vm, SYS, "nanoTime", "()J", &[]);
+        match (r1, r2) {
+            (Ok(Some(Some(V::I64(a)))), Ok(Some(Some(V::I64(b))))) => assert!(b >= a, "monotonic"),
+            _ => panic!("nanoTime unresolved"),
+        }
+    }
+
+    /// getProperty("java.version") returns a version-shaped string.
+    #[test]
+    fn probe_getproperty_version() {
+        let mut vm = svm2();
+        let k = jstr(&mut vm, "java.version");
+        let r = crate::jdk::call(&mut vm, SYS, "getProperty", "(Ljava/lang/String;)Ljava/lang/String;", &[k]);
+        match r {
+            Ok(Some(Some(v))) => {
+                let t = v_to_s(&mut vm, v);
+                assert!(t.chars().next().map(|c| c.is_ascii_digit()).unwrap_or(false), "version-shaped: {t}");
+            }
+            _ => panic!("getProperty unresolved"),
+        }
+    }
+
+    /// getProperty of an unknown key returns null (not empty, not throw).
+    #[test]
+    fn probe_getproperty_unknown_null() {
+        let mut vm = svm2();
+        let k = jstr(&mut vm, "no.such.key.exists.anywhere");
+        let r = crate::jdk::call(&mut vm, SYS, "getProperty", "(Ljava/lang/String;)Ljava/lang/String;", &[k]);
+        assert!(matches!(r, Ok(Some(Some(V::Ref(0))))), "unknown key null");
+    }
+
+    /// lineSeparator is non-empty.
+    #[test]
+    fn probe_line_separator() {
+        let mut vm = svm2();
+        let r = crate::jdk::call(&mut vm, SYS, "lineSeparator", "()Ljava/lang/String;", &[]);
+        match r {
+            Ok(Some(Some(v))) => assert!(!v_to_s(&mut vm, v).is_empty(), "non-empty"),
+            _ => panic!("lineSeparator unresolved"),
+        }
+    }
+
+    /// identityHashCode is stable for the same object across calls.
+    #[test]
+    fn probe_identity_hash_stable() {
+        let mut vm = svm2();
+        let x = jstr(&mut vm, "obj");
+        let r1 = crate::jdk::call(&mut vm, SYS, "identityHashCode", "(Ljava/lang/Object;)I", &[x]);
+        let r2 = crate::jdk::call(&mut vm, SYS, "identityHashCode", "(Ljava/lang/Object;)I", &[x]);
+        match (r1, r2) {
+            (Ok(Some(Some(V::I32(a)))), Ok(Some(Some(V::I32(b))))) => assert_eq!(a, b, "stable"),
+            _ => panic!("identityHashCode unresolved"),
+        }
+    }
+}
+
 mod strbuf_edge_probe_tests {
     use crate::jdk::*;
     use crate::V;
