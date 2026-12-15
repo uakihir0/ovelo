@@ -48465,3 +48465,20 @@ This is a custom-render/touch-override app in the canvas-input family,
 not a listener-registration defect. The black-box artifact (a fully
 black rectangle mid-scene) is a separate unresolved rendering defect —
 possibly a TextView with unrendered text or a nine-patch decode failure.
+
+cont.7758 — census batch visual triage (stdev-classified, binary 0bdf81fee):
+NEW DEFECT FAMILY — 'black-box cards': privacycell renders app bar +
+hamburger correctly but the body content area is a stack of LARGE SOLID
+BLACK RECTANGLES where cards/content should be — same artifact as
+flip_a_coin's mid-scene black box. Two independent specimens now. Suspect
+a drawable/nine-patch/card-elevation decode path that yields opaque
+black fills. High-frequency visible defect — worth lane priority since
+it corrupts otherwise-working apps.
+packagemanager: welcome screen content all present (logo, copy, buttons)
+but BOTH bottom buttons clipped at window edges ('DOCUMENTATIO',
+'STAR') — layout width overflow family.
+roamingborders: rich real UI (rule header, SAVE/DISCARD/DONATE buttons,
+GUARD ENABLED toggle) but severe overlap+clip layout breakage.
+investmenttracker: classifier false positive (stdev 43 from a subtle
+gradient) — interior is blank in truth. Census automation needs
+dark-pixel ratio AND stdev combined.
