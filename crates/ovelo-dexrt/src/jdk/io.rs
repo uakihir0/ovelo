@@ -24480,17 +24480,33 @@ fn cert_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<
                 },
                 _ => None,
             };
-            let key = der
+            // the key must be usable downstream: Signature.initVerify and
+            // Cipher.init consume HostState::Key — a Bytes carrier starved
+            // every cert-pinning verification flow (cont.7417, defect #20).
+            // Algorithm maps from the SPKI algorithm OID.
+            let (key, algorithm) = der
                 .and_then(|der| {
                     x509_parser::certificate::X509Certificate::from_der(&der)
                         .ok()
-                        .map(|(_, cert)| cert.public_key().raw.to_vec())
+                        .map(|(_, cert)| {
+                            let oid = cert.public_key().algorithm.algorithm.to_string();
+                            let alg = match oid.as_str() {
+                                "1.2.840.113549.1.1.1" => "RSA",
+                                "1.2.840.10045.2.1" => "EC",
+                                "1.3.101.112" => "Ed25519",
+                                _ => "RSA",
+                            };
+                            (cert.public_key().raw.to_vec(), alg.to_string())
+                        })
                 })
-                .unwrap_or_default();
+                .unwrap_or_else(|| (Vec::new(), "RSA".to_string()));
             Some(Some(host(
                 vm,
                 "Ljava/security/PublicKey;",
-                HostState::Bytes(std::rc::Rc::new(key), 0),
+                HostState::Key {
+                    algorithm,
+                    bytes: key,
+                },
             )))
         }
         (_, "getAlgorithm") => {
@@ -38045,6 +38061,74 @@ mod aes_kat_tests {
             &[falg],
         );
         assert!(matches!(kf, Ok(Some(Some(V::Ref(_))))), "EC key factory must construct");
+    }
+
+    /// X509Certificate.getPublicKey must yield a USABLE key (cont.7417,
+    /// defect #20): the cert-pinning flow extracts the public key from
+    /// a peer certificate and feeds it to Signature/Cipher — those lanes
+    /// consume HostState::Key, so a HostState::Bytes carrier silently
+    /// starves every verify. Pin the state shape AND the algorithm tag
+    /// AND end-to-end usability through the signature lane.
+    #[test]
+    fn cert_getpublickey_feeds_signature_verify_lane() {
+        use crate::V;
+        use x509_parser::prelude::FromDer as _;
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let ca_der = hex("308202e4308201cca00302010202140698041529e2d28053ee7f4e2d950f7e463b08b4300d06092a864886f70d01010b050030123110300e06035504030c0754657374204341301e170d3236313231353036303931395a170d3336313231323036303931395a30123110300e06035504030c075465737420434130820122300d06092a864886f70d01010105000382010f003082010a0282010100de85faf800c4d33f985850447c10f7ab0ba97d9a287f497a1729a1735abf113f56000d7dfd1d0d2bf8e614e29073ea0ff684b36a6715cd663c479aaf7ea481d53be32434d53f9ee77997a9876c635fcdb42dc526cc86c8de472b31e0371d309bb86ac8944101aa1445d5ac70d68209408582fd2987f9524196b9a1fcff2dae4006e45d2ac9733a54cbf0cd36b003f3a670a9cd0e2587854259a7a80e149b866e022ac6cff37507c7b99e1482ab8b48f1f28aefdaa8e17617167208980d0a36b1c4d81f01ce59d096a0e5ff53a3c32b769c74e6a349f18f33d1dfbc6cdd5882c5142b6b5706f28807edf3bc4d77a41d6aca0afd2ca0d91a750fbad50d9e8e7ca50203010001a3323030301d0603551d0e04160414d90084eaf8daef1ad25cc99c998aba31f7776f82300f0603551d130101ff040530030101ff300d06092a864886f70d01010b0500038201010050e11d8dc61231123a355817dc4e5563f1c087de5c22055e06aa19fd8cfc0c95093cb760f0a14974b202a4c2b3c238b6eb0d55630d3fd8bdc14162f0d5cf62c706c7b4299c393096c63b6d5db37896cd9b8c5126683b4f96b5b8ad22d5ba42a4baf65d0235da50f275e5eb7580b5dc6c12ba75c6b343366251fb4269e10f8afcbbf73388786a097fa2ea7af23c7ac92800adca0c9d71eb248c04bdd7eeddfd1672d45e30009ed37fbe1479513446100a4b5c8a2187e5feab2eaf54f931df8118b867552325d132498bbc169d491eb75180863a7b5be37793a1c4d171e7b15fbf4bd854176ea35ae24a362f51d448cbd2ecffbed4e7200c35aadac4fd385d3237");
+        let cert = crate::jdk::host(&mut vm, "Ljava/security/cert/X509Certificate;", crate::HostState::Bytes(std::rc::Rc::new(ca_der), 0));
+        let pubkey = match super::cert_call(&mut vm, "Ljava/security/cert/X509Certificate;", "getPublicKey", &[cert]) {
+            Some(Some(v)) => v,
+            _ => panic!("getPublicKey failed"),
+        };
+        // the key must be HostState::Key with a non-empty SPKI and the
+        // algorithm must be RSA for this certificate
+        let V::Ref(kh) = pubkey else { panic!("pubkey not ref") };
+        match vm.heap.get(kh) {
+            Some(crate::Obj::Host {
+                state: crate::HostState::Key { algorithm, bytes },
+                ..
+            }) => {
+                assert_eq!(algorithm, "RSA", "algorithm extracted from cert");
+                assert!(bytes.len() > 200, "rsa-2048 spki is ~294 bytes, got {}", bytes.len());
+            }
+            other => panic!("getPublicKey must yield HostState::Key, got {:?}", other.map(|o| std::mem::discriminant(o))),
+        }
+
+        // end-to-end: the extracted key must parse in the signature
+        // verify lane — initVerify consumes exactly this state shape
+        let alg_s = crate::jdk::jstr(&mut vm, "SHA256withRSA");
+        let s = match super::signature_call(&mut vm, "getInstance", &[alg_s]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("sig gi"),
+        };
+        if super::signature_call(&mut vm, "initVerify", &[s, pubkey]).is_err() {
+            panic!("extracted key must initVerify without error");
+        }
+        // verify a wrong signature must return false rather than error —
+        // proves the key bytes parsed as a valid RSA public key
+        let msg_arr = vm.heap.alloc(crate::Obj::Array {
+            elem: "B".into(),
+            data: b"x".iter().map(|&b| V::I32(b as i32)).collect(),
+        });
+        if super::signature_call(&mut vm, "update", &[s, V::Ref(msg_arr), V::I32(0), V::I32(1)]).is_err() { panic!("upd"); }
+        let wrong_sig = vm.heap.alloc(crate::Obj::Array {
+            elem: "B".into(),
+            data: vec![V::I32(1); 256],
+        });
+        let r = super::signature_call(&mut vm, "verify", &[s, V::Ref(wrong_sig)]);
+        match r {
+            Ok(Some(Some(V::I32(0)))) => {}
+            other => panic!("verify must parse the key and return false, got err={}", other.is_err()),
+        }
     }
 
     /// KeyStore.getEntry typed wrapper (cont.7416b): the AndroidKeyStore
