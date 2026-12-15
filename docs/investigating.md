@@ -48356,3 +48356,20 @@ backing is missing (musicplayer log).
 cont.7753: capture-fallthrough family scan completed — exotic collection surfaces (Vector/LinkedList/ArrayDeque/CopyOnWriteArrayList/LinkedBlockingQueue/HashSet/TreeSet/Stack) all healthy; the blocking-queue capture was the family's only instance.
 
 cont.7754: defect #108 closed — PrintStream/PrintWriter output into a ByteArrayOutputStream capture sink silently dropped to stderr; push_strbuf handled StrBuf and File sinks but not HostState::Bytes. The new PrintStream(baos) composition pattern (logging capture, byte composition) now lands in the capture buffer. ByteBuffer probes healthy (position/remaining tracking, overflow/underflow throws, flip semantics, big-endian default, clear reuse). Print probes pin: newline appending, decimal int form, no-throw contract, printf composition. ref census re-confirmed 8.00 allocs/896ns (evidence ref-confirm-cont7713.log.gz). Suite 1891.
+
+cont.7753 — GAME #59: Unjumble The Word fully playable after the urlconn
+fixes — the strongest end-to-end game verification yet. Chain: 557MB
+pictures.tar.gz downloads complete (200, all 557804747 bytes), gzip+tar
+extract 4364 files, MainActivity enumerates them with correct sizes, the
+game renders — downloaded photo image, letter tiles as green buttons,
+CLEAR/MIX/HINT/CHECK actions, Score/Level/Time HUD. Gameplay verified:
+clickview S/A/W all hit=true, answers validated, score advanced to
+3/3 (100%), level progressed to 3 — input, game logic, scoring and
+level-transition cascade all live. New puzzle shows next image with new
+letters O/L/W. Two independent defects fixed for this: the silent-empty
+transport contract (now throws IOException like AOSP) and the 256MB
+body cap (raised 1GB — genuine 557MB asset). Honest caveats: Level label
+text clipped at right edge ('1/4...' — clip family); the multi-level
+jump from one input sequence suggests answer validation may auto-fire
+on tile completion — game semantics not fully mapped, but scoring is
+unambiguously live.
