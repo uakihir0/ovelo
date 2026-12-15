@@ -41141,6 +41141,125 @@ mod json_stringer_tests {
 
 
 #[cfg(test)]
+mod fis_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    static CTR: AtomicU64 = AtomicU64::new(0);
+
+    /// build a file through guest lanes with known content, open a
+    /// FileInputStream on it.
+    fn fis_fixture() -> (crate::Vm, V, usize) {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let n = CTR.fetch_add(1, Ordering::Relaxed);
+        let path = format!("{}ovelo-fis-{}-{}.tmp", std::env::var("TMPDIR").unwrap_or_else(|_| "/tmp".into()), std::process::id(), n);
+        let content = b"hello stream";
+        let jp = jstr(&mut vm, &path);
+        let f = host(&mut vm, "Ljava/io/File;", HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/File;", "<init>", "(Ljava/lang/String;)V", &[f, jp]);
+        let fos = host(&mut vm, "Ljava/io/FileOutputStream;", HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/FileOutputStream;", "<init>", "(Ljava/io/File;)V", &[fos, f]);
+        let payload = vm.alloc_array("B", content.iter().map(|b| V::I32(*b as i32)).collect());
+        let len = content.len() as i32;
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/FileOutputStream;", "write", "([BII)V", &[fos, payload, V::I32(0), V::I32(len)]);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/FileOutputStream;", "close", "", &[fos]);
+        let fis = host(&mut vm, "Ljava/io/FileInputStream;", HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/FileInputStream;", "<init>", "(Ljava/io/File;)V", &[fis, f]);
+        (vm, fis, content.len())
+    }
+
+    /// read() returns bytes in order then -1 at EOF.
+    #[test]
+    fn probe_fis_sequential_read() {
+        let (mut vm, fis, len) = fis_fixture();
+        let first = crate::jdk::call(&mut vm, "Ljava/io/FileInputStream;", "read", "()I", &[fis]);
+        match first {
+            Ok(Some(Some(V::I32(n)))) => assert_eq!(n as u8, b'h', "first byte"),
+            _ => panic!("read unresolved"),
+        }
+        // drain
+        let mut count = 1;
+        loop {
+            match crate::jdk::call(&mut vm, "Ljava/io/FileInputStream;", "read", "()I", &[fis]) {
+                Ok(Some(Some(V::I32(-1)))) => break,
+                Ok(Some(Some(V::I32(_)))) => count += 1,
+                _ => break,
+            }
+            if count > len + 2 { break; }
+        }
+        assert_eq!(count, len, "exactly content-length bytes then EOF");
+    }
+
+    /// read(buf) fills and reports counts honestly; final read is -1.
+    #[test]
+    fn probe_fis_buffer_read_counts() {
+        let (mut vm, fis, len) = fis_fixture();
+        let buf = arr(&mut vm, "B", vec![V::I32(0); 5]);
+        let mut total = 0i32;
+        for _ in 0..10 {
+            match crate::jdk::call(&mut vm, "Ljava/io/FileInputStream;", "read", "([B)I", &[fis, buf]) {
+                Ok(Some(Some(V::I32(-1)))) => break,
+                Ok(Some(Some(V::I32(n)))) => total += n,
+                _ => break,
+            }
+        }
+        assert_eq!(total as usize, len, "buffered reads sum to content length");
+    }
+
+    /// java contract: opening a missing file throws FileNotFoundException.
+    #[test]
+    fn probe_fis_missing_file_throws() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let jp = jstr(&mut vm, "/definitely/not/here/nope.bin");
+        let f = host(&mut vm, "Ljava/io/File;", HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/File;", "<init>", "(Ljava/lang/String;)V", &[f, jp]);
+        let fis = host(&mut vm, "Ljava/io/FileInputStream;", HostState::Empty);
+        let r = crate::jdk::call(&mut vm, "Ljava/io/FileInputStream;", "<init>", "(Ljava/io/File;)V", &[fis, f]);
+        // constructor throws OR the first read throws — both honor the
+        // contract surface apps actually catch around.
+        if !matches!(r, Err(_)) {
+            let rd = crate::jdk::call(&mut vm, "Ljava/io/FileInputStream;", "read", "()I", &[fis]);
+            assert!(matches!(rd, Err(_)), "missing file must throw FileNotFoundException at open or first read");
+        }
+    }
+
+    /// available() starts at content length and decreases.
+    #[test]
+    fn probe_fis_available() {
+        let (mut vm, fis, len) = fis_fixture();
+        let a = crate::jdk::call(&mut vm, "Ljava/io/FileInputStream;", "available", "", &[fis]);
+        match a {
+            Ok(Some(Some(V::I32(n)))) => assert_eq!(n as usize, len, "available initially is content length"),
+            other => panic!("available unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/FileInputStream;", "read", "()I", &[fis]);
+        let a2 = crate::jdk::call(&mut vm, "Ljava/io/FileInputStream;", "available", "", &[fis]);
+        match a2 {
+            Ok(Some(Some(V::I32(n)))) => assert_eq!(n as usize, len - 1, "available decreases after read"),
+            _ => panic!("available unresolved"),
+        }
+    }
+}
+
 mod file_ops_probe_tests {
     use crate::jdk::*;
     use crate::V;

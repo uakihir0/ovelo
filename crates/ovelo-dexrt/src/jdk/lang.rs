@@ -13690,6 +13690,106 @@ mod strbuf_contract_probe_tests {
     }
 }
 
+mod string_format_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn sfvm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    fn fmt(vm: &mut crate::Vm, f: &str, args: Vec<V>) -> Option<String> {
+        let jf = jstr(vm, f);
+        let arr = vm.alloc_array("Ljava/lang/Object;", args);
+        match crate::jdk::call(vm, "Ljava/lang/String;", "format", "(Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/String;", &[jf, arr]) {
+            Ok(Some(Some(v))) => sv(vm, v),
+            _ => None,
+        }
+    }
+
+    /// width and zero-padding for integers.
+    #[test]
+    fn probe_format_width_padding() {
+        let mut vm = sfvm();
+        let r = fmt(&mut vm, "[%5d]", vec![V::I32(42)]);
+        assert_eq!(r.as_deref(), Some("[   42]"), "width 5 right-aligned");
+        let r2 = fmt(&mut vm, "[%05d]", vec![V::I32(42)]);
+        assert_eq!(r2.as_deref(), Some("[00042]"), "zero padded");
+        let r3 = fmt(&mut vm, "[%-5d]", vec![V::I32(42)]);
+        assert_eq!(r3.as_deref(), Some("[42   ]"), "left aligned");
+    }
+
+    /// float precision.
+    #[test]
+    fn probe_format_float_precision() {
+        let mut vm = sfvm();
+        let r = fmt(&mut vm, "%.2f", vec![V::F64(3.14159)]);
+        assert_eq!(r.as_deref(), Some("3.14"), "two decimal places");
+        let r2 = fmt(&mut vm, "%10.3f", vec![V::F64(2.5)]);
+        assert_eq!(r2.as_deref(), Some("     2.500"), "width+precision");
+    }
+
+    /// hex/octal conversions.
+    #[test]
+    fn probe_format_hex() {
+        let mut vm = sfvm();
+        let r = fmt(&mut vm, "%x", vec![V::I32(255)]);
+        assert_eq!(r.as_deref(), Some("ff"), "lowercase hex");
+        let r2 = fmt(&mut vm, "%X", vec![V::I32(255)]);
+        assert_eq!(r2.as_deref(), Some("FF"), "uppercase hex");
+    }
+
+    /// explicit argument indexes reorder.
+    #[test]
+    fn probe_format_arg_index() {
+        let mut vm = sfvm();
+        let ja = jstr(&mut vm, "first");
+        let jb = jstr(&mut vm, "second");
+        let r = fmt(&mut vm, "%2$s %1$s", vec![ja, jb]);
+        assert_eq!(r.as_deref(), Some("second first"), "explicit indexes reorder");
+    }
+
+    /// java contract: %d with too few arguments throws
+    /// MissingFormatArgumentException — never silently emits null.
+    #[test]
+    fn probe_format_missing_arg_throws() {
+        let mut vm = sfvm();
+        let jf = jstr(&mut vm, "%d %d");
+        let arr = vm.alloc_array("Ljava/lang/Object;", vec![V::I32(1)]);
+        let r = crate::jdk::call(&mut vm, "Ljava/lang/String;", "format", "(Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/String;", &[jf, arr]);
+        assert!(matches!(r, Err(_)), "missing argument must throw");
+    }
+
+    /// java contract: %d given a String throws
+    /// IllegalFormatConversionException.
+    #[test]
+    fn probe_format_conversion_mismatch_throws() {
+        let mut vm = sfvm();
+        let jf = jstr(&mut vm, "%d");
+        let nan = jstr(&mut vm, "not a number");
+        let arr = vm.alloc_array("Ljava/lang/Object;", vec![nan]);
+        let r = crate::jdk::call(&mut vm, "Ljava/lang/String;", "format", "(Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/String;", &[jf, arr]);
+        assert!(matches!(r, Err(_)), "string passed to %d must throw IllegalFormatConversionException");
+    }
+
+    /// %% produces a literal percent.
+    #[test]
+    fn probe_format_percent_escape() {
+        let mut vm = sfvm();
+        let r = fmt(&mut vm, "100%%", vec![]);
+        assert_eq!(r.as_deref(), Some("100%"), "percent escape");
+    }
+}
+
 mod arraycopy_probe_tests {
     use crate::jdk::*;
     use crate::V;
