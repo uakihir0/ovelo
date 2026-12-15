@@ -46581,3 +46581,5 @@ cont.7341 — http.rs lane opened: b64_rfc4648_vectors_and_urlsafe pin GREEN fir
 cont.7346 — GAME #41: zakharenka Sudoku full gameplay loop verified: cell-select tap fires → digit input registers → game validates correctness (wrong entry marked red + error counter increments ×0→×1) + correct same-digit board highlighting + correct remaining-count decrement + live timer. Complete puzzle-game logic end-to-end: input, validation, error tracking, highlighting.
 
 cont.7342 — gl.rs lane opened: matrix_mul_identity_and_translation + argb_packs_channels_correctly pins GREEN first-try (+2 tests, suite ~1507): column-major multiply/translation composition exact, channel packing/clamping/rounding exact. Next: instantiate rotation completing cycle 4; kser.rs (1428 lines zero tests) is now the largest unpinned file — kotlinx-serialization shim surface.
+
+cont.7347 — game batch 2: libresudoku correct compose menu but Play hit-negative (compose hit family); crypto blackjack correct felt/bankroll/bet-bar render but Place Bet hit-negative.
