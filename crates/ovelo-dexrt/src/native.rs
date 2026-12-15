@@ -11482,6 +11482,37 @@ mod chk_shim_tests {
         assert_eq!(mode & 0o170000, 0o100000, "regular-file mode bits at offset 16, got {mode:o}");
         unsafe { close(fd) };
     }
+
+    /// dirent conversion pin (cont.7273): macOS readdir entries must be
+    /// repacked into the asm-generic dirent64 layout — d_ino u64@0,
+    /// d_reclen u16@16, d_type u8@18, d_name@19. A misaligned conversion
+    /// makes bionic's readdir return garbage names and breaks every
+    /// app's directory listing.
+    #[test]
+    fn sh_readdir64_converts_to_linux_dirent_layout() {
+        let dirpath = b"/tmp ";
+        let d = super::sh_opendir(dirpath.as_ptr() as *const i8);
+        assert!(!d.is_null(), "opendir /tmp");
+        let mut saw_entry = false;
+        for _ in 0..200 {
+            let e = super::sh_readdir64(d);
+            if e.is_null() {
+                break;
+            }
+            saw_entry = true;
+            unsafe {
+                let ino = (e as *const u64).read_unaligned();
+                let reclen = (e.add(16) as *const u16).read_unaligned();
+                let name = e.add(19);
+                let first = name.read();
+                assert!(ino != 0 || first == b'.', "inode populated for real entries");
+                assert!(reclen >= 20, "reclen covers header+name, got {reclen}");
+                assert!(first != 0, "name non-empty at offset 19");
+            }
+        }
+        assert!(saw_entry, "/tmp must enumerate at least one entry");
+        assert_eq!(super::sh_closedir(d), 0);
+    }
 }
 
 #[cfg(test)]
