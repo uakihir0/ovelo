@@ -5878,6 +5878,49 @@ mod stream_contract_probe_tests {
         assert!(matches!(r, Err(_)), "skip(-1) must throw IAE");
     }
 
+    /// count reflects the stream size.
+    #[test]
+    fn probe_stream_count() {
+        let mut vm = svm();
+        let st = list_stream(&mut vm);
+        let r = crate::jdk::call(&mut vm, "Ljava/util/stream/Stream;", "count", "()J", &[st]);
+        assert!(matches!(r, Ok(Some(Some(V::I64(1))))) || matches!(r, Ok(Some(Some(V::I32(1))))),
+            "count is 1");
+    }
+
+    /// findFirst on a populated stream answers a present Optional.
+    #[test]
+    fn probe_stream_findfirst_present() {
+        let mut vm = svm();
+        let st = list_stream(&mut vm);
+        let r = crate::jdk::call(&mut vm, "Ljava/util/stream/Stream;", "findFirst", "()Ljava/util/Optional;", &[st]);
+        let o = match r {
+            Ok(Some(Some(o))) => o,
+            other => panic!("findFirst unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        let p = crate::jdk::call(&mut vm, "Ljava/util/Optional;", "isPresent", "()Z", &[o]);
+        assert!(matches!(p, Ok(Some(Some(V::I32(1))))), "findFirst present");
+    }
+
+    /// findFirst on an empty stream answers an EMPTY optional.
+    #[test]
+    fn probe_stream_findfirst_empty() {
+        let mut vm = svm();
+        let l = host(&mut vm, "Ljava/util/ArrayList;", HostState::List(vec![]));
+        let r0 = crate::jdk::call(&mut vm, "Ljava/util/ArrayList;", "stream", "()Ljava/util/stream/Stream;", &[l]);
+        let st = match r0 {
+            Ok(Some(Some(s))) => s,
+            _ => panic!("stream unresolved"),
+        };
+        let r = crate::jdk::call(&mut vm, "Ljava/util/stream/Stream;", "findFirst", "()Ljava/util/Optional;", &[st]);
+        let o = match r {
+            Ok(Some(Some(o))) => o,
+            other => panic!("findFirst unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        let p = crate::jdk::call(&mut vm, "Ljava/util/Optional;", "isPresent", "()Z", &[o]);
+        assert!(matches!(p, Ok(Some(Some(V::I32(0))))), "empty stream findFirst is empty optional");
+    }
+
     /// positive limit still works — regression guard.
     #[test]
     fn probe_stream_limit_positive() {

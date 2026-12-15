@@ -48511,3 +48511,5 @@ variable is probably WHICH root the app picks (SAF vs legacy external
 storage path) or a permission-gated branch answering empty. Evidence
 pin for the async-fill family: it is NOT universally async — for
 sqliteviewer the fill completes with empty content.
+
+cont.7761: defect #112 merge conflict resolution recovered a destructive regex deletion (dropping the duplicate optional probe mod spanned from the original mod through the duplicate, wiping intermediate test mods — the parallel session's intact lineage healed it in the union merge; lesson: verify regex deletions by test-count comparison before committing). Stream terminal ops probe-verified healthy (count, findFirst present/empty). Enum contracts healthy (name/ordinal/compareTo ordinal ordering). shallow census re-confirmed 5.02 allocs/1099ns (evidence shallow-confirm-cont7761.log.gz). Suite 1918+.
