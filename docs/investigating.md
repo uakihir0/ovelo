@@ -47513,3 +47513,33 @@ cont.7609 (this session, defect #44): Timer.schedule(task, Date) fired IMMEDIATE
 cont.7612 — libresudoku: accurate material3 menu (difficulty/size selectors, bottom nav) BUT Play button negative via both tapview and coordinates (compose hit-negative).
 
 cont.7613 — brainstonz INCONCLUSIVE: board content fully re-randomizes between captures within one run even mid-script (board-region identical ratio 0.0) — cannot isolate tap effect. Input unverified.
+
+## cont.7500 — pthread_attr layout consistency: the r39 reviewer regression
+
+### Symptom
+Gate r39: reviewer gate failed twice — AnkiDroid boot died mid-DeckPicker
+with guest-Rust-std panic "failed to spawn thread: invalid stack size"
+(EINVAL) inside librsdroid's thread spawn, then non-unwinding abort.
+
+### Root cause
+The cont.7495 bionic-layout pthread_attr shims covered init/destroy/
+setdetachstate/getstack/getstacksize/getattr_np but NOT setstacksize —
+which fell through to host libSystem, writing HOST-layout fields. Guest
+Rust std's spawn path (attr_init -> getstacksize -> setstacksize ->
+getstacksize verify) therefore read back inconsistent data: init zeroed
+the bionic size slot, setstacksize wrote the host offset, getstacksize
+read the bionic slot again = 0 -> std computed an invalid stack and
+failed before pthread_create. Two layouts mixed in one buffer is worse
+than either consistent world (r38 all-host-passthrough was green).
+
+### Fix
+Unified on the bionic layout for the whole family — guest attr buffers
+are bionic-sized (~40 bytes) so the larger host layout would overflow
+them regardless. Added setstacksize/getdetachstate/setguardsize/
+getguardsize/setstack shims. reviewer-verify green on retry.
+
+### Lesson
+Intercepted POSIX families are all-or-nothing: shimming a subset of a
+struct-accessor family guarantees layout inconsistency because the rest
+fall through to host_dlsym. When extending shims, enumerate the WHOLE
+family (check the guest's imports with nm/otool -I style scans).
