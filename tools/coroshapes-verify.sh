@@ -50,6 +50,10 @@ check "cc fxDelay300 => fired" fxDelay300
 check "cc handlerScopeLaunch => fired" handlerScopeLaunch
 check "cc fxCollectFlowOn => r=84" fxCollectFlowOn
 check "cc fxSurviveChurn => alive" fxSurviveChurn
+check "cc fxSurviveStructural => alive" fxSurviveStructural
+check "cc fxSurviveRapidRestart => alive" fxSurviveRapidRestart
+check "cc fxMidChurnLaunch => alive" fxMidChurnLaunch
+check "cc fxRapidRestart => final-alive" fxRapidRestart
 check "cc mainDispatchBasic => done=true" mainDispatchBasic
 check "cc dnsResolve => local=1" dnsResolve
 if [ -z "$fail" ]; then
