@@ -47485,3 +47485,7 @@ cont.7538 — defect #42 FIXED: android.net.Uri.getQueryParameterNames answered 
   Constant-answer stand-in vein status: audited the remaining grep hits — getWallpaperId -1
   (legit, no wallpaper support), StackTraceElement.getLineNumber -1 (legit unknown-encoding),
   View.getBaseline -1 (legit for most views), xml getLineNumber (lenient documented).
+
+cont.7603 — batch: skillapp coachmark overlay doesn't dismiss on tap (overlay hit-negative family — markor/F-Droid scrim kin). mucke blank. appshelf contentful shell. ahorcado blank.
+
+cont.7604 — batch: hamfisted/starlingmap blank. pto sparse shell.
