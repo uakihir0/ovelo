@@ -49320,3 +49320,17 @@ the stringification path, or a view object itself is being fed as
 text upstream. Lane target: audit the object→string conversion paths
 (adapter getView text binding + setText non-String values) for
 default-Object-toString fallthrough.
+
+cont.7800 — EDITTEXT FOCUS-DOES-NOT-FOLLOW-CLICK pin (cross-app):
+moneytracker Price field received typed "42" — but ONLY because Price
+is the auto-focused first field when the Add-income form opens.
+clickview "Title" fired (hit=true) yet subsequent typing never landed
+in Title — same failure shape as Fossify Contacts where typing never
+landed at all (First name click doesn't focus). PATTERN: keyboard
+input goes to whichever field the APP auto-focuses; user/harness taps
+on a different EditText never move focus. Cross-verified: Notes
+dialog typing worked because the dialog auto-focuses its title field.
+Lane target: View focus acquisition on touch/click for EditText
+(requestFocus on ACTION_DOWN / performClick) + InputConnection
+rebinding to the newly focused field. Until fixed, multi-field forms
+cannot be filled beyond the first field in ANY app.
