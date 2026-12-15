@@ -12102,6 +12102,29 @@ mod chk_shim_tests {
             "second load of same soname dedups to the existing image"
         );
     }
+
+    /// ELF RELR relocation pin (cont.7293): modern toolchains emit
+    /// packed RELR relocation tables instead of RELA — the loader must
+    /// walk the bitmap format correctly or every data pointer in a
+    /// modern-built .so is garbage. The RELR-packed fixture's
+    /// read_through_ptr must still reach global_counter.
+    #[test]
+    fn elf_loader_applies_relr_packed_relocations() {
+        let elf = include_bytes!("../tests/fixtures/elftest-relr-aarch64.so");
+        let lib = super::load_so("elftest-relr", elf).expect("RELR fixture loads");
+        unsafe {
+            let read_through_ptr: extern "C" fn() -> i32 =
+                std::mem::transmute(lib.sym("read_through_ptr").expect("read_through_ptr"));
+            assert_eq!(
+                read_through_ptr(),
+                99,
+                "RELR-packed data pointer relocated correctly"
+            );
+            let call_through_fp: extern "C" fn() -> i32 =
+                std::mem::transmute(lib.sym("call_through_fp").expect("call_through_fp"));
+            assert_eq!(call_through_fp(), 42, "RELR function pointer correct");
+        }
+    }
 }
 
 #[cfg(test)]
