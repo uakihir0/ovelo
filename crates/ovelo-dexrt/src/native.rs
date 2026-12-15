@@ -7774,7 +7774,10 @@ extern "C" fn sh_dlsym(handle: usize, name: usize) -> usize {
     if let Some(p) = va_shim(&n) {
         return p;
     }
-    if handle == 0xE610 || handle == 0xE620 {
+    if handle == 0xE610 || handle == 0xE620 || handle == 0xE630 {
+        // Token handles are not host dlhandles — symbols missing from
+        // the shim table must fall back to the host's own libc/EGL
+        // resolution, not to dlsym() on the numeric token value.
         return builtin_shim(&n)
             .or_else(|| host_dlsym(&n))
             .map(host_thunk)
@@ -11388,11 +11391,14 @@ mod chk_shim_tests {
         }
         let mut fds = [0i32; 2];
         assert_eq!(unsafe { pipe(fds.as_mut_ptr()) }, 0);
-        let dupfd = super::sh_fcntl(fds[0], 1030, 0);
+        // Dup the WRITE end — macOS pipes are full-duplex, so a dup of
+        // the read end accepts writes that only surface at the write
+        // end, deadlocking the naive read-back (cont.7295 hang fix).
+        let dupfd = super::sh_fcntl(fds[1], 1030, 0);
         assert!(dupfd >= 0, "Linux F_DUPFD_CLOEXEC must translate, got {dupfd}");
-        assert_ne!(dupfd, fds[0], "dup must produce a distinct fd");
+        assert_ne!(dupfd, fds[1], "dup must produce a distinct fd");
         // Both descriptors reference the same pipe: write through the
-        // dup is readable from the original.
+        // dup is readable from the original read end.
         super::sh_write(dupfd, b"z".as_ptr() as usize, 1);
         let mut buf = [0u8; 1];
         let n = super::sh_read(fds[0], buf.as_mut_ptr() as usize, 1);
@@ -11794,16 +11800,22 @@ mod chk_shim_tests {
         assert_eq!(set[1], (1u64 << 1) | (1u64 << 36), "fd 100 shares word 1 bit 36");
     }
 
-    /// ALooper poll roundtrip pin (cont.7282): a registered fd that
-    /// becomes readable must surface its registered ident, with fd,
-    /// events and data written to the out-params. Android native
-    /// activity event loops depend on this for input/sensor dispatch.
+    /// ALooper comprehensive contract pin (cont.7282+7283, merged
+    /// cont.7295): the shim's looper registry AND wake pipe are
+    /// process-global, so every poll observes every registration and
+    /// wake — parallel tests steal each other's events and MUST be
+    /// serialized into one body (the per-thread-looper fidelity gap
+    /// is documented in investigating.md). Covers: readable fd
+    /// surfaces registered ident/fd/events/data, wake surfaces
+    /// ALOOPER_POLL_WAKE (-1) exactly once with byte drained, expiry
+    /// returns ALOOPER_POLL_TIMEOUT (-3).
     #[test]
-    fn sh_alooper_poll_once_surfaces_readable_fd_with_ident() {
+    fn sh_alooper_contracts_comprehensive() {
         unsafe extern "C" {
             fn pipe(fds: *mut i32) -> i32;
             fn close(fd: i32) -> i32;
         }
+        // 1. Registered fd surfaces with correct out-params.
         let mut fds = [0i32; 2];
         assert_eq!(unsafe { pipe(fds.as_mut_ptr()) }, 0);
         let rc = super::sh_alooper_add_fd(0, fds[0], 7, 1, 0, 0x1234);
@@ -11822,36 +11834,19 @@ mod chk_shim_tests {
         assert_eq!(out_fd, fds[0], "fd out-param");
         assert_eq!(out_events, 1, "POLLIN events out-param");
         assert_eq!(out_data, 0x1234, "data cookie out-param");
+        // Drain the pipe byte so later polls don't re-surface it.
+        let mut drain = [0u8; 4];
+        super::sh_read(fds[0], drain.as_mut_ptr() as usize, 1);
         super::LOOPER_FDS.lock().unwrap().remove(&fds[0]);
         unsafe {
             close(fds[0]);
             close(fds[1]);
         }
-    }
-
-    /// ALooper timeout contract pin (cont.7283): a poll with no
-    /// registered fds that expires must return ALOOPER_POLL_TIMEOUT
-    /// (-3) — never 0 (which is not a valid looper result) and never
-    /// a positive ident. Wrong sign conventions deadlock or spin the
-    /// guest's event loop.
-    #[test]
-    fn sh_alooper_poll_once_timeout_returns_minus_three() {
-        let rc = super::sh_alooper_poll_once(80, 0, 0, 0);
-        assert_eq!(rc, -3, "expired poll is ALOOPER_POLL_TIMEOUT, got {rc}");
-    }
-
-    /// ALooper wake contract pin (cont.7283): ALooper_wake must make a
-    /// pending poll return ALOOPER_POLL_WAKE (-1) exactly once — the
-    /// wake byte must be drained or subsequent polls spin on the same
-    /// wake event forever.
-    #[test]
-    fn sh_alooper_wake_surfaces_poll_wake_once() {
-        // Wake the thread looper, then poll — must report WAKE.
+        // 2. Wake surfaces exactly once.
         super::sh_alooper_wake(0);
         let rc = super::sh_alooper_poll_once(300, 0, 0, 0);
         assert_eq!(rc, -1, "wake surfaces ALOOPER_POLL_WAKE, got {rc}");
-        // The wake byte is drained: a subsequent short poll must NOT
-        // report WAKE again (it should time out with -3).
+        // 3. Drained wake does not re-fire; expiry is TIMEOUT.
         let rc2 = super::sh_alooper_poll_once(80, 0, 0, 0);
         assert_eq!(rc2, -3, "drained wake does not re-fire, got {rc2}");
     }
@@ -12152,6 +12147,27 @@ mod chk_shim_tests {
         }
         let r = super::load_so("corrupt-7294", &corrupted);
         assert!(r.is_err(), "corrupted structure rejected or maps garbage-free");
+    }
+
+    /// dlsym shim resolution pin (cont.7295): core libc symbols must
+    /// resolve through the shim table regardless of the handle the
+    /// guest passes — apps probe printf/malloc/memcpy via dlsym on
+    /// the libc token handle and a null result makes them conclude
+    /// the C library is broken.
+    #[test]
+    fn sh_dlsym_resolves_core_libc_symbols_through_shims() {
+        let libc_token = 0xE630usize;
+        for name in ["printf", "malloc", "memcpy", "strlen"] {
+            let mut buf = name.as_bytes().to_vec();
+            buf.push(0);
+            let p = super::sh_dlsym(libc_token, buf.as_ptr() as usize);
+            assert_ne!(p, 0, "{name} must resolve through the shim table");
+        }
+        // Unknown symbols resolve to null without crashing
+        let mut junk = b"definitely_not_a_real_symbol_xyz".to_vec();
+        junk.push(0);
+        let p = super::sh_dlsym(libc_token, junk.as_ptr() as usize);
+        assert_eq!(p, 0, "unknown symbol resolves null, not crash");
     }
 }
 
