@@ -9168,7 +9168,7 @@ mod parse_strictness_tests {
 #[cfg(test)]
 mod reference_queue_tests {
     use super::*;
-    use ovelo_dex::testdex::{build, C, M};
+    use ovelo_dex::testdex::{build, C};
     use ovelo_dex::DexFile;
 
     // Reference.enqueue was constant-0 — explicit enqueues never
@@ -12097,7 +12097,6 @@ mod string_stream_tests {
         let ref_accept = ix.m("Ljava/util/function/Consumer;", "accept") as u16;
         let int_accept = ix.m("Ljava/util/function/IntConsumer;", "accept") as u16;
         let mut bytes = bytes;
-        let mut seen = 0usize;
         for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
             if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x2072 {
                 // Distinct placeholders per invoke kind — occurrence
@@ -13167,7 +13166,7 @@ mod unicode_block_tests {
             &[bean],
         ) {
             Ok(Some(Some(v))) => v,
-            other => panic!("getClass must resolve"),
+            _ => panic!("getClass must resolve"),
         };
         let name = crate::jdk::jstr(&mut vm, "yes");
         let empty_types = arr(&mut vm, "Ljava/lang/Class;", vec![]);
@@ -13179,7 +13178,7 @@ mod unicode_block_tests {
             &[cls, name, empty_types],
         ) {
             Ok(Some(Some(v))) => v,
-            other => panic!("getDeclaredMethod must resolve"),
+            _ => panic!("getDeclaredMethod must resolve"),
         };
         let bean2 = V::Ref(vm.instantiate("Ltest/YesBean;").expect("bean instantiate"));
         let out = match crate::jdk::call(
@@ -13190,7 +13189,7 @@ mod unicode_block_tests {
             &[mirror, bean2, V::Ref(0)],
         ) {
             Ok(Some(Some(v))) => v,
-            other => panic!("reflective invoke must resolve"),
+            _ => panic!("reflective invoke must resolve"),
         };
         let V::Ref(h) = out else {
             panic!("boxed Boolean expected, got raw value")

@@ -4645,33 +4645,6 @@ impl Vm {
         self.recent_frame_cbs.retain(|h| *h != r);
     }
 
-    /// Hardware-vsync re-arm: when the frame-callback chain has fully
-    /// died (nothing pending), push the most recent live callback back
-    /// onto the queue 16ms out. Real devices never stop vsync while the
-    /// screen is on; a cooperative VM that drops one re-post otherwise
-    /// freezes every frame-driven animation forever. Returns true when
-    /// the chain was re-armed.
-    pub(crate) fn rearm_dead_frame_chain(&mut self, now: u64) -> bool {
-        if !self.frame_callbacks.is_empty() {
-            return false;
-        }
-        let mut armed = false;
-        let ring: Vec<u32> = self.recent_frame_cbs.iter().copied().collect();
-        for cb in ring {
-            if self.fired_frame_cbs.contains(&cb) {
-                continue;
-            }
-            if matches!(
-                self.heap.get(cb),
-                Some(Obj::Instance { .. } | Obj::Host { .. })
-            ) {
-                self.frame_callbacks.push((cb, now + 16));
-                armed = true;
-            }
-        }
-        armed
-    }
-
     /// `enqueue_runnable` with a millisecond delay — the runnable sits
     /// in `delayed_runnables` until `drain_runnables` sees it due.
     pub(crate) fn enqueue_runnable_delayed(&mut self, r: u32, on_main: bool, delay_ms: i64) {
@@ -8625,7 +8598,6 @@ impl Vm {
             | "Ljava/nio/ReadOnlyBufferException;"
             | "Ljava/nio/file/ProviderMismatchException;"
             | "Ljava/security/ProviderException;"
-            | "Ljava/time/DateTimeException;"
             | "Ljava/io/UncheckedIOException;"
             | "Ljava/util/regex/PatternSyntaxException;"
             | "Ljava/util/concurrent/RejectedExecutionException;"
@@ -12897,7 +12869,7 @@ impl Vm {
                                                                                         } else { "<?/>".into() }
                                                                                     } else { "<->".into() }
                                                                                 } else { "<->".into() };
-                                                                                parts.push(format!("{ls}/{is}/{rr}{pd}"));
+                                                                                parts.push(format!("{ls}/{is}/{ow}/{rr}{pd}"));
                                                                                 continue;
                                                                             }
                                                                         }
@@ -14690,7 +14662,7 @@ impl Vm {
                                     _ => None,
                                 }
                             }
-                            if let (Some(V::Ref(recv)), Some(key @ V::Ref(kh))) =
+                            if let (Some(V::Ref(recv)), Some(V::Ref(kh))) =
                                 (args.first().copied(), args.get(1).copied())
                             {
                                 if recv != 0 && kh != 0 {
@@ -21045,7 +21017,7 @@ mod tests {
         let out = vm.call_virtual_rt(a, "toString", &[]);
         let text = match out {
             Ok(Some(r)) => crate::jdk::sv(&vm, r).unwrap_or_default(),
-            other => panic!("super Object.toString recursion or error"),
+            _ => panic!("super Object.toString recursion or error"),
         };
         assert!(
             text.starts_with("test.Msg@"),
@@ -21746,38 +21718,6 @@ mod tests {
             Some((140, 215, 240, 265)),
             "updateViewLayout repositioning must move the popup mid-gesture"
         );
-    }
-
-    // Regression test for the frame-chain re-arm (cont.88): on real
-    // hardware vsync is continuous, so a frame-callback chain that drops
-    // one re-post is not fatal. On this cooperative VM the death was
-    // permanent — tasks.org's post-boot navigation enter-transition
-    // froze at its zero-size initial state and the edit screen measured
-    // into degenerate zero-width frames. The dead chain must re-arm
-    // against the most recent live callback without any opt-in flag.
-    #[test]
-    fn dead_frame_chain_rearms_against_last_live_callback() {
-        let c = cls("LT;", vec![]);
-        let (bytes, _ix) = build(&[c]);
-        let mut v = vm(bytes);
-        let cb = v.alloc_host("Ljava/lang/Object;", crate::value::HostState::Empty);
-        v.last_frame_cb = cb;
-        v.recent_frame_cbs.push_back(cb);
-        assert!(
-            v.rearm_dead_frame_chain(1000),
-            "dead chain with a live callback must re-arm"
-        );
-        assert_eq!(v.frame_callbacks.len(), 1);
-        assert_eq!(v.frame_callbacks[0], (cb, 1016));
-        // A live chain is never double-armed.
-        assert!(!v.rearm_dead_frame_chain(1000));
-        assert_eq!(v.frame_callbacks.len(), 1);
-        // No callback handle → nothing to arm against.
-        v.frame_callbacks.clear();
-        v.last_frame_cb = 0;
-        v.recent_frame_cbs.clear();
-        assert!(!v.rearm_dead_frame_chain(1000));
-        assert!(v.frame_callbacks.is_empty());
     }
 
     // Regression test for the int_intern retention fix: interning
@@ -22827,7 +22767,7 @@ mod tests {
             methods: vec![catm],
             ..cls("Ljava/lang/String;", vec![])
         };
-        let mut m0 = dir(
+        let m0 = dir(
             "f",
             0,
             vec![
@@ -25317,7 +25257,7 @@ fn guest_typed_catch_mismatch_propagates() {
     for _ in 0..5 {
         match vm.invoke(midx, vec![], InvokeKind::Static) {
             Err(E::Throw(_)) => {}
-            other => panic!("mismatched typed handler must not catch — expected Err, got Ok"),
+            _ => panic!("mismatched typed handler must not catch — expected Err, got Ok"),
         }
     }
 }
@@ -29387,27 +29327,6 @@ fn invoke_super_bypasses_override() {
 // double division.
 #[test]
 fn double_compare_nan_biases_are_correct() {
-    fn m(name: &'static str, op16: u16) -> M {
-        // regs: v0-v1 zero, v2-v3 nan, v4 result
-        M {
-            name,
-            lits: &[],
-            ret: "I",
-            params: &[],
-            is_virtual: false,
-            regs: 5,
-            ins: 0,
-            outs: 0,
-            insns: vec![
-                0x0016, 0x0000, // const-wide/16 v0,0 — pair v0-v1 = 0.0
-                0x00b3, 0x0000, // div-double v2,v0,v0 — wait op: div-double 23x — op is 0xb3? verify: add-double 0xab..div-double — patched below
-                0x0494, 0x0202, // cmpl/cmpg-double v4,v2,v2 — placeholder op — patched
-                0x040f, // return v4
-            ],
-            tries: vec![],
-        }
-    }
-    let _ = m;
     // div-double in the 23x binary map: 0xab add-double, 0xac sub-double,
     // 0xad mul-double, 0xae div-double (verify at decode — cont.2177 note).
     fn mm(name: &'static str, cmpop: u16) -> M {
@@ -34143,7 +34062,7 @@ fn long_to_double_rounds_to_nearest() {
 // toward zero both signs — 3.99 → 3 and -3.99 → -3, never floor.
 #[test]
 fn double_to_int_truncates_toward_zero() {
-    let mk = |name: &'static str, hi: u16, want: i32| M {
+    let mk = |name: &'static str, hi: u16| M {
         name,
         lits: &[],
         ret: "I",
@@ -34171,8 +34090,8 @@ fn double_to_int_truncates_toward_zero() {
         sfields: &[],
         ifields: &[],
         methods: vec![
-            mk("pos", 0x400fu16, 3),
-            mk("neg", 0xc00fu16, -3),
+            mk("pos", 0x400fu16),
+            mk("neg", 0xc00fu16),
         ],
     };
     let (bytes, ix) = build(&[cls]);
@@ -38427,7 +38346,6 @@ fn invoke_direct_chains_superclass_constructor() {
     let minit_sup = ix.m("Lpin/Sup;", "<init>") as u16;
     let minit_sub = ix.m("Lpin/Sub;", "<init>") as u16;
     let fidx = ix.f("Lpin/Sup;", "f") as u16;
-    let mut seen_news = 0;
     let mut seen_inits = 0;
     for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
         match u16::from_le_bytes([bytes[i], bytes[i + 1]]) {

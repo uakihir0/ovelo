@@ -46508,6 +46508,10 @@ cont.7319 — call_static_long_method_marshals_wide_args pin GREEN first-try (jn
 
 cont.7333 — bookstash high-fidelity compose render positive (correct dark theme + correct tab counts + correct empty state + correct 5-tab nav with badge) but Discover bottom-nav tap hit-negative — compose nav-hit negative specimen (consistent with compose hit family).
 
+cont.7320 — instance_field_roundtrip_through_jni pin GREEN first-try (jni.rs +1, suite ~1485): instance field contract — fresh zero, bit-exact roundtrip incl sign bit, negatives, cross-instance isolation. Next: ref rotation; candidates: exception-in-called-method pending semantics, virtual dispatch through JNI (override resolution), or double/float jvalue conversion.
+
 cont.7334 — balancetheball correct physics-game render (correct ball+target+instructions, tilt-untestable on desktop). concertdiary correct high-fidelity render (correct branding + correct empty state). fennec_fdroid (Firefox) no window captured — heavyweight browser startup negative specimen.
 
 cont.7335 — meteocool mixed: onboarding chain fires (CONTINUE → correct Location Access page) but bitmap-placement artifact (mascot overlaps ALLOW button) and post-onboarding map webview renders blank-white — webview-blank negative specimen (unlike Google Maps/YouTube which render; meteocool uses tile-canvas JS possibly hitting unimplemented webview surface).
+
+cont.7321 — interpreter_throw_inside_jni_call_becomes_pending pin GREEN first-try (jni.rs +1, suite ~1486): exception propagation — real div-by-zero ArithmeticException inside JNI-invoked bytecode returns zero value + pends correctly + materializes exact type. ref census 8.00 (872ns) — evidence ref-dispatch-confirm-cont7320.log.gz. Next: deep rotation; candidates: virtual instance dispatch through JNI (override resolution end-to-end), double/float jvalue conversion, or exception NOT cleared between calls isolation.
