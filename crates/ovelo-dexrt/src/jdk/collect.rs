@@ -1067,16 +1067,15 @@ pub(crate) fn call(
                 let runnable = vm.cur_runnable;
                 let can_suspend = runnable != 0 && vm.worker_yielders.contains_key(&runnable);
                 if can_suspend {
-                    loop {
-                        let now = ph_i(vm, P_PH_PHASE);
-                        let done = now != phase0
-                            || matches!(pseudo_get(vm, h, P_PH_TERMINATED), Some(V::I32(1)));
-                        if done {
-                            break;
-                        }
+                    let now = ph_i(vm, P_PH_PHASE);
+                    let done = now != phase0
+                        || matches!(pseudo_get(vm, h, P_PH_TERMINATED), Some(V::I32(1)));
+                    if !done {
                         vm.queue_waiters.entry(h).or_default().push(runnable);
                         vm.park_waiters.insert(runnable);
                         vm.parked_thread_runnable.insert(vm.cur_thread, runnable);
+                        // Single-stepping cooperative runtime: one park
+                        // cycle is the honest suspension point.
                         crate::jdk::suspend_worker_until(vm, u64::MAX);
                         if let Some(q) = vm.queue_waiters.get_mut(&h) {
                             q.retain(|&x| x != runnable);
@@ -1084,9 +1083,6 @@ pub(crate) fn call(
                         if vm.queue_waiters.get(&h).is_some_and(|q| q.is_empty()) {
                             vm.queue_waiters.remove(&h);
                         }
-                        // Single-stepping cooperative runtime: one park
-                        // cycle is the honest suspension point.
-                        break;
                     }
                     Some(Some(V::I32(ph_i(vm, P_PH_PHASE))))
                 } else {
@@ -17557,7 +17553,6 @@ mod chm_conditional_probe_tests {
 #[cfg(test)]
 mod cow_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     const COW: &str = "Ljava/util/concurrent/CopyOnWriteArrayList;";
 

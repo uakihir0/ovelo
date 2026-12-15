@@ -41756,7 +41756,6 @@ mod transfer_probe_tests {
 #[cfg(test)]
 mod json_fuzz_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -41871,7 +41870,10 @@ mod formatter_probe_tests {
         assert_eq!(fmt(&mut vm, "%05d", &[V::I32(42)]), "00042");
         assert_eq!(fmt(&mut vm, "%-5d|", &[V::I32(42)]), "42   |");
         assert_eq!(fmt(&mut vm, "%x", &[V::I32(255)]), "ff");
-        assert_eq!(fmt(&mut vm, "%.2f", &[V::F64(3.14159)]), "3.14");
+        assert_eq!(
+            fmt(&mut vm, "%.2f", &[V::F64(std::f64::consts::PI)]),
+            "3.14"
+        );
     }
 
     /// java Formatter: explicit argument indexes reorder arguments
