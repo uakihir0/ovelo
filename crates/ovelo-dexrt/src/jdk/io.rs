@@ -19268,11 +19268,56 @@ fn misc_fmt(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
     }
     if class == "Ljava/text/Normalizer;" {
         return match name {
-            // NFC/NFD identity is wrong for real combining sequences,
-            // but OkHttp's host canonicalization only needs the ASCII
-            // fast path — return the input unchanged.
-            "normalize" => Some(args[0]),
-            "isNormalized" => Some(V::I32(1)),
+            // Real Unicode normalization via the unicode-normalization
+            // crate (already a dependency for other lanes) — identity
+            // was wrong for every combining sequence: NFC(e + U+0301)
+            // must compose to U+00E9, and japanese dakuten composition
+            // affects user-input canonicalization app-wide (cont.7371).
+            "normalize" => {
+                use unicode_normalization::UnicodeNormalization;
+                let text = sv(vm, args[0]).unwrap_or_default();
+                let form = match args.get(1).copied() {
+                    Some(V::Ref(h)) if h != 0 => match vm.heap.get(h) {
+                        Some(Obj::Host {
+                            state: HostState::StrBuf(n),
+                            ..
+                        }) => n.clone(),
+                        Some(Obj::Host { .. }) => pseudo_get(vm, h, P_DATA)
+                            .and_then(|v| sv(vm, v))
+                            .unwrap_or_default(),
+                        _ => String::new(),
+                    },
+                    _ => String::new(),
+                };
+                let out: String = match form.as_str() {
+                    "NFD" => text.nfd().collect(),
+                    "NFKC" => text.nfkc().collect(),
+                    "NFKD" => text.nfkd().collect(),
+                    _ => text.nfc().collect(),
+                };
+                Some(jdynstr(vm, &out))
+            }
+            "isNormalized" => {
+                use unicode_normalization::UnicodeNormalization;
+                let text = sv(vm, args[0]).unwrap_or_default();
+                let form = match args.get(1).copied() {
+                    Some(V::Ref(h)) if h != 0 => match vm.heap.get(h) {
+                        Some(Obj::Host {
+                            state: HostState::StrBuf(n),
+                            ..
+                        }) => n.clone(),
+                        _ => String::new(),
+                    },
+                    _ => String::new(),
+                };
+                let normed: String = match form.as_str() {
+                    "NFD" => text.nfd().collect(),
+                    "NFKC" => text.nfkc().collect(),
+                    "NFKD" => text.nfkd().collect(),
+                    _ => text.nfc().collect(),
+                };
+                Some(V::I32((normed == text) as i32))
+            }
             _ => return None,
         }
         .map(Some);
@@ -34967,4 +35012,68 @@ mod aes_kat_tests {
         assert_eq!(super::mac_algorithm("HmacSHA256").as_deref(), Some("HMACSHA256"));
         assert!(super::mac_algorithm("HmacSHA99").is_none());
     }
+
+    /// Normalizer oracle pin (cont.7371): NFC composes e+U+0301 to
+    /// U+00E9, NFD decomposes back, japanese dakuten composition —
+    /// identity normalization corrupted every combining-sequence
+    /// canonicalization.
+    #[test]
+    fn normalizer_nfc_nfd_combining_sequences() {
+        use crate::jdk::{jstr, sv};
+        use crate::V;
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let decomposed = jstr(&mut vm, "e\u{301}");
+        let form_nfc = crate::jdk::lang::enum_const(&mut vm, "Ljava/text/Normalizer$Form;", "NFC");
+        let form_nfd = crate::jdk::lang::enum_const(&mut vm, "Ljava/text/Normalizer$Form;", "NFD");
+        let r = crate::jdk::call(
+            &mut vm,
+            "Ljava/text/Normalizer;",
+            "normalize",
+            "(Ljava/lang/CharSequence;Ljava/text/Normalizer$Form;)Ljava/lang/String;",
+            &[decomposed, form_nfc],
+        );
+        let out = match r {
+            Ok(Some(Some(v))) => sv(&vm, v).unwrap_or_default(),
+            other => panic!("normalize must be handled"),
+        };
+        assert_eq!(out, "\u{e9}", "NFC composes to precomposed");
+        let pre = jstr(&mut vm, "\u{e9}");
+        let r = crate::jdk::call(
+            &mut vm,
+            "Ljava/text/Normalizer;",
+            "normalize",
+            "(Ljava/lang/CharSequence;Ljava/text/Normalizer$Form;)Ljava/lang/String;",
+            &[pre, form_nfd],
+        );
+        let out = match r {
+            Ok(Some(Some(v))) => sv(&vm, v).unwrap_or_default(),
+            other => panic!("normalize nfd failed"),
+        };
+        assert_eq!(out, "e\u{301}", "NFD decomposes");
+        let kata = jstr(&mut vm, "\u{30ab}\u{3099}");
+        let form2 = crate::jdk::lang::enum_const(&mut vm, "Ljava/text/Normalizer$Form;", "NFC");
+        let r = crate::jdk::call(
+            &mut vm,
+            "Ljava/text/Normalizer;",
+            "normalize",
+            "(Ljava/lang/CharSequence;Ljava/text/Normalizer$Form;)Ljava/lang/String;",
+            &[kata, form2],
+        );
+        let out = match r {
+            Ok(Some(Some(v))) => sv(&vm, v).unwrap_or_default(),
+            other => panic!("normalize jp failed"),
+        };
+        assert_eq!(out, "\u{30ac}", "katakana dakuten composition");
+        let _ = V::I32(0);
+    }
+
 }
