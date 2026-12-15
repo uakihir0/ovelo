@@ -47639,6 +47639,8 @@ cont.7640 — malarm FAB hit-negative — compose FAB hit-negative specimen 5 (o
 
 cont.7641 — possin (bitcoin POS): rich contentful render — Accept Payment banner, settings icon grid, Vermont Secure branding — but severe left-clip (icons cut at right edge). ttrssreader moderate; shaarlier dark.
 
+cont.7644 (this session, defect #52): FileChannel.map and transferFrom silently clamped negative position/count to 0 — JDK spec is IllegalArgumentException; a negative position in map() mapped the file START instead of throwing, corrupting memory-mapped database access patterns. Both lanes fixed with the exact spec contract; zero-size map at position 0 stays legal, zero-count transfer legal. 5 pins through real dispatch (negative map pos/size, negative transfer pos/count, zero-size legal). Failing-first self-evident (no throw path existed). deep-throw census floor re-confirmed 7.02/1838ns gzipped cont7643. Suite 1661 green.
+
 cont.7642 — S.N.A.K.E black-surface negative. mastermindy: fmt-leak specimen "#%1$d" raw on screen (String.format token leak family, 3rd after tacticmaster/neutriNote) + broken layout. ahorcado sparse.
 
 cont.7643 — sudoq/roboyard/dadosd sparse-splash negatives at 9s.
