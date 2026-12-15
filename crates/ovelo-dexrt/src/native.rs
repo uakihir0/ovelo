@@ -11551,6 +11551,40 @@ mod chk_shim_tests {
             close(epfd);
         }
     }
+
+    /// stat timestamp conversion pin (cont.7275): the timespec fields
+    /// land at different offsets in Darwin and asm-generic layouts —
+    /// mtime sec must appear at guest offset 88 with nsec in [0,1e9)
+    /// at offset 96. Apps use mtime for cache invalidation, so a
+    /// mis-placed or garbage timestamp silently defeats freshness checks.
+    #[test]
+    fn sh_fstat_converts_mtime_to_linux_timespec_offsets() {
+        unsafe extern "C" {
+            fn close(fd: i32) -> i32;
+        }
+        let path = b"/tmp/ovelo-stat-ts-pin-7275 ";
+        let fd = super::sh_open(path.as_ptr() as *const i8, 0x42, 0o644);
+        assert!(fd >= 0);
+        super::sh_write(fd, b"t".as_ptr() as usize, 1);
+        let mut st = [0u8; 128];
+        assert_eq!(super::sh_fstat(fd, st.as_mut_ptr()), 0);
+        let base = st.as_ptr() as usize;
+        let mtime_sec = unsafe { ((base + 88) as *const i64).read_unaligned() };
+        let mtime_nsec = unsafe { ((base + 96) as *const i64).read_unaligned() };
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs() as i64;
+        assert!(
+            (now - mtime_sec).abs() < 3600,
+            "mtime sec at Linux offset 88 must be ~now, got {mtime_sec} vs {now}"
+        );
+        assert!(
+            (0..1_000_000_000).contains(&mtime_nsec),
+            "nsec at offset 96 in [0,1e9), got {mtime_nsec}"
+        );
+        unsafe { close(fd) };
+    }
 }
 
 #[cfg(test)]
