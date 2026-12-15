@@ -47177,3 +47177,9 @@ cont.7548 — privacyfriendlydicer GAME #54: OKAY wizard→main; ROLL THE DICE f
 cont.7524 — ArrayAsSequence.charAt contract tightening: out-of-range access now throws IndexOutOfBoundsException per the CharSequence contract instead of answering a silent zero that would corrupt lexer state invisibly (mis-indexing is exactly the entry.json corruption family shape — fail loud, not corrupt quiet). The internal `get` buffer accessor stays lenient by design. Pin array_as_sequence_charat_throws_out_of_bounds covers in-range exactness + at-length/negative/far throws. Also noted-but-deferred divergence (documented, not blindly implemented): parse_text_xml silently truncates malformed XML (quick_xml Err exits the loop and EndDocument is appended) where real XmlPullParser throws XmlPullParserException — fixing needs error plumbing through the event consumer; no app evidence yet. Suite 1614 green.
 
 cont.7549 — privacyfriendlysudoku BLOCKED: ViewPager horizontal scroll transition NEVER settles (frozen mid-scroll across captures, both NEXT taps and swipe) — onboarding unwinnable; NEW specimen: viewpager-scroll-stall family. Lane-worthy.
+
+cont.7550 — pixelartist: correct chrome (green appbar/pencil cursor/color picker) BUT canvas swipes draw nothing — drawing-input negative 2nd app (Paintroid family).
+cont.7551 — keepnc: correct Nextcloud login render (account-gated dead end, render positive).
+cont.7552 — faketraveler: severe measure-collapse (all content squashed top band).
+cont.7553 — ameixamonochrome: menu correct w/ icons; Icons tap fires but grid content blank white card — adapter-content negative.
+cont.7554 — swiftp_free / ru.netstatus.app: blank launches.
