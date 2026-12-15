@@ -46763,3 +46763,5 @@ cont.7397 — scalar census 4.00 (614ns) evidence scalar-confirm-cont7382.log.gz
 >>>>>>> cc48f9af959cf61089a1344448f9c42994a22f9f
 
 cont.7400 — aksharam network-introspection false-negative: "Could not connect to the internet" while other apps fetch live data — second specimen of connectivity-check introspection gap (duorem cont.7363). Lane: connectivity-gating apps fail while direct-request apps succeed — NetworkInfo/activeNetwork query returning disconnected is now cross-app confirmed. Also heavy overlap specimen.
+
+cont.7401 — GAME #45: secuso 2048 verified — SKIP chain → START NEW GAME fires → correct initial two-2 board → swipe left merges tiles: score 0→4 correct merge arithmetic, undo button appears — swipe-move+merge+score full gameplay loop. Honest caveat: post-merge board tile visibility partial (score arithmetic correct, some tile positions unclear).
