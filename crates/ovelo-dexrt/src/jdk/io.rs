@@ -16100,18 +16100,60 @@ fn charset_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Opti
             Some(&V::Ref(h)) => s(vm, h).unwrap_or_else(|| "UNDERFLOW".into()),
             _ => "UNDERFLOW".into(),
         };
+        // Error results carry their kind+length in the state string as
+        // MALFORMED:n / UNMAPPABLE:n — malformedForLength/unmappableForLength
+        // mint them, and the strict-decode paths surface them. Constant-false
+        // isError made strict charset error handling invisible (defect #80).
+        let (is_malformed, is_unmappable, err_len) = if let Some(rest) = st.strip_prefix("MALFORMED:") {
+            (true, false, rest.parse::<i32>().unwrap_or(1))
+        } else if let Some(rest) = st.strip_prefix("UNMAPPABLE:") {
+            (false, true, rest.parse::<i32>().unwrap_or(1))
+        } else {
+            (false, false, 0)
+        };
         return match name {
             "isUnderflow" => Some(Some(V::I32((st == "UNDERFLOW") as i32))),
             "isOverflow" => Some(Some(V::I32((st == "OVERFLOW") as i32))),
-            "isError" | "isMalformed" | "isUnmappable" => Some(Some(V::I32(0))),
-            "length" => Some(Some(V::I32(0))),
-            "throwException" | "toString" => {
-                if name == "toString" {
-                    Some(Some(jstr(vm, &st)))
-                } else {
-                    Some(None)
-                }
+            "isError" => Some(Some(V::I32((is_malformed || is_unmappable) as i32))),
+            "isMalformed" => Some(Some(V::I32(is_malformed as i32))),
+            "isUnmappable" => Some(Some(V::I32(is_unmappable as i32))),
+            "length" => Some(Some(V::I32(err_len))),
+            "malformedForLength" => {
+                let n = args.first().map(|v| i32v(*v)).unwrap_or(1);
+                Some(Some(host(
+                    vm,
+                    "Ljava/nio/charset/CoderResult;",
+                    HostState::StrBuf(format!("MALFORMED:{n}")),
+                )))
             }
+            "unmappableForLength" => {
+                let n = args.first().map(|v| i32v(*v)).unwrap_or(1);
+                Some(Some(host(
+                    vm,
+                    "Ljava/nio/charset/CoderResult;",
+                    HostState::StrBuf(format!("UNMAPPABLE:{n}")),
+                )))
+            }
+            "throwException" => {
+                // java: throws the corresponding exception — strict-mode
+                // decoders route error handling through here.
+                if is_malformed {
+                    vm.host_throw_builtin(
+                        "Ljava/nio/charset/MalformedInputException;",
+                        &format!("Input length = {err_len}"),
+                    );
+                    return Some(None);
+                }
+                if is_unmappable {
+                    vm.host_throw_builtin(
+                        "Ljava/nio/charset/UnmappableCharacterException;",
+                        &format!("Input length = {err_len}"),
+                    );
+                    return Some(None);
+                }
+                Some(None)
+            }
+            "toString" => Some(Some(jstr(vm, &st))),
             _ => None,
         };
     }
@@ -37498,6 +37540,104 @@ mod zip_path_validator_tests {
 
 
 #[cfg(test)]
+mod coder_result_tests {
+    use super::*;
+
+    fn cr_vm() -> crate::Vm {
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// defect #80 pin: malformedForLength mints a real error result —
+    /// isError/isMalformed true, length carried, throwException throws
+    /// MalformedInputException.
+    #[test]
+    fn coder_result_malformed_carries_error_state() {
+        let mut vm = cr_vm();
+        let r = crate::jdk::call(
+            &mut vm,
+            "Ljava/nio/charset/CoderResult;",
+            "malformedForLength",
+            "(I)Ljava/nio/charset/CoderResult;",
+            &[V::I32(3)],
+        );
+        let result = match r {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("malformedForLength unresolved"),
+        };
+        for (name, expect) in [("isError", 1), ("isMalformed", 1), ("isUnmappable", 0), ("isUnderflow", 0)] {
+            let q = crate::jdk::call(
+                &mut vm,
+                "Ljava/nio/charset/CoderResult;",
+                name,
+                "()Z",
+                &[result],
+            );
+            assert!(
+                matches!(q, Ok(Some(Some(V::I32(n)))) if n == expect),
+                "{name} must be {expect}"
+            );
+        }
+        let len = crate::jdk::call(
+            &mut vm,
+            "Ljava/nio/charset/CoderResult;",
+            "length",
+            "()I",
+            &[result],
+        );
+        assert!(matches!(len, Ok(Some(Some(V::I32(3))))), "length reads back 3");
+    }
+
+    /// throwException on an error result throws the java exception type.
+    #[test]
+    fn coder_result_throw_exception_throws_malformed() {
+        let mut vm = cr_vm();
+        let r = crate::jdk::call(
+            &mut vm,
+            "Ljava/nio/charset/CoderResult;",
+            "malformedForLength",
+            "(I)Ljava/nio/charset/CoderResult;",
+            &[V::I32(1)],
+        );
+        let result = match r {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("malformedForLength unresolved"),
+        };
+        let t = crate::jdk::call(
+            &mut vm,
+            "Ljava/nio/charset/CoderResult;",
+            "throwException",
+            "()V",
+            &[result],
+        );
+        assert!(t.is_err(), "throwException on malformed must throw");
+    }
+
+    /// underflow stays a non-error — the honest decoding of the
+    /// dominant result kind must not regress.
+    #[test]
+    fn coder_result_underflow_is_not_error() {
+        let mut vm = cr_vm();
+        let r = host(&mut vm, "Ljava/nio/charset/CoderResult;", HostState::StrBuf("UNDERFLOW".into()));
+        let q = crate::jdk::call(
+            &mut vm,
+            "Ljava/nio/charset/CoderResult;",
+            "isError",
+            "()Z",
+            &[r],
+        );
+        assert!(matches!(q, Ok(Some(Some(V::I32(0))))), "underflow is not an error");
+    }
+}
+
 mod print_writer_file_tests {
     use super::*;
 
