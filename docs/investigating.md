@@ -46831,3 +46831,5 @@ cont.7421 — deskclock first-run scroll verified (swipe scrolls correctly throu
 cont.7411b — RSA KEYPAIR GENERATION implemented (completes the keygen lane): Miller-Rabin 16-round primality over num-bigint modpow, extended-Euclidean mod inverse via BigInt, full CRT parameter set (dp/dq/qinv), PKCS#8+SPKI DER encoding with a minimal TLV encoder. End-to-end pin: generate 1024-bit pair → sign+verify AND encrypt+decrypt through the real dispatch lanes. deep census 7.02 (2042ns) evidence deep-confirm-cont7410.log.gz.
 
 cont.7422 — argentum webview FLAGSHIP: live production American Girl e-commerce SPA fully rendered (correct logo, correct promo imagery, correct sale banner 20% off, correct live cookie-consent dialog with correct buttons + links) — heavyweight production webview end-to-end.
+
+cont.7423 — mines3d hit-frame collapse specimen: menu correct but tapview resolves START 5X5 button frame as h=0 (center y=0) — hit-frame degenerate, tap cannot land (measure/hit-collapse family evidence).
