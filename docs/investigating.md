@@ -48430,6 +48430,84 @@ vs the spec field read. This pin was only possible because both cosmetic
 fixes landed — Arrays.toString elements through v_to_s plus Collections
 wrapper delegation — verifying the diagnostic-driven-fix loop end-to-end.
 
+cont.7757 — census tail batch (binary 0bdf81fee):
+sqliteviewer renders blue app bar + search/overflow icons + file browser
+with orange folder icon but listing shows ONLY the '..' parent entry —
+the adapter never populates rows below it (async-fill or content-provider
+family, resembles fossify file-manager empty-list specimen).
+guitarfretboardtrainer renders purple app bar + descriptive copy but the
+'Beginner'-ish label is clipped at the RIGHT window edge (right-clip
+family again) and the fretboard/interactive area below is blank —
+partial shell. simpletimetracker window opens but interior is pure
+blank white (stdev 0) — true NOWIN-content specimen. NOTE: the mean-px
+u>150 census classifier is FOOLED by blank white windows; corrected
+metric is interior crop (x45-385,y60-835 of 428x880) stdev — use that
+for future census automation.
+
+cont.7757b — flip_a_coin listener-gap deepened, NOT compose: the apk
+ships zero layout XML AND zero androidx.compose refs — the ui is fully
+programmatic STOCK widgets. dex refs: setOnClickListener x1,
+onTouchEvent x2, performClick x2. A single setOnClickListener call site
+exists yet P_LISTENER never lands — candidates: (a) the call throws or
+is never reached (the listener object construction may depend on a
+failed upstream init), (b) the listener registers on a view instance
+that is later replaced/recreated so the RENDERED instance is not the
+LISTENING instance — a view-identity/rebuild mismatch, or (c) onTouch
+override path (x2 refs) handles taps instead and the missing P_LISTENER
+is correct behavior with the defect lying in touch dispatch to overrides.
+Needs a OVELO_TOUCHDBG registration-trace probe to discriminate.
+
+cont.7757c — flip_a_coin resolved structurally: full lifecycle completes
+(onCreate..onPostResume) with ZERO setOnClickListener calls — the single
+dex reference is never exercised. Taps DO reach the window (inputdbg
+dispatch confirmed). The rendering shows a custom-drawn coin scene —
+large coin glyph, black box artifact where a result view should be, FLIP
+pill at the very bottom edge (y~740 logical, my tap at y600 missed it).
+This is a custom-render/touch-override app in the canvas-input family,
+not a listener-registration defect. The black-box artifact (a fully
+black rectangle mid-scene) is a separate unresolved rendering defect —
+possibly a TextView with unrendered text or a nine-patch decode failure.
+
+cont.7758 — census batch visual triage (stdev-classified, binary 0bdf81fee):
+NEW DEFECT FAMILY — 'black-box cards': privacycell renders app bar +
+hamburger correctly but the body content area is a stack of LARGE SOLID
+BLACK RECTANGLES where cards/content should be — same artifact as
+flip_a_coin's mid-scene black box. Two independent specimens now. Suspect
+a drawable/nine-patch/card-elevation decode path that yields opaque
+black fills. High-frequency visible defect — worth lane priority since
+it corrupts otherwise-working apps.
+packagemanager: welcome screen content all present (logo, copy, buttons)
+but BOTH bottom buttons clipped at window edges ('DOCUMENTATIO',
+'STAR') — layout width overflow family.
+roamingborders: rich real UI (rule header, SAVE/DISCARD/DONATE buttons,
+GUARD ENABLED toggle) but severe overlap+clip layout breakage.
+investmenttracker: classifier false positive (stdev 43 from a subtle
+gradient) — interior is blank in truth. Census automation needs
+dark-pixel ratio AND stdev combined.
+
 cont.7757: probe-verified healthy veins (no defects — regression pins): String java-11 surface (repeat/isBlank/strip incl. negative-repeat IAE), java.time (LocalDate parse/plusDays month-rollover/isBefore, invalid-date DateTimeParseException, LocalTime, Instant epoch roundtrip), BigDecimal/BigInteger exact arithmetic (0.1+0.2=0.3 exactness, 1.1² scale, nonterminating-divide ArithmeticException, compareTo scale-blind vs equals scale-aware, bigint beyond-i64 addition). Suite 1934.
 
 cont.7758: defect #112 closed — Stream.limit/skip silently clamped negative counts to zero instead of throwing IllegalArgumentException; java validates eagerly at the method call regardless of stream laziness. Both the lazy-chain composition site and the eager lane now throw. Probes pin the negative-throws contract plus positive-limit regression guard. Optional vein found already saturated (prior-era probes cover null contracts/empty-get/Objects). Suite green post-merge.
+
+cont.7759 — black-box cards family IDENTIFIED as WebView surfaces:
+privacycell dex carries 40 WebView + 13 android.webkit references, zero
+compose — the three large solid-black rectangles ARE WebView instances.
+No stubs fire, no throws — the webview pipeline 'succeeds' silently into
+opaque black fills. Note the family now has two rendering modes in
+evidence: white-blank (woheller69.browser, meteocool) vs black-solid
+(privacycell) — the difference is probably the window/background color
+propagation reaching the surface. flip_a_coin's mid-scene black box has
+zero webkit refs though (pure programmatic ui) — so black boxes are NOT
+exclusively webview; either two families share the symptom or the
+flip_a_coin box is a different mechanism (unrendered custom view).
+
+cont.7760 — sqliteviewer empty-list anatomy: FileManagerActivity starts
+clean (Countly telemetry confirms), the ONLY stub is cosmetic
+createCircularReveal, zero throws. The list shows '..' but no children —
+File.listFiles answers empty rather than null/crash. Contrast:
+VoyagerFiles enumerates /storage/emulated/0 correctly with live
+timestamps. So directory enumeration works on SOME paths — the failing
+variable is probably WHICH root the app picks (SAF vs legacy external
+storage path) or a permission-gated branch answering empty. Evidence
+pin for the async-fill family: it is NOT universally async — for
+sqliteviewer the fill completes with empty content.
