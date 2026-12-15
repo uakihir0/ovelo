@@ -12026,6 +12026,40 @@ mod chk_shim_tests {
             assert_eq!(read_ctor(), 77, "constructor ran at load time");
         }
     }
+
+    /// ELF DT_NEEDED dependency pin (cont.7289): a library with an
+    /// undefined symbol satisfied by its DT_NEEDED dependency must
+    /// relocate cross-library — libelfdep's dep_value calls base_value
+    /// from libelfbase through a GLOB_DAT/JUMP_SLOT style relocation.
+    /// This is how real JNI libstacks (libc++_shared, libssl) link.
+    #[test]
+    fn elf_loader_resolves_dt_needed_cross_library_symbols() {
+        let dep = include_bytes!("../tests/fixtures/libelfdep.so");
+        let base = include_bytes!("../tests/fixtures/libelfbase.so");
+        let mut lookup = |name: &str| -> Option<Vec<u8>> {
+            if name.contains("libelfbase") {
+                Some(base.to_vec())
+            } else {
+                None
+            }
+        };
+        let libs = super::load_tree("libelfdep.so", dep, &mut lookup).expect("tree loads");
+        let dep_lib = libs
+            .iter()
+            .find(|l| l.name.contains("libelfdep"))
+            .expect("dep lib in tree");
+        let sym = dep_lib.sym("dep_value").expect("dep_value exported");
+        unsafe {
+            let f: extern "C" fn() -> i32 = std::mem::transmute(sym);
+            assert_eq!(f(), 56, "cross-library call resolves through dependency");
+        }
+        // Both libs must be in the tree, dependency first
+        assert_eq!(libs.len(), 2, "dependency tree complete");
+        assert!(
+            libs[0].name.contains("libelfbase"),
+            "dependency loaded before dependent (bionic order)"
+        );
+    }
 }
 
 #[cfg(test)]
