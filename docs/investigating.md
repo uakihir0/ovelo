@@ -47725,3 +47725,5 @@ cont.7658 — F-DROID REGRESSION EVIDENCE (user-reported): at 85s+ repo update n
 cont.7659 — voyagerfiles navigation CAUSALLY VALIDATED via no-input control: control run stays on home screen, so cont.7654's file-listing navigation IS input-caused despite missing tapview-match line (resolution succeeded silently or fallback hit). Storage value live-changed 112.3→112.4 GB between runs — real introspection. connectbot Add host tapview no-match; pcinpact/ttorrent/rssreader sparse.
 
 cont.7660 — spencerpages POSITIVE interaction: tapview OK FIRES and welcome dialog dismisses → collection menu visible (dialog-dismissal chain works). Note: despite the recurring frame-vs-center inconsistency the resolved center hit correctly here — the inconsistency doesn't always mean miss. shadereditor dark contentful; xnotes sparse dark.
+
+cont.7661 — butterfly still sparse at 16s (flutter render broken). spencerpages Complete Collection tap no-navigation (partial).
