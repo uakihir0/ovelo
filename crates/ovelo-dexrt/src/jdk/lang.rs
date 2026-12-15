@@ -13901,6 +13901,71 @@ mod number_parse_probe_tests {
 }
 
 #[cfg(test)]
+mod enum_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn evm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// Enum.name returns the constant identifier.
+    #[test]
+    fn probe_enum_name() {
+        let mut vm = evm();
+        let e = host(&mut vm, "Ltest/E;", HostState::Empty);
+        if let V::Ref(h) = e {
+            let nm = jstr(&mut vm, "ALPHA");
+            pseudo_set(&mut vm, h, P_DATA, nm);
+        }
+        let r = crate::jdk::call(&mut vm, "Ljava/lang/Enum;", "name", "()Ljava/lang/String;", &[e]);
+        match r {
+            Ok(Some(Some(v))) => assert_eq!(v_to_s(&mut vm, v), "ALPHA"),
+            other => panic!("name unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+
+    /// Enum.ordinal returns the declaration index.
+    #[test]
+    fn probe_enum_ordinal() {
+        let mut vm = evm();
+        let e = host(&mut vm, "Ltest/E;", HostState::Empty);
+        if let V::Ref(h) = e {
+            pseudo_set(&mut vm, h, P_FLAGS, V::I32(1));
+        }
+        let r = crate::jdk::call(&mut vm, "Ljava/lang/Enum;", "ordinal", "()I", &[e]);
+        assert!(matches!(r, Ok(Some(Some(V::I32(1))))), "ordinal 1");
+    }
+
+    /// java contract: enum compareTo is ordinal ordering.
+    #[test]
+    fn probe_enum_compareto() {
+        let mut vm = evm();
+        let a = host(&mut vm, "Ltest/E;", HostState::Empty);
+        if let V::Ref(h) = a {
+            pseudo_set(&mut vm, h, P_FLAGS, V::I32(0));
+        }
+        let b = host(&mut vm, "Ltest/E;", HostState::Empty);
+        if let V::Ref(h) = b {
+            pseudo_set(&mut vm, h, P_FLAGS, V::I32(1));
+        }
+        let r = crate::jdk::call(&mut vm, "Ljava/lang/Enum;", "compareTo", "(Ljava/lang/Enum;)I", &[a, b]);
+        match r {
+            Ok(Some(Some(V::I32(n)))) => assert!(n < 0, "ALPHA before BETA"),
+            other => panic!("compareTo unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
 mod string_java11_probe_tests {
     use crate::jdk::*;
     use crate::V;

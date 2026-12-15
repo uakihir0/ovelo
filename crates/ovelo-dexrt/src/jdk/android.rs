@@ -19171,6 +19171,14 @@ pub(crate) fn color_state_list_resting_color(vm: &Vm, h: u32) -> Option<V> {
     }
 }
 
+// A validated direct host network: unmetered, internet-connected,
+// unrestricted, trusted, not a VPN, and validated. Android sets the middle
+// three policy bits by default; omitting them makes ordinary local-network
+// gates (duorem's NOT_VPN check, androidx.work's NOT_RESTRICTED requests)
+// report a working network as unusable.
+const HOST_DEFAULT_NET_CAPS: i32 =
+    (1 << 11) | (1 << 12) | (1 << 13) | (1 << 14) | (1 << 15) | (1 << 16);
+
 fn active_network(vm: &mut Vm, connectivity: V) -> V {
     let h = match connectivity {
         V::Ref(h) => h,
@@ -19401,7 +19409,7 @@ fn network_call(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &[V]) -> 
                     } else if transport {
                         1 << 1
                     } else {
-                        (1 << 11) | (1 << 12) | (1 << 16)
+                        HOST_DEFAULT_NET_CAPS
                     },
                 ),
                 _ => 0,
@@ -19429,7 +19437,7 @@ fn network_call(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &[V]) -> 
             let caps = args.get(1).copied().unwrap_or(V::Ref(0));
             let req_caps = bits_of(vm, req, P_NET_CAPS, 0);
             let req_transports = bits_of(vm, req, P_NET_TRANSPORTS, 0);
-            let off_caps = bits_of(vm, caps, P_NET_CAPS, (1 << 11) | (1 << 12) | (1 << 16));
+            let off_caps = bits_of(vm, caps, P_NET_CAPS, HOST_DEFAULT_NET_CAPS);
             let off_transports = bits_of(vm, caps, P_NET_TRANSPORTS, 1 << 1);
             let satisfied = (req_caps & !off_caps) == 0
                 && (req_transports == 0 || (req_transports & off_transports) != 0);
@@ -19495,9 +19503,9 @@ fn network_call(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &[V]) -> 
             let present = match args.first().copied() {
                 Some(V::Ref(this)) => match pseudo_get(vm, this, P_NET_CAPS) {
                     Some(v) => (i32v(v) & (1i32 << cap.clamp(0, 30))) != 0,
-                    // INTERNET=12, NOT_METERED=11, VALIDATED=16. The host is a
-                    // desktop with a direct connection, so expose it as unmetered.
-                    None => matches!(cap, 11 | 12 | 16),
+                    // The host is a desktop with a direct connection, so expose
+                    // the validated unmetered non-VPN capability set.
+                    None => (HOST_DEFAULT_NET_CAPS & (1i32 << cap.clamp(0, 30))) != 0,
                 },
                 _ => false,
             };
@@ -33263,7 +33271,7 @@ mod host_field_tests {
         // require INTERNET (12) like androidx.work's constraint controller
         pseudo_set(&mut vm, req, P_NET_CAPS, V::I32(1 << 12));
         let offered = vm.alloc_host("Landroid/net/NetworkCapabilities;", HostState::Empty);
-        // no pseudo bits: falls back to the host default (INTERNET+VALIDATED)
+        // no pseudo bits: falls back to the host default capability set
         let satisfied = network_call(
             &mut vm,
             "Landroid/net/NetworkRequest;",
@@ -33362,7 +33370,7 @@ mod host_field_tests {
         let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
         let caps = vm.alloc_host("Landroid/net/NetworkCapabilities;", HostState::Empty);
         // NET_CAPABILITY_INTERNET is bit 12; the default capability set
-        // includes it (NOT_METERED 11 | INTERNET 12 | VALIDATED 16).
+        // includes it through the host default capability set.
         let r = network_call(
             &mut vm,
             "Landroid/net/NetworkCapabilities;",
@@ -33397,6 +33405,53 @@ mod host_field_tests {
         assert!(
             matches!(r, Some(Some(V::I32(1)))),
             "WIFI transport must read present on the default capabilities"
+        );
+    }
+
+    // Failing-first: duorem gates its entire device workflow on a local
+    // network whose capabilities include NOT_VPN; androidx.work registers
+    // network requests requiring NOT_RESTRICTED. The host network is not a
+    // VPN and has no app restriction, so the default capabilities must
+    // expose those bits as well as INTERNET/VALIDATED.
+    #[test]
+    fn default_network_capabilities_include_unrestricted_not_vpn() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Landroid/view/View;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let caps = vm.alloc_host("Landroid/net/NetworkCapabilities;", HostState::Empty);
+        // INTERNET=12, NOT_RESTRICTED=13, TRUSTED=14, NOT_VPN=15, VALIDATED=16.
+        for cap in [12, 13, 14, 15, 16] {
+            let r = network_call(
+                &mut vm,
+                "Landroid/net/NetworkCapabilities;",
+                "hasCapability",
+                "(I)Z",
+                &[V::Ref(caps), V::I32(cap)],
+            );
+            assert!(
+                matches!(r, Some(Some(V::I32(1)))),
+                "capability {cap} must read present on the default network"
+            );
+        }
+        let req = vm.alloc_host("Landroid/net/NetworkRequest;", HostState::Empty);
+        pseudo_set(&mut vm, req, P_NET_CAPS, V::I32((1 << 13) | (1 << 15)));
+        let satisfied = network_call(
+            &mut vm,
+            "Landroid/net/NetworkRequest;",
+            "canBeSatisfiedBy",
+            "(Landroid/net/NetworkCapabilities;)Z",
+            &[V::Ref(req), V::Ref(caps)],
+        );
+        assert!(
+            matches!(satisfied, Some(Some(V::I32(1)))),
+            "NOT_RESTRICTED+NOT_VPN requirements must be satisfied by the host network"
         );
     }
     use ovelo_dex::testdex::*;

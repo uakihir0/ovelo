@@ -48487,6 +48487,8 @@ dark-pixel ratio AND stdev combined.
 
 cont.7757: probe-verified healthy veins (no defects — regression pins): String java-11 surface (repeat/isBlank/strip incl. negative-repeat IAE), java.time (LocalDate parse/plusDays month-rollover/isBefore, invalid-date DateTimeParseException, LocalTime, Instant epoch roundtrip), BigDecimal/BigInteger exact arithmetic (0.1+0.2=0.3 exactness, 1.1² scale, nonterminating-divide ArithmeticException, compareTo scale-blind vs equals scale-aware, bigint beyond-i64 addition). Suite 1934.
 
+cont.7758: defect #112 closed — Stream.limit/skip silently clamped negative counts to zero instead of throwing IllegalArgumentException; java validates eagerly at the method call regardless of stream laziness. Both the lazy-chain composition site and the eager lane now throw. Probes pin the negative-throws contract plus positive-limit regression guard. Optional vein found already saturated (prior-era probes cover null contracts/empty-get/Objects). Suite green post-merge.
+
 cont.7759 — black-box cards family IDENTIFIED as WebView surfaces:
 privacycell dex carries 40 WebView + 13 android.webkit references, zero
 compose — the three large solid-black rectangles ARE WebView instances.
@@ -48521,3 +48523,5 @@ contradicts the cont-era verification where the FULL pipeline completed
 (WAL 208MB, Discover rendering): either a regression since, or the
 pipeline is onboarding-gated/flaky. Discriminator probe with onboarding
 input injection follows.
+
+cont.7761: defect #112 merge conflict resolution recovered a destructive regex deletion (dropping the duplicate optional probe mod spanned from the original mod through the duplicate, wiping intermediate test mods — the parallel session's intact lineage healed it in the union merge; lesson: verify regex deletions by test-count comparison before committing). Stream terminal ops probe-verified healthy (count, findFirst present/empty). Enum contracts healthy (name/ordinal/compareTo ordinal ordering). shallow census re-confirmed 5.02 allocs/1099ns (evidence shallow-confirm-cont7761.log.gz). Suite 1918+.
