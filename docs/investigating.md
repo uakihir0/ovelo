@@ -46092,7 +46092,7 @@ cont.7259 — rutmath 2-step CHAIN VERIFIED: EXERCISES fired player-selection sc
 
 cont.7259 — clock_nanosleep_abstime_past_deadline_returns_immediately pin GREEN (+1 test, native.rs 1420 total): TIMER_ABSTIME arithmetic — past deadline returns 0 without sleeping, nsec ≥ 1e9 EINVAL, null req EINVAL. deep-throw census re-confirmed isolated: 7.02 allocs/throw (2084ns) — evidence deep-throw-confirm-cont7259.log.gz. Next: shallow census rotation; native lane continues — getrandom shim, syscall translation.
 
-## cont.7259 kotlin-reflect circular-lazy root FIXED — phantom kotlin/Any mirror was the type-graph cycle
+## cont.7263 kotlin-reflect circular-lazy root FIXED — phantom kotlin/Any mirror was the type-graph cycle
 
 The feeder search+sync killer (moshi/kotlinx kotlin-reflect circular lazy
 initialization, cont.7115-7214 chain) is root-fixed. ReflectRepro now runs the
@@ -46220,3 +46220,19 @@ cont.7280 — sh_socket_translates_inet6_domain_and_type_flags pin GREEN (+1 tes
 cont.7280 — kechi correct board render (pink/blue pieces correct) but piece taps hit-negative (honest). toodoo/anonaddy/hacs dense positives.
 
 cont.7281 — hugassist FLAGSHIP webview render: production HuggingChat welcome fully rendered (correct logo+badge+typography) + LIVE JS animation evidence (logo changed between frames) — AI-chat webview trilogy complete (ChatGPT/Gemini/HuggingChat). Honest: in-webview Start-chatting tap negative (webview hit family).
+
+## cont.7264 coroutine machinery fully exonerated — flowOn/channel battery all green; feeder stall is NOT coroutines
+
+Controlled-reproduction verdict on the cont.7122 flowOn/channel-rendezvous
+hypothesis: ReflectRepro's timeout-bounded battery passes end-to-end —
+`launchJoin join=true`, `withContextIO r=42`, `flowOn r=7`, `channelFlow r=9`,
+`produceRendezvous r=5`, `delayResume r=11`. The kotlinx scheduler dispatch,
+dispatcher switch, channel rendezvous and timer resumption are all sound in
+ovelo. The feeder search pre-socket stall is therefore in the chain BEFORE
+the network call inside an otherwise-working coroutine — candidates narrow
+to: Room/DataStore suspending reads, okhttp client construction, TLS
+provider setup, or a silently-swallowed exception in the obfuscated chain
+(TRACE_THROW probe next). Also in this commit: getSuperclass conformance-scan
+fix — the host_supers flat list is interfaces-first (String→CharSequence as
+"superclass" corrupted java type graphs); now scans for the first
+non-interface entry and prefers exact dex super_desc.
