@@ -11343,6 +11343,38 @@ mod chk_shim_tests {
             close(epfd);
         }
     }
+
+    /// epoll EPOLLOUT translation pin (cont.7268): a pipe write end is
+    /// writable whenever the buffer has space, so EPOLLOUT registration
+    /// must surface immediately — verifying the EVFILT_WRITE →
+    /// EPOLLOUT(0x4) direction of the kqueue translation.
+    #[test]
+    fn sh_epoll_wait_reports_writable_pipe_as_epollout() {
+        unsafe extern "C" {
+            fn pipe(fds: *mut i32) -> i32;
+            fn close(fd: i32) -> i32;
+        }
+        let epfd = super::sh_epoll_create1(0);
+        assert!(epfd >= 0);
+        let mut fds = [0i32; 2];
+        assert_eq!(unsafe { pipe(fds.as_mut_ptr()) }, 0);
+        let mut ev = [0u8; 16];
+        unsafe {
+            (ev.as_mut_ptr() as *mut u32).write_unaligned(0x4); // EPOLLOUT
+            ((ev.as_mut_ptr() as usize + 8) as *mut u64).write_unaligned(0xcafe);
+        }
+        assert_eq!(super::sh_epoll_ctl(epfd, 1, fds[1], ev.as_ptr() as usize), 0);
+        let mut out = [0u8; 16];
+        let n = super::sh_epoll_wait(epfd, out.as_mut_ptr() as usize, 1, 2000);
+        assert!(n >= 1, "writable pipe must surface immediately, got {n}");
+        let events = unsafe { (out.as_ptr() as *const u32).read_unaligned() };
+        assert_eq!(events & 0x4, 0x4, "EPOLLOUT translated from EVFILT_WRITE");
+        unsafe {
+            close(fds[0]);
+            close(fds[1]);
+            close(epfd);
+        }
+    }
 }
 
 #[cfg(test)]
