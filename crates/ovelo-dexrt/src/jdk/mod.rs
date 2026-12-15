@@ -7238,6 +7238,10 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
         // IOException subclass (apps catch it in their IO handler), the
         // state exceptions are IllegalStateException family.
         "Ljava/nio/channels/ClosedChannelException;" => &["Ljava/io/IOException;", "Ljava/lang/Exception;", OBJ],
+        // charset coder exceptions — strict decode error handling catches
+        // these through CharacterCodingException / IOException.
+        "Ljava/nio/charset/CharacterCodingException;" => &["Ljava/io/IOException;", "Ljava/lang/Exception;", THROWABLE, "Ljava/io/Serializable;", OBJ],
+        "Ljava/nio/charset/MalformedInputException;" | "Ljava/nio/charset/UnmappableCharacterException;" => &["Ljava/nio/charset/CharacterCodingException;", "Ljava/io/IOException;", "Ljava/lang/Exception;", THROWABLE, OBJ],
         "Ljava/nio/channels/NotYetBoundException;" | "Ljava/nio/channels/NotYetConnectedException;" | "Ljava/nio/channels/AlreadyConnectedException;" | "Ljava/nio/channels/ConnectionPendingException;" => &["Ljava/lang/IllegalStateException;", "Ljava/lang/RuntimeException;", "Ljava/lang/Exception;", OBJ],
         "Ljava/nio/channels/NetworkChannel;" => &["Ljava/nio/channels/Channel;", OBJ],
         "Ljava/nio/channels/spi/AbstractInterruptibleChannel;" => &["Ljava/nio/channels/Channel;", "Ljava/nio/channels/InterruptibleChannel;", OBJ],
