@@ -2108,6 +2108,14 @@ pub(crate) fn call(
         }
     } else if class == "Ljava/net/InetSocketAddress;" {
         inet_socket_address_call(vm, name, args)
+    } else if class == "Ljava/nio/channels/ServerSocketChannel;"
+        || vm.assignable_desc(class, "Ljava/nio/channels/ServerSocketChannel;")
+    {
+        server_socket_channel_call(vm, name, args)?
+    } else if class == "Ljava/nio/channels/SocketChannel;"
+        || vm.assignable_desc(class, "Ljava/nio/channels/SocketChannel;")
+    {
+        socket_channel_call(vm, name, args)?
     } else if class == "Ljava/net/ServerSocket;" || vm.assignable_desc(class, "Ljava/net/ServerSocket;") {
         server_socket_call(vm, name, args)?
     } else if class == "Ljava/net/CookieHandler;" {
@@ -27054,6 +27062,315 @@ fn inflater_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     })
 }
 
+/// ByteBuffer window extraction for channel IO: backing array handle,
+/// absolute base+position offset, and remaining writable/readable byte
+/// count within the limit. Element size must be 1 (byte buffers).
+fn bb_window(vm: &Vm, h: u32) -> Option<(u32, usize, usize)> {
+    let (back, base, pos, lim, esz) = match vm.heap.get(h) {
+        Some(Obj::Host {
+            state: HostState::Slot(V::Ref(b)),
+            ..
+        }) => {
+            let base = i32v(pseudo_get(vm, h, P_BBUF_BASE).unwrap_or(V::I32(0))).max(0) as usize;
+            let pos = i32v(pseudo_get(vm, h, P_BBUF_POS).unwrap_or(V::I32(0))).max(0) as usize;
+            let esz = i32v(pseudo_get(vm, h, P_BBUF_ESZ).unwrap_or(V::I32(1))).clamp(1, 8) as usize;
+            let lim = pseudo_get(vm, h, P_BBUF_LIM)
+                .or_else(|| pseudo_get(vm, h, P_BBUF_CAP))
+                .map(|v| i32v(v).max(0) as usize)
+                .unwrap_or(usize::MAX);
+            (*b, base, pos, lim, esz)
+        }
+        Some(Obj::Array { .. }) => (h, 0, 0, usize::MAX, 1),
+        _ => return None,
+    };
+    if esz != 1 {
+        return None;
+    }
+    let cap = match vm.heap.get(back) {
+        Some(Obj::Array { data, .. }) => data.len(),
+        _ => return None,
+    };
+    let end = lim.min(cap);
+    let abs = (base + pos).min(end);
+    Some((back, abs, end - abs))
+}
+
+fn bb_advance(vm: &mut Vm, h: u32, n: usize) {
+    let pos = i32v(pseudo_get(vm, h, P_BBUF_POS).unwrap_or(V::I32(0))).max(0);
+    pseudo_set(vm, h, P_BBUF_POS, V::I32(pos + n as i32));
+}
+
+fn socket_state_of(vm: &Vm, h: u32) -> Option<std::rc::Rc<std::cell::RefCell<SocketState>>> {
+    match vm.heap.get(h) {
+        Some(Obj::Host {
+            state: HostState::Socket(shared),
+            ..
+        }) => Some(shared.clone()),
+        _ => None,
+    }
+}
+
+/// java.nio.channels.SocketChannel — blocking-mode subset (cont.7515).
+/// Nonblocking+selector integration stays out of scope; channel servers
+/// in the simple blocking style (the dominant FOSS embedded-server
+/// shape) need exactly this surface.
+fn socket_channel_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+    Ok(match name {
+        "open" => Some(Some(host(
+            vm,
+            "Ljava/nio/channels/SocketChannel;",
+            socket_shared(),
+        ))),
+        "connect" => {
+            let this = h_of(args.first().copied().unwrap_or(V::Ref(0)));
+            let Some((host_name, port)) = args.get(1).copied().and_then(|a| inet_host_port(vm, a))
+            else {
+                return Err(vm.throw_builtin("Ljava/net/ConnectException;", "unresolved address"));
+            };
+            let addr = format!("{host_name}:{port}");
+            match std::net::TcpStream::connect(&addr) {
+                Ok(stream) => {
+                    let _ = stream.set_nodelay(true);
+                    if let Some(shared) = socket_state_of(vm, this) {
+                        let mut st = shared.borrow_mut();
+                        st.plain = Some(stream);
+                        st.is_tls = false;
+                    }
+                    // java connect() returns boolean success
+                    Some(Some(V::I32(1)))
+                }
+                Err(e) => {
+                    return Err(vm.throw_builtin(
+                        "Ljava/net/ConnectException;",
+                        &format!("connect failed: {e}"),
+                    ));
+                }
+            }
+        }
+        "finishConnect" => Some(Some(V::I32(1))),
+        "isConnectionPending" => Some(Some(V::I32(0))),
+        "isConnected" => {
+            let this = h_of(args.first().copied().unwrap_or(V::Ref(0)));
+            let connected = socket_state_of(vm, this)
+                .map(|s| s.borrow().plain.is_some() || s.borrow().tls.is_some())
+                .unwrap_or(false);
+            Some(Some(V::I32(connected as i32)))
+        }
+        "socket" => {
+            let this = h_of(args.first().copied().unwrap_or(V::Ref(0)));
+            match socket_state_of(vm, this) {
+                Some(shared) => {
+                    let view = host(vm, "Ljava/net/Socket;", HostState::Socket(shared));
+                    Some(Some(view))
+                }
+                None => Some(Some(V::Ref(0))),
+            }
+        }
+        "read" => {
+            let this = h_of(args.first().copied().unwrap_or(V::Ref(0)));
+            let buf_h = match args.get(1).copied() {
+                Some(V::Ref(h)) => h,
+                _ => 0,
+            };
+            let Some(shared) = socket_state_of(vm, this) else {
+                return Err(vm.throw_builtin("Ljava/nio/channels/NotYetConnectedException;", "not connected"));
+            };
+            let Some((back, abs, remaining)) = bb_window(vm, buf_h) else {
+                return Ok(Some(Some(V::I32(0))));
+            };
+            if remaining == 0 {
+                return Ok(Some(Some(V::I32(0))));
+            }
+            let mut tmp = vec![0u8; remaining.min(65536)];
+            let got = {
+                let mut st = shared.borrow_mut();
+                if st.plain.is_none() && st.tls.is_none() {
+                    return Err(vm.throw_builtin("Ljava/nio/channels/NotYetConnectedException;", "not connected"));
+                }
+                match st.read(&mut tmp) {
+                    Ok(0) => -1i32, // EOF: channel contract is -1
+                    Ok(n) => n as i32,
+                    Err(e) if e.kind() == std::io::ErrorKind::UnexpectedEof => -1,
+                    Err(e) => {
+                        return Err(vm.throw_builtin("Ljava/io/IOException;", &format!("channel read: {e}")));
+                    }
+                }
+            };
+            if got > 0 {
+                if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(back) {
+                    for (k, b) in tmp[..got as usize].iter().enumerate() {
+                        let idx = abs + k;
+                        if idx < data.len() {
+                            data[idx] = V::I32(*b as i8 as i32);
+                        }
+                    }
+                }
+                bb_advance(vm, buf_h, got as usize);
+            }
+            Some(Some(V::I32(got)))
+        }
+        "write" => {
+            let this = h_of(args.first().copied().unwrap_or(V::Ref(0)));
+            let buf_h = match args.get(1).copied() {
+                Some(V::Ref(h)) => h,
+                _ => 0,
+            };
+            let Some(shared) = socket_state_of(vm, this) else {
+                return Err(vm.throw_builtin("Ljava/nio/channels/NotYetConnectedException;", "not connected"));
+            };
+            let Some((back, abs, remaining)) = bb_window(vm, buf_h) else {
+                return Ok(Some(Some(V::I32(0))));
+            };
+            let bytes: Vec<u8> = match vm.heap.get(back) {
+                Some(Obj::Array { data, .. }) => data[abs..abs + remaining.min(data.len() - abs)]
+                    .iter()
+                    .map(|v| i32v(*v) as u8)
+                    .collect(),
+                _ => vec![],
+            };
+            let mut st = shared.borrow_mut();
+            if st.plain.is_none() && st.tls.is_none() {
+                return Err(vm.throw_builtin("Ljava/nio/channels/NotYetConnectedException;", "not connected"));
+            }
+            match st.write_all(&bytes) {
+                Ok(()) => {
+                    let n = bytes.len();
+                    drop(st);
+                    bb_advance(vm, buf_h, n);
+                    Some(Some(V::I32(n as i32)))
+                }
+                Err(e) => {
+                    return Err(vm.throw_builtin("Ljava/io/IOException;", &format!("channel write: {e}")));
+                }
+            }
+        }
+        "close" => {
+            let this = h_of(args.first().copied().unwrap_or(V::Ref(0)));
+            if let Some(shared) = socket_state_of(vm, this) {
+                shared.borrow_mut().closed = true;
+            }
+            Some(None)
+        }
+        "isOpen" => {
+            let this = h_of(args.first().copied().unwrap_or(V::Ref(0)));
+            let open = socket_state_of(vm, this).map(|s| !s.borrow().closed).unwrap_or(false);
+            Some(Some(V::I32(open as i32)))
+        }
+        "<init>" => Some(None),
+        _ => return Ok(None),
+    })
+}
+
+/// java.nio.channels.ServerSocketChannel — blocking-mode subset sharing
+/// the exact ServerSocketState machinery (acceptor thread, queue,
+/// close semantics) so `channel.socket()` returns a faithful view.
+fn server_socket_channel_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+    Ok(match name {
+        "open" => Some(Some(host(
+            vm,
+            "Ljava/nio/channels/ServerSocketChannel;",
+            server_socket_shared(),
+        ))),
+        "socket" => {
+            let this = h_of(args.first().copied().unwrap_or(V::Ref(0)));
+            let rc = match vm.heap.get(this) {
+                Some(Obj::Host {
+                    state: HostState::ServerSocket(state),
+                    ..
+                }) => Some(state.clone()),
+                _ => None,
+            };
+            match rc {
+                Some(state) => {
+                    let view = host(vm, "Ljava/net/ServerSocket;", HostState::ServerSocket(state));
+                    Some(Some(view))
+                }
+                None => Some(Some(V::Ref(0))),
+            }
+        }
+        "bind" => {
+            // Same extraction as ServerSocket.bind — wildcard-valid port
+            // straight from the pseudo fields (cont.7511).
+            let this = h_of(args.first().copied().unwrap_or(V::Ref(0)));
+            let port = match args.get(1).copied() {
+                Some(V::Ref(h)) if h != 0 => pseudo_get(vm, h, P_INET_PORT).map(i32v).unwrap_or(0),
+                _ => 0,
+            };
+            let port = if (1..=u16::MAX as i32).contains(&port) { port as u16 } else { 0 };
+            server_socket_bind(vm, this, port)?;
+            Some(Some(V::Ref(this)))
+        }
+        "accept" => {
+            let this = h_of(args.first().copied().unwrap_or(V::Ref(0)));
+            let (queue, closed) = match vm.heap.get(this) {
+                Some(Obj::Host {
+                    state: HostState::ServerSocket(state),
+                    ..
+                }) => {
+                    let st = state.borrow();
+                    (st.accepted.clone(), st.closed.clone())
+                }
+                _ => {
+                    return Err(vm.throw_builtin("Ljava/io/IOException;", "socket is closed"));
+                }
+            };
+            loop {
+                let next = queue.lock().unwrap().pop_front();
+                if let Some(stream) = next {
+                    let ch = host(vm, "Ljava/nio/channels/SocketChannel;", socket_shared());
+                    if let Some(shared) = socket_state_of(vm, h_of(ch)) {
+                        let mut st = shared.borrow_mut();
+                        st.plain = Some(stream);
+                        st.is_tls = false;
+                    }
+                    return Ok(Some(Some(ch)));
+                }
+                if closed.load(std::sync::atomic::Ordering::Relaxed) {
+                    return Err(vm.throw_builtin("Ljava/nio/channels/ClosedChannelException;", "channel closed"));
+                }
+                let due = (now_ms().saturating_add(5)).max(0) as u64;
+                if !crate::jdk::suspend_worker_until(vm, due) {
+                    std::thread::sleep(std::time::Duration::from_millis(5));
+                }
+            }
+        }
+        "close" => {
+            let this = h_of(args.first().copied().unwrap_or(V::Ref(0)));
+            if let Some(Obj::Host {
+                state: HostState::ServerSocket(state),
+                ..
+            }) = vm.heap.get(this)
+            {
+                let mut st = state.borrow_mut();
+                st.closed.store(true, std::sync::atomic::Ordering::Relaxed);
+                st.is_closed = true;
+            }
+            Some(None)
+        }
+        "isOpen" => {
+            let this = h_of(args.first().copied().unwrap_or(V::Ref(0)));
+            let open = match vm.heap.get(this) {
+                Some(Obj::Host {
+                    state: HostState::ServerSocket(state),
+                    ..
+                }) => !state.borrow().is_closed,
+                _ => false,
+            };
+            Some(Some(V::I32(open as i32)))
+        }
+        // Blocking mode is the only supported mode: configureBlocking
+        // accepts and records nothing; isBlocking answers truthfully.
+        "configureBlocking" => Some(Some(args.first().copied().unwrap_or(V::Ref(0)))),
+        "isBlocking" => Some(Some(V::I32(1))),
+        "getLocalAddress" | "getRemoteAddress" => {
+            let addr = host(vm, "Ljava/net/InetSocketAddress;", HostState::Empty);
+            Some(Some(addr))
+        }
+        "<init>" => Some(None),
+        _ => return Ok(None),
+    })
+}
+
 fn server_socket_shared() -> HostState {
     HostState::ServerSocket(std::rc::Rc::new(std::cell::RefCell::new(
         crate::value::ServerSocketState {
@@ -30940,6 +31257,63 @@ mod regex_matcher_tests {
     /// port silently fell back to 0 (ephemeral): the server listens on
     /// a random port while the app reports the requested one — exactly
     /// the localtube dead-8080 gap (cont.7515).
+    /// cont.7515: NIO channel end-to-end — the primftpd/jetty family
+    /// shape. open+bind through ServerSocketChannel, accept yields a
+    /// SocketChannel that really exchanges bytes with a host peer,
+    /// socket() shares state, close breaks the accept.
+    #[test]
+    fn nio_channels_end_to_end_roundtrip() {
+        let mut vm = test_dex_vm();
+        vm.granted_permissions.insert("android.permission.INTERNET".into());
+        let probe = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let port = probe.local_addr().unwrap().port() as i32;
+        drop(probe);
+        // open + bind through the channel
+        let Some(Some(ch)) = server_socket_channel_call(&mut vm, "open", &[]).ok().flatten() else {
+            panic!("open must answer a channel");
+        };
+        let addr = vm.alloc_host("Ljava/net/InetSocketAddress;", HostState::Empty);
+        inet_socket_address_call(&mut vm, "<init>", &[V::Ref(addr), V::I32(port)]);
+        let r = server_socket_channel_call(&mut vm, "bind", &[ch, V::Ref(addr)]);
+        assert!(r.is_ok(), "channel bind must succeed");
+        // host peer connects; accept must produce a SocketChannel
+        let mut peer = std::net::TcpStream::connect(("127.0.0.1", port as u16)).unwrap();
+        let accepted = server_socket_channel_call(&mut vm, "accept", &[ch]);
+        let Ok(Some(Some(sc))) = accepted else { panic!("accept must yield a socket channel") };
+        // socket() view shares the state
+        let view = socket_channel_call(&mut vm, "socket", &[sc]);
+        assert!(matches!(view, Ok(Some(Some(V::Ref(h)))) if h != 0), "socket() must answer a view");
+        assert!(matches!(socket_channel_call(&mut vm, "isConnected", &[sc]), Ok(Some(Some(V::I32(1))))));
+        // host writes; channel reads into a byte array
+        use std::io::Write as _;
+        peer.write_all(b"hello").unwrap();
+        let buf = super::byte_arr(&mut vm, &[0u8; 16]);
+        // arrays double as their own backing for the compact window path
+        let rr = socket_channel_call(&mut vm, "read", &[sc, buf]);
+        assert_eq!(rr.ok().flatten().flatten(), Some(V::I32(5)), "read must report 5 bytes");
+        if let V::Ref(bh) = buf {
+            if let Some(Obj::Array { data, .. }) = vm.heap.get(bh) {
+                let got: Vec<u8> = data[..5].iter().map(|v| i32v(*v) as u8).collect();
+                assert_eq!(&got, b"hello", "channel read must carry the peer bytes");
+            } else {
+                panic!("buffer must stay an array");
+            }
+        }
+        // channel writes; host reads them back
+        let out = super::byte_arr(&mut vm, b"world");
+        let wr = socket_channel_call(&mut vm, "write", &[sc, out]);
+        assert_eq!(wr.ok().flatten().flatten(), Some(V::I32(5)), "write must report 5 bytes");
+        use std::io::Read as _;
+        let mut back = [0u8; 5];
+        peer.read_exact(&mut back).unwrap();
+        assert_eq!(&back, b"world", "host peer must receive the channel bytes");
+        // close reports honestly
+        socket_channel_call(&mut vm, "close", &[sc]).ok();
+        assert!(matches!(socket_channel_call(&mut vm, "isOpen", &[sc]), Ok(Some(Some(V::I32(0))))));
+        server_socket_channel_call(&mut vm, "close", &[ch]).ok();
+        assert!(matches!(server_socket_channel_call(&mut vm, "isOpen", &[ch]), Ok(Some(Some(V::I32(0))))));
+    }
+
     #[test]
     fn server_socket_wildcard_bind_honors_requested_port() {
         let mut vm = test_dex_vm();
