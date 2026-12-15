@@ -3397,6 +3397,81 @@ mod format_probe_tests {
 }
 
 #[cfg(test)]
+mod decimalformat_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn dfvm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const DF: &str = "Ljava/text/DecimalFormat;";
+
+    fn df(vm: &mut crate::Vm, pattern: &str) -> V {
+        let p = jstr(vm, pattern);
+        let f = host(vm, DF, HostState::Empty);
+        let _ = crate::jdk::call(vm, DF, "<init>", "(Ljava/lang/String;)V", &[f, p]);
+        f
+    }
+
+    /// #,##0 formats 1234567 with grouping.
+    #[test]
+    fn probe_df_grouping() {
+        let mut vm = dfvm();
+        let f = df(&mut vm, "#,##0");
+        let r = crate::jdk::call(&mut vm, DF, "format", "(J)Ljava/lang/String;", &[f, V::I64(1234567)]);
+        match r {
+            Ok(Some(Some(s))) => assert_eq!(v_to_s(&mut vm, s), "1,234,567"),
+            _ => panic!("format unresolved"),
+        }
+    }
+
+    /// 0.00 pads decimals.
+    #[test]
+    fn probe_df_decimal_padding() {
+        let mut vm = dfvm();
+        let f = df(&mut vm, "0.00");
+        let r = crate::jdk::call(&mut vm, DF, "format", "(D)Ljava/lang/String;", &[f, V::F64(3.1)]);
+        match r {
+            Ok(Some(Some(s))) => assert_eq!(v_to_s(&mut vm, s), "3.10"),
+            _ => panic!("format unresolved"),
+        }
+    }
+
+    /// #.## drops trailing zeros.
+    #[test]
+    fn probe_df_optional_decimals() {
+        let mut vm = dfvm();
+        let f = df(&mut vm, "#.##");
+        let r = crate::jdk::call(&mut vm, DF, "format", "(D)Ljava/lang/String;", &[f, V::F64(5.0)]);
+        match r {
+            Ok(Some(Some(s))) => assert_eq!(v_to_s(&mut vm, s), "5"),
+            _ => panic!("format unresolved"),
+        }
+    }
+
+    /// negative numbers carry the sign.
+    #[test]
+    fn probe_df_negative() {
+        let mut vm = dfvm();
+        let f = df(&mut vm, "#,##0");
+        let r = crate::jdk::call(&mut vm, DF, "format", "(J)Ljava/lang/String;", &[f, V::I64(-4567)]);
+        match r {
+            Ok(Some(Some(s))) => assert_eq!(v_to_s(&mut vm, s), "-4,567"),
+            _ => panic!("format unresolved"),
+        }
+    }
+}
+
 mod simpledateformat_probe_tests {
     use crate::jdk::*;
     use crate::V;
