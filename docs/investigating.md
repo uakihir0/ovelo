@@ -46658,3 +46658,5 @@ cont.7363 — REAL ROBUSTNESS DEFECT FIXED #10: android.util.JsonReader backing 
 
 cont.7366 — simplestopwatch correction: inputdbg shows tapview START matched and both down/up events delivered — button receives input but timer does not start: callback-no-effect specimen (distinct from hit-negative family).
 cont.7367 — tsukanov counter hit-negative: correct chrome + count 0 but center taps do not increment.
+
+cont.7364 — GL matrix oracle pins x3 GREEN through the real matrix_call dispatch: orthoM center-to-origin mapping (clip-space correctness), setRotateM z-90° x→y rotation, multiplyMM translation composition — the game-rendering matrix math (libGDX/bouncy/2048 lanes) now has column-major convention coverage end-to-end; complements the existing pure mul/apply/argb pins. scalar census 4.00 (852ns) — evidence scalar-confirm-cont7364.log.gz — rotation cycle 7 started. Suite 1523/0 full revalidation. Next: ref census rotation + continued pins — perspective/frustum/invertM oracles or fresh seam probes.

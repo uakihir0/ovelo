@@ -3320,6 +3320,7 @@ fn farr_write(vm: &mut Vm, v: &V, off: &V, m: &[f32]) {
 
 #[cfg(test)]
 mod tests {
+    use crate::{V, Vm};
     /// GL matrix pin (cont.7342): column-major multiply correctness —
     /// a transposed mul silently mirrors every rendered frame.
     /// identity is neutral, and a translation matrix must move points
@@ -3354,5 +3355,117 @@ mod tests {
         assert_eq!(argb(&[0.0, 1.0, 0.0, 1.0]), 0xFF00FF00, "green");
         assert_eq!(argb(&[0.0, 0.0, 1.0, 0.0]), 0x000000FF, "blue zero alpha");
         assert_eq!(argb(&[2.0, -1.0, 0.5, 1.0]), 0xFFFF0080, "clamped + rounded");
+    }
+
+
+    /// Matrix oracle pins (cont.7364) through the real matrix_call
+    /// dispatch: orthoM center-mapping, rotateM z-rotation, multiplyMM
+    /// composition — libGDX/game rendering depends on exact
+    /// column-major conventions here.
+    fn mvmem() -> Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    fn fmats(vm: &mut Vm) -> (u32, u32, u32) {
+        let mk = |vm: &mut Vm| {
+            vm.heap.alloc(crate::value::Obj::Array {
+                elem: "F".to_string(),
+                data: vec![V::F32(0.0); 16],
+            })
+        };
+        (mk(vm), mk(vm), mk(vm))
+    }
+
+    fn mread(vm: &Vm, h: u32) -> [f32; 16] {
+        match vm.heap.get(h) {
+            Some(crate::value::Obj::Array { data, .. }) => {
+                let mut out = [0.0f32; 16];
+                for (i, v) in data.iter().take(16).enumerate() {
+                    out[i] = super::f32v(v);
+                }
+                out
+            }
+            other => panic!("not array: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn orthom_maps_center_to_origin() {
+        let mut vm = mvmem();
+        let (m, _, _) = fmats(&mut vm);
+        // orthoM(m, 0, 0,2, 0,2, 0,2) — center of the volume is
+        // (1, 1, -1) in eye space (GL looks down -z) and must map to
+        // the clip-space origin.
+        super::matrix_call(
+            &mut vm,
+            "orthoM",
+            &[
+                V::Ref(m),
+                V::I32(0),
+                V::F32(0.0),
+                V::F32(2.0),
+                V::F32(0.0),
+                V::F32(2.0),
+                V::F32(0.0),
+                V::F32(2.0),
+            ],
+        );
+        let mm = mread(&vm, m);
+        // column-major apply: clip = M * v
+        let v = [1.0f32, 1.0, -1.0, 1.0];
+        let mut c = [0.0f32; 4];
+        for row in 0..4 {
+            c[row] = mm[row] * v[0] + mm[4 + row] * v[1] + mm[8 + row] * v[2] + mm[12 + row] * v[3];
+        }
+        assert!(c[0].abs() < 1e-6 && c[1].abs() < 1e-6 && c[2].abs() < 1e-6, "center -> origin: {c:?}");
+        assert!((c[3] - 1.0).abs() < 1e-6, "w preserved: {c:?}");
+    }
+
+    #[test]
+    fn setrotatem_z90_rotates_x_to_y() {
+        let mut vm = mvmem();
+        let (m, _, _) = fmats(&mut vm);
+        // setRotateM(m, 0, 90deg, 0,0,1) — rotating (1,0,0) about z
+        // by 90 degrees counterclockwise yields (0,1,0).
+        super::matrix_call(
+            &mut vm,
+            "setRotateM",
+            &[V::Ref(m), V::I32(0), V::F32(90.0), V::F32(0.0), V::F32(0.0), V::F32(1.0)],
+        );
+        let mm = mread(&vm, m);
+        let v = [1.0f32, 0.0, 0.0, 1.0];
+        let mut c = [0.0f32; 4];
+        for row in 0..4 {
+            c[row] = mm[row] * v[0] + mm[4 + row] * v[1] + mm[8 + row] * v[2] + mm[12 + row] * v[3];
+        }
+        assert!(c[0].abs() < 1e-5, "x vanishes: {c:?}");
+        assert!((c[1] - 1.0).abs() < 1e-5, "y becomes 1: {c:?}");
+        assert!(c[2].abs() < 1e-5, "z stays 0: {c:?}");
+    }
+
+    #[test]
+    fn multiplymm_composes_translations() {
+        let mut vm = mvmem();
+        let (a, b, r) = fmats(&mut vm);
+        // identity both, then translateM(a, x+2) and translateM(b, x+3)
+        super::matrix_call(&mut vm, "setIdentityM", &[V::Ref(a), V::I32(0)]);
+        super::matrix_call(&mut vm, "setIdentityM", &[V::Ref(b), V::I32(0)]);
+        // translateM(m, offset, x, y, z) post-multiplies the translation
+        super::matrix_call(&mut vm, "translateM", &[V::Ref(a), V::I32(0), V::F32(2.0), V::F32(0.0), V::F32(0.0)]);
+        super::matrix_call(&mut vm, "translateM", &[V::Ref(b), V::I32(0), V::F32(3.0), V::F32(0.0), V::F32(0.0)]);
+        // r = a * b — offsets add to x+5 at column 3
+        super::matrix_call(&mut vm, "multiplyMM", &[V::Ref(r), V::I32(0), V::Ref(a), V::I32(0), V::Ref(b), V::I32(0)]);
+        let mm = mread(&vm, r);
+        assert!((mm[12] - 5.0).abs() < 1e-5, "composed x-offset 5: {}", mm[12]);
+        assert!((mm[0] - 1.0).abs() < 1e-6 && (mm[5] - 1.0).abs() < 1e-6, "unit axes");
     }
 }
