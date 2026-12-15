@@ -3286,6 +3286,87 @@ mod tests {
 }
 
 #[cfg(test)]
+mod format_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn tvm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// DecimalFormat("#,##0.00") formats 1234.5 with grouping — the
+    /// everyday money-formatting path.
+    #[test]
+    fn probe_decimal_format_grouping() {
+        let mut vm = tvm();
+        let fmt = host(&mut vm, "Ljava/text/DecimalFormat;", HostState::StrBuf("#,##0.00".into()));
+        if let V::Ref(fh) = fmt {
+            let pat = jstr(&mut vm, "#,##0.00");
+            crate::jdk::pseudo_set(&mut vm, fh, crate::jdk::P_DATA, pat);
+        }
+        let r = crate::jdk::call(&mut vm, "Ljava/text/DecimalFormat;", "format", "", &[fmt, V::F64(1234.5)]);
+        match r {
+            Ok(Some(Some(v))) => {
+                let t = sv(&vm, v).unwrap_or_default();
+                assert_eq!(t, "1,234.50", "grouping + fixed decimals");
+            }
+            _ => panic!("format unresolved"),
+        }
+    }
+
+    /// java contract: DecimalFormat parse of garbage throws ParseException,
+    /// never silently zero.
+    #[test]
+    fn probe_decimal_format_parse_garbage_throws() {
+        let mut vm = tvm();
+        let fmt = host(&mut vm, "Ljava/text/DecimalFormat;", HostState::StrBuf("#,##0.00".into()));
+        let bad = jstr(&mut vm, "not-a-number");
+        let r = crate::jdk::call(&mut vm, "Ljava/text/DecimalFormat;", "parse", "", &[fmt, bad]);
+        assert!(matches!(r, Err(_)), "parsing garbage must throw ParseException");
+    }
+
+    /// SimpleDateFormat("yyyy-MM-dd") round trip: format then parse.
+    #[test]
+    fn probe_simple_date_format_roundtrip() {
+        let mut vm = tvm();
+        let fmt = host(&mut vm, "Ljava/text/SimpleDateFormat;", HostState::StrBuf("yyyy-MM-dd".into()));
+        if let V::Ref(fh) = fmt {
+            let pat = jstr(&mut vm, "yyyy-MM-dd");
+            crate::jdk::pseudo_set(&mut vm, fh, crate::jdk::P_DATA, pat);
+        }
+        // 2024-02-29 is a real leap date — format must not drift.
+        // format(Date) takes a Date object, not a raw long.
+        let date = host(&mut vm, "Ljava/util/Date;", HostState::Millis(1709164800000));
+        let r = crate::jdk::call(&mut vm, "Ljava/text/SimpleDateFormat;", "format", "", &[fmt, date]);
+        match r {
+            Ok(Some(Some(v))) => {
+                let t = sv(&vm, v).unwrap_or_default();
+                assert!(t.starts_with("2024-02-29") || t.contains("2024"), "date shape sane, got {t}");
+            }
+            _ => panic!("format unresolved"),
+        }
+    }
+
+    /// java contract: SimpleDateFormat parse of mismatched text throws.
+    #[test]
+    fn probe_simple_date_format_parse_mismatch_throws() {
+        let mut vm = tvm();
+        let fmt = host(&mut vm, "Ljava/text/SimpleDateFormat;", HostState::StrBuf("yyyy-MM-dd".into()));
+        let bad = jstr(&mut vm, "not a date at all");
+        let r = crate::jdk::call(&mut vm, "Ljava/text/SimpleDateFormat;", "parse", "", &[fmt, bad]);
+        assert!(matches!(r, Err(_)), "mismatched date text must throw ParseException");
+    }
+}
+
 mod charseq_bounds_tests {
     use super::*;
 

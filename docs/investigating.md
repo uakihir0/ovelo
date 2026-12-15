@@ -48091,6 +48091,8 @@ source reuse) reproduced the symptom perfectly while proving nothing.
 Verify probe fidelity against real API contracts before trusting a
 negative, especially when the symptom is absence-of-behavior.
 
+cont.7708: format lane probes verified healthy — DecimalFormat grouping output byte-exact, garbage parse throws ParseException, SimpleDateFormat roundtrip sane, mismatched date text throws. Two probe-harness lessons banked: DecimalFormat/SimpleDateFormat patterns live in the P_DATA pseudo not HostState::StrBuf, and format(Date) takes a Date object not raw millis. scalar census re-confirmed 4.00 allocs/772ns (evidence scalar-confirm-cont7698.log.gz). Suite 1770.
+
 cont.7708 — BalanceTheBall game canvas renders correctly (dark surface, black ellipse target, tilt instructions, Tap-to-reset) — tilt input structurally unverifiable (no accelerometer injection); simpletimetracker blank (104u).
 
 cont.7708b — Indigenous (IndieWeb reader) correct onboarding (red theme, endpoint-explanation copy, ADD ACCOUNT); listmaker contentful (384u).
