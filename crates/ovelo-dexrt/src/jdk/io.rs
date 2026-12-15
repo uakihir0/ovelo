@@ -22257,6 +22257,104 @@ fn aes_ctr_crypt(key: &[u8], iv: &[u8], data: &[u8]) -> Option<Vec<u8>> {
     Some(out)
 }
 
+/// AES-CFB128 (full-block feedback, the JCA "AES/CFB/NoPadding"
+/// default): encrypt feeds back the ciphertext, decrypt feeds back the
+/// input — no padding, stream-oriented, partial final blocks allowed.
+fn aes_cfb_crypt(key: &[u8], iv: &[u8], data: &[u8], encrypt: bool) -> Option<Vec<u8>> {
+    use aes::cipher::{BlockEncrypt, KeyInit};
+    if iv.len() != 16 {
+        return None;
+    }
+    let mut feedback = [0u8; 16];
+    feedback.copy_from_slice(iv);
+    let mut out = Vec::with_capacity(data.len());
+    macro_rules! run {
+        ($cipher:expr) => {{
+            for chunk in data.chunks(16) {
+                let mut b = feedback.into();
+                $cipher.encrypt_block(&mut b);
+                let ks: [u8; 16] = b.into();
+                let mut ct_block = [0u8; 16];
+                for (i, &byte) in chunk.iter().enumerate() {
+                    let x = byte ^ ks[i];
+                    ct_block[i] = x;
+                    out.push(x);
+                }
+                feedback = if encrypt {
+                    // full ciphertext feedback; partial final blocks
+                    // never feed forward
+                    if chunk.len() == 16 { ct_block } else { feedback }
+                } else {
+                    // decrypt feeds back the INPUT ciphertext
+                    if chunk.len() == 16 {
+                        let mut f = [0u8; 16];
+                        f.copy_from_slice(chunk);
+                        f
+                    } else {
+                        feedback
+                    }
+                };
+            }
+        }};
+    }
+    match key.len() {
+        16 => {
+            let c = aes::Aes128::new(key.into());
+            run!(c);
+        }
+        24 => {
+            let c = aes::Aes192::new(key.into());
+            run!(c);
+        }
+        32 => {
+            let c = aes::Aes256::new(key.into());
+            run!(c);
+        }
+        _ => return None,
+    }
+    Some(out)
+}
+
+/// AES-OFB: keystream iterates E(feedback) internally, symmetric xor —
+/// no padding, partial blocks allowed.
+fn aes_ofb_crypt(key: &[u8], iv: &[u8], data: &[u8]) -> Option<Vec<u8>> {
+    use aes::cipher::{BlockEncrypt, KeyInit};
+    if iv.len() != 16 {
+        return None;
+    }
+    let mut feedback = [0u8; 16];
+    feedback.copy_from_slice(iv);
+    let mut out = Vec::with_capacity(data.len());
+    macro_rules! run {
+        ($cipher:expr) => {{
+            for chunk in data.chunks(16) {
+                let mut b = feedback.into();
+                $cipher.encrypt_block(&mut b);
+                feedback = b.into();
+                for (i, &byte) in chunk.iter().enumerate() {
+                    out.push(byte ^ feedback[i]);
+                }
+            }
+        }};
+    }
+    match key.len() {
+        16 => {
+            let c = aes::Aes128::new(key.into());
+            run!(c);
+        }
+        24 => {
+            let c = aes::Aes192::new(key.into());
+            run!(c);
+        }
+        32 => {
+            let c = aes::Aes256::new(key.into());
+            run!(c);
+        }
+        _ => return None,
+    }
+    Some(out)
+}
+
 /// Block-accurate AES for ECB/CBC with NoPadding or PKCS7 semantics.
 /// Tink's CMAC subkey derivation encrypts a single zero block through
 /// AES/ECB/NoPadding and requires exactly one block back — routing that
@@ -23069,6 +23167,10 @@ pub(crate) fn cipher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Opti
                     let no_padding = padding.starts_with("NOPADDING");
                     if mode == "CTR" {
                         aes_ctr_crypt(&key, &iv, &data).unwrap_or_default()
+                    } else if mode == "CFB" {
+                        aes_cfb_crypt(&key, &iv, &data, encrypt).unwrap_or_default()
+                    } else if mode == "OFB" {
+                        aes_ofb_crypt(&key, &iv, &data).unwrap_or_default()
                     } else if mode == "ECB" || no_padding {
                         match aes_block_crypt(&key, &iv, &data, encrypt, mode == "ECB", no_padding) {
                             Some(o) => o,
@@ -38242,6 +38344,72 @@ mod aes_kat_tests {
             other => panic!("decrypt failed: err={}", other.is_err()),
         };
         assert_eq!(rt, b"attack at dawn!", "PBE roundtrip");
+    }
+
+    /// AES-CFB/OFB oracles (cont.7426): openssl aes-128-cfb/-ofb
+    /// byte-exact for key 00112233445566778899aabbccddeeff iv
+    /// 0102030405060708090a0b0c0d0e0f10 over "cfb and ofb test data!"
+    /// — payment SDKs and enterprise DRM use the stream modes.
+    #[test]
+    fn aes_cfb_ofb_match_openssl_oracles() {
+        use crate::V;
+        let key = hex("00112233445566778899aabbccddeeff");
+        let iv = hex("0102030405060708090a0b0c0d0e0f10");
+        let pt = b"cfb and ofb test data!";
+        for (mode, expect) in [
+            ("CFB", "dc034b9e0c1b378b88d28268b23e42410826d0e97a15"),
+            ("OFB", "dc034b9e0c1b378b88d28268b23e42413c06a2659ba6"),
+        ] {
+            let ct = if mode == "CFB" {
+                super::aes_cfb_crypt(&key, &iv, pt, true).expect("cfb encrypt")
+            } else {
+                super::aes_ofb_crypt(&key, &iv, pt).expect("ofb encrypt")
+            };
+            assert_eq!(ct, hex(expect), "{mode} openssl oracle");
+            let rt = if mode == "CFB" {
+                super::aes_cfb_crypt(&key, &iv, &ct, false).expect("cfb decrypt")
+            } else {
+                super::aes_ofb_crypt(&key, &iv, &ct).expect("ofb decrypt")
+            };
+            assert_eq!(rt, pt, "{mode} roundtrip");
+        }
+        // cipher-level dispatch for the transformation strings
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let key_h = crate::jdk::host(&mut vm, "Ljavax/crypto/spec/SecretKeySpec;", crate::HostState::Key {
+            algorithm: "AES".to_string(),
+            bytes: key.clone(),
+        });
+        let iv_arr = vm.heap.alloc(crate::Obj::Array {
+            elem: "B".into(),
+            data: iv.iter().map(|&b| V::I32(b as i32)).collect(),
+        });
+        let xv = crate::jdk::jstr(&mut vm, "AES/CFB/NoPadding");
+        let cipher = match crate::jdk::call(&mut vm, "Ljavax/crypto/Cipher;", "getInstance", "(Ljava/lang/String;)Ljavax/crypto/Cipher;", &[xv]) {
+            Ok(Some(Some(v))) => v,
+            other => panic!("cfb getInstance: err={}", other.is_err()),
+        };
+        super::cipher_call(&mut vm, "init", &[cipher, V::I32(1), key_h, V::Ref(iv_arr)]).map_err(|_| "init").unwrap();
+        let pt_arr = vm.heap.alloc(crate::Obj::Array {
+            elem: "B".into(),
+            data: pt.iter().map(|&b| V::I32(b as i32)).collect(),
+        });
+        let ct = match super::cipher_call(&mut vm, "doFinal", &[cipher, V::Ref(pt_arr)]) {
+            Ok(Some(Some(V::Ref(h)))) => match vm.heap.get(h) {
+                Some(crate::Obj::Array { data, .. }) => data.iter().map(|v| crate::jdk::i32v(*v) as u8).collect::<Vec<u8>>(),
+                _ => panic!("ct"),
+            },
+            other => panic!("cfb doFinal: err={}", other.is_err()),
+        };
+        assert_eq!(ct, hex("dc034b9e0c1b378b88d28268b23e42410826d0e97a15"), "cipher-level CFB oracle");
     }
 
     /// RSA-OAEP oracles (cont.7425): openssl pkeyutl OAEP ciphertexts
