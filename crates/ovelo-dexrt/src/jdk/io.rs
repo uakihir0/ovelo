@@ -21779,6 +21779,65 @@ fn rc4_xor(key: &[u8], data: &[u8]) -> Vec<u8> {
     out
 }
 
+/// Blowfish CBC/ECB (cont.7432): legacy games and DRM modules use
+/// Blowfish/ECB/PKCS5Padding — same 8-byte block shape as DES. Keys are
+/// variable 4..=56 bytes.
+fn bf_cbc_encrypt(key: &[u8], iv: &[u8], data: &[u8]) -> Option<Vec<u8>> {
+    use cipher::{block_padding::Pkcs7, BlockEncryptMut, KeyIvInit};
+    if iv.len() != 8 || !(4..=56).contains(&key.len()) {
+        return None;
+    }
+    let enc = cbc::Encryptor::<blowfish::Blowfish>::new_from_slices(key, iv).ok()?;
+    Some(enc.encrypt_padded_vec_mut::<Pkcs7>(data))
+}
+
+fn bf_cbc_decrypt(key: &[u8], iv: &[u8], data: &[u8]) -> Option<Vec<u8>> {
+    use cipher::{block_padding::Pkcs7, BlockDecryptMut, KeyIvInit};
+    if iv.len() != 8 || data.is_empty() || data.len() % 8 != 0 || !(4..=56).contains(&key.len()) {
+        return None;
+    }
+    let dec = cbc::Decryptor::<blowfish::Blowfish>::new_from_slices(key, iv).ok()?;
+    dec.decrypt_padded_vec_mut::<Pkcs7>(data).ok()
+}
+
+fn bf_ecb_crypt(key: &[u8], data: &[u8], encrypt: bool) -> Option<Vec<u8>> {
+    use cipher::{BlockDecrypt, BlockEncrypt, KeyInit};
+    if !(4..=56).contains(&key.len()) {
+        return None;
+    }
+    if encrypt {
+        let mut padded = data.to_vec();
+        let pad = 8 - (padded.len() % 8);
+        padded.extend(std::iter::repeat(pad as u8).take(pad));
+        let mut out = padded;
+        let c: blowfish::Blowfish = blowfish::Blowfish::new_from_slice(key).ok()?;
+        for chunk in out.chunks_exact_mut(8) {
+            let block = cipher::generic_array::GenericArray::from_mut_slice(chunk);
+            c.encrypt_block(block);
+        }
+        Some(out)
+    } else {
+        if data.is_empty() || data.len() % 8 != 0 {
+            return None;
+        }
+        let mut out = data.to_vec();
+        let c: blowfish::Blowfish = blowfish::Blowfish::new_from_slice(key).ok()?;
+        for chunk in out.chunks_exact_mut(8) {
+            let block = cipher::generic_array::GenericArray::from_mut_slice(chunk);
+            c.decrypt_block(block);
+        }
+        let pad = *out.last()? as usize;
+        if pad == 0 || pad > 8 || out.len() < pad {
+            return None;
+        }
+        if out[out.len() - pad..].iter().any(|&b| b as usize != pad) {
+            return None;
+        }
+        out.truncate(out.len() - pad);
+        Some(out)
+    }
+}
+
 /// PKCS#12 PFX extraction (cont.7418): parse the openssl-modern shape —
 /// PBES2 with PBKDF2 + AES-CBC for both the shrouded keybag and the
 /// encryptedData cert container. Legacy 3DES/RC2 PBE honest-rejects
@@ -22758,6 +22817,7 @@ pub(crate) fn cipher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Opti
                     || probe.starts_with("PBE")
                     || probe.starts_with("ARCFOUR")
                     || probe.starts_with("RC4")
+                    || probe.starts_with("BLOWFISH")
             };
             if !family_known {
                 return Err(vm.throw_builtin(
@@ -22799,7 +22859,7 @@ pub(crate) fn cipher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Opti
                         state: HostState::Cipher { algorithm, .. },
                         ..
                     }) => {
-                        if algorithm.starts_with("DES") {
+                        if algorithm.starts_with("DES") || algorithm.starts_with("BLOWFISH") {
                             8
                         } else {
                             16
@@ -22830,6 +22890,8 @@ pub(crate) fn cipher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Opti
                             matches!(key.len(), 16 | 24 | 32)
                         } else if algorithm.to_lowercase().contains("chacha") {
                             key.len() == 32
+                        } else if algorithm.starts_with("BLOWFISH") {
+                            (4..=56).contains(&key.len())
                         } else if algorithm.starts_with("DESEDE") {
                             matches!(key.len(), 16 | 24)
                         } else if algorithm.starts_with("DES") {
@@ -22887,7 +22949,7 @@ pub(crate) fn cipher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Opti
                             state: HostState::Cipher { algorithm, .. },
                             ..
                         }) => {
-                            if algorithm.starts_with("DES") {
+                            if algorithm.starts_with("DES") || algorithm.starts_with("BLOWFISH") {
                                 8usize
                             } else if algorithm.contains("GCM")
                                 || algorithm.to_lowercase().contains("chacha")
@@ -23100,6 +23162,28 @@ pub(crate) fn cipher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Opti
                     }
                     let out = rc4_xor(&key, &data);
                     return Ok(Some(Some(byte_arr(vm, &out))));
+                }
+                // Blowfish (cont.7432) — 8-byte blocks, CBC/ECB, PKCS7.
+                if algo.starts_with("BLOWFISH") {
+                    let ecb = algo.contains("ECB") || !algo.contains("CBC");
+                    let out = if ecb {
+                        bf_ecb_crypt(&key, &data, encrypt)
+                    } else if encrypt {
+                        bf_cbc_encrypt(&key, &iv, &data)
+                    } else {
+                        bf_cbc_decrypt(&key, &iv, &data)
+                    };
+                    return match out {
+                        Some(bytes) => Ok(Some(Some(byte_arr(vm, &bytes)))),
+                        None if encrypt => Err(vm.throw_builtin(
+                            "Ljavax/crypto/IllegalBlockSizeException;",
+                            "Blowfish encryption failed — bad key/iv",
+                        )),
+                        None => Err(vm.throw_builtin(
+                            "Ljavax/crypto/BadPaddingException;",
+                            "Blowfish decryption failed — bad padding or key",
+                        )),
+                    };
                 }
                 // DES/3DES (cont.7423): legacy enterprise/banking cipher.
                 // Modes CBC (iv required) and ECB; PKCS5/PKCS7 are the
@@ -38702,6 +38786,91 @@ mod aes_kat_tests {
         assert_eq!(ok, 1, "NONEwithECDSA roundtrip — no double hashing");
     }
 
+    /// Blowfish oracles (cont.7432): openssl enc -bf-cbc/-bf-ecb
+    /// byte-exact for key 0123456789abcdeffedcba9876543210 over
+    /// "attack at dawn!" — legacy games and DRM modules encrypt assets
+    /// with Blowfish/ECB/PKCS5Padding.
+    #[test]
+    fn blowfish_matches_openssl_oracles() {
+        use crate::V;
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let key = hex("0123456789abcdeffedcba9876543210");
+        let iv8 = hex("0102030405060708");
+        for (xform, expect) in [
+            ("Blowfish/CBC/PKCS5Padding", "8dc86f96d423d9867c45252504c11ce0"),
+            ("Blowfish/ECB/PKCS5Padding", "c89fa10a5cb8969e4325004343ab1e85"),
+        ] {
+            let key_h = crate::jdk::host(&mut vm, "Ljavax/crypto/spec/SecretKeySpec;", crate::HostState::Key {
+                algorithm: "Blowfish".to_string(),
+                bytes: key.clone(),
+            });
+            let iv_arr = vm.heap.alloc(crate::Obj::Array {
+                elem: "B".into(),
+                data: iv8.iter().map(|&b| V::I32(b as i32)).collect(),
+            });
+            let xv = crate::jdk::jstr(&mut vm, xform);
+            let cipher = match crate::jdk::call(&mut vm, "Ljavax/crypto/Cipher;", "getInstance", "(Ljava/lang/String;)Ljavax/crypto/Cipher;", &[xv]) {
+                Ok(Some(Some(v))) => v,
+                other => panic!("gi {xform}: err={}", other.is_err()),
+            };
+            let init_args = if xform.contains("CBC") {
+                vec![cipher, V::I32(1), key_h, V::Ref(iv_arr)]
+            } else {
+                vec![cipher, V::I32(1), key_h]
+            };
+            super::cipher_call(&mut vm, "init", &init_args).map_err(|_| "init").unwrap();
+            let pt_arr = vm.heap.alloc(crate::Obj::Array {
+                elem: "B".into(),
+                data: b"attack at dawn!".iter().map(|&b| V::I32(b as i32)).collect(),
+            });
+            let ct = match super::cipher_call(&mut vm, "doFinal", &[cipher, V::Ref(pt_arr)]) {
+                Ok(Some(Some(V::Ref(h)))) => match vm.heap.get(h) {
+                    Some(crate::Obj::Array { data, .. }) => data.iter().map(|v| crate::jdk::i32v(*v) as u8).collect::<Vec<u8>>(),
+                    _ => panic!("ct"),
+                },
+                other => panic!("doFinal {xform}: err={}", other.is_err()),
+            };
+            assert_eq!(ct, hex(expect), "{xform} openssl oracle");
+            // roundtrip
+            let xv2 = crate::jdk::jstr(&mut vm, xform);
+            let c2 = match crate::jdk::call(&mut vm, "Ljavax/crypto/Cipher;", "getInstance", "(Ljava/lang/String;)Ljavax/crypto/Cipher;", &[xv2]) {
+                Ok(Some(Some(v))) => v,
+                _ => panic!("c2"),
+            };
+            let iv_arr2 = vm.heap.alloc(crate::Obj::Array {
+                elem: "B".into(),
+                data: iv8.iter().map(|&b| V::I32(b as i32)).collect(),
+            });
+            let init2 = if xform.contains("CBC") {
+                vec![c2, V::I32(2), key_h, V::Ref(iv_arr2)]
+            } else {
+                vec![c2, V::I32(2), key_h]
+            };
+            super::cipher_call(&mut vm, "init", &init2).map_err(|_| "init2").unwrap();
+            let ct_arr = vm.heap.alloc(crate::Obj::Array {
+                elem: "B".into(),
+                data: ct.iter().map(|&b| V::I32(b as i32)).collect(),
+            });
+            let rt = match super::cipher_call(&mut vm, "doFinal", &[c2, V::Ref(ct_arr)]) {
+                Ok(Some(Some(V::Ref(h)))) => match vm.heap.get(h) {
+                    Some(crate::Obj::Array { data, .. }) => data.iter().map(|v| crate::jdk::i32v(*v) as u8).collect::<Vec<u8>>(),
+                    _ => panic!("rt"),
+                },
+                other => panic!("decrypt {xform}: err={}", other.is_err()),
+            };
+            assert_eq!(rt, b"attack at dawn!", "{xform} roundtrip");
+        }
+    }
+
     /// X25519 KeyAgreement oracle (cont.7431): pyca/cryptography RFC
     /// 7748 vectors — seedA 000102…1f with peer pubB derives the shared
     /// secret byte-exact, through both raw-32-byte and PKCS#8/SPKI
@@ -39118,7 +39287,7 @@ mod aes_kat_tests {
             methods: vec![],
         }]);
         let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
-        for unknown in ["Blowfish", "RC2/CBC/PKCS5Padding", "IDEA"] {
+        for unknown in ["RC2/CBC/PKCS5Padding", "IDEA"] {
             let xv = crate::jdk::jstr(&mut vm, unknown);
             let r = crate::jdk::call(
                 &mut vm,
@@ -39130,7 +39299,7 @@ mod aes_kat_tests {
             assert!(r.is_err(), "{unknown} must throw NoSuchAlgorithmException at getInstance");
         }
         // implemented families still construct
-        for known in ["AES/CBC/PKCS5Padding", "DESede/ECB/PKCS5Padding", "RSA/ECB/PKCS1Padding", "ChaCha20/Poly1305/NoPadding", "PBEWithMD5AndDES", "ARCFOUR", "RC4"] {
+        for known in ["AES/CBC/PKCS5Padding", "DESede/ECB/PKCS5Padding", "RSA/ECB/PKCS1Padding", "ChaCha20/Poly1305/NoPadding", "PBEWithMD5AndDES", "ARCFOUR", "RC4", "Blowfish/ECB/PKCS5Padding"] {
             let xv = crate::jdk::jstr(&mut vm, known);
             let r = crate::jdk::call(
                 &mut vm,
