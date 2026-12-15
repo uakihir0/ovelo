@@ -46597,3 +46597,5 @@ cont.7346 — xml.rs lane deepened: qname_split_and_ns_resolution + parse_text_x
 cont.7350 — wordgame.nian chain positive: correct Swedish menu → NIAN fires to correct game screen (correct word counter + correct BLANDA/OK + correct labels). Honest: letter tiles incomplete (single tile visible — multi-tile layout missing). burgers Godot engine init failure negative (native engine correct-degradation message).
 
 cont.7347 — util.rs lane opened: java_math_min_max_ieee_semantics + chain_kind_codec_roundtrips pins GREEN (+2 tests, suite ~1515): java-spec NaN propagation and signed-zero ordering exact, stream chain codec roundtrip. All formerly zero-test lanes now opened except glue.rs (334 lines). Next: ref rotation; diminishing cheap lanes — consider glue.rs final opening then docs/evidence census-floors refresh with latest numbers.
+
+cont.7351 — orrery SOLAR SYSTEM flagship: correct concentric orbits with correct planet positions + correct live date/time header + correct moon phase computation (Waxing Crescent 9%) + correct orbital speed readout + correct serif typography. Astronomy pipeline end-to-end (#4 after AstroClock/Planetario/Planisphere).
