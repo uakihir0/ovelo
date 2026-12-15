@@ -20858,6 +20858,140 @@ fn rsa_pkcs1_encrypt(spki_der: &[u8], plaintext: &[u8]) -> Option<Vec<u8>> {
     Some(out)
 }
 
+/// MGF1 mask generation (RFC 8017): hash-generic, counter-prefixed
+/// blocks concatenated to the requested length.
+fn mgf1(seed: &[u8], len: usize, sha256: bool) -> Vec<u8> {
+    use sha2::Digest as _;
+    let mut out = Vec::new();
+    let mut counter: u32 = 0;
+    while out.len() < len {
+        let block = if sha256 {
+            let mut h = sha2::Sha256::new();
+            h.update(seed);
+            h.update(counter.to_be_bytes());
+            h.finalize().to_vec()
+        } else {
+            let mut h = sha1::Sha1::new();
+            h.update(seed);
+            h.update(counter.to_be_bytes());
+            h.finalize().to_vec()
+        };
+        out.extend_from_slice(&block);
+        counter += 1;
+    }
+    out.truncate(len);
+    out
+}
+
+/// RSA-OAEP encryption (RFC 8017 EME-OAEP): the modern key-transport
+/// padding — RSA/ECB/OAEPWithSHA-256AndMGF1Padding is what current
+/// apps use for session-key wrap where PKCS#1 v1.5 is rejected by
+/// servers. Label is the empty string (the universal default).
+fn rsa_oaep_encrypt(spki_der: &[u8], plaintext: &[u8], sha256: bool) -> Option<Vec<u8>> {
+    use num_bigint::BigUint;
+    use sha2::Digest as _;
+    let (_, spki) = x509_parser::x509::SubjectPublicKeyInfo::from_der(spki_der).ok()?;
+    let x509_parser::public_key::PublicKey::RSA(rsa) = spki.parsed().ok()? else {
+        return None;
+    };
+    let n = BigUint::from_bytes_be(rsa.modulus);
+    let e = BigUint::from_bytes_be(rsa.exponent);
+    let k = n.bits().div_ceil(8) as usize;
+    let hlen = if sha256 { 32 } else { 20 };
+    if plaintext.len() + 2 * hlen + 2 > k {
+        return None;
+    }
+    let lhash = if sha256 {
+        sha2::Sha256::digest([]).to_vec()
+    } else {
+        sha1::Sha1::digest([]).to_vec()
+    };
+    // DB = lHash || PS || 0x01 || M
+    let mut db = lhash.clone();
+    db.extend(std::iter::repeat(0u8).take(k - plaintext.len() - 2 * hlen - 2));
+    db.push(0x01);
+    db.extend_from_slice(plaintext);
+    // random seed
+    let mut seed = vec![0u8; hlen];
+    match std::fs::File::open("/dev/urandom") {
+        Ok(mut f) => {
+            use std::io::Read as _;
+            if f.read_exact(&mut seed).is_err() {
+                return None;
+            }
+        }
+        _ => return None,
+    }
+    let db_mask = mgf1(&seed, k - hlen - 1, sha256);
+    let masked_db: Vec<u8> = db.iter().zip(db_mask.iter()).map(|(a, b)| a ^ b).collect();
+    let seed_mask = mgf1(&masked_db, hlen, sha256);
+    let masked_seed: Vec<u8> = seed.iter().zip(seed_mask.iter()).map(|(a, b)| a ^ b).collect();
+    let mut em = vec![0x00u8];
+    em.extend_from_slice(&masked_seed);
+    em.extend_from_slice(&masked_db);
+    let m = BigUint::from_bytes_be(&em);
+    if m >= n {
+        return None;
+    }
+    let c = m.modpow(&e, &n);
+    let cb = c.to_bytes_be();
+    if cb.len() > k {
+        return None;
+    }
+    let mut out = vec![0u8; k];
+    out[k - cb.len()..].copy_from_slice(&cb);
+    Some(out)
+}
+
+/// RSA-OAEP decryption: inverse encoding with full validation. Failure
+/// shapes collapse to None — padding oracles must not be distinguishable.
+fn rsa_oaep_decrypt(pkcs8_der: &[u8], ciphertext: &[u8], sha256: bool) -> Option<Vec<u8>> {
+    use num_bigint::BigUint;
+    use sha2::Digest as _;
+    let (nb, db) = pkcs8_rsa_private_key(pkcs8_der)?;
+    let n = BigUint::from_bytes_be(&nb);
+    let d = BigUint::from_bytes_be(&db);
+    let k = n.bits().div_ceil(8) as usize;
+    let hlen = if sha256 { 32 } else { 20 };
+    if ciphertext.len() != k || k < 2 * hlen + 2 {
+        return None;
+    }
+    let c = BigUint::from_bytes_be(ciphertext);
+    if c >= n {
+        return None;
+    }
+    let m = c.modpow(&d, &n);
+    let mb = m.to_bytes_be();
+    if mb.len() > k {
+        return None;
+    }
+    let mut em = vec![0u8; k];
+    em[k - mb.len()..].copy_from_slice(&mb);
+    if em[0] != 0x00 {
+        return None;
+    }
+    let masked_seed = &em[1..1 + hlen];
+    let masked_db = &em[1 + hlen..];
+    let seed_mask = mgf1(masked_db, hlen, sha256);
+    let seed: Vec<u8> = masked_seed.iter().zip(seed_mask.iter()).map(|(a, b)| a ^ b).collect();
+    let db_mask = mgf1(&seed, k - hlen - 1, sha256);
+    let dbv: Vec<u8> = masked_db.iter().zip(db_mask.iter()).map(|(a, b)| a ^ b).collect();
+    let lhash = if sha256 {
+        sha2::Sha256::digest([]).to_vec()
+    } else {
+        sha1::Sha1::digest([]).to_vec()
+    };
+    if dbv[..hlen] != lhash[..] {
+        return None;
+    }
+    // find the 0x01 separator after zero padding
+    let sep = dbv.iter().skip(hlen).position(|&b| b == 0x01)? + hlen;
+    if dbv[hlen..sep].iter().any(|&b| b != 0) {
+        return None;
+    }
+    Some(dbv[sep + 1..].to_vec())
+}
+
 /// ECDSA P-256 verification: the SPKI carries the uncompressed point,
 /// the signature arrives DER-encoded for the classic java algorithms or
 /// as fixed-width r‖s for the P1363 variants (jwt ES256 wire format).
@@ -21471,6 +21605,30 @@ fn des_cbc_decrypt(key: &[u8], iv: &[u8], data: &[u8], triple: bool) -> Option<V
         let dec = cbc::Decryptor::<des::Des>::new_from_slices(&key, iv).ok()?;
         dec.decrypt_padded_vec_mut::<Pkcs7>(data).ok()
     }
+}
+
+/// RC4/ARCFOUR stream cipher (cont.7425): KSA+PRGA, symmetric — legacy
+/// apps use Cipher.getInstance("ARCFOUR") or "RC4" for stream
+/// encryption. No padding, no iv; the cipher state streams, though the
+/// buffered-update design here applies it whole at doFinal, which is
+/// equivalent for a single-shot operation.
+fn rc4_xor(key: &[u8], data: &[u8]) -> Vec<u8> {
+    let mut s: [u8; 256] = std::array::from_fn(|i| i as u8);
+    let mut j = 0usize;
+    for i in 0..256 {
+        j = (j + s[i] as usize + key[i % key.len()] as usize) % 256;
+        s.swap(i, j);
+    }
+    let mut out = Vec::with_capacity(data.len());
+    let (mut a, mut b) = (0usize, 0usize);
+    for &byte in data {
+        a = (a + 1) % 256;
+        b = (b + s[a] as usize) % 256;
+        s.swap(a, b);
+        let k = s[(s[a] as usize + s[b] as usize) % 256];
+        out.push(byte ^ k);
+    }
+    out
 }
 
 /// PKCS#12 PFX extraction (cont.7418): parse the openssl-modern shape —
@@ -22352,6 +22510,8 @@ pub(crate) fn cipher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Opti
                     || probe.starts_with("RSA")
                     || probe.to_lowercase().starts_with("chacha")
                     || probe.starts_with("PBE")
+                    || probe.starts_with("ARCFOUR")
+                    || probe.starts_with("RC4")
             };
             if !family_known {
                 return Err(vm.throw_builtin(
@@ -22683,6 +22843,18 @@ pub(crate) fn cipher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Opti
                     ),
                     _ => (Vec::new(), Vec::new(), true, Vec::new(), String::new(), true),
                 };
+                // RC4/ARCFOUR stream cipher (cont.7425) — symmetric xor,
+                // no padding or iv.
+                if algo.starts_with("RC4") || algo.starts_with("ARCFOUR") {
+                    if key.is_empty() {
+                        return Err(vm.throw_builtin(
+                            "Ljava/security/InvalidKeyException;",
+                            "RC4 key required",
+                        ));
+                    }
+                    let out = rc4_xor(&key, &data);
+                    return Ok(Some(Some(byte_arr(vm, &out))));
+                }
                 // DES/3DES (cont.7423): legacy enterprise/banking cipher.
                 // Modes CBC (iv required) and ECB; PKCS5/PKCS7 are the
                 // same padding at 8-byte block size.
@@ -22720,6 +22892,28 @@ pub(crate) fn cipher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Opti
                 // Decryption requires private material Android apps
                 // almost never hold in software — honest failure.
                 if algo.starts_with("RSA") {
+                    // OAEP transformations (RSA/ECB/OAEPWithSHA-256AndMGF1Padding
+                    // and the SHA-1 default variant) — modern key transport.
+                    if algo.contains("OAEP") {
+                        let sha256 = algo.contains("SHA-256") || algo.contains("SHA256");
+                        return if encrypt {
+                            match rsa_oaep_encrypt(&key, &data, sha256) {
+                                Some(ct) => Ok(Some(Some(byte_arr(vm, &ct)))),
+                                None => Err(vm.throw_builtin(
+                                    "Ljavax/crypto/IllegalBlockSizeException;",
+                                    "OAEP input too long or key unparseable",
+                                )),
+                            }
+                        } else {
+                            match rsa_oaep_decrypt(&key, &data, sha256) {
+                                Some(pt) => Ok(Some(Some(byte_arr(vm, &pt)))),
+                                None => Err(vm.throw_builtin(
+                                    "Ljavax/crypto/BadPaddingException;",
+                                    "OAEP decryption failed",
+                                )),
+                            }
+                        };
+                    }
                     if !encrypt {
                         let key_der = key.clone();
                         match rsa_pkcs1_decrypt(&key_der, &data) {
@@ -38050,6 +38244,160 @@ mod aes_kat_tests {
         assert_eq!(rt, b"attack at dawn!", "PBE roundtrip");
     }
 
+    /// RSA-OAEP oracles (cont.7425): openssl pkeyutl OAEP ciphertexts
+    /// of "secret42" must decrypt byte-exact through the runtime —
+    /// OAEPWithSHA-256AndMGF1Padding is the modern key-transport shape
+    /// servers demand where v1.5 is rejected. Encryption is randomized
+    /// by design, so the forward direction pins through roundtrip.
+    #[test]
+    fn rsa_oaep_decrypts_openssl_ciphertexts() {
+        let pkcs8 = hex("308204bd020100300d06092a864886f70d0101010500048204a7308204a30201000282010100f6c458aecfca9f8c259b59c4d8ec41ddc881dda691dadbb8d1fafe357301cc6e3f75d67949de00d35457a75ea853227e980e01b6ddff700f02fcf3e98fe233d3e18ac7e51771d9b81841a31b8aba36c453deb3b421661bcf87036d38efa9b3aca1b09e96b2bbeaeca4e55e67e4d29b4a295b29b57e5c0381e84d9cc65711117c1eeaaf198beee997b8178f785b65771cc3eb7fb2b79a514b12042879497b974579dbf124df1da1670d0dac4e09a3f9ddce07ff10448c5b90ba6e51d077aec75b242d78f3c2c2f2392243db37ee181c77eda9cfce836de10010433a015051311552247954c7ba0ef280c5a2b14e6451f97b4da6971d336a9be3c2b1df2c8081eb02030100010282010008daffd3274d8778827ab24a25fe2358afbc139eedee75b4f85e64c66fb044fa406f536b75fe704049cab40cc5227a0c4788ec928a21cc6aad7ea182bfc819e6095ab854d876659e345d357f64d05f59e92806a69d7ba59546d0f0ce9f4325a2cbe45a8ee077ffeb85d48282a5f4d1721adf427e58bc14e02425df288d442e89f3917389e6bc1c73633fe822fed2a408dba61251bdac13ccdb8247fc6a76c886e6c343868590abfe9b53013f48985197999cd215380d5f7661acb6e82c01b0449ed3fb41f6ec69dc7ad0b7b75984d39acbe1b0639c9f1a17070202bbcc0f6f5424e82284a83db5ee6b0ad453061922b0036c62674727d1fb6bb6e3ecbc1340f902818100fddc35197fb4fae1ce5b2f22d4cd3a5c2e03d1f4dbdda61cda2a09c957b5edeb8ecf4980b4dee65e2c246bf4f3f3c73c01406474704ba905b1cc715d7515da1cb238719de468f54d2bc68041a0293382fdf48db95d6c1f3b2b98bcccebfc32001eeec3e7b022b38cff401a0c54d0ea06b848d3cd7cece025d7b4fc9239f93f0502818100f8d8d5399190fe0d029d6bba33750c2e93013b189fef931dbf86c3b8b6596f32878ed6dfde036896d8be357a6cf39e2b55475578109d9d6ff635ed6a2fe8e6d5b48df82620361b3d86dd9d42953202abc06e066e5b97a0d9e7fd5232dbfeca99c4f9f745a308ee607879c4e6b49c133f259ff820fcc998d58ea7c936ddc9302f02818100cb051d02337bcd5860ebd39a8b8d45ab0ab1cb6b839a938a677f4f2c5295109d5e2cb09fda06993d9f17d1aea89ac12f5fe0db75b3890eb79b25e153d89b8d3f7dd85e24e3d27cbb26d32d274eab24a311ee4e997bf94850cde0ecbd05cd3f3f917d69f71489ec064aec3ce8b7bc0c2d2b9c32a717cd68c55ae94744ba5076f10281807068624912fc5006487c1bc18ca4fecfbb0fff45ec59283773e0c86093de6a6084e37d24bb010729bcd68f09b25589c941486bcf44922e1ff933fafed08d805860ab10c10823e8c22e3dc55fe24d28efb488fed6b3011763d76b92c9ee9e759e686011d69f02d5cb3620ab551b98b508fd51f99fcd10b3bd24279eb8ee0e8779028180466f7d4d7e487c6726363926077b4df992b43fa7c1487218dcb192912159a914d7fd3fc7d8cd4286084d081bc7a7d91601cde5ba71cc9b567208b24ebbd39e04a2312c006388b6f19ebe4a91d53fc8e3077641e2118274e899fba0b081ab8a91ec328f273d4081593cf3f072c464b6dd29869033d1c90be5d3181f23aa20c9dd");
+        // openssl pkeyutl -pkeyopt rsa_padding_mode:oaep rsa_oaep_md:sha256
+        let ct256 = hex("ae20a6e94c695506d8ed87a4774ae6eef161204cfaddff4677a5e8d2ab4b873dd043f8d16422f1c81e28efdae4c143aacbf90a4a73199ad1b336ec37b216bfc11e14c86a795c089c50d082a36edf79ec3c695c0b237374565af882594a82f0cb50102843b0350eb6661ad99ca349bc758310ab8aaf570d8db87ab2341f301dc97c19a759f0a185f3b6be9a649cc4d186b67cbf57528878da9c26de804525fef0f30ca32b5a6571f25352361498db716eb8c17a870dd0c479abb9c3bc48ad2aee8f7d11aacf90662a5df5d10c59cd0dd03ef9fccc7e845117ea1b265e25c9f551547e5e0ea2c8414f19530092c2860f2c849b597659dc240ca7fe45e36e793b9a");
+        let pt = super::rsa_oaep_decrypt(&pkcs8, &ct256, true).expect("oaep-256 decrypt");
+        assert_eq!(pt, b"secret42", "OAEP-SHA256 openssl interop");
+        // sha1 variant
+        let ct1 = hex("c595f8bd5091ccbebb964fc866354b2dcb7f26ad41c9dd5a9ed169ee6f09f26ab9e62f08976928c2de62f92ece09614d70ddd9d386761dae04c7b9ff5bc54fc819f4970184b0aed626d7607a2c60f3427a737a4b012912de279602ad167315a589decfb64a8ffdd7783cc44deab9510579d1c5f049d6fc95ab9e3b28b9ec9870d4223b705dcca7438654a0b0904057add9cbfeaf360b57c03184a75496bb6071b220144fe3b4ff0b656598bada316d085ac0591ec5b3b83c59ffd905d708698d3bf0ed31e10ce72606f11c53e0dba7db39c5bb58227f4c8f527749ddc9889707e3e336effc51ac3b25a70c0d5c502e1edc722c7b9199391742aa516b40648b4f");
+        let pt = super::rsa_oaep_decrypt(&pkcs8, &ct1, false).expect("oaep-1 decrypt");
+        assert_eq!(pt, b"secret42", "OAEP-SHA1 openssl interop");
+    }
+
+    /// OAEP end-to-end through the cipher dispatch: encrypt with the
+    /// SPKI through RSA/ECB/OAEPWithSHA-256AndMGF1Padding then decrypt
+    /// with the private key — the exact shape session-key wrap uses.
+    #[test]
+    fn rsa_oaep_cipher_roundtrip_through_dispatch() {
+        use crate::V;
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let pkcs8 = hex("308204bd020100300d06092a864886f70d0101010500048204a7308204a30201000282010100f6c458aecfca9f8c259b59c4d8ec41ddc881dda691dadbb8d1fafe357301cc6e3f75d67949de00d35457a75ea853227e980e01b6ddff700f02fcf3e98fe233d3e18ac7e51771d9b81841a31b8aba36c453deb3b421661bcf87036d38efa9b3aca1b09e96b2bbeaeca4e55e67e4d29b4a295b29b57e5c0381e84d9cc65711117c1eeaaf198beee997b8178f785b65771cc3eb7fb2b79a514b12042879497b974579dbf124df1da1670d0dac4e09a3f9ddce07ff10448c5b90ba6e51d077aec75b242d78f3c2c2f2392243db37ee181c77eda9cfce836de10010433a015051311552247954c7ba0ef280c5a2b14e6451f97b4da6971d336a9be3c2b1df2c8081eb02030100010282010008daffd3274d8778827ab24a25fe2358afbc139eedee75b4f85e64c66fb044fa406f536b75fe704049cab40cc5227a0c4788ec928a21cc6aad7ea182bfc819e6095ab854d876659e345d357f64d05f59e92806a69d7ba59546d0f0ce9f4325a2cbe45a8ee077ffeb85d48282a5f4d1721adf427e58bc14e02425df288d442e89f3917389e6bc1c73633fe822fed2a408dba61251bdac13ccdb8247fc6a76c886e6c343868590abfe9b53013f48985197999cd215380d5f7661acb6e82c01b0449ed3fb41f6ec69dc7ad0b7b75984d39acbe1b0639c9f1a17070202bbcc0f6f5424e82284a83db5ee6b0ad453061922b0036c62674727d1fb6bb6e3ecbc1340f902818100fddc35197fb4fae1ce5b2f22d4cd3a5c2e03d1f4dbdda61cda2a09c957b5edeb8ecf4980b4dee65e2c246bf4f3f3c73c01406474704ba905b1cc715d7515da1cb238719de468f54d2bc68041a0293382fdf48db95d6c1f3b2b98bcccebfc32001eeec3e7b022b38cff401a0c54d0ea06b848d3cd7cece025d7b4fc9239f93f0502818100f8d8d5399190fe0d029d6bba33750c2e93013b189fef931dbf86c3b8b6596f32878ed6dfde036896d8be357a6cf39e2b55475578109d9d6ff635ed6a2fe8e6d5b48df82620361b3d86dd9d42953202abc06e066e5b97a0d9e7fd5232dbfeca99c4f9f745a308ee607879c4e6b49c133f259ff820fcc998d58ea7c936ddc9302f02818100cb051d02337bcd5860ebd39a8b8d45ab0ab1cb6b839a938a677f4f2c5295109d5e2cb09fda06993d9f17d1aea89ac12f5fe0db75b3890eb79b25e153d89b8d3f7dd85e24e3d27cbb26d32d274eab24a311ee4e997bf94850cde0ecbd05cd3f3f917d69f71489ec064aec3ce8b7bc0c2d2b9c32a717cd68c55ae94744ba5076f10281807068624912fc5006487c1bc18ca4fecfbb0fff45ec59283773e0c86093de6a6084e37d24bb010729bcd68f09b25589c941486bcf44922e1ff933fafed08d805860ab10c10823e8c22e3dc55fe24d28efb488fed6b3011763d76b92c9ee9e759e686011d69f02d5cb3620ab551b98b508fd51f99fcd10b3bd24279eb8ee0e8779028180466f7d4d7e487c6726363926077b4df992b43fa7c1487218dcb192912159a914d7fd3fc7d8cd4286084d081bc7a7d91601cde5ba71cc9b567208b24ebbd39e04a2312c006388b6f19ebe4a91d53fc8e3077641e2118274e899fba0b081ab8a91ec328f273d4081593cf3f072c464b6dd29869033d1c90be5d3181f23aa20c9dd");
+        // derive the spki from the pkcs8 via the private-key lane's own math:
+        // use the existing rsa encrypt/decrypt primitive pair for the roundtrip
+        let pt = b"session-key-32bytes-for-aes!!!!";
+        // encrypt needs the SPKI — extract through keyfactory lane path is
+        // heavy; exercise the primitive pair directly with a generated
+        // keypair instead: rsa_generate_keypair returns (pkcs8, spki).
+        let (gen_pkcs8, spki) = super::rsa_generate_keypair(2048).expect("keygen");
+        let _ = pkcs8;
+        let ct = super::rsa_oaep_encrypt(&spki, pt, true).expect("oaep encrypt");
+        assert_eq!(ct.len(), 256, "2048-bit ciphertext length");
+        let rt = super::rsa_oaep_decrypt(&gen_pkcs8, &ct, true).expect("oaep roundtrip decrypt");
+        assert_eq!(rt, pt, "oaep roundtrip");
+        // tampering with any ciphertext byte must fail validation, not
+        // produce garbage plaintext
+        let mut bad = ct.clone();
+        bad[100] ^= 0x01;
+        assert!(super::rsa_oaep_decrypt(&gen_pkcs8, &bad, true).is_none(), "tampered oaep must reject");
+        // cipher-level dispatch: the transformation routes to the OAEP arm
+        let key_h = crate::jdk::host(&mut vm, "Ljava/security/Key;", crate::HostState::Key {
+            algorithm: "RSA".to_string(),
+            bytes: spki.clone(),
+        });
+        let xv = crate::jdk::jstr(&mut vm, "RSA/ECB/OAEPWithSHA-256AndMGF1Padding");
+        let cipher = match crate::jdk::call(
+            &mut vm,
+            "Ljavax/crypto/Cipher;",
+            "getInstance",
+            "(Ljava/lang/String;)Ljavax/crypto/Cipher;",
+            &[xv],
+        ) {
+            Ok(Some(Some(v))) => v,
+            other => panic!("oaep getInstance: err={}", other.is_err()),
+        };
+        super::cipher_call(&mut vm, "init", &[cipher, V::I32(1), key_h]).map_err(|_| "init").unwrap();
+        let pt_arr = vm.heap.alloc(crate::Obj::Array {
+            elem: "B".into(),
+            data: pt.iter().map(|&b| V::I32(b as i32)).collect(),
+        });
+        let ct2 = match super::cipher_call(&mut vm, "doFinal", &[cipher, V::Ref(pt_arr)]) {
+            Ok(Some(Some(V::Ref(h)))) => match vm.heap.get(h) {
+                Some(crate::Obj::Array { data, .. }) => data.iter().map(|v| crate::jdk::i32v(*v) as u8).collect::<Vec<u8>>(),
+                _ => panic!("ct2"),
+            },
+            other => panic!("oaep doFinal: err={}", other.is_err()),
+        };
+        assert_eq!(ct2.len(), 256, "cipher-level oaep length");
+        let rt2 = super::rsa_oaep_decrypt(&gen_pkcs8, &ct2, true).expect("cipher-level decrypt");
+        assert_eq!(rt2, pt, "cipher-level oaep roundtrip");
+    }
+
+    /// RC4/ARCFOUR oracle (cont.7425): openssl enc -rc4 byte-exact for
+    /// key "keysecret1234567" (exactly 16 bytes — shorter keys
+    /// are zero-padded by openssl, an oracle-generation artifact) over "stream cipher test!!". Stream cipher —
+    /// encrypt and decrypt are the same xor operation.
+    #[test]
+    fn rc4_matches_openssl_oracle() {
+        use crate::V;
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        for xform in ["ARCFOUR", "RC4"] {
+            let key_h = crate::jdk::host(&mut vm, "Ljavax/crypto/spec/SecretKeySpec;", crate::HostState::Key {
+                algorithm: xform.to_string(),
+                bytes: b"keysecret1234567".to_vec(),
+            });
+            let xv = crate::jdk::jstr(&mut vm, xform);
+            let cipher = match crate::jdk::call(
+                &mut vm,
+                "Ljavax/crypto/Cipher;",
+                "getInstance",
+                "(Ljava/lang/String;)Ljavax/crypto/Cipher;",
+                &[xv],
+            ) {
+                Ok(Some(Some(v))) => v,
+                other => panic!("getInstance {xform}: err={}", other.is_err()),
+            };
+            super::cipher_call(&mut vm, "init", &[cipher, V::I32(1), key_h]).map_err(|_| "init").unwrap();
+            let pt_arr = vm.heap.alloc(crate::Obj::Array {
+                elem: "B".into(),
+                data: b"stream cipher test!!".iter().map(|&b| V::I32(b as i32)).collect(),
+            });
+            let ct = match super::cipher_call(&mut vm, "doFinal", &[cipher, V::Ref(pt_arr)]) {
+                Ok(Some(Some(V::Ref(h)))) => match vm.heap.get(h) {
+                    Some(crate::Obj::Array { data, .. }) => data.iter().map(|v| crate::jdk::i32v(*v) as u8).collect::<Vec<u8>>(),
+                    _ => panic!("ct bytes"),
+                },
+                other => panic!("doFinal {xform}: err={}", other.is_err()),
+            };
+            assert_eq!(ct, hex("1f9571c2a68208e1c3156905019361cbc28e63a5"), "{xform} must match openssl rc4");
+            // symmetric — decrypting the ciphertext with a fresh cipher
+            // restores the plaintext
+            let xv2 = crate::jdk::jstr(&mut vm, xform);
+            let c2 = match crate::jdk::call(&mut vm, "Ljavax/crypto/Cipher;", "getInstance", "(Ljava/lang/String;)Ljavax/crypto/Cipher;", &[xv2]) {
+                Ok(Some(Some(v))) => v,
+                _ => panic!("c2"),
+            };
+            super::cipher_call(&mut vm, "init", &[c2, V::I32(2), key_h]).map_err(|_| "init2").unwrap();
+            let ct_arr = vm.heap.alloc(crate::Obj::Array {
+                elem: "B".into(),
+                data: ct.iter().map(|&b| V::I32(b as i32)).collect(),
+            });
+            let rt = match super::cipher_call(&mut vm, "doFinal", &[c2, V::Ref(ct_arr)]) {
+                Ok(Some(Some(V::Ref(h)))) => match vm.heap.get(h) {
+                    Some(crate::Obj::Array { data, .. }) => data.iter().map(|v| crate::jdk::i32v(*v) as u8).collect::<Vec<u8>>(),
+                    _ => panic!("rt"),
+                },
+                other => panic!("rc4 decrypt: err={}", other.is_err()),
+            };
+            assert_eq!(rt, b"stream cipher test!!", "{xform} roundtrip");
+        }
+    }
+
     /// Unknown cipher families must throw NoSuchAlgorithmException at
     /// getInstance (cont.7424): the probe contract apps rely on. Before
     /// the fix, getInstance("Blowfish") constructed a hollow object whose
@@ -38067,7 +38415,7 @@ mod aes_kat_tests {
             methods: vec![],
         }]);
         let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
-        for unknown in ["Blowfish", "ARCFOUR", "RC4", "RC2/CBC/PKCS5Padding", "IDEA"] {
+        for unknown in ["Blowfish", "RC2/CBC/PKCS5Padding", "IDEA"] {
             let xv = crate::jdk::jstr(&mut vm, unknown);
             let r = crate::jdk::call(
                 &mut vm,
@@ -38079,7 +38427,7 @@ mod aes_kat_tests {
             assert!(r.is_err(), "{unknown} must throw NoSuchAlgorithmException at getInstance");
         }
         // implemented families still construct
-        for known in ["AES/CBC/PKCS5Padding", "DESede/ECB/PKCS5Padding", "RSA/ECB/PKCS1Padding", "ChaCha20/Poly1305/NoPadding", "PBEWithMD5AndDES"] {
+        for known in ["AES/CBC/PKCS5Padding", "DESede/ECB/PKCS5Padding", "RSA/ECB/PKCS1Padding", "ChaCha20/Poly1305/NoPadding", "PBEWithMD5AndDES", "ARCFOUR", "RC4"] {
             let xv = crate::jdk::jstr(&mut vm, known);
             let r = crate::jdk::call(
                 &mut vm,
