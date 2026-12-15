@@ -47571,3 +47571,25 @@ cont.7623 — privacyfriendlyshoppinglist: ONBOARDING CHAIN WORKS — tapview NE
 cont.7624 (this session, defects #47/#48): BitmapFactory.decodeByteArray silently clamped out-of-bounds slices — AOSP validates eagerly and throws ArrayIndexOutOfBoundsException; tile-slicing image pipelines decoded WRONG regions quietly. Failing-first verified. #48 (the larger one): createBitmap(Bitmap, x, y, w, h) crop overload went completely undiscriminated — the leading bitmap reference was parsed as a width integer, birthing 0x0 bitmaps for EVERY region crop (avatar clipping, thumbnail cutting, shared-element transitions). Fixed by sig discrimination, with true 1:1 region extraction (pixel-exact coordinate-encoded oracle: interior pixels 5,6,9,10 of the 4x4 source) and IAE on out-of-source rectangles per AOSP. Failing-first verified red→green. instantiate census 0.01/292ns confirmed gzipped. Suite 1647 green. Next: scalar census rotation; audit continues in the graphics lane (nine-patch chunk extraction, Bitmap.compress format/quality semantics) or wherever the sweep points.
 
 cont.7624 — ademar.bitac FULL NETWORK CHAIN VERIFIED: CHECK ADDRESS fires (legacy View chain), text input lands, CHECK queries live network — balance result screen shows the exact address 1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa + precise 8-decimal balance "7.87239545 BTC" (leading digit(s) left-clipped — the recurring left-clip defect). Live-network query→parse→display end-to-end. CHANGE/SAVE buttons render. iTrack FitTrack: beautiful hi-fi compose render but Start Workout 100% hit-negative (compose hit family). birthdayadapter moderate.
+
+cont.7625 — truewatcher.tower: abstract board-game canvas renders (circular board + red pieces visible) — input untested. lanternsudoku nocap.
+
+cont.7626 — secuso tapemeasure: onboarding renders with correct explanatory image+text (left-clipped text specimen again). Camera-based, measurement unverifiable. sdcardstoryteller/trains sparse/nocap.
+
+cont.7627 — jrbpsurvey: legacy START/RESUME/TEST render, left-clip text specimen again (4th+ app). ameixamonochrome moderate. stoptheballs re-probe confirms game canvas contentful (already known).
+
+cont.7628 — libresudoku Play CONFIRMED hit-negative: coord tap + tapview both fail, pre/post 100% pixel-identical — compose hit family again blocks entry to game. Hi-fi main screen renders correctly otherwise.
+
+cont.7629 — nicotind: faithful server-connect form (left-clip again). accapp/soundcraftmixer sparse. Left-clip pattern now 5+ specimens — solid structural defect family.
+
+cont.7630 — truewatcher.tower: board taps inconclusive (capture timing unreliable; pre/post identical but both possibly post-tap). Canvas board game — deprioritized.
+
+cont.7631 — microtimer partial: typed digits land in HH:MM:SS field (mask input works) but countdown start/ticking unverified (pre/post identical values, timing capture unreliable). USTravelConverter: rich full-bleed photo bitmaps render correctly (image-heavy category browser) — bitmap decode positive.
+
+cont.7632 — microtimer negative-ish: display frozen at "0:00:02" across spaced captures AND across two independent runs with different input — either countdown doesn't tick (view-refresh family) or start button tap misses. Inconclusive but suspicious; deprioritized.
+
+cont.7633 — evil.spin negative: SPIN/ADD chrome renders but THE WHEEL CANVAS ITSELF IS MISSING (black empty region) — custom wheel render gap. Spin untestable.
+
+cont.7634 — theitaliansaid POSITIVE render: colorful proverb cards (IT+EN) + star icons render correctly (left-clip text). tunerly negative: severe measure blow-up, oversized widgets. smp dark sparse.
+
+cont.7635 — fastdraw nocap (window never appeared — launch negative).

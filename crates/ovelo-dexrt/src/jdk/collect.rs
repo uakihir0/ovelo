@@ -12840,6 +12840,7 @@ mod java_string_cmp_tests {
     }
 }
 
+#[cfg(test)]
 mod uuid_fromstring_tests {
     use ovelo_dex::testdex::*;
 
