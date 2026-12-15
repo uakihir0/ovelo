@@ -48619,3 +48619,20 @@ lane. This is a DIFFERENT family from both the Room wedge and the
 async-fill shells.
 
 cont.7769: multidimensional Array.newInstance probe-verified healthy (nested dims allocate correctly). Method.invoke lane audited — already heavily engineered (InvocationTargetException wrapping, primitive boxing, mirror dispatch exact-overload resolution). Full workspace suite re-verified: 2122 passed 0 failed.
+
+cont.7769 — CRITICAL CONTRAST for the F-Droid regression pin: fdroidclassic
+(the classic fork) insertion pipeline RUNS on the same binary — 4079 log
+lines of continuous InstalledAppProviderSer insertAppIntoDb progress over
+75s, reaching ru.henridellal.* (near-alphabetical-end of the 2157-app
+store) — but the window never appears because insertion is throughput-
+limited, NOT wedged. Two distinct families now cleanly separated:
+(a) official F-Droid post-integrity TOTAL STALL = true wedge/regression
+(cont.7763 pin stands — zero progress in 10+ minutes); (b) fdroidclassic
++ K-9 migration = progress-but-glacially-slow = the SQLite write
+throughput wall. The scheduler-fix regression theory for (a) is
+strengthened by the contrast: if the wake path were universally broken,
+fdroidclassic insertions (also coroutine/Room-driven) would stall too —
+so the breakage is specific to whatever synchronization primitive the
+official app's repository-query path uses. tictactoe segv persists
+unchanged (pc=0x0 null jump, reproducible). openmaps stalls 4 lines in
+after ViewUtils reflection miss — unrelated shallow specimen.
