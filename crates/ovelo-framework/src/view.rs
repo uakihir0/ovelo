@@ -133,6 +133,7 @@ pub struct View {
     /// scaleX/scaleY — only zero-vs-nonzero is honored today: a
     /// zero-scaled axis paints nothing (collapsed FABs).
     pub scale_x: f32,
+    /// Vertical counterpart of `scale_x` with the same zero-collapse behavior.
     pub scale_y: f32,
     /// `setImage*` — decoded pixels (w, h, RGBA8), scaled into the
     /// measured content rect at draw.

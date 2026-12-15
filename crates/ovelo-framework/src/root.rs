@@ -99,10 +99,14 @@ impl ViewRootImpl {
             static NODIRTY: AtomicU32 = AtomicU32::new(0);
             static NOCONTENT: AtomicU32 = AtomicU32::new(0);
             let n = CALLS.fetch_add(1, Ordering::Relaxed) + 1;
-            if self.content.is_none() {
-                NOCONTENT.fetch_add(1, Ordering::Relaxed);
-            } else if !self.content.as_ref().unwrap().is_dirty() {
-                NODIRTY.fetch_add(1, Ordering::Relaxed);
+            match &self.content {
+                None => {
+                    NOCONTENT.fetch_add(1, Ordering::Relaxed);
+                }
+                Some(content) if !content.is_dirty() => {
+                    NODIRTY.fetch_add(1, Ordering::Relaxed);
+                }
+                _ => {}
             }
             if n.is_multiple_of(600) {
                 eprintln!("[trav] census calls={n} nodirty={} nocontent={}", NODIRTY.load(Ordering::Relaxed), NOCONTENT.load(Ordering::Relaxed));
