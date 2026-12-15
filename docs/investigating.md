@@ -46340,3 +46340,6 @@ ReadMarkContent 4-param constructor NoSuchMethod (kotlin synthetic-defaults
 probe — genuinely absent on device too, caught upstream), ViewModel factory
 NoSuchMethod (normal androidx fallback probing), getThreadSession
 (hidden-API probe inside a lazy, caught).
+
+cont.7298 — OpenTeleScopeVR cross-app battery consistency AGAIN: 100%/30.0°C matches BatteryIndicator/barilyuk exactly (sensor introspection consistency now 3+ apps). Honest negative: severe dialog text overlap (title over body — overlap family).
+cont.7299 — billthefarmer WordleSolver (family #25) correct wordle grid: correct color-state letters (green G / yellow Y rows) + correct GREY label — stateful puzzle helper rendering correct.
