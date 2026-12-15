@@ -48674,3 +48674,5 @@ network fetch itself. CoinGecko API via retrofit/okhttp — consistent
 with the okhttp TLS modes=[] pin (cont.7756): fixing the empty
 ConnectionSpec version list should unblock cointrend end-to-end. A
 clean visual demonstration of what the okhttp fix unlocks.
+
+cont.7773: defects #122/#123/#124 closed — InetSocketAddress ctor silently collapsed out-of-range ports to zero (negative or >65535), binding ephemeral while the app believed it held the requested port; now IllegalArgumentException, with port 0 correctly legal. URL ctor silently accepted garbage schemes ("ht!tp://[bad"); java is syntax-lenient but scheme-strict — unknown/invalid protocol now throws MalformedURLException for non-componentwise forms. Suite 1980. Probe-verified healthy: inet port/hostname roundtrip, URL decomposition (protocol/host/port).
