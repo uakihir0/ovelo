@@ -46359,3 +46359,5 @@ cont.7305 — GMapsWV LIVE GOOGLE MAPS FLAGSHIP: full production Google Maps ren
 cont.7306 — quaap.primary GAME #39 FULL LOOP: student picker → subject picker → LOS GEHT'S ×2 → 13-level curriculum (correct arithmetic progression) → Stufe 1 live quiz 0+1 → correct-answer tap VERIFIED: problem advances to 2+3 AND score 0→12 AND Blitz!×3 combo appears — scoring arithmetic + problem generation + input end-to-end.
 
 cont.7307 — oceannex mixed negative: correct branding/version but token-field overlaps help text (overlap family specimen).
+
+cont.7308 — oeffi (MAJOR transit) chain positive: region picker correct with network logos DB/BVG/VBB/VGN → BVG selection commits to correct Nearby Stations screen with correct no-location degradation (Cannot acquire device location — correct hardware-less behavior) + correct attribution footer.
