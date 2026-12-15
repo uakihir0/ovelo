@@ -13,6 +13,8 @@ const P_SCR_START_X: u32 = u32::MAX - 300;
 const P_SCR_START_Y: u32 = u32::MAX - 301;
 const P_SCR_FINAL_X: u32 = u32::MAX - 302;
 const P_LAUNCHER_USER_TYPE: u32 = u32::MAX - 3070;
+const P_LAUNCHER_USER_SERIAL: u32 = u32::MAX - 3071;
+const P_LAUNCHER_USER_CONFIG: u32 = u32::MAX - 3072;
 const P_SCR_FINAL_Y: u32 = u32::MAX - 303;
 const P_SCR_CURR_X: u32 = u32::MAX - 304;
 const P_SCR_CURR_Y: u32 = u32::MAX - 305;
@@ -5738,16 +5740,24 @@ pub(crate) fn call(
             _ => None,
         }
     } else if class == "Landroid/content/pm/LauncherUserInfo;" {
+        let h = match args.first() {
+            Some(V::Ref(h)) => *h,
+            _ => 0,
+        };
         match name {
-            "getUserType" => {
-                let h = match args.first() {
-                    Some(V::Ref(h)) => *h,
-                    _ => 0,
-                };
-                Some(Some(
-                    pseudo_get(vm, h, P_LAUNCHER_USER_TYPE).unwrap_or(V::Ref(0)),
-                ))
-            }
+            "getUserType" => Some(Some(
+                pseudo_get(vm, h, P_LAUNCHER_USER_TYPE)
+                    .unwrap_or_else(|| jstr(vm, "android.os.usertype.full.SYSTEM")),
+            )),
+            // The single owner profile uses the same serial as
+            // UserManager.getSerialNumberForUser.
+            "getUserSerialNumber" => Some(Some(
+                pseudo_get(vm, h, P_LAUNCHER_USER_SERIAL).unwrap_or(V::I32(10)),
+            )),
+            "getUserConfig" => Some(Some(
+                pseudo_get(vm, h, P_LAUNCHER_USER_CONFIG)
+                    .unwrap_or_else(|| host(vm, "Landroid/os/Bundle;", HostState::Empty)),
+            )),
             _ => None,
         }
     } else if class == "Landroid/util/TimingLogger;" {
@@ -6897,17 +6907,6 @@ pub(crate) fn call(
             "getInstallingPackageName" | "getInitiatingPackageName"
             | "getOriginatingPackageName" | "getUpdateOwnerPackageName" => Some(Some(V::Ref(0))),
             "getPackageSource" => Some(Some(V::I32(2))),
-            _ => None,
-        }
-    } else if class == "Landroid/content/pm/LauncherUserInfo;" {
-        match name {
-            // Primary full user — the only profile this host exposes.
-            "isKeyguardSecure" | "isDeviceSecure" => Some(Some(V::I32(0))),
-            "getUserType" => Some(Some(host(
-                vm,
-                "Ljava/lang/String;",
-                HostState::StrBuf("android.os.usertype.full.SYSTEM".into()),
-            ))),
             _ => None,
         }
     } else if class.starts_with("Landroid/app/job/") || class.starts_with("Landroid/appwidget/")
@@ -8367,6 +8366,9 @@ pub(crate) fn call(
                 if let V::Ref(ih) = info {
                     let t = jstr(vm, "android.os.usertype.full.SYSTEM");
                     pseudo_set(vm, ih, P_LAUNCHER_USER_TYPE, t);
+                    pseudo_set(vm, ih, P_LAUNCHER_USER_SERIAL, V::I32(10));
+                    let cfg = host(vm, "Landroid/os/Bundle;", HostState::Empty);
+                    pseudo_set(vm, ih, P_LAUNCHER_USER_CONFIG, cfg);
                 }
                 Some(Some(info))
             }
@@ -37928,6 +37930,73 @@ mod date_utils_range_tests {
             format_range(&mut vm, 1_172_534_460_000, 1_172_620_800_000, flags),
             "February 27, 2007, 00:01 – 00:00"
         );
+    }
+}
+
+#[cfg(test)]
+mod launcher_user_info_tests {
+    use super::*;
+    use ovelo_dex::testdex::{build, C};
+
+    fn test_vm() -> Vm {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn launcher_user_info_type_serial_and_config_resolve() {
+        let mut vm = test_vm();
+        let info = match call(
+            &mut vm,
+            "Landroid/content/pm/LauncherApps;",
+            "getLauncherUserInfo",
+            "",
+            &[V::Ref(0), V::Ref(0)],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("LauncherApps.getLauncherUserInfo unresolved"),
+        };
+        let typ = match call(
+            &mut vm,
+            "Landroid/content/pm/LauncherUserInfo;",
+            "getUserType",
+            "",
+            &[info],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("LauncherUserInfo.getUserType unresolved"),
+        };
+        assert_eq!(sv(&vm, typ).as_deref(), Some("android.os.usertype.full.SYSTEM"));
+        let serial = match call(
+            &mut vm,
+            "Landroid/content/pm/LauncherUserInfo;",
+            "getUserSerialNumber",
+            "",
+            &[info],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("LauncherUserInfo.getUserSerialNumber unresolved"),
+        };
+        assert!(matches!(serial, V::I32(10)), "owner profile serial");
+        let config = match call(
+            &mut vm,
+            "Landroid/content/pm/LauncherUserInfo;",
+            "getUserConfig",
+            "",
+            &[info],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("LauncherUserInfo.getUserConfig unresolved"),
+        };
+        assert!(matches!(config, V::Ref(h) if h != 0), "user config Bundle must be non-null");
     }
 }
 
