@@ -49574,3 +49574,13 @@ and startsWith/endsWith as SEGMENT-WISE prefix/suffix (the naive
 string-prefix misread "/alpha" as starting with "/a"). Pins cover the
 cancellation matrix, segment access, and the segment-wise boundary.
 Suite green.
+
+cont.7809 — systematic target identified: 20 eu.veldsoft games share
+one framework (stock menus verified working in scribe4/ithaka) —
+brainstonz/broker/colors.overflow/complica4/fish.rings/free.klondike/
+house.of.cards/hungarian.rings/kechi/no.thanks/politrics/svarka/
+tri.peaks/tuty.fruty.slot/vitosha.blackjack/vitosha.poker.odds/vitoshadm.
+Menu-to-board chains likely verify en masse — queued for batch probing.
+Sweep classifier upgraded: quantized-color-count (blank=6, content=12+)
+replaces stddev which noise-inflated blanks (koler/devtoys false
+positives).
