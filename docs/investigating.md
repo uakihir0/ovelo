@@ -49224,3 +49224,48 @@ hitframe family again. Rendering itself is high-fidelity (logo
 artwork, import button). Note black-blob artifact inside the IMPORT
 AEGIS VAULT button — its arrow icon rasterizes as an opaque blob
 (vector-render family).
+
+cont.7813 (defect: FileLock.isValid constant-true): release()/close()
+were no-ops and isValid answered true unconditionally — a released
+file lock kept claiming exclusive ownership of the region, so
+multi-access coordination code (database files, lock-file protocols)
+believed stale guards. release/close now invalidate the lock and
+isValid reads the real state (failing-first pin: fresh lock valid,
+released lock invalid). Suite green.
+
+## cont.7792 — tasks.org editor regression root-fixed: subList view write-through
+
+**Bisect**: automated OCR-driven git bisect (boot editor, screenshot,
+Vision OCR for the "Task name" label) over 103 revisions identified
+e71449c0b "subList read-through view semantics" as the first bad commit;
+revert-testing it on current HEAD restored the field, and the mechanism
+readout confirmed the leaf.
+
+**Mechanism**: java's subList is a dataless VIEW — every mutation lands
+in the backing list at the window offset. The read-through commit made
+every list_call re-sync the view's snapshot FROM the backing list at
+entry, but mutations through the view (add/indexed-add/addAll/remove/
+removeObject/removeRange) still wrote only into the view-local snapshot
+— so the next operation's re-sync erased them wholesale. Any guest code
+building state through sublist-view mutation lost everything; compose's
+layout child lists mutate through exactly such views, which is why a
+single composable subtree (the material3 collapsing appbar's embedded
+title field) vanished while everything else rendered. The window
+expansion bookkeeping (end index) also never moved, so even reading
+immediately after a write-through-add could not have seen the new
+element.
+
+**Fix**: write-through interception in list_call for view receivers —
+append/indexed add, addAll, remove(index/object), removeRange all
+translate indices into the backing list, mutate THERE, and shift the
+window end; the existing re-sync then keeps reads coherent in both
+directions. Sig-aware remove disambiguation (index/object/no-arg-queue)
+preserved. Regression pin probe_sublist_add_write_through_coherent
+covers the round trip: view add lands at parent window-end, indexed add
+at the translated offset, remove shrinks both together. tasks-create
+gate green end-to-end (typed title persists); lib 2199+1 green.
+
+**Lesson for the journal**: view-semantics implementations must be
+coherent in BOTH directions or neither — a read-only refresh layered on
+a snapshot design is worse than either consistent world, the same shape
+as the pthread_attr all-or-nothing lesson (cont.7745-era).

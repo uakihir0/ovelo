@@ -1185,8 +1185,24 @@ pub(crate) fn call(
         }
     } else if class == "Ljava/nio/channels/FileLock;" {
         match name {
-            "release" | "close" => Some(None),
-            "isValid" => Some(Some(V::I32(1))),
+            "release" | "close" => {
+                // java: the lock invalidates on release — tracking
+                // nothing meant isValid kept claiming a released lock
+                // still exclusively held the file region.
+                if let Some(V::Ref(h)) = args.first() {
+                    pseudo_set(vm, *h, P_FILELOCK_VALID, V::I32(0));
+                }
+                Some(None)
+            }
+            "isValid" => {
+                let valid = match args.first() {
+                    Some(V::Ref(h)) => {
+                        !matches!(pseudo_get(vm, *h, P_FILELOCK_VALID), Some(V::I32(0)))
+                    }
+                    _ => true,
+                };
+                Some(Some(V::I32(valid as i32)))
+            }
             _ => None,
         }
     } else if class.ends_with("FileOutputStream;") && name == "getFD" {
@@ -27530,6 +27546,7 @@ pub(crate) fn stream_arg_path(vm: &Vm, v: V) -> Option<String> {
 const P_INET_HOST: u32 = u32::MAX - 919;
 const P_INET_PORT: u32 = u32::MAX - 920;
 const P_STREAM_MARK: u32 = u32::MAX - 6102;
+const P_FILELOCK_VALID: u32 = u32::MAX - 7005;
 const P_PUSHBACK: u32 = u32::MAX - 6121;
 const P_SOCKET_TLS: u32 = u32::MAX - 921;
 const P_SOCKET_PEER: u32 = u32::MAX - 922;
@@ -41518,6 +41535,45 @@ mod file_roundtrip_probe_tests {
         let b2 = crate::jdk::call(&mut vm, "Ljava/io/FileInputStream;", "read", "()I", &[fis]);
         assert!(matches!(b1, Ok(Some(Some(V::I32(65))))) && matches!(b2, Ok(Some(Some(V::I32(66))))),
             "append preserves: {:?}/{:?}", matches!(b1, Ok(Some(Some(V::I32(65))))), matches!(b2, Ok(Some(Some(V::I32(66))))));
+    }
+}
+
+#[cfg(test)]
+mod filelock_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    const FL: &str = "Ljava/nio/channels/FileLock;";
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// defect: isValid answered constant true — a released lock kept
+    /// claiming validity, so guests reusing it believed the file was
+    /// still exclusively held (interprocess state corruption).
+    #[test]
+    fn probe_filelock_release_invalidates() {
+        let mut vm = avm();
+        let lock = host(&mut vm, FL, HostState::Empty);
+        match crate::jdk::call(&mut vm, FL, "isValid", "", &[lock]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "fresh lock is valid"),
+            _ => panic!("isValid unresolved"),
+        }
+        let _ = crate::jdk::call(&mut vm, FL, "release", "", &[lock]);
+        match crate::jdk::call(&mut vm, FL, "isValid", "", &[lock]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "released lock is invalid"),
+            _ => panic!("isValid unresolved"),
+        }
     }
 }
 
