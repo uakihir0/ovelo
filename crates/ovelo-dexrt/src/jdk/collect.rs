@@ -2449,6 +2449,23 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
         _ => String::new(),
     };
     if !rdesc.is_empty() {
+        // java: ArrayDeque forbids null elements (LinkedList permits
+        // them) — accepting null silently corrupted the deque's
+        // null-means-empty protocol, so a later poll() returning that
+        // null was indistinguishable from exhaustion (defect #130).
+        let deque_insert = matches!(
+            name,
+            "add" | "addFirst" | "addLast" | "offer" | "offerFirst" | "offerLast" | "push"
+        );
+        if deque_insert && rdesc.contains("ArrayDeque") {
+            let elem_null = matches!(args.get(1), Some(V::Ref(0)) | None);
+            if elem_null {
+                return Err(vm.throw_builtin(
+                    "Ljava/lang/NullPointerException;",
+                    "ArrayDeque forbids null elements",
+                ));
+            }
+        }
         let structural = matches!(
             name,
             "add" | "addAll" | "remove" | "removeObject" | "clear" | "removeAll"
@@ -2874,6 +2891,16 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
                 Some(l) => l,
                 None => return Ok(None),
             };
+            // java: removeFirst/removeLast/pop throw NoSuchElementException
+            // on an empty deque — only the poll family returns null.
+            // Answering null for the remove family collapsed into
+            // downstream NPEs far from the actual violation (defect #131).
+            if matches!(name, "removeFirst" | "removeLast" | "pop") && l.is_empty() {
+                return Err(vm.throw_builtin(
+                    "Ljava/util/NoSuchElementException;",
+                    &format!("{name} on empty deque"),
+                ));
+            }
             let v = if let Some(i) = pq_idx {
                 if i < l.len() {
                     l.remove(i)
@@ -13811,6 +13838,108 @@ mod unmodifiable_tests {
 }
 
 #[cfg(test)]
+mod deque_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn dvm2() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const AD: &str = "Ljava/util/ArrayDeque;";
+
+    fn deque(vm: &mut crate::Vm, items: &[&str]) -> V {
+        let d = host(vm, AD, HostState::List(vec![]));
+        for x in items {
+            let xx = jstr(vm, x);
+            let _ = crate::jdk::call(vm, AD, "add", "(Ljava/lang/Object;)Z", &[d, xx]);
+        }
+        d
+    }
+
+    /// addFirst/pollFirst/pollLast head-tail semantics.
+    #[test]
+    fn probe_deque_ends() {
+        let mut vm = dvm2();
+        let d = deque(&mut vm, &["b"]);
+        let a = jstr(&mut vm, "a");
+        let c = jstr(&mut vm, "c");
+        let _ = crate::jdk::call(&mut vm, AD, "addFirst", "(Ljava/lang/Object;)V", &[d, a]);
+        let _ = crate::jdk::call(&mut vm, AD, "addLast", "(Ljava/lang/Object;)V", &[d, c]);
+        let pf = crate::jdk::call(&mut vm, AD, "pollFirst", "()Ljava/lang/Object;", &[d]);
+        match pf {
+            Ok(Some(Some(v))) => assert_eq!(v_to_s(&mut vm, v), "a", "head first"),
+            _ => panic!("pollFirst unresolved"),
+        }
+        let pl = crate::jdk::call(&mut vm, AD, "pollLast", "()Ljava/lang/Object;", &[d]);
+        match pl {
+            Ok(Some(Some(v))) => assert_eq!(v_to_s(&mut vm, v), "c", "tail last"),
+            _ => panic!("pollLast unresolved"),
+        }
+    }
+
+    /// java contract: ArrayDeque rejects null elements with NPE.
+    #[test]
+    fn probe_deque_null_element_throws() {
+        let mut vm = dvm2();
+        let d = deque(&mut vm, &[]);
+        let r = crate::jdk::call(&mut vm, AD, "add", "(Ljava/lang/Object;)Z", &[d, V::Ref(0)]);
+        assert!(matches!(r, Err(_)), "null element must throw NPE");
+    }
+
+    /// peekFirst on empty returns null not throw.
+    #[test]
+    fn probe_deque_peek_empty_null() {
+        let mut vm = dvm2();
+        let d = deque(&mut vm, &[]);
+        let r = crate::jdk::call(&mut vm, AD, "peekFirst", "()Ljava/lang/Object;", &[d]);
+        assert!(matches!(r, Ok(Some(Some(V::Ref(0))))), "peek empty null");
+    }
+
+    /// java contract: getFirst on empty throws NoSuchElementException.
+    #[test]
+    fn probe_deque_getfirst_empty_throws() {
+        let mut vm = dvm2();
+        let d = deque(&mut vm, &[]);
+        let r = crate::jdk::call(&mut vm, AD, "getFirst", "()Ljava/lang/Object;", &[d]);
+        assert!(matches!(r, Err(_)), "getFirst empty must throw");
+    }
+
+    /// java contract: removeFirst on empty throws too.
+    #[test]
+    fn probe_deque_removefirst_empty_throws() {
+        let mut vm = dvm2();
+        let d = deque(&mut vm, &[]);
+        let r = crate::jdk::call(&mut vm, AD, "removeFirst", "()Ljava/lang/Object;", &[d]);
+        assert!(matches!(r, Err(_)), "removeFirst empty must throw");
+    }
+
+    /// stack usage: push/pop LIFO.
+    #[test]
+    fn probe_deque_stack_lifo() {
+        let mut vm = dvm2();
+        let d = deque(&mut vm, &[]);
+        let a = jstr(&mut vm, "a");
+        let b = jstr(&mut vm, "b");
+        let _ = crate::jdk::call(&mut vm, AD, "push", "(Ljava/lang/Object;)V", &[d, a]);
+        let _ = crate::jdk::call(&mut vm, AD, "push", "(Ljava/lang/Object;)V", &[d, b]);
+        let r = crate::jdk::call(&mut vm, AD, "pop", "()Ljava/lang/Object;", &[d]);
+        match r {
+            Ok(Some(Some(v))) => assert_eq!(v_to_s(&mut vm, v), "b", "lifo pop"),
+            _ => panic!("pop unresolved"),
+        }
+    }
+}
+
 mod iterator_probe_tests {
     use crate::jdk::*;
     use crate::V;
