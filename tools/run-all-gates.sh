@@ -66,6 +66,9 @@ run kser-stream bash tools/kser-stream-verify.sh
 # the ClassLoader identity-singleton fix — a fresh object per call made
 # moduleByClassLoader never hit, re-parsing builtins per lookup.
 run primtypeof bash tools/primtypeof-verify.sh
+# idle-executor Condition.await suspension (cont.7746): the wedge that
+# froze feeder post-sync — workers must suspend out of queue.take() waits.
+run execwedge bash tools/execwedge-verify.sh
 run pushback bash tools/pushback-verify.sh
 run coroshapes bash tools/coroshapes-verify.sh
 run fossbrowser bash tools/fossbrowser-verify.sh
