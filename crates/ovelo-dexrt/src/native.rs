@@ -11305,6 +11305,44 @@ mod chk_shim_tests {
         assert_eq!(rc, 0, "UDP6 connect to loopback succeeds through family translation");
         unsafe { close(fd) };
     }
+
+    /// epoll-over-kqueue roundtrip pin (cont.7267): the macOS epoll
+    /// emulation must translate kqueue EVFILT_READ back to EPOLLIN and
+    /// carry the registered udata through. A pipe made readable must
+    /// surface exactly one event with EPOLLIN set and the registered
+    /// cookie in the u64 payload slot.
+    #[test]
+    fn sh_epoll_wait_reports_readable_pipe_as_epollin() {
+        unsafe extern "C" {
+            fn pipe(fds: *mut i32) -> i32;
+            fn close(fd: i32) -> i32;
+        }
+        let epfd = super::sh_epoll_create1(0);
+        assert!(epfd >= 0, "epoll_create1 backed by kqueue");
+        let mut fds = [0i32; 2];
+        assert_eq!(unsafe { pipe(fds.as_mut_ptr()) }, 0);
+        // Register read end with EPOLLIN and a recognizable cookie.
+        let mut ev = [0u8; 16];
+        unsafe {
+            (ev.as_mut_ptr() as *mut u32).write_unaligned(0x1); // EPOLLIN
+            ((ev.as_mut_ptr() as usize + 8) as *mut u64).write_unaligned(0xdeadbeef);
+        }
+        let rc = super::sh_epoll_ctl(epfd, 1, fds[0], ev.as_ptr() as usize);
+        assert_eq!(rc, 0, "epoll_ctl ADD");
+        super::sh_write(fds[1], b"x".as_ptr() as usize, 1);
+        let mut out = [0u8; 16];
+        let n = super::sh_epoll_wait(epfd, out.as_mut_ptr() as usize, 1, 2000);
+        assert!(n >= 1, "readable pipe must surface, got {n}");
+        let events = unsafe { (out.as_ptr() as *const u32).read_unaligned() };
+        let cookie = unsafe { ((out.as_ptr() as usize + 8) as *const u64).read_unaligned() };
+        assert_eq!(events & 0x1, 0x1, "EPOLLIN translated from EVFILT_READ");
+        assert_eq!(cookie, 0xdeadbeef, "udata carried through");
+        unsafe {
+            close(fds[0]);
+            close(fds[1]);
+            close(epfd);
+        }
+    }
 }
 
 #[cfg(test)]
