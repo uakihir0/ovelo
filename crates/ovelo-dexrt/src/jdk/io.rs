@@ -135,6 +135,12 @@ pub(crate) fn call(
         pbe_spec_call(vm, name, args)?
     } else if class == "Ljavax/crypto/SecretKeyFactory;" {
         secret_key_factory_call(vm, name, args)?
+    } else if class == "Ljava/security/KeyFactory;" {
+        keyfactory_call(vm, name, args)?
+    } else if class == "Ljava/security/Signature;" {
+        signature_call(vm, name, args)?
+    } else if class == "Ljava/security/spec/X509EncodedKeySpec;" || class == "Ljava/security/spec/PKCS8EncodedKeySpec;" {
+        encoded_keyspec_call(vm, name, args)?
     } else if class == "Ljavax/crypto/KeyGenerator;" {
         keygenerator_call(vm, name, args)?
     } else if class == "Landroid/security/keystore/KeyGenParameterSpec;"
@@ -20104,6 +20110,274 @@ fn pbkdf2_hmac_sha1(password: &[u8], salt: &[u8], iterations: u32, dklen: usize)
 
 const P_SKF_ALGO: u32 = u32::MAX - 992;
 
+/// X509EncodedKeySpec / PKCS8EncodedKeySpec: the spec object is a plain
+/// byte carrier — key bytes live in P_DATA3 exactly like IvParameterSpec.
+fn encoded_keyspec_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+    Ok(Some(match name {
+        "<init>" => {
+            let bytes = array_bytes(vm, args.get(1).copied().unwrap_or(V::Ref(0)), 0, None);
+            if let Some(V::Ref(h)) = args.first() {
+                let arr = byte_arr(vm, &bytes);
+                pseudo_set(vm, *h, P_DATA3, arr);
+            }
+            None
+        }
+        "getEncoded" => {
+            if let Some(V::Ref(h)) = args.first() {
+                if let Some(bv) = pseudo_get(vm, *h, P_DATA3) {
+                    return Ok(Some(Some(bv)));
+                }
+            }
+            Some(byte_arr(vm, &[]))
+        }
+        "getAlgorithm" => Some(jstr(vm, "")),
+        "getFormat" => Some(jstr(vm, "X.509")),
+        _ => return Ok(None),
+    }))
+}
+
+/// KeyFactory: X.509 SubjectPublicKeyInfo → typed key objects. RSA keys
+/// carry the original SPKI DER in HostState::Key.bytes — the Signature
+/// verify path re-parses modulus/exponent from it, so certificate and
+/// key-factory origins share one representation (cont.7382).
+fn keyfactory_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+    Ok(Some(match name {
+        "getInstance" => {
+            let alg = sv(vm, args[0]).unwrap_or_default();
+            let norm = alg.to_ascii_uppercase();
+            if !matches!(norm.as_str(), "RSA" | "EC" | "DSA") {
+                return Err(vm.throw_builtin(
+                    "Ljava/security/NoSuchAlgorithmException;",
+                    &format!("KeyFactory {alg} not available"),
+                ));
+            }
+            let h = host(vm, "Ljava/security/KeyFactory;", HostState::Empty);
+            if let V::Ref(hh) = h {
+                let av = jstr(vm, &norm);
+                pseudo_set(vm, hh, P_DATA, av);
+            }
+            Some(V::Ref(h))
+        }
+        "generatePublic" => {
+            let spec = args.get(1).copied().unwrap_or(V::Ref(0));
+            let der = match spec {
+                V::Ref(sh) if sh != 0 => pseudo_get(vm, sh, P_DATA3)
+                    .map(|v| array_bytes(vm, v, 0, None))
+                    .unwrap_or_default(),
+                _ => Vec::new(),
+            };
+            let parsed = x509_parser::public_key::SubjectPublicKeyInfo::from_der(&der)
+                .ok()
+                .and_then(|(_, spki)| spki.parsed().ok().map(|pk| (spki, pk)));
+            let algorithm = match parsed {
+                Some((_, x509_parser::public_key::PublicKey::RSA(_))) => "RSA",
+                Some((_, x509_parser::public_key::PublicKey::EC(_))) => "EC",
+                Some((_, x509_parser::public_key::PublicKey::DSA(_))) => "DSA",
+                _ => {
+                    return Err(vm.throw_builtin(
+                        "Ljava/security/spec/InvalidKeySpecException;",
+                        "key bytes are not a valid X.509 SubjectPublicKeyInfo",
+                    ))
+                }
+            };
+            Some(V::Ref(host(
+                vm,
+                "Ljava/security/PublicKey;",
+                HostState::Key {
+                    algorithm: algorithm.to_string(),
+                    bytes: der,
+                },
+            )))
+        }
+        "generatePrivate" | "getKeySpec" | "translateKey" => {
+            return Err(vm.throw_builtin(
+                "Ljava/security/spec/InvalidKeySpecException;",
+                "private-key translation unimplemented",
+            ))
+        }
+        _ => return Ok(None),
+    }))
+}
+
+/// PKCS#1 v1.5 DigestInfo prefixes per RFC 8017 — the DER encoding of
+/// the algorithm identifier prepended to the digest inside the padding.
+fn rsa_digest_info_prefix(alg: &str) -> Option<&'static [u8]> {
+    match alg {
+        "SHA1" => Some(&[
+            0x30, 0x21, 0x30, 0x09, 0x06, 0x05, 0x2b, 0x0e, 0x03, 0x02, 0x1a, 0x05, 0x00, 0x04,
+            0x14,
+        ]),
+        "SHA256" => Some(&[
+            0x30, 0x31, 0x30, 0x0d, 0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02,
+            0x01, 0x05, 0x00, 0x04, 0x20,
+        ]),
+        "SHA384" => Some(&[
+            0x30, 0x41, 0x30, 0x0d, 0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02,
+            0x02, 0x05, 0x00, 0x04, 0x30,
+        ]),
+        "SHA512" => Some(&[
+            0x30, 0x51, 0x30, 0x0d, 0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02,
+            0x03, 0x05, 0x00, 0x04, 0x40,
+        ]),
+        _ => None,
+    }
+}
+
+/// RSA PKCS#1 v1.5 verification core: m = sig^e mod n must encode as
+/// 00 01 FF…FF 00 DigestInfo — compared over exactly k bytes (the
+/// modulus byte length). Constant-shape comparison; timing channels are
+/// not a meaningful boundary in a local compat runtime.
+fn rsa_pkcs1_verify(spki_der: &[u8], sig: &[u8], digest_info: &[u8]) -> bool {
+    use num_bigint::BigUint;
+    let Ok((_, spki)) = x509_parser::public_key::SubjectPublicKeyInfo::from_der(spki_der) else {
+        return false;
+    };
+    let Ok(x509_parser::public_key::PublicKey::RSA(rsa)) = spki.parsed() else {
+        return false;
+    };
+    let n = BigUint::from_bytes_be(rsa.modulus);
+    let e = BigUint::from_bytes_be(rsa.exponent);
+    let s = BigUint::from_bytes_be(sig);
+    if s >= n {
+        return false;
+    }
+    let k = n.bits().div_ceil(8) as usize;
+    let m = s.modpow(&e, &n);
+    let mb = m.to_bytes_be();
+    if mb.len() > k {
+        return false;
+    }
+    let mut em = vec![0u8; k];
+    em[k - mb.len()..].copy_from_slice(&mb);
+    // expected block: 00 01 FF*(k - di - 3) 00 digest_info
+    if k < digest_info.len() + 11 {
+        return false;
+    }
+    let mut want = Vec::with_capacity(k);
+    want.extend_from_slice(&[0x00, 0x01]);
+    want.resize(2 + (k - digest_info.len() - 3), 0xff);
+    want.push(0x00);
+    want.extend_from_slice(digest_info);
+    em == want
+}
+
+/// java.security.Signature state machine: initVerify captures the key,
+/// update accumulates bytes, verify runs RSA PKCS#1 v1.5. Only the RSA
+/// digest variants exist so far — ECDSA needs P-256 curve math, which is
+/// a different dependency entirely (cont.7382).
+fn signature_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+    let this = match args.first() {
+        Some(V::Ref(h)) => *h,
+        _ => 0,
+    };
+    Ok(Some(match name {
+        "getInstance" => {
+            let alg = sv(vm, args[0]).unwrap_or_default();
+            let norm = alg.to_ascii_uppercase().replace(['-', '_'], "");
+            let digest = match norm.as_str() {
+                "SHA1WITHRSA" => "SHA1",
+                "SHA256WITHRSA" => "SHA256",
+                "SHA384WITHRSA" => "SHA384",
+                "SHA512WITHRSA" => "SHA512",
+                _ => {
+                    return Err(vm.throw_builtin(
+                        "Ljava/security/NoSuchAlgorithmException;",
+                        &format!("Signature {alg} not available"),
+                    ))
+                }
+            };
+            let h = host(vm, "Ljava/security/Signature;", HostState::Empty);
+            if let V::Ref(hh) = h {
+                let dv = jstr(vm, digest);
+                pseudo_set(vm, hh, P_DATA, dv);
+            }
+            Some(V::Ref(h))
+        }
+        "initVerify" => {
+            pseudo_set(vm, this, P_META, args.get(1).copied().unwrap_or(V::Ref(0)));
+            // fresh accumulator
+            let empty = byte_arr(vm, &[]);
+            pseudo_set(vm, this, P_DATA2, empty);
+            Some(None)
+        }
+        "update" => {
+            let bytes = match args.get(1).copied() {
+                Some(V::Ref(h)) => array_bytes(vm, V::Ref(h), {
+                    let off = args.get(2).map(|v| i32v(*v).max(0)).unwrap_or(0) as usize;
+                    off
+                }, args.get(3).map(|v| i32v(*v).max(0) as usize)),
+                Some(V::I32(b)) => vec![b as u8],
+                _ => Vec::new(),
+            };
+            let prior = pseudo_get(vm, this, P_DATA2)
+                .map(|v| array_bytes(vm, v, 0, None))
+                .unwrap_or_default();
+            let mut acc = prior;
+            acc.extend_from_slice(&bytes);
+            let arr = byte_arr(vm, &acc);
+            pseudo_set(vm, this, P_DATA2, arr);
+            Some(None)
+        }
+        "verify" => {
+            let sig = array_bytes(vm, args.get(1).copied().unwrap_or(V::Ref(0)), 0, None);
+            let key_der = pseudo_get(vm, this, P_META)
+                .and_then(|v| match v {
+                    V::Ref(kh) if kh != 0 => match vm.heap.get(kh) {
+                        Some(Obj::Host {
+                            state: HostState::Key { bytes, .. },
+                            ..
+                        }) => Some(bytes.clone()),
+                        // certificate-carried keys arrive as raw cert/key
+                        // bytes — the SPKI parse in rsa verify fails
+                        // cleanly for non-SPKI shapes.
+                        Some(Obj::Host {
+                            state: HostState::Bytes(b, _),
+                            ..
+                        }) => Some(b.as_ref().clone()),
+                        _ => None,
+                    },
+                    _ => None,
+                })
+                .unwrap_or_default();
+            let digest = pseudo_get(vm, this, P_DATA)
+                .and_then(|v| sv(vm, v))
+                .unwrap_or_default();
+            let data = pseudo_get(vm, this, P_DATA2)
+                .map(|v| array_bytes(vm, v, 0, None))
+                .unwrap_or_default();
+            let hash = match digest.as_str() {
+                "SHA1" => {
+                    use sha1::Digest as _;
+                    sha1::Sha1::digest(&data).to_vec()
+                }
+                "SHA256" => {
+                    use sha2::Digest as _;
+                    sha2::Sha256::digest(&data).to_vec()
+                }
+                "SHA384" => {
+                    use sha2::Digest as _;
+                    sha2::Sha384::digest(&data).to_vec()
+                }
+                "SHA512" => {
+                    use sha2::Digest as _;
+                    sha2::Sha512::digest(&data).to_vec()
+                }
+                _ => Vec::new(),
+            };
+            let Some(prefix) = rsa_digest_info_prefix(&digest) else {
+                return Err(vm.throw_builtin(
+                    "Ljava/security/SignatureException;",
+                    "unknown digest for RSA verification",
+                ));
+            };
+            let mut di = prefix.to_vec();
+            di.extend_from_slice(&hash);
+            V::I32(rsa_pkcs1_verify(&key_der, &sig, &di) as i32)
+        }
+        _ => return Ok(None),
+    }))
+}
+
 /// SecretKeyFactory: PBKDF2 key derivation. Unimplemented shells made
 /// generateSecret return dex garbage, and Cipher.init then read zero key
 /// bytes — "invalid key size" killed apps deriving database keys
@@ -35596,6 +35870,85 @@ mod aes_kat_tests {
             _ => panic!("digest outer s"),
         };
         assert_eq!(out.len(), 64, "sha512 streaming length");
+    }
+
+    /// RSA SHA256withRSA end-to-end oracle (cont.7382): the full JCA
+    /// chain — X509EncodedKeySpec → KeyFactory.generatePublic →
+    /// Signature.initVerify/update/verify — against a real openssl-
+    /// generated RSA-2048 signature of "hello world". jwt RS256
+    /// verification in app auth flows depends on every link of this
+    /// chain; before this lane the classes were entirely absent.
+    #[test]
+    fn rsa_sha256_signature_verifies_through_jca_chain() {
+        use crate::V;
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let spki = hex("30820122300d06092a864886f70d01010105000382010f003082010a0282010100f6c458aecfca9f8c259b59c4d8ec41ddc881dda691dadbb8d1fafe357301cc6e3f75d67949de00d35457a75ea853227e980e01b6ddff700f02fcf3e98fe233d3e18ac7e51771d9b81841a31b8aba36c453deb3b421661bcf87036d38efa9b3aca1b09e96b2bbeaeca4e55e67e4d29b4a295b29b57e5c0381e84d9cc65711117c1eeaaf198beee997b8178f785b65771cc3eb7fb2b79a514b12042879497b974579dbf124df1da1670d0dac4e09a3f9ddce07ff10448c5b90ba6e51d077aec75b242d78f3c2c2f2392243db37ee181c77eda9cfce836de10010433a015051311552247954c7ba0ef280c5a2b14e6451f97b4da6971d336a9be3c2b1df2c8081eb0203010001");
+        let sig = hex("269aad39c525bb10e265cb0bb0deae8ca6adfab80d9e75d74d450f4499c2618d5d2019cc82279762f1a653e4654689212919669916593c25d451d3d5785646a216c5cc08214effc55a82c9eb1dd75cb6fc61ee0e72ab2730b50d769d05c39309a6429a135d23c464f3d10febcd0ff29be76a7d31816a8b6d6283567691f372c63171498f6a920fcb54beb20f520e58ca150705e66f5a834c7d0e95e1aa9337575bd78e87bfcdc2944f22f9ac0a104a1f31527aa21fc96777be9472e51d99105959bede48241850b14301d99ffba9a504162ff9df0efa5042c7eaf0daf8843c2ab78678bed41a477fd78f69820f6440d45227c8c5063131e7cc766771c3b9b5c7");
+        let msg = b"hello world";
+
+        // 1. spec carrying the X.509 SPKI bytes
+        let spec = crate::jdk::host(&mut vm, "Ljava/security/spec/X509EncodedKeySpec;", crate::HostState::Empty);
+        let spec_bytes = vm.heap.alloc(crate::Obj::Array {
+            elem: "B".into(),
+            data: spki.iter().map(|&b| V::I32(b as i32)).collect(),
+        });
+        super::encoded_keyspec_call(&mut vm, "<init>", &[spec, V::Ref(spec_bytes)]).unwrap();
+
+        // 2. KeyFactory RSA generatePublic
+        let rsa_str = crate::jdk::jstr(&mut vm, "RSA");
+        let kf = match super::keyfactory_call(&mut vm, "getInstance", &[V::Ref(0), rsa_str]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("getInstance RSA unhandled"),
+        };
+        let key = match super::keyfactory_call(&mut vm, "generatePublic", &[kf, spec]) {
+            Ok(Some(Some(v))) => v,
+            other => panic!("generatePublic failed: {other:?}"),
+        };
+
+        // 3. Signature chain
+        let alg_str = crate::jdk::jstr(&mut vm, "SHA256withRSA");
+        let s = match super::signature_call(&mut vm, "getInstance", &[V::Ref(0), alg_str]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("getInstance SHA256withRSA unhandled"),
+        };
+        super::signature_call(&mut vm, "initVerify", &[s, key]).unwrap();
+        let msg_arr = vm.heap.alloc(crate::Obj::Array {
+            elem: "B".into(),
+            data: msg.iter().map(|&b| V::I32(b as i32)).collect(),
+        });
+        super::signature_call(&mut vm, "update", &[s, V::Ref(msg_arr), V::I32(0), V::I32(msg.len() as i32)]).unwrap();
+        let sig_arr = vm.heap.alloc(crate::Obj::Array {
+            elem: "B".into(),
+            data: sig.iter().map(|&b| V::I32(b as i32)).collect(),
+        });
+        let ok = match super::signature_call(&mut vm, "verify", &[s, V::Ref(sig_arr)]) {
+            Ok(Some(Some(V::I32(x)))) => x,
+            other => panic!("verify failed: {other:?}"),
+        };
+        assert_eq!(ok, 1, "genuine openssl signature must verify");
+
+        // 4. tampered message must NOT verify
+        super::signature_call(&mut vm, "initVerify", &[s, key]).unwrap();
+        let bad = b"hello worle";
+        let bad_arr = vm.heap.alloc(crate::Obj::Array {
+            elem: "B".into(),
+            data: bad.iter().map(|&b| V::I32(b as i32)).collect(),
+        });
+        super::signature_call(&mut vm, "update", &[s, V::Ref(bad_arr), V::I32(0), V::I32(bad.len() as i32)]).unwrap();
+        let ok2 = match super::signature_call(&mut vm, "verify", &[s, V::Ref(sig_arr)]) {
+            Ok(Some(Some(V::I32(x)))) => x,
+            _ => panic!("verify2"),
+        };
+        assert_eq!(ok2, 0, "tampered message must not verify");
     }
 
 }
