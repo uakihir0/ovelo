@@ -6991,6 +6991,16 @@ fn bitset_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Option<Option<
                 ["I", "I", "Z"] => (i32v(args[1]), i32v(args[2]), i32v(args[3]) != 0),
                 _ => (i32v(args[1]), i32v(args[1]) + 1, true),
             };
+            // java contract: negative indices and inverted ranges throw
+            // IndexOutOfBoundsException — the silent clamp wrote to bit 0,
+            // CORRUPTING the bitset instead of failing loud.
+            if lo < 0 || hi < lo {
+                vm.host_throw_builtin(
+                    "Ljava/lang/IndexOutOfBoundsException;",
+                    &format!("bitIndex out of range ({lo}..{hi})"),
+                );
+                return Some(Some(V::Ref(0)));
+            }
             let mut words = bs_words(vm, h);
             let lo = lo.max(0);
             let hi = hi.max(lo);
@@ -7046,6 +7056,11 @@ fn bitset_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Option<Option<
             }
             let b = i32v(args[1]);
             if b < 0 {
+                // java contract: negative bitIndex throws.
+                vm.host_throw_builtin(
+                    "Ljava/lang/IndexOutOfBoundsException;",
+                    &format!("bitIndex {b}"),
+                );
                 return Some(Some(V::I32(0)));
             }
             let words = bs_words(vm, h);
@@ -11531,6 +11546,55 @@ mod tests {
             matches!(vis, Ok(Some(Some(V::I32(_))))) || matches!(vis, Ok(Some(None))) || matches!(vis, Ok(None)),
             "unimplemented getters keep their stub answers"
         );
+    }
+
+    /// cont.7527 defect #31 pin: negative bitIndex and inverted ranges
+    /// must throw IndexOutOfBoundsException — the silent clamp wrote to
+    /// bit 0, corrupting the bitset instead of failing loud.
+    /// cont.7527b SYSTEMIC probe: does host_throw armed inside a
+    /// builtin (jdk::call) path actually convert to a guest-visible
+    /// throw through the production invoke dispatch (call_virtual)?
+    /// The two conversion sites in lib.rs both sit in registered-host
+    /// closure paths — if builtin-path throws never convert, every
+    /// cert/crypto/bounds throw since the mechanism landed is silently
+    /// broken in production AND leaks into the next unrelated host call.
+    #[test]
+    fn host_throw_converts_through_production_invoke() {
+        let mut vm = mkvm();
+        let bc = "Ljava/util/BitSet;";
+        let b = crate::jdk::host(&mut vm, bc, crate::HostState::Slot(V::I64(0)));
+        let _ = crate::jdk::call(&mut vm, bc, "<init>", "()V", &[b]);
+        let h = match b { V::Ref(h) => h, _ => panic!("ref") };
+        vm.host_throw = None;
+        let r = vm.call_virtual(h, "set", &[V::I32(-1)]);
+        match r {
+            Err(_) => {} // production conversion works — throw surfaced
+            Ok(v) => panic!("builtin host_throw never surfaced — systemic conversion gap, got {v:?}"),
+        }
+    }
+
+    #[test]
+    fn bitset_negative_index_throws_instead_of_corrupting() {
+        let mut vm = mkvm();
+        let bc = "Ljava/util/BitSet;";
+        let b = crate::jdk::host(&mut vm, bc, crate::HostState::Slot(V::I64(0)));
+        let _ = crate::jdk::call(&mut vm, bc, "<init>", "()V", &[b]);
+        // since cont.7527 (defect #32 fix) the jdk::call boundary
+        // converts the armed host_throw into a proper Rt error — the
+        // guest-catchable throw IS the error result.
+        // negative single-index set must throw, not write bit 0
+        assert!(crate::jdk::call(&mut vm, bc, "set", "(I)V", &[b, V::I32(-1)]).is_err(), "set(-1) must throw");
+        // bit 0 untouched — the corruption proof
+        let g0 = crate::jdk::call(&mut vm, bc, "get", "(I)Z", &[b, V::I32(0)]);
+        assert!(matches!(g0, Ok(Some(Some(V::I32(0))))), "bit 0 must not be corrupted");
+        // negative get throws
+        assert!(crate::jdk::call(&mut vm, bc, "get", "(I)Z", &[b, V::I32(-1)]).is_err(), "get(-1) must throw");
+        // inverted range throws
+        assert!(crate::jdk::call(&mut vm, bc, "set", "(II)V", &[b, V::I32(5), V::I32(2)]).is_err(), "inverted set range");
+        assert!(crate::jdk::call(&mut vm, bc, "clear", "(II)V", &[b, V::I32(5), V::I32(2)]).is_err(), "inverted clear range");
+        // valid operations still work — regression guard
+        assert!(crate::jdk::call(&mut vm, bc, "set", "(I)V", &[b, V::I32(0)]).is_ok());
+        assert!(matches!(crate::jdk::call(&mut vm, bc, "get", "(I)Z", &[b, V::I32(0)]), Ok(Some(Some(V::I32(1))))));
     }
 
     #[test]
