@@ -49308,6 +49308,19 @@ liveness, null-element NPE, duplicate IAE for both Set.of and Map.of.
 Census: scalar lane re-confirmed at floor (4.00 allocs, 891ns).
 Suite 2212 green.
 
+cont.7816 (feature: Phaser implemented — deferred primitive closed):
+the last unimplemented java.util.concurrent synchronizer family
+member (Exchanger remains, genuinely rare) now has flat-phaser
+semantics: register/bulkRegister grow the party count (negative IAE),
+arrive trips the phase exactly when arrivals reach registrations
+(arrivals reset for the new generation), arriveAndDeregister shrinks
+registrations, the default onAdvance zero-parties rule terminates the
+phaser, arriveAndAwaitAdvance/awaitAdvance park on the shared
+runnable-queue machinery until the phase moves, forceTermination wakes
+everyone. Probe pins: negative ctor IAE, register growth, the
+one-of-two no-trip/two-of-two trip boundary, arrival reset, zero-party
+termination, single-party await non-blocking. Suite 2217 green.
+
 cont.7799 — moneytracker ADD INCOME chain: clickview hits and the
 full Add-income form opens (correct current date 2026-12-15, time,
 Default account row, Price/Title/Notes fields, save FAB). CRITICAL
