@@ -41,6 +41,15 @@
   Debug flags must be treated as log-size hazards on any probe that
   runs longer than a minute.
 
+## Probe-test generation hygiene
+
+- Every generated `mod *_probe_tests` must be `#[cfg(test)]` before commit;
+  otherwise the non-test library compiles all helpers and strict Clippy fails
+  with dead-code/unused-import errors.
+- Prefer `assert!(r.is_err(), ...)` over `assert!(matches!(r, Err(_)), ...)`.
+- Remove unused probe constants/imports and run the strict workspace Clippy
+  command before pushing a probe-generation wave.
+
 ## Debug env vars
 
 `OVELO_STUBDBG` (unimplemented framework surface — best defect mine),

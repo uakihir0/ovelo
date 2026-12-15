@@ -14196,9 +14196,9 @@ mod cyclicbarrier_probe_tests {
     }
 }
 
+#[cfg(test)]
 mod joiner_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn jvm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -14268,6 +14268,7 @@ mod joiner_probe_tests {
     }
 }
 
+#[cfg(test)]
 mod sparse_probe_tests {
     use crate::jdk::*;
     use crate::V;
@@ -14370,6 +14371,7 @@ mod sparse_probe_tests {
     }
 }
 
+#[cfg(test)]
 mod enumset_probe_tests {
     use crate::jdk::*;
     use crate::V;
@@ -14388,7 +14390,6 @@ mod enumset_probe_tests {
     }
 
     const TS: &str = "Ljava/util/TreeSet;";
-    const ES: &str = "Ljava/util/EnumSet;";
     const EM: &str = "Ljava/util/EnumMap;";
 
     /// TreeSet iterates in sorted order.
@@ -14533,6 +14534,7 @@ mod enumset_probe_tests {
     }
 }
 
+#[cfg(test)]
 mod future_probe_tests {
     use crate::jdk::*;
     use crate::V;
@@ -14552,7 +14554,6 @@ mod future_probe_tests {
 
     const CF: &str = "Ljava/util/concurrent/CompletableFuture;";
     const ES: &str = "Ljava/util/concurrent/Executors;";
-    const FJ: &str = "Ljava/util/concurrent/ForkJoinTask;";
 
     /// CompletableFuture completedFuture returns completed result.
     #[test]
@@ -14609,6 +14610,7 @@ mod future_probe_tests {
     }
 }
 
+#[cfg(test)]
 mod vector_legacy_probe_tests {
     use crate::jdk::*;
     use crate::V;
@@ -14687,7 +14689,7 @@ mod vector_legacy_probe_tests {
         let mut vm = vvm();
         let st = host(&mut vm, STK, HostState::List(vec![]));
         let r = crate::jdk::call(&mut vm, STK, "pop", "()Ljava/lang/Object;", &[st]);
-        assert!(matches!(r, Err(_)), "empty pop must throw EmptyStackException");
+        assert!(r.is_err(), "empty pop must throw EmptyStackException");
     }
 
     /// Hashtable legacy put/get roundtrip.
@@ -14712,10 +14714,11 @@ mod vector_legacy_probe_tests {
         let h = host(&mut vm, HT, HostState::Map(vec![]));
         let k = jstr(&mut vm, "k");
         let r = crate::jdk::call(&mut vm, HT, "put", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", &[h, k, V::Ref(0)]);
-        assert!(matches!(r, Err(_)), "hashtable null value must throw");
+        assert!(r.is_err(), "hashtable null value must throw");
     }
 }
 
+#[cfg(test)]
 mod deque_probe_tests {
     use crate::jdk::*;
     use crate::V;
@@ -14771,7 +14774,7 @@ mod deque_probe_tests {
         let mut vm = dvm2();
         let d = deque(&mut vm, &[]);
         let r = crate::jdk::call(&mut vm, AD, "add", "(Ljava/lang/Object;)Z", &[d, V::Ref(0)]);
-        assert!(matches!(r, Err(_)), "null element must throw NPE");
+        assert!(r.is_err(), "null element must throw NPE");
     }
 
     /// peekFirst on empty returns null not throw.
@@ -14789,7 +14792,7 @@ mod deque_probe_tests {
         let mut vm = dvm2();
         let d = deque(&mut vm, &[]);
         let r = crate::jdk::call(&mut vm, AD, "getFirst", "()Ljava/lang/Object;", &[d]);
-        assert!(matches!(r, Err(_)), "getFirst empty must throw");
+        assert!(r.is_err(), "getFirst empty must throw");
     }
 
     /// java contract: removeFirst on empty throws too.
@@ -14798,7 +14801,7 @@ mod deque_probe_tests {
         let mut vm = dvm2();
         let d = deque(&mut vm, &[]);
         let r = crate::jdk::call(&mut vm, AD, "removeFirst", "()Ljava/lang/Object;", &[d]);
-        assert!(matches!(r, Err(_)), "removeFirst empty must throw");
+        assert!(r.is_err(), "removeFirst empty must throw");
     }
 
     /// stack usage: push/pop LIFO.
@@ -14818,6 +14821,7 @@ mod deque_probe_tests {
     }
 }
 
+#[cfg(test)]
 mod iterator_probe_tests {
     use crate::jdk::*;
     use crate::V;
@@ -14873,7 +14877,7 @@ mod iterator_probe_tests {
         let (_l, it) = iter_of(&mut vm, &["a"]);
         let _ = crate::jdk::call(&mut vm, IT, "next", "()Ljava/lang/Object;", &[it]);
         let r = crate::jdk::call(&mut vm, IT, "next", "()Ljava/lang/Object;", &[it]);
-        assert!(matches!(r, Err(_)), "exhausted next must throw");
+        assert!(r.is_err(), "exhausted next must throw");
     }
 
     /// iterator.remove removes the last returned element from the backing list.
@@ -14898,7 +14902,7 @@ mod iterator_probe_tests {
         let mut vm = ivm2();
         let (_l, it) = iter_of(&mut vm, &["a"]);
         let r = crate::jdk::call(&mut vm, IT, "remove", "()V", &[it]);
-        assert!(matches!(r, Err(_)), "remove before next must throw IllegalState");
+        assert!(r.is_err(), "remove before next must throw IllegalState");
     }
 
     /// java contract: remove twice in a row throws IllegalStateException.
@@ -14909,10 +14913,11 @@ mod iterator_probe_tests {
         let _ = crate::jdk::call(&mut vm, IT, "next", "()Ljava/lang/Object;", &[it]);
         let _ = crate::jdk::call(&mut vm, IT, "remove", "()V", &[it]);
         let r = crate::jdk::call(&mut vm, IT, "remove", "()V", &[it]);
-        assert!(matches!(r, Err(_)), "double remove must throw IllegalState");
+        assert!(r.is_err(), "double remove must throw IllegalState");
     }
 }
 
+#[cfg(test)]
 mod optional_probe_tests2 {
     use crate::jdk::*;
     use crate::V;
@@ -14957,7 +14962,7 @@ mod optional_probe_tests2 {
     fn probe_optional_of_null_throws() {
         let mut vm = ovm2();
         let r = crate::jdk::call(&mut vm, OPT, "of", "(Ljava/lang/Object;)Ljava/util/Optional;", &[V::Ref(0)]);
-        assert!(matches!(r, Err(_)), "of(null) must throw NPE");
+        assert!(r.is_err(), "of(null) must throw NPE");
     }
 
     /// java contract: get() on empty throws NoSuchElementException.
@@ -14968,7 +14973,7 @@ mod optional_probe_tests2 {
         match r {
             Ok(Some(Some(o))) => {
                 let g = crate::jdk::call(&mut vm, OPT, "get", "()Ljava/lang/Object;", &[o]);
-                assert!(matches!(g, Err(_)), "get on empty must throw");
+                assert!(g.is_err(), "get on empty must throw");
             }
             _ => panic!("empty unresolved"),
         }
@@ -15002,13 +15007,14 @@ mod optional_probe_tests2 {
         match r {
             Ok(Some(Some(o))) => {
                 let g = crate::jdk::call(&mut vm, OPT, "orElseThrow", "()Ljava/lang/Object;", &[o]);
-                assert!(matches!(g, Err(_)), "orElseThrow empty must throw");
+                assert!(g.is_err(), "orElseThrow empty must throw");
             }
             _ => panic!("empty unresolved"),
         }
     }
 }
 
+#[cfg(test)]
 mod collections_util_probe_tests {
     use crate::jdk::*;
     use crate::V;
