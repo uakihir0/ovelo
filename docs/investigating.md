@@ -47668,3 +47668,5 @@ cont.7650 — billthefarmer print positive: styled help text with correct hyperl
 cont.7651 — yucata envoy positive render: correct auth-required degraded state (Games waiting/total X + incomplete login message). Needs credentials.
 
 cont.7651b — klingonassistant dark empty-state render; translator nocap; sanskritbasics/grocerymanager sparse.
+
+cont.7652 — simple_random_stock PARTIAL positive: coordinate tap on DOW JONES 30 fires navigation to detail view (24.8% pixel change, timing-controlled) — index buttons ARE clickable (but tapview no-match — buttons not raster-indexed). Detail shows image content. Full random-pick verification incomplete.
