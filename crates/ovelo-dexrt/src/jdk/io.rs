@@ -21174,6 +21174,81 @@ fn rsa_generate_keypair(bits: usize) -> Option<(Vec<u8>, Vec<u8>)> {
     Some((pkcs8, spki))
 }
 
+/// PKCS#12 legacy KDF per RFC 7292 appendix B.2 (SHA1 variant — the
+/// only hash the legacy PBE schemes use in practice). id 1 = encryption
+/// key, 2 = IV, 3 = MAC key.
+fn pkcs12_kdf_sha1(pass: &[u8], salt: &[u8], iterations: u32, id: u8, len: usize) -> Vec<u8> {
+    use sha1::Digest as _;
+    const V: usize = 64; // sha1 block size
+    const U: usize = 20; // sha1 output size
+    let d = vec![id; V];
+    let fill = |src: &[u8]| -> Vec<u8> {
+        if src.is_empty() {
+            return Vec::new();
+        }
+        let n = V * ((src.len() + V - 1) / V);
+        let mut out = Vec::with_capacity(n);
+        while out.len() < n {
+            out.extend_from_slice(src);
+        }
+        out.truncate(n);
+        out
+    };
+    let s = fill(salt);
+    let p = fill(pass);
+    let mut i_blocks: Vec<Vec<u8>> = Vec::new();
+    let mut concat = Vec::new();
+    concat.extend_from_slice(&s);
+    concat.extend_from_slice(&p);
+    for chunk in concat.chunks(V) {
+        i_blocks.push(chunk.to_vec());
+    }
+    let c = len.div_ceil(U);
+    let mut out = Vec::new();
+    for _ in 0..c {
+        let mut a: Vec<u8> = {
+            let mut h = sha1::Sha1::new();
+            h.update(&d);
+            for b in &i_blocks {
+                h.update(b);
+            }
+            h.finalize().to_vec()
+        };
+        for _ in 1..iterations {
+            a = sha1::Sha1::digest(&a).to_vec();
+        }
+        out.extend_from_slice(&a);
+        // B: repeat A to v bytes
+        let mut bvec = Vec::with_capacity(V);
+        while bvec.len() < V {
+            bvec.extend_from_slice(&a);
+        }
+        bvec.truncate(V);
+        // I_j = (I_j + B + 1) mod 2^(v*8)
+        use num_bigint::BigUint;
+        let bb = BigUint::from_bytes_be(&bvec) + BigUint::from(1u32);
+        for blk in i_blocks.iter_mut() {
+            let x = (BigUint::from_bytes_be(blk) + &bb) % (BigUint::from(1u32) << (V * 8));
+            let xb = x.to_bytes_be();
+            let mut padded = vec![0u8; V];
+            padded[V - xb.len()..].copy_from_slice(&xb);
+            *blk = padded;
+        }
+    }
+    out.truncate(len);
+    out
+}
+
+/// Triple-DES EDE3-CBC decryption with PKCS7 unpad.
+fn tdes_decrypt(key: &[u8], iv: &[u8], ct: &[u8]) -> Option<Vec<u8>> {
+    use cipher::{block_padding::Pkcs7, BlockDecryptMut, KeyIvInit};
+    if key.len() != 24 || iv.len() != 8 || ct.is_empty() || ct.len() % 8 != 0 {
+        return None;
+    }
+    let dec = cbc::Decryptor::<des::TdesEde3>::new_from_slices(key, iv).ok()?;
+    dec.decrypt_padded_vec_mut::<Pkcs7>(ct).ok()
+}
+
 /// PKCS#12 PFX extraction (cont.7418): parse the openssl-modern shape —
 /// PBES2 with PBKDF2 + AES-CBC for both the shrouded keybag and the
 /// encryptedData cert container. Legacy 3DES/RC2 PBE honest-rejects
@@ -21205,10 +21280,37 @@ fn pkcs12_extract(pfx: &[u8], password: &str) -> Option<Vec<(String, bool, Vec<u
     }
 
     fn pbes2_decrypt(alg_content: &[u8], ct: &[u8], password: &str) -> Option<Vec<u8>> {
-        let (t, _oid, next) = der_read(alg_content, 0)?;
+        let (t, alg_oid, next) = der_read(alg_content, 0)?;
         if t != 0x06 {
             return None;
         }
+        // legacy direct-PBE schemes: the algorithm OID IS the scheme, params
+        // are just salt+iterations. pbeWithSHA1And3-KeyTripleDES-CBC covers
+        // the Java-keytool classic shape; RC2 cert containers honest-reject.
+        let dotted_alg = oid_of(alg_oid);
+        if dotted_alg == "1.2.840.113549.1.12.1.3" {
+            let (params, _) = want(alg_content, next, 0x30)?;
+            let (t, salt, after_salt) = der_read(params, 0)?;
+            if t != 0x04 {
+                return None;
+            }
+            let (t, iter_b, _) = der_read(params, after_salt)?;
+            if t != 0x02 {
+                return None;
+            }
+            let iterations = int_of(iter_b);
+            // PKCS12 passwords for legacy schemes are BMPString — UTF-16BE
+            // with a trailing null terminator per RFC 7292
+            let mut bmp: Vec<u8> = Vec::with_capacity(password.len() * 2 + 2);
+            for ch in password.encode_utf16() {
+                bmp.extend_from_slice(&ch.to_be_bytes());
+            }
+            bmp.extend_from_slice(&[0, 0]);
+            let key = pkcs12_kdf_sha1(&bmp, salt, iterations, 1, 24);
+            let iv = pkcs12_kdf_sha1(&bmp, salt, iterations, 2, 8);
+            return tdes_decrypt(&key, &iv, ct);
+        }
+        let _oid = alg_oid;
         let (params, _) = want(alg_content, next, 0x30)?;
         let (kdf, after_kdf) = want(params, 0, 0x30)?;
         let (enc, _) = want(params, after_kdf, 0x30)?;
@@ -38366,6 +38468,23 @@ mod aes_kat_tests {
             &[falg],
         );
         assert!(matches!(kf, Ok(Some(Some(V::Ref(_))))), "EC key factory must construct");
+    }
+
+    /// Legacy 3DES PKCS12 oracle (cont.7419): the Java-keytool classic
+    /// shape — pbeWithSHA1And3-KeyTripleDES-CBC everywhere — must decrypt
+    /// through the RFC 7292 KDF (BMPString password, ID-based key/IV
+    /// separation). Enterprise apps bundling pre-2017 Java keystores
+    /// exercise exactly this shape.
+    #[test]
+    fn pkcs12_legacy_3des_extraction_recovers_key_and_cert() {
+        let pfx = hex("3082096c0201033082091a06092a864886f70d010701a082090b04820907308209033082039f06092a864886f70d010706a08203903082038c0201003082038506092a864886f70d010701301c060a2a864886f70d010c0103300e04083efe62b92ea880e70202080080820358b182729b2db57144f74cc72fb6be563cd8fb2a022101483d7d7e917cf1c9cb92cb7d07ee5245b721963caea93936bcaca2a1063630edee1e8720f56ea0f0d00cabb825d73e6b445af99593b872a0de2acf926f955382845a93d53f0f3c64a0e1eed13aef00c494c887b035f79e2258e182c2907ffeae43b8f05c4b4c1912d7c791d36b7c7d3379f193ed23a4cc5cd6149deb846839d93037a7e35ad633d1a95dad7aac21535dac30d837cbb636441b731548ab578d0630e09d29984cae8b93fbb57d4fe7d7914b70fbaa49ab39680152073281323a569e195cd21e7422191bd3022988a78de5f303b4b0ea775dc18052e4a8f737e77776d48b11a6262e15227d119fcf3992f4d62b6f0f54175758f0f25b4936eca58c12cf065f8489f56a441818bd9751806546cc0ed1eb611d61404a67b5b086e3b79717e0d6b1cacd757e4f99683dfcd576fc64e6ce3c64e01f1ba7af50ad90a05ca9df1b14a61033dd21d4462c47811b52a5903c5794bc426c3a774ef3ed468985dd561f6bae1509f6cbe090d981f19a967960ae219de5c331b9d399c3cb53d2f6184523e1f3f62c57fc013f3a723380d8b735270c7679dd766546df082f3f9cfc1b7f7ea5737ed87150c612b26de07a672367ce371e86e8eb8f7be149c0583309d1592d6ed55d841e9f88fd6f6cb81d1598a944f5fb2abba7e5933b9fbda461009b41cbcb1ca6fbcf4027f9b8981c60a6e95a283bbce30dcd8e40d9281120d483d9d3d416dbca49e719dd53098b7c762eab9dc800e8347c0a4a2daef1d7f8c6bef30918d813b6c27f21b2ad1223fb8f861eb20506ce465c9c188d4bc8b732c0374a464ab3cdb8839fd4157f97f6ffa04cf33affb32e107ebf47fbc646cce5d4d7dac730b5006b4327a659dd84010990a4f2b6ceb95e886e8f9d0ffa447dbb90aed86d3283f357bfdda1e8c9eb7666a75f1e5250b840c5fb55057bfe049b9c18228d371d226b739cf72d8e188403ea31d2cb83679784113ae2f1322fe638610e70773b1ae279605eac490564ba96f69bcc8af994567577f0de13cb467e0dbdb95be50b2e37117a743125d73d80368f69c7fd2680eb07195ed1096a1fce87e23614c6c5d55c1cf055b62b05c3dc3635b1a6a29c958e6c8636a334213cd277b53360db435c40777f97859b9e8d7f30571d5343c0993cce5a1521cf3d2915aaac9af5c7eb3082055c06092a864886f70d010701a082054d048205493082054530820541060b2a864886f70d010c0a0102a08204ee308204ea301c060a2a864886f70d010c0103300e0408e8a289d90e565df702020800048204c863c6dc17674f03d27044e15714621b24b94d93043c9507609dde1a1f95367e8c81a76561ae7a53c72ffb25befdaea607bba8c254929c51d7a64f1ce3e617c204647314ead7ce0e14df33cb4902214f796bf04377c21a618cf5d798d5f86a262876194bfd6380a3103f822cb5f87eb3c0fb0d6b513b4427313d72cd56dc7c4eceb98552400d103b97cf12346aae4fa94080debb2570a45fedbab806786244ece6623b5f5e136e61d24af5c69523905b4fdfadbd5f17cfae587d26945aecbdfc3f4631bbcb4c82a6deb009a0da31f1f6924b53d41442e5b15412271934f5b79a2edca298db7ee33ef8e88329896292d9b4a3fdedbbbad8904e525553bec4a47243db26f28e686b6b6eb41e1639dd774d575633db389457cd8144ee4a24c3e29b30e12a9e39f5be9c4eccd6af5200dff3830c47a84f40a8c3bc6e12d3703df13cc60dd36cd63879a971ee1646dec1f59bce7ae20a9ef0544003f89e3b387c42be2a77fa8cc3f2ac9b923e72305d293166cc1987dcbd2b249ffa18a2e83263acb371e1b1dd8135a5a3dfcd74aa6f5f486977e1ea14a8bea16be5743b222e9a81f079b6b34a9999da4dd06d6f8b88094e3ccea22f914f768e1830ee51b8c635eb73b3bed9ed721938f43c8d2a2f5d8bc1d9c936eb41df768cf4cff3f6eb7c094599ea981e227adc5a1dbd0e4efd0e6ad7bde3e8fda52c7759e24bceab37f2413a626a983138d4a20bba34a188ce9ac739afb2384f79a131b7493abe900c6fa0761b541fd8fe47d93e4b7bfe1bbe20054071f619911872e464857d2d064011a69890e67e9ae43ac7a4e2e001315fdb8c3489d9c3e0ba3a35438ffb6017196c6dac1a6e80a0b6fee424228669fc473bc35e7d45c2618e05e65c0e27d0b5c96448c6744ff37c8718677237123b0703ae30dd1b4929be53a1f0244585886466f96157307e0d5e1c7179f9ab32b4be9c2ddce3b9a88a38b274ef1b48ad3ebcca8ac2334d773b5db48fb9117831d3af03cb9a29cf48212d44fc39e7ccdf1f37ab3f8b6351054bb32d10ce3244e157cc61f62b2b65eae4fc0a7b48d8e9923cd67c5b9bcd637521aa9d3483251f7dbd7dc3bd2c9c1127d1a2c54d8bcbb985c4bc0d097c7156d47efb4a993e0d2e13a7a98f870392edb709830d9ea7fc8931248dc6de549132c743f5cb0028d5eb2a9534d35db50713d30d1b71c290ba250f21df674cea007b78b33c111d29a17b5c9b919605cbe70bd47b217426b715268853804efac352816bcc70d88aa73118764b3dc0942823730a29136d9221bb61e81e8e7c5e390b723c3711746717efa3303f4f51b42e986d2aa4fe68e6b1acfe2e410d9d1781a711e3429b71a463f4ad96eb2f886422bc65bdfe56f7529efa8a5a9cddbe02e8790b877bc2bf528bf7e3a649476e6d40173e8ad4e9ad7d2333d1ad0e9c45b56462a54451f425ffa21fc8da6f06235403fca4e87605f810278c8a89ea775ce9206a6b6a0affea0564acaf051811db88777585899a8c26c2b325be5d03a40d3c164dea467c3d412488447d87f5517aac019d2a1b0331eba5ffeba5b9c34abe8aab71200100cdfdb7218197dfb03224b3da402c71e0961b4f381493bb37d1eea52469870a401672626b28a96de26f55e598a65eec02b37e4787280168842372ed05362663bb84c0b214b4f137a581a48c82e7b157621e95110234150e682a66c07097f756aef281a8dd0fd6183140301906092a864886f70d010914310c1e0a006d0079006b00650079302306092a864886f70d01091531160414d01c7df19644f2b195e3ca5de3452d846962ec6730493031300d060960864801650304020105000420528b74d023797f6af8e07e2348cd40b406827db9448806621082e6b01c01325604105d2b0719680fb787ac518ce7700e821502020800");
+        let items = super::pkcs12_extract(&pfx, "test123").expect("legacy extraction must succeed");
+        let keys: Vec<_> = items.iter().filter(|(_, is_cert, _)| !is_cert).collect();
+        let certs: Vec<_> = items.iter().filter(|(_, is_cert, _)| *is_cert).collect();
+        assert_eq!(keys.len(), 1, "one key bag");
+        assert_eq!(certs.len(), 1, "one cert bag");
+        let (n, _d) = super::pkcs8_rsa_private_key(&keys[0].2).expect("pkcs8 parses");
+        assert_eq!(&n[..4], &[0xf6, 0xc4, 0x58, 0xae], "legacy 3des key modulus byte-exact");
     }
 
     /// KeyStore.load(stream) integration (cont.7418b): a PKCS12 stream
