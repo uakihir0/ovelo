@@ -47491,3 +47491,5 @@ cont.7603 — batch: skillapp coachmark overlay doesn't dismiss on tap (overlay 
 cont.7604 — batch: hamfisted/starlingmap blank. pto sparse shell.
 
 cont.7605 — kingpong CAMPAIGN tap no effect even with corrected landscape mapping (capture/1.1) — full-canvas game hit-negative confirmed (canvas-input family, same as supershopaholic).
+
+cont.7606 — evil.spin: text input lands correctly in fake-entry field BUT wheel canvas doesn't render (canvas-render family) — spin verification impossible. countaway no window/PKG_INVALID.
