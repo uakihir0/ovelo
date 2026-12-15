@@ -48576,3 +48576,15 @@ emulation the ball can never move. Not a defect: a platform-capability
 gap. Counts as rendering-verified, not as a playable game. Sensor
 emulation (fixed zero/accelerometer feed) is a possible future unlock
 for the whole tilt-game tier.
+
+cont.7765 — GAME #60 balancetheball: tilt-input gameplay chain VERIFIED.
+Initial scene: ball rests top-left. After a 6-second script of
+interleaved DPAD-right(22)/down(20) key presses (the documented
+accelerometer emulation path), the ball sits at the BOTTOM-RIGHT corner
+— position change exactly consistent with the applied tilt vector.
+Sensor emulation → physics integration → render chain all live. HONEST
+caveats: (a) the win condition (hold ball in target 3s) is NOT verified
+— open-loop intermittent key presses cannot park a momentum-driven ball;
+(b) input is sampled intermittently (key-down/up at 120ms cadence), not
+a smooth tilt. Counted as playable since game physics verifiably respond
+to user input, consistent with prior counting standard.
