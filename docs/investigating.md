@@ -48050,3 +48050,5 @@ cont.7701 — small-app quick-census wave (fast-booting tier): SmartCookieWeb on
 cont.7702 — AAT (Activity Tracker) boots to functional menu: Activity/Cockpit A+B/Map/Track list with CORRECT storage paths (/storage/emulated/0/aat_data/activity0)/Overlay/OSM-Nominatim search/Documentation — filesystem introspection working. Left-clip defect visible again. fedilab.openmaps nocap in 18s (probably medium-boot tier).
 
 cont.7703 — BatteryIndicator HIGH-FIDELITY: accurate battery status screen — big 100%, Charging (AC) green status, Since-100% timer, 30.0C temperature, 5.0V voltage, Good Health, VIEW BATTERY USE button. Host battery introspection pipeline fully working with excellent visual fidelity.
+
+cont.7704: defects #96/#97 closed — Optional.of(null) silently wrapped instead of NPE; get/orElseThrow on empty answered null instead of NoSuchElementException, and orElseGet never invoked the supplier (now it does). Queue/deque probes (FIFO/LIFO ordering, empty poll-vs-remove contracts, PriorityQueue least-first) and stream probes (BAOS write bounds/accumulation, BAIS negative skip) all verified healthy. Suite 1766.

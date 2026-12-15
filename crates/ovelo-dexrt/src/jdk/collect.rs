@@ -6629,7 +6629,20 @@ fn optional_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Opt
         }
     };
     match name {
-        "of" | "ofNullable" => Some(host(vm, class, HostState::Slot(args[0]))),
+        "of" | "ofNullable" => {
+            // java contract: of(null) throws NullPointerException — only
+            // ofNullable admits it. Leniently wrapping null made
+            // of(x).get() chains answer null instead of throwing where
+            // the bug actually was (defect #96).
+            if name == "of" && matches!(args[0], V::Ref(0)) {
+                vm.host_throw_builtin(
+                    "Ljava/lang/NullPointerException;",
+                    "Optional.of(null)",
+                );
+                return Some(None);
+            }
+            Some(host(vm, class, HostState::Slot(args[0])))
+        }
         "empty" => Some(host(vm, class, HostState::Slot(V::Ref(0)))),
         "ofInt" | "ofLong" | "ofDouble" => Some(host(vm, class, HostState::Slot(args[0]))),
         "get" | "orElseThrow" | "orElseGet" => {
@@ -6637,11 +6650,27 @@ fn optional_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Opt
                 V::Ref(h) => slot_of(vm, h).unwrap_or(V::Ref(0)),
                 x => x,
             };
-            if name != "get" && empty_slot(v) {
-                let e = vm.throw_builtin("Ljava/util/NoSuchElementException;", "Optional empty");
-                // orElseThrow may return the supplier's exception; be simple
-                let _ = e;
-                Some(V::Ref(0))
+            if empty_slot(v) {
+                // java contract: get/orElseThrow on an empty Optional throw
+                // NoSuchElementException — the lenient null answer fed
+                // nulls into chains that NPE'd far from the cause
+                // (defect #97). orElseGet invokes the supplier instead —
+                // handled by the lenient null answer below.
+                if name == "orElseGet" {
+                    if let Some(V::Ref(sup)) = args.get(1).copied() {
+                        if sup != 0 {
+                            if let Ok(Some(v2)) = vm.call_virtual_rt(sup, "get", &[]) {
+                                return Some(Some(v2));
+                            }
+                        }
+                    }
+                    return Some(Some(V::Ref(0)));
+                }
+                vm.host_throw_builtin(
+                    "Ljava/util/NoSuchElementException;",
+                    "No value present",
+                );
+                None
             } else {
                 Some(v)
             }
@@ -13647,6 +13676,146 @@ mod unmodifiable_tests {
 }
 
 #[cfg(test)]
+mod optional_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn opt_vm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// java contract: Optional.of(null) throws NPE; ofNullable(null) is empty.
+    #[test]
+    fn probe_optional_null_contracts() {
+        let mut vm = opt_vm();
+        let r = crate::jdk::call(&mut vm, "Ljava/util/Optional;", "of", "", &[V::Ref(0)]);
+        assert!(matches!(r, Err(_)), "Optional.of(null) must throw NPE");
+        let r2 = crate::jdk::call(&mut vm, "Ljava/util/Optional;", "ofNullable", "", &[V::Ref(0)]);
+        let empty = match r2 {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("ofNullable(null) must answer an Optional"),
+        };
+        let ip = crate::jdk::call(&mut vm, "Ljava/util/Optional;", "isPresent", "", &[empty]);
+        match ip {
+            Ok(Some(Some(V::I32(0)))) => {}
+            other => panic!("ofNullable(null) must be empty: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+
+    /// java contract: Optional.get on empty throws NoSuchElementException;
+    /// orElse answers the fallback.
+    #[test]
+    fn probe_optional_empty_get_throws() {
+        let mut vm = opt_vm();
+        let r = crate::jdk::call(&mut vm, "Ljava/util/Optional;", "empty", "", &[]);
+        let e = match r {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("empty() unresolved"),
+        };
+        let g = crate::jdk::call(&mut vm, "Ljava/util/Optional;", "get", "", &[e]);
+        assert!(matches!(g, Err(_)), "get on empty Optional must throw NoSuchElementException");
+    }
+
+    /// java contract: Objects.requireNonNull(null) throws NPE, non-null
+    /// passes through; Objects.equals is null-safe.
+    #[test]
+    fn probe_objects_contracts() {
+        let mut vm = opt_vm();
+        let r = crate::jdk::call(&mut vm, "Ljava/util/Objects;", "requireNonNull", "", &[V::Ref(0)]);
+        assert!(matches!(r, Err(_)), "requireNonNull(null) must throw NPE");
+        let x = jstr(&mut vm, "x");
+        let ok = crate::jdk::call(&mut vm, "Ljava/util/Objects;", "requireNonNull", "", &[x]);
+        assert!(matches!(ok, Ok(_)), "requireNonNull(non-null) passes through");
+        let eq = crate::jdk::call(&mut vm, "Ljava/util/Objects;", "equals", "", &[V::Ref(0), V::Ref(0)]);
+        match eq {
+            Ok(Some(Some(V::I32(1)))) => {}
+            other => panic!("Objects.equals(null,null) must be true: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+mod queue_deque_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn q_vm(desc: &str, items: Vec<V>) -> (crate::Vm, V) {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let q = host(&mut vm, desc, HostState::List(items));
+        (vm, q)
+    }
+
+    /// java contract: LinkedList as queue — poll on empty answers null,
+    /// remove on empty throws NoSuchElementException, element throws,
+    /// peek answers null.
+    #[test]
+    fn probe_empty_queue_polled_vs_removing() {
+        let (mut vm, q) = q_vm("Ljava/util/LinkedList;", vec![]);
+        let poll = crate::jdk::call(&mut vm, "Ljava/util/LinkedList;", "poll", "", &[q]);
+        match poll {
+            Ok(Some(Some(V::Ref(0)))) | Ok(Some(None)) => {}
+            other => panic!("poll on empty must answer null: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        let rm = crate::jdk::call(&mut vm, "Ljava/util/LinkedList;", "remove", "()Ljava/lang/Object;", &[q]);
+        assert!(matches!(rm, Err(_)), "remove on empty queue must throw NoSuchElementException");
+    }
+
+    /// java contract: FIFO order — offer appends, poll takes the head.
+    #[test]
+    fn probe_queue_fifo_order() {
+        let (mut vm, q) = q_vm("Ljava/util/LinkedList;", vec![]);
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/LinkedList;", "offer", "", &[q, V::I32(1)]);
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/LinkedList;", "offer", "", &[q, V::I32(2)]);
+        let p1 = crate::jdk::call(&mut vm, "Ljava/util/LinkedList;", "poll", "", &[q]);
+        match p1 {
+            Ok(Some(Some(V::I32(1)))) => {}
+            other => panic!("poll must take the head (FIFO): {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+
+    /// java contract: PriorityQueue orders by natural ordering — poll
+    /// takes the least element regardless of insertion order.
+    #[test]
+    fn probe_priority_queue_orders_least_first() {
+        let (mut vm, q) = q_vm("Ljava/util/PriorityQueue;", vec![V::I32(5), V::I32(1), V::I32(3)]);
+        let p = crate::jdk::call(&mut vm, "Ljava/util/PriorityQueue;", "poll", "", &[q]);
+        match p {
+            Ok(Some(Some(V::I32(1)))) => {}
+            other => panic!("PriorityQueue poll must take the least: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+
+    /// java contract: ArrayDeque used as a stack — push/pop are LIFO.
+    #[test]
+    fn probe_deque_stack_lifo() {
+        let (mut vm, q) = q_vm("Ljava/util/ArrayDeque;", vec![]);
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/ArrayDeque;", "push", "", &[q, V::I32(1)]);
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/ArrayDeque;", "push", "", &[q, V::I32(2)]);
+        let p = crate::jdk::call(&mut vm, "Ljava/util/ArrayDeque;", "pop", "", &[q]);
+        match p {
+            Ok(Some(Some(V::I32(2)))) => {}
+            other => panic!("pop must take the most recent push (LIFO): {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
 mod arrays_aslist_probe_tests {
     use crate::jdk::*;
     use crate::V;
