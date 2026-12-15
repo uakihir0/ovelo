@@ -48995,3 +48995,16 @@ cont.7793: base64 contract probes all healthy — RFC 4648 encode vector (hello/
 cont.7794: File path contract probes all healthy — getName/getParent/isAbsolute/exists-false. Harness trap: File objects construct via host(vm, F, HostState::Path) not a ctor call (host-only framework classes never fire direct ctors — existing file_roundtrip/file_ops probes already used this correctly).
 
 cont.7795: reference/thread contract probes all healthy — WeakReference referent get/clear-null, Thread currentThread/getName/interrupted. Harness lesson banked: host-object ctor probes need the receiver as args[0] with referent at args[1]; passing only the referent makes slot_put a no-op and the probe vacuous.
+
+cont.7791 — randomix crash root-caused and FIXED: TypedArray numeric
+getters passed raw unresolved attr ids (~0x7f0400xx ≈ 2.13e9) through
+to callers when theme resolution missed — MaterialButton padding
+insets poisoned, measure-pass additions overflow-panicked (debug
+builds). Fixed at the contract boundary: numeric getters now answer
+the caller default like AOSP. LANE NOTE: the correct fix is upstream —
+those attrs SHOULD resolve through the theme chain; the fallback only
+prevents the crash, buttons lose intended inset padding. Also randomix
+reached its main UI post-fix (Roulette mode, tabs, bottom nav) but the
+roulette illustration renders as large black blobs — vector-render
+black-box family again. Measure-pass padding arithmetic hardened with
+saturating adds as defense-in-depth. Tests 2114 green.
