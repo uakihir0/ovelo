@@ -5376,6 +5376,92 @@ mod currency_tests {
 }
 
 #[cfg(test)]
+mod string_tokenizer_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn stvm(text: &str, delim: &str) -> (crate::Vm, V) {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let t = jstr(&mut vm, text);
+        let d = jstr(&mut vm, delim);
+        let st = host(&mut vm, "Ljava/util/StringTokenizer;", HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/StringTokenizer;", "<init>", "(Ljava/lang/String;Ljava/lang/String;)V", &[st, t, d]);
+        (vm, st)
+    }
+
+    /// tokens split on ANY delimiter char (not the delim string).
+    #[test]
+    fn probe_tokenizer_char_set_delim() {
+        let (mut vm, st) = stvm("a,b;c", ",;");
+        let mut tokens = vec![];
+        for _ in 0..5 {
+            let hn = crate::jdk::call(&mut vm, "Ljava/util/StringTokenizer;", "hasMoreTokens", "", &[st]);
+            match hn {
+                Ok(Some(Some(V::I32(1)))) => {
+                    if let Ok(Some(Some(v))) = crate::jdk::call(&mut vm, "Ljava/util/StringTokenizer;", "nextToken", "", &[st]) {
+                        if let Some(s) = sv(&vm, v) { tokens.push(s); }
+                    }
+                }
+                _ => break,
+            }
+        }
+        assert_eq!(tokens, vec!["a", "b", "c"], "each delim char splits independently");
+    }
+
+    /// java contract: adjacent delimiters produce NO empty tokens
+    /// (unlike String.split) — leading/trailing delims ignored too.
+    #[test]
+    fn probe_tokenizer_skips_empties() {
+        let (mut vm, st) = stvm(",a,,b,", ",");
+        let mut count = 0;
+        for _ in 0..6 {
+            match crate::jdk::call(&mut vm, "Ljava/util/StringTokenizer;", "hasMoreTokens", "", &[st]) {
+                Ok(Some(Some(V::I32(1)))) => {
+                    let _ = crate::jdk::call(&mut vm, "Ljava/util/StringTokenizer;", "nextToken", "", &[st]);
+                    count += 1;
+                }
+                _ => break,
+            }
+        }
+        assert_eq!(count, 2, "only non-empty tokens count");
+    }
+
+    /// nextToken on exhaustion throws NoSuchElementException.
+    #[test]
+    fn probe_tokenizer_exhaustion_throws() {
+        let (mut vm, st) = stvm("x", ",");
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/StringTokenizer;", "nextToken", "", &[st]);
+        let r = crate::jdk::call(&mut vm, "Ljava/util/StringTokenizer;", "nextToken", "", &[st]);
+        assert!(matches!(r, Err(_)), "exhausted nextToken must throw");
+    }
+
+    /// countTokens reflects remaining, not total.
+    #[test]
+    fn probe_tokenizer_count_remaining() {
+        let (mut vm, st) = stvm("a,b,c", ",");
+        let c1 = crate::jdk::call(&mut vm, "Ljava/util/StringTokenizer;", "countTokens", "", &[st]);
+        match c1 {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 3, "initial count 3"),
+            _ => panic!("countTokens unresolved"),
+        }
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/StringTokenizer;", "nextToken", "", &[st]);
+        let c2 = crate::jdk::call(&mut vm, "Ljava/util/StringTokenizer;", "countTokens", "", &[st]);
+        match c2 {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 2, "after consuming one, count 2"),
+            _ => panic!("countTokens unresolved"),
+        }
+    }
+}
+
 mod calendar_probe_tests {
     use crate::jdk::*;
     use crate::V;
