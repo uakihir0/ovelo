@@ -3070,6 +3070,67 @@ fn jni_test_vm_lock() -> std::sync::MutexGuard<'static, ()> {
 }
 
 #[test]
+fn interpreter_throw_inside_jni_call_becomes_pending() {
+    // exception propagation pin (cont.7321): when dex bytecode throws
+    // mid-invocation (here a real div-by-zero ArithmeticException),
+    // the JNI call must return the zero value AND pend the exception —
+    // the guest native checks ExceptionCheck and either handles or
+    // returns. A crash or a swallowed exception both break error
+    // semantics across the boundary.
+    use ovelo_dex::testdex::{build, C, M};
+    let (bytes, _ix) = build(&[C {
+        ext: false,
+        class: "Ltest/T;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "boom",
+            lits: &[],
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 2,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x1012, // const/4 v0, #1
+                0x0112, // const/4 v1, #0
+                0x0093, 0x0100, // div-int v0, v0, v1  (throws)
+                0x000f, // return v0 (unreachable)
+            ],
+            tries: vec![],
+        }],
+    }]);
+    let mut host_vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let _jni_test_vm_lock = jni_test_vm_lock();
+    with_vm(&mut host_vm, |_v| {
+        let mut v = vm();
+        let ci = v.type_index_of("Ltest/T;").unwrap();
+        let g = v
+            .find_method_on_chain_sig(ci, "boom", &[])
+            .expect("resolution ok")
+            .expect("boom resolves");
+        v.jni_mids.push(g);
+        let mid = v.jni_mids.len() as u64;
+        drop(v);
+        exception_clear(0);
+        let got = call_static_int_method_a(0, 0, mid, 0);
+        assert_eq!(got, 0, "throwing call returns JNI zero value");
+        assert_eq!(exception_check(0), 1, "exception pended for the native");
+        let v = vm();
+        let pending = current_pending_exc(&v);
+        assert!(
+            matches!(v.heap.get(pending), Some(Obj::Throwable { descriptor, .. }) if descriptor == "Ljava/lang/ArithmeticException;"),
+            "ArithmeticException materialized"
+        );
+        drop(v);
+        exception_clear(0);
+    });
+}
+
+#[test]
 fn instance_field_roundtrip_through_jni() {
     // instance field pin (cont.7320): GetIntField/SetIntField are how
     // native libs store per-object state (android view tags, ssl
