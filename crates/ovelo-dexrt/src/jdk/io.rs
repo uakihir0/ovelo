@@ -41141,6 +41141,176 @@ mod json_stringer_tests {
 
 
 #[cfg(test)]
+mod buffered_reader_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn brvm(text: &str) -> (crate::Vm, V) {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let sr = host(&mut vm, "Ljava/io/StringReader;", HostState::Empty);
+        let t = jstr(&mut vm, text);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/StringReader;", "<init>", "(Ljava/lang/String;)V", &[sr, t]);
+        let br = host(&mut vm, "Ljava/io/BufferedReader;", HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/BufferedReader;", "<init>", "(Ljava/io/Reader;)V", &[br, sr]);
+        (vm, br)
+    }
+
+    /// readLine strips the newline, answers lines in order, null at end.
+    #[test]
+    fn probe_readline_iteration() {
+        let (mut vm, br) = brvm("one\ntwo\nthree");
+        let mut lines = vec![];
+        for _ in 0..5 {
+            match crate::jdk::call(&mut vm, "Ljava/io/BufferedReader;", "readLine", "", &[br]) {
+                Ok(Some(Some(V::Ref(0)))) | Ok(Some(None)) => break,
+                Ok(Some(Some(v))) => {
+                    if let Some(s) = sv(&vm, v) {
+                        lines.push(s);
+                    } else {
+                        break;
+                    }
+                }
+                _ => break,
+            }
+        }
+        assert_eq!(lines, vec!["one", "two", "three"], "lines in order without terminators");
+    }
+
+    /// java contract: mark/reset replays the buffer — parsers rely on
+    /// bounded lookahead.
+    #[test]
+    fn probe_mark_reset_replays() {
+        let (mut vm, br) = brvm("abcdef");
+        let buf = arr(&mut vm, "C", vec![V::I32(0); 3]);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/BufferedReader;", "read", "([CII)I", &[br, buf, V::I32(0), V::I32(3)]);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/BufferedReader;", "mark", "(I)V", &[br, V::I32(100)]);
+        let buf2 = arr(&mut vm, "C", vec![V::I32(0); 2]);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/BufferedReader;", "read", "([CII)I", &[br, buf2, V::I32(0), V::I32(2)]);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/BufferedReader;", "reset", "()V", &[br]);
+        // after reset the next read replays from the mark position
+        let buf3 = arr(&mut vm, "C", vec![V::I32(0); 2]);
+        let r = crate::jdk::call(&mut vm, "Ljava/io/BufferedReader;", "read", "([CII)I", &[br, buf3, V::I32(0), V::I32(2)]);
+        match r {
+            Ok(Some(Some(V::I32(2)))) => {
+                if let Some(crate::value::Obj::Array { data, .. }) = vm.heap.get(match buf3 { V::Ref(h) => h, _ => 0 }) {
+                    let chars: String = data.iter().take(2).map(|v| char::from_u32(i32v(*v) as u32).unwrap_or('?')).collect();
+                    assert_eq!(chars, "de", "reset replays from mark");
+                }
+            }
+            other => panic!("read after reset must yield 2 chars: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+
+    /// skip(n) advances exactly n characters.
+    #[test]
+    fn probe_skip_advances() {
+        let (mut vm, br) = brvm("0123456789");
+        let r = crate::jdk::call(&mut vm, "Ljava/io/BufferedReader;", "skip", "(J)J", &[br, V::I64(5)]);
+        match r {
+            Ok(Some(Some(V::I64(5)))) | Ok(Some(Some(V::I32(5)))) => {}
+            other => panic!("skip must report 5 skipped: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        let r2 = crate::jdk::call(&mut vm, "Ljava/io/BufferedReader;", "read", "()I", &[br]);
+        match r2 {
+            Ok(Some(Some(V::I32(n)))) => assert_eq!(n as u8 as char, '5', "after skipping 5 we read '5'"),
+            other => panic!("read unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+mod locale_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn lvm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// new Locale("ja", "JP") exposes language/country accurately.
+    #[test]
+    fn probe_locale_components() {
+        let mut vm = lvm();
+        let lang = jstr(&mut vm, "ja");
+        let ctry = jstr(&mut vm, "JP");
+        let l = host(&mut vm, "Ljava/util/Locale;", HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/Locale;", "<init>", "(Ljava/lang/String;Ljava/lang/String;)V", &[l, lang, ctry]);
+        let g = crate::jdk::call(&mut vm, "Ljava/util/Locale;", "getLanguage", "", &[l]);
+        match g {
+            Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).as_deref(), Some("ja")),
+            _ => panic!("getLanguage unresolved"),
+        }
+        let c = crate::jdk::call(&mut vm, "Ljava/util/Locale;", "getCountry", "", &[l]);
+        match c {
+            Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).as_deref(), Some("JP")),
+            _ => panic!("getCountry unresolved"),
+        }
+    }
+
+    /// java contract: language is lowercased, country uppercased.
+    #[test]
+    fn probe_locale_case_normalization() {
+        let mut vm = lvm();
+        let lang = jstr(&mut vm, "JA");
+        let l = host(&mut vm, "Ljava/util/Locale;", HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/Locale;", "<init>", "(Ljava/lang/String;)V", &[l, lang]);
+        let g = crate::jdk::call(&mut vm, "Ljava/util/Locale;", "getLanguage", "", &[l]);
+        match g {
+            Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).as_deref(), Some("ja"), "language lowercased per java spec"),
+            _ => panic!("getLanguage unresolved"),
+        }
+    }
+
+    /// forLanguageTag parses BCP-47: "en-US" -> lang en, country US.
+    #[test]
+    fn probe_locale_for_language_tag() {
+        let mut vm = lvm();
+        let tag = jstr(&mut vm, "en-US");
+        let r = crate::jdk::call(&mut vm, "Ljava/util/Locale;", "forLanguageTag", "", &[tag]);
+        let l = match r {
+            Ok(Some(Some(l))) => l,
+            _ => panic!("forLanguageTag unresolved"),
+        };
+        let c = crate::jdk::call(&mut vm, "Ljava/util/Locale;", "getCountry", "", &[l]);
+        match c {
+            Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).as_deref(), Some("US")),
+            _ => panic!("country from tag unresolved"),
+        }
+    }
+
+    /// toString joins with underscore: ja_JP.
+    #[test]
+    fn probe_locale_to_string() {
+        let mut vm = lvm();
+        let lang = jstr(&mut vm, "ja");
+        let ctry = jstr(&mut vm, "JP");
+        let l = host(&mut vm, "Ljava/util/Locale;", HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/Locale;", "<init>", "(Ljava/lang/String;Ljava/lang/String;)V", &[l, lang, ctry]);
+        let t = crate::jdk::call(&mut vm, "Ljava/util/Locale;", "toString", "", &[l]);
+        match t {
+            Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).as_deref(), Some("ja_JP")),
+            _ => panic!("toString unresolved"),
+        }
+    }
+}
+
 mod data_stream_probe_tests {
     use crate::jdk::*;
     use crate::V;
