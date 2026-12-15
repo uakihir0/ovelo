@@ -48414,3 +48414,18 @@ interception exists elsewhere or whether these null returns poison
 kotlin stdlib call sites.
 
 cont.7756: concurrent sync primitives probe-verified healthy — CountDownLatch count decrement, Semaphore tryAcquire/exhaustion-false contract, ConcurrentLinkedQueue FIFO through the concurrent lane. deep census re-confirmed 7.02 allocs/1972ns (evidence deep-confirm-cont7715.log.gz). Suite 1895+4.
+
+cont.7756 — okhttp TLS failure ROOT CAUSE PINNED to a precise mechanism.
+With Collections-wrapper toString delegation fixed, the RadioDroid error
+now reads: 'modes=[], supported protocols=[TLSv1.3, TLSv1.2]'. THE
+CONNECTIONSPEC'S TLS-VERSION LIST IS EMPTY — the intersection cannot
+succeed against the socket's healthy [TLSv1.3, TLSv1.2]. The failure is
+therefore upstream of negotiation: either (a) the Builder.tlsVersions
+varargs array capture loses elements, (b) the TlsVersion enum constants
+array is empty (clinit population defect), or (c) the spec's array field
+readback drops contents. Array roundtrips are probe-healthy (cont.7725
+era), so the suspect narrows to enum-statics or the spec-construction
+path. Lane repro guide: log array length at the tlsVersions builder call
+vs the spec field read. This pin was only possible because both cosmetic
+fixes landed — Arrays.toString elements through v_to_s plus Collections
+wrapper delegation — verifying the diagnostic-driven-fix loop end-to-end.
