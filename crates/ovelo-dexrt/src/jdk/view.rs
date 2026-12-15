@@ -2364,7 +2364,7 @@ pub(crate) fn view_content_image(
                 if hit.is_none() && crate::dbg_flag("OVELO_IMGDBG2") {
                     eprintln!("[micon] h{h} scan miss fields={}", candidates.len());
                 }
-                return hit;
+                hit
             })
             .or_else(|| attr_find(vm, h, "icon").and_then(|v| image_pixels(vm, v)))
     })
@@ -4458,7 +4458,7 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
                     .as_ref()
                     .and_then(|r| r.style_item(style as u32, 0x0101_00d4))
                     .is_some_and(|ev| {
-                        item_is_selectable(&ev)
+                        item_is_selectable(ev)
                             || (matches!(ev.data_type, 0x01 | 0x02) && is_selectable_bg_ref(vm, ev.data))
                     }),
                 _ => false,
@@ -4531,9 +4531,9 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
             view_content_image(vm, h, icon_only)
                 .filter(|(iw, ih, px)| !uniform_rounded_silhouette(*iw, *ih, px))
                 .map(|img| tint_image(vm, h, img))
-                .map(|img| {
+                .inspect(|img| {
                     if crate::dbg_flag("OVELO_IMGDBG2") {
-                        let (iw, ih, px) = &img;
+                        let (iw, ih, px) = img;
                         let cx = (*iw as usize / 2) + (*ih as usize / 2) * *iw as usize;
                         let c = if px.len() >= (cx + 1) * 4 {
                             let q = &px[cx * 4..cx * 4 + 4];
@@ -4561,7 +4561,6 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
                             ),
                             vm.dex_view_frame(h));
                     }
-                    img
                 })
         },
         padding: (pad_l, pad_t, pad_r, pad_b),
@@ -4754,7 +4753,7 @@ fn xml_image_tint(vm: &Vm, h: u32) -> Option<u32> {
             }
         }
     }
-    return None;
+    None
 }
 
 /// Background bitmap adoption is only meaningful when the background
@@ -12718,7 +12717,7 @@ pub(crate) fn call(
                                 bgd,
                                 "setBounds",
                                 &["I", "I", "I", "I"],
-                                &[V::I32(0), V::I32(0), V::I32(vw as i32), V::I32(vh as i32)],
+                                &[V::I32(0), V::I32(0), V::I32(vw), V::I32(vh)],
                             );
                         }
                     }
@@ -15763,11 +15762,10 @@ fn inflate_static_fragment(
         // the write is inert for them and decisive for legacy apps
         // (applicationsinfo MainListFragment built its Adapter with a
         // null Activity and the list stayed at "Loading …" forever).
-        if acth != 0 {
-            if crate::jdk::pseudo_get(vm, frag, crate::jdk::android::P_FRAG_ACTIVITY).is_none() {
+        if acth != 0
+            && crate::jdk::pseudo_get(vm, frag, crate::jdk::android::P_FRAG_ACTIVITY).is_none() {
                 crate::jdk::pseudo_set(vm, frag, crate::jdk::android::P_FRAG_ACTIVITY, V::Ref(acth));
             }
-        }
     }
     // performAttach is androidx-only: on a framework fragment it never
     // resolves, and the resolution miss returns Ok(None) — a silent
@@ -20895,7 +20893,7 @@ fn group_layout_fallback(vm: &mut Vm, this: u32, _l: i32, _t: i32, r: i32, b: i3
         // last writer of the pass (systemic revert class, cont.1627), so
         // the layout, as the true final writer, enforces the fill. AOSP
         // semantics: match_parent means exactly this.
-        let lpw_match = (|| {
+        let lpw_match = {
             let lp_obj = match pseudo_get(vm, ch, P_LP) {
                 Some(V::Ref(l)) => l,
                 _ => 0,
@@ -20904,7 +20902,7 @@ fn group_layout_fallback(vm: &mut Vm, this: u32, _l: i32, _t: i32, r: i32, b: i3
                 .and_then(|v| lp_px(vm, v))
                 .or_else(|| attr_find(vm, ch, "layout_width").map(|v| len_v(vm, v)))
                 .unwrap_or(-2)
-        })();
+        };
         let lin_v = linear_vertical(vm, this);
         let lin_h = linear && !lin_v;
         if lpw_match == -1 && !lin_h {
@@ -20913,7 +20911,7 @@ fn group_layout_fallback(vm: &mut Vm, this: u32, _l: i32, _t: i32, r: i32, b: i3
                 cw = avail;
             }
         }
-        let lph_match = (|| {
+        let lph_match = {
             let lp_obj = match pseudo_get(vm, ch, P_LP) {
                 Some(V::Ref(l)) => l,
                 _ => 0,
@@ -20922,7 +20920,7 @@ fn group_layout_fallback(vm: &mut Vm, this: u32, _l: i32, _t: i32, r: i32, b: i3
                 .and_then(|v| lp_px(vm, v))
                 .or_else(|| attr_find(vm, ch, "layout_height").map(|v| len_v(vm, v)))
                 .unwrap_or(-2)
-        })();
+        };
         if lph_match == -1 {
             let availh = (b - _t - pad_t - pad_b).max(0);
             // Vertical match_parent in a stacking linear fills the REMAINING
@@ -22167,7 +22165,7 @@ fn build_tree(vm: &mut Vm, elems: &[Element], ctx: V) -> V {
             .map(|(_, h)| *h)
             .unwrap_or(0);
         let v = factory_create_view(vm, &name, attrs, ctx, parent_v)
-            .or_else(|| {
+            .or({
                 // cont.1495: the AOSP mPrivateFactory hook (activity's own
                 // onCreateView) was implemented here and REMOVED after a
                 // controlled experiment: with it enabled, tarnhelm's
@@ -37394,7 +37392,7 @@ mod compound_drawable_layout_tests {
             pseudo_set(&mut vm, h, P_IS_VIEW, V::I32(1));
             let out = call(&mut vm, desc, "<init>", "()V", &[V::Ref(h)]);
             assert!(
-                !matches!(out, Err(_)),
+                !out.is_err(),
                 "constructor chain must not throw for {desc}"
             );
             // construct-then-read-host-state: the object is still a live

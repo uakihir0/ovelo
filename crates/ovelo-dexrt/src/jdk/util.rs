@@ -428,7 +428,7 @@ fn stream_chain_parts(vm: &Vm, this: V) -> Option<(V, Vec<(i32, V, i32)>)> {
                 state: HostState::List(items),
                 ..
             }) => items
-                .chunks_exact(3)
+                .as_chunks::<3>().0.iter()
                 .filter_map(|t| {
                     let op = match t[0] {
                         V::I32(o) => o,
@@ -2238,14 +2238,13 @@ pub(crate) fn call(
                     // inside the flatMap/mapMulti method bodies — the NPE
                     // therefore fires BEFORE any deferred sorted comparator
                     // is forced by the prologue below.
-                    if name.starts_with("flatMap") || name.starts_with("mapMulti") {
-                        if crate::jdk::is_null(args.get(1).copied().unwrap_or(V::Ref(0))) {
+                    if (name.starts_with("flatMap") || name.starts_with("mapMulti"))
+                        && crate::jdk::is_null(args.get(1).copied().unwrap_or(V::Ref(0))) {
                             return Err(vm.throw_builtin(
                                 "Ljava/lang/NullPointerException;",
                                 "flatMap/mapMulti mapper is null",
                             ));
                         }
-                    }
                     if matches!(name, "findFirst" | "findAny") {
                         if let Some(prefix) = eval_flatmap_prefix(vm, this, 1)? {
                             let kind = stream_kind(vm, class, this);
@@ -2968,7 +2967,7 @@ pub(crate) fn call(
                                                     Some(cur) => {
                                                         let order = vm
                                                             .call_virtual_rt(cmp, "compare", &[cur, it])?
-                                                            .map(|v| i32v(v))
+                                                            .map(i32v)
                                                             .unwrap_or(0);
                                                         let take_new = if kind == "minBy" {
                                                             order > 0
@@ -4688,7 +4687,7 @@ mod currency_tests {
         // take the lock as this thread, then verify the owner state is coherent
         let _ = crate::jdk::call(&mut vm, lc, "lock", "()V", &[lock]);
         let r = crate::jdk::call(&mut vm, lc, "unlock", "()V", &[lock]);
-        assert!(r.is_ok() && !matches!(r, Err(_)), "owner unlock pairs correctly");
+        assert!(r.is_ok() && !r.is_err(), "owner unlock pairs correctly");
         // oracle: unlock without ownership throws IllegalMonitorState
         let r = crate::jdk::call(&mut vm, lc, "unlock", "()V", &[lock]);
         assert!(r.is_err(), "unlock of free lock throws");

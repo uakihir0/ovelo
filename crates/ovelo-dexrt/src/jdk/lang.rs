@@ -935,7 +935,7 @@ pub(crate) fn call(
                 let (member, shape) = match hnd {
                     V::Ref(h) => (
                         pseudo_get(vm, h, P_DATA).unwrap_or(V::Ref(0)),
-                        pseudo_get(vm, h, P_DATA2).map(|v| i32v(v)).unwrap_or(0),
+                        pseudo_get(vm, h, P_DATA2).map(i32v).unwrap_or(0),
                     ),
                     _ => (V::Ref(0), 0),
                 };
@@ -2363,10 +2363,7 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
                 },
                 _ => rest.to_vec(),
             };
-            let out = match io::simple_format(vm, &fmt, &flat) {
-                Ok(o) => o,
-                Err(e) => return Err(e),
-            };
+            let out = io::simple_format(vm, &fmt, &flat)?;
             Some(jdynstr(vm, &out))
         }
         "join" => {

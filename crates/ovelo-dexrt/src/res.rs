@@ -2691,7 +2691,7 @@ mod chain_probe {
                 if p[3] > 128 { cr += p[0] as u32; cg += p[1] as u32; cb += p[2] as u32; cnt += 1; }
             }
             let (ar, ag, ab) = std::num::NonZeroU32::new(cnt)
-                .map(|n| (cr / n.get(), cg / n.get(), cb / n.get()))
+                .map(|n| (cr / n, cg / n, cb / n))
                 .unwrap_or((0, 0, 0));
             if corner_a > 0 { bad_corner += 1; }
             if w > 48 || h > 48 { bad_size += 1; }
