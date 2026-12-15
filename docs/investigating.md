@@ -46293,3 +46293,5 @@ cont.7294 — quelltext memory menu correct (speaker/grid icons + paper-card bit
 cont.7295 — blockpuzzle DEEP CHAIN positive: starfield menu (correct particle animation) → STONE WARS fires to correct story screen → Continue fires to correct navigation (correct game-state introspection Position/Gravitation/Planet) → Liberate planet fires to correct GAMEPLAY — 10x10 grid + correct piece tray + Score HUD. Honest caveat: swipe-drag piece interaction ambiguous — tray pieces changed across frames but Score stayed 0; placement unconfirmed — NOT counted playable.
 
 cont.7296 — iitc_mobile onboarding chain positive: correct welcome → SKIP fires to correct IITC splash (correct logo render). Honest caveat: intel map webview behind splash not observed within window (login-gated in practice).
+
+cont.7297 — blockstv GORGEOUS landscape render positive: neon 3D tetromino menu with correct reflections/branding — high-fidelity GL pipeline. Honest negative: PLAY hit-negative both tapview and coordinates (canvas-game-menu hit family, consistent with blockbuster/tuxmath).
