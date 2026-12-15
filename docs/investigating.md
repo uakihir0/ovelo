@@ -46212,3 +46212,5 @@ cont.7278 — sh_read_chk_within_capacity_reads_exact + sh_memset_chk_within_cap
 cont.7278 — blockbuster correct menu render (correct logo bitmap+sound toggle+field size) but Start hit-negative (canvas menu family). bobball dense positive.
 
 cont.7279 — lingva correct compose render + correct error degradation (Uh oh backend error — Lingva instances often down in real world too). nocknock/networktoggle dense positives.
+
+cont.7280 — kechi correct board render (pink/blue pieces correct) but piece taps hit-negative (honest). toodoo/anonaddy/hacs dense positives.
