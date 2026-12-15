@@ -24684,6 +24684,7 @@ fn regex_lite_find_pseudo(text: &str) -> Vec<(String, u32)> {
     out
 }
 
+#[test]
 fn virtual_ref_dispatch_alloc_census() {
     let cls = C {
         ext: false,
