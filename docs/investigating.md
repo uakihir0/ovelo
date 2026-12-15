@@ -48678,3 +48678,19 @@ clean visual demonstration of what the okhttp fix unlocks.
 cont.7773: defects #122/#123/#124 closed — InetSocketAddress ctor silently collapsed out-of-range ports to zero (negative or >65535), binding ephemeral while the app believed it held the requested port; now IllegalArgumentException, with port 0 correctly legal. URL ctor silently accepted garbage schemes ("ht!tp://[bad"); java is syntax-lenient but scheme-strict — unknown/invalid protocol now throws MalformedURLException for non-componentwise forms. Suite 1980. Probe-verified healthy: inet port/hostname roundtrip, URL decomposition (protocol/host/port).
 
 cont.7774: defect #125 closed — Objects.toString(null, fallback) ignored the fallback entirely; now returns it per java contract, one-arg form yields "null". Objects contract family otherwise healthy (requireNonNull passthrough/throw, equals nulls, hashCode null-zero). inst census re-confirmed above floor (3.00 allocs; evidence inst-confirm-cont7774.log.gz — note alloc count rose from 0.01 historical, floor is a minimum so intact, but dispatch shape evolved; no action). Workspace 2146 green. Suite 1985.
+
+cont.7773 — RAW-SQL TRANSACTION NESTING FIX landed (2a6322169): uhabits
+ migrations execute literal 'begin transaction' statements inside the
+runtime-driven migration transaction — sqlite rejected the nested begin
+and the whole migration died, cascading into THREE uninitialized-
+lateinit crashes (component → adapter → menu). The verbs now nest like
+begin/endTransaction stacking: inner levels bookkeeping only. RESULT:
+Loop Habit Tracker migrations complete, intro flow renders — Welcome
+slide with the crisp vector Loop logo, then swipe-verified progression
+to the 'Create some new habits' page with the Meditate demo card
+(check/X marks rendering correctly). Residual: swipes stall at that
+page — either ViewPager end-of-pages or the done-navigation button sits
+outside tapped coordinates. The same SQLiteStatement gate covers Room's
+TransactionSQLiteStatement path — candidates for broader impact include
+every Room app's withTransaction blocks. F-Droid post-integrity stall
+NOT yet fixed by this (probe in progress — may be an independent wedge).
