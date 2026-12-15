@@ -19629,7 +19629,11 @@ pub(crate) fn keygenerator_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Optio
             }
             if !alias.is_empty() {
                 if let V::Ref(kh) = key {
-                    keystore_put(vm, &alias, V::Ref(kh));
+                    // key generation registers into the SYSTEM-backed
+                    // store regardless of which memory-store instances
+                    // the app holds — the AndroidKeyStore daemon semantic
+                    let sysstore = fw_singleton(vm, "Ljava/security/KeyStore;");
+                    keystore_put(vm, sysstore, &alias, V::Ref(kh));
                 }
             }
             Some(key)
@@ -19730,10 +19734,9 @@ fn keystore_load(vm: &mut Vm, h: u32) {
     }
 }
 
-pub(crate) fn keystore_put(vm: &mut Vm, alias: &str, key: V) {
-    let ks = fw_singleton(vm, "Ljava/security/KeyStore;");
+pub(crate) fn keystore_put(vm: &mut Vm, store: V, alias: &str, key: V) {
     let av = jstr(vm, alias);
-    if let V::Ref(h) = ks {
+    if let V::Ref(h) = store {
         // Entries live in the store's HostState::Map — upgrade the state
         // on first use (singleton is allocated Empty), hydrating any
         // persisted entries first.
@@ -19746,7 +19749,12 @@ pub(crate) fn keystore_put(vm: &mut Vm, alias: &str, key: V) {
         );
         if needs_init {
             replace_host_state(vm, V::Ref(h), "Ljava/security/KeyStore;", HostState::Map(vec![]));
-            keystore_load(vm, h);
+            // persisted-entry hydration is a system-keystore semantic —
+            // memory-backed stores start empty per JCA
+            let is_system = vm.fw_singletons.get("Ljava/security/KeyStore;") == Some(&h);
+            if is_system {
+                keystore_load(vm, h);
+            }
         }
         let aliased: Vec<bool> = match vm.heap.get(h) {
             Some(Obj::Host {
@@ -19789,7 +19797,10 @@ fn keystore_lookup(vm: &mut Vm, h: u32, alias: &str) -> Option<V> {
     );
     if uninit {
         replace_host_state(vm, V::Ref(h), "Ljava/security/KeyStore;", HostState::Map(vec![]));
-        keystore_load(vm, h);
+        let is_system = vm.fw_singletons.get("Ljava/security/KeyStore;") == Some(&h);
+        if is_system {
+            keystore_load(vm, h);
+        }
     }
     if let Some(Obj::Host {
         state: HostState::Map(entries),
@@ -33673,7 +33684,19 @@ pub(crate) fn keystore_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Op
                     &format!("{ty} KeyStore not available"),
                 ));
             }
-            let ks = fw_singleton(vm, "Ljava/security/KeyStore;");
+            // JCA: every getInstance returns a NEW independent store —
+            // memory-backed types (BKS/PKCS12/BouncyCastle) share nothing
+            // between instances. Only the system-backed AndroidKeyStore
+            // family keeps cross-instance visibility, matching the on-device
+            // daemon semantics (keys set under one instance are visible in
+            // the next). The previous unconditional singleton leaked cert
+            // entries into key stores and vice versa (cont.7414, defect #19).
+            let system_backed = matches!(ty.as_str(), "AndroidKeyStore" | "AndroidCAStore");
+            let ks = if system_backed {
+                fw_singleton(vm, "Ljava/security/KeyStore;")
+            } else {
+                host(vm, "Ljava/security/KeyStore;", HostState::Empty)
+            };
             if let V::Ref(h) = ks {
                 let tv = jdynstr(vm, &ty);
                 pseudo_set(vm, h, P_DATA, tv);
@@ -33747,13 +33770,12 @@ pub(crate) fn keystore_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Op
             Some(hit.unwrap_or(V::Ref(0)))
         }
         "setKeyEntry" | "setEntry" => {
-            if let (Some(V::Ref(h)), Some(alias), Some(entry)) = (
+            if let (Some(store), Some(alias), Some(entry)) = (
                 args.first().copied(),
                 args.get(1).copied().and_then(|v| sv(vm, v)),
                 args.get(2).copied(),
             ) {
-                let _ = h;
-                keystore_put(vm, &alias, entry);
+                keystore_put(vm, store, &alias, entry);
             }
             None
         }
@@ -33811,11 +33833,12 @@ pub(crate) fn keystore_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Op
             Some(V::I32(iscert as i32))
         }
         "setCertificateEntry" => {
-            if let (Some(alias), Some(entry)) = (
+            if let (Some(store), Some(alias), Some(entry)) = (
+                args.first().copied(),
                 args.get(1).copied().and_then(|v| sv(vm, v)),
                 args.get(2).copied(),
             ) {
-                keystore_put(vm, &alias, entry);
+                keystore_put(vm, store, &alias, entry);
             }
             None
         }
@@ -37900,6 +37923,51 @@ mod aes_kat_tests {
             &[falg],
         );
         assert!(matches!(kf, Ok(Some(Some(V::Ref(_))))), "EC key factory must construct");
+    }
+
+    /// KeyStore instance independence (cont.7414, defect #19): JCA
+    /// returns a NEW store object per getInstance — memory-backed types
+    /// (BKS/PKCS12) share nothing between instances. The AndroidKeyStore
+    /// type is system-backed on device so cross-instance visibility is
+    /// correct THERE, but an app composing a private trust store must
+    /// not contaminate — or read — another store instance. Failing-first
+    /// pin for the fw_singleton cross-contamination defect.
+    #[test]
+    fn keystore_memory_types_are_independent_per_getinstance() {
+        use crate::V;
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let ty = crate::jdk::jstr(&mut vm, "BKS");
+        let ty2 = crate::jdk::jstr(&mut vm, "BKS");
+        let ks1 = match super::keystore_call(&mut vm, "getInstance", &[ty]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("ks1"),
+        };
+        let ks2 = match super::keystore_call(&mut vm, "getInstance", &[ty2]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("ks2"),
+        };
+        // distinct objects
+        assert_ne!(ks1, ks2, "memory-backed stores must be distinct objects");
+
+        // a cert entry in ks1 must be invisible in ks2
+        let cert = crate::jdk::host(&mut vm, "Ljava/security/cert/X509Certificate;", crate::HostState::Bytes(std::rc::Rc::new(vec![1, 2, 3]), 0));
+        let alias = crate::jdk::jstr(&mut vm, "my-ca");
+        if super::keystore_call(&mut vm, "setCertificateEntry", &[ks1, alias, cert]).is_err() { panic!("setCertificateEntry"); }
+        let alias2 = crate::jdk::jstr(&mut vm, "my-ca");
+        let hit = match super::keystore_call(&mut vm, "containsAlias", &[ks2, alias2]) {
+            Ok(Some(Some(V::I32(x)))) => x,
+            _ => panic!("containsAlias"),
+        };
+        assert_eq!(hit, 0, "entries must not leak across independent store instances");
     }
 
     /// PBKDF2 end-to-end through the real dispatch chain (cont.7412
