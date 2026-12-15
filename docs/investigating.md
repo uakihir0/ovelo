@@ -47168,3 +47168,7 @@ cont.7522 — width-aware Unsafe accessor pin: unsafe_width_accessors_spread_and
 cont.7544 — mentalmath: Start delivered but no transition (mode/operation selectors unselected — icons missing, can't select; callback-no-effect or gating, inconclusive). Wave: dnshero contentful; geauxweather dark.
 
 cont.7523 — instantiate census 0.01 (247ns) evidence inst-confirm-cont7522.log.gz; http.rs base64 oracle pin (RFC 4648 vectors + urlsafe substitution-only relationship + padding shape) — thinnest jdk file coverage improving. Suite 1613 green.
+
+cont.7545 — privacyfriendlybattleship: SKIP→menu fires; RANDOM PLACEMENT enters game state machine (Player 1/Time/Attempts:00, HELP/FIRE buttons) BUT sea grid NOT rendered — vector board-canvas family (chess/dame/ludo). Honest negative.
+cont.7546 — privacyfriendlyrecknoningskills: SKIP→NEW GAME enters quiz but severe measure-collapse — operands/keypad text invisible. Negative.
+cont.7547 — mentalmath final verdict: callback-no-effect (mode unselectable — selector icons missing).
