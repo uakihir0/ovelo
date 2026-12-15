@@ -48206,3 +48206,23 @@ cont.7743 — census batch: plees_tracker high-fidelity material3 dashboard (pur
 Tagged-spin instrumentation (each util.rs host-sleep site distinctly labeled) pins the wedge: `[sleepin] condwait` — the Lock/Condition signal-wait loop, hundreds of thousands of iterations. The wait is bounded per-call (5s deadline) so this is not one stuck await but a guest-side `while(!cond) await()` retry loop whose condition never becomes true — the producer never runs or its effect never lands. Structural analysis: `drain_nested_runnables` runs with workers_only=false, so nested drains CAN execute main-attributed work — the input/recomposition death is therefore NOT queue-level head-of-line blocking; it is per-continuation blocking — the wedged activation must itself be the single long-lived serial continuation all the dead machinery funnels through (the compose Recomposer/recomposition-dispatch chain is the prime suspect shape). Awaiter-identity instrumentation (runnable class + lock class + main-attribution at each await entry) is in flight. Note the guest-visible semantics are correct per Java — a missed signal cannot matter because the guest re-checks its own condition state — so the leaf is upstream: whatever was supposed to satisfy the condition never ran (or ran but never committed its effect).
 
 cont.7744 — libchecker wedge discriminated as a DISTINCT pre-activity family: log is exactly 3 lines (ready/activity/dexes-verified) with ZERO lifecycle callbacks — the wedge sits between dex verification and the first Application/Activity frame, unlike K-9 which runs full lifecycles then chains nowhere. Neither lockspin nor condawait instrumentation fires — the wedge predates the worker/lock machinery those cover. Lane: the pre-activity window (class-init/Application-construction) needs its own probe point; libchecker is a clean minimal repro (1 dex, no crash, deterministic).
+
+cont.7745 — DAVdroid onboarding chain END-TO-END via swipe input. Standard
+ViewPager swipes DO work in DAVdroid (refutes universal ViewPager-stop; secuso
+stall is app-specific): swipe x3 advanced pages (Tasks support with correctly
+rendered radio rows jtx Board/Tasks.org/OpenTasks incl. toggle switches in
+distinct on/off states, then Open-source software donation page with radio
+options 1/3/9 months), then coordinate tap on the final checkmark FAB
+(320,760 in 360x780 logical) landed correctly and completed onboarding:
+main screen rendered — "Welcome to DAVx⁵!" with orange + FAB, green sync FAB,
+and provider-missing introspection cards (Calendar/Contacts provider missing
+with Manage apps buttons — correct detection of absent system providers) plus
+keepandroidopen.org notice card. Honest negatives: the orange + FAB on the
+main screen is compose and 100% pixel-identical under coordinate tap at its
+correct visual position (compose hit-frame family, cont.7722); ViewPager
+sibling-page bleed visible on intermediate pages (text overlapping page
+boundaries, z-order/clip family). Evidence docs/app-screenshots/
+at.bitfire.davdroid-main-welcome-*.png + onboard-tasks-support/oss-page.
+Implication: standard-widget ViewPager swipe input is a WORKING chain
+primitive — onboarding chains of the stock-widget kind are now verifiable;
+only compose-FAB/icon-only and custom-canvas endpoints remain gated.
