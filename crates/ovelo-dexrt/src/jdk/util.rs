@@ -5164,3 +5164,46 @@ mod currency_tests {
         assert_eq!(currency_call(&mut vm, gbp, "getSymbol"), "£");
     }
 }
+
+#[cfg(test)]
+mod util_tests {
+    /// java Math.min/max IEEE pin (cont.7347): Java semantics differ
+    /// from naive f64::min — NaN propagates, and signed zero ordering
+    /// is specified (-0.0 < +0.0 for min, reverse for max). Streams
+    /// and numeric pipeline reductions depend on the exact edge cases.
+    #[test]
+    fn java_math_min_max_ieee_semantics() {
+        use super::{java_math_max, java_math_min};
+        assert_eq!(java_math_min(1.0, 2.0), 1.0);
+        assert_eq!(java_math_max(1.0, 2.0), 2.0);
+        assert!(java_math_min(f64::NAN, 1.0).is_nan(), "min NaN propagates");
+        assert!(java_math_max(1.0, f64::NAN).is_nan(), "max NaN propagates");
+        assert!(
+            java_math_min(0.0, -0.0).is_sign_negative(),
+            "min(+0,-0) = -0 per java spec"
+        );
+        assert!(
+            java_math_max(0.0, -0.0).is_sign_positive(),
+            "max(+0,-0) = +0 per java spec"
+        );
+        assert_eq!(java_math_min(f64::NEG_INFINITY, 0.0), f64::NEG_INFINITY);
+    }
+
+    /// stream chain kind codec roundtrip pin: the deferred-composition
+    /// chain tags stages by numeric code — the codec must roundtrip
+    /// or downstream type-specialized ops (mapToInt etc.) mis-dispatch.
+    #[test]
+    fn chain_kind_codec_roundtrips() {
+        use super::{chain_code_kind, chain_kind_code};
+        for kind in ["int", "long", "double"] {
+            assert_eq!(
+                chain_code_kind(chain_kind_code(kind)),
+                kind,
+                "roundtrip {kind}"
+            );
+        }
+        assert_eq!(chain_kind_code("ref"), 0, "ref is zero");
+        assert_eq!(chain_code_kind(0), "ref");
+        assert_eq!(chain_code_kind(99), "ref", "unknown codes fall to ref");
+    }
+}
