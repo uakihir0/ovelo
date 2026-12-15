@@ -7,8 +7,6 @@
 //! handled by the caller hiding the overlay while native Android overlays are
 //! open.
 
-#![allow(non_snake_case)]
-
 use std::path::PathBuf;
 
 /// A navigation or script request forwarded from the guest WebView.
@@ -233,6 +231,7 @@ mod macos {
 
         unsafe impl NSObjectProtocol for NavDelegate {}
 
+        #[allow(non_snake_case)]
         unsafe impl WKNavigationDelegate for NavDelegate {
             #[unsafe(method(webView:didStartProvisionalNavigation:))]
             unsafe fn webView_didStartProvisionalNavigation(
