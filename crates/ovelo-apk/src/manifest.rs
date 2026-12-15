@@ -1217,4 +1217,72 @@ mod tests {
             other => panic!("activity meta-data missing: {other:?}"),
         }
     }
+
+    /// Deterministic mutation fuzz over the binary-xml manifest parser
+    /// (cont.7436): AndroidManifest.xml in every apk is attacker-
+    /// controlled bytes; chunk-size arithmetic and string-pool indexing
+    /// are exactly where overflow/panic defects of the der_tlv_lens
+    /// class hide. 600 xorshift-seeded mutations of a valid document
+    /// must return Err or Ok — never panic, never abort.
+    #[test]
+    fn axml_parser_survives_deterministic_mutation_fuzz() {
+        let strings = [
+            "manifest",
+            "uses-sdk",
+            "package",
+            "com.test.app",
+            "minSdkVersion",
+            "targetSdkVersion",
+            "versionCode",
+        ];
+        let mut seed = Vec::new();
+        seed.extend(RES_XML_TYPE.to_le_bytes());
+        seed.extend(8u16.to_le_bytes());
+        seed.extend(8u32.to_le_bytes());
+        seed.extend(str_pool_utf8(&strings));
+        seed.extend(start_elem(
+            0,
+            &[
+                (0xffff_ffff, 2, 3, TYPE_STRING, 3),
+                (0xffff_ffff, 6, 0xffff_ffff, TYPE_INT_DEC, 7),
+            ],
+        ));
+        seed.extend(start_elem(
+            1,
+            &[(0xffff_ffff, 4, 0xffff_ffff, TYPE_INT_DEC, 24)],
+        ));
+        seed.extend(end_elem(1));
+        seed.extend(end_elem(0));
+        // fixture validity gate
+        assert!(parse_manifest(&seed).is_ok(), "valid document parses");
+
+        let mut rng: u64 = 0x2545f4914f6cdd1d;
+        let mut next = move || {
+            rng ^= rng << 13;
+            rng ^= rng >> 7;
+            rng ^= rng << 17;
+            rng
+        };
+        for _ in 0..600 {
+            let mut blob = seed.clone();
+            let flips = 1 + (next() % 4) as usize;
+            for _ in 0..flips {
+                let pos = (next() as usize) % blob.len();
+                blob[pos] = match next() % 4 {
+                    0 => 0xff,
+                    1 => 0x00,
+                    2 => next() as u8,
+                    _ => blob[pos] ^ (1 << (next() % 8)),
+                };
+            }
+            if next() % 3 == 0 {
+                let cut = 1 + (next() as usize) % blob.len();
+                blob.truncate(cut);
+            }
+            // never panics — content irrelevant
+            let _ = parse_axml(&blob);
+            let _ = parse_manifest(&blob);
+        }
+    }
+
 }
