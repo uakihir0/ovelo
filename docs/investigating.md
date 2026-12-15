@@ -46448,6 +46448,8 @@ cont.7301 — sf_cells_are_populated_distinct_and_nonnull pin GREEN first-try (+
 
 cont.7321 — secuso tapemeasure (family #30) onboarding correct (correct phone bitmap + correct explanation + correct pager) — family consistency confirmed.
 
+cont.7322 — tri.peaks mixed: NEW GAME fires to correct green felt + correct 10♠ card BUT severe layout collapse (elements piled/overlapping — measure-collapse family). Game state live, fidelity broken — NOT playable.
+
 cont.7302 — parallel-segv scope correction (data-backed, downgrading cont.7298 production-hazard assessment): production path jni.rs:2741-2766 retains EVERY loaded NativeLib in vm.natives for the VM lifetime — NativeLib::drop (the munmap path) never fires while guest code can still execute; at process exit unmap-ordering is irrelevant. Conclusion: the GLOBAL_SYMS cross-binding + unmap race is TEST-INFRASTRUCTURE-scoped only (tests drop libs at scope end), already mitigated by ELF_TEST_LOCK serialization. Refcounting/unmap-deferral redesign NOT warranted — closing this as a documented test-harness quirk rather than an open production defect. Reverts the "top open item" status from cont.7296.
 
 cont.7303 — sh_emutls_cells_stable_distinct_and_initialized pin GREEN first-try (+1 test, native.rs ~1467 total): emutls contract — stable per (control,thread), distinct controls never alias, initializer copied, zero-fill without init. deep census 7.02 (2105ns) — evidence deep-throw-confirm-cont7303.log.gz. Next: shallow rotation; remaining cheap shim lanes thinning — candidates: strlcpy/strlcat truncating semantics, pthread_key emulation, or gnu-hash hand-mutated fixture lane.
