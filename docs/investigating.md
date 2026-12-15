@@ -49477,6 +49477,15 @@ enclosure attribute extraction (episode audio), JSON Feed format,
 and a truncation/byte-flip fuzz sweep over hostile feed bytes — all
 pass first-try, confirming health and insuring permanently.
 
+cont.7805 — sweep4 (8 apps): nextcloud crash UNCHANGED (accountManager
+lateinit — but the app's own crash reporter activity renders the full
+kotlin stacktrace, markdown raw-visible). thud onboarding high-fidelity
+but clickview Skip does not advance — compose hitframe family again
+(thud is a modern compose app; the visual Skip text is not in the
+classic tree). birday dove artwork accurate. waterreminder blank +
+magenta blob (the tint evidence). gotosleep NOWIN. sidestep/drinkable
+render. yarc pending classification.
+
 cont.7825 (defect: ConcurrentMap conditional remove/replace violated):
 remove(key, value) deleted the entry UNCONDITIONALLY — the boolean
 gate every concurrent structure branches on was decoration, and the
@@ -49498,3 +49507,12 @@ final empty line, empty input yields an empty stream), and formatted()
 — the instance-form String.format — routes through the same
 simple_format machinery. Pins cover the line-terminator matrix, empty
 input, and the format roundtrip. Suite green.
+
+cont.7806 — chessclock.android FULLY FUNCTIONAL: coordinate taps
+alternate the clocks — capture shows top 9:24 (white, active, blue
+underline) vs bottom 9:37 (dimmed, inactive) after three alternating
+taps at 15s intervals, both clocks having counted real seconds only
+while active. Tap-to-switch → countdown state machine → live display
+end-to-end. Counts as a working app (utility, not game). Fidelity
+notes: gear icon rasterizes noisy/pixelated, pause icon bars render
+but chunky; layout/contrast correct otherwise.
