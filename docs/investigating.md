@@ -46754,3 +46754,5 @@ cont.7395 — claytablet partial: correct cuneiform-styled tool buttons but draw
 cont.7396 — NLWeer live-data flagship: correct Netherlands rain radar with accurate coastline + live precipitation patches over North Sea/provinces — live KNMI meteorological network pipeline end-to-end.
 
 cont.7397 — dumberkit calculator negative: correct shell + correct empty-state prompt but keypad area empty (keypad missing — compose keypad negative family consistent).
+
+cont.7398 — luftlinie correct high-fidelity empty state with accurate crow vector art.
