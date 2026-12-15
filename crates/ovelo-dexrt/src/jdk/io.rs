@@ -27156,11 +27156,18 @@ fn server_socket_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
         }
         "bind" => {
             let this = h_of(args.first().copied().unwrap_or(V::Ref(0)));
-            let port = args
-                .get(1)
-                .copied()
-                .and_then(|a| inet_host_port(vm, a).map(|(_, p)| p))
-                .unwrap_or(0);
+            // Read the port straight from the address pseudo fields —
+            // inet_host_port rejects empty hosts because a client connect
+            // needs a destination, but a SERVER bind is wildcard-valid:
+            // `new InetSocketAddress(port)` carries no hostname, and
+            // routing through it dropped the port to 0 so the listener
+            // silently rebound to an ephemeral port while the app
+            // reported the requested one (localtube dead-8080, cont.7511).
+            let port = match args.get(1).copied() {
+                Some(V::Ref(h)) if h != 0 => pseudo_get(vm, h, P_INET_PORT).map(i32v).unwrap_or(0),
+                _ => 0,
+            };
+            let port = if (1..=u16::MAX as i32).contains(&port) { port as u16 } else { 0 };
             server_socket_bind(vm, this, port)?;
             Some(None)
         }
@@ -30924,6 +30931,38 @@ mod regex_matcher_tests {
         assert!(r.is_err(), "silent read must throw");
         assert!(elapsed < std::time::Duration::from_secs(3), "timeout took {elapsed:?} — pacing broken");
         assert!(elapsed >= std::time::Duration::from_millis(250), "timeout fired early at {elapsed:?}");
+    }
+
+    /// cont.7511 failing-first pin: NanoHTTPD-style wildcard bind —
+    /// `new ServerSocket()` then `bind(new InetSocketAddress(port))`.
+    /// The wildcard constructor carries no hostname, and the bind path
+    /// routed through inet_host_port which rejects empty hosts, so the
+    /// port silently fell back to 0 (ephemeral): the server listens on
+    /// a random port while the app reports the requested one — exactly
+    /// the localtube dead-8080 gap (cont.7515).
+    #[test]
+    fn server_socket_wildcard_bind_honors_requested_port() {
+        let mut vm = test_dex_vm();
+        vm.granted_permissions.insert("android.permission.INTERNET".into());
+        // grab a free port, drop the probe listener, reuse the number
+        let probe = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let port = probe.local_addr().unwrap().port() as i32;
+        drop(probe);
+        // guest: new InetSocketAddress(port) — int-only constructor = wildcard
+        let addr = vm.alloc_host("Ljava/net/InetSocketAddress;", HostState::Empty);
+        inet_socket_address_call(&mut vm, "<init>", &[V::Ref(addr), V::I32(port)]);
+        // guest: new ServerSocket(); bind(addr)
+        let srv = vm.alloc_host("Ljava/net/ServerSocket;", HostState::Empty);
+        call(&mut vm, "Ljava/net/ServerSocket;", "<init>", "()V", &[V::Ref(srv)]).ok().unwrap();
+        let r = server_socket_call(&mut vm, "bind", &[V::Ref(srv), V::Ref(addr)]);
+        assert!(r.is_ok(), "bind must succeed");
+        let lp = call(&mut vm, "Ljava/net/ServerSocket;", "getLocalPort", "()I", &[V::Ref(srv)])
+            .ok().unwrap().flatten();
+        assert_eq!(lp, Some(V::I32(port)), "wildcard bind must honor the requested port, not fall back to ephemeral");
+        // and a real host-side connection lands (the exact curl scenario)
+        let _probe2 = std::net::TcpStream::connect(("127.0.0.1", port as u16))
+            .expect("host-side connect to the wildcard-bound port must succeed");
+        call(&mut vm, "Ljava/net/ServerSocket;", "close", "()V", &[V::Ref(srv)]).ok().unwrap();
     }
 
     #[test]
