@@ -19491,6 +19491,9 @@ fn iv_spec_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
 }
 
 pub(crate) const P_CIPHER_AAD: u64 = 0xFFFD_FF30;
+/// Signature algorithm family discriminator ("RSA"/"ECDSA"/"ECDSA-P1363")
+/// — the digest in P_DATA is shared, the verify branch keys on this.
+pub(crate) const P_SIG_FAMILY: u64 = 0xFFFD_FF31;
 pub(crate) const P_KS_MODES: u64 = 0xFFFD_FF5D;
 pub(crate) const P_KS_PADS: u64 = 0xFFFD_FF22;
 pub(crate) const P_KS_KEYSIZE: u64 = 0xFFFD_FF23;
@@ -20305,6 +20308,31 @@ fn rsa_pkcs1_verify(spki_der: &[u8], sig: &[u8], digest_info: &[u8]) -> bool {
     em == want
 }
 
+/// ECDSA P-256 verification: the SPKI carries the uncompressed point,
+/// the signature arrives DER-encoded for the classic java algorithms or
+/// as fixed-width r‖s for the P1363 variants (jwt ES256 wire format).
+/// Verify is over the PRE-HASHED digest — the hash already happened in
+/// the digest-generic lane above.
+fn ecdsa_p256_verify(spki_der: &[u8], sig: &[u8], hash: &[u8], p1363: bool) -> bool {
+    use p256::ecdsa::signature::hazmat::PrehashVerifier;
+    let Ok((_, spki)) = x509_parser::x509::SubjectPublicKeyInfo::from_der(spki_der) else {
+        return false;
+    };
+    let Ok(x509_parser::public_key::PublicKey::EC(ec)) = spki.parsed() else {
+        return false;
+    };
+    let Ok(vk) = p256::ecdsa::VerifyingKey::from_sec1_bytes(ec.data()) else {
+        return false;
+    };
+    let parsed_sig = if p1363 {
+        p256::ecdsa::Signature::from_slice(sig).ok()
+    } else {
+        p256::ecdsa::Signature::from_der(sig).ok()
+    };
+    let Some(psig) = parsed_sig else { return false };
+    vk.verify_prehash(hash, &psig).is_ok()
+}
+
 /// java.security.Signature state machine: initVerify captures the key,
 /// update accumulates bytes, verify runs RSA PKCS#1 v1.5. Only the RSA
 /// digest variants exist so far — ECDSA needs P-256 curve math, which is
@@ -20318,11 +20346,18 @@ fn signature_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
         "getInstance" => {
             let alg = args.get(1).and_then(|v| sv(vm, *v)).unwrap_or_default();
             let norm = alg.to_ascii_uppercase().replace(['-', '_'], "");
-            let digest = match norm.as_str() {
-                "SHA1WITHRSA" => "SHA1",
-                "SHA256WITHRSA" => "SHA256",
-                "SHA384WITHRSA" => "SHA384",
-                "SHA512WITHRSA" => "SHA512",
+            let (digest, family) = match norm.as_str() {
+                "SHA1WITHRSA" => ("SHA1", "RSA"),
+                "SHA256WITHRSA" => ("SHA256", "RSA"),
+                "SHA384WITHRSA" => ("SHA384", "RSA"),
+                "SHA512WITHRSA" => ("SHA512", "RSA"),
+                "SHA1WITHECDSA" => ("SHA1", "ECDSA"),
+                "SHA256WITHECDSA" => ("SHA256", "ECDSA"),
+                "SHA384WITHECDSA" => ("SHA384", "ECDSA"),
+                "SHA512WITHECDSA" => ("SHA512", "ECDSA"),
+                "SHA256WITHECDSAINP1363FORMAT" => ("SHA256", "ECDSA-P1363"),
+                "SHA384WITHECDSAINP1363FORMAT" => ("SHA384", "ECDSA-P1363"),
+                "SHA512WITHECDSAINP1363FORMAT" => ("SHA512", "ECDSA-P1363"),
                 _ => {
                     return Err(vm.throw_builtin(
                         "Ljava/security/NoSuchAlgorithmException;",
@@ -20334,6 +20369,8 @@ fn signature_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
             if let V::Ref(hh) = h {
                 let dv = jstr(vm, digest);
                 pseudo_set(vm, hh, P_DATA, dv);
+                let fv = jstr(vm, family);
+                pseudo_set(vm, hh, P_SIG_FAMILY, fv);
             }
             Some(h)
         }
@@ -20408,6 +20445,13 @@ fn signature_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
                 }
                 _ => Vec::new(),
             };
+            let family = pseudo_get(vm, this, P_SIG_FAMILY)
+                .and_then(|v| sv(vm, v))
+                .unwrap_or_else(|| "RSA".to_string());
+            if family.starts_with("ECDSA") {
+                let ok = ecdsa_p256_verify(&key_der, &sig, &hash, family == "ECDSA-P1363");
+                return Ok(Some(Some(V::I32(ok as i32))));
+            }
             let Some(prefix) = rsa_digest_info_prefix(&digest) else {
                 return Err(vm.throw_builtin(
                     "Ljava/security/SignatureException;",
@@ -20518,6 +20562,10 @@ fn secret_key_factory_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Opt
 /// 12-byte nonce, block counter starting at 0. KDBX4 uses this for the
 /// inner protected stream ( KeePass pads the nonce to 12 bytes ).
 fn chacha20_xor(key: &[u8], nonce: &[u8], data: &[u8]) -> Option<Vec<u8>> {
+    chacha20_xor_counter(key, nonce, data, 0)
+}
+
+fn chacha20_xor_counter(key: &[u8], nonce: &[u8], data: &[u8], initial_counter: u32) -> Option<Vec<u8>> {
     if key.len() != 32 || nonce.len() != 12 {
         return None;
     }
@@ -20532,7 +20580,7 @@ fn chacha20_xor(key: &[u8], nonce: &[u8], data: &[u8]) -> Option<Vec<u8>> {
         s[b] = (s[b] ^ s[c]).rotate_left(7);
     }
     let mut out = Vec::with_capacity(data.len());
-    let mut counter: u32 = 0;
+    let mut counter: u32 = initial_counter;
     let mut offset = 0;
     while offset < data.len() {
         let mut st = [0u32; 16];
@@ -20581,6 +20629,104 @@ fn chacha20_xor(key: &[u8], nonce: &[u8], data: &[u8]) -> Option<Vec<u8>> {
         counter = counter.wrapping_add(1);
     }
     Some(out)
+}
+
+/// Poly1305 one-time authenticator per RFC 8439 §2.5. Implemented over
+/// num-bigint (already a dependency): the accumulator is a 130-bit
+/// number and the prime is 2^130-5, so the BigUint reduction IS the
+/// spec math — no limb cleverness to get wrong. AEAD tag sizes are
+/// tiny; performance is irrelevant here.
+fn poly1305_mac(key: &[u8], msg: &[u8]) -> [u8; 16] {
+    use num_bigint::BigUint;
+    let mut rb = [0u8; 16];
+    rb.copy_from_slice(&key[..16]);
+    // clamp r per spec
+    rb[3] &= 15;
+    rb[7] &= 15;
+    rb[11] &= 15;
+    rb[15] &= 15;
+    rb[4] &= 252;
+    rb[8] &= 252;
+    rb[12] &= 252;
+    let r = BigUint::from_bytes_le(&rb);
+    let s = BigUint::from_bytes_le(&key[16..32]);
+    let p = (BigUint::from(1u32) << 130u32) - BigUint::from(5u32);
+    let mut acc = BigUint::from(0u32);
+    for chunk in msg.chunks(16) {
+        // each block is the little-endian number with a 1 bit appended
+        // at position 8*len — the appended bit is ALWAYS present, even
+        // for full 16-byte blocks.
+        let mut block = chunk.to_vec();
+        block.push(1);
+        let n = BigUint::from_bytes_le(&block);
+        acc = ((acc + n) * &r) % &p;
+    }
+    acc += s;
+    let mut out = [0u8; 16];
+    let le = acc.to_bytes_le();
+    let n = le.len().min(16);
+    out[..n].copy_from_slice(&le[..n]);
+    out
+}
+
+/// ChaCha20-Poly1305 AEAD per RFC 8439 §2.8: the one-time key is the
+/// first 32 bytes of the counter-0 keystream block; data encrypts from
+/// counter 1; the MAC input is aad‖pad16‖ct‖pad16‖le64(len)‖le64(len).
+fn chacha20_poly1305_seal(key: &[u8], nonce: &[u8], aad: &[u8], plaintext: &[u8]) -> Option<Vec<u8>> {
+    let zero = vec![0u8; 64];
+    let block0 = chacha20_xor_counter(key, nonce, &zero, 0)?;
+    let mut otk = [0u8; 32];
+    otk.copy_from_slice(&block0[..32]);
+    let ct = chacha20_xor_counter(key, nonce, plaintext, 1)?;
+    let mut mac_data = Vec::with_capacity(aad.len() + ct.len() + 64);
+    mac_data.extend_from_slice(aad);
+    while !mac_data.len().is_multiple_of(16) {
+        mac_data.push(0);
+    }
+    mac_data.extend_from_slice(&ct);
+    while !mac_data.len().is_multiple_of(16) {
+        mac_data.push(0);
+    }
+    mac_data.extend_from_slice(&(aad.len() as u64).to_le_bytes());
+    mac_data.extend_from_slice(&(ct.len() as u64).to_le_bytes());
+    let tag = poly1305_mac(&otk, &mac_data);
+    let mut out = ct;
+    out.extend_from_slice(&tag);
+    Some(out)
+}
+
+/// AEAD open: input is ciphertext‖tag — a tag mismatch yields None,
+/// which the caller surfaces as AEADBadTagException. Compare in
+/// constant shape (single accumulator, no early exit).
+fn chacha20_poly1305_open(key: &[u8], nonce: &[u8], aad: &[u8], ct_tag: &[u8]) -> Option<Vec<u8>> {
+    if ct_tag.len() < 16 {
+        return None;
+    }
+    let (ct, tag) = ct_tag.split_at(ct_tag.len() - 16);
+    let zero = vec![0u8; 64];
+    let block0 = chacha20_xor_counter(key, nonce, &zero, 0)?;
+    let mut otk = [0u8; 32];
+    otk.copy_from_slice(&block0[..32]);
+    let mut mac_data = Vec::with_capacity(aad.len() + ct.len() + 64);
+    mac_data.extend_from_slice(aad);
+    while !mac_data.len().is_multiple_of(16) {
+        mac_data.push(0);
+    }
+    mac_data.extend_from_slice(ct);
+    while !mac_data.len().is_multiple_of(16) {
+        mac_data.push(0);
+    }
+    mac_data.extend_from_slice(&(aad.len() as u64).to_le_bytes());
+    mac_data.extend_from_slice(&(ct.len() as u64).to_le_bytes());
+    let expect = poly1305_mac(&otk, &mac_data);
+    let mut diff = 0u8;
+    for i in 0..16 {
+        diff |= expect[i] ^ tag[i];
+    }
+    if diff != 0 {
+        return None;
+    }
+    chacha20_xor_counter(key, nonce, ct, 1)
 }
 
 /// AES-CTR: keystream is the ECB encryption of a big-endian counter
@@ -21209,6 +21355,45 @@ pub(crate) fn cipher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Opti
                 let mut iv12 = iv.clone();
                 while iv12.len() < 12 {
                     iv12.insert(0, 0);
+                }
+                // ChaCha20/Poly1305/NoPadding (tink-style modern AEAD —
+                // banked since cont.7380-pre): tag appended on seal,
+                // verified-then-stripped on open, mismatch throws.
+                if algo.contains("CHACHA20") && algo.contains("POLY1305") {
+                    let aad = match args.first() {
+                        Some(V::Ref(h)) => pseudo_get(vm, *h, P_CIPHER_AAD)
+                            .map(|v| array_bytes(vm, v, 0, None))
+                            .unwrap_or_default(),
+                        _ => Vec::new(),
+                    };
+                    let nonce = &iv12[..12.min(iv12.len())];
+                    let r = if encrypt {
+                        chacha20_poly1305_seal(&key, nonce, &aad, &data)
+                    } else {
+                        chacha20_poly1305_open(&key, nonce, &aad, &data)
+                    };
+                    let out = match r {
+                        Some(o) => o,
+                        None if !encrypt && !data.is_empty() => {
+                            return Err(vm.throw_builtin(
+                                "Ljavax/crypto/AEADBadTagException;",
+                                "tag mismatch",
+                            ));
+                        }
+                        None => Vec::new(),
+                    };
+                    if let (Some(V::Ref(outarr)), Some(outoff)) = (args.get(4).copied(), args.get(5).copied()) {
+                        let off = i32v(outoff).max(0) as usize;
+                        if let Some(Obj::Array { data: dst, .. }) = vm.heap.get_mut(outarr) {
+                            for (i, b) in out.iter().enumerate() {
+                                if let Some(slot) = dst.get_mut(off + i) {
+                                    *slot = V::I32(*b as i8 as i32);
+                                }
+                            }
+                        }
+                        return Ok(Some(Some(V::I32(out.len() as i32))));
+                    }
+                    return Ok(Some(Some(byte_arr(vm, &out))));
                 }
                 let out = if algo.to_lowercase().contains("chacha") {
                     chacha20_xor(&key, &iv12[..12.min(iv12.len())], &data).unwrap_or_default()
@@ -24633,6 +24818,9 @@ fn inet_address_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Opt
                 .copied()
                 .and_then(|v| sv(vm, v))
                 .unwrap_or_else(|| "localhost".into());
+            if crate::dbg_flag("OVELO_DNSDBG") {
+                eprintln!("[dnsdbg] getAllByName {host_name_s}");
+            }
             // Real resolution: Android resolves through the system resolver
             // and answers one InetAddress per resulting address — apps use
             // the count and the isLanLocal/isSiteLocal classifications for
@@ -36228,6 +36416,122 @@ mod aes_kat_tests {
         };
         assert!(na > nb, "validity window must be positive: {nb}..{na}");
         assert_eq!(na - nb, 10 * 365 * 24 * 3600 * 1000, "3650-day window in ms");
+    }
+
+    /// ECDSA P-256 oracle (cont.7399): SHA256withECDSA (DER signature)
+    /// and SHA256withECDSAinP1363Format (jwt ES256 wire format) against
+    /// a real openssl prime256v1 signature of "hello world". Passkeys,
+    /// Sign in with Apple, and modern jwt auth all verify ES256 through
+    /// exactly this chain.
+    #[test]
+    fn ecdsa_p256_signature_verifies_der_and_p1363() {
+        use crate::V;
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let spki = hex("3059301306072a8648ce3d020106082a8648ce3d03010703420004376bdaf17460ffd18d965f76dea605a8a6cdeeec0859a2f77b310544105cfbdff4e835af74041e9d4fddf881c7b5cee9e28839bb51af077c12214ee894071fcc");
+        let der_sig = hex("3044022020dc0e954b46e5bd291da69073a6be81f7473718c5d9cd517f9ddb8a7783d1f3022012306e010965fd119d65d78fb396fe9cf287bdac8ffc37026ed4ae9cce072ae8");
+        let p1363_sig = hex("20dc0e954b46e5bd291da69073a6be81f7473718c5d9cd517f9ddb8a7783d1f312306e010965fd119d65d78fb396fe9cf287bdac8ffc37026ed4ae9cce072ae8");
+        let msg = b"hello world";
+
+        let key = crate::jdk::host(
+            &mut vm,
+            "Ljava/security/PublicKey;",
+            crate::HostState::Key { algorithm: "EC".into(), bytes: spki },
+        );
+
+        for (alg, sig_bytes, label) in [
+            ("SHA256withECDSA", &der_sig, "der"),
+            ("SHA256withECDSAinP1363Format", &p1363_sig, "p1363"),
+        ] {
+            let alg_str = crate::jdk::jstr(&mut vm, alg);
+            let s = match super::signature_call(&mut vm, "getInstance", &[V::Ref(0), alg_str]) {
+                Ok(Some(Some(v))) => v,
+                _ => panic!("getInstance {alg} unhandled"),
+            };
+            if super::signature_call(&mut vm, "initVerify", &[s, key]).is_err() { panic!("initVerify"); }
+            let msg_arr = vm.heap.alloc(crate::Obj::Array {
+                elem: "B".into(),
+                data: msg.iter().map(|&b| V::I32(b as i32)).collect(),
+            });
+            if super::signature_call(&mut vm, "update", &[s, V::Ref(msg_arr), V::I32(0), V::I32(msg.len() as i32)]).is_err() { panic!("update"); }
+            let sig_arr = vm.heap.alloc(crate::Obj::Array {
+                elem: "B".into(),
+                data: sig_bytes.iter().map(|&b| V::I32(b as i32)).collect(),
+            });
+            let ok = match super::signature_call(&mut vm, "verify", &[s, V::Ref(sig_arr)]) {
+                Ok(Some(Some(V::I32(x)))) => x,
+                _ => panic!("verify {label}"),
+            };
+            assert_eq!(ok, 1, "genuine {label} signature must verify");
+
+            // tampered: flip one bit in the signature — must not verify
+            let mut bad = sig_bytes.clone();
+            let n = bad.len();
+            bad[n - 1] ^= 1;
+            if super::signature_call(&mut vm, "initVerify", &[s, key]).is_err() { panic!("initVerify2"); }
+            let msg_arr2 = vm.heap.alloc(crate::Obj::Array {
+                elem: "B".into(),
+                data: msg.iter().map(|&b| V::I32(b as i32)).collect(),
+            });
+            if super::signature_call(&mut vm, "update", &[s, V::Ref(msg_arr2), V::I32(0), V::I32(msg.len() as i32)]).is_err() { panic!("update2"); }
+            let bad_arr = vm.heap.alloc(crate::Obj::Array {
+                elem: "B".into(),
+                data: bad.iter().map(|&b| V::I32(b as i32)).collect(),
+            });
+            let ok2 = match super::signature_call(&mut vm, "verify", &[s, V::Ref(bad_arr)]) {
+                Ok(Some(Some(V::I32(x)))) => x,
+                _ => panic!("verify2 {label}"),
+            };
+            assert_eq!(ok2, 0, "bit-flipped {label} signature must not verify");
+        }
+    }
+
+    /// RFC 8439 §2.5.2 Poly1305 + §2.8.2 AEAD known-answer vectors
+    /// (cont.7400): the ChaCha20/Poly1305/NoPadding JCA transformation
+    /// was unimplemented (banked since cont.7380-pre) — tink-style
+    /// modern AEAD apps hit it. BigUint poly1305 reduces exactly mod
+    /// 2^130-5; wrong limb/clamp math fails these vectors loudly.
+    #[test]
+    fn chacha20_poly1305_rfc8439_aead_vector() {
+        // §2.5.2 pure poly1305 vector
+        let key = hex("85d6be7857556d337f4452fe42d506a80103808afb0db2fd4abff6af4149f51b");
+        let tag = super::poly1305_mac(&key, b"Cryptographic Forum Research Group");
+        assert_eq!(tag.to_vec(), hex("a8061dc1305136c6c22b8baf0c0127a9"), "poly1305 standalone");
+
+        // §2.8.2 full AEAD vector
+        let key = hex("808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f");
+        let nonce = hex("070000004041424344454647");
+        let aad = hex("50515253c0c1c2c3c4c5c6c7");
+        let pt = b"Ladies and Gentlemen of the class of '99: If I could offer you only one tip for the future, sunscreen would be it.";
+        let want_ct = hex("d31a8d34648e60db7b86afbc53ef7ec2a4aded51296e08fea9e2b5a736ee62d63dbea45e8ca9671282fafb69da92728b1a71de0a9e060b2905d6a5b67ecd3b3692ddbd7f2d778b8c9803aee328091b58fab324e4fad675945585808b4831d7bc3ff4def08e4b7a9de576d26586cec64b6116");
+        let want_tag = hex("1ae10b594f09e26a7e902ecbd0600691");
+
+        let sealed = super::chacha20_poly1305_seal(&key, &nonce, &aad, pt).expect("seal");
+        let mut want = want_ct.clone();
+        want.extend_from_slice(&want_tag);
+        assert_eq!(sealed, want, "AEAD seal must match RFC vector ct‖tag");
+
+        let opened = super::chacha20_poly1305_open(&key, &nonce, &aad, &sealed).expect("open");
+        assert_eq!(opened, pt.to_vec(), "AEAD roundtrip");
+
+        // tag corruption MUST fail — flipping any bit anywhere
+        let mut bad = sealed.clone();
+        let n = bad.len();
+        bad[n - 1] ^= 1;
+        assert!(super::chacha20_poly1305_open(&key, &nonce, &aad, &bad).is_none(), "corrupt tag");
+        let mut bad2 = sealed.clone();
+        bad2[0] ^= 1;
+        assert!(super::chacha20_poly1305_open(&key, &nonce, &aad, &bad2).is_none(), "corrupt ct");
+        // wrong aad fails too
+        assert!(super::chacha20_poly1305_open(&key, &nonce, &[], &sealed).is_none(), "wrong aad");
     }
 
 }
