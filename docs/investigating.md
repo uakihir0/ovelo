@@ -49020,3 +49020,5 @@ cont.7799: SparseArray contract probes all healthy — get/get-default/miss-null
 cont.7800: Math contract probes all healthy — floorDiv/floorMod negative-sign semantics, addExact/multiplyExact overflow ArithmeticException, round half-up (±2.5), min/max NaN propagation, abs(MIN_VALUE) wrap.
 
 cont.7801: Integer/Long contract probes all healthy — parseInt radix, invalid/overflow NFE, decode 0x/#/octal prefixes, toString radix, parseLong MIN_VALUE, toHexString unsigned rendering.
+
+cont.7802: defect #136 closed — Class.getDeclaringClass/getEnclosingClass answered constant null for every class, breaking reflective non-static-inner-class instantiation (serializer libraries resolve the enclosing instance type this way). Now derived from descriptor '$' nesting: named segment → declaring+enclosing outer; digit-leading (anonymous/local) → declaring null + enclosing outer; top-level → both null. Constant-answer audit findings otherwise benign (ThreadGroup root-model constants, lock diagnostic queue lengths, StackTraceElement -1s). Suite 2151.

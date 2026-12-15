@@ -6152,11 +6152,39 @@ pub(crate) fn class_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<
                 None => Some(Some(V::Ref(0))),
             }
         }
+        "getDeclaringClass" | "getEnclosingClass" => {
+            // java: a member class (named segment after the last '$')
+            // declares+encloses to the outer; an anonymous/local class
+            // (digit-leading segment) declares to nothing but still
+            // encloses to the outer. Null for top-level classes
+            // (defect #136: both answered constant null, breaking
+            // reflective inner-class instantiation — Gson/Jackson
+            // constructors lookup the enclosing instance type).
+            let cd = class_desc_of(
+                vm,
+                match args[0] {
+                    V::Ref(h) => h,
+                    _ => 0,
+                },
+            )
+            .unwrap_or_default();
+            let outer_named = cd.rsplit_once('$').and_then(|(o, inner)| {
+                if o.len() > 1 && !inner.is_empty() {
+                    Some((o.to_string(), !inner.starts_with(|c: char| c.is_ascii_digit())))
+                } else {
+                    None
+                }
+            });
+            let answer = match outer_named {
+                None => V::Ref(0),
+                Some((_, named)) if name == "getDeclaringClass" && !named => V::Ref(0),
+                Some((o, _)) => class_obj(vm, format!("{o};")),
+            };
+            Some(Some(answer))
+        }
         "getProtectionDomain"
         | "getEnclosingMethod"
         | "getEnclosingConstructor"
-        | "getEnclosingClass"
-        | "getDeclaringClass"
         | "getModule"
         | "getNestHost"
         | "describeConstable"
@@ -14885,6 +14913,88 @@ mod integer_probe_tests {
         match r {
             Ok(Some(Some(s))) => assert_eq!(v_to_s(&mut vm, s), "ffffffff"),
             _ => panic!("toHexString unresolved"),
+        }
+    }
+}
+
+mod class_nesting_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn cvm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const CLS: &str = "Ljava/lang/Class;";
+
+    fn desc_of_mirror(vm: &mut crate::Vm, mirror: V) -> String {
+        let r = crate::jdk::call(vm, CLS, "getName", "()Ljava/lang/String;", &[mirror]);
+        match r {
+            Ok(Some(Some(n))) => v_to_s(vm, n),
+            _ => String::new(),
+        }
+    }
+
+    /// Member class declares+encloses to the outer.
+    #[test]
+    fn probe_member_class_declaring() {
+        let mut vm = cvm();
+        let inner = class_obj(&mut vm, "Lpkg/Outer$Inner;".to_string());
+        let d = crate::jdk::call(&mut vm, CLS, "getDeclaringClass", "()Ljava/lang/Class;", &[inner]);
+        match d {
+            Ok(Some(Some(m))) => assert_eq!(desc_of_mirror(&mut vm, m), "pkg.Outer"),
+            _ => panic!("getDeclaringClass unresolved"),
+        }
+        let e = crate::jdk::call(&mut vm, CLS, "getEnclosingClass", "()Ljava/lang/Class;", &[inner]);
+        match e {
+            Ok(Some(Some(m))) => assert_eq!(desc_of_mirror(&mut vm, m), "pkg.Outer"),
+            _ => panic!("getEnclosingClass unresolved"),
+        }
+    }
+
+    /// Anonymous class (digit segment) declares nothing but encloses.
+    #[test]
+    fn probe_anonymous_class() {
+        let mut vm = cvm();
+        let anon = class_obj(&mut vm, "Lpkg/Outer$1;".to_string());
+        let d = crate::jdk::call(&mut vm, CLS, "getDeclaringClass", "()Ljava/lang/Class;", &[anon]);
+        assert!(matches!(d, Ok(Some(Some(V::Ref(0))))), "anonymous declares null");
+        let e = crate::jdk::call(&mut vm, CLS, "getEnclosingClass", "()Ljava/lang/Class;", &[anon]);
+        match e {
+            Ok(Some(Some(m))) => assert_eq!(desc_of_mirror(&mut vm, m), "pkg.Outer"),
+            _ => panic!("getEnclosingClass unresolved"),
+        }
+    }
+
+    /// Top-level class has neither.
+    #[test]
+    fn probe_toplevel_class_null() {
+        let mut vm = cvm();
+        let top = class_obj(&mut vm, "Lpkg/Top;".to_string());
+        let d = crate::jdk::call(&mut vm, CLS, "getDeclaringClass", "()Ljava/lang/Class;", &[top]);
+        let e = crate::jdk::call(&mut vm, CLS, "getEnclosingClass", "()Ljava/lang/Class;", &[top]);
+        assert!(matches!(d, Ok(Some(Some(V::Ref(0))))), "top declares null");
+        assert!(matches!(e, Ok(Some(Some(V::Ref(0))))), "top encloses null");
+    }
+
+    /// Deeply nested member resolves the immediate outer.
+    #[test]
+    fn probe_deep_nested() {
+        let mut vm = cvm();
+        let deep = class_obj(&mut vm, "LA$B$C;".to_string());
+        let d = crate::jdk::call(&mut vm, CLS, "getDeclaringClass", "()Ljava/lang/Class;", &[deep]);
+        match d {
+            Ok(Some(Some(m))) => assert_eq!(desc_of_mirror(&mut vm, m), "A$B"),
+            _ => panic!("deep getDeclaringClass unresolved"),
         }
     }
 }
