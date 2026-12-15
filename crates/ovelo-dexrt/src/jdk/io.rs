@@ -165,6 +165,33 @@ pub(crate) fn call(
         gcmspec_call(vm, name, args)?
     } else if class == "Ljavax/crypto/spec/IvParameterSpec;" {
         iv_spec_call(vm, name, args)?
+    } else if class == "Ljavax/crypto/spec/PBEParameterSpec;" {
+        // (byte[] salt, int iterationCount) — the Cipher-init parameter
+        // carrier for password-based encryption (cont.7424).
+        match name {
+            "<init>" => {
+                if let Some(V::Ref(h)) = args.first() {
+                    let h = *h;
+                    if let Some(v) = args.get(1).copied() {
+                        pseudo_set(vm, h, P_PBE_SALT, v);
+                    }
+                    if let Some(v) = args.get(2).copied() {
+                        pseudo_set(vm, h, P_PBE_ITER, v);
+                    }
+                }
+                None
+            }
+            "getSalt" => match args.first() {
+                Some(V::Ref(h)) => Some(pseudo_get(vm, *h, P_PBE_SALT).unwrap_or(V::Ref(0))),
+                _ => Some(V::Ref(0)),
+            },
+            "getIterationCount" => match args.first() {
+                Some(V::Ref(h)) => Some(pseudo_get(vm, *h, P_PBE_ITER).unwrap_or(V::I32(0))),
+                _ => Some(V::I32(0)),
+            },
+            _ => return Ok(None),
+        }
+        .map(Some)
     } else if class == "Ljava/util/zip/CRC32;" {
         crc32_call(vm, name, args)
     } else if class == "Ljava/util/zip/Adler32;" {
@@ -21328,6 +21355,24 @@ fn tdes_decrypt(key: &[u8], iv: &[u8], ct: &[u8]) -> Option<Vec<u8>> {
     dec.decrypt_padded_vec_mut::<Pkcs7>(ct).ok()
 }
 
+/// PKCS#5 v1.5 PBE KDF (PBEWithMD5AndDES): MD5(password‖salt) iterated,
+/// key = first 8 bytes, iv = last 8 bytes of the 16-byte digest output.
+fn pkcs5v1_derive(password: &[u8], salt: &[u8], iterations: u32) -> (Vec<u8>, Vec<u8>) {
+    use md5::Digest as _;
+    let mut d = {
+        let mut h = md5::Md5::new();
+        h.update(password);
+        h.update(salt);
+        h.finalize().to_vec()
+    };
+    for _ in 1..iterations.max(1) {
+        let mut h = md5::Md5::new();
+        h.update(&d);
+        d = h.finalize().to_vec();
+    }
+    (d[..8].to_vec(), d[8..16].to_vec())
+}
+
 /// DES/3DES for the javax.crypto.Cipher lane (cont.7423): JCA exposes
 /// "DES" and "DESede" transformations — legacy enterprise/banking apps
 /// still encrypt with them. PKCS7 padding over 8-byte blocks. 16-byte
@@ -22292,10 +22337,31 @@ pub(crate) fn cipher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Opti
             // AES-CBC arm regardless of what was asked for.
             let transformation = args.first().and_then(|v| sv(vm, *v)).unwrap_or_default();
             let upper = transformation.to_ascii_uppercase();
-            // Transformations are "ALGORITHM/MODE/PADDING"; only AES-CBC
-            // with PKCS5/7 padding is implemented — other modes get a host
-            // object that fails at doFinal rather than at getInstance, so
-            // callers probing algorithm availability still construct.
+            // JCA-correct availability semantics (cont.7424): unknown
+            // algorithm FAMILIES must throw NoSuchAlgorithmException at
+            // getInstance — that throw IS the probe signal apps rely on.
+            // The earlier hollow-object design inverted the contract:
+            // getInstance("Blowfish") succeeded and doFinal ran the input
+            // through the AES-CBC fallback, encrypting data under the
+            // WRONG ALGORITHM in perfect silence — unrecoverable
+            // corruption, strictly worse than any thrown exception.
+            let family_known = {
+                let probe = upper.as_str();
+                probe.starts_with("AES")
+                    || probe.starts_with("DES")
+                    || probe.starts_with("RSA")
+                    || probe.to_lowercase().starts_with("chacha")
+                    || probe.starts_with("PBE")
+            };
+            if !family_known {
+                return Err(vm.throw_builtin(
+                    "Ljava/security/NoSuchAlgorithmException;",
+                    &format!("no such transformation: {transformation}"),
+                ));
+            }
+            // Transformations are "ALGORITHM/MODE/PADDING"; unsupported
+            // combinations within a known family get a host object that
+            // fails at doFinal rather than at getInstance.
             let parts: Vec<&str> = upper.split('/').collect();
             // The full transformation is kept in `algorithm` so doFinal can
             // pick the mode — a bare "AES" reads as the CBC fallback.
@@ -22363,6 +22429,7 @@ pub(crate) fn cipher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Opti
                         } else if algorithm.starts_with("DES") {
                             key.len() == 8
                         } else {
+                            // PBE key bytes are the raw password — any length.
                             true
                         }
                     }
@@ -22476,6 +22543,41 @@ pub(crate) fn cipher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Opti
                     "invalid iv size",
                 ));
             }
+            // PBE transformations (PBEWithMD5AndDES, cont.7424): the key
+            // bytes are the raw password; the PBEParameterSpec in args[3]
+            // carries salt+iterationCount and the PKCS#5 v1.5 KDF derives
+            // BOTH the DES key and iv — replacing whatever the generic
+            // iv extraction/random generation produced.
+            let (key, iv) = {
+                let is_pbe_md5des = match args.first() {
+                    Some(V::Ref(h)) => match vm.heap.get(*h) {
+                        Some(Obj::Host {
+                            state: HostState::Cipher { algorithm, .. },
+                            ..
+                        }) => algorithm.starts_with("PBEWITHMD5ANDDES"),
+                        _ => false,
+                    },
+                    _ => false,
+                };
+                if is_pbe_md5des {
+                    let (salt, iterations) = match args.get(3).copied() {
+                        Some(V::Ref(ph)) if ph != 0 => {
+                            let salt = pseudo_get(vm, ph, P_PBE_SALT)
+                                .map(|v| array_bytes(vm, v, 0, None))
+                                .unwrap_or_default();
+                            let iters = pseudo_get(vm, ph, P_PBE_ITER)
+                                .map(|v| i32v(v).max(1) as u32)
+                                .unwrap_or(1000);
+                            (salt, iters)
+                        }
+                        _ => (Vec::new(), 1000),
+                    };
+                    let (dk, div) = pkcs5v1_derive(&key, &salt, iterations);
+                    (dk, div)
+                } else {
+                    (key, iv)
+                }
+            };
             if let Some(V::Ref(h)) = args.first() {
                 if let Some(Obj::Host { state: HostState::Cipher { key: k, iv: v, encrypt: e, buffer, .. }, .. }) =
                     vm.heap.get_mut(*h)
@@ -22584,9 +22686,16 @@ pub(crate) fn cipher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Opti
                 // DES/3DES (cont.7423): legacy enterprise/banking cipher.
                 // Modes CBC (iv required) and ECB; PKCS5/PKCS7 are the
                 // same padding at 8-byte block size.
-                if algo.starts_with("DES") {
+                if algo.starts_with("DES") || algo.starts_with("PBEWITHMD5ANDDES") {
+                    // PBEWithMD5AndDES reaches here with the key/iv ALREADY
+                    // derived at init — straight DES-CBC from this point.
                     let triple = algo.starts_with("DESEDE");
-                    let ecb = algo.contains("ECB") || !algo.contains("CBC");
+                    // PKCS#5 v1.5 PBE (bare "PBEWithMD5AndDES") is
+                    // implicitly CBC — the transformation carries no
+                    // mode suffix, so the no-CBC-means-ECB fallback
+                    // must not fire for it.
+                    let ecb = !algo.starts_with("PBE")
+                        && (algo.contains("ECB") || !algo.contains("CBC"));
                     let out = if ecb {
                         des_ecb_crypt(&key, &data, encrypt, triple)
                     } else if encrypt {
@@ -37849,6 +37958,137 @@ mod aes_kat_tests {
             if let Ok(Some(Some(V::I32(bs)))) = super::cipher_call(&mut vm, "getBlockSize", &[c]) {
                 assert_eq!(bs, 8, "DES block size");
             }
+        }
+    }
+
+    /// PBEWithMD5AndDES oracle (cont.7424): PKCS#5 v1.5 KDF (MD5, 1000
+    /// iterations, salt 0011223344556677, password "test123") chained
+    /// into DES-CBC — oracle generated by deriving key/iv in python
+    /// (ef21d78465926a99/ab13c0cfe4b7062c) and encrypting through
+    /// openssl enc -des-cbc. The full chain — spec carrying, KDF
+    /// derivation, DES encryption — must be byte-exact or legacy
+    /// password-encrypted backups are unrecoverable either way.
+    #[test]
+    fn pbe_md5_des_matches_pkcs5v1_openssl_chain() {
+        use crate::V;
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        // password as key bytes (the SecretKeySpec-instead-of-PBEKeySpec
+        // idiom real apps overwhelmingly use for this transformation)
+        let key_h = crate::jdk::host(&mut vm, "Ljavax/crypto/spec/SecretKeySpec;", crate::HostState::Key {
+            algorithm: "PBEWithMD5AndDES".to_string(),
+            bytes: b"test123".to_vec(),
+        });
+        // PBEParameterSpec(salt, 1000) through the real constructor arm
+        let salt_arr = vm.heap.alloc(crate::Obj::Array {
+            elem: "B".into(),
+            data: hex("0011223344556677").iter().map(|&b| V::I32(b as i32)).collect(),
+        });
+        let pspec = crate::jdk::host(&mut vm, "Ljavax/crypto/spec/PBEParameterSpec;", crate::HostState::Empty);
+        match crate::jdk::call(
+            &mut vm,
+            "Ljavax/crypto/spec/PBEParameterSpec;",
+            "<init>",
+            "([BI)V",
+            &[pspec, V::Ref(salt_arr), V::I32(1000)],
+        ) {
+            Ok(_) => {}
+            _ => panic!("PBEParameterSpec init must succeed"),
+        }
+        let xform = crate::jdk::jstr(&mut vm, "PBEWithMD5AndDES");
+        let cipher = match crate::jdk::call(
+            &mut vm,
+            "Ljavax/crypto/Cipher;",
+            "getInstance",
+            "(Ljava/lang/String;)Ljavax/crypto/Cipher;",
+            &[xform],
+        ) {
+            Ok(Some(Some(v))) => v,
+            other => panic!("getInstance PBE: err={}", other.is_err()),
+        };
+        super::cipher_call(&mut vm, "init", &[cipher, V::I32(1), key_h, pspec])
+            .map_err(|_| "init")
+            .unwrap();
+        let pt_arr = vm.heap.alloc(crate::Obj::Array {
+            elem: "B".into(),
+            data: b"attack at dawn!".iter().map(|&b| V::I32(b as i32)).collect(),
+        });
+        let ct = match super::cipher_call(&mut vm, "doFinal", &[cipher, V::Ref(pt_arr)]) {
+            Ok(Some(Some(V::Ref(h)))) => match vm.heap.get(h) {
+                Some(crate::Obj::Array { data, .. }) => data.iter().map(|v| crate::jdk::i32v(*v) as u8).collect::<Vec<u8>>(),
+                _ => panic!("ct bytes"),
+            },
+            other => panic!("doFinal PBE failed: err={}", other.is_err()),
+        };
+        assert_eq!(ct, hex("1f623edd828a8da16cb766cf878a1468"), "PBEWithMD5AndDES must match the PKCS5v1+openssl chain");
+        // decrypt roundtrip through a fresh cipher
+        let xform2 = crate::jdk::jstr(&mut vm, "PBEWithMD5AndDES");
+        let cipher2 = match crate::jdk::call(&mut vm, "Ljavax/crypto/Cipher;", "getInstance", "(Ljava/lang/String;)Ljavax/crypto/Cipher;", &[xform2]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("getInstance2"),
+        };
+        super::cipher_call(&mut vm, "init", &[cipher2, V::I32(2), key_h, pspec]).map_err(|_| "init2").unwrap();
+        let ct_arr = vm.heap.alloc(crate::Obj::Array {
+            elem: "B".into(),
+            data: ct.iter().map(|&b| V::I32(b as i32)).collect(),
+        });
+        let rt = match super::cipher_call(&mut vm, "doFinal", &[cipher2, V::Ref(ct_arr)]) {
+            Ok(Some(Some(V::Ref(h)))) => match vm.heap.get(h) {
+                Some(crate::Obj::Array { data, .. }) => data.iter().map(|v| crate::jdk::i32v(*v) as u8).collect::<Vec<u8>>(),
+                _ => panic!("rt bytes"),
+            },
+            other => panic!("decrypt failed: err={}", other.is_err()),
+        };
+        assert_eq!(rt, b"attack at dawn!", "PBE roundtrip");
+    }
+
+    /// Unknown cipher families must throw NoSuchAlgorithmException at
+    /// getInstance (cont.7424): the probe contract apps rely on. Before
+    /// the fix, getInstance("Blowfish") constructed a hollow object whose
+    /// doFinal silently ran the input through the AES-CBC fallback —
+    /// wrong-algorithm corruption worse than any crash.
+    #[test]
+    fn cipher_unknown_family_throws_no_such_algorithm() {
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        for unknown in ["Blowfish", "ARCFOUR", "RC4", "RC2/CBC/PKCS5Padding", "IDEA"] {
+            let xv = crate::jdk::jstr(&mut vm, unknown);
+            let r = crate::jdk::call(
+                &mut vm,
+                "Ljavax/crypto/Cipher;",
+                "getInstance",
+                "(Ljava/lang/String;)Ljavax/crypto/Cipher;",
+                &[xv],
+            );
+            assert!(r.is_err(), "{unknown} must throw NoSuchAlgorithmException at getInstance");
+        }
+        // implemented families still construct
+        for known in ["AES/CBC/PKCS5Padding", "DESede/ECB/PKCS5Padding", "RSA/ECB/PKCS1Padding", "ChaCha20/Poly1305/NoPadding", "PBEWithMD5AndDES"] {
+            let xv = crate::jdk::jstr(&mut vm, known);
+            let r = crate::jdk::call(
+                &mut vm,
+                "Ljavax/crypto/Cipher;",
+                "getInstance",
+                "(Ljava/lang/String;)Ljavax/crypto/Cipher;",
+                &[xv],
+            );
+            assert!(matches!(r, Ok(Some(Some(_)))), "{known} must construct: err={:?}", r.is_err());
         }
     }
 
