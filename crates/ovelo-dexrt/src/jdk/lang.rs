@@ -896,11 +896,7 @@ pub(crate) fn call(
             "unreflect" | "unreflectSpecial" | "unreflectConstructor" | "unreflectGetter"
             | "unreflectSetter" => {
                 let member = args.get(1).copied().unwrap_or(V::Ref(0));
-                let cls = if name == "unreflectGetter" || name == "unreflectSetter" {
-                    "Ljava/lang/invoke/MethodHandle;"
-                } else {
-                    "Ljava/lang/invoke/MethodHandle;"
-                };
+                let cls = "Ljava/lang/invoke/MethodHandle;";
                 let hnd = host(vm, cls, HostState::Empty);
                 if let V::Ref(hh) = hnd {
                     pseudo_set(vm, hh, P_DATA, member);
@@ -2574,22 +2570,22 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
 
 // ---------------------------------------------------------------------
 // StringBuilder / StringBuffer
-/// Byte offset of a UTF-16 code-unit index in `t` — the whole
-/// String/StringBuilder index surface is UTF-16-unit based per Java.
-/// Indexes past the end clamp to the end; an index splitting a
-/// surrogate pair clamps to the pair boundary (unpaired surrogates
-/// are unrepresentable in the UTF-8 backing).
-/// Standard-charset encode/decode for `String.getBytes`/`new String`.
-/// Android's default is UTF-8; the named charsets callers actually use
-/// are ISO-8859-1, US-ASCII and the UTF-16 family.
-/// Map a java charset name to an encoding_rs encoding — covers the
-/// legacy encodings real apps still carry: Shift_JIS/EUC-JP/ISO-2022-JP
-/// (Japanese resources), GBK/Big5 (Chinese), windows-125x and the rest
-/// of the WHATWG encoding surface.
-/// Canonical java charset name — oracle battery: aliases resolve
-/// case-insensitively (utf8 -> UTF-8, latin1 -> ISO-8859-1,
-/// sjis -> Shift_JIS, MS932 -> windows-31j); unknown names are None
-/// so callers throw UnsupportedCharsetException.
+// Byte offset of a UTF-16 code-unit index in `t` — the whole
+// String/StringBuilder index surface is UTF-16-unit based per Java.
+// Indexes past the end clamp to the end; an index splitting a
+// surrogate pair clamps to the pair boundary (unpaired surrogates
+// are unrepresentable in the UTF-8 backing).
+// Standard-charset encode/decode for `String.getBytes`/`new String`.
+// Android's default is UTF-8; the named charsets callers actually use
+// are ISO-8859-1, US-ASCII and the UTF-16 family.
+// Map a java charset name to an encoding_rs encoding — covers the
+// legacy encodings real apps still carry: Shift_JIS/EUC-JP/ISO-2022-JP
+// (Japanese resources), GBK/Big5 (Chinese), windows-125x and the rest
+// of the WHATWG encoding surface.
+// Canonical java charset name — oracle battery: aliases resolve
+// case-insensitively (utf8 -> UTF-8, latin1 -> ISO-8859-1,
+// sjis -> Shift_JIS, MS932 -> windows-31j); unknown names are None
+// so callers throw UnsupportedCharsetException.
 
 
 #[cfg(test)]
@@ -5130,13 +5126,8 @@ fn field_write_through_mirror(vm: &mut Vm, mirror: V, recv: V, val: V) {
         recv,
     ) {
         if oh != 0 {
-            if let Some(obj) = vm.heap.get_mut(oh) {
-                match obj {
-                    Obj::Instance { fields, .. } | Obj::Host { fields, .. } => {
-                        fields.insert(f, val);
-                    }
-                    _ => {}
-                }
+            if let Some(Obj::Instance { fields, .. } | Obj::Host { fields, .. }) = vm.heap.get_mut(oh) {
+                fields.insert(f, val);
             }
         }
     }
@@ -13563,7 +13554,7 @@ mod type_variable_tests {
 #[cfg(test)]
 mod throwable_probe_tests {
     use crate::jdk::*;
-    use crate::V;
+
 
     fn tvm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -13605,7 +13596,7 @@ mod throwable_probe_tests {
             _ => panic!("getCause unresolved"),
         }
         let selfc = crate::jdk::call(&mut vm, "Ljava/lang/RuntimeException;", "initCause", "", &[t, t]);
-        assert!(matches!(selfc, Err(_)), "self-cause must throw IllegalArgumentException");
+        assert!(selfc.is_err(), "self-cause must throw IllegalArgumentException");
     }
 
     /// Double-init of a cause throws IllegalStateException.
@@ -13619,10 +13610,11 @@ mod throwable_probe_tests {
         let _ = crate::jdk::call(&mut vm, "Ljava/lang/RuntimeException;", "<init>", "(Ljava/lang/String;Ljava/lang/Throwable;)V", &[t, ctor, cause]);
         let again = host(&mut vm, "Ljava/io/IOException;", HostState::Empty);
         let r = crate::jdk::call(&mut vm, "Ljava/lang/RuntimeException;", "initCause", "", &[t, again]);
-        assert!(matches!(r, Err(_)), "double initCause must throw IllegalStateException");
+        assert!(r.is_err(), "double initCause must throw IllegalStateException");
     }
 }
 
+#[cfg(test)]
 mod strbuf_contract_probe_tests {
     use crate::jdk::*;
     use crate::V;
@@ -13647,7 +13639,7 @@ mod strbuf_contract_probe_tests {
         let (mut vm, sb) = sb_vm();
         let x = jstr(&mut vm, "X");
         let r = crate::jdk::call(&mut vm, "Ljava/lang/StringBuilder;", "insert", "", &[sb, V::I32(-1), x]);
-        assert!(matches!(r, Err(_)), "insert(-1) must throw");
+        assert!(r.is_err(), "insert(-1) must throw");
     }
 
     #[test]
@@ -13655,16 +13647,16 @@ mod strbuf_contract_probe_tests {
         let (mut vm, sb) = sb_vm();
         let x = jstr(&mut vm, "X");
         let r = crate::jdk::call(&mut vm, "Ljava/lang/StringBuilder;", "insert", "", &[sb, V::I32(99), x]);
-        assert!(matches!(r, Err(_)), "insert past end must throw");
+        assert!(r.is_err(), "insert past end must throw");
     }
 
     #[test]
     fn probe_strbuf_set_char_at_bounds() {
         let (mut vm, sb) = sb_vm();
         let r = crate::jdk::call(&mut vm, "Ljava/lang/StringBuilder;", "setCharAt", "", &[sb, V::I32(6), V::I32('x' as i32)]);
-        assert!(matches!(r, Err(_)), "setCharAt(len) must throw");
+        assert!(r.is_err(), "setCharAt(len) must throw");
         let r2 = crate::jdk::call(&mut vm, "Ljava/lang/StringBuilder;", "setCharAt", "", &[sb, V::I32(-1), V::I32('x' as i32)]);
-        assert!(matches!(r2, Err(_)), "setCharAt(-1) must throw");
+        assert!(r2.is_err(), "setCharAt(-1) must throw");
     }
 
     #[test]
@@ -13672,24 +13664,25 @@ mod strbuf_contract_probe_tests {
         let (mut vm, sb) = sb_vm();
         let x = jstr(&mut vm, "X");
         let r = crate::jdk::call(&mut vm, "Ljava/lang/StringBuilder;", "replace", "", &[sb, V::I32(4), V::I32(2), x]);
-        assert!(matches!(r, Err(_)), "replace inverted range must throw");
+        assert!(r.is_err(), "replace inverted range must throw");
     }
 
     #[test]
     fn probe_strbuf_char_at_bounds() {
         let (mut vm, sb) = sb_vm();
         let r = crate::jdk::call(&mut vm, "Ljava/lang/StringBuilder;", "charAt", "", &[sb, V::I32(6)]);
-        assert!(matches!(r, Err(_)), "charAt(len) must throw");
+        assert!(r.is_err(), "charAt(len) must throw");
     }
 
     #[test]
     fn probe_strbuf_delete_char_at_bounds() {
         let (mut vm, sb) = sb_vm();
         let r = crate::jdk::call(&mut vm, "Ljava/lang/StringBuilder;", "deleteCharAt", "", &[sb, V::I32(-1)]);
-        assert!(matches!(r, Err(_)), "deleteCharAt(-1) must throw");
+        assert!(r.is_err(), "deleteCharAt(-1) must throw");
     }
 }
 
+#[cfg(test)]
 mod throwable_chain_probe_tests {
     use crate::jdk::*;
     use crate::V;
@@ -13797,6 +13790,8 @@ mod throwable_chain_probe_tests {
     }
 }
 
+
+#[cfg(test)]
 mod number_parse_probe_tests {
     use crate::jdk::*;
     use crate::V;
@@ -13826,7 +13821,7 @@ mod number_parse_probe_tests {
         let mut vm = npvm();
         for bad in ["", "12x", "2147483648", "1 2", "--5", "+", "abc"] {
             let r = parse_int(&mut vm, bad);
-            assert!(matches!(r, Err(_)), "parseInt({bad:?}) must throw NumberFormatException");
+            assert!(r.is_err(), "parseInt({bad:?}) must throw NumberFormatException");
         }
     }
 
@@ -13850,7 +13845,7 @@ mod number_parse_probe_tests {
     fn probe_parseint_whitespace_throws() {
         let mut vm = npvm();
         let r = parse_int(&mut vm, " 42");
-        assert!(matches!(r, Err(_)), "leading whitespace must throw");
+        assert!(r.is_err(), "leading whitespace must throw");
     }
 
     /// parseLong overflow boundary.
@@ -13865,7 +13860,7 @@ mod number_parse_probe_tests {
         }
         let js2 = jstr(&mut vm, "9223372036854775808");
         let r2 = crate::jdk::call(&mut vm, "Ljava/lang/Long;", "parseLong", "(Ljava/lang/String;)J", &[js2]);
-        assert!(matches!(r2, Err(_)), "Long.MAX+1 must throw");
+        assert!(r2.is_err(), "Long.MAX+1 must throw");
     }
 
     /// parseDouble handles scientific notation, NaN, Infinity literals.
@@ -13901,10 +13896,11 @@ mod number_parse_probe_tests {
         // digit invalid for radix must throw
         let js2 = jstr(&mut vm, "2");
         let r2 = crate::jdk::call(&mut vm, "Ljava/lang/Integer;", "parseInt", "(Ljava/lang/String;I)I", &[js2, V::I32(2)]);
-        assert!(matches!(r2, Err(_)), "'2' in binary must throw");
+        assert!(r2.is_err(), "'2' in binary must throw");
     }
 }
 
+#[cfg(test)]
 mod string_java11_probe_tests {
     use crate::jdk::*;
     use crate::V;
@@ -13977,10 +13973,12 @@ mod string_java11_probe_tests {
         let mut vm = svm();
         let s = jstr(&mut vm, "ab");
         let r = crate::jdk::call(&mut vm, "Ljava/lang/String;", "repeat", "(I)Ljava/lang/String;", &[s, V::I32(-1)]);
-        assert!(matches!(r, Err(_)), "repeat(-1) must throw");
+        assert!(r.is_err(), "repeat(-1) must throw");
     }
 }
 
+
+#[cfg(test)]
 mod string_format_probe_tests {
     use crate::jdk::*;
     use crate::V;
@@ -14023,7 +14021,7 @@ mod string_format_probe_tests {
     #[test]
     fn probe_format_float_precision() {
         let mut vm = sfvm();
-        let r = fmt(&mut vm, "%.2f", vec![V::F64(3.14159)]);
+        let r = fmt(&mut vm, "%.2f", vec![V::F64(std::f64::consts::PI)]);
         assert_eq!(r.as_deref(), Some("3.14"), "two decimal places");
         let r2 = fmt(&mut vm, "%10.3f", vec![V::F64(2.5)]);
         assert_eq!(r2.as_deref(), Some("     2.500"), "width+precision");
@@ -14057,7 +14055,7 @@ mod string_format_probe_tests {
         let jf = jstr(&mut vm, "%d %d");
         let arr = vm.alloc_array("Ljava/lang/Object;", vec![V::I32(1)]);
         let r = crate::jdk::call(&mut vm, "Ljava/lang/String;", "format", "(Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/String;", &[jf, arr]);
-        assert!(matches!(r, Err(_)), "missing argument must throw");
+        assert!(r.is_err(), "missing argument must throw");
     }
 
     /// java contract: %d given a String throws
@@ -14069,7 +14067,7 @@ mod string_format_probe_tests {
         let nan = jstr(&mut vm, "not a number");
         let arr = vm.alloc_array("Ljava/lang/Object;", vec![nan]);
         let r = crate::jdk::call(&mut vm, "Ljava/lang/String;", "format", "(Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/String;", &[jf, arr]);
-        assert!(matches!(r, Err(_)), "string passed to %d must throw IllegalFormatConversionException");
+        assert!(r.is_err(), "string passed to %d must throw IllegalFormatConversionException");
     }
 
     /// %% produces a literal percent.
@@ -14081,6 +14079,8 @@ mod string_format_probe_tests {
     }
 }
 
+
+#[cfg(test)]
 mod arraycopy_probe_tests {
     use crate::jdk::*;
     use crate::V;
@@ -14116,7 +14116,7 @@ mod arraycopy_probe_tests {
         let (mut vm, src, _dst) = acvm();
         // copy [1,2,3] over positions 1..3: result [1,1,2,3,5]
         let r = crate::jdk::call(&mut vm, "Ljava/lang/System;", "arraycopy", "", &[src, V::I32(0), src, V::I32(1), V::I32(3)]);
-        assert!(matches!(r, Ok(_)), "self-copy must not throw");
+        assert!(r.is_ok(), "self-copy must not throw");
         assert_eq!(arrvals(&vm, src), vec![1, 1, 2, 3, 5], "overlap uses memmove semantics");
     }
 
@@ -14125,7 +14125,7 @@ mod arraycopy_probe_tests {
     fn probe_arraycopy_negative_length_throws() {
         let (mut vm, src, dst) = acvm();
         let r = crate::jdk::call(&mut vm, "Ljava/lang/System;", "arraycopy", "", &[src, V::I32(0), dst, V::I32(0), V::I32(-1)]);
-        assert!(matches!(r, Err(_)), "negative length must throw");
+        assert!(r.is_err(), "negative length must throw");
     }
 
     /// java contract: copy exceeding source or dest bounds throws.
@@ -14133,9 +14133,9 @@ mod arraycopy_probe_tests {
     fn probe_arraycopy_overflow_throws() {
         let (mut vm, src, dst) = acvm();
         let r = crate::jdk::call(&mut vm, "Ljava/lang/System;", "arraycopy", "", &[src, V::I32(3), dst, V::I32(0), V::I32(3)]);
-        assert!(matches!(r, Err(_)), "src overflow must throw");
+        assert!(r.is_err(), "src overflow must throw");
         let r2 = crate::jdk::call(&mut vm, "Ljava/lang/System;", "arraycopy", "", &[src, V::I32(0), dst, V::I32(4), V::I32(2)]);
-        assert!(matches!(r2, Err(_)), "dst overflow must throw");
+        assert!(r2.is_err(), "dst overflow must throw");
     }
 
     /// java contract: null array argument throws NullPointerException.
@@ -14143,7 +14143,7 @@ mod arraycopy_probe_tests {
     fn probe_arraycopy_null_throws() {
         let (mut vm, src, _dst) = acvm();
         let r = crate::jdk::call(&mut vm, "Ljava/lang/System;", "arraycopy", "", &[V::Ref(0), V::I32(0), src, V::I32(0), V::I32(1)]);
-        assert!(matches!(r, Err(_)), "null src must throw NPE");
+        assert!(r.is_err(), "null src must throw NPE");
     }
 
     /// primitive type mismatch (int[] -> long[]) throws ArrayStoreException.
@@ -14152,10 +14152,11 @@ mod arraycopy_probe_tests {
         let (mut vm, src, _dst) = acvm();
         let wide = vm.alloc_array("J", vec![V::I64(0); 5]);
         let r = crate::jdk::call(&mut vm, "Ljava/lang/System;", "arraycopy", "", &[src, V::I32(0), wide, V::I32(0), V::I32(3)]);
-        assert!(matches!(r, Err(_)), "int[] -> long[] primitive mismatch must throw ArrayStoreException");
+        assert!(r.is_err(), "int[] -> long[] primitive mismatch must throw ArrayStoreException");
     }
 }
 
+#[cfg(test)]
 mod reflection_probe_tests {
     use crate::jdk::*;
     use crate::V;
@@ -14180,7 +14181,7 @@ mod reflection_probe_tests {
         let mut vm = rvm();
         let n = jstr(&mut vm, "com.does.not.Exist");
         let r = crate::jdk::call(&mut vm, "Ljava/lang/Class;", "forName", "(Ljava/lang/String;)Ljava/lang/Class;", &[n]);
-        assert!(matches!(r, Err(_)), "forName on missing class must throw ClassNotFoundException");
+        assert!(r.is_err(), "forName on missing class must throw ClassNotFoundException");
     }
 
     /// Class.forName on java.lang.String answers a class object whose
@@ -14242,11 +14243,12 @@ mod reflection_probe_tests {
         let r = crate::jdk::call(&mut vm, "Ljava/lang/Class;", "forName", "(Ljava/lang/String;)Ljava/lang/Class;", &[n]);
         match r {
             Ok(Some(Some(_))) => {}
-            other => panic!("array class forName must resolve: {}", matches!(other, Err(_))),
+            other => panic!("array class forName must resolve: {}", other.is_err()),
         }
     }
 }
 
+#[cfg(test)]
 mod charset_edge_probe_tests {
     use crate::jdk::*;
     use crate::V;
@@ -14272,7 +14274,7 @@ mod charset_edge_probe_tests {
         let mut vm = cvm();
         let name = jstr(&mut vm, "X-NO-SUCH-CHARSET");
         let r = crate::jdk::call(&mut vm, "Ljava/nio/charset/Charset;", "forName", "", &[name]);
-        assert!(matches!(r, Err(_)), "unknown charset must throw");
+        assert!(r.is_err(), "unknown charset must throw");
     }
 
     /// UTF-16LE encode produces the low byte first.
@@ -14349,6 +14351,7 @@ mod charset_edge_probe_tests {
     }
 }
 
+#[cfg(test)]
 mod string_contract_probe_tests {
     use crate::jdk::*;
     use crate::V;
@@ -14371,11 +14374,11 @@ mod string_contract_probe_tests {
         let mut vm = svm();
         let t = jstr(&mut vm, "abcdef");
         let neg = crate::jdk::call(&mut vm, "Ljava/lang/String;", "substring", "", &[t, V::I32(-1)]);
-        assert!(matches!(neg, Err(_)), "substring(-1) must throw, got {:?}", matches!(neg, Ok(_)));
+        assert!(neg.is_err(), "substring(-1) must throw, got {:?}", neg.is_ok());
         let over = crate::jdk::call(&mut vm, "Ljava/lang/String;", "substring", "", &[t, V::I32(2), V::I32(9)]);
-        assert!(matches!(over, Err(_)), "substring overrun must throw");
+        assert!(over.is_err(), "substring overrun must throw");
         let inv = crate::jdk::call(&mut vm, "Ljava/lang/String;", "substring", "", &[t, V::I32(4), V::I32(2)]);
-        assert!(matches!(inv, Err(_)), "substring inverted must throw");
+        assert!(inv.is_err(), "substring inverted must throw");
     }
 
     #[test]
@@ -14383,9 +14386,9 @@ mod string_contract_probe_tests {
         let mut vm = svm();
         let t = jstr(&mut vm, "abc");
         let at_end = crate::jdk::call(&mut vm, "Ljava/lang/String;", "charAt", "", &[t, V::I32(3)]);
-        assert!(matches!(at_end, Err(_)), "charAt(len) must throw");
+        assert!(at_end.is_err(), "charAt(len) must throw");
         let neg = crate::jdk::call(&mut vm, "Ljava/lang/String;", "charAt", "", &[t, V::I32(-1)]);
-        assert!(matches!(neg, Err(_)), "charAt(-1) must throw");
+        assert!(neg.is_err(), "charAt(-1) must throw");
     }
 
     #[test]
@@ -14401,7 +14404,7 @@ mod string_contract_probe_tests {
             "",
             &[t, V::I32(-1), V::I32(2), dst, V::I32(0)],
         );
-        assert!(matches!(r, Err(_)), "getBytes negative srcBegin must throw");
+        assert!(r.is_err(), "getBytes negative srcBegin must throw");
     }
 
     #[test]

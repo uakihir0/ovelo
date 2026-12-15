@@ -12,7 +12,7 @@
 
 use crate::jdk::{arr, i32v, sv};
 use crate::value::{Obj, V};
-use crate::{E, Rt, Vm};
+use crate::{Rt, Vm};
 
 fn json_escape(s: &str, out: &mut String) {
     out.push('"');
@@ -279,11 +279,10 @@ fn parse_rss(xml: &str) -> Option<Feed> {
                         ("guid", _) => it.guid = Some(text),
                         ("pubDate", _) => it.published = Some(text),
                         ("date", _) | ("updated", _) => it.updated = Some(text),
-                        ("category", _) => {
-                            if !text.is_empty() {
+                        ("category", _)
+                            if !text.is_empty() => {
                                 it.categories.push(text)
                             }
-                        }
                         _ => {}
                     }
                 } else if parent == "channel" || stack.last().map(|s| s.as_str()) == Some("channel") {
@@ -431,11 +430,10 @@ fn parse_atom(xml: &str) -> Option<Feed> {
                         "id" => it.guid = Some(text),
                         "updated" => it.updated = Some(text),
                         "published" | "issued" => it.published = Some(text),
-                        "category" => {
-                            if !text.is_empty() {
+                        "category"
+                            if !text.is_empty() => {
                                 it.categories.push(text)
                             }
-                        }
                         _ => {}
                     }
                 } else {
@@ -443,11 +441,10 @@ fn parse_atom(xml: &str) -> Option<Feed> {
                         "title" => feed.title = Some(text),
                         "subtitle" | "tagline" => feed.description = Some(text),
                         "updated" | "modified" => feed.updated = Some(text),
-                        "icon" | "logo" => {
-                            if feed.image_url.is_none() {
+                        "icon" | "logo"
+                            if feed.image_url.is_none() => {
                                 feed.image_url = Some(text)
                             }
-                        }
                         _ => {}
                     }
                 }
@@ -625,14 +622,16 @@ fn parse_jsonfeed(text: &str) -> Option<Feed> {
     if let Some(items) = obj.get("items").and_then(|x| x.as_array()) {
         for iv in items {
             let Some(io) = iv.as_object() else { continue };
-            let mut it = Item::default();
-            it.guid = gs(io, "id");
-            it.title = gs(io, "title");
-            it.content = gs(io, "content_html");
-            it.description = gs(io, "content_text").or_else(|| gs(io, "summary"));
-            it.link = gs(io, "url").or_else(|| gs(io, "external_url"));
-            it.published = gs(io, "date_published");
-            it.updated = gs(io, "date_modified");
+            let mut it = Item {
+                guid: gs(io, "id"),
+                title: gs(io, "title"),
+                content: gs(io, "content_html"),
+                description: gs(io, "content_text").or_else(|| gs(io, "summary")),
+                link: gs(io, "url").or_else(|| gs(io, "external_url")),
+                published: gs(io, "date_published"),
+                updated: gs(io, "date_modified"),
+                ..Default::default()
+            };
             if let Some(authors) = io.get("authors").and_then(|x| x.as_array()) {
                 it.author = authors.first().and_then(author_name);
             }
