@@ -46929,3 +46929,5 @@ cont.7454 — possin LCTerm high-fidelity POS UI but Accept Payment tapview reso
 
 cont.7455 — scid chess: BOARD RENDERS (squares correct) but piece glyphs render as wrong latin letters (M/pawn etc — glyph-fallback family, like yetcalc ξ); counters previous "vector boards missing" datapoint — board draws, pieces glyph-broken.
 cont.7429 — KeyGenerator algorithm-aware sizing fixed: generated DESede keys were 32 bytes (the generic fallback) which Cipher.init then rejected as invalid — generated legacy keys unusable for their one purpose. DESede→24, DES→8, AES keeps bit-length honoring. Pin: keygenerator_des_sizes_feed_cipher_init — generated keys must be ACCEPTED by cipher init end-to-end. scalar census 4.00 (762ns) evidence scalar-confirm-cont7428.log.gz. Suite 1579 green.
+
+cont.7456 — woheller audiometry: OK dialog dismiss fires → correct main menu (hEARtest/CALIBRATION/INSTRUCTIONS).
