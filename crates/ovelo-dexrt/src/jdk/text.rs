@@ -3363,3 +3363,25 @@ mod text_direction_tests {
         assert!(matches!(r, Ok(Some(Some(V::I32(1))))), "RTL isRtl failed");
     }
 }
+
+#[cfg(test)]
+mod line_starts_tests {
+    /// line_starts pin (cont.7353): static-layout line offsets must
+    /// accumulate exact CHARACTER counts per line — a miscount shifts
+    /// every cursor position and hit-test in multiline text.
+    #[test]
+    fn line_starts_accumulates_char_counts() {
+        use super::line_starts;
+        let lines = vec![
+            ("hello".to_string(), 0.0f32),
+            ("world!".to_string(), 0.0f32),
+            ("".to_string(), 0.0f32),
+            ("x".to_string(), 0.0f32),
+        ];
+        assert_eq!(line_starts(&lines), vec![0, 5, 11, 11], "cumulative starts incl empty line");
+        assert!(line_starts(&[]).is_empty(), "no lines no starts");
+        // multibyte chars count as CHARS not bytes
+        let uni = vec![("éé".to_string(), 0.0f32), ("a".to_string(), 0.0f32)];
+        assert_eq!(line_starts(&uni), vec![0, 2], "char count not byte count");
+    }
+}
