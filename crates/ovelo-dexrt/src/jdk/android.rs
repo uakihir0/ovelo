@@ -210,31 +210,68 @@ impl<'a> JsonParser<'a> {
             return None;
         }
         self.i += 1;
-        let mut out = String::new();
+        // Bytes accumulate RAW and decode as UTF-8 at the end — JSON
+        // text is Unicode, and pushing each input byte as a latin-1
+        // char mangled every non-ASCII string into mojibake
+        // ("é" → "Ã©", cont.7338 failing-first).
+        let mut out: Vec<u8> = Vec::new();
+        let mut push_char = |out: &mut Vec<u8>, c: char| {
+            let mut buf = [0u8; 4];
+            out.extend_from_slice(c.encode_utf8(&mut buf).as_bytes());
+        };
         while let Some(&b) = self.s.get(self.i) {
             self.i += 1;
             match b {
-                b'"' => return Some(out),
+                b'"' => return Some(String::from_utf8_lossy(&out).into_owned()),
                 b'\\' => {
                     let e = *self.s.get(self.i)?;
                     self.i += 1;
-                    let c = match e {
-                        b'n' => '\n',
-                        b'r' => '\r',
-                        b't' => '\t',
-                        b'b' => '\u{8}',
-                        b'f' => '\u{c}',
+                    match e {
+                        b'n' => out.push(b'\n'),
+                        b'r' => out.push(b'\r'),
+                        b't' => out.push(b'\t'),
+                        b'b' => out.push(0x08),
+                        b'f' => out.push(0x0c),
                         b'u' => {
                             let h = self.s.get(self.i..self.i + 4)?;
                             let n = u32::from_str_radix(std::str::from_utf8(h).ok()?, 16).ok()?;
                             self.i += 4;
-                            char::from_u32(n).unwrap_or('\u{fffd}')
+                            // Combine UTF-16 surrogate pairs — JSON
+                            // encodes non-BMP scalars (emoji etc.) as
+                            // \uD8xx\uDCxx pairs, and decoding either
+                            // half alone is impossible.
+                            if (0xD800..0xDC00).contains(&n)
+                                && self.s.get(self.i) == Some(&b'\\')
+                                && self.s.get(self.i + 1) == Some(&b'u')
+                            {
+                                if let Some(h2) = self.s.get(self.i + 2..self.i + 6) {
+                                    if let Ok(n2) = u32::from_str_radix(
+                                        std::str::from_utf8(h2).ok()?,
+                                        16,
+                                    ) {
+                                        if (0xDC00..0xE000).contains(&n2) {
+                                            self.i += 6;
+                                            let c = 0x10000
+                                                + ((n - 0xD800) << 10)
+                                                + (n2 - 0xDC00);
+                                            push_char(
+                                                &mut out,
+                                                char::from_u32(c).unwrap_or('\u{fffd}'),
+                                            );
+                                            continue;
+                                        }
+                                    }
+                                }
+                            }
+                            push_char(
+                                &mut out,
+                                char::from_u32(n).unwrap_or('\u{fffd}'),
+                            );
                         }
-                        _ => e as char,
-                    };
-                    out.push(c);
+                        _ => out.push(e),
+                    }
                 }
-                _ => out.push(b as char),
+                _ => out.push(b),
             }
         }
         None
@@ -37621,4 +37658,74 @@ pub(crate) fn icu_best_datetime_pattern(locale: &str, skeleton: &str) -> Option<
 #[cfg(not(target_os = "macos"))]
 pub(crate) fn icu_best_datetime_pattern(_locale: &str, _skeleton: &str) -> Option<String> {
     None
+}
+
+#[cfg(test)]
+mod json_parser_tests {
+    use super::{JsonParser, JsonValue};
+
+    fn parse(s: &str) -> Option<JsonValue> {
+        JsonParser { s: s.as_bytes(), i: 0 }.value()
+    }
+
+    /// JSON parser correctness pin (cont.7338): scalars, nesting,
+    /// escapes. Baseline behaviors every app's JSON parsing relies on.
+    #[test]
+    fn json_parser_scalars_and_nesting() {
+        assert!(matches!(parse("true"), Some(JsonValue::Bool(true))));
+        assert!(matches!(parse("false"), Some(JsonValue::Bool(false))));
+        assert!(matches!(parse("null"), Some(JsonValue::Null)));
+        assert!(matches!(parse("42"), Some(JsonValue::Num(n)) if n == 42.0));
+        assert!(matches!(parse("-1.5"), Some(JsonValue::Num(n)) if n == -1.5));
+        match parse(r#"{"a":[1,"x",null]}"#) {
+            Some(JsonValue::Obj(entries)) => {
+                assert_eq!(entries.len(), 1);
+                assert_eq!(entries[0].0, "a");
+                match &entries[0].1 {
+                    JsonValue::Arr(items) => {
+                        assert_eq!(items.len(), 3);
+                        assert!(matches!(items[1], JsonValue::Str(ref s) if s == "x"));
+                        assert!(matches!(items[2], JsonValue::Null));
+                    }
+                    other => panic!("expected array, got {other:?}"),
+                }
+            }
+            other => panic!("expected object, got {other:?}"),
+        }
+    }
+
+    /// JSON unicode-escape pin: \u escapes decode to their scalar.
+    #[test]
+    fn json_parser_unicode_escapes() {
+        match parse(r#""\u0041\u00e9""#) {
+            Some(JsonValue::Str(s)) => assert_eq!(s, "Aé"),
+            other => panic!("expected string, got {other:?}"),
+        }
+    }
+
+    /// FAILING-FIRST candidate (cont.7338): raw multi-byte UTF-8 in
+    /// JSON strings. The byte-at-a-time `_ => out.push(b as char)`
+    /// path decodes latin-1 style — "é" (0xC3 0xA9) becomes "Ã©".
+    /// JSON is defined as Unicode text; every non-ASCII string in
+    /// every API response corrupts if this pin fails.
+    /// JSON surrogate-pair pin (cont.7338): non-BMP scalars (emoji)
+    /// arrive as \uD8xx\uDCxx escape pairs and must combine into
+    /// the single scalar value, not two replacement chars.
+    #[test]
+    fn json_parser_surrogate_pairs_combine() {
+        // U+1F600 😀 = \uD83D\uDE00
+        match parse(r#""\uD83D\uDE00""#) {
+            Some(JsonValue::Str(s)) => assert_eq!(s, "\u{1F600}"),
+            other => panic!("expected string, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn json_parser_raw_utf8_strings_not_mojibake() {
+        let input = "\"héllo\"";
+        match parse(input) {
+            Some(JsonValue::Str(s)) => assert_eq!(s, "héllo", "utf8 must not latin-1 mangle"),
+            other => panic!("expected string, got {other:?}"),
+        }
+    }
 }
