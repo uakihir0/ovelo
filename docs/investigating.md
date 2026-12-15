@@ -47193,3 +47193,7 @@ cont.7525b — ref census 8.00 (750ns — best yet) evidence ref-confirm-cont752
 cont.7557 — gravityplay: LANDSCAPE game launches directly in-game — nebula canvas + starfield + HUD (gem/heart/alien counters). LIVE SIMULATION PROOF: counters change autonomously across runs (heart 37446→37439→37432 decaying, aliens 71→72→80 spawning) — real-time game loop running. Honest negatives: no player ship visible in frame; pause-button coordinate taps (landscape mapping guess grid) no effect — input UNVERIFIED, NOT counted playable.
 
 cont.7558 — saschpe.poker: DISMISS fires; SWIPE INPUT RECEIVED — card advances to "5" — BUT frozen mid-scroll even after 2.5s settle. SECOND viewpager-scroll-stall specimen (secuso sudoku cont.7549). Input reaches pager, scroll animation never completes — structural, blocks all ViewPager apps. HIGH-VALUE lane target.
+
+cont.7559 — USTravelConverter: bundled photo backgrounds render; text input lands and conversion RECOMPUTES but yields Euro 0.00 — likely missing rate data (inconclusive negative).
+cont.7560 — AccA: correct "No Root / AccA requires ROOT" introspection degradation + correct bottom nav — root-detection honest negative.
+cont.7561 — redtrigger/gallery.memories blank; fr.hellpc.mirror sparse.
