@@ -5487,7 +5487,12 @@ pub(crate) fn class_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<
                 V::Ref(0)
             }))
         }
-        "getClassLoader" => Some(Some(host(vm, "Ljava/lang/ClassLoader;", HostState::Empty))),
+        // Identity-stable singleton: the JVM returns the SAME ClassLoader
+        // object per class, and kotlin-reflect's moduleByClassLoader map
+        // keys RuntimeModuleData on that identity via WeakClassLoaderBox.
+        // A fresh object per call misses the cache forever and re-parses
+        // the entire builtins bundle on every lookup (85s+ interpreted).
+        "getClassLoader" => Some(Some(fw_singleton(vm, "Ljava/lang/ClassLoader;"))),
         "getMethods" | "getDeclaredMethods" => {
             let owner = class_desc_of(
                 vm,
@@ -6341,7 +6346,8 @@ fn apk_resource_url(vm: &mut Vm, name: &str) -> V {
 fn classloader_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     Ok(match name {
         "getSystemClassLoader" | "getPlatformClassLoader" | "getParent" | "getClassLoader" => {
-            Some(Some(host(vm, "Ljava/lang/ClassLoader;", HostState::Empty)))
+            // Identity-stable — see the Class.getClassLoader site above.
+            Some(Some(fw_singleton(vm, "Ljava/lang/ClassLoader;")))
         }
         "loadClass" | "findClass" => {
             // Instance ClassLoader methods carry the receiver in args[0];
@@ -6531,7 +6537,9 @@ fn thread_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opt
         "getStackTrace" => Some(Some(stack_frames(vm))),
         "getAllStackTraces" => Some(Some(arr(vm, "Ljava/lang/StackTraceElement;", vec![]))),
         "getContextClassLoader" => {
-            Some(Some(host(vm, "Ljava/lang/ClassLoader;", HostState::Empty)))
+            // Identity-stable — same ClassLoader object across calls
+            // (kotlin-reflect's moduleByClassLoader keys on identity).
+            Some(Some(fw_singleton(vm, "Ljava/lang/ClassLoader;")))
         }
         "getUncaughtExceptionHandler" => {
             // Per-thread handler wins; then the registered default;

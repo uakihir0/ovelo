@@ -62,6 +62,10 @@ run reviewer bash tools/reviewer-verify.sh
 # closure): corruption in the lexer refill machinery passes every UI gate
 # but breaks real JSON parsing — exact-content assertion required.
 run kser-stream bash tools/kser-stream-verify.sh
+# kotlin-reflect primitive typeOf + Kodein lazy resolution (cont.7444):
+# the ClassLoader identity-singleton fix — a fresh object per call made
+# moduleByClassLoader never hit, re-parsing builtins per lookup.
+run primtypeof bash tools/primtypeof-verify.sh
 run coroshapes bash tools/coroshapes-verify.sh
 run fossbrowser bash tools/fossbrowser-verify.sh
 echo "=== gate summary ==="

@@ -1502,6 +1502,57 @@ pub const NORMAL_PERMISSIONS: &[&str] = &[
 /// that zone's pointer here so OVELO_ZONECHECK can name it.
 #[doc(hidden)]
 pub static RUST_ZONE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+/// OVELO_HITDBG shared counters — needles from the env var, per-needle hit
+/// counts; see `exec_frame` for the counting site and the step loop for the
+/// periodic dump.
+static HITDBG_NEEDLES: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
+static HITDBG_COUNTS: std::sync::OnceLock<std::sync::Mutex<Vec<u64>>> =
+    std::sync::OnceLock::new();
+
+fn hitdbg_needles() -> &'static [String] {
+    HITDBG_NEEDLES.get_or_init(|| {
+        std::env::var("OVELO_HITDBG")
+            .map(|v| v.split(',').map(|s| s.to_string()).collect())
+            .unwrap_or_default()
+    })
+}
+
+fn hitdbg_hit(midx: GIdx, vm: &Vm) {
+    let needles = hitdbg_needles();
+    if needles.is_empty() {
+        return;
+    }
+    let desc = vm.describe_method(midx);
+    let mut counts = HITDBG_COUNTS
+        .get_or_init(|| std::sync::Mutex::new(Vec::new()))
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    if counts.len() < needles.len() {
+        counts.resize(needles.len(), 0);
+    }
+    for (i, n) in needles.iter().enumerate() {
+        if desc.contains(n.as_str()) {
+            counts[i] += 1;
+        }
+    }
+}
+
+fn hitdbg_dump() {
+    let needles = hitdbg_needles();
+    if needles.is_empty() {
+        return;
+    }
+    if let Some(mtx) = HITDBG_COUNTS.get() {
+        let counts = mtx.lock().unwrap_or_else(|e| e.into_inner());
+        let line = needles
+            .iter()
+            .zip(counts.iter())
+            .map(|(n, c)| format!("{n}={c}"))
+            .collect::<Vec<_>>()
+            .join(" ");
+        eprintln!("[hitdbg] {line}");
+    }
+}
 
 /// Diagnostics: `malloc_zone_check` every process zone; aborts at the
 /// first corrupt one naming `tag` — a milestone in OVELO_ZONECHECK runs.
@@ -16500,6 +16551,10 @@ impl Vm {
         // below (panics leak entries, which only skews later probes).
         static CSK: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
         let cs_on = *CSK.get_or_init(|| std::env::var_os("OVELO_CALLSTACK").is_some());
+        // OVELO_HITDBG=needle1,needle2 — count method-entry hits per needle;
+        // totals print from the interpreter step loop (eprintln, survives
+        // block-buffering loss on timeout kills).
+        hitdbg_hit(loc.midx, self);
         thread_local! {
             static CSTK: std::cell::RefCell<Vec<String>> =
                 const { std::cell::RefCell::new(Vec::new()) };
@@ -17359,6 +17414,7 @@ impl Vm {
                 );
                 if self.total_steps.is_multiple_of(10_000_000) {
                     eprintln!("[stall-depth] {}", self.stack.len());
+                    hitdbg_dump();
                     // Top-of-stack frames are where the burn is — the bottom
                     // frames (the runnable→query chain) never change.
                     for (i, m) in self.stack.iter().rev().take(160).enumerate() {
@@ -24365,6 +24421,80 @@ fn exception_throw_alloc_census() {
 // reference-aware key lane — measures resolution cost when the arg
 // is a ref and the key embeds the runtime descriptor.
 #[test]
+// Exception-parentage audit pin (cont.7438): every exception class the
+// runtime throws must have a superclass chain reaching Throwable —
+// guest `catch (Exception e)` resolution walks host_supers, and a
+// missing chain means apps probing crypto/io capabilities by catching
+// SPECIFIC types silently miss and die. The scan covers every
+// throw_builtin/throw call in the crate source at test time.
+#[test]
+fn thrown_exception_classes_have_catchable_parentage() {
+    let base = concat!(env!("CARGO_MANIFEST_DIR"), "/src");
+    fn walk(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+        for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                walk(&p, out);
+            } else if p.extension().is_some_and(|x| x == "rs") {
+                out.push(p);
+            }
+        }
+    }
+    let mut files = Vec::new();
+    walk(std::path::Path::new(base), &mut files);
+    let mut descriptors: std::collections::HashSet<String> = std::collections::HashSet::new();
+    for f in &files {
+        let Ok(text) = std::fs::read_to_string(f) else { continue };
+        let lines: Vec<&str> = text.lines().collect();
+        for (li, line) in lines.iter().enumerate() {
+            // throw sites carry the descriptor as the first string
+            // literal — on the same line or (multi-line call style)
+            // within the next three lines.
+            if !(line.contains("throw_builtin") || line.contains("throw_file_exception")) {
+                continue;
+            }
+            for look in lines.iter().skip(li).take(4) {
+                let Some(q1) = look.find('"') else { continue };
+                let rest = &look[q1 + 1..];
+                let Some(q2) = rest.find('"') else { continue };
+                let desc = &rest[..q2];
+                if desc.starts_with("L") && (desc.ends_with("Exception;") || desc.ends_with("Error;")) {
+                    descriptors.insert(desc.to_string());
+                    break;
+                }
+                // a non-descriptor string first means the call shape is
+                // not the simple form — stop scanning this site
+                if !desc.is_empty() {
+                    break;
+                }
+            }
+        }
+    }
+    assert!(descriptors.len() > 40, "audit must find the real throw population, got {}", descriptors.len());
+    let mut missing: Vec<&String> = Vec::new();
+    for d in &descriptors {
+        // walk the chain — must reach java/lang/Throwable within a sane depth
+        let mut cur = d.clone();
+        let mut ok = false;
+        for _ in 0..16 {
+            if cur == "Ljava/lang/Throwable;" {
+                ok = true;
+                break;
+            }
+            let supers = crate::jdk::host_supers(&cur);
+            let chain = if supers.is_empty() { crate::Vm::builtin_supers(&cur) } else { supers };
+            match chain.first() {
+                Some(next) => cur = next.to_string(),
+                None => break,
+            }
+        }
+        if !ok {
+            missing.push(d);
+        }
+    }
+    assert!(missing.is_empty(), "thrown exceptions without Throwable parentage (uncatchable by guests): {:?}", missing);
+}
+
 // Pseudo-key collision audit pin (cont.7437): every P_* constant is a
 // u32::MAX-offset field key shared across ALL host objects — a collision
 // between two lanes silently corrupts cross-module state (a cipher's
@@ -24410,6 +24540,14 @@ fn pseudo_key_offsets_are_globally_unique() {
         })
         .collect();
     assert!(collisions.is_empty(), "pseudo-key collisions: {:?}", collisions.iter().take(4).collect::<Vec<_>>());
+    // Structural band invariant (cont.7437): dex field keys are either
+    // below the 65536 field_ids format cap (dex 0) or at/above 2^32
+    // (multi-dex packing (dex_i << 32) | local). Pseudo keys must live
+    // strictly inside the gap band so neither can ever alias them —
+    // an offset of 65536 or more would collide with the multi-dex
+    // boundary region and must fail the suite.
+    let out_of_band: Vec<_> = found.keys().filter(|off| **off >= 65536).collect();
+    assert!(out_of_band.is_empty(), "pseudo-key offsets must stay under 65536 (the dex field-index cap) to keep the gap-band invariant: {:?}", out_of_band);
 }
 
 // Extracted so the pin reads clearly: find `const P_XXX: u32 = u32::MAX - N`

@@ -21459,7 +21459,7 @@ fn context_call(
                 Some(None)
             }
         }
-        "getClassLoader" => Some(Some(host(vm, "Ljava/lang/ClassLoader;", HostState::Empty))),
+        "getClassLoader" => Some(Some(fw_singleton(vm, "Ljava/lang/ClassLoader;"))),
         "getWallpaper" | "peekWallpaper" => Some(Some(V::Ref(0))),
         "getWallpaperDesiredMinimumWidth" | "getWallpaperDesiredMinimumHeight" => {
             Some(Some(V::I32(0)))
