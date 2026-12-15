@@ -16353,6 +16353,38 @@ fn uri_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                     }
                 }
                 Some(Some(host(vm, "Ljava/util/Set;", HostState::List(keys))))
+            } else if name == "getQuery" || name == "getEncodedQuery" {
+                // Query is the segment between '?' and '#'; absent when
+                // there is no '?'. A uri carrying only a fragment must
+                // not answer the fragment here (the shared fallback did,
+                // inverting absent-vs-present checks downstream).
+                let part = match text.split_once('#') {
+                    Some((before_frag, _)) => before_frag.split('?').nth(1),
+                    None => text.split('?').nth(1),
+                };
+                match part {
+                    Some(q) => Some(Some(jstr(vm, q))),
+                    None => Some(Some(V::Ref(0))),
+                }
+            } else if name == "getFragment" || name == "getEncodedFragment" {
+                // Fragment is everything after '#'; absent when there is
+                // no '#'. The shared fallback answered the query segment
+                // instead whenever both were present.
+                match text.split_once('#') {
+                    Some((_, frag)) => Some(Some(jstr(vm, frag))),
+                    None => Some(Some(V::Ref(0))),
+                }
+            } else if name == "getUserInfo" {
+                // userinfo is the user@ prefix of the authority, absent
+                // without '@'.
+                let after_scheme = text.split_once("://").map(|(_, x)| x).unwrap_or("");
+                let authority = after_scheme.split(['/', '?', '#']).next().unwrap_or("");
+                match authority.rsplit_once('@') {
+                    Some((user, _)) if !authority.starts_with('@') => {
+                        Some(Some(jstr(vm, user)))
+                    }
+                    _ => Some(Some(V::Ref(0))),
+                }
             } else {
                 let part = text.split(['?', '#']).nth(1).unwrap_or("");
                 Some(Some(jstr(vm, part)))
