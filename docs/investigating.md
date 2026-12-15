@@ -46817,6 +46817,17 @@ cont.7410 — SIGNATURE.SIGN LANE COMPLETED: initSign/sign implemented end-to-en
 
 cont.7411 — DEFECT #18 (the largest of the era, found via the RSA-keygen cipher roundtrip returning empty): STATIC-FACTORY ARG-STARVATION. Real dex invoke-static passes exactly the declared parameters — compact_args only prepends a receiver for virtual kinds — but the newer crypto factory arms read their algorithm string at args.get(1): SecretKeyFactory (PBKDF2!), Signature, KeyFactory, KeyPairGenerator, KeyAgreement getInstance ALL starved to empty strings for real guest invocations while the placeholder-shaped unit tests passed self-consistently. Every real-app use of these lanes was broken: PBKDF2 vault derivation, jwt signature verification, key generation. Same defect family in java.util.logging.Level.parse and PackageManager$ResolveInfoFlags.of (flag values zeroed). Fixed all 7 arms to args.first(), normalized 20 test call sites to the real invoke-static shape, added static_factories_receive_algorithm_through_real_invoke_static_shape dispatch pin. Audit of the other 9 static-factory suspects: false positives (instance methods, tolerant .or() reads, no-arg factories). Full suite 1558 green.
 
+cont.7416 — GAME #47: ugaday verified — type 50 + PUT THE NUMBER fires → correct comparison feedback "Undershoot!" (secret > 50) — input+comparison+feedback full game loop end-to-end.
+
+cont.7417 — fossify filemanager partial: correct chrome + correct bottom nav but file listing empty with persistent loading spinner (async-loading stall specimen).
+
+cont.7418 — USTravelConverter correct photo banners + labels; input chain inconclusive (Euro value changed 1→0.00 but US$ field did not echo typed text).
+
+cont.7419 — pulse fitness tracker high-fidelity compose rendering: correct dark theme, correct live date (Monday 14 December), correct week strip, correct workout cards with correct sets/reps/rest arithmetic, correct bottom nav. Card-expand tap did not expand (compose hit family).
+
+cont.7420 — GAME #48: gmdice (GameMaster Dice) verified — 3D20 tap fires → correct three die results 11·10·6 (all valid 1-20) + correct history entry — multi-dice roll pipeline end-to-end.
+
+cont.7421 — deskclock first-run scroll verified (swipe scrolls correctly through feature list) but bottom action buttons render without labels (button-text missing specimen).
 cont.7411b — RSA KEYPAIR GENERATION implemented (completes the keygen lane): Miller-Rabin 16-round primality over num-bigint modpow, extended-Euclidean mod inverse via BigInt, full CRT parameter set (dp/dq/qinv), PKCS#8+SPKI DER encoding with a minimal TLV encoder. End-to-end pin: generate 1024-bit pair → sign+verify AND encrypt+decrypt through the real dispatch lanes. deep census 7.02 (2042ns) evidence deep-confirm-cont7410.log.gz.
 
 cont.7412 — shallow census 5.02 (1154ns) evidence shallow-confirm-cont7412.log.gz. Post-cont.7411 audit confirmation: KeyGenerator.getInstance already correct (args.first), Base64 uses receiver-type discrimination (tolerant both shapes), time.rs ofInstant 2-arg static correct, enum lane virtual-only. JNI statics evidenced healthy by the width-marshalling roundtrip pins of cont.7325+. Lesson banked: unit tests for factory lanes must use the REAL invoke-static arg shape — placeholder-shaped tests are self-consistent masks, exactly how defect #18 survived a full era.
