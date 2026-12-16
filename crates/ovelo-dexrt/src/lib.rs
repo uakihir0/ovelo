@@ -944,6 +944,8 @@ impl ThrowSite {
 }
 
 type MethodTables = hashbrown::HashMap<GIdx, (std::rc::Rc<Vec<Insn>>, std::rc::Rc<Vec<u32>>)>;
+/// `(object class, canon field)` → `(slot, layout len)` dense-write cache.
+type FieldSlots = hashbrown::HashMap<(GIdx, GIdx), Option<(u32, u32)>>;
 
 /// DEX interpreter over one or more [`DexFile`]s (multi-dex apps) —
 /// heap, threads, and interpreter state for one guest.
@@ -1384,6 +1386,13 @@ pub struct Vm {
     /// layout order (superclass prefix first, then declared order) —
     /// the backing for byte-faithful `Unsafe.objectFieldOffset`.
     field_layout_cache: std::cell::RefCell<HashMap<GIdx, std::rc::Rc<Vec<GIdx>>>>,
+    /// `(object class, canon field)` → `(slot position, layout len)` for
+    /// the dense-layout shadow write (cont.8226 step 1) — `None` when the
+    /// field is not a declared instance field of that class's layout
+    /// (host-written foreign fields, pseudo keys). Bulk-warmed per class
+    /// on first miss. Positions are hierarchy-stable by the shared
+    /// superclass-prefix invariant of `field_layout_of`.
+    field_slot_cache: std::cell::RefCell<FieldSlots>,
     /// `midx` → registered host impl — `host_named` decoded the ref's
     /// name+proto and re-ran assignability on every unresolved invoke.
     host_named_cache: std::cell::RefCell<HashMap<GIdx, Option<HostCall>>>,
@@ -2736,6 +2745,7 @@ impl Vm {
             resolve_cache: std::cell::RefCell::new(HashMap::new()),
             canon_field_cache: std::cell::RefCell::new(HashMap::new()),
             field_layout_cache: std::cell::RefCell::new(HashMap::new()),
+            field_slot_cache: std::cell::RefCell::new(hashbrown::HashMap::new()),
             host_named_cache: std::cell::RefCell::new(HashMap::new()),
             host_method_index: std::cell::RefCell::new(None),
             named_chain_cache: std::cell::RefCell::new(HashMap::new()),
@@ -2995,6 +3005,30 @@ impl Vm {
     /// arithmetic landed on unrelated same-class fields and read
     /// reference slots as ints — AnkiDroid BackendInit serialization
     /// `i32v Ref` crash).
+    /// Dense slot position of canon field `f` in instances of
+    /// `class_idx`, plus the class's layout length — `None` when `f` is
+    /// not in the layout (pseudo keys, foreign host writes). Bulk-warms
+    /// the whole class layout into the cache on first miss. Step-1
+    /// shadow-write currency; step-2 reads use the same keying.
+    pub(crate) fn slot_pos_of(&mut self, class_idx: GIdx, f: GIdx) -> Option<(u32, u32)> {
+        let class_idx = self.canon(class_idx);
+        if let Some(hit) = self.field_slot_cache.borrow().get(&(class_idx, f)) {
+            return *hit;
+        }
+        let layout = self.field_layout_of(class_idx);
+        let len = layout.len() as u32;
+        let pos = layout.iter().position(|x| *x == f).map(|p| (p as u32, len));
+        if let Ok(mut cache) = self.field_slot_cache.try_borrow_mut() {
+            for (i, lf) in layout.iter().enumerate() {
+                cache.insert((class_idx, *lf), Some((i as u32, len)));
+            }
+            if pos.is_none() {
+                cache.insert((class_idx, f), None);
+            }
+        }
+        pos
+    }
+
     pub(crate) fn field_layout_of(&mut self, class_idx: GIdx) -> std::rc::Rc<Vec<GIdx>> {
         let class_idx = self.canon(class_idx);
         if let Some(hit) = self.field_layout_cache.borrow().get(&class_idx) {
@@ -3945,6 +3979,7 @@ impl Vm {
             }
         }
         let h = self.heap.alloc(Obj::Instance {
+                                    slots: Box::default(),
             class_idx: self.canon(ty),
             fields: hashbrown::HashMap::new(),
         });
@@ -4024,6 +4059,7 @@ impl Vm {
             }
         }
         let h = self.heap.alloc(Obj::Instance {
+                                    slots: Box::default(),
             class_idx: self.canon(ty),
             fields: hashbrown::HashMap::new(),
         });
@@ -4191,6 +4227,7 @@ impl Vm {
             }
         }
         let h = self.heap.alloc(Obj::Instance {
+                                    slots: Box::default(),
             class_idx: self.canon(ty),
             fields: hashbrown::HashMap::new(),
         });
@@ -4357,6 +4394,7 @@ impl Vm {
                 .unwrap_or(false);
             if empty {
                 let h = self.heap.alloc(Obj::Instance {
+                                            slots: Box::default(),
                     class_idx: ty_c,
                     fields: hashbrown::HashMap::new(),
                 });
@@ -4365,6 +4403,7 @@ impl Vm {
             }
         }
         self.heap.alloc(Obj::Instance {
+                            slots: Box::default(),
             class_idx: self.canon(ty),
             fields: hashbrown::HashMap::new(),
         })
@@ -7906,7 +7945,7 @@ impl Vm {
             Some(Obj::Throwable { descriptor, detail, .. }) => {
                 format!("{descriptor}: {detail}{site}")
             }
-            Some(Obj::Instance { class_idx, fields }) => {
+            Some(Obj::Instance { class_idx, fields, ..}) => {
                 let base = self
                     .type_desc_of(*class_idx)
                     .unwrap_or_else(|_| format!("object #{h}"));
@@ -14792,6 +14831,7 @@ impl Vm {
                             fields.insert(fsec, V::I64(secs));
                             fields.insert(fnan, V::I32(nanos));
                             let h = self.heap.alloc(Obj::Instance {
+                                                        slots: Box::default(),
                                 class_idx: self.canon(tci),
                                 fields,
                             });
@@ -19017,8 +19057,37 @@ impl Vm {
                     }
                 }
                 let iv = self.coerce_field_value(f, r(0)?);
+                // Dense-layout shadow write (cont.8226 step 1): compute the
+                // slot OUTSIDE the heap borrow (slot_pos_of needs &mut self
+                // for its caches), then mirror the write into the object's
+                // slots when the field is a declared member of its class
+                // layout. Reads are untouched — zero behavioral delta.
+                let obj_class = if let Some(Obj::Instance { class_idx, .. }) = self.heap.get(h) {
+                    Some(*class_idx)
+                } else {
+                    None
+                };
+                let shadow = obj_class.and_then(|c| self.slot_pos_of(c, f));
                 let message_obj = match self.heap.get_mut(h) {
-                    Some(Obj::Instance { fields, .. }) | Some(Obj::Host { fields, .. }) => {
+                    Some(Obj::Instance { fields, slots, .. }) => {
+                        fields.insert(f, iv);
+                        if let Some((pos, layout_len)) = shadow {
+                            let need = layout_len as usize;
+                            if slots.len() < need {
+                                let mut v = std::mem::take(slots).into_vec();
+                                v.resize(need, V::I32(0));
+                                *slots = v.into_boxed_slice();
+                            }
+                            if let Some(cell) = slots.get_mut(pos as usize) {
+                                *cell = iv;
+                            }
+                        }
+                        matches!(
+                            self.heap.get(h),
+                            Some(Obj::Host { desc, .. }) if desc == "Landroid/os/Message;"
+                        ) && self.dbg_field_name(f) == "Landroid/os/Message;.obj"
+                    }
+                    Some(Obj::Host { fields, .. }) => {
                         fields.insert(f, iv);
                         matches!(
                             self.heap.get(h),
@@ -23757,6 +23826,91 @@ mod tests {
         assert_eq!(fp("Landroidx/compose/runtime/IntStack;", "pop", 0), 27, "IntStack.pop = 20+7");
         assert_eq!(fp("LOrdered;", "ordinary", 0), 0, "ordinary method must be fp 0");
         assert_eq!(fp("Landroidx/compose/runtime/IntStack;", "pop", 0), 27, "memo stability");
+    }
+
+    /// Dense-layout step-1 shadow write (cont.8226): a dex iput on a
+    /// declared instance field must mirror the value into the object's
+    /// slot vector at the layout position AND keep the legacy map write;
+    /// slots materialize lazily from empty on the first slotted write,
+    /// sized to the class layout.
+    #[test]
+    fn dense_shadow_write_pin() {
+        let cls = C {
+            ext: false,
+            class: "Lpin/Ds;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[("I", "a"), ("I", "b")],
+            methods: vec![M {
+                name: "mk",
+                lits: &[],
+                ret: "Lpin/Ds;",
+                params: &[],
+                is_virtual: false,
+                regs: 2,
+                ins: 0,
+                outs: 0,
+                insns: vec![
+                    0x0022, 0x0000, // new-instance v0 — type idx patched
+                    0x5112, // const/4 v1,5 — byte1=(lit<<4)|A=(5<<4)|1
+                    0x0159, 0x0000, // iput v1,v0,field_a — idx patched
+                    0x7112, // const/4 v1,7
+                    0x0159, 0x0000, // iput v1,v0,field_b — idx patched
+                    0x000f, // return v0
+                ],
+                tries: vec![],
+            }],
+        };
+        let (mut bytes, ix) = build(&[cls]);
+        let ty = ix.t("Lpin/Ds;") as u16;
+        let fa = ix.f("Lpin/Ds;", "a") as u16;
+        let fb = ix.f("Lpin/Ds;", "b") as u16;
+        // patch: first 22c-style field ref after the first iput is a, second is b
+        let mut field_patch = 0;
+        for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+            let w = u16::from_le_bytes([bytes[i], bytes[i + 1]]);
+            if w == 0x0022 {
+                bytes[i + 2..i + 4].copy_from_slice(&ty.to_le_bytes());
+            } else if w == 0x0159 {
+                let idx = if field_patch == 0 { fa } else { fb };
+                bytes[i + 2..i + 4].copy_from_slice(&idx.to_le_bytes());
+                field_patch += 1;
+            }
+        }
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let midx: GIdx = ix.m("Lpin/Ds;", "mk").into();
+        let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
+            Ok(v) => v,
+            Err(_) => panic!("invoke must succeed"),
+        };
+        let h = match r {
+            Some(V::Ref(h)) if h != 0 => h,
+            other => panic!("expected object ref, got {other:?}"),
+        };
+        let canon_ty = vm.canon(ix.t("Lpin/Ds;").into());
+        let cfa = vm.canon_field(ix.f("Lpin/Ds;", "a").into());
+        let cfb = vm.canon_field(ix.f("Lpin/Ds;", "b").into());
+        let (pa, len) = vm.slot_pos_of(canon_ty, cfa).expect("a slotted");
+        let (pb, len2) = vm.slot_pos_of(canon_ty, cfb).expect("b slotted");
+        match vm.heap.get(h) {
+            Some(crate::value::Obj::Instance { fields, slots, class_idx }) => {
+                assert_eq!(*class_idx, canon_ty);
+                assert_eq!(len, 2);
+                assert_eq!(len2, 2);
+                assert_ne!(pa, pb);
+                // legacy map still carries both writes
+                assert_eq!(fields.get(&cfa).copied(), Some(V::I32(5)), "legacy a");
+                assert_eq!(fields.get(&cfb).copied(), Some(V::I32(7)), "legacy b");
+                // slots materialized to layout len and mirror both writes
+                assert_eq!(slots.len(), 2, "slots sized to layout");
+                assert_eq!(slots[pa as usize], V::I32(5), "shadow a");
+                assert_eq!(slots[pb as usize], V::I32(7), "shadow b");
+            }
+            other => panic!("expected instance, got {other:?}"),
+        }
+        // pseudo keys never enter the layout
+        assert!(vm.slot_pos_of(vm.canon(ix.t("Lpin/Ds;").into()), u64::MAX - 7001).is_none());
     }
 
     #[test]

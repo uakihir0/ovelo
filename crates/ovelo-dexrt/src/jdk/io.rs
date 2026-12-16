@@ -1411,7 +1411,7 @@ pub(crate) fn call(
                     fields,
                     ..
                 }) => (*class_idx, desc.clone(), fields.clone()),
-                Some(Obj::Instance { class_idx, fields }) => {
+                Some(Obj::Instance { class_idx, fields, ..}) => {
                     (*class_idx, class.to_string(), fields.clone())
                 }
                 _ => (u64::MAX, class.to_string(), Default::default()),
@@ -1598,7 +1598,7 @@ pub(crate) fn call(
                 Some(c) => {
                     let state = HostState::Chars(std::rc::Rc::new(c), 0, 0);
                     let instance = match vm.heap.get(this) {
-                        Some(Obj::Instance { class_idx, fields }) => {
+                        Some(Obj::Instance { class_idx, fields, ..}) => {
                             Some((*class_idx, fields.clone()))
                         }
                         _ => None,
@@ -5916,11 +5916,11 @@ fn object_input_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>
 /// (strings, UUID placeholders) can safely stay shared.
 fn shallow_clone_object(vm: &mut Vm, h: u32) -> V {
     let cloned = match vm.heap.get(h) {
-        Some(Obj::Instance { class_idx, fields }) => Some((*class_idx, fields.clone())),
+        Some(Obj::Instance { class_idx, fields, ..}) => Some((*class_idx, fields.clone())),
         _ => None,
     };
     if let Some((class_idx, fields)) = cloned {
-        return V::Ref(vm.heap.alloc(Obj::Instance { class_idx, fields }));
+        return V::Ref(vm.heap.alloc(Obj::Instance { class_idx, fields, slots: Box::default() }));
     }
     V::Ref(h)
 }
@@ -21316,7 +21316,7 @@ pub(crate) fn replace_host_state(vm: &mut Vm, this: V, class: &str, state: HostS
             fields,
             ..
         }) => (*class_idx, desc.clone(), fields.clone()),
-        Some(Obj::Instance { class_idx, fields }) => {
+        Some(Obj::Instance { class_idx, fields, ..}) => {
             (*class_idx, class.to_string(), fields.clone())
         }
         _ => (u64::MAX, class.to_string(), Default::default()),
@@ -28828,7 +28828,7 @@ fn xml_stream_ctor(vm: &mut Vm, args: &[V]) -> ovelo_error::Result<Option<V>> {
     let chars: Vec<u16> = ovelo_dex::utf16_units(&String::from_utf8_lossy(&bytes));
     let state = HostState::Chars(std::rc::Rc::new(chars), 0, 0);
     let instance = match vm.heap.get(this) {
-        Some(Obj::Instance { class_idx, fields }) => Some((*class_idx, fields.clone())),
+        Some(Obj::Instance { class_idx, fields, ..}) => Some((*class_idx, fields.clone())),
         _ => None,
     };
     if let Some((class_idx, fields)) = instance {
@@ -38303,6 +38303,7 @@ mod sdf_tests {
         let spec = vm.heap.alloc(Obj::Instance {
             class_idx: 0,
             fields: Default::default(),
+            slots: Box::default(),
         });
         let _ = iv_spec_call(&mut vm, "<init>", &[V::Ref(spec), V::Ref(arr)]);
         if let Ok(Some(Some(V::Ref(out)))) = iv_spec_call(&mut vm, "getIV", &[V::Ref(spec)]) {

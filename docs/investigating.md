@@ -53169,6 +53169,19 @@ cont.8236 — mintime (thomaskuenneth) negative: coordinate taps on the
 taps). Material3/compose-styled buttons — likely compose-widget wedge
 family or tap-position miss; honestly not counted.
 
+cont.8237 — meteocool partial navigation: clickview CONTINUE hit=true
+advances onboarding page1 → Location Access permission page (correct
+permission-request copy renders). Chain halts at the permission gate —
+the ALLOW LOCATION ACCESS button never hit-tests for clickview despite
+multiple casings (allCaps transform suspected: underlying text differs
+from rendered). Onboarding restarts every boot — SharedPreferences
+persistence never saves (consistent with cont.8230 pin). Not counted.
+
+cont.8238 — corpus-triage note: 458 unprobed apps remain but no major
+top-download names left in store corpus (no telegram/signal/browser
+class). Remaining corpus is long-tail F-Droid. Random-batch hit rate
+now governed by wedge distribution.
+
 cont.8245 (ByteBuffer invariant fuzz): 200 randomized
 put/get/flip/clear/rewind rounds — remaining == limit - position at
 every step, reads replay written content exactly. Healthy.
@@ -53183,3 +53196,31 @@ cont.8248 (SplittableRandom implemented): java 8 splittable generator —
 murmur-finalizer mixing, golden-gamma stepping, deterministic seeded
 sequences, split() fork divergence, bounded-draw uniformity rejection.
 Parallel-stream and procedural-generation paths unblocked.
+
+## cont.8228 — dense object layout step 1: shadow write landed (2026-12-16)
+
+The first migration step of the dense-layout arc is in: `Obj::Instance`
+now carries `slots: Box<[V]>` beside the legacy fields map. Allocation
+starts empty (lazy); the first slotted iput materializes the vector sized
+to the class layout. Every dex iput on a declared instance field mirrors
+the value into `slots[pos]` — reads are untouched, zero behavioral delta
+by construction.
+
+- `slot_pos_of(class, canon_field)` — `(pos, layout_len)` cache bulk-warmed
+  per class from the existing `field_layout_of` (shared-superclass-prefix
+  invariant makes positions hierarchy-stable); pseudo keys and foreign
+  host writes resolve `None` and stay overflow-only.
+- Regression pin `dense_shadow_write_pin`: bytecode-driven new-instance +
+  two iputs, asserts slots materialize to layout len, positions distinct,
+  values mirrored, legacy map intact, pseudo keys never slotted.
+- Membership verification is by construction: positions come from the
+  object's own class layout, so a foreign field can never alias a slot.
+- 2568 lib tests green, workspace clippy clean, invoke measured 279ns
+  in the same batch (noise band, no regression from the double write).
+
+Also in this batch: stepfl OnceLock hoisted out of the per-instruction
+step() into the frame loop; the exec_frame probe gauntlet (10+ OnceLock
+gates per frame) short-circuits on one master FRAME_PROBES bool; 91 raw
+env presence checks swept to hotflags (FRAGDBG/KSER/INVDBG families);
+invoke 319→296ns measured pre-dense. Upstream lint repairs included
+(stolen crc32 probe attribute etc.).

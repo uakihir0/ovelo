@@ -2911,6 +2911,7 @@ pub(crate) fn call_static(
                                     Some(Obj::Instance {
                                         class_idx: c2,
                                         fields,
+                                        ..
                                     }) => {
                                         format!(" -> Instance({c2}, nfields={})", fields.len())
                                     }
