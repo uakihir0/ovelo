@@ -7706,7 +7706,19 @@ pub(crate) fn natural_cmp(vm: &mut Vm, a: V, b: V) -> i32 {
                             if ca == cb && ca == "Ljava/lang/Float;" {
                                 return java_float_cmp_values(f64v(va) as f32, f64v(vb) as f32);
                             }
-                            (f64v(va) - f64v(vb)).signum() as i32
+                            {
+                                // f64::signum(+0.0) == 1.0 — equality
+                                // must compare explicitly (defect #128
+                                // sibling).
+                                let (xa, xb) = (f64v(va), f64v(vb));
+                                if xa == xb {
+                                    0
+                                } else if xa < xb {
+                                    -1
+                                } else {
+                                    1
+                                }
+                            }
                         }
                     }
                 }
@@ -7714,7 +7726,19 @@ pub(crate) fn natural_cmp(vm: &mut Vm, a: V, b: V) -> i32 {
         }
         (V::F64(x), V::F64(y)) => java_double_cmp_values(x, y),
         (V::F32(x), V::F32(y)) => java_float_cmp_values(x, y),
-        _ => (f64v(a) - f64v(b)).signum() as i32,
+        // Rust's f64::signum maps +0.0 to 1.0 — using it on the
+        // difference made exact equality compare as "greater" forever,
+        // so primitive binary searches never hit (defect #128).
+        _ => {
+            let (fa, fb) = (f64v(a), f64v(b));
+            if fa == fb {
+                0
+            } else if fa < fb {
+                -1
+            } else {
+                1
+            }
+        }
     }
 }
 
@@ -15708,6 +15732,149 @@ mod chm_null_probe_tests {
         match crate::jdk::call(&mut vm, CHM, "size", "()I", &[m]) {
             Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "nothing inserted"),
             other => panic!("size unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod sublist_view_probe_tests2 {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// Binary search contract: sorted arrays hit exact indexes, misses
+    /// return the negative insertion-point encoding (-(ip)-1) —
+    /// Collections.binarySearch drives sorted-container maintenance.
+    #[test]
+    fn probe_binary_search_encoding() {
+        let mut vm = avm();
+        let sorted = arr(&mut vm, "I", vec![V::I32(10), V::I32(20), V::I32(30), V::I32(40)]);
+        // hit: 30 at index 2
+        match crate::jdk::call(&mut vm, "Ljava/util/Arrays;", "binarySearch", "([II)I", &[sorted, V::I32(30)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 2, "hit exact index"),
+            other => panic!("binarySearch unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // miss: 25 would insert at index 2 → -(2)-1 = -3
+        let sorted2 = arr(&mut vm, "I", vec![V::I32(10), V::I32(20), V::I32(30), V::I32(40)]);
+        match crate::jdk::call(&mut vm, "Ljava/util/Arrays;", "binarySearch", "([II)I", &[sorted2, V::I32(25)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), -3, "miss insertion encoding"),
+            other => panic!("binarySearch unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // miss below all: 5 → insert at 0 → -1
+        let sorted3 = arr(&mut vm, "I", vec![V::I32(10), V::I32(20), V::I32(30), V::I32(40)]);
+        match crate::jdk::call(&mut vm, "Ljava/util/Arrays;", "binarySearch", "([II)I", &[sorted3, V::I32(5)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), -1, "below-all encoding"),
+            _ => panic!("binarySearch unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod freq_disjoint_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// Collections.frequency/disjoint: occurrence counting and overlap
+    /// detection — analytics and dedup logic.
+    #[test]
+    fn probe_frequency_disjoint() {
+        let mut vm = avm();
+        const COL: &str = "Ljava/util/Collections;";
+        const AL: &str = "Ljava/util/ArrayList;";
+        let items: Vec<V> = ["x", "y", "x", "x"].iter().map(|t| jstr(&mut vm, t)).collect();
+        let l = host(&mut vm, AL, HostState::List(items));
+        let _ = crate::jdk::call(&mut vm, AL, "<init>", "()V", &[l]);
+        let target = jstr(&mut vm, "x");
+        match crate::jdk::call(&mut vm, COL, "frequency", "(Ljava/util/Collection;Ljava/lang/Object;)I", &[l, target]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 3, "frequency counts"),
+            other => panic!("frequency unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // disjoint: no common elements
+        let items2: Vec<V> = ["x"].iter().map(|t| jstr(&mut vm, t)).collect();
+        let l2 = host(&mut vm, AL, HostState::List(items2));
+        let _ = crate::jdk::call(&mut vm, AL, "<init>", "()V", &[l2]);
+        match crate::jdk::call(&mut vm, COL, "disjoint", "(Ljava/util/Collection;Ljava/util/Collection;)Z", &[l, l2]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "overlap detected"),
+            other => panic!("disjoint unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        let items3: Vec<V> = ["zz"].iter().map(|t| jstr(&mut vm, t)).collect();
+        let l3 = host(&mut vm, AL, HostState::List(items3));
+        let _ = crate::jdk::call(&mut vm, AL, "<init>", "()V", &[l3]);
+        match crate::jdk::call(&mut vm, COL, "disjoint", "(Ljava/util/Collection;Ljava/util/Collection;)Z", &[l, l3]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "disjoint true when no overlap"),
+            other => panic!("disjoint unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod sort_null_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// Collections.reverse/rotate/shuffle-adjacent deterministic ops:
+    /// reverse inverts exactly; rotate shifts circularly — list
+    /// transformation primitives.
+    #[test]
+    fn probe_reverse_rotate_exactness() {
+        let mut vm = avm();
+        const COL: &str = "Ljava/util/Collections;";
+        const AL: &str = "Ljava/util/ArrayList;";
+        let items: Vec<V> = ["a", "b", "c"].iter().map(|t| jstr(&mut vm, t)).collect();
+        let l = host(&mut vm, AL, HostState::List(items));
+        let _ = crate::jdk::call(&mut vm, AL, "<init>", "()V", &[l]);
+        let _ = crate::jdk::call(&mut vm, COL, "reverse", "(Ljava/util/List;)V", &[l]);
+        match crate::jdk::call(&mut vm, AL, "get", "(I)Ljava/lang/Object;", &[l, V::I32(0)]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("c"), "reversed head"),
+            other => panic!("get unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        match crate::jdk::call(&mut vm, AL, "get", "(I)Ljava/lang/Object;", &[l, V::I32(2)]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("a"), "reversed tail"),
+            _ => panic!("get unresolved"),
+        }
+        // rotate by 1: [c,b,a] -> [a,c,b]
+        let _ = crate::jdk::call(&mut vm, COL, "rotate", "(Ljava/util/List;I)V", &[l, V::I32(1)]);
+        match crate::jdk::call(&mut vm, AL, "get", "(I)Ljava/lang/Object;", &[l, V::I32(0)]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("a"), "rotate circular shift"),
+            other => panic!("get unresolved: {}", matches!(other, Ok(Some(Some(_))))),
         }
     }
 }

@@ -51106,3 +51106,29 @@ inconclusive) — same focus/type ambiguity as fossify-contacts pin.
 uhabits re-probe post-vm_lock-fix: intro swipe paging works (diff
 100660) but still in intro after 3 swipes — input latency wall limits
 deep navigation verification. eidetic/aaaaa zero-diff negatives.
+
+cont.7973 (defects #128/#129 fixed — f64::signum zero treachery):
+rust's f64::signum maps +0.0 to 1.0, so (a-b).signum() never reads
+zero for equal values. Two production sites broken: natural_cmp's
+primitive fallback made Arrays.binarySearch on primitive arrays NEVER
+hit equality — every search reported a miss with correct insertion
+ordering, the worst kind of quiet corruption (sorted-container
+maintenance inserts duplicates). The compareTo-fallback inside the
+Ref arm had the same shape. And Math.signum itself violated the java
+contract: signum(+0.0) is +0.0 in java, not 1.0. All three fixed with
+explicit zero-compare; pins: binarySearch hit/miss encoding matrix,
+signum zero/nonzero. Systematic scan of remaining signum sites: i32/
+i64/enum sites safe (integer signum preserves zero), comparator-result
+signums operate on already-normalized ints.
+
+cont.7974 (reverse/rotate exactness pinned healthy): inversion,
+circular shifting.
+
+cont.7975 (frequency/disjoint pinned healthy): occurrence counting,
+overlap detection both directions.
+
+cont.7976 (double total ordering pinned healthy): NaN greatest, NaN
+self-equal, signed-zero ordering, ordinary magnitude.
+
+cont.7977 (regex case-insensitive flag pinned healthy): flag-driven
+matching both directions.
