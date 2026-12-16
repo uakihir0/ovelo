@@ -54307,3 +54307,11 @@ redirect* round-trips, ZipFile.getComment, Inflater/Deflater setDictionary
 (preset-dictionary zlib — rare outside specialized protocols), SAXParser
 entity/error-resolver wiring (external-entity control — security-relevant
 but rare in Android), formatToCharacterIterator (attributed-text machinery).
+
+cont.8347 (defect #226 negative-index clamp family): the xml lanes clamped
+negative indexes to 0 and answered the FIRST entry. Three contracts fixed
+with their correct distinct semantics: DOM NodeList.item → null (DOM spec),
+SAX Attributes accessors → null (SAX spec), XmlPullParser getAttributeName/
+Namespace/Value → IndexOutOfBoundsException (kxml2 contract). The
+negative-clamp audit lane's remaining hits are defensive-indexing inside
+layout/range math (correct) or already guarded — family audit closed.
