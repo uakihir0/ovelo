@@ -53123,3 +53123,6 @@ red squares; (b) feed content EMPTY after minutes — network-backed
 async fill wedge family. Chain verdict: navigation YES, content NO —
 not counted. The onboarding persistence question (will it re-show on
 next boot? cf. cont.8230 fdroid dialog) also open.
+
+cont.8241 (append-mode probes): FileOutputStream append concatenates,
+non-append truncates — healthy.

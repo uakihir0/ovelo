@@ -54219,3 +54219,71 @@ mod file_mutation_probe_tests {
     }
 }
 
+#[cfg(test)]
+mod append_mode_probe_tests {
+    use crate::jdk::*;
+    use crate::value::HostState;
+    use crate::V;
+
+    fn fvm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    fn uniq(tag: &str) -> String {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static C: AtomicU64 = AtomicU64::new(0);
+        format!(
+            "app-{}-{}-{tag}",
+            std::process::id(),
+            C.fetch_add(1, Ordering::Relaxed)
+        )
+    }
+
+    fn write_str(vm: &mut crate::Vm, fos: V, text: &[u8]) {
+        let bytes = arr(vm, "B", text.iter().map(|&x| V::I32(x as i32)).collect());
+        let _ = crate::jdk::call(vm, "Ljava/io/FileOutputStream;", "write", "([B)V", &[fos, bytes]);
+    }
+
+    /// FileOutputStream append=true adds to existing content; append=false
+    /// (default) truncates. Log/crash-report files depend on the append
+    /// semantics exactly.
+    #[test]
+    fn probe_append_mode() {
+        let mut vm = fvm();
+        let path = uniq("append");
+        // seed with "seed"
+        let fos = host(&mut vm, "Ljava/io/FileOutputStream;", HostState::Empty);
+        let pj = jstr(&mut vm, &path);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/FileOutputStream;", "<init>", "(Ljava/lang/String;)V", &[fos, pj]);
+        write_str(&mut vm, fos, b"seed");
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/FileOutputStream;", "close", "", &[fos]);
+        // append mode: +more
+        let fos2 = host(&mut vm, "Ljava/io/FileOutputStream;", HostState::Empty);
+        let pj2 = jstr(&mut vm, &path);
+        let r = crate::jdk::call(&mut vm, "Ljava/io/FileOutputStream;", "<init>", "(Ljava/lang/String;Z)V", &[fos2, pj2, V::I32(1)]);
+        assert!(r.is_ok(), "append ctor resolves");
+        write_str(&mut vm, fos2, b"more");
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/FileOutputStream;", "close", "", &[fos2]);
+        let content = std::fs::read(super::fspath(&vm, &path)).unwrap_or_default();
+        assert_eq!(content, b"seedmore", "append concatenates: {}", String::from_utf8_lossy(&content));
+        // truncate mode: overwrite
+        let fos3 = host(&mut vm, "Ljava/io/FileOutputStream;", HostState::Empty);
+        let pj3 = jstr(&mut vm, &path);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/FileOutputStream;", "<init>", "(Ljava/lang/String;Z)V", &[fos3, pj3, V::I32(0)]);
+        write_str(&mut vm, fos3, b"new");
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/FileOutputStream;", "close", "", &[fos3]);
+        let content2 = std::fs::read(super::fspath(&vm, &path)).unwrap_or_default();
+        assert_eq!(content2, b"new", "non-append truncates");
+        let _ = std::fs::remove_file(super::fspath(&vm, &path));
+    }
+}
+
