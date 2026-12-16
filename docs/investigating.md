@@ -599,6 +599,19 @@ NEXT EXACT STEPS: (1) find what gates the guest tuple activity switch (main.rs �
 
 cont.669 — FOREGROUND SWITCH MECHANISM EXONERATED: drain_pending_activity (main.rs:1465) updates `this` promptly when pending_activity is set — no stall in the mechanism. REVISED THEORY: the entry launch is not stuck but SLOW — EntryActivity.onCreate → EntryFragment → builds ~30 template field views through the dex interpreter + repeated interpreter measure passes — tens of seconds of interpreter work. Consistent with all evidence: dex-side construction events (addRule/setText) fire across the window, foreground switch completes only at the end. THE CRITICAL PATH IS INTERPRETER/INFLATION PERFORMANCE — everything entry-related is blocked behind it. Immediate pragmatic move: longer probes (kp632 running: 460s timeout, captures t400/t430) to verify what the entry screen ACTUALLY looks like once foregrounded with all fixes in place. Then attack inflation perf (biggest cost probably recursive interpreter measure passes — drive_dex_layout_pass re-measures whole tree per gen change — measure caching/incrementalism is the long-term fix).
 
+## cont.7876 — wrapper-opacity family extended: unmodifiableMap (and the Map.of/List.of factories)
+
+Static audit follow-up to cont.7874: the same wrapper-opacity leaf
+existed for maps — map_pairs_of returned empty for host
+Collections$UnmodifiableMap wrappers, so every `new HashMap<>(wrapper)`
+copy seeded empty. map_pairs_of now resolves the same P_UNMOD_BACKING
+chain. IMPORTANT BREADTH NOTE: the Java 9 immutable factories
+List.of/Set.of/Map.of/copyOf all produce these wrapper shapes in this
+runtime — before the cont.7874/7876 fixes, ANY copy-construction or
+snapshot-read of a modern immutable factory result silently emptied.
+These were runtime-wide collection-semantics defects, not jsoup-specific.
+Pin: hashmap_copy_ctor_through_unmodifiable_wrapper_preserves_entries.
+
 ## cont.7875 — li-loss fix VERIFIED end-to-end; jsoup-in-vm probe technique documented
 
 End-to-end verification of the cont.7874 fix: feeder boot -> tap article
