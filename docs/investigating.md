@@ -50720,3 +50720,6 @@ positional capture extraction, find advancement.
 
 cont.7920 (ThreadLocal core pinned healthy): unset null, set/get round
 trip, remove clearing, instance independence.
+
+cont.7921 (multibyte decode pinned healthy): 3-byte UTF-8 char decodes
+as one scalar through InputStreamReader.
