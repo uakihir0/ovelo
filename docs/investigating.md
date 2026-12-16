@@ -52215,3 +52215,18 @@ call — AOSP returns stable instances, and executor-keyed caching in
 androidx work/coroutines machinery can silently never-hit exactly like
 the ClassLoader leaf did. Not yet observed as a live defect; fix is a
 one-line fw_singleton conversion when the lane next opens.
+
+cont.8079 (snapfast env-walk — the single largest known interpreter
+overhead, fix queued post-gates): the invoke dispatch at lib.rs:13612
+evaluates `std::env::var_os("OVELO_SNAPFAST")` on EVERY non-static
+invoke whenever the vm snapfast flag is off (the production default).
+Environ walks cost hundreds of nanoseconds under the caller's lock —
+the same cost class as the per-instruction getenv the ffidbg hoist
+eliminated — while a simple dex step is tens of nanoseconds. At a
+representative invoke share of 1/5-1/7 of executed instructions this
+one line plausibly accounts for 30-50% of total interpreter wall time
+in real apps. The debug-flag audit otherwise comes back clean: step
+flags are STEPFL-bitmask hoisted, DSDDBG/PREFDBG/PERMDEBUG are
+OnceLock-cached or per-file-open cold, jdk-layer reads are cold paths.
+Fix (queued behind the running gate suite, verified unfixed upstream at
+8222c44cf): memoize once per process — the flag is process-launch state.
