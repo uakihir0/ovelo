@@ -50905,3 +50905,6 @@ the plus/minus Hours/Minutes/Seconds/Nanos family was unresolved on
 LocalTime (the probe caught it live), so all wall-clock arithmetic
 fell through. Implemented with midnight wrapping — time-of-day
 semantics, not instant semantics.
+
+cont.7940 (LocalDateTime composition pinned healthy): exact fields,
+cross-midnight plusHours day rollover.
