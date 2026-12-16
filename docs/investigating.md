@@ -51290,3 +51290,22 @@ field decomposition. shallow census floor re-confirmed.
 cont.8000 (datastream endianness pinned healthy): big-endian primitive
 encoding byte-exact. Milestone entry — the probe-driven era has pinned
 roughly 110 contract areas in this session's lane.
+
+## cont.7866
+
+Opcode-distribution census (OVELO_OPCENSUS, feeder boot + 4min scroll
+churn, ~1.18B instructions): other=62.8% (moves/consts/arith/branch/
+return — the tier-1-compilable core), iget=15.6%, invoke=10.6%,
+arr=3.6%, iput=3.2%, new=3.1%, sget=1.6%, sput=0.02%. Reads: field
+ACCESS (iget+iput+sget+sput+arr ≈ 24%) plus invoke (10.6%) account for
+a third of all executed instructions — exactly the tiers AOT-1
+excludes, matching the cont.7832 census conclusion that hot methods
+are never leaf. Tier-2 design implication ranked by payoff: (1) iget
+fast path — the single biggest non-arithmetic bucket; in the
+interpreter it currently costs a canon_field cache hit + heap hashmap
+lookup + per-object fields hashmap lookup + two hot dbg_flag RwLock
+reads per execution; (2) invoke callbacks; (3) array access. The
+interpreter-side iget chain is itself a micro-optimization candidate
+(per-callsite memoized field resolution + direct slot access) but the
+ceiling on such work is tens of percent; the compilation substrate is
+the only multi-x lever.
