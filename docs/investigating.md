@@ -50312,3 +50312,6 @@ gap. Census rotation due next segment.
 cont.7874 (URL codec round trip pinned healthy): space-plus
 equivalence, multibyte percent encoding, literal-plus escaping,
 reserved-char round trips all exact. ref census floor re-confirmed.
+
+cont.7875 (split edge matrix pinned healthy): trailing-empty dropping,
+negative-limit retention, positive-limit capping, literal splits exact.
