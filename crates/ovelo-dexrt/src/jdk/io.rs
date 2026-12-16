@@ -54082,6 +54082,45 @@ mod file_mutation_probe_tests {
         let _ = std::fs::remove_dir_all(super::fspath(&vm, &base));
     }
 
+    /// getParent strips the final component; trailing-slash and root
+    /// edge cases follow java. lastModified answers 0 for missing files
+    /// (never a wall-clock accident).
+    #[test]
+    fn probe_file_parent_identity() {
+        let mut vm = fvm();
+        let f = mkfile(&mut vm, "a/b/c.txt");
+        let r = crate::jdk::call(&mut vm, FILE, "getParent", "", &[f]);
+        match r {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("a/b"), "parent strips leaf"),
+            _ => panic!("getParent unresolved"),
+        }
+        // single-component path has null parent in java
+        let f2 = mkfile(&mut vm, "leaf.txt");
+        let r2 = crate::jdk::call(&mut vm, FILE, "getParent", "", &[f2]);
+        match r2 {
+            Ok(Some(Some(V::Ref(0)))) | Ok(Some(Some(V::I32(0)))) => {}
+            Ok(Some(Some(x))) => {
+                // some implementations answer "" — java answers null;
+                // flag either way for adjudication but null is correct
+                panic!("leaf parent must be null, got {:?}", sv(&vm, x))
+            }
+            _ => panic!("getParent unresolved"),
+        }
+        // missing file lastModified = 0
+        let f3 = mkfile(&mut vm, &uniq("lm-missing"));
+        let r3 = crate::jdk::call(&mut vm, FILE, "lastModified", "", &[f3]);
+        match r3 {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v), 0, "missing file mtime zero"),
+            _ => panic!("lastModified unresolved"),
+        }
+        // length of missing file = 0
+        let r4 = crate::jdk::call(&mut vm, FILE, "length", "", &[f3]);
+        match r4 {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v), 0, "missing file length zero"),
+            _ => panic!("length unresolved"),
+        }
+    }
+
     /// java contract: delete on a non-empty directory FAILS (false) —
     /// no implicit recursion; delete on a file removes it. createNewFile
     /// answers false when the file exists, true when created.

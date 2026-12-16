@@ -53110,3 +53110,6 @@ cont.8239 (defect #157 — delete implicit recursion): non-empty directory
 deletion silently destroyed whole trees through remove_dir_all where
 java fails the delete — a data-loss class deviation. createNewFile
 true-once/false-when-existing verified healthy.
+
+cont.8240 (File parent/identity probes): getParent strips leaf, null at
+single component, missing-file lastModified/length zero — healthy.
