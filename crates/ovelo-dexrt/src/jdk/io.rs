@@ -45306,7 +45306,6 @@ mod mark_reset_probe_tests {
 #[cfg(test)]
 mod stream_chain_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -45367,7 +45366,6 @@ mod stream_chain_probe_tests {
 #[cfg(test)]
 mod urlcodec_matrix_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -45502,7 +45500,6 @@ mod file_lifecycle_probe_tests {
 #[cfg(test)]
 mod utf8_split_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {

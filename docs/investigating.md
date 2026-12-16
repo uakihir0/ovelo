@@ -51015,3 +51015,6 @@ expansion, decode inversion through the charset ctor.
 
 cont.7959 (unsigned int ops pinned healthy): unsigned comparison
 magnitude ordering, division, sign-free widening, overflow parse.
+
+cont.7960 (test hygiene sweep): removed 10 unused-import warnings
+accumulated in probe modules — the clippy gate stays clean.
