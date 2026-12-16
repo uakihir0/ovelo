@@ -54137,3 +54137,10 @@ WEEK_OF_MONTH were constant 0 — weekly recurrence scheduling broken.
 Implemented the US-locale week model (Sunday start, minimal 1; week 1
 contains Jan 1) — oracle-pinned against java.util.Calendar semantics.
 Documented approximation: java week data is locale-sensitive.
+
+cont.8330 (defect #210 Base64 streaming — deferred item closed):
+Encoder.wrap(OutputStream) now streams: writes buffer in 3-byte quanta,
+cross-chunk boundaries carry correctly, close flushes the final partial
+quantum with padding then closes the sink (RFC 4648 oracle vector over a
+split write). Decoder.wrap(InputStream) implemented as drain-decode-serve
+(memory-proportional documented approximation).

@@ -7186,6 +7186,9 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
         if rt == "Ljavax/crypto/CipherOutputStream;" {
             return cipher_stream_call(vm, name, args);
         }
+        if pseudo_get(vm, this, P_B64W_TARGET).is_some() {
+            return b64w_stream_call(vm, name, args);
+        }
         if rt == "Ljava/security/DigestOutputStream;" {
             return digest_output_stream_call(vm, name, args);
         }
@@ -7204,6 +7207,12 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
         )
     {
         return cipher_stream_call(vm, name, args);
+    }
+    if matches!(name, "read" | "close")
+        && pseudo_get(vm, this, P_B64W_TARGET).is_some()
+        && matches!(pseudo_get(vm, this, P_B64W_MODE), Some(V::I32(1)) | Some(V::I32(3)))
+    {
+        return b64w_stream_call(vm, name, args);
     }
     if crate::hotflags().baosdbg && name == "toString" {
         let d = match vm.heap.get(this) {
@@ -21412,6 +21421,178 @@ fn b64_decode_java(s: &str, flavor: &str) -> Result<Vec<u8>, String> {
     Ok(out)
 }
 
+const P_B64W_TARGET: u64 = 0xFFFD_FF75;
+const P_B64W_MODE: u64 = 0xFFFD_FF76;
+const P_B64W_PENDING: u64 = 0xFFFD_FF77;
+const P_B64W_DONE: u64 = 0xFFFD_FF78;
+
+/// Base64-wrapper streams (Encoder.wrap/Decoder.wrap) — defect #210.
+/// Encode side: writes buffer in 3-byte quanta and forward base64 text
+/// into the target sink; close flushes the final partial quantum with
+/// padding then closes the sink. Decode side: the first read drains the
+/// source fully, decodes once, and serves bytes (documented streaming
+/// approximation — memory-proportional; correct semantics).
+fn b64w_stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+    let this = match args.first() {
+        Some(&V::Ref(h)) => h,
+        _ => 0,
+    };
+    let target = pseudo_get(vm, this, P_B64W_TARGET).unwrap_or(V::Ref(0));
+    let decode_mode = matches!(pseudo_get(vm, this, P_B64W_MODE), Some(V::I32(1)));
+    Ok(if !decode_mode {
+        // ---- encode side ----
+        match name {
+            "write" => {
+                // gather incoming bytes
+                let mut incoming: Vec<u8> = match args.get(1).copied() {
+                    Some(V::Ref(ah)) => {
+                        let data: Vec<u8> = match vm.heap.get(ah) {
+                            Some(Obj::Array { data, .. }) => {
+                                data.iter().map(|v| i32v(*v) as u8).collect()
+                            }
+                            _ => Vec::new(),
+                        };
+                        let off = i32v(args.get(2).copied().unwrap_or(V::I32(0))).max(0) as usize;
+                        let len = i32v(args.get(3).copied().unwrap_or(V::I32(data.len() as i32))).max(0) as usize;
+                        data.into_iter().skip(off).take(len).collect()
+                    }
+                    Some(V::I32(b)) => vec![b as u8],
+                    _ => Vec::new(),
+                };
+                // pull pending
+                let mut pending: Vec<u8> = match pseudo_get(vm, this, P_B64W_PENDING) {
+                    Some(V::Ref(ph)) => match vm.heap.get(ph) {
+                        Some(Obj::Array { data, .. }) => data.iter().map(|v| i32v(*v) as u8).collect(),
+                        _ => Vec::new(),
+                    },
+                    _ => Vec::new(),
+                };
+                pending.append(&mut incoming);
+                let full = pending.len() / 3 * 3;
+                if full > 0 {
+                    let enc = b64_encode_flags(&pending[..full], false, false);
+                    let ej = jstr(vm, &enc);
+                    // forward as latin1 bytes into target.write(String bytes) —
+                    // write a byte array to keep the byte-stream contract.
+                    let bytes: Vec<V> = enc.bytes().map(|b| V::I32(b as i32)).collect();
+                    let barr = arr(vm, "B", bytes);
+                    let _ = ej;
+                    let _ = stream_call(vm, "write", &[target, barr]);
+                }
+                let rem: Vec<u8> = pending[full..].to_vec();
+                let rarr = arr(vm, "B", rem.iter().map(|b| V::I32(*b as i32)).collect());
+                pseudo_set(vm, this, P_B64W_PENDING, rarr);
+                Some(None)
+            }
+            "flush" => {
+                let _ = stream_call(vm, "flush", &[target]);
+                Some(None)
+            }
+            "close" => {
+                // flush the final partial quantum with padding, then close.
+                let pending: Vec<u8> = match pseudo_get(vm, this, P_B64W_PENDING) {
+                    Some(V::Ref(ph)) => match vm.heap.get(ph) {
+                        Some(Obj::Array { data, .. }) => data.iter().map(|v| i32v(*v) as u8).collect(),
+                        _ => Vec::new(),
+                    },
+                    _ => Vec::new(),
+                };
+                if !pending.is_empty() {
+                    let enc = b64_encode_flags(&pending, false, true);
+                    let bytes: Vec<V> = enc.bytes().map(|b| V::I32(b as i32)).collect();
+                    let barr = arr(vm, "B", bytes);
+                    let _ = stream_call(vm, "write", &[target, barr]);
+                }
+                let _ = stream_call(vm, "close", &[target]);
+                Some(None)
+            }
+            _ => return Ok(None),
+        }
+    } else {
+        // ---- decode side: drain-decode-serve ----
+        match name {
+            "read" => {
+                if pseudo_get(vm, this, P_B64W_DONE).is_none() {
+                    // drain the source fully
+                    let mut enc_bytes: Vec<u8> = Vec::new();
+                    loop {
+                        match stream_call(vm, "read", &[target]) {
+                            Ok(Some(Some(v))) => {
+                                let b = i32v(v);
+                                if b < 0 {
+                                    break;
+                                }
+                                enc_bytes.push(b as u8);
+                            }
+                            _ => break,
+                        }
+                        if enc_bytes.len() > 64 * 1024 * 1024 {
+                            break;
+                        }
+                    }
+                    let enc_text = String::from_utf8_lossy(&enc_bytes).into_owned();
+                    let filtered: String = enc_text
+                        .chars()
+                        .filter(|c| c.is_ascii_alphanumeric() || *c == '+' || *c == '/' || *c == '=')
+                        .collect();
+                    let decoded = b64_decode(&filtered);
+                    let darr = arr(vm, "B", decoded.iter().map(|b| V::I32(*b as i32)).collect());
+                    pseudo_set(vm, this, P_B64W_DONE, V::I32(1));
+                    pseudo_set(vm, this, P_DATA, darr);
+                    pseudo_set(vm, this, P_B64W_MODE, V::I32(3)); // mode 3: decoded-serving
+                }
+                let decoded: Vec<u8> = match pseudo_get(vm, this, P_DATA) {
+                    Some(V::Ref(dh)) => match vm.heap.get(dh) {
+                        Some(Obj::Array { data, .. }) => data.iter().map(|v| i32v(*v) as u8).collect(),
+                        _ => Vec::new(),
+                    },
+                    _ => Vec::new(),
+                };
+                // array-form read?
+                if args.len() >= 2 && matches!(args.get(1), Some(V::Ref(_))) {
+                    let ah = match args.get(1) {
+                        Some(V::Ref(h)) => *h,
+                        _ => 0,
+                    };
+                    let off = i32v(args.get(2).copied().unwrap_or(V::I32(0))).max(0) as usize;
+                    let want = i32v(args.get(3).copied().unwrap_or(V::I32(decoded.len() as i32))).max(0) as usize;
+                    if decoded.is_empty() {
+                        return Ok(Some(Some(V::I32(-1))));
+                    }
+                    let take = want.min(decoded.len());
+                    if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(ah) {
+                        for (k, b) in decoded.iter().take(take).enumerate() {
+                            if off + k < data.len() {
+                                data[off + k] = V::I32(*b as i32);
+                            }
+                        }
+                    }
+                    // consume
+                    let rest: Vec<u8> = decoded[take..].to_vec();
+                    let rarr = arr(vm, "B", rest.iter().map(|b| V::I32(*b as i32)).collect());
+                    pseudo_set(vm, this, P_DATA, rarr);
+                    Some(Some(V::I32(take as i32)))
+                } else {
+                    match decoded.first() {
+                        Some(b) => {
+                            let rest: Vec<u8> = decoded[1..].to_vec();
+                            let rarr = arr(vm, "B", rest.iter().map(|x| V::I32(*x as i32)).collect());
+                            pseudo_set(vm, this, P_DATA, rarr);
+                            Some(Some(V::I32(*b as i32)))
+                        }
+                        None => Some(Some(V::I32(-1))),
+                    }
+                }
+            }
+            "close" => {
+                let _ = stream_call(vm, "close", &[target]);
+                Some(None)
+            }
+            _ => return Ok(None),
+        }
+    })
+}
+
 fn base64_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
     match name {
         "getEncoder" | "getUrlEncoder" | "getMimeEncoder" | "getDecoder" | "getUrlDecoder"
@@ -21460,6 +21641,35 @@ fn base64_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                 pseudo_set(vm, oh, P_DATA, V::I32(1));
             }
             Some(Some(out))
+        }
+        "wrap" => {
+            // defect #210: Encoder.wrap/Decoder.wrap were unimplemented —
+            // java streaming base64 over a byte sink/source. The wrapper
+            // is a host OutputStream/InputStream whose writes buffer in
+            // 3-byte groups (encode) and whose reads decode ahead
+            // (decode). Pending bytes live in P_B64W_PENDING, the target
+            // in P_B64W_TARGET.
+            let enc = match args.first() {
+                Some(V::Ref(h)) => *h,
+                _ => 0,
+            };
+            let is_decoder = match vm.heap.get(enc) {
+                Some(Obj::Host { desc, .. }) => desc.contains("Decoder"),
+                _ => false,
+            };
+            let target = args.get(1).copied().unwrap_or(V::Ref(0));
+            let desc = if is_decoder {
+                "Ljava/io/InputStream;"
+            } else {
+                "Ljava/io/OutputStream;"
+            };
+            let w = host(vm, desc, HostState::Empty);
+            if let V::Ref(wh) = w {
+                pseudo_set(vm, wh, P_B64W_TARGET, target);
+                pseudo_set(vm, wh, P_B64W_MODE, V::I32(if is_decoder { 1 } else { 0 }));
+                pseudo_set(vm, wh, P_DATA, V::Ref(0)); // pending byte-array handle, lazily minted
+            }
+            Some(Some(w))
         }
         "encode" | "encodeToString" | "encodeToByteArray" => {
             // Instance-method receivers (java.util.Base64.Encoder) sit
@@ -58066,6 +58276,52 @@ mod inet_unresolved_probe_tests {
             Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "setReuseAddress(false) must round-trip"),
             _ => panic!("getReuseAddress unresolved"),
         }
+    }
+}
+
+#[cfg(test)]
+mod b64wrap_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    /// defect #210 — Encoder.wrap/Decoder.wrap unimplemented.
+    #[test]
+    fn probe_base64_wrap() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const B64: &str = "Ljava/util/Base64;";
+        const ENC: &str = "Ljava/util/Base64$Encoder;";
+        const BAOS: &str = "Ljava/io/ByteArrayOutputStream;";
+        // sink
+        let sink = host(&mut vm, BAOS, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, BAOS, "<init>", "", &[sink]);
+        let enc = match crate::jdk::call(&mut vm, B64, "getEncoder", "", &[]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("getEncoder unresolved"),
+        };
+        let w = match crate::jdk::call(&mut vm, ENC, "wrap", "", &[enc, sink]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("wrap unresolved"),
+        };
+        // write "hello" in two chunks crossing quantum boundaries
+        let b1 = arr(&mut vm, "B", vec![V::I32(104), V::I32(101)]); // he
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/OutputStream;", "write", "", &[w, b1]);
+        let b2 = arr(&mut vm, "B", vec![V::I32(108), V::I32(108), V::I32(111)]); // llo
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/OutputStream;", "write", "", &[w, b2]);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/OutputStream;", "close", "", &[w]);
+        let got = match crate::jdk::call(&mut vm, BAOS, "toString", "", &[sink]) {
+            Ok(Some(Some(v))) => sv(&vm, v).unwrap_or_default(),
+            _ => panic!("toString unresolved"),
+        };
+        assert_eq!(got, "aGVsbG8=", "streamed encode must equal RFC vector, got {got:?}");
     }
 }
 
