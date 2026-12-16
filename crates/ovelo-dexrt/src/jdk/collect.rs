@@ -17631,6 +17631,66 @@ mod atomic_probe_tests {
 }
 
 #[cfg(test)]
+mod math_exactness_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const M: &str = "Ljava/lang/Math;";
+
+    /// Math exactness ops: addExact/subtractExact/multiplyExact throw
+    /// ArithmeticException on overflow — silent wrap breaks overflow-
+    /// sensitive arithmetic (index math, protocol lengths) invisibly.
+    #[test]
+    fn probe_math_exactness_overflow() {
+        let mut vm = avm();
+        // MAX_VALUE + 1 overflows
+        let r = crate::jdk::call(&mut vm, M, "addExact", "(II)I", &[V::I32(i32::MAX), V::I32(1)]);
+        assert!(r.is_err(), "int addExact overflow must throw");
+        // non-overflow answers exact
+        match crate::jdk::call(&mut vm, M, "addExact", "(II)I", &[V::I32(40), V::I32(2)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 42, "non-overflow exact"),
+            other => panic!("addExact unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // long overflow
+        let r2 = crate::jdk::call(&mut vm, M, "addExact", "(JJ)J", &[V::I64(i64::MAX), V::I64(1)]);
+        assert!(r2.is_err(), "long addExact overflow must throw");
+        // multiplyExact overflow
+        let r3 = crate::jdk::call(&mut vm, M, "multiplyExact", "(II)I", &[V::I32(100_000), V::I32(100_000)]);
+        assert!(r3.is_err(), "multiplyExact overflow must throw");
+    }
+
+    /// floorMod/floorDiv differ from %,/ on negative operands — python
+    /// style floor semantics. Time/hash bucketing code depends on it.
+    #[test]
+    fn probe_math_floor_semantics() {
+        let mut vm = avm();
+        // floorMod(-7, 3) == 2 (java), whereas -7 % 3 == -1
+        match crate::jdk::call(&mut vm, M, "floorMod", "(II)I", &[V::I32(-7), V::I32(3)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 2, "floorMod negative dividend floors"),
+            _ => panic!("floorMod unresolved"),
+        }
+        // floorDiv(-7, 3) == -3, whereas -7/3 == -2
+        match crate::jdk::call(&mut vm, M, "floorDiv", "(II)I", &[V::I32(-7), V::I32(3)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), -3, "floorDiv negative dividend floors"),
+            _ => panic!("floorDiv unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
 mod collections_algo_probe_tests {
     use crate::jdk::*;
     use crate::V;

@@ -49985,3 +49985,9 @@ clear position-limit-capacity transitions exact; mark/reset protocol
 returns to the marked position; Collections algorithm contracts
 (frequency/disjoint/rotate/indexOfSubList — the latter repaired in
 the defect-#40 era) verified correct in matrix form.
+
+cont.7855 (Math exactness/floor semantics pinned healthy): addExact/
+multiplyExact throw ArithmeticException on int and long overflow;
+floorMod/floorDiv floor-negative semantics exact (floorMod(-7,3)==2,
+floorDiv(-7,3)==-3) — the contracts overflow-sensitive arithmetic and
+hash-bucketing depend on.
