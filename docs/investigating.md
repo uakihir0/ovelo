@@ -53051,3 +53051,9 @@ no-op. Logger objects now carry their registry name and honor level
 gating with java's INFO default. Keys rekeyed to the 703x range to keep
 the audit pin's keyspace discipline legible (handler lane's 526x keys
 are per-object-safe but the overlap was invisible).
+
+cont.8228 — numbering note: entries cont.8065-8079 (deufeitage
+verification through boot regression record) were written against a
+stale tail scan and collide with same-numbered lane entries; the
+content is distinct (verification-lane evidence), numbering resumes
+at the true tail here.
