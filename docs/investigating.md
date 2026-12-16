@@ -52584,3 +52584,10 @@ FIXED ZoneOffset — the region was discarded (and the bracket corrupts
 the offset-minute parse). The region zone is now minted through
 ZoneId.of, so DST re-resolution applies. End-to-end pin: 2 wall days
 across the 2024 spring-forward is exactly 47 instant hours.
+
+cont.8099 (defect #150: withZone dropped the zone override):
+DateTimeFormatter.withZone answered the same formatter — formatting an
+Instant rendered raw UTC regardless. Now mints a copy carrying the
+zone; format_temporal converts instant-shaped inputs into the zone
+wall (pinned: noon UTC renders 04:00 in wintertime LA — non-vacuous
+since the unshifted render is 12:00).

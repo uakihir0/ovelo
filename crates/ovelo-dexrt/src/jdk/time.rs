@@ -1870,7 +1870,31 @@ fn parse_with_pattern(pattern: &str, text: &str) -> Option<i64> {
 }
 
 fn format_temporal(vm: &Vm, fmt: V, temporal: V) -> String {
-    format_time_pattern(&formatter_pattern(vm, fmt), millis_of(vm, temporal))
+    let ms = millis_of(vm, temporal);
+    // A formatter carrying withZone renders INSTANT-shaped temporals in
+    // that zone (the instant is absolute; the zone picks the wall).
+    // Zoned/wall-carrying inputs already render their own wall.
+    let ms = match (fmt, temporal) {
+        (V::Ref(fh), V::Ref(_th)) => {
+            match crate::jdk::pseudo_get(vm, fh, crate::jdk::P_DATA2) {
+                Some(zv) if matches!(zv, V::Ref(h) if h != 0) => {
+                    // only shift when the temporal does not carry its own
+                    // zone offset — an Instant input converts; a
+                    // ZonedDateTime renders its own wall
+                    let has_own = matches!(temporal, V::Ref(h) if pseudo_get(vm, h, P_ZONED_OFF).is_some());
+                    let is_instantish = matches!(temporal, V::Ref(h) if crate::jdk::class_of(vm, temporal).contains("Instant"));
+                    if is_instantish && !has_own {
+                        ms + zone_off_ms_at(vm, zv, ms)
+                    } else {
+                        ms
+                    }
+                }
+                _ => ms,
+            }
+        }
+        _ => ms,
+    };
+    format_time_pattern(&formatter_pattern(vm, fmt), ms)
 }
 
 /// Re-resolve the zone offset for a wall-clock reading after local-time
@@ -3822,9 +3846,20 @@ fn jtime_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
             class,
             HostState::StrBuf("MMM d, yyyy HH:mm".into()),
         ))),
+        ("Ljava/time/format/DateTimeFormatter;", "withZone") => {
+            // java contract: returns a NEW formatter that renders in the
+            // given zone — answering the same object dropped the override
+            // entirely (defect #150)
+            let pat = formatter_pattern(vm, args[0]);
+            let out = host(vm, class, HostState::StrBuf(pat));
+            if let (V::Ref(oh), Some(zv)) = (out, args.get(1).copied()) {
+                crate::jdk::pseudo_set(vm, oh, crate::jdk::P_DATA2, zv);
+            }
+            Some(Some(out))
+        }
         (
             "Ljava/time/format/DateTimeFormatter;",
-            "withLocale" | "withZone" | "withChronology" | "withDecimalStyle",
+            "withLocale" | "withChronology" | "withDecimalStyle",
         ) => Some(Some(args[0])),
         ("Ljava/time/format/DateTimeFormatter;", "parse") => {
             // The formatter's own pattern drives the grammar when it
@@ -8787,6 +8822,24 @@ mod zdt_dst_arith_probe_tests {
             47 * 3_600_000,
             "2 wall days across spring-forward is 47 instant hours with a region zone"
         );
+        // defect #150: withZone formatter renders the INSTANT in that
+        // zone — 2024-01-15T12:00Z renders hour 4 in LA winter (PST)
+        const DTF: &str = "Ljava/time/format/DateTimeFormatter;";
+        let patv = jstr(&mut vm, "HH:mm");
+        let fmt0 = match crate::jdk::call(&mut vm, DTF, "ofPattern", "(Ljava/lang/String;)Ljava/time/format/DateTimeFormatter;", &[patv]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("ofPattern unresolved"),
+        };
+        let fz = match crate::jdk::call(&mut vm, DTF, "withZone", "(Ljava/time/ZoneId;)Ljava/time/format/DateTimeFormatter;", &[fmt0, zla]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("withZone unresolved"),
+        };
+        let inst2 = crate::jdk::host(&mut vm, "Ljava/time/Instant;", crate::jdk::HostState::Millis(super::civil_ms(2024, 1, 15) + 12 * 3_600_000));
+        let out = match crate::jdk::call(&mut vm, DTF, "format", "(Ljava/time/temporal/TemporalAccessor;)Ljava/lang/String;", &[fz, inst2]) {
+            Ok(Some(Some(x))) => crate::jdk::sv(&vm, x).unwrap_or_default(),
+            other => panic!("format unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        assert_eq!(out, "04:00", "noon UTC renders 04:00 in wintertime LA");
     }
 }
 
