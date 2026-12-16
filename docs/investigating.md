@@ -54156,6 +54156,7 @@ split write). Decoder.wrap(InputStream) implemented as drain-decode-serve
 (memory-proportional documented approximation).
 
 ## cont.8319 — tier-2 exact-service completion and compiled-frame robustness
+## cont.8330 — tier-2 exact-service completion and compiled-frame robustness
 
 Tier-2c/d/e close the remaining ordinary dex lattice in the experimental
 compiler and are now production candidates: switch payloads, fill-array and
@@ -54248,3 +54249,16 @@ cont.8276 — com.aptasystems.dicewarepasswordgenerator VERIFIED as app
 Click → diceware wordlist random selection → display chain alive (same
 class as vectura passwordgenerator 110). Wordlist radio group (REINHOLD
 selected) and entropy-source radios render correctly.
+
+cont.8339 (defect #219 DecimalFormat discard family): setMaximumIntegerDigits
+was silently dropped (the shared setter arm only wrote the minInt slot); the
+integer-digit getters, multiplier and parseBigDecimal round-trips were missing
+entirely. All now round-trip through per-object pseudo state; java default
+maxIntegerDigits=309 documented. Multiplier is round-trip-only — format/parse
+do not scale (percent patterns cover the practical use); documented
+approximation.
+
+cont.8340 (defect #220 SecureRandom.getSeed): static seed-read missing —
+same OS-entropy contract as generateSeed with negative-count
+NegativeArraySizeException. Deferred: Random ints/longs/doubles stream
+factories (java 17 — stream machinery for marginal app usage).
