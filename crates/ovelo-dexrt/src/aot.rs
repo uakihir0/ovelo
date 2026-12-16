@@ -1,14 +1,16 @@
 //! DEX→native AOT via Cranelift (design: "DEX→IR→ARM64 starting with
 //! low-side-effect methods containing branches and integers").
 //!
-//! A method is compiled when it only uses an integer-typed whitelist:
+//! A method is compiled when it only uses a bitwise-exact whitelist:
 //! moves, consts, int/long arithmetic and shifts, int/long literals,
-//! integer comparisons, branches, and returns — plus a signature whose
-//! parameters and return are `V|Z|B|S|C|I|J` (the receiver slot may
-//! still carry a handle for non-static methods). Everything else —
-//! objects, arrays, fields, invokes, switches, exceptions — stays on
-//! the interpreter, which shares the register/ABI contract, so a
-//! compiled method and an interpreted one observe identical results.
+//! integer comparisons, branches, returns, object/reference bit moves,
+//! and invokes. Invokes are tier-2a service calls: compiled code packs
+//! the raw i64 register lanes and re-enters the ordinary `Vm::invoke`
+//! machinery through `ovelo_invoke_trampoline`, preserving virtual,
+//! interface, direct, static, host, and exception semantics exactly.
+//! Everything else — fields, arrays, strings, switches, exceptions —
+//! stays on the interpreter, which shares the register/ABI contract,
+//! so a compiled method and an interpreted one observe identical results.
 //!
 //! Compiled ABI: `unsafe extern "C" fn(*mut i64 regs, *mut u8 trap)
 //! -> i64`. `regs` is the method's register file (one i64 per dex
@@ -19,13 +21,14 @@
 
 use cranelift_codegen::ir::condcodes::IntCC;
 use cranelift_codegen::ir::{
-    types, AbiParam, Block, Function, InstBuilder, MemFlagsData, Signature, UserFuncName, Value,
+    types, AbiParam, Block, FuncRef, Function, InstBuilder, MemFlagsData, Signature,
+    StackSlotData, StackSlotKind, UserFuncName, Value,
 };
 use cranelift_codegen::isa::{CallConv, TargetFrontendConfig};
 use cranelift_codegen::settings::{self, Configurable};
 use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext, Variable};
 use cranelift_jit::{JITBuilder, JITModule};
-use cranelift_module::{Linkage, Module};
+use cranelift_module::{FuncId, Linkage, Module};
 use hashbrown::HashMap;
 use ovelo_dex::CodeItem;
 use ovelo_dex::{decode_all, Insn};
@@ -39,11 +42,19 @@ pub const TRAP_DIV_ZERO: u8 = 1;
 /// `rem` by zero — the interpreter distinguishes the messages.
 pub const TRAP_REM_ZERO: u8 = 2;
 
+/// An invoke trampoline saw a guest exception. The compiled function
+/// returns the exception handle so `run_native` can rethrow it.
+pub const TRAP_GUEST_THROW: u8 = 3;
+
+/// An invoke trampoline hit a host-side VM error. The message is
+/// stored in invoke-trampoline TLS because only one i64 crosses the ABI.
+pub const TRAP_VM_ERROR: u8 = 4;
+
 /// Opcodes the compiler supports (see module docs).
 fn whitelisted(op: u8) -> bool {
     match op {
         // nop, move/move-wide/move-object (+/from16, /16)
-        0x00..=0x09 => true,
+        0x00..=0x0c => true,
         // return-void / return / return-wide / return-object —
         // references are handle bit patterns in the i64 slots, so
         // moves and returns of object types are exact bit copies.
@@ -54,6 +65,8 @@ fn whitelisted(op: u8) -> bool {
         0x28..=0x2a => true,
         // cmp-long
         0x31 => true,
+        // invokes (+/range); trampoline-compiled in tier-2a
+        0x6e..=0x72 | 0x74..=0x78 => true,
         // if-* / if-*z
         0x32..=0x3d => true,
         // neg-int, not-int, neg-long, not-long
@@ -87,9 +100,19 @@ pub struct Aot {
     /// Methods compilation was already attempted for — success OR
     /// failure — so lazy compilation never re-attempts a reject.
     attempted: hashbrown::HashSet<u64>,
+    /// Lazy hotness counts. Cranelift compilation costs tens of
+    /// microseconds even for tiny methods, while most dex methods in a
+    /// real app run only a handful of times; compiling on first use is
+    /// therefore a net loss. Only methods that survive this invocation
+    /// threshold are worth native code.
+    heat: HashMap<u64, u16>,
+    /// Dispatches required before lazy compilation (env-tunable for
+    /// measurements; eager warmup bypasses hotness deliberately).
+    hotness: u16,
     /// Kept alive: function pointers point into its code pages.
     /// `Option` so `Drop` can `free_memory` (a consuming call).
     module: Option<JITModule>,
+    invoke_tramp: FuncId,
 }
 
 impl Drop for Aot {
@@ -112,11 +135,32 @@ impl Aot {
         let isa = cranelift_native::builder()
             .ok()
             .and_then(|b| b.finish(settings::Flags::new(flags)).ok())?;
-        let jb = JITBuilder::with_isa(isa, cranelift_module::default_libcall_names());
+        let mut jb = JITBuilder::with_isa(isa, cranelift_module::default_libcall_names());
+        jb.symbol(
+            "ovelo_invoke_trampoline",
+            crate::ovelo_invoke_trampoline as *const () as usize as *const u8,
+        );
+        let mut module = JITModule::new(jb);
+        let mut tramp_sig = Signature::new(CallConv::SystemV);
+        for _ in 0..6 {
+            tramp_sig.params.push(AbiParam::new(types::I64));
+        }
+        tramp_sig.returns.push(AbiParam::new(types::I64));
+        let invoke_tramp = module
+            .declare_function("ovelo_invoke_trampoline", Linkage::Import, &tramp_sig)
+            .ok()?;
+        let hotness = std::env::var("OVELO_AOT_HOTNESS")
+            .ok()
+            .and_then(|v| v.parse::<u16>().ok())
+            .unwrap_or(128)
+            .clamp(1, 0x3fff);
         Some(Self {
             fns: HashMap::new(),
             attempted: hashbrown::HashSet::new(),
-            module: Some(JITModule::new(jb)),
+            heat: HashMap::new(),
+            hotness,
+            module: Some(module),
+            invoke_tramp,
         })
     }
 
@@ -126,11 +170,13 @@ impl Aot {
         if !self.attempted.insert(midx) {
             return;
         }
+        let compile_t0 = std::time::Instant::now();
         let module = self.module.as_mut().expect("jit module");
         let cfg = module.isa().frontend_config();
         let mut ctx = module.make_context();
         let mut fbcx = FunctionBuilderContext::new();
-        let Some(func) = build_function(midx, code, &mut fbcx, cfg) else {
+        let tramp = self.invoke_tramp;
+        let Some(func) = build_function(midx, code, &mut fbcx, cfg, module, tramp) else {
             return;
         };
         let Ok(fid) =
@@ -149,7 +195,10 @@ impl Aot {
         let ptr = module.get_finalized_function(fid);
         if !ptr.is_null() {
             if aotdbg() {
-                eprintln!("[aot] compiled m{midx}");
+                eprintln!(
+                    "[aot] compiled m{midx} cost_us={}",
+                    compile_t0.elapsed().as_micros()
+                );
             }
             self.fns.insert(
                 midx,
@@ -170,6 +219,46 @@ impl Aot {
     /// (non-int-typed signature) so lazy dispatch stops re-checking it.
     pub fn mark_attempted(&mut self, midx: u64) {
         self.attempted.insert(midx);
+    }
+
+    /// Whether the hotness entry still needs its one-time signature
+    /// eligibility answer. Keeping that answer inside the heat entry avoids
+    /// re-decoding the method prototype on every warmup dispatch.
+    pub fn heat_needs_eligibility(&self, midx: u64) -> bool {
+        const EVALUATED: u16 = 0x4000;
+        self.heat
+            .get(&midx)
+            .is_none_or(|v| v & EVALUATED == 0)
+    }
+
+    /// Count one interpreted dispatch; true exactly when the method has
+    /// become hot enough to justify lazy compilation. `eligible` is a
+    /// callback because the prototype decode is needed only once per
+    /// method. Ineligible methods are marked attempted immediately.
+    pub fn heat_for_compile(
+        &mut self,
+        midx: u64,
+        eligible: impl FnOnce() -> bool,
+    ) -> bool {
+        const ELIGIBLE: u16 = 0x8000;
+        const EVALUATED: u16 = 0x4000;
+        const COUNT: u16 = 0x3fff;
+        let e = self.heat.entry(midx).or_insert(0);
+        if *e & EVALUATED == 0 {
+            if eligible() {
+                *e |= EVALUATED | ELIGIBLE;
+            } else {
+                *e |= EVALUATED;
+                self.attempted.insert(midx);
+                return false;
+            }
+        }
+        if *e & ELIGIBLE == 0 {
+            return false;
+        }
+        let n = (*e & COUNT).saturating_add(1).min(COUNT);
+        *e = (*e & !COUNT) | n;
+        n >= self.hotness
     }
 
     /// Compiled code for a (resolved) method id, if any.
@@ -200,6 +289,8 @@ fn build_function(
     code: &CodeItem,
     fbcx: &mut FunctionBuilderContext,
     cfg: TargetFrontendConfig,
+    module: &mut JITModule,
+    invoke_tramp: FuncId,
 ) -> Option<Function> {
     if !code.tries.is_empty() {
         if aotdbg() {
@@ -228,6 +319,7 @@ fn build_function(
 
     let mut func = Function::with_name_signature(UserFuncName::user(0, midx as u32), sig);
     let mut b = FunctionBuilder::new(&mut func, fbcx);
+    let invoke_ref = module.declare_func_in_func(invoke_tramp, b.func);
     let nregs = code.registers_size as usize;
     let vars: Vec<Variable> = (0..nregs).map(|_| b.declare_var(types::I64)).collect();
 
@@ -255,6 +347,9 @@ fn build_function(
         };
         b.def_var(*var, v);
     }
+    let result_var = b.declare_var(types::I64);
+    let zero = b.ins().iconst(types::I64, 0);
+    b.def_var(result_var, zero);
 
     for (i, ins) in table.iter().enumerate() {
         if ins.is_payload() || !whitelisted(ins.opcode) {
@@ -268,7 +363,17 @@ fn build_function(
             b.switch_to_block(blocks[&ins.offset]);
         }
         let next = table.get(i + 1).map(|t| blocks[&t.offset]);
-        if !emit(&mut b, ins, &vars, &blocks, flag_ptr, next) {
+        if !emit(
+            &mut b,
+            ins,
+            &vars,
+            &blocks,
+            flag_ptr,
+            next,
+            result_var,
+            invoke_ref,
+            midx,
+        ) {
             return None;
         }
         if let Some(n) = next {
@@ -303,6 +408,9 @@ fn emit(
     blocks: &HashMap<u32, Block>,
     flag_ptr: Value,
     next: Option<Block>,
+    result_var: Variable,
+    invoke_ref: FuncRef,
+    midx: u64,
 ) -> bool {
     let op = ins.opcode;
     let r = |b: &mut FunctionBuilder, i: usize| b.use_var(vars[i]);
@@ -310,6 +418,12 @@ fn emit(
         0x00 => {}
         0x01..=0x09 => {
             let v = r(b, ins.regs[1] as usize);
+            b.def_var(vars[ins.regs[0] as usize], v);
+        }
+        0x0a..=0x0c => {
+            // move-result*: tier-2a keeps invoke results in one SSA slot;
+            // object-ness/width are interpretations of the same i64 bits.
+            let v = b.use_var(result_var);
             b.def_var(vars[ins.regs[0] as usize], v);
         }
         0x0e => {
@@ -347,6 +461,68 @@ fn emit(
                 return false;
             };
             b.ins().jump(t, &[]);
+        }
+        0x6e..=0x72 | 0x74..=0x78 => {
+            let kind = match op {
+                0x6e | 0x74 => 0i64, // virtual
+                0x6f | 0x75 => 1i64, // super
+                0x70 | 0x76 => 2i64, // direct
+                0x71 | 0x77 => 3i64, // static
+                _ => 4i64,           // interface
+            };
+            let regidxs: Vec<usize> = if ins.format == ovelo_dex::Format::F3rc {
+                let first = ins.regs[0] as usize;
+                let n = ins.lit.unwrap_or(0) as usize;
+                (first..first + n).collect()
+            } else {
+                ins.regs.iter().map(|r| *r as usize).collect()
+            };
+            if regidxs.iter().any(|i| *i >= vars.len()) {
+                return false;
+            }
+            let slot = b.create_sized_stack_slot(StackSlotData::new(
+                StackSlotKind::ExplicitSlot,
+                (regidxs.len().max(1) * 8) as u32,
+                3,
+            ));
+            let args_ptr = b.ins().stack_addr(types::I64, slot, 0);
+            for (out, reg) in regidxs.iter().enumerate() {
+                let v = b.use_var(vars[*reg]);
+                b.ins().store(
+                    MemFlagsData::trusted(),
+                    v,
+                    args_ptr,
+                    (out * 8) as i32,
+                );
+            }
+            let caller = b.ins().iconst(types::I64, midx as i64);
+            let callee_bits = crate::gx(crate::gd(midx), ins.idx.unwrap_or(0));
+            let callee = b.ins().iconst(types::I64, callee_bits as i64);
+            let kindv = b.ins().iconst(types::I64, kind);
+            let nargs = b.ins().iconst(types::I64, regidxs.len() as i64);
+            let call = b
+                .ins()
+                .call(invoke_ref, &[caller, callee, kindv, args_ptr, nargs, flag_ptr]);
+            let rv = b.inst_results(call)[0];
+
+            // Any trampoline failure terminates this compiled frame just
+            // like interpreter error propagation. The trampoline returns
+            // the guest exception handle in that case; division traps use
+            // zero, which run_native ignores for those codes.
+            let ok = b.create_block();
+            let trapped = b.create_block();
+            b.set_cold_block(trapped);
+            let status = b
+                .ins()
+                .load(types::I8, MemFlagsData::trusted(), flag_ptr, 0);
+            let clear = b.ins().icmp_imm_s(IntCC::Equal, status, 0);
+            b.ins().brif(clear, ok, &[], trapped, &[]);
+            b.switch_to_block(trapped);
+            b.ins().return_(&[rv]);
+            b.seal_block(trapped);
+            b.switch_to_block(ok);
+            b.seal_block(ok);
+            b.def_var(result_var, rv);
         }
         0x31 => {
             // cmp-long: -1 / 0 / 1
@@ -871,6 +1047,43 @@ mod tests {
         let got = unsafe { f(regs.as_mut_ptr(), &mut trap) };
         assert_eq!(trap, 0);
         assert_eq!(got, 8, "(7-3)*2 correct operand order through JIT");
+    }
+
+    /// Cranelift compile-cost microbench. The tier-2 lazy compiler must
+    /// be justified against this number: per-dispatch savings multiplied
+    /// by observed call frequency has to beat the one-time compile cost.
+    #[test]
+    #[ignore = "bench"]
+    fn aot_compile_cost_microbench() {
+        let Some(mut aot) = super::Aot::new() else {
+            eprintln!("cranelift unavailable on host — skipping");
+            return;
+        };
+        let code = ovelo_dex::CodeItem {
+            registers_size: 2,
+            ins_size: 0,
+            outs_size: 0,
+            debug_info_off: 0,
+            insns: vec![
+                0x2012,
+                0x3112,
+                0x0090, 0x0100,
+                0x000f,
+            ],
+            tries: vec![],
+            handlers: vec![],
+        };
+        let n = 100u64;
+        let t0 = std::time::Instant::now();
+        for i in 0..n {
+            aot.compile(10_000 + i, &code);
+        }
+        let dt = t0.elapsed();
+        eprintln!(
+            "[bench] aot-compile tiny-method x{n} in {dt:?} — {:.0} us/method",
+            dt.as_micros() as f64 / n as f64
+        );
+        assert_eq!(aot.len(), n as usize);
     }
 
     /// AOT shift pin (cont.7333): shl/shr/ushr — the shift-count masking
