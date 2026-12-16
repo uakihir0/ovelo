@@ -51774,6 +51774,21 @@ accumulation — the class had no dispatch arm. crc32 oracle verified
 cont.8058 (CheckedOutputStream implemented): write-through with
 checksum accumulation — symmetric pair with the input side.
 
+cont.8040 — FORM-COMMIT BUTTON PIN (cross-app pattern): littlepainter
+PIN-setup chain — focus taps + type land "1111" in BOTH Enter/Confirm
+fields correctly, but the SAVE AND START PAINTING button never fires:
+clickview hit=false AND coordinate tap at correct position no-op,
+across repeat runs. Same shape as todolist save/back not completing
+(cont.8037) and tsukanov tap-anywhere-no-increment (cont.8031).
+Pattern: text input chains work everywhere, but certain commit/action
+buttons in form contexts don't fire despite correct targeting. Lane
+target: are these plain-Button onClick dispatches dying in
+performClick, or listener invocation failing silently? Instrument
+performClick entry vs OnClickListener invocation for discriminating
+evidence. Not counted. io.github batch2: sweep/puzzlepress/magpie/
+socialdeduction/liftmath blank-or-weak, Music/littlepainter render,
+aoc_normal clock live-ish (tz ambiguous).
+
 cont.8059 (defect #136: SQLiteDatabase close shadowed by cursor intercept):
 db_call's top-level cursor close intercept swallowed SQLiteDatabase.close
 before it could reach sqlite_call — isOpen stayed constant-true after
