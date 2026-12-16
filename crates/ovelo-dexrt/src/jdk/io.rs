@@ -5464,6 +5464,15 @@ fn print_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
             if name == "checkError" {
                 Some(Some(V::I32(0)))
             } else {
+                // Transforming chain-ends (gzip et al) produce their output
+                // ONLY at finish/close — the cascade is mandatory there,
+                // unlike the eager file-write design that never needs it.
+                if matches!(name, "flush" | "close") {
+                    let target = wrapped_writer(vm, h_of(args[0])).unwrap_or(h_of(args[0]));
+                    if transforming_sink(vm, target) {
+                        stream_forward0(vm, target, name);
+                    }
+                }
                 Some(None)
             }
         }
@@ -5509,9 +5518,30 @@ fn print_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
 
 /// Follow the P_DATA chain of wrapper writers (PrintWriter,
 /// BufferedWriter, OutputStreamWriter) to the innermost target.
+/// Transforming output streams TERMINATE the walk: a gzip/cipher/digest/
+/// zip stream is a sink with its own write semantics, not a transparent
+/// passthrough — walking through it wrote raw plaintext into the inner
+/// file with the transformation silently skipped (feeder's .txt.gz
+/// article blobs held raw HTML, cont.7868/7871).
+fn transforming_sink(vm: &mut Vm, h: u32) -> bool {
+    matches!(
+        vm.heap.get(h),
+        Some(Obj::Host { desc, .. })
+            if desc == "Ljava/util/zip/GZIPOutputStream;"
+                || desc == "Ljava/util/zip/DeflaterOutputStream;"
+                || desc == "Ljavax/crypto/CipherOutputStream;"
+                || desc == "Ljava/security/DigestOutputStream;"
+                || desc == "Ljava/util/zip/ZipOutputStream;"
+                || desc == "Ljava/util/jar/JarOutputStream;"
+    )
+}
+
 fn wrapped_writer(vm: &mut Vm, this: u32) -> Option<u32> {
     let mut h = this;
     for _ in 0..4 {
+        if transforming_sink(vm, h) {
+            break;
+        }
         match pseudo_get(vm, h, P_DATA) {
             Some(V::Ref(n)) if n != h => h = n,
             _ => break,
@@ -7827,6 +7857,40 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                         *state = HostState::Empty;
                     }
                 }
+            }
+            return Ok(Some(if name == "append" {
+                Some(args[0])
+            } else {
+                None
+            }));
+        }
+        // Transforming chain-end (gzip/cipher/digest/zip): bytes must go
+        // through the sink's own write semantics (compression buffer,
+        // encryption, digest feed) and close must fire its finish —
+        // the desc-keyed dispatch inside stream_write_bytes/stream_forward0
+        // hits the exact-class arms either way the invoke arrived.
+        if transforming_sink(vm, target) {
+            if matches!(name, "write" | "append") {
+                if let Some(&a1) = args.get(1) {
+                    check_writer_bounds(
+                        vm,
+                        a1,
+                        args.get(2).copied(),
+                        args.get(3).copied(),
+                        name == "write",
+                    )?;
+                    let text = writer_text(
+                        vm,
+                        a1,
+                        args.get(2).copied(),
+                        args.get(3).copied(),
+                        name == "write",
+                    );
+                    let bytes = ovelo_dex::utf8_encode_units(&text);
+                    stream_write_bytes(vm, target, &bytes);
+                }
+            } else {
+                stream_forward0(vm, target, name);
             }
             return Ok(Some(if name == "append" {
                 Some(args[0])
@@ -31885,6 +31949,51 @@ mod stream_forward_tests {
         let mut back = Vec::new();
         dec.read_to_end(&mut back).expect("valid gzip stream");
         assert_eq!(back, payload, "base-class-lane gzip roundtrip exact");
+    }
+
+    // The REAL feeder blob defect shape (cont.7871): writer chain
+    // BufferedWriter → OutputStreamWriter → GZIPOutputStream → sink.
+    // push_strbuf/wrapped_writer must stop at the gzip sink — bytes land
+    // in the compression buffer, close fires the compression — instead
+    // of walking through and writing raw into the innermost file.
+    #[test]
+    fn writer_chain_through_gzip_compresses() {
+        let mut vm = bare_vm();
+        let sink = vm.alloc_host(
+            "Ljava/io/ByteArrayOutputStream;",
+            HostState::Bytes(std::rc::Rc::new(Vec::new()), 0),
+        );
+        let gz = vm.alloc_host("Ljava/util/zip/GZIPOutputStream;", HostState::Empty);
+        let r = gzip_out_stream_call(&mut vm, "<init>", &[V::Ref(gz), V::Ref(sink)]);
+        assert!(matches!(r, Ok(Some(None))), "gzip init handled");
+        let osw = vm.alloc_host("Ljava/io/OutputStreamWriter;", HostState::Empty);
+        pseudo_set(&mut vm, osw, P_DATA, V::Ref(gz));
+        let bw = vm.alloc_host("Ljava/io/BufferedWriter;", HostState::Empty);
+        pseudo_set(&mut vm, bw, P_DATA, V::Ref(osw));
+        // Write through the writer funnel exactly as owner=BufferedWriter
+        // invokes arrive.
+        let text = jstr(&mut vm, "<html>blob plaintext</html>");
+        let wr = print_call(&mut vm, "write", "", &[V::Ref(bw), text]);
+        assert!(matches!(wr, Ok(Some(None))), "writer write handled");
+        let cl = print_call(&mut vm, "close", "", &[V::Ref(bw)]);
+        assert!(matches!(cl, Ok(Some(None))), "writer close handled");
+        let compressed = match vm.heap.get(sink) {
+            Some(Obj::Host {
+                state: HostState::Bytes(buf, _),
+                ..
+            }) => buf.as_ref().clone(),
+            _ => panic!("sink state missing"),
+        };
+        assert!(
+            compressed.len() > 2 && compressed[0] == 0x1f && compressed[1] == 0x8b,
+            "sink must hold gzip magic, got head {:?}",
+            &compressed[..compressed.len().min(4)]
+        );
+        use std::io::Read as _;
+        let mut dec = flate2::read::GzDecoder::new(compressed.as_slice());
+        let mut back = Vec::new();
+        dec.read_to_end(&mut back).expect("valid gzip stream");
+        assert_eq!(back, b"<html>blob plaintext</html>", "writer-chain gzip roundtrip exact");
     }
 
     // The digest feed must observe the same bytes that reach the inner
