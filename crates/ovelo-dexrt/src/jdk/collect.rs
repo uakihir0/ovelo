@@ -7806,8 +7806,51 @@ fn objects_static(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
             }
             Some(Some(args[0]))
         }
-        "requireNonNullElse" | "requireNonNullElseGet" => {
+        "requireNonNullElse" => {
+            // java contract: NPE when BOTH are null — silently answering
+            // null masks the null-safety violation callers rely on
+            // (defect #153).
+            if is_null(args[0]) && is_null(args[1]) {
+                return Err(vm.throw_builtin(
+                    "Ljava/lang/NullPointerException;",
+                    "requireNonNullElse: both null",
+                ));
+            }
             Some(Some(if is_null(args[0]) { args[1] } else { args[0] }))
+        }
+        "requireNonNullElseGet" => {
+            // java contract: invoke the supplier for the fallback —
+            // answering the raw supplier object returned the FUNCTION
+            // itself instead of its product (defect #154), and both-null
+            // must NPE.
+            if is_null(args[0]) {
+                let sup = args.get(1).copied().unwrap_or(V::Ref(0));
+                if is_null(sup) {
+                    return Err(vm.throw_builtin(
+                        "Ljava/lang/NullPointerException;",
+                        "requireNonNullElseGet: both null",
+                    ));
+                }
+                if let V::Ref(sh) = sup {
+                    match vm.call_virtual_rt(sh, "get", &[])? {
+                        Some(got) => {
+                            if is_null(got) {
+                                // java: NPE if the supplier answers null
+                                return Err(vm.throw_builtin(
+                                    "Ljava/lang/NullPointerException;",
+                                    "requireNonNullElseGet: supplier answered null",
+                                ));
+                            }
+                            return Ok(Some(Some(got)));
+                        }
+                        None => {}
+                    }
+                }
+                // non-invocable supplier shape — fall back to the raw
+                // object rather than lose the value entirely
+                return Ok(Some(Some(sup)));
+            }
+            Some(Some(args[0]))
         }
         "isNull" => Some(Some(V::I32(is_null(args[0]) as i32))),
         "nonNull" => Some(Some(V::I32((!is_null(args[0])) as i32))),
