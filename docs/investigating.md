@@ -53253,3 +53253,7 @@ strings don't match — single tokens do). Not counted.
 cont.8251 (intern/contentEquals probes): intern identity contract holds
 (same content → same object, distinct content → distinct), contentEquals
 against StringBuilder exact. Healthy.
+
+cont.8252 (HashMap null-key probe): single null key, containsKey(null)
+distinguishes present-null from absent, overwrite displacement correct.
+Healthy. Census scalar 4.00/638ns floor held.
