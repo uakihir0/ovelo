@@ -54275,3 +54275,13 @@ copy, parentless per java), isSameNode (identity), isEqualNode (structural
 recursion over type/name/text/attrs/children), removeAttributeNS (symmetric
 with the setAttributeNS upsert), importNode/adoptNode (clone-based in the
 uniform heap). XML write-side coverage continues deepening after #204.
+
+cont.8343 (defect #223 Transformer output properties): setOutputProperty was a
+bare discard — now round-trips through getOutputProperty AND drives the
+serialization contract java-exactly: the xml declaration is emitted unless
+omit-xml-declaration=yes (previously never emitted — defect), and indentation
+is OFF unless indent=yes (previously always on — deviation). setParameter/
+getParameter round-trip too. Two existing exact-output pins updated to the
+java-exact contract. Python-embedded-rust escaping lesson re-confirmed twice
+this segment (\" in rust needs \\" in python source; '\n' char literals need
+double backslashes).

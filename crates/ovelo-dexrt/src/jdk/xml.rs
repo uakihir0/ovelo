@@ -1836,7 +1836,14 @@ fn xml_escape(text: &str, attr: bool) -> String {
     out
 }
 
+const P_XF_PROPS: u32 = u32::MAX - 1414;
+const P_XF_PARAMS: u32 = u32::MAX - 1415;
+
 fn serialize_dom_node(vm: &Vm, h: u32, out: &mut String, depth: usize) {
+    serialize_dom_node_pretty(vm, h, out, depth, true);
+}
+
+fn serialize_dom_node_pretty(vm: &Vm, h: u32, out: &mut String, depth: usize, pretty: bool) {
     if depth > 256 {
         return;
     }
@@ -1852,7 +1859,7 @@ fn serialize_dom_node(vm: &Vm, h: u32, out: &mut String, depth: usize) {
         9 => {
             for child in children {
                 if let V::Ref(ch) = child {
-                    serialize_dom_node(vm, ch, out, depth + 1);
+                    serialize_dom_node_pretty(vm, ch, out, depth + 1, pretty);
                 }
             }
         }
@@ -1877,19 +1884,23 @@ fn serialize_dom_node(vm: &Vm, h: u32, out: &mut String, depth: usize) {
                 if text_only {
                     for child in children {
                         if let V::Ref(ch) = child {
-                            serialize_dom_node(vm, ch, out, depth + 1);
+                            serialize_dom_node_pretty(vm, ch, out, depth + 1, pretty);
                         }
                     }
                 } else {
                     for child in children {
                         if let V::Ref(ch) = child {
-                            out.push('\n');
-                            indent(out, depth + 1);
-                            serialize_dom_node(vm, ch, out, depth + 1);
+                            if pretty {
+                                out.push('\n');
+                                indent(out, depth + 1);
+                            }
+                            serialize_dom_node_pretty(vm, ch, out, depth + 1, pretty);
                         }
                     }
-                    out.push('\n');
-                    indent(out, depth);
+                    if pretty {
+                        out.push('\n');
+                        indent(out, depth);
+                    }
                 }
                 out.push_str("</");
                 out.push_str(&name);
@@ -2008,7 +2019,96 @@ pub(crate) fn sax_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                 }).unwrap_or(0), P_DATA)
                     .unwrap_or(V::Ref(0)),
             )),
-            ("Ljavax/xml/transform/Transformer;", "setOutputProperty") => Some(None),
+            ("Ljavax/xml/transform/Transformer;", "setOutputProperty" | "getOutputProperty") => {
+                // defect #223: was a bare discard — output properties
+                // control the serialization contract (omit-xml-declaration,
+                // indent) AND round-trip through getOutputProperty.
+                let this = match args.first() {
+                    Some(V::Ref(x)) => *x,
+                    _ => 0,
+                };
+                let store_h = match pseudo_get(vm, this, P_XF_PROPS) {
+                    Some(V::Ref(x)) if x != 0 => x,
+                    _ => {
+                        let m = host(vm, "Ljava/util/HashMap;", HostState::Map(Vec::new()));
+                        let V::Ref(x) = m else { unreachable!() };
+                        pseudo_set(vm, this, P_XF_PROPS, V::Ref(x));
+                        x
+                    }
+                };
+                let key_v = args.get(1).copied().unwrap_or(V::Ref(0));
+                if name == "setOutputProperty" {
+                    let val_v = args.get(2).copied().unwrap_or(V::Ref(0));
+                    if let Some(Obj::Host {
+                        state: HostState::Map(pairs),
+                        ..
+                    }) = vm.heap.get_mut(store_h)
+                    {
+                        if let Some(slot) = pairs.iter_mut().find(|(k, _)| *k == key_v) {
+                            slot.1 = val_v;
+                        } else {
+                            pairs.push((key_v, val_v));
+                        }
+                    }
+                    Some(None)
+                } else {
+                    let found = match vm.heap.get(store_h) {
+                        Some(Obj::Host {
+                            state: HostState::Map(pairs),
+                            ..
+                        }) => pairs.iter().find(|(k, _)| *k == key_v).map(|(_, v)| *v),
+                        _ => None,
+                    };
+                    match found {
+                        Some(v) => Some(Some(v)),
+                        None => Some(Some(V::Ref(0))),
+                    }
+                }
+            }
+            ("Ljavax/xml/transform/Transformer;", "setParameter" | "getParameter") => {
+                // same store discipline for stylesheet parameters.
+                let this = match args.first() {
+                    Some(V::Ref(x)) => *x,
+                    _ => 0,
+                };
+                let store_h = match pseudo_get(vm, this, P_XF_PARAMS) {
+                    Some(V::Ref(x)) if x != 0 => x,
+                    _ => {
+                        let m = host(vm, "Ljava/util/HashMap;", HostState::Map(Vec::new()));
+                        let V::Ref(x) = m else { unreachable!() };
+                        pseudo_set(vm, this, P_XF_PARAMS, V::Ref(x));
+                        x
+                    }
+                };
+                let key_v = args.get(1).copied().unwrap_or(V::Ref(0));
+                if name == "setParameter" {
+                    let val_v = args.get(2).copied().unwrap_or(V::Ref(0));
+                    if let Some(Obj::Host {
+                        state: HostState::Map(pairs),
+                        ..
+                    }) = vm.heap.get_mut(store_h)
+                    {
+                        if let Some(slot) = pairs.iter_mut().find(|(k, _)| *k == key_v) {
+                            slot.1 = val_v;
+                        } else {
+                            pairs.push((key_v, val_v));
+                        }
+                    }
+                    Some(None)
+                } else {
+                    let found = match vm.heap.get(store_h) {
+                        Some(Obj::Host {
+                            state: HostState::Map(pairs),
+                            ..
+                        }) => pairs.iter().find(|(k, _)| *k == key_v).map(|(_, v)| *v),
+                        _ => None,
+                    };
+                    match found {
+                        Some(v) => Some(Some(v)),
+                        None => Some(Some(V::Ref(0))),
+                    }
+                }
+            }
             ("Ljavax/xml/transform/Transformer;", "transform") => {
                 let source = args.get(1).copied().and_then(|v| match v {
                     V::Ref(h) if h != 0 => Some(h),
@@ -2021,9 +2121,38 @@ pub(crate) fn sax_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                 let document = source
                     .and_then(|h| pseudo_get(vm, h, P_DATA))
                     .unwrap_or(V::Ref(0));
+                // java contract: the xml declaration is emitted UNLESS
+                // omit-xml-declaration=yes; indentation is OFF unless
+                // indent=yes (defect #223 — previously always-indented
+                // and never emitted the declaration).
+                let this = match args.first() {
+                    Some(V::Ref(x)) => *x,
+                    _ => 0,
+                };
+                let prop = |wanted: &str| -> Option<String> {
+                    let store_h = match pseudo_get(vm, this, P_XF_PROPS) {
+                        Some(V::Ref(x)) if x != 0 => x,
+                        _ => return None,
+                    };
+                    match vm.heap.get(store_h) {
+                        Some(Obj::Host {
+                            state: HostState::Map(pairs),
+                            ..
+                        }) => pairs
+                            .iter()
+                            .find(|(k, _)| sv(vm, *k).as_deref() == Some(wanted))
+                            .and_then(|(_, v)| sv(vm, *v)),
+                        _ => None,
+                    }
+                };
+                let omit_decl = prop("omit-xml-declaration").as_deref() == Some("yes");
+                let pretty = prop("indent").as_deref() == Some("yes");
                 let mut out = String::new();
+                if !omit_decl {
+                    out.push_str("<?xml version=\"1.0\" encoding=\"UTF-8\"?>");
+                }
                 if let V::Ref(doc) = document {
-                    serialize_dom_node(vm, doc, &mut out, 0);
+                    serialize_dom_node_pretty(vm, doc, &mut out, 0, pretty);
                 }
                 if let Some(writer) = result.and_then(|h| pseudo_get(vm, h, P_DATA)) {
                     write_string_writer(vm, writer, &out);
@@ -2752,7 +2881,7 @@ mod tests {
         };
         assert_eq!(
             out,
-            "<manifest>\n    <uses-sdk min=\"24\"/>\n    <application>name</application>\n</manifest>"
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?><manifest><uses-sdk min=\"24\"/><application>name</application></manifest>"
         );
     }
 
@@ -3111,6 +3240,107 @@ mod dom_clone_probe_tests {
             {
                 assert_eq!(children.len(), 1, "import carries subtree");
                 assert_eq!(*parent, V::Ref(0), "import is parentless");
+            }
+        }
+    }
+
+    /// defect #223 — Transformer output properties: round-trip storage,
+    /// xml declaration by default, indent=yes enables pretty-printing.
+    #[test]
+    fn probe_transformer_output_properties() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const TR: &str = "Ljavax/xml/transform/Transformer;";
+        let transformer = host(&mut vm, TR, HostState::Empty);
+        // round-trip
+        let kj = jstr(&mut vm, "indent");
+        let vj = jstr(&mut vm, "yes");
+        let _ = crate::jdk::call(&mut vm, TR, "setOutputProperty", "", &[transformer, kj, vj]);
+        match crate::jdk::call(&mut vm, TR, "getOutputProperty", "", &[transformer, kj]) {
+            Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).as_deref(), Some("yes"), "round-trip"),
+            _ => panic!("getOutputProperty unresolved"),
+        }
+        // unknown key reads null
+        let uk = jstr(&mut vm, "bogus");
+        match crate::jdk::call(&mut vm, TR, "getOutputProperty", "", &[transformer, uk]) {
+            Ok(Some(Some(v))) => assert_eq!(v, V::Ref(0), "unknown property is null"),
+            _ => panic!("getOutputProperty unresolved"),
+        }
+        // build a tiny dom and transform WITH indent=yes
+        const DB: &str = "Ljavax/xml/parsers/DocumentBuilder;";
+        let builder = host(&mut vm, DB, HostState::Empty);
+        let doc = match crate::jdk::call(&mut vm, DB, "newDocument", "", &[builder]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!(),
+        };
+        let tag = jstr(&mut vm, "r");
+        let root = match crate::jdk::call(&mut vm, "Lorg/w3c/dom/Document;", "createElement", "", &[doc, tag]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!(),
+        };
+        let cn = jstr(&mut vm, "c");
+        let child = match crate::jdk::call(&mut vm, "Lorg/w3c/dom/Document;", "createElement", "", &[doc, cn]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!(),
+        };
+        const EL: &str = "Lorg/w3c/dom/Element;";
+        let _ = crate::jdk::call(&mut vm, EL, "appendChild", "", &[root, child]);
+        let _ = crate::jdk::call(&mut vm, "Lorg/w3c/dom/Document;", "appendChild", "", &[doc, root]);
+        // wrap in source/result shells
+        let source = host(&mut vm, "Ljavax/xml/transform/dom/DOMSource;", HostState::Empty);
+        if let V::Ref(sh2) = source {
+            pseudo_set(&mut vm, sh2, P_DATA, doc);
+        }
+        let writer = host(&mut vm, "Ljava/io/StringWriter;", HostState::StrBuf(String::new()));
+        let result = host(&mut vm, "Ljavax/xml/transform/stream/StreamResult;", HostState::Empty);
+        if let V::Ref(rh) = result {
+            pseudo_set(&mut vm, rh, P_DATA, writer);
+        }
+        let _ = crate::jdk::call(&mut vm, TR, "transform", "", &[transformer, source, result]);
+        if let V::Ref(wh) = writer {
+            if let Some(crate::value::Obj::Host {
+                state: crate::value::HostState::StrBuf(out),
+                ..
+            }) = vm.heap.get(wh)
+            {
+                assert!(
+                    out.starts_with("<?xml version=\"1.0\" encoding=\"UTF-8\"?>"),
+                    "declaration emitted, got {out:?}"
+                );
+                assert!(out.contains('\n'), "indent=yes pretty-prints, got {out:?}");
+            } else {
+                panic!("writer missing");
+            }
+        }
+        // omit-xml-declaration=yes drops the declaration
+        let kj2 = jstr(&mut vm, "omit-xml-declaration");
+        let vj2 = jstr(&mut vm, "yes");
+        let _ = crate::jdk::call(&mut vm, TR, "setOutputProperty", "", &[transformer, kj2, vj2]);
+        let writer2 = host(&mut vm, "Ljava/io/StringWriter;", HostState::StrBuf(String::new()));
+        let result2 = host(&mut vm, "Ljavax/xml/transform/stream/StreamResult;", HostState::Empty);
+        if let V::Ref(rh2) = result2 {
+            pseudo_set(&mut vm, rh2, P_DATA, writer2);
+        }
+        let _ = crate::jdk::call(&mut vm, TR, "transform", "", &[transformer, source, result2]);
+        if let V::Ref(wh2) = writer2 {
+            if let Some(crate::value::Obj::Host {
+                state: crate::value::HostState::StrBuf(out2),
+                ..
+            }) = vm.heap.get(wh2)
+            {
+                assert!(
+                    !out2.contains("<?xml"),
+                    "omit=yes drops declaration, got {out2:?}"
+                );
+                assert!(out2.starts_with("<r>"), "body intact, got {out2:?}");
             }
         }
     }
