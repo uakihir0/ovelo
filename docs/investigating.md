@@ -53257,3 +53257,7 @@ against StringBuilder exact. Healthy.
 cont.8252 (HashMap null-key probe): single null key, containsKey(null)
 distinguishes present-null from absent, overwrite displacement correct.
 Healthy. Census scalar 4.00/638ns floor held.
+
+cont.8253 (invokeAll/invokeAny implemented): parallel fan-out barriers —
+submission-order futures list, shutdown rejection propagated, empty-list
+edge. Scan residue on the java.util.concurrent surface is now closed.
