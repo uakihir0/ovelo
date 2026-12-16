@@ -53230,6 +53230,16 @@ replacement idiom implemented — group expansion ($N) against stored
 spans, last-append cursor tracking, literal quoting. Zero coverage
 before; library text templating routes here constantly.
 
+cont.8250 (Matcher region/reset defects + scan methodology lesson):
+probe caught region() never re-anchoring the scan cursor (java resets
+match state) and silently clamping inverted regions instead of throwing;
+reset was entirely unimplemented. LESSON — twice in a row (JUL lane,
+appendReplacement) coverage scans grep'd only a subset of jdk/*.rs and
+missed existing implementations, nearly shipping duplicate shadowing
+lanes: coverage scans must span ALL of crates/ovelo-dexrt/src/jdk/. The
+duplicate arms were reverted; the pins validate the pre-existing (now
+repaired) implementation.
+
 cont.8239 — spencerpages: clickview OK hit=true dismisses welcome
 dialog; menu (Delete/Import/Export/Reorder Collections/App Info)
 renders cleanly. Notable: second boot SKIPPED the welcome dialog —
@@ -53248,3 +53258,11 @@ touched coroutine continuation delivery). A rate-review dialog also
 surfaced mid-probe. Canary stands ready with ground truth: MD5
 8fbd5d4ce63e03b26ad93a3d3028044e — instant verification whenever the
 wedge fix lands.
+
+cont.8251 (intern/contentEquals probes): intern identity contract holds
+(same content → same object, distinct content → distinct), contentEquals
+against StringBuilder exact. Healthy.
+
+cont.8252 (HashMap null-key probe): single null key, containsKey(null)
+distinguishes present-null from absent, overwrite displacement correct.
+Healthy. Census scalar 4.00/638ns floor held.

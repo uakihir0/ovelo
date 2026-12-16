@@ -25238,3 +25238,58 @@ mod splittable_random_probe_tests {
     }
 }
 
+#[cfg(test)]
+mod hashmap_nullkey_probe_tests {
+    use crate::jdk::*;
+    use crate::value::HostState;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const HM: &str = "Ljava/util/HashMap;";
+
+    /// java HashMap allows exactly one null key — containsKey(null)
+    /// distinguishes ABSENT from PRESENT-NULL-VALUE, which
+    /// configuration-lookup code uses constantly.
+    #[test]
+    fn probe_hashmap_null_key() {
+        let mut vm = avm();
+        let map = host(&mut vm, HM, HostState::Map(vec![]));
+        let v = jstr(&mut vm, "value");
+        let r = crate::jdk::call(&mut vm, HM, "put", "", &[map, V::Ref(0), v]);
+        assert!(r.is_ok(), "null key put resolves");
+        // containsKey(null) true
+        match crate::jdk::call(&mut vm, HM, "containsKey", "", &[map, V::Ref(0)]) {
+            Ok(Some(Some(V::I32(1)))) => {}
+            other => panic!("containsKey(null) true: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // get(null) answers the value
+        match crate::jdk::call(&mut vm, HM, "get", "", &[map, V::Ref(0)]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("value"), "null key lookup"),
+            _ => panic!("get(null) unresolved"),
+        }
+        // overwrite answers the previous value
+        let v2 = jstr(&mut vm, "second");
+        match crate::jdk::call(&mut vm, HM, "put", "", &[map, V::Ref(0), v2]) {
+            Ok(Some(Some(prev))) => assert_eq!(sv(&vm, prev).as_deref(), Some("value"), "put answers displaced"),
+            _ => panic!(),
+        }
+        // size still 1 — null key doesn't duplicate
+        match crate::jdk::call(&mut vm, HM, "size", "", &[map]) {
+            Ok(Some(Some(x))) => assert_eq!(i32v(x), 1, "one null key only"),
+            _ => panic!(),
+        }
+    }
+}
+

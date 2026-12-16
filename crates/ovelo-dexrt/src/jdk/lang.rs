@@ -19522,3 +19522,82 @@ mod string_indent_escape_probe_tests {
     }
 }
 
+#[cfg(test)]
+mod string_intern_identity_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const STR: &str = "Ljava/lang/String;";
+
+    /// intern() identity contract: two DISTINCT string objects with the
+    /// same content intern to the SAME object — libraries key identity
+    /// comparisons and lock interning on exactly this.
+    #[test]
+    fn probe_intern_identity() {
+        let mut vm = avm();
+        // build the same content two ways — concat forces a fresh object
+        let a = jstr(&mut vm, "hel");
+        let b = jstr(&mut vm, "lo");
+        let joined = match crate::jdk::call(&mut vm, STR, "concat", "(Ljava/lang/String;)Ljava/lang/String;", &[a, b]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("concat unresolved"),
+        };
+        let literal = jstr(&mut vm, "hello");
+        // distinct objects, same content
+        assert!(joined != literal, "test requires distinct objects");
+        let ia = match crate::jdk::call(&mut vm, STR, "intern", "()Ljava/lang/String;", &[joined]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("intern unresolved"),
+        };
+        let ib = match crate::jdk::call(&mut vm, STR, "intern", "()Ljava/lang/String;", &[literal]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!(),
+        };
+        assert_eq!(ia, ib, "interned same-content strings are identical");
+        // different content interns differently
+        let other = jstr(&mut vm, "world");
+        let ic = match crate::jdk::call(&mut vm, STR, "intern", "()Ljava/lang/String;", &[other]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!(),
+        };
+        assert_ne!(ia, ic, "distinct content interns distinctly");
+    }
+
+    /// contentEquals compares against StringBuilder content — the
+    /// CharSequence overload libraries use in hot compare paths.
+    #[test]
+    fn probe_content_equals() {
+        let mut vm = avm();
+        let s = jstr(&mut vm, "content");
+        let sbj = jstr(&mut vm, "content");
+        let sb = host(&mut vm, "Ljava/lang/StringBuilder;", crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, "Ljava/lang/StringBuilder;", "<init>", "(Ljava/lang/String;)V", &[sb, sbj]);
+        let r = crate::jdk::call(&mut vm, STR, "contentEquals", "(Ljava/lang/CharSequence;)Z", &[s, sb]);
+        match r {
+            Ok(Some(Some(V::I32(1)))) => {}
+            other => panic!("contentEquals true for same content: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        let diff = jstr(&mut vm, "different");
+        let sb2 = host(&mut vm, "Ljava/lang/StringBuilder;", crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, "Ljava/lang/StringBuilder;", "<init>", "(Ljava/lang/String;)V", &[sb2, diff]);
+        let r2 = crate::jdk::call(&mut vm, STR, "contentEquals", "(Ljava/lang/CharSequence;)Z", &[s, sb2]);
+        match r2 {
+            Ok(Some(Some(V::I32(0)))) => {}
+            _ => panic!("contentEquals false for different content"),
+        }
+    }
+}
+
