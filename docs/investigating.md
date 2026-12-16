@@ -52716,3 +52716,11 @@ absent — any app/library touching it hit unresolved methods. Single-
 threaded-faithful semantics: monotonic distinct write/read stamps,
 optimistic validation failing exactly across writes, unheld-stamp
 unlock throwing IllegalMonitorStateException. Pinned.
+
+cont.8207 (defect #151: cancelled future get returned null): the pin
+caught a THREE-DIMENSIONAL shadowing lesson live — the collect.rs
+FutureTask lane fix didn't reach executor-produced futures because
+the util.rs lane (dispatch order) serves the Future interface class.
+The real lane now throws CancellationException for cancelled futures
+before the wait machinery (getNow keeps its value-or-default shape).
+Pin verified failing-first against the wrong lane.

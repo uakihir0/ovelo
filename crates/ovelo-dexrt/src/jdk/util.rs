@@ -4117,6 +4117,18 @@ pub(crate) fn call(
                         Some(Some(V::I32(0)))
                     } else if matches!(name, "get" | "join" | "getNow") {
                         if let Some(V::Ref(h)) = args.first() {
+                            // java contract: a cancelled future's get/join
+                            // throws CancellationException — falling through
+                            // to the slot read answered null and proceeded
+                            // cancellation-aware error paths silently.
+                            if name != "getNow"
+                                && matches!(pseudo_get(vm, *h, P_DATA), Some(v) if sv(vm, v).as_deref() == Some("cancelled"))
+                            {
+                                return Err(vm.throw_builtin(
+                                    "Ljava/util/concurrent/CancellationException;",
+                                    "task was cancelled",
+                                ));
+                            }
                             // ExecutorService.submit futures start pending.
                             // `get` blocks in Java; pump the cooperative
                             // scheduler for a bounded interval so the queued

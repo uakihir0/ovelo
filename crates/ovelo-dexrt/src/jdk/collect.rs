@@ -1588,6 +1588,15 @@ pub(crate) fn call(
                 Some(None)
             }
             "get" => {
+                // java contract: get() on a cancelled future throws
+                // CancellationException — answering the (null) result
+                // silently proceeds cancellation-aware code paths
+                if matches!(pseudo_get(vm, this_h, P_FT_CANCELLED), Some(V::I32(1))) {
+                    return Err(vm.throw_builtin(
+                        "Ljava/util/concurrent/CancellationException;",
+                        "task was cancelled",
+                    ));
+                }
                 let v = pseudo_get(vm, this_h, P_FT_RESULT).unwrap_or(V::Ref(0));
                 Some(Some(v))
             }
@@ -20794,6 +20803,19 @@ mod executor_future_probe_tests {
             Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "pending future must answer isDone=false"),
             _ => panic!("isDone unresolved"),
         }
+    }
+
+    /// java contract: get() on a cancelled future throws
+    /// CancellationException rather than answering the null result.
+    #[test]
+    fn probe_future_cancelled_get_throws() {
+        let mut vm = avm();
+        let f = host(&mut vm, FUT, HostState::Slot(V::Ref(0)));
+        let V::Ref(fh) = f else { panic!() };
+        pseudo_set(&mut vm, fh, P_FUTURE_DONE, V::I32(0));
+        let _ = crate::jdk::call(&mut vm, FUT, "cancel", "", &[f, V::I32(1)]);
+        let r = crate::jdk::call(&mut vm, FUT, "get", "", &[f]);
+        assert!(r.is_err(), "get on cancelled future must throw CancellationException");
     }
 
     /// cancel on a pending future succeeds once; the second attempt and
