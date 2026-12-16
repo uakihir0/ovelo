@@ -25505,3 +25505,62 @@ mod stream_consumed_contract_tests {
     }
 }
 
+#[cfg(test)]
+mod entry_writeback_probe_tests {
+    use crate::jdk::*;
+    use crate::value::HostState;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// java: entrySet entries are LIVE — entry.setValue writes through
+    /// to the backing map. In-place map transformation idioms
+    /// (`for (e : map.entrySet()) e.setValue(f(e.getValue()))`) depend
+    /// on exactly this.
+    #[test]
+    fn probe_entry_setvalue_writeback() {
+        let mut vm = avm();
+        const HM: &str = "Ljava/util/HashMap;";
+        let map = host(&mut vm, HM, HostState::Map(vec![]));
+        let k = jstr(&mut vm, "key");
+        let v1 = jstr(&mut vm, "before");
+        let _ = crate::jdk::call(&mut vm, HM, "put", "", &[map, k, v1]);
+        // grab the entrySet, iterate to the first entry
+        let es = match crate::jdk::call(&mut vm, HM, "entrySet", "()Ljava/util/Set;", &[map]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("entrySet unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        let esc = crate::jdk::class_of(&vm, es);
+        let it = match crate::jdk::call(&mut vm, &esc, "iterator", "()Ljava/util/Iterator;", &[es]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("iterator unresolved"),
+        };
+        let itc = crate::jdk::class_of(&vm, it);
+        let entry = match crate::jdk::call(&mut vm, &itc, "next", "()Ljava/lang/Object;", &[it]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("next unresolved"),
+        };
+        let ec = crate::jdk::class_of(&vm, entry);
+        // setValue writes through
+        let v2 = jstr(&mut vm, "after");
+        let r = crate::jdk::call(&mut vm, &ec, "setValue", "", &[entry, v2]);
+        assert!(r.is_ok(), "setValue resolves");
+        // the backing map observes the write
+        match crate::jdk::call(&mut vm, HM, "get", "", &[map, k]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("after"), "write-through to backing map"),
+            _ => panic!("get unresolved"),
+        }
+    }
+}
+

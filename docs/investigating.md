@@ -53377,3 +53377,6 @@ exact, counterintuitive but correct).
 cont.8263 (BAOS close-resilience probe): ByteArrayOutputStream close()
 correctly a no-op with data surviving — java spec exception family
 verified.
+
+cont.8264 (entry write-back probe): Map.Entry.setValue writes through
+to the backing map end-to-end — in-place transformation idiom exact.
