@@ -4773,3 +4773,73 @@ mod df_affix_probe_tests {
     }
 }
 
+#[cfg(test)]
+mod sdf_format_fuzz_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    /// SimpleDateFormat format-oracle fuzz: random millis rendered in
+    /// UTC must match the civil-math inverse exactly (leap years,
+    /// month lengths, seconds-in-day folding). 300 deterministic rounds.
+    #[test]
+    fn fuzz_sdf_format_civil_oracle() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const SDF: &str = "Ljava/text/SimpleDateFormat;";
+        let h = host(&mut vm, SDF, HostState::Empty);
+        let p = jstr(&mut vm, "yyyy-MM-dd HH:mm:ss");
+        let _ = crate::jdk::call(&mut vm, SDF, "<init>", "(Ljava/lang/String;)V", &[h, p]);
+        // pin the zone to UTC so the oracle is exact
+        let tz = host(&mut vm, "Ljava/util/TimeZone;", HostState::StrBuf("UTC".to_string()));
+        let _ = crate::jdk::call(&mut vm, SDF, "setTimeZone", "", &[h, tz]);
+
+        // civil oracle: days since epoch → y/m/d via the standard algorithm
+        fn civil(days: i64) -> (i64, i64, i64) {
+            let z = days + 719468;
+            let era = z.div_euclid(146097);
+            let doe = z.rem_euclid(146097);
+            let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+            let y = yoe + era * 400;
+            let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+            let mp = (5 * doy + 2) / 153;
+            let d = doy - (153 * mp + 2) / 5 + 1;
+            let m = if mp < 10 { mp + 3 } else { mp - 9 };
+            (if m <= 2 { y + 1 } else { y }, m, d)
+        }
+        let mut seed: u64 = 0x243F6A8885A308D3;
+        let mut next = move || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed
+        };
+        for round in 0..300u32 {
+            // span ±100 years around epoch
+            let ms = (next() % (200u64 * 365 * 86_400_000)) as i64 - 100 * 365 * 86_400_000;
+            let d = host(&mut vm, "Ljava/util/Date;", HostState::Millis(ms));
+            let r = crate::jdk::call(&mut vm, SDF, "format", "(Ljava/util/Date;)Ljava/lang/String;", &[h, d]);
+            let got = match r {
+                Ok(Some(Some(v))) => sv(&vm, v).unwrap_or_default(),
+                _ => panic!("format unresolved round {round}"),
+            };
+            let days = ms.div_euclid(86_400_000);
+            let secs = ms.rem_euclid(86_400_000) / 1000;
+            let (y, mo, dd) = civil(days);
+            let expect = format!(
+                "{:04}-{:02}-{:02} {:02}:{:02}:{:02}",
+                y, mo, dd,
+                secs / 3600, (secs / 60) % 60, secs % 60
+            );
+            assert_eq!(got, expect, "round {round} ms={ms}");
+        }
+    }
+}
+

@@ -53886,3 +53886,9 @@ TypeToken graphs depend on it). Sized as a design project, not a unit fix:
 the signature attribute lives in dex annotations, needs a parser plus
 ParameterizedType/TypeVariable/WildcardType host surfaces. Recorded deferred
 until an app-level failure demands it.
+
+cont.8305 (sdf format-oracle fuzz): 300 deterministic rounds of random millis
+spanning ±100y formatted yyyy-MM-dd HH:mm:ss in UTC match the civil-math
+inverse exactly — leap years, month lengths, seconds folding all green.
+Instantiate census observation this era: 3.00/4.00 allocs under the dense
+layout migration.
