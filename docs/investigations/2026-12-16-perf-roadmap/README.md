@@ -167,3 +167,39 @@ alternative to dense layout for part of the win.
   dense-layout step-1 shadow write per the implementation anchors. The
   invoke anatomy is thin enough now that tier-2 compilation is the
   structural jump after dense layout.
+
+## Progress log (cont.8258-8265 — dense line closed, invoke lane surgery)
+
+- **Dense object layout: CLOSED at step 2, read-path negative.** Step 1
+  shadow-write + step 2 authoritative read + step 2b per-callsite cache
+  all landed (flag-gated OFF). Honest measurement: dense read is
+  consistently ~15% SLOWER than the legacy canon+fields 2-hit path
+  (62.7-69.4 vs 76.7-78.3M insn/s, dev AND release profiles). The
+  per-callsite cache did not rescue it. Step 3 (legacy elimination)
+  deprioritized — it would force the slower read for memory savings
+  only. Infrastructure remains as correctness scaffolding. The iget
+  lane is closed to further optimization — the win was never there.
+- **Bench validity lesson**: interp_iget_loop_throughput measured the
+  never-written miss chain (36M) not the iget lane; corrected fixture
+  (write the field once) reads 76.75M. Baselines in perf-baseline.sh
+  updated; stderr-swallow bug in the script fixed (it never measured).
+- **Opcode census (feeder boot)**: invoke = 12% of instructions but
+  ~75-80% of TIME; iget+iput 21% of count but ~5% of time. The census
+  retroactively explains the dense-negative result: the iget lane was
+  never worth optimizing.
+- **AOT tier-1 coverage measured**: 3.2% of feeder boot methods compile
+  (1799 vs 54k rejects — rejects are exactly the invoke/field/new
+  families). Tier-2 trampoline design updated with milestones and the
+  register-spill correction (SSA vars are NOT memory-backed).
+- **Invoke lane surgery landed**: args Vec pooling (malloc/free per
+  invoke removed) + MCode unified cache (2 hits+3 clones → 1 hit+1
+  clone per frame). New bench interp_invoke_frame_lane_throughput
+  measures the interpreted-frame lane (252ns first reading) — the lane
+  ~97% of real methods take.
+- **Cost floors measured**: pthread recursive lock+unlock = 6.9ns —
+  vm_lock elision schemes not worth the soundness risk.
+- Post-gates queue: native-lane fat (vec![0i64] malloc + code reparse +
+  unconditional describe_method per compiled dispatch), INVOKE_PROBES
+  master gate (~20+ probe gates per invoke, est. 4-8% total), straggler
+  write migration completion, GC tuning sweep. All patches prepped in
+  ~/ovelo-work/perf-patch/.

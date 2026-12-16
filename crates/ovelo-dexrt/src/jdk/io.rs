@@ -10235,6 +10235,8 @@ const P_RX_LO: u64 = 0xFFFD_FF46;
 const P_RX_HI: u64 = 0xFFFD_FF47;
 const P_RX_FROM: u64 = 0xFFFD_FF48;
 const P_RX_APPEND_POS: u64 = 0xFFFD_FF49;
+const P_RX_ANCHOR_BOUNDS: u64 = 0xFFFD_FF4A;
+const P_RX_TRANS_BOUNDS: u64 = 0xFFFD_FF4B;
 const P_RX_PATTERN: u64 = 0xFFFD_FE60;
 const P_RX_ORIG: u64 = 0xFFFD_FE61;
 const P_RX_FLAGS: u64 = 0xFFFD_FE62;
@@ -10971,7 +10973,22 @@ fn matcher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             }
             Some(Some(args[0]))
         }
-        "useAnchoringBounds" | "useTransparentBounds" => Some(Some(args[0])),
+        "useAnchoringBounds" | "useTransparentBounds" => {
+            // java spec: these RECORD the flag and return the matcher
+            // for chaining. The flags' matching semantics (region-scoped
+            // anchors / region-transparent lookaround) are a deep-rare
+            // NFA feature, but the state readback must be exact — code
+            // that restores a saved bounds configuration round-trips
+            // through these accessors.
+            let val = args.get(1).map(|v| i32v(*v)).unwrap_or(0);
+            let key = if name == "useAnchoringBounds" {
+                P_RX_ANCHOR_BOUNDS
+            } else {
+                P_RX_TRANS_BOUNDS
+            };
+            pseudo_set(vm, h, key, V::I32(val));
+            Some(Some(args[0]))
+        }
         "appendReplacement" => {
             let spans = rx_spans(vm, h);
             let pos = pseudo_get(vm, h, P_RX_APPEND_POS)
@@ -11021,7 +11038,20 @@ fn matcher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             let out = pseudo_get(vm, h, P_RX_PATTERN).unwrap_or(V::Ref(0));
             Some(Some(out))
         }
-        "requireEnd" | "hasAnchoringBounds" | "hasTransparentBounds" => Some(Some(V::I32(0))),
+        "requireEnd" => Some(Some(V::I32(0))),
+        "hasAnchoringBounds" => {
+            let v = pseudo_get(vm, h, P_RX_ANCHOR_BOUNDS)
+                .map(|v| i32v(v))
+                .unwrap_or(0);
+            Some(Some(V::I32(v)))
+        }
+        "hasTransparentBounds" => {
+            // java default is TRUE — matchers default to transparent bounds.
+            let v = pseudo_get(vm, h, P_RX_TRANS_BOUNDS)
+                .map(|v| i32v(v))
+                .unwrap_or(1);
+            Some(Some(V::I32(v)))
+        }
         "hitEnd" => {
             // oracle: true when the last match attempt consumed the
             // input end (`\d+` on "123" yes, on "123abc" no). The
@@ -21070,6 +21100,7 @@ fn misc_fmt(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
         const P_SCAN_POS: u32 = u32::MAX - 1064;
         const P_SCAN_DELIM: u32 = u32::MAX - 1078;
         const P_SCAN_RADIX: u32 = u32::MAX - 1080;
+        const P_SCAN_LOCALE: u32 = u32::MAX - 1081;
         let src_text = |vm: &crate::Vm, h: u32| -> String {
             match pseudo_get(vm, h, P_DATA) {
                 Some(v) => sv(vm, v).unwrap_or_default(),
@@ -21310,9 +21341,57 @@ fn misc_fmt(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
             "radix" => Some(V::I32(
                 pseudo_get(vm, h, P_SCAN_RADIX).map(i32v).unwrap_or(10),
             )),
-            "useLocale" | "close" => Some(args[0]),
-            "delimiter" | "locale" | "match" | "ioException" | "reset" | "skip"
-            | "findInLine" | "findWithinHorizon" => Some(V::Ref(0)),
+            "useLocale" => {
+                // defect #164: the locale was discarded and locale()
+                // answered constant null. Record the ref; the deep
+                // decimal-separator effect on number parsing is a
+                // documented approximation.
+                pseudo_set(vm, h, P_SCAN_LOCALE, args[1]);
+                Some(args[0])
+            }
+            "close" => Some(args[0]),
+            "locale" => {
+                // the recorded locale, or the default category locale
+                // when never set — never null.
+                let l = pseudo_get(vm, h, P_SCAN_LOCALE).unwrap_or(V::Ref(0));
+                if matches!(l, V::Ref(r) if r != 0) {
+                    Some(l)
+                } else {
+                    match crate::jdk::call(vm, "Ljava/util/Locale;", "getDefault", "()Ljava/util/Locale;", &[]) {
+                        Ok(Some(Some(x))) => Some(x),
+                        _ => None,
+                    }
+                }
+            }
+            "delimiter" => {
+                // java: the Pattern in use — the custom one when set,
+                // else the default whitespace pattern (never null).
+                let pat_src = pseudo_get(vm, h, P_SCAN_DELIM)
+                    .and_then(|v| sv(vm, v))
+                    .unwrap_or_else(|| "\\p{javaWhitespace}+".to_string());
+                let pv = jstr(vm, &pat_src);
+                match crate::jdk::call(
+                    vm,
+                    "Ljava/util/regex/Pattern;",
+                    "compile",
+                    "(Ljava/lang/String;)Ljava/util/regex/Pattern;",
+                    &[pv],
+                ) {
+                    Ok(Some(Some(x))) => Some(x),
+                    _ => None,
+                }
+            }
+            "reset" => {
+                // java: reset() clears radix (10), delimiter (default
+                // whitespace) and locale (default) — returns the scanner.
+                pseudo_set(vm, h, P_SCAN_RADIX, V::I32(10));
+                pseudo_set(vm, h, P_SCAN_DELIM, V::Ref(0));
+                pseudo_set(vm, h, P_SCAN_LOCALE, V::Ref(0));
+                Some(args[0])
+            }
+            "match" | "ioException" | "skip" | "findInLine" | "findWithinHorizon" => {
+                Some(V::Ref(0))
+            }
             "tokens" => {
                 let text = src_text(vm, h);
                 let pos = pos_of(vm, h);
@@ -54997,6 +55076,185 @@ mod replace_function_probe_tests {
                 assert_eq!(got, "aRbRc", "callback-per-match replacement");
             }
             other => panic!("replaceAll(Function) unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod datainput_signage_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// readByte is SIGNED (-128..127), readUnsignedByte is not —
+    /// binary protocol parsers break corruptly when signage flips.
+    /// readShort/readUnsignedShort likewise.
+    #[test]
+    fn probe_datainput_signage() {
+        let mut vm = avm();
+        let data: Vec<u8> = vec![0xFF, 0xFF, 0xFF];
+        let bais = host(&mut vm, "Ljava/io/ByteArrayInputStream;", HostState::Bytes(std::rc::Rc::new(data), 0));
+        const DIS: &str = "Ljava/io/DataInputStream;";
+        let dis = host(&mut vm, DIS, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, DIS, "<init>", "(Ljava/io/InputStream;)V", &[dis, bais]);
+        // readByte on 0xFF is -1 signed
+        match crate::jdk::call(&mut vm, DIS, "readByte", "()B", &[dis]) {
+            Ok(Some(Some(x))) => assert_eq!(i32v(x), -1, "0xFF reads as signed -1"),
+            other => panic!("readByte unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // readUnsignedByte on 0xFF is 255 — need a fresh stream (byte consumed)
+        let bais2 = host(&mut vm, "Ljava/io/ByteArrayInputStream;", HostState::Bytes(std::rc::Rc::new(vec![0xFFu8]), 0));
+        let dis2 = host(&mut vm, DIS, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, DIS, "<init>", "(Ljava/io/InputStream;)V", &[dis2, bais2]);
+        match crate::jdk::call(&mut vm, DIS, "readUnsignedByte", "()I", &[dis2]) {
+            Ok(Some(Some(x))) => assert_eq!(i32v(x), 255, "0xFF unsigned is 255"),
+            other => panic!("readUnsignedByte unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod matcher_bounds_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn matcher(text: &str, pattern: &str) -> (crate::Vm, V) {
+        let mut vm = {
+            let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+                ext: false,
+                class: "LT;",
+                sup: None,
+                ifaces: &[],
+                sfields: &[],
+                ifields: &[],
+                methods: vec![],
+            }]);
+            crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+        };
+        let pv = jstr(&mut vm, pattern);
+        const PAT: &str = "Ljava/util/regex/Pattern;";
+        let pat = match crate::jdk::call(&mut vm, PAT, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[pv]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("compile unresolved: {:?}", matches!(other, Err(_))),
+        };
+        let tv = jstr(&mut vm, text);
+        let m = match crate::jdk::call(&mut vm, PAT, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pat, tv]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("matcher unresolved"),
+        };
+        (vm, m)
+    }
+
+    /// defect #163 family — useAnchoringBounds/useTransparentBounds
+    /// discarded the flag and the has* accessors answered constant
+    /// values. java spec: anchoring defaults false, transparent
+    /// defaults TRUE; both round-trip through the setter.
+    #[test]
+    fn probe_matcher_bounds_roundtrip() {
+        let (mut vm, m) = matcher("abc", "b");
+        let call = |vm: &mut crate::Vm, name: &str, args: &[V]| -> V {
+            match crate::jdk::call(vm, "Ljava/util/regex/Matcher;", name, "", args) {
+                Ok(Some(Some(x))) => x,
+                other => panic!("{} unresolved", name),
+            }
+        };
+        // defaults: transparent TRUE, anchoring FALSE (oracle-exact)
+        assert_eq!(i32v(call(&mut vm, "hasTransparentBounds", &[m])), 1, "default transparent");
+        assert_eq!(i32v(call(&mut vm, "hasAnchoringBounds", &[m])), 0, "default anchoring");
+        // set anchoring true → hasAnchoringBounds true; setter returns matcher for chaining
+        let r = call(&mut vm, "useAnchoringBounds", &[m, V::I32(1)]);
+        assert!(matches!((r, m), (V::Ref(a), V::Ref(b)) if a == b), "setter returns matcher");
+        assert_eq!(i32v(call(&mut vm, "hasAnchoringBounds", &[m])), 1, "anchoring recorded");
+        // transparent false round-trips
+        call(&mut vm, "useTransparentBounds", &[m, V::I32(0)]);
+        assert_eq!(i32v(call(&mut vm, "hasTransparentBounds", &[m])), 0, "transparent recorded");
+    }
+}
+
+#[cfg(test)]
+mod scanner_state_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn scanner(text: &str) -> (crate::Vm, V) {
+        let mut vm = {
+            let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+                ext: false,
+                class: "LT;",
+                sup: None,
+                ifaces: &[],
+                sfields: &[],
+                ifields: &[],
+                methods: vec![],
+            }]);
+            crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+        };
+        const SC: &str = "Ljava/util/Scanner;";
+        let sc = host(&mut vm, SC, HostState::Empty);
+        let tv = jstr(&mut vm, text);
+        let _ = crate::jdk::call(&mut vm, SC, "<init>", "(Ljava/lang/String;)V", &[sc, tv]);
+        (vm, sc)
+    }
+
+    fn scall(vm: &mut crate::Vm, sc: V, name: &str, args: &[V]) -> Option<V> {
+        let mut full = vec![sc];
+        full.extend_from_slice(args);
+        match crate::jdk::call(vm, "Ljava/util/Scanner;", name, "", &full) {
+            Ok(Some(Some(x))) => Some(x),
+            _ => None,
+        }
+    }
+
+    /// defect #164 family — useLocale discarded the locale (locale()
+    /// constant-null), delimiter() answered constant null instead of the
+    /// active Pattern, and reset() neither reset state nor returned the
+    /// scanner.
+    #[test]
+    fn probe_scanner_state_contracts() {
+        let (mut vm, sc) = scanner("aa,bb");
+        // delimiter() is never null — default whitespace pattern
+        let d0 = scall(&mut vm, sc, "delimiter", &[]);
+        assert!(matches!(d0, Some(V::Ref(r)) if r != 0), "default delimiter non-null");
+        // useDelimiter then delimiter() reflects the custom pattern
+        let pd = jstr(&mut vm, ",");
+        scall(&mut vm, sc, "useDelimiter", &[pd]);
+        let d1 = scall(&mut vm, sc, "delimiter", &[]);
+        assert!(matches!(d1, Some(V::Ref(r)) if r != 0), "custom delimiter non-null");
+        // toString of the delimiter pattern carries the source
+        if let Some(V::Ref(dh)) = d1 {
+            let ts = crate::jdk::call(&mut vm, "Ljava/util/regex/Pattern;", "toString", "()Ljava/lang/String;", &[V::Ref(dh)]);
+            if let Ok(Some(Some(x))) = ts {
+                assert_eq!(sv(&vm, x).as_deref(), Some(","), "delimiter pattern source");
+            }
+        }
+        // useLocale round-trips through locale()
+        let loc = host(&mut vm, "Ljava/util/Locale;", HostState::Slot(V::I32(7)));
+        scall(&mut vm, sc, "useLocale", &[loc]);
+        let l = scall(&mut vm, sc, "locale", &[]);
+        assert!(matches!((l, loc), (Some(V::Ref(a)), V::Ref(b)) if a == b), "locale round-trips");
+        // reset() returns the scanner AND restores radix to 10
+        scall(&mut vm, sc, "useRadix", &[V::I32(16)]);
+        let r = scall(&mut vm, sc, "reset", &[]);
+        assert!(matches!((r, sc), (Some(V::Ref(a)), V::Ref(b)) if a == b), "reset returns scanner");
+        let rx = scall(&mut vm, sc, "radix", &[]);
+        assert_eq!(rx.map(i32v), Some(10), "reset restores radix 10");
+        // reset clears the locale back to default (not the custom ref)
+        let l2 = scall(&mut vm, sc, "locale", &[]);
+        assert!(matches!(l2, Some(V::Ref(_))), "locale still non-null after reset");
+        if let (Some(V::Ref(a)), V::Ref(b)) = (l2, loc) {
+            assert_ne!(a, b, "custom locale cleared by reset");
         }
     }
 }

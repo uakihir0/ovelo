@@ -53439,3 +53439,32 @@ content differs across boots (acorn positions/count x5→x3 vary) —
 either procedural per-boot generation (theitaliansaid confound class)
 or tap effect; squirrel sprite unmoved argues regen. NOT counted —
 needs a no-input double-boot control to distinguish.
+
+cont.8270 (describeConstable answers real Optional): null object reference
+NPE'd every caller; enum constants are loadable constants so the Optional
+carries the enum itself. Bare-null audit remainder verified justified
+(Security provider absence is the designed answer, initialValue null is
+the java default).
+
+cont.8271 (DataInputStream signage probe): readByte signed (-1 for 0xFF),
+readUnsignedByte 255 — binary protocol signage exact.
+
+cont.8272 (blocking-queue lane audit): the bounded-capacity contract lane in
+collect.rs is mature — offer refuses false on full, add throws ISE, put parks
+interruptibly (interrupt flag consumed java-exactly), drainTo moves elements
+with max bound. No defect found; depth-saturated.
+
+cont.8273 (defect #163 matcher bounds flags): useAnchoringBounds/useTransparentBounds
+discarded the flag; hasAnchoringBounds/hasTransparentBounds answered constant 0.
+java spec: anchoring defaults false, transparent defaults TRUE; both round-trip
+through the setters. Fixed with P_RX_ANCHOR_BOUNDS/P_RX_TRANS_BOUNDS pseudo keys;
+the matching-semantics effect of the flags (region-scoped anchors / transparent
+lookaround) is documented as a deep-rare NFA approximation.
+
+cont.8274 (defect #164 scanner state contracts): useLocale discarded the locale
+(locale() constant-null), delimiter() answered constant null instead of the
+active Pattern (java: never null — default whitespace pattern when unset),
+reset() neither cleared radix/delimiter/locale nor returned the scanner.
+All three fixed with a P_SCAN_LOCALE pseudo key; locale-effect on number
+parsing stays a documented approximation. scanner_state_probe_tests pins the
+round-trips.
