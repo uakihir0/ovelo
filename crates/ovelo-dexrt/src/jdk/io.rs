@@ -5847,6 +5847,69 @@ fn idn_to_unicode(name: &str) -> String {
         .join(".")
 }
 
+/// Posix permission bits → a java Set of PosixFilePermission enum
+/// constants (OWNER_READ … OTHERS_EXECUTE in bit order 8..0).
+fn posix_perm_set(vm: &mut Vm, mode: u32) -> V {
+    const NAMES: [&str; 9] = [
+        "OWNER_READ",
+        "OWNER_WRITE",
+        "OWNER_EXECUTE",
+        "GROUP_READ",
+        "GROUP_WRITE",
+        "GROUP_EXECUTE",
+        "OTHERS_READ",
+        "OTHERS_WRITE",
+        "OTHERS_EXECUTE",
+    ];
+    let mut items = Vec::new();
+    for (bit, n) in NAMES.iter().enumerate() {
+        if mode & (0o400 >> bit) != 0 {
+            let c = crate::jdk::lang::enum_const(vm, "Ljava/nio/file/attribute/PosixFilePermission;", n);
+            items.push(c);
+        }
+    }
+    host(vm, "Ljava/util/HashSet;", HostState::List(items))
+}
+
+/// Reverse of `posix_perm_set` — set elements carry their enum ordinal
+/// in the name slot; map each known constant back to its bit.
+fn posix_perms_to_mode(vm: &Vm, set_v: V) -> u32 {
+    const NAMES: [&str; 9] = [
+        "OWNER_READ",
+        "OWNER_WRITE",
+        "OWNER_EXECUTE",
+        "GROUP_READ",
+        "GROUP_WRITE",
+        "GROUP_EXECUTE",
+        "OTHERS_READ",
+        "OTHERS_WRITE",
+        "OTHERS_EXECUTE",
+    ];
+    let mut mode = 0u32;
+    if let V::Ref(h) = set_v {
+        let items: Vec<V> = match vm.heap.get(h) {
+            Some(Obj::Host { state: HostState::List(l), .. }) => l.clone(),
+            Some(Obj::Host { state: HostState::Iter(items, _), .. }) => (**items).clone(),
+            _ => Vec::new(),
+        };
+        for item in items {
+            if let V::Ref(eh) = item {
+                let nm = match vm.heap.get(eh) {
+                    Some(Obj::Host { state: HostState::StrBuf(n), .. }) => n.clone(),
+                    Some(Obj::Host { .. }) => pseudo_get(vm, eh, P_DATA)
+                        .and_then(|v| sv(vm, v))
+                        .unwrap_or_default(),
+                    _ => String::new(),
+                };
+                if let Some(bit) = NAMES.iter().position(|n| *n == nm) {
+                    mode |= 0o400 >> bit;
+                }
+            }
+        }
+    }
+    mode
+}
+
 fn glob_to_regex(pat: &str) -> String {
     let mut out = String::from("^");
     let b: Vec<char> = pat.chars().collect();
@@ -9834,6 +9897,41 @@ fn nio_file_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<
                     return Err(vm.throw_builtin("Ljava/io/IOException;", "file operation failed"));
                 }
                 Some(args.get(1).copied().unwrap_or(V::Ref(0)))
+            }
+            "getPosixFilePermissions" => {
+                // defect #207: unimplemented — tar/unzip libs
+                // (commons-compress et al) round-trip permission bits
+                // through this surface.
+                let guest = path_at(0).unwrap_or_default();
+                let mode = std::fs::symlink_metadata(fspath(vm, &guest))
+                    .map(|m| {
+                        #[cfg(unix)]
+                        {
+                            use std::os::unix::fs::MetadataExt;
+                            m.mode() & 0o777
+                        }
+                        #[cfg(not(unix))]
+                        {
+                            0o644
+                        }
+                    })
+                    .unwrap_or(0);
+                Some(posix_perm_set(vm, mode))
+            }
+            "setPosixFilePermissions" => {
+                let guest = path_at(0).unwrap_or_default();
+                let mode = posix_perms_to_mode(vm, args.get(1).copied().unwrap_or(V::Ref(0)));
+                let hp = fspath(vm, &guest);
+                #[cfg(unix)]
+                {
+                    use std::os::unix::fs::PermissionsExt;
+                    if std::fs::set_permissions(&hp, std::fs::Permissions::from_mode(mode)).is_err() {
+                        return Err(throw_fs(vm, "Ljava/io/IOException;", "chmod failed"));
+                    }
+                }
+                let _ = mode;
+                // java returns the path.
+                args.first().copied().map(Some).unwrap_or(Some(V::Ref(0)))
             }
             "exists" | "notExists" | "isDirectory" | "isRegularFile" => {
                 let p = path_at(0).map(|p| fspath(vm, &p)).unwrap_or_default();
@@ -57775,6 +57873,61 @@ mod charset_roundtrip_fuzz_tests {
                 assert_eq!(back, text, "{cs} round-trip broke {text:?} → {back:?}");
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod posix_perms_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    static CTR: AtomicU64 = AtomicU64::new(0);
+
+    /// defect #207 — Files.getPosixFilePermissions/setPosixFilePermissions
+    /// unimplemented.
+    #[test]
+    fn probe_posix_permissions() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const FILES: &str = "Ljava/nio/file/Files;";
+        // fixture file through the sandbox-resolved path
+        let id = CTR.fetch_add(1, Ordering::SeqCst);
+        let rel = format!("posix-probe-{}-{id}.bin", std::process::id());
+        let pj = jstr(&mut vm, &rel);
+        let empty_args = arr(&mut vm, "Ljava/lang/String;", vec![]);
+        let path_v = match crate::jdk::call(&mut vm, "Ljava/nio/file/Paths;", "get", "(Ljava/lang/String;[Ljava/lang/String;)Ljava/nio/file/Path;", &[pj, empty_args]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("Paths.get unresolved"),
+        };
+        let one_byte = arr(&mut vm, "B", vec![V::I32(65)]);
+        let _ = crate::jdk::call(&mut vm, FILES, "write", "", &[path_v, one_byte]);
+        // set 0755 then read back
+        let mode755 = super::posix_perm_set(&mut vm, 0o755);
+        let r = crate::jdk::call(&mut vm, FILES, "setPosixFilePermissions", "", &[path_v, mode755]);
+        assert!(matches!(r, Ok(Some(_))), "setPosixFilePermissions unresolved");
+        let got = crate::jdk::call(&mut vm, FILES, "getPosixFilePermissions", "", &[path_v]);
+        let mode = match got {
+            Ok(Some(Some(v))) => super::posix_perms_to_mode(&vm, v),
+            _ => panic!("getPosixFilePermissions unresolved"),
+        };
+        assert_eq!(mode, 0o755, "round-trip must preserve bits");
+        // and the host file really carries them
+        let hp = super::fspath(&vm, &rel);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::MetadataExt;
+            assert_eq!(std::fs::metadata(&hp).unwrap().mode() & 0o777, 0o755);
+        }
+        let _ = std::fs::remove_file(&hp);
     }
 }
 

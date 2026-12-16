@@ -54092,3 +54092,8 @@ encode→decode round-trips per charset (UTF-8/ISO-8859-1/US-ASCII) all
 byte-exact — the charset machinery is sound end-to-end.
 
 cont.8326 (compat.md currency): defects 196→206.
+
+cont.8327 (defect #207 posix permissions): Files.getPosixFilePermissions/
+setPosixFilePermissions unimplemented — tar/unzip libs round-trip permission
+bits through this surface. Real mode-bit mapping both directions, chmod
+applied to the host file, pinned end-to-end.
