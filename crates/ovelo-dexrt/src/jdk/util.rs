@@ -68,6 +68,7 @@ const P_DEP_FN: u32 = u32::MAX - 1074;
 const P_STREAM_SORTDEF: u32 = u32::MAX - 1104;
 const P_STREAM_SORTCMP: u32 = u32::MAX - 1105;
 const P_STREAM_BUILT: u32 = u32::MAX - 1130;
+const P_STREAM_CONSUMED: u32 = u32::MAX - 7038;
 // Summary-statistics accumulation state. Pseudo fields rather than
 // HostState: a dex subclass of IntSummaryStatistics instantiates as
 // Obj::Instance, and the inherited accept/getCount chain must persist
@@ -2569,6 +2570,29 @@ pub(crate) fn call(
                 | "summaryStatistics" | "takeWhile" | "dropWhile"
                 | "iterator0" | "spliterator" => {
                     let this = args.first().copied().unwrap_or(V::Ref(0));
+                    // java: streams are single-consumption — every
+                    // operation (terminal AND intermediate) on an
+                    // already-consumed stream throws IllegalStateException
+                    // (defect #162: silent re-consumption answered empty/
+                    // repeated results instead of crashing the reuse bug).
+                    // close/query-only metadata ops are exempt per spec.
+                    if !matches!(name, "close" | "onClose" | "isParallel" | "sequential" | "parallel" | "unordered") {
+                        if let V::Ref(th) = this {
+                            if matches!(pseudo_get(vm, th, P_STREAM_CONSUMED), Some(V::I32(1))) {
+                                return Err(vm.throw_builtin(
+                                    "Ljava/lang/IllegalStateException;",
+                                    "stream has already been operated upon or closed",
+                                ));
+                            }
+                        }
+                        // terminal ops consume; intermediates produce a
+                        // fresh stream so the source must be marked
+                        // consumed too (java: operating the source after
+                        // ANY operation is illegal).
+                        if let V::Ref(th) = this {
+                            pseudo_set(vm, th, P_STREAM_CONSUMED, V::I32(1));
+                        }
+                    }
                     // Java performs Objects.requireNonNull on the mapper
                     // inside the flatMap/mapMulti method bodies — the NPE
                     // therefore fires BEFORE any deferred sorted comparator

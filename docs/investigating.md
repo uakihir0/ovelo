@@ -53332,3 +53332,11 @@ cont.8260 (constant-answer audit dry-run + compat.md refresh): bare
 constant-stand-in scan across java.* lanes netted #159/#160; remaining
 constants verified legitimately constant for the runtime model
 (CloseGuard stock-device false, nonfair locks, unbroken barriers).
+
+cont.8261 (defect #162 — stream single-consumption contract enforced):
+re-consuming a stream silently re-answered instead of throwing
+IllegalStateException — stream-reuse bugs in app code masked as wrong
+data instead of crashing like on device. All operations (terminal AND
+intermediate) now consume; close/metadata ops exempt per spec. Two
+pre-existing tests encoded the illegal reuse themselves (sum+average on
+one stream) — updated to java-exact fresh-stream usage.

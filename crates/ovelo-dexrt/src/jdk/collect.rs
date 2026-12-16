@@ -12699,13 +12699,19 @@ mod park_drain_tests {
             ext: false, class: "Ltest/T;", sup: None, ifaces: &[], sfields: &[], ifields: &[], methods: vec![],
         }]);
         let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
-        let nums: Vec<V> = (1..=4).map(|k| crate::jdk::boxed_integer(&mut vm, k)).collect();
-        let st = crate::jdk::host(&mut vm, "Ljava/util/stream/IntStream;", crate::value::HostState::List(nums));
+        let mkst = |vm: &mut crate::Vm| {
+            let nums: Vec<V> = (1..=4).map(|k| crate::jdk::boxed_integer(vm, k)).collect();
+            crate::jdk::host(vm, "Ljava/util/stream/IntStream;", crate::value::HostState::List(nums))
+        };
+        // java: streams are single-consumption — a fresh stream per
+        // terminal operation (the earlier reuse was itself illegal java).
+        let st = mkst(&mut vm);
         match crate::jdk::call(&mut vm, "Ljava/util/stream/IntStream;", "sum", "", &[st]) {
             Ok(Some(Some(V::I32(10)))) => {}
             _ => panic!("IntStream.sum must be 10"),
         }
         // average() → OptionalDouble bearing 2.5
+        let st = mkst(&mut vm);
         match crate::jdk::call(&mut vm, "Ljava/util/stream/IntStream;", "average", "", &[st]) {
             Ok(Some(Some(V::Ref(h)))) => {
                 match vm.heap.get(h) {
@@ -12718,6 +12724,7 @@ mod park_drain_tests {
             _ => panic!("average unresolved"),
         }
         // boxed() re-mints an equivalent stream
+        let st = mkst(&mut vm);
         match crate::jdk::call(&mut vm, "Ljava/util/stream/IntStream;", "boxed", "", &[st]) {
             Ok(Some(Some(b))) => match crate::jdk::call(&mut vm, "Ljava/util/stream/Stream;", "count", "", &[b]) {
                 Ok(Some(Some(V::I64(4)))) => {}
@@ -12769,9 +12776,10 @@ mod park_drain_tests {
         // predicate they yield empty/full streams rather than falling
         // to the placeholder. (Predicate-driven behavior is covered by
         // the same test/test pathway as filter.)
-        let items: Vec<V> = (0..4).map(|k| crate::jdk::boxed_integer(&mut vm, k)).collect();
-        let st = crate::jdk::host(&mut vm, "Ljava/util/stream/Stream;", crate::value::HostState::List(items));
         for (nm, want) in [("takeWhile", 0i64), ("dropWhile", 4i64)] {
+            // java: single-consumption — a fresh stream per operation
+            let items: Vec<V> = (0..4).map(|k| crate::jdk::boxed_integer(&mut vm, k)).collect();
+            let st = crate::jdk::host(&mut vm, "Ljava/util/stream/Stream;", crate::value::HostState::List(items));
             match crate::jdk::call(&mut vm, sc, nm, "", &[st, V::Ref(0)]) {
                 Ok(Some(Some(s2))) => match crate::jdk::call(&mut vm, sc, "count", "", &[s2]) {
                     Ok(Some(Some(V::I64(n)))) => assert_eq!(n, want, "{nm}"),
@@ -25449,6 +25457,51 @@ mod invokeall_probe_tests {
             }
             _ => panic!("invokeAll empty unresolved"),
         }
+    }
+}
+
+#[cfg(test)]
+mod stream_consumed_contract_tests {
+    use crate::jdk::*;
+    use crate::value::HostState;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// java: a stream can be consumed exactly once — any operation after
+    /// a terminal operation throws IllegalStateException. This is THE
+    /// contract stream-rewriting helper methods depend on: reuse bugs in
+    /// app code must surface as crashes, not silent empty results.
+    #[test]
+    fn probe_stream_consumed_once() {
+        let mut vm = avm();
+        let items: Vec<V> = ["a", "b"].iter().map(|t| jstr(&mut vm, t)).collect();
+        let list = host(&mut vm, "Ljava/util/ArrayList;", HostState::List(items));
+        let stream = match crate::jdk::call(&mut vm, "Ljava/util/ArrayList;", "stream", "()Ljava/util/stream/Stream;", &[list]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("stream unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        let sc = crate::jdk::class_of(&vm, stream);
+        // terminal op
+        let first = crate::jdk::call(&mut vm, &sc, "count", "()J", &[stream]);
+        match first {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v), 2, "first count"),
+            _ => panic!("count unresolved"),
+        }
+        // second terminal op on the SAME stream — must throw
+        let second = crate::jdk::call(&mut vm, &sc, "count", "()J", &[stream]);
+        assert!(second.is_err(), "consumed stream re-consumption throws");
     }
 }
 
