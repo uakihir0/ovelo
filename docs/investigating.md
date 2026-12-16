@@ -52371,3 +52371,16 @@ counts, isolation is mandatory. Audited all 71 production unwrap/panic
 sites in jdk lanes: every input-dependent site is guarded, the rest are
 mutex-poison-only or logically-unreachable — no live VM-crash defect.
 AGENTS.md gained the conflict-marker automation lesson.
+
+cont.8054 — probe negatives batch: de.huepping.wortmuehle — STUNNING
+fidelity compose word-game render (3x3 letter grid with point
+subscripts, connection lines, letter-tile shadows, score chips) but
+ZERO interaction: clickview hit=false on all buttons (compose),
+coordinate taps on letter tiles produce no selection state, Enter no
+effect. Not counted — the prettiest compose-wedge specimen yet.
+nl.hansdezwart.bgclock — correct dual-clock render incl. upside-down
+top clock (intentional rotation correct!) but taps never start either
+timer. compose/custom wedge. Not counted.
+org.billthefarmer.print — help/about screen renders perfectly
+(markdown help text with hyperlinks!) but the app is a print/sharing
+utility with no self-contained interactive flow to verify. Not counted.
