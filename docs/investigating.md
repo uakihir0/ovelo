@@ -53533,3 +53533,10 @@ framework surface (parallel session territory) or spec-correct defaults
 - write_instance_field canon hardening: canonicalization now happens inside the centralized writer itself (idempotent/cached), so production callers can pass either raw or canonical field indexes safely.
 - Straggler production write lanes migrated to the centralized writer: view margin/layout-param copy loops, AlertController button linking, BoringLayout Metrics width, RectF matrix writes, and the decrement fast path. This completes the centralization sweep across the audited production lanes.
 - Regression gate strengthened: `tools/perf-baseline.sh` now runs benches sequentially (cargo otherwise runs them in parallel and distortions reach 2x), adds the interpreted-frame invoke lane, and rebaselines to dense 94.0M / iget 82.0M / invoke 267ns / frame 232ns. Current idle-machine reading: dense 94.8M, iget 86.5M, invoke 255ns, frame 223ns — gate green.
+
+cont.8278 (URI.relativize healthy pin): the initial pin expectation was wrong —
+java relativize strips exact path prefixes ONLY, no "../" ascent (unlike
+filesystem relpath). The implementation was already oracle-exact: prefix
+strip on segment boundaries, non-prefix/scheme-mismatch returns the target
+unchanged. Corrected pin now locks the real contract incl. the segment-
+boundary rule (/a/b does not strip inside /a/bc).

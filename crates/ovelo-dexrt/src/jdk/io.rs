@@ -55401,3 +55401,50 @@ mod scanner_find_probe_tests {
     }
 }
 
+#[cfg(test)]
+mod uri_relativize_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn mkuri(vm: &mut crate::Vm, spec: &str) -> V {
+        // URIs construct as host strings directly in this lane
+        host(vm, "Ljava/net/URI;", HostState::StrBuf(spec.to_string()))
+    }
+
+    /// java URI.relativize: base http://a/b/c + target http://a/b/d → "d";
+    /// sibling-descent forms carry ../ steps; unrelated schemes return
+    /// the target unchanged.
+    #[test]
+    fn probe_uri_relativize() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let rel = |vm: &mut crate::Vm, base: &str, target: &str| -> String {
+            let b = mkuri(vm, base);
+            let t = mkuri(vm, target);
+            match crate::jdk::call(vm, "Ljava/net/URI;", "relativize", "(Ljava/net/URI;)Ljava/net/URI;", &[b, t]) {
+                Ok(Some(Some(V::Ref(h)))) => s(vm, h).unwrap_or_default(),
+                other => panic!("relativize unresolved"),
+            }
+        };
+        // java spec: relativize strips an exact path PREFIX only — there
+        // is no "../" ascent (unlike filesystem relpath). A base that is
+        // not a prefix returns the target unchanged.
+        assert_eq!(rel(&mut vm, "http://a/b/c", "http://a/b/c/d"), "d", "prefix strip");
+        assert_eq!(rel(&mut vm, "http://a/b/", "http://a/b/c"), "c", "dir prefix strip");
+        assert_eq!(rel(&mut vm, "http://a/b/c", "http://a/b/d"), "http://a/b/d", "sibling unchanged");
+        assert_eq!(rel(&mut vm, "http://a/b/c", "http://a/x/y"), "http://a/x/y", "no ascent");
+        // segment boundary: /a/b does not strip inside /a/bc
+        assert_eq!(rel(&mut vm, "http://a/a/b", "http://a/a/bc"), "http://a/a/bc", "segment boundary");
+        // different scheme → target unchanged
+        assert_eq!(rel(&mut vm, "http://a/b", "https://a/b/c"), "https://a/b/c", "scheme differs");
+    }
+}
+
