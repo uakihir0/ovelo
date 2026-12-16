@@ -203,3 +203,10 @@ alternative to dense layout for part of the win.
   master gate (~20+ probe gates per invoke, est. 4-8% total), straggler
   write migration completion, GC tuning sweep. All patches prepped in
   ~/ovelo-work/perf-patch/.
+- 2026-12-17 cont.8274: native dispatch lane slimmed (nreg pooling,
+  args recycling, lazy trap-site formatting) + write centralization
+  completed. Sequential bench methodology fixed — cargo runs ignored
+  benches in parallel by default, which inflated frame readings up to
+  2x. Current: compiled invoke 255-267ns, interpreted-frame invoke
+  223-232ns. perf-baseline.sh now measures sequentially and gates the
+  frame lane too. Gates r53 24/24 green.

@@ -2027,11 +2027,7 @@ fn boring_call(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &[V]) -> O
                         .field_index_of("Landroid/text/BoringLayout$Metrics;", "width")
                         .map(|g| vm.canon_field(g))
                     {
-                        if let Some(Obj::Host { fields, .. } | Obj::Instance { fields, .. }) =
-                            vm.heap.get_mut(h)
-                        {
-                            fields.insert(f, V::I32(w as i32));
-                        }
+                        vm.write_instance_field(h, f, V::I32(w as i32));
                     }
                 }
                 return Some(Some(mh));

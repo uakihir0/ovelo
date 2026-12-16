@@ -3708,11 +3708,7 @@ fn mat_rectf_write(vm: &mut Vm, h: u32, l: f32, t: f32, r: f32, b: f32) {
             .field_index_of("Landroid/graphics/RectF;", name)
             .map(|g| vm.canon_field(g))
         {
-            if let Some(Obj::Instance { fields, .. } | Obj::Host { fields, .. }) =
-                vm.heap.get_mut(h)
-            {
-                fields.insert(f, V::F32(v));
-            }
+            vm.write_instance_field(h, f, V::F32(v));
         }
     }
 }

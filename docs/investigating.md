@@ -53516,3 +53516,11 @@ logging config check depends on was broken. getLevel now returns the exact
 level object last set (java object identity, new pseudo key u32::MAX-7037),
 falling back to default INFO. jul_level_probe_tests pins the round-trip and
 the isLoggable interaction.
+
+## cont.8274 — native dispatch lane slimmed; write centralization completed; perf gate made sequential
+
+- Gate suite r53: **24/24 first-try green**, covering write centralization, dense infrastructure, args pooling, and MCode unification.
+- Native (compiled) dispatch lane: pooled the i64 register file (`nreg_pool`), recycled the invoke args vec, and made trap-site `describe_method` lazy instead of formatting a string on every compiled dispatch. Sequential measurements: compiled invoke lane 279→255-267ns; interpreted-frame invoke lane 252→223-232ns. The earlier 485ns frame reading was a measurement artifact of cargo running ignored throughput benches in parallel.
+- write_instance_field canon hardening: canonicalization now happens inside the centralized writer itself (idempotent/cached), so production callers can pass either raw or canonical field indexes safely.
+- Straggler production write lanes migrated to the centralized writer: view margin/layout-param copy loops, AlertController button linking, BoringLayout Metrics width, RectF matrix writes, and the decrement fast path. This completes the centralization sweep across the audited production lanes.
+- Regression gate strengthened: `tools/perf-baseline.sh` now runs benches sequentially (cargo otherwise runs them in parallel and distortions reach 2x), adds the interpreted-frame invoke lane, and rebaselines to dense 94.0M / iget 82.0M / invoke 267ns / frame 232ns. Current idle-machine reading: dense 94.8M, iget 86.5M, invoke 255ns, frame 223ns — gate green.
