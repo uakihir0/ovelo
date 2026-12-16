@@ -2918,10 +2918,15 @@ pub(crate) fn field_set(vm: &mut Vm, h: u32, owner: &str, name: &str, v: V) {
 
 /// Read a pseudo field (`P_*` key) off a host/instance object.
 pub fn pseudo_get(vm: &Vm, h: u32, key: impl Into<u64>) -> Option<V> {
+    let key = key.into();
     match vm.heap.get(h) {
         Some(Obj::Instance { fields, .. })
         | Some(Obj::Host { fields, .. })
-        | Some(Obj::Throwable { fields, .. }) => fields.get(&key.into()).copied(),
+        | Some(Obj::Throwable { fields, .. }) => fields.get(&key).copied(),
+        // Strings carry no field map, but framework semantics attach
+        // marker state to CharSequence objects (Selection spans on an
+        // editable's text) — side-table backed (cont.8254 pin).
+        Some(Obj::Str(_)) => vm.heap.str_pseudo_get(h, key),
         _ => None,
     }
 }
@@ -2955,6 +2960,10 @@ pub fn pseudo_set(vm: &mut Vm, h: u32, key: impl Into<u64>, v: V) {
                 eprintln!("[wdist] measw#{n} h{h} {} <- {wv}", &cls[1..cls.len().min(40)]);
             }
         }
+    }
+    if matches!(vm.heap.get(h), Some(Obj::Str(_))) {
+        vm.heap.str_pseudo_set(h, key, v);
+        return;
     }
     if let Some(f) = fields_mut(vm, h) {
         // Re-writing the same value (deterministic layout passes do this

@@ -887,6 +887,12 @@ pub struct Heap {
     /// instead of silently aliasing the recycled object. Handle layout when
     /// OVELO_GCMODERN is set: high 8 bits generation, low 24 bits slot+1.
     gens: Vec<u8>,
+    /// Pseudo-field storage for `Obj::Str` handles: strings have no field
+    /// map, but Android framework semantics attach marker state to
+    /// CharSequence objects (selection spans on editables). Keyed by
+    /// (handle, pseudo key); slot reuse is generation-guarded by the
+    /// handle itself.
+    str_pseudos: HashMap<(u32, u64), V>,
 }
 
 pub(crate) fn gmodern() -> bool {
@@ -1259,6 +1265,16 @@ impl Heap {
     /// `String.intern()` are identity-canonicalized.
     pub fn alloc_str(&mut self, s: &str) -> u32 {
         self.alloc(Obj::Str(s.to_string()))
+    }
+
+    /// Read a pseudo field off a string object (side-table backed).
+    pub fn str_pseudo_get(&self, h: u32, key: u64) -> Option<V> {
+        self.str_pseudos.get(&(h, key)).copied()
+    }
+
+    /// Write a pseudo field on a string object (side-table backed).
+    pub fn str_pseudo_set(&mut self, h: u32, key: u64, v: V) {
+        self.str_pseudos.insert((h, key), v);
     }
 
     /// Intern an existing string object, returning the pooled handle.
