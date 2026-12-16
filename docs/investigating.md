@@ -53009,6 +53009,10 @@ the production constant directly; a duplicated `#[test]` attribute in
 io.rs; a missing `#[cfg(test)]` on zdt_withfamily_probe_tests in time.rs.
 2552 lib tests green, workspace clippy clean.
 
+cont.8235 (Files.newBufferedReader/lines): streaming text lanes —
+file-line streams and charset-decoding buffered readers minted through
+the real FileInputStream/InputStreamReader chain, verified end-to-end.
+
 cont.8079 — REGRESSION RECORD SYSTEMATIZED (user request): 197
 boot captures from batch sweeps b14-b27 committed under
 docs/app-screenshots/boots-713a0b3d5/ (hash-tagged directory per main

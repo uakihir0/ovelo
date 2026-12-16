@@ -9077,6 +9077,32 @@ fn nio_file_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<
                 }
                 Some(host(vm, "Ljava/io/File;", HostState::Path(guest)))
             }
+            "newBufferedReader" => {
+                // java nio: charset-decoding buffered reader over the
+                // file — streaming text processing routes here.
+                let p = path_at(0).unwrap_or_default();
+                let fis = host(vm, "Ljava/io/FileInputStream;", HostState::Empty);
+                let pj = jstr(vm, &p);
+                let init = crate::jdk::call(vm, "Ljava/io/FileInputStream;", "<init>", "(Ljava/lang/String;)V", &[fis, pj]);
+                if init.is_err() {
+                    return Err(vm.throw_builtin("Ljava/io/IOException;", "newBufferedReader open failed"));
+                }
+                let isr = host(vm, "Ljava/io/InputStreamReader;", HostState::Empty);
+                let _ = crate::jdk::call(vm, "Ljava/io/InputStreamReader;", "<init>", "(Ljava/io/InputStream;)V", &[isr, fis]);
+                let br = host(vm, "Ljava/io/BufferedReader;", HostState::Empty);
+                let _ = crate::jdk::call(vm, "Ljava/io/BufferedReader;", "<init>", "(Ljava/io/Reader;)V", &[br, isr]);
+                Some(br)
+            }
+            "lines" => {
+                // java nio: stream of file lines — minted as the list-
+                // backed stream shell used across the stream surface.
+                let p = path_at(0).unwrap_or_default();
+                let text = std::fs::read(fspath(vm, &p))
+                    .map(|b| String::from_utf8_lossy(&b).into_owned())
+                    .unwrap_or_default();
+                let items: Vec<V> = text.lines().map(|l| jstr(vm, l)).collect();
+                Some(host(vm, "Ljava/util/stream/Stream;", HostState::List(items)))
+            }
             "setLastModifiedTime" => {
                 // java nio contract: write the path's mtime from the
                 // FileTime argument — sync/cache freshness logic reads
@@ -45829,6 +45855,49 @@ mod files_probe_tests {
 
     /// exists is true after creation through guest file lanes, false
     /// for a nonexistent path.
+    #[test]
+    fn probe_files_buffered_lines() {
+        let mut vm = fvm();
+        // write a two-line fixture through guest lanes
+        let fp = jstr(&mut vm, "files-lines-probe.txt");
+        let fos = host(&mut vm, "Ljava/io/FileOutputStream;", HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/FileOutputStream;", "<init>", "(Ljava/lang/String;)V", &[fos, fp]);
+        let bytes = arr(&mut vm, "B", b"l1\nl2\n".iter().map(|&x| V::I32(x as i32)).collect());
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/FileOutputStream;", "write", "([B)V", &[fos, bytes]);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/FileOutputStream;", "close", "", &[fos]);
+        // Paths.get handle
+        let ps = jstr(&mut vm, "files-lines-probe.txt");
+        let pr = crate::jdk::call(&mut vm, "Ljava/nio/file/Paths;", "get", "(Ljava/lang/String;[Ljava/lang/String;)Ljava/nio/file/Path;", &[ps, V::Ref(0)]);
+        let path = match pr {
+            Ok(Some(Some(p))) => p,
+            _ => panic!("Paths.get unresolved"),
+        };
+        // Files.lines → stream with two elements
+        let lr = crate::jdk::call(&mut vm, F, "lines", "", &[path]);
+        match lr {
+            Ok(Some(Some(st))) => {
+                let cnt = crate::jdk::call(&mut vm, "Ljava/util/stream/Stream;", "count", "", &[st]);
+                match cnt {
+                    Ok(Some(Some(v))) => assert_eq!(i64v(v), 2, "two lines streamed"),
+                    _ => panic!("stream count unresolved"),
+                }
+            }
+            _ => panic!("Files.lines unresolved"),
+        }
+        // newBufferedReader reads the first line
+        let br = crate::jdk::call(&mut vm, F, "newBufferedReader", "", &[path]);
+        match br {
+            Ok(Some(Some(r))) => {
+                let line = crate::jdk::call(&mut vm, "Ljava/io/BufferedReader;", "readLine", "", &[r]);
+                match line {
+                    Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("l1"), "first line"),
+                    _ => panic!("readLine unresolved"),
+                }
+            }
+            _ => panic!("newBufferedReader unresolved"),
+        }
+    }
+
     #[test]
     fn probe_files_tempdir_and_mtime() {
         let mut vm = fvm();
