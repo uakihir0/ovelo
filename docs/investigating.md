@@ -53989,3 +53989,13 @@ parse(Set-Cookie) splits attrs (Max-Age/Expires via the IMF parser, Domain
 leading-dot strip, Path, Secure, HttpOnly flags), getCookieStore is
 identity-stable per manager, store add→getCookies round-trips, hasExpired
 is time-real. HttpCookie Object parentage registered (audit pin caught).
+
+cont.8269 — org.secuso.privacyfriendlydicer VERIFIED as app 108 (with
+caveats): fresh boot shows onboarding (batch evidence); after input script
+the app reached the main screen with dice rolled — faces 1+3+6+3+6 and
+"Sum: 19" arithmetically exact. Causality: without input the app stays on
+onboarding, so input advanced the state machine and triggered the roll.
+CAVEATS: clickview OKAY reported hit=false yet onboarding was passed
+(coordinate taps did the work — exact attribution unclear); "Number of
+dice: 56" label is inconsistent with 5 shown dice (display defect or
+count bug — noted, not resolved); header title white-on-white.
