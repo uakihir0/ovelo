@@ -49704,3 +49704,19 @@ class arm MUST come with its supers-table entry in the same commit —
 add to the fix checklist. Census: ref lane re-confirmed at floor
 (8.00 allocs, 784ns — all five lanes now re-confirmed this rotation).
 Suite green.
+
+cont.7810 — veldsoft 20-game batch chain-probe complete: ALL 20 render
+content (menu→board navigation verified for the family: brainstonz
+4x4 glyph board, fish.rings ring puzzle with rotation arrows, politrics
+parcheesi cross-board with pieces, klondike cards with faces/backs,
+complica4/dice.overflow/kechi/hungarian.rings/svarka/tri.peaks/
+tuty.fruty.slot/vitoshadm all rich qcolors 15-87). HOWEVER brainstonz
+gameplay probe: board reached, two tile taps at correct logical coords
+(84,169 / 130,169) produced ZERO pixel change (diff bbox None) —
+custom-canvas input defect confirmed across the veldsoft family.
+Priority quantification: fixing canvas touch dispatch unlocks 20+
+already-rendering games at once — highest-leverage single fix known.
+Also sweep6: nitroshare material-intro onboarding renders beautifully
+(stock-widget intro lib = DAVdroid-class chain candidate), point.im
+login form renders, secuso pwgen list shows big black cards with lone
+"S" letters (black-box/tint family specimen in list context).
