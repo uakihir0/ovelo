@@ -53441,3 +53441,8 @@ the java default).
 
 cont.8271 (DataInputStream signage probe): readByte signed (-1 for 0xFF),
 readUnsignedByte 255 — binary protocol signage exact.
+
+cont.8272 (blocking-queue lane audit): the bounded-capacity contract lane in
+collect.rs is mature — offer refuses false on full, add throws ISE, put parks
+interruptibly (interrupt flag consumed java-exactly), drainTo moves elements
+with max bound. No defect found; depth-saturated.
