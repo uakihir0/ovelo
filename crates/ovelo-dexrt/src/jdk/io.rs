@@ -55001,3 +55001,48 @@ mod replace_function_probe_tests {
     }
 }
 
+#[cfg(test)]
+mod datainput_signage_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// readByte is SIGNED (-128..127), readUnsignedByte is not —
+    /// binary protocol parsers break corruptly when signage flips.
+    /// readShort/readUnsignedShort likewise.
+    #[test]
+    fn probe_datainput_signage() {
+        let mut vm = avm();
+        let data: Vec<u8> = vec![0xFF, 0xFF, 0xFF];
+        let bais = host(&mut vm, "Ljava/io/ByteArrayInputStream;", HostState::Bytes(std::rc::Rc::new(data), 0));
+        const DIS: &str = "Ljava/io/DataInputStream;";
+        let dis = host(&mut vm, DIS, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, DIS, "<init>", "(Ljava/io/InputStream;)V", &[dis, bais]);
+        // readByte on 0xFF is -1 signed
+        match crate::jdk::call(&mut vm, DIS, "readByte", "()B", &[dis]) {
+            Ok(Some(Some(x))) => assert_eq!(i32v(x), -1, "0xFF reads as signed -1"),
+            other => panic!("readByte unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // readUnsignedByte on 0xFF is 255 — need a fresh stream (byte consumed)
+        let bais2 = host(&mut vm, "Ljava/io/ByteArrayInputStream;", HostState::Bytes(std::rc::Rc::new(vec![0xFFu8]), 0));
+        let dis2 = host(&mut vm, DIS, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, DIS, "<init>", "(Ljava/io/InputStream;)V", &[dis2, bais2]);
+        match crate::jdk::call(&mut vm, DIS, "readUnsignedByte", "()I", &[dis2]) {
+            Ok(Some(Some(x))) => assert_eq!(i32v(x), 255, "0xFF unsigned is 255"),
+            other => panic!("readUnsignedByte unresolved"),
+        }
+    }
+}
+

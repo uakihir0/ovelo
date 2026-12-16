@@ -53438,3 +53438,6 @@ NPE'd every caller; enum constants are loadable constants so the Optional
 carries the enum itself. Bare-null audit remainder verified justified
 (Security provider absence is the designed answer, initialValue null is
 the java default).
+
+cont.8271 (DataInputStream signage probe): readByte signed (-1 for 0xFF),
+readUnsignedByte 255 — binary protocol signage exact.
