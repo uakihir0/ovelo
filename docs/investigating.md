@@ -53175,3 +53175,6 @@ every step, reads replay written content exactly. Healthy.
 
 cont.8246 (buffer overflow contracts): put past limit throws overflow,
 get past limit underflow — never silent clamps. Healthy.
+
+cont.8247 (docs/compat.md refresh): unit-correctness program numbers
+updated — 2570 tests/157 defects, invariant-fuzz methodology noted.
