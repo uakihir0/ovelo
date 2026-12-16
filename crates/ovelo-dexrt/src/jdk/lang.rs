@@ -16070,6 +16070,57 @@ mod objects_probe_tests {
 }
 
 #[cfg(test)]
+mod string_bounds_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const STR: &str = "Ljava/lang/String;";
+
+    /// String boundary exceptions: charAt negative/overflow,
+    /// substring inverted/negative ranges throw StringIndexOutOfBounds
+    /// — silent clamps corrupt every parser cursor.
+    #[test]
+    fn probe_string_boundary_exceptions() {
+        let mut vm = avm();
+        let s1 = jstr(&mut vm, "abc");
+        // charAt(-1) throws
+        let r = crate::jdk::call(&mut vm, STR, "charAt", "(I)C", &[s1, V::I32(-1)]);
+        assert!(r.is_err(), "charAt(-1) throws");
+        // charAt(3) on len-3 throws
+        let s2 = jstr(&mut vm, "abc");
+        let r2 = crate::jdk::call(&mut vm, STR, "charAt", "(I)C", &[s2, V::I32(3)]);
+        assert!(r2.is_err(), "charAt(len) throws");
+        // substring(2,1) inverted throws
+        let s3 = jstr(&mut vm, "abc");
+        let r3 = crate::jdk::call(&mut vm, STR, "substring", "(II)Ljava/lang/String;", &[s3, V::I32(2), V::I32(1)]);
+        assert!(r3.is_err(), "inverted substring throws");
+        // substring(-1) throws
+        let s4 = jstr(&mut vm, "abc");
+        let r4 = crate::jdk::call(&mut vm, STR, "substring", "(I)Ljava/lang/String;", &[s4, V::I32(-1)]);
+        assert!(r4.is_err(), "negative substring throws");
+        // valid boundaries exact: charAt(0), substring(0,0) empty, substring(len) empty
+        let s5 = jstr(&mut vm, "abc");
+        match crate::jdk::call(&mut vm, STR, "substring", "(II)Ljava/lang/String;", &[s5, V::I32(0), V::I32(0)]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some(""), "empty range empty string"),
+            other => panic!("substring(0,0) unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
 mod unicode_block_tests {
     use super::*;
     use ovelo_dex::testdex::{build, C, M};

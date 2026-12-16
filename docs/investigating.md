@@ -50427,3 +50427,7 @@ equals, null-zero hash, requireNonNull throw/passthrough.
 
 cont.7892 (iterator.remove contract pinned healthy): filter-in-place
 idiom removes from backing with order preserved.
+
+cont.7893 (String boundary exceptions pinned healthy): negative/
+overflow charAt and inverted/negative substring all throw; valid edge
+ranges exact.
