@@ -50069,3 +50069,9 @@ cont.7859 (writeUTF/readUTF wire-format pinned healthy): modified
 UTF-8 with the 2-byte length prefix round-trips exactly through
 multibyte content, length prefix matches payload byte count — the
 legacy-protocol wire format chapter closed.
+
+cont.7860 (Vector/Stack legacy contracts pinned healthy): elementAt
+parity, LIFO push/pop, non-destructive peek, EmptyStackException on
+empty pop — legacy-collection chapter closed. The 20-run flake hunt
+completed with zero failures: the pre-cont.7857 1-failed instance
+(~1-in-27 rarity) remains uncaptured; continuing to watch.
