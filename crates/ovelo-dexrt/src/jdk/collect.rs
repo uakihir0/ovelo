@@ -15401,6 +15401,51 @@ mod deep_toarray_probe_tests {
 }
 
 #[cfg(test)]
+mod clq_nonblock_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const CLQ: &str = "Ljava/util/concurrent/ConcurrentLinkedQueue;";
+
+    /// ConcurrentLinkedQueue nonblocking ops: offer always true
+    /// (unbounded), poll empties then null — never-blocking queue
+    /// semantics.
+    #[test]
+    fn probe_clq_nonblocking() {
+        let mut vm = avm();
+        let q = host(&mut vm, CLQ, HostState::List(vec![]));
+        let _ = crate::jdk::call(&mut vm, CLQ, "<init>", "()V", &[q]);
+        // empty poll — null
+        match crate::jdk::call(&mut vm, CLQ, "poll", "()Ljava/lang/Object;", &[q]) {
+            Ok(Some(Some(x))) => assert!(matches!(x, V::Ref(0)), "empty poll null"),
+            other => panic!("poll unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        let e = jstr(&mut vm, "elem");
+        match crate::jdk::call(&mut vm, CLQ, "offer", "(Ljava/lang/Object;)Z", &[q, e]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "unbounded offer true"),
+            other => panic!("offer unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        match crate::jdk::call(&mut vm, CLQ, "poll", "()Ljava/lang/Object;", &[q]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("elem"), "fifo order"),
+            other => panic!("poll unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
 mod sublist_write_probe_tests {
     use crate::jdk::*;
     use crate::V;
