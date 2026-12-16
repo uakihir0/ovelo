@@ -50112,3 +50112,6 @@ FIFO/LIFO dual mode correct. Harness lesson banked: i32v does NOT
 unbox host Integer objects — probe extraction must invoke intValue
 (the guest-bytecode path); a naive i32v(peek) reads 0 for every
 boxed element and mimics an ordering defect.
+
+cont.7862 (Thread identity/state pinned healthy): currentThread
+identity-stable, setName/getName round-trip, unstarted isAlive false.
