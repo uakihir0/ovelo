@@ -51987,3 +51987,13 @@ contract, ttype/nval/sval written into the dex instance fields guests
 read directly. Documented deviation: config-table customization arms
 (whitespaceChars et al) accepted but the scanner implements the default
 tables; non-ascii units narrow to u8 in the backing store.
+
+cont.8046 — foodtracker async-fill specimen: SKIP chain works →
+"Preparation" screen: Generating Key / Generating Passphrase /
+Encrypting Database checklist — SQLCipher key derivation in progress.
+Testing whether the derivation completes within ~3min window
+(PBKDF2 iterations in interpreter are the throughput bottleneck —
+same family as sudoku level generation cont.7822). smartcookie is a
+webview-browser intro family (skip). Batch notes: many small-game
+package names absent from store corpus — corpus is 2157 apps but
+long-tail discovery remains the bottleneck.
