@@ -51597,3 +51597,23 @@ renders with active-state pill. The index-download → database →
 category-query pipeline is LIVE — massive contrast to the historical
 blank/wedged states. Probing whether category → app-list drill-down
 works next.
+
+cont.8034 — audiometry (hEARtest) VERIFIED navigation-chain (app 75):
+clickview OK dismisses protest dialog hit=true → main screen (orange
+theme, CALIBRATION/INSTRUCTIONS) → clickview CALIBRATION hit=true →
+calibration info screen fully rendered: multi-paragraph instructions,
+"CALIBRATIONS STORED: 0" data-driven counter, ADD FULL button. Three
+levels of click-driven navigation with correct rendering throughout.
+Honest caveat: chain type is navigation, not interactive audio-test
+state change — the hearing test itself (tone/tap/audiogram) not
+probed (audio inaudible in harness, multi-minute flow). woheller69
+family second verification after eggtimer.
+
+cont.8035 — F-Droid drill-down status: dialog IS dismissable by
+key back (scrim taps fail — cancelable=false); repo fetch completes
+in some boots (~80s) and stalls in others (3min+, WorkManager
+foreground services active). Categories screen verified live
+(cont.8033). App-list drill-down unproven — fetch variance blocks
+timed probing; the fetch-throughput relationship is the lane-scale
+issue. First-run dialog reappears every boot: dismiss preference
+never persists — SharedPreferences write-pin candidate.
