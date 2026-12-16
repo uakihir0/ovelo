@@ -50531,6 +50531,21 @@ cont.7902 (Date construction regression guard pinned): exact instant
 carriage, before/after ordering, setTime mutation — the defect #125
 guard at the Date site.
 
+cont.7831 — sweep12 io.github family: ALL 12 render windows with
+content. spacetraderclassic qcolors=57 — richest capture recorded:
+pixel-font title, textured planets, spaceship sprite, glowing
+starfield. But START unresponsive to both clickview AND coordinate
+taps at the correct position — custom-canvas title screen, honestly
+inconclusive (can't distinguish input-path failure from game-state
+semantics without TOUCHDBG; not counted). regexcrossword menu renders
+high-fidelity (Easy/Medium/Hard cards) but clickview Easy no-op —
+card UI suggests compose (hitframe family). diary probe negative:
+chrome renders (clipped date title, SEARCH button) but typed text
+nowhere visible — inconclusive. Pattern reinforcement: clickview
+verification succeeds on stock-widget apps (secuso, billthefarmer,
+veldsoft) and fails on compose apps — consistent with the compose
+hitframe pin being the single biggest verification blocker.
+
 cont.7903 (StringTokenizer contracts pinned healthy): delimiter-run
 collapsing, countTokens accuracy, exhaustion throw.
 
@@ -50568,3 +50583,43 @@ splits to the modern standard-time offset (scanning recent transitions
 for the non-DST ttinfo — the naive first-std rule surfaces historical
 Local Mean Time). IANA ids now survive construction; truly unknown ids
 still fall back to GMT per the java contract.
+
+## cont.7859 — frame_texts "freeze" dispelled: positions are correct; the real defect is scroll-range clamping (ftdbg live repro)
+
+OVELO_FTDBG instrumentation (records every frame_text record with generation,
+surface dims and coordinates) on a live feeder edit-feed run produced a
+decisive evidence chain that REVERSES the cont.7850/7856 picture:
+
+1. On uncompressed screens frame_texts positions are exact — article reader
+   and unscrolled edit-feed entries matched OCR-measured visual positions
+   within a few px after the 32px chrome conversion (content coords =
+   capture coords - 32).
+2. ALL records rasterize into the single window surface 360x780 — no
+   offscreen/intermediate surface pass exists.
+3. Positions TRACK input-driven scrolling live: a CGEvent drag scrolled the
+   column and records updated per generation in lockstep with the fling
+   animation (-30px/gen steps), settling at values matching the visual
+   positions exactly. The earlier belief "positions never update for
+   verticalScroll content" was an artifact of comparing positions across
+   DIFFERENT scroll states — the time-dilated fling animation means a
+   capture and a tapview re-arm seconds apart observe different scroll
+   positions, and the v3-v5 (314,802) resolutions were CORRECT for the
+   scroll position at that moment: the OK button genuinely sat below the
+   780px viewport. Taps there hit nothing because the position was truly
+   outside the surface — not because of a coordinate mismatch.
+4. THE REAL DEFECT: the scroll CLAMPS at S≈544 while the column content is
+   ~1571px tall (full virtual layout captured in one generation: URL at 99,
+   Allow rules at 1400, Cancel/OK at 1571). Drags on margins, edges and
+   content all fail to advance past 544 — it is not gesture consumption.
+   Max-scroll should be ~800+ for this content; the clamp implies the
+   scrollable measures its content or viewport height wrong by ~300px.
+   Because of the clamp the OK button can never scroll into view — this,
+   not any position mismatch, is what blocked the v3-v5 add-feed chains.
+5. There is NO keyboard/IME window in ovelo at all — the "IME-inset
+   compression" theory of cont.7856 is dead. The compressed appearance in
+   v6-exact was simply the scrolled state (S≈830 reached through repeated
+   manual drags in that session).
+
+Open: why the scroll range clamps at 544 — prime suspect is the host
+measure pass feeding the compose viewport a wrong height for the
+scrollable (or the scrollable content measuring short by ~300px).
