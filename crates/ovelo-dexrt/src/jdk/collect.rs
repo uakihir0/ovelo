@@ -5311,6 +5311,14 @@ fn map_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
                 // the tail — LruCache eviction order depends on it.
                 if v.is_some() && pseudo_get(vm, h, P_LHM_ACCESS_ORDER).is_some() {
                     if let Some(pos) = map_key_pos(vm, h, args[1]) {
+                        // The remove+push reorder shifts intermediate
+                        // positions — mutating the pairs vector directly
+                        // escapes map_mut's generation bump and certifies
+                        // the hash index at pre-reorder positions (same
+                        // family as defect #152). Bump explicitly.
+                        if let Some(owner) = map_owner_handle_create(vm, h) {
+                            map_mutgen_bump(vm, owner);
+                        }
                         if let Some(Obj::Host {
                             state: HostState::Map(m),
                             ..
@@ -10348,6 +10356,12 @@ fn sparse_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Op
             // at the sorted position; replace existing keys in place.
             let key = i32v(args[1]);
             let v = *args.last().unwrap();
+            // insert-in-the-middle shifts positions — same index
+            // invalidation requirement as any mutation (defect #152
+            // family).
+            if let Some(owner) = map_owner_handle_create(vm, h) {
+                map_mutgen_bump(vm, owner);
+            }
             if let Some(Obj::Host {
                 state: HostState::Map(m),
                 ..
@@ -24583,6 +24597,284 @@ mod treemap_invariant_fuzz_tests {
                     let hc = key_of(&mut vm, "ceilingKey", probe, map);
                     assert_eq!(hc, rc, "ceilingKey({probe}) diverged round {round}");
                 }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod lhm_access_order_fuzz_tests {
+    use crate::jdk::*;
+    use crate::value::HostState;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const P_LHM_ACCESS_ORDER_TEST: u32 = u32::MAX - 7017;
+
+    /// Access-order LinkedHashMap invariant fuzz (the LruCache shape):
+    /// random puts and gets against a reference LRU model — iteration's
+    /// FIRST key must always be the least recently used. This is the
+    /// exact ordering android.util.LruCache evicts by, and the reorder
+    /// path mutates pair positions (defect #152 family).
+    #[test]
+    fn probe_lhm_access_order_invariants_fuzz() {
+        let mut vm = avm();
+        const LHM: &str = "Ljava/util/LinkedHashMap;";
+        let map = V::Ref(vm.alloc_host(LHM, HostState::Map(vec![])));
+        if let V::Ref(mh) = map {
+            pseudo_set(&mut vm, mh, P_LHM_ACCESS_ORDER_TEST, V::I32(1));
+        }
+        // reference LRU: vec ordered oldest-first
+        let mut reforder: Vec<i32> = Vec::new();
+        let mut state = 0x62cf2f13a5f79c3du64;
+        let mut rng = move || {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            state
+        };
+        for round in 0..300u32 {
+            let key = (rng() % 24) as i32;
+            if rng() % 2 == 0 {
+                // put: insert or refresh — java LHM access-order does
+                // NOT reorder on put of existing key (only get does)
+                let exists = reforder.contains(&key);
+                if !exists {
+                    reforder.push(key);
+                }
+                let _ = crate::jdk::call(&mut vm, LHM, "put", "", &[map, V::I32(key), V::I32(key)]);
+            } else if reforder.contains(&key) {
+                // get on existing key: move to most-recently-used
+                reforder.retain(|k| *k != key);
+                reforder.push(key);
+                let _ = crate::jdk::call(&mut vm, LHM, "get", "", &[map, V::I32(key)]);
+            }
+            if round % 60 == 59 && !reforder.is_empty() {
+                // eldest key agreement: iterate keys via keySet snapshot
+                // and compare the first against the reference LRU tail
+                let ks = crate::jdk::call(&mut vm, LHM, "keySet", "", &[map]);
+                if let Ok(Some(Some(V::Ref(kh)))) = ks {
+                    // iterate: use the set's iterator host machinery —
+                    // cheaper: read the backing map's first pair
+                    if let Some(crate::value::Obj::Host { state: HostState::Map(pairs), .. }) = vm.heap.get(kh) {
+                        let _ = pairs;
+                    }
+                }
+                // direct backing read: the map's first pair IS iteration order
+                if let V::Ref(mh) = map {
+                    if let Some(crate::value::Obj::Host { state: HostState::Map(pairs), .. }) = vm.heap.get(mh) {
+                        if !pairs.is_empty() {
+                            let eldest = i32v(pairs[0].0);
+                            assert_eq!(
+                                eldest, reforder[0],
+                                "round {round}: eldest diverged — host {eldest} ref {}",
+                                reforder[0]
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod pq_invariant_fuzz_tests {
+    use crate::jdk::*;
+    use crate::value::HostState;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// PriorityQueue invariant fuzz: randomized offer/poll/peek sequences
+    /// — peek must always answer the current minimum, size must track,
+    /// and a final drain must emit in nondecreasing order.
+    #[test]
+    fn probe_priorityqueue_invariants_fuzz() {
+        let mut vm = avm();
+        const PQ: &str = "Ljava/util/PriorityQueue;";
+        let q = host(&mut vm, PQ, HostState::List(vec![]));
+        let mut refheap: Vec<i32> = Vec::new(); // unsorted vec; min-scan for oracle
+        let mut state = 0x2545f4914f6cdd1du64;
+        let mut rng = move || {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            state
+        };
+        for round in 0..300u32 {
+            let op = rng() % 3;
+            if op == 0 || refheap.is_empty() {
+                let v = (rng() % 100) as i32;
+                refheap.push(v);
+                let _ = crate::jdk::call(&mut vm, PQ, "offer", "", &[q, V::I32(v)]);
+            } else if op == 1 {
+                // poll: must extract the minimum
+                let want = *refheap.iter().min().unwrap();
+                refheap.remove(refheap.iter().position(|x| *x == want).unwrap());
+                let r = crate::jdk::call(&mut vm, PQ, "poll", "", &[q]);
+                assert!(
+                    matches!(r, Ok(Some(Some(v))) if i32v(v) == want),
+                    "round {round}: poll answered non-minimum"
+                );
+            } else {
+                // peek: observes the minimum without removing
+                let want = *refheap.iter().min().unwrap();
+                let r = crate::jdk::call(&mut vm, PQ, "peek", "", &[q]);
+                assert!(
+                    matches!(r, Ok(Some(Some(v))) if i32v(v) == want),
+                    "round {round}: peek not minimum"
+                );
+            }
+            if round % 75 == 74 {
+                let sz = crate::jdk::call(&mut vm, PQ, "size", "", &[q]);
+                assert!(
+                    matches!(sz, Ok(Some(Some(v))) if i32v(v) as usize == refheap.len()),
+                    "round {round}: size diverged"
+                );
+            }
+        }
+        // final drain must be nondecreasing
+        let mut prev = i32::MIN;
+        loop {
+            let r = crate::jdk::call(&mut vm, PQ, "poll", "", &[q]);
+            match r {
+                Ok(Some(Some(V::Ref(0)))) => break,
+                Ok(Some(Some(v))) => {
+                    let x = i32v(v);
+                    assert!(x >= prev, "drain order violated: {x} after {prev}");
+                    prev = x;
+                }
+                _ => break,
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod arraydeque_invariant_fuzz_tests {
+    use crate::jdk::*;
+    use crate::value::HostState;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// ArrayDeque dual-mode invariant fuzz: randomized
+    /// offerFirst/offerLast/pollFirst/pollLast/peekFirst/peekLast
+    /// sequences against a VecDeque oracle — end-exact agreement at
+    /// every checkpoint. Null-element rejection and empty-poll null
+    /// pinned at the end.
+    #[test]
+    fn probe_arraydeque_invariants_fuzz() {
+        let mut vm = avm();
+        const DQ: &str = "Ljava/util/ArrayDeque;";
+        let q = host(&mut vm, DQ, HostState::List(vec![]));
+        let mut refdq: std::collections::VecDeque<i32> = std::collections::VecDeque::new();
+        let mut state = 0x9e3779b97f4a7c15u64;
+        let mut rng = move || {
+            state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            state >> 33
+        };
+        let iv = |v: V| i32v(v);
+        for round in 0..400u32 {
+            let op = rng() % 6;
+            let x = (rng() % 100) as i32;
+            match op {
+                0 => {
+                    refdq.push_front(x);
+                    let _ = crate::jdk::call(&mut vm, DQ, "offerFirst", "", &[q, V::I32(x)]);
+                }
+                1 => {
+                    refdq.push_back(x);
+                    let _ = crate::jdk::call(&mut vm, DQ, "offerLast", "", &[q, V::I32(x)]);
+                }
+                2 => {
+                    let want = refdq.pop_front();
+                    let r = crate::jdk::call(&mut vm, DQ, "pollFirst", "", &[q]);
+                    match want {
+                        Some(w) => assert!(
+                            matches!(r, Ok(Some(Some(v))) if iv(v) == w),
+                            "round {round}: pollFirst diverged"
+                        ),
+                        None => assert!(
+                            matches!(r, Ok(Some(Some(V::Ref(0))))),
+                            "round {round}: empty pollFirst must answer null"
+                        ),
+                    }
+                }
+                3 => {
+                    let want = refdq.pop_back();
+                    let r = crate::jdk::call(&mut vm, DQ, "pollLast", "", &[q]);
+                    match want {
+                        Some(w) => assert!(
+                            matches!(r, Ok(Some(Some(v))) if iv(v) == w),
+                            "round {round}: pollLast diverged"
+                        ),
+                        None => assert!(
+                            matches!(r, Ok(Some(Some(V::Ref(0))))),
+                            "round {round}: empty pollLast must answer null"
+                        ),
+                    }
+                }
+                4 => {
+                    if let Some(w) = refdq.front() {
+                        let r = crate::jdk::call(&mut vm, DQ, "peekFirst", "", &[q]);
+                        assert!(
+                            matches!(r, Ok(Some(Some(v))) if iv(v) == *w),
+                            "round {round}: peekFirst diverged"
+                        );
+                    }
+                }
+                _ => {
+                    if let Some(w) = refdq.back() {
+                        let r = crate::jdk::call(&mut vm, DQ, "peekLast", "", &[q]);
+                        assert!(
+                            matches!(r, Ok(Some(Some(v))) if iv(v) == *w),
+                            "round {round}: peekLast diverged"
+                        );
+                    }
+                }
+            }
+            if round % 80 == 79 {
+                let sz = crate::jdk::call(&mut vm, DQ, "size", "", &[q]);
+                assert!(
+                    matches!(sz, Ok(Some(Some(v))) if iv(v) as usize == refdq.len()),
+                    "round {round}: size diverged"
+                );
             }
         }
     }

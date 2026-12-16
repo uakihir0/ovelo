@@ -157,6 +157,19 @@ relative to the running script clock, with command-specific padding — see
   preface), and ServiceLoader-kept entry classes. Fingerprint strings
   are the only reliable anchor for detecting library presence.
 
+## Map hash-index invariant (hard-won, defect #152 family)
+
+- `HostState::Map` pair vectors are INDEX-CERTIFIED state: any mutation
+  that moves positions (insert-in-middle, remove, reorder, retain,
+  clear-with-repush) MUST go through `map_mut` (which conservatively
+  bumps the owner's mutation generation) or bump explicitly via
+  `map_owner_handle_create` + `map_mutgen_bump`. Direct
+  `vm.heap.get_mut` pushes/removes escape invalidation invisibly and
+  certify stale positions — lookups then strike WRONG entries and
+  re-puts duplicate keys. The incremental insert maintenance in
+  `map_put` is additionally gated on pre-put index validity; do not
+  re-sync generations against an index that was not verified in-sync.
+
 ## Git/docs workflow notes
 
 - `docs/investigating.md` conflicts constantly under concurrent sessions.

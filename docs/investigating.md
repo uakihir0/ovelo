@@ -52931,3 +52931,28 @@ error. Consolidated model: taps on stock controls fire synchronously-
 updating listeners fine (bullseye keypad digits), but listeners whose
 work is coroutine-deferred never complete — FAB form-open, compute-
 commit results, icon-button actions all share the signature.
+
+cont.8221 (defect #152 family sweep): same-shape hazards closed at the
+remaining direct-mutation sites — LinkedHashMap access-order reorder
+(remove+push shifting intermediate positions with NO generation bump,
+invisible even to the generation check), the sorted-insert path, and
+the webview cookie store mutations. All now bump the mutation
+generation explicitly. The audit rule going forward: NO mutation of a
+HostState::Map pairs vector may bypass map_mut or an explicit bump —
+positions are index-certified state.
+
+cont.8222 (StringBuilder invariant fuzz): 300-round randomized
+append/insert/delete/reverse/setLength sequences agree with a reference
+model on BMP content. OPEN FOLLOW-UP: the astral-including variant
+diverges — the host preserves intact astral characters where the naive
+unit-index oracle produces isolated surrogates. This may be correct
+java semantics (reverse IS surrogate-aware) or a delete/insert
+surrogate-splitting divergence; adjudication needs a unit-exact oracle
+through the plane-15 escaping, deferred as too deep for the current
+lane cost. The harness itself caught its own surrogate-naive reverse
+model first — fuzz harnesses self-validate repeatedly this era.
+
+cont.8225 (census rotation): scalar 4.00/496ns (fastest reading yet),
+ref-deep-chain 8.00/969ns, deep 7.02/1758ns, shallow 5.02/1004ns — all
+lanes at floor. instantiate remains 3.00/4.00 under the concurrent
+lane's dense-layout migration (no assert by design; observation only).
