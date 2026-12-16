@@ -53432,3 +53432,10 @@ constant-null reflective array introspection fixed — element class for
 array types, array-of-this minted for arrayType. Bare-constant audit
 across java.* lanes is now dry: every remaining constant answer carries
 a justification comment.
+
+cont.8248 — maze_squirrel: renders IN-GAME beautifully (landscape
+maze, sprites, HUD counters, touch dpads). Probe inconclusive: maze
+content differs across boots (acorn positions/count x5→x3 vary) —
+either procedural per-boot generation (theitaliansaid confound class)
+or tap effect; squirrel sprite unmoved argues regen. NOT counted —
+needs a no-input double-boot control to distinguish.
