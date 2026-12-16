@@ -53989,3 +53989,19 @@ parse(Set-Cookie) splits attrs (Max-Age/Expires via the IMF parser, Domain
 leading-dot strip, Path, Secure, HttpOnly flags), getCookieStore is
 identity-stable per manager, store add→getCookies round-trips, hasExpired
 is time-real. HttpCookie Object parentage registered (audit pin caught).
+
+cont.8299 — vmlock ownership repair after coroutine relock: the atomic-depth
+optimization removed the per-thread depth map correctly, but the RAII relock
+inside without_vm_lock still used raw pthread_mutex_lock and never republished
+VM_OWNER. If a JNI env thread owned and released the mutex while a coroutine
+was suspended, the resuming thread re-acquired every recursion level with
+VM_OWNER cleared; its next without_vm_lock therefore concluded owns=false,
+released nothing, and suspended while still owning the mutex. AnkiDroid made
+the failure deterministic: backend env threads starved, the day-cutoff backend
+coroutine never completed, and the main-thread runBlocking emulation absorbed
+millions of parks at 100% CPU before any DeckPicker input could run. Publish
+the relocking thread as owner after a nonzero raw relock and pin the exact
+transient-owner regression in a unit test. Evidence: pre-fix boots repeatedly
+burned 200M+ dex steps inside kotlinx event-loop frames; post-fix boot reaches
+DeckPicker ("1 card due") in seconds at idle CPU, and reviewer-verify passes
+end-to-end.
