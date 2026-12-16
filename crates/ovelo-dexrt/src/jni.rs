@@ -387,6 +387,17 @@ pub(crate) fn without_vm_lock<R>(f: impl FnOnce() -> R) -> R {
                 }
             }
             VM_DEPTH.fetch_add(self.n, std::sync::atomic::Ordering::Relaxed);
+            // The raw pthread relock bypasses vm_lock's ownership
+            // publication. Another thread can own (and finally release)
+            // the mutex while this coroutine is suspended, leaving
+            // VM_OWNER cleared or pointing at that thread even though
+            // the relock just made THIS thread the owner again. Publish
+            // it explicitly or the next without_vm_lock concludes
+            // owns=false, releases nothing, and suspends while still
+            // owning the lock — starving every JNI env thread.
+            if self.n != 0 {
+                VM_OWNER.store(host_thread_id(), std::sync::atomic::Ordering::Relaxed);
+            }
         }
     }
     let relock = Relock { n, m };
@@ -3047,6 +3058,46 @@ fn jni_test_vm_lock() -> std::sync::MutexGuard<'static, ()> {
     JNI_TEST_VM_MTX
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+#[test]
+fn without_vm_lock_relock_republishes_owner() {
+    // Regression pin for the AnkiDroid boot deadlock: the relock path uses
+    // raw pthread_mutex_lock, so an env thread that briefly owns the VM
+    // lock during the release window used to leave VM_OWNER cleared even
+    // after this thread re-acquired its recursion levels. The next
+    // without_vm_lock then released nothing and suspended while owning
+    // the mutex, starving every JNI env thread.
+    let _serialize = jni_test_vm_lock();
+    let base = VM_DEPTH.load(std::sync::atomic::Ordering::Relaxed);
+    let outer1 = vm_lock();
+    let outer2 = vm_lock();
+    assert_eq!(
+        VM_DEPTH.load(std::sync::atomic::Ordering::Relaxed),
+        base + 2
+    );
+    let tid = host_thread_id();
+    without_vm_lock(|| {
+        std::thread::spawn(|| {
+            let transient = vm_lock();
+            drop(transient);
+        })
+        .join()
+        .expect("transient VM-lock thread completes");
+    });
+    assert_eq!(
+        VM_DEPTH.load(std::sync::atomic::Ordering::Relaxed),
+        base + 2,
+        "all recursion levels re-acquired"
+    );
+    assert_eq!(
+        VM_OWNER.load(std::sync::atomic::Ordering::Relaxed),
+        tid,
+        "raw relock must publish the restored owner"
+    );
+    drop(outer2);
+    drop(outer1);
+    assert_eq!(VM_DEPTH.load(std::sync::atomic::Ordering::Relaxed), base);
 }
 
 #[test]
