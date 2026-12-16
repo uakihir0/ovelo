@@ -415,7 +415,7 @@ fn set_lexer_pos(vm: &mut Vm, h: u32, pos: i32) {
 /// F-Droid routinely cross chunks, so falling back for them re-scans the
 /// whole string one interpreted character at a time.
 fn consume_key_string_fast(vm: &mut Vm, args: &[V]) -> V {
-    if std::env::var_os("OVELO_KSER_TRACE").is_some() {
+    if crate::dbg_flag("OVELO_KSER_TRACE") {
         static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
         let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         if n < 40 || n.is_multiple_of(500) {
@@ -426,7 +426,7 @@ fn consume_key_string_fast(vm: &mut Vm, args: &[V]) -> V {
     // consumption to the dex implementation while keeping the other fast
     // paths — the failure signature (a lost field mid-document) points at
     // either key consumption or value-string scanning, not both.
-    if std::env::var_os("OVELO_KSER_NOKEY").is_some() {
+    if crate::dbg_flag("OVELO_KSER_NOKEY") {
         return consume_key_string_dex(vm, args).unwrap_or(V::Ref(0));
     }
     let h = this(args);
@@ -482,7 +482,7 @@ fn consume_key_string_fast(vm: &mut Vm, args: &[V]) -> V {
         return consume_key_string_dex(vm, args).unwrap_or(V::Ref(0));
     };
     let out = seq_substring(vm, source, key_start, key_end);
-    if std::env::var_os("OVELO_KSER_TRACE").is_some() {
+    if crate::dbg_flag("OVELO_KSER_TRACE") {
         static N3: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
         let n = N3.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         if n < 70 {
@@ -673,7 +673,7 @@ fn skip_whitespaces_stream_fast(vm: &mut Vm, args: &[V]) -> Option<V> {
         Ok(p) => p,
         Err(()) => return skip_whitespaces_dex(vm, args),
     };
-    if std::env::var_os("OVELO_KSER_TRACE").is_some() {
+    if crate::dbg_flag("OVELO_KSER_TRACE") {
         static NSKIP: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
         let n = NSKIP.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         if n < 5 || n.is_multiple_of(1000) {
@@ -947,8 +947,8 @@ fn register_lexer(vm: &mut Vm) {
         "canConsumeValue",
         "()Z",
         Rc::new(RefCell::new(|vm: &mut Vm, a: &[V]| {
-            if std::env::var_os("OVELO_KSER_NOSKIPWS").is_some()
-                || std::env::var_os("OVELO_KSER_NOCCV").is_some()
+            if crate::dbg_flag("OVELO_KSER_NOSKIPWS")
+                || crate::dbg_flag("OVELO_KSER_NOCCV")
             {
                 return Ok(can_consume_value_dex(vm, a));
             }
@@ -960,8 +960,8 @@ fn register_lexer(vm: &mut Vm) {
         "consumeNextToken",
         "(C)V",
         Rc::new(RefCell::new(|vm: &mut Vm, a: &[V]| {
-            if std::env::var_os("OVELO_KSER_NOSKIPWS").is_some()
-                || std::env::var_os("OVELO_KSER_NOCNTC").is_some()
+            if crate::dbg_flag("OVELO_KSER_NOSKIPWS")
+                || crate::dbg_flag("OVELO_KSER_NOCNTC")
             {
                 return Ok(consume_next_token_char_dex(vm, a));
             }
@@ -973,8 +973,8 @@ fn register_lexer(vm: &mut Vm) {
         "consumeNextToken",
         "()B",
         Rc::new(RefCell::new(|vm: &mut Vm, a: &[V]| {
-            if std::env::var_os("OVELO_KSER_NOSKIPWS").is_some()
-                || std::env::var_os("OVELO_KSER_NOCNT").is_some()
+            if crate::dbg_flag("OVELO_KSER_NOSKIPWS")
+                || crate::dbg_flag("OVELO_KSER_NOCNT")
             {
                 return Ok(consume_next_token_dex(vm, a));
             }
@@ -986,8 +986,8 @@ fn register_lexer(vm: &mut Vm) {
         "skipWhitespaces",
         "()I",
         Rc::new(RefCell::new(|vm: &mut Vm, a: &[V]| {
-            if std::env::var_os("OVELO_KSER_NOSKIPWS").is_some()
-                || std::env::var_os("OVELO_KSER_NOWS").is_some()
+            if crate::dbg_flag("OVELO_KSER_NOSKIPWS")
+                || crate::dbg_flag("OVELO_KSER_NOWS")
             {
                 return Ok(skip_whitespaces_dex(vm, a));
             }
@@ -999,8 +999,8 @@ fn register_lexer(vm: &mut Vm) {
         "peekNextToken",
         "()B",
         Rc::new(RefCell::new(|vm: &mut Vm, a: &[V]| {
-            if std::env::var_os("OVELO_KSER_NOSKIPWS").is_some()
-                || std::env::var_os("OVELO_KSER_NOPKNT").is_some()
+            if crate::dbg_flag("OVELO_KSER_NOSKIPWS")
+                || crate::dbg_flag("OVELO_KSER_NOPKNT")
             {
                 return Ok(peek_next_token_dex(vm, a));
             }
@@ -1012,8 +1012,8 @@ fn register_lexer(vm: &mut Vm) {
         "tryConsumeComma",
         "()Z",
         Rc::new(RefCell::new(|vm: &mut Vm, a: &[V]| {
-            if std::env::var_os("OVELO_KSER_NOSKIPWS").is_some()
-                || std::env::var_os("OVELO_KSER_NOTCC").is_some()
+            if crate::dbg_flag("OVELO_KSER_NOSKIPWS")
+                || crate::dbg_flag("OVELO_KSER_NOTCC")
             {
                 return Ok(try_consume_comma_dex(vm, a));
             }
@@ -1033,7 +1033,7 @@ fn register_lexer(vm: &mut Vm) {
         "indexOf",
         "(CI)I",
         Rc::new(RefCell::new(|vm: &mut Vm, a: &[V]| {
-            if std::env::var_os("OVELO_KSER_NOIDX").is_some() {
+            if crate::dbg_flag("OVELO_KSER_NOIDX") {
                 return Ok(invoke_lexer_dex(vm, "indexOf", &["C", "I"], a.to_vec()));
             }
             let h = this(a);
@@ -1053,7 +1053,7 @@ fn register_lexer(vm: &mut Vm) {
         "substring",
         "(II)Ljava/lang/String;",
         Rc::new(RefCell::new(|vm: &mut Vm, a: &[V]| {
-            if std::env::var_os("OVELO_KSER_NOSUB").is_some() {
+            if crate::dbg_flag("OVELO_KSER_NOSUB") {
                 return Ok(invoke_lexer_dex(vm, "substring", &["I", "I"], a.to_vec()));
             }
             let h = this(a);
@@ -1234,14 +1234,14 @@ fn string_lexer_dex_or_throw(
 }
 
 fn consume_key_string_string_fast(vm: &mut Vm, args: &[V]) -> Option<V> {
-    if std::env::var_os("OVELO_KSER_TRACE").is_some() {
+    if crate::dbg_flag("OVELO_KSER_TRACE") {
         static N2: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
         let n = N2.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         if n < 40 || n.is_multiple_of(500) {
             eprintln!("ksertrace string-key n={}", n);
         }
     }
-    if std::env::var_os("OVELO_KSER_NOKEY").is_some() {
+    if crate::dbg_flag("OVELO_KSER_NOKEY") {
         return None;
     }
     let h = this(args);
@@ -1268,7 +1268,7 @@ fn consume_key_string_string_fast(vm: &mut Vm, args: &[V]) -> Option<V> {
             .map(|s| jdynstr(vm, &s))
             .unwrap_or(V::Ref(0))
     };
-    if std::env::var_os("OVELO_KSER_TRACE").is_some() {
+    if crate::dbg_flag("OVELO_KSER_TRACE") {
         if let V::Ref(r) = out {
             if let Some(crate::Obj::Str(t)) = vm.heap.get(r) {
                 eprintln!(
@@ -1467,7 +1467,7 @@ pub(crate) fn register(vm: &mut Vm) {
     // chunk-refill boundary handling is suspect in the F-Droid entry.json
     // parse failure (diff-entry field loss mid-document), and the pure
     // dex implementation is the control group.
-    if std::env::var_os("OVELO_NO_KSER").is_some() {
+    if crate::dbg_flag("OVELO_NO_KSER") {
         return;
     }
     register_kotlin_random(vm);
