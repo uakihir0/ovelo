@@ -52724,3 +52724,9 @@ the util.rs lane (dispatch order) serves the Future interface class.
 The real lane now throws CancellationException for cancelled futures
 before the wait machinery (getNow keeps its value-or-default shape).
 Pin verified failing-first against the wrong lane.
+
+cont.8208 (ExecutorCompletionService): zero-coverage class implemented —
+submit delegates to the backing executor and enqueues futures in
+completion order (fifo in the single-threaded model), take/poll dequeue.
+InheritableThreadLocal turned out already covered by the ends_with
+ThreadLocal lane (scan false positive, ends_with caveat again).
