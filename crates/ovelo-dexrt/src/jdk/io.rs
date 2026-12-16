@@ -8002,6 +8002,19 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 };
                 return Ok(Some(Some(V::I32(n))));
             }
+            // CharArrayWriter.reset() clears the buffer for reuse —
+            // the fallback swallowed it as a no-op, so reset writers
+            // kept emitting their stale content (defect #131).
+            "reset" => {
+                if let Some(Obj::Host {
+                    state: HostState::StrBuf(b),
+                    ..
+                }) = vm.heap.get_mut(wthis)
+                {
+                    b.clear();
+                }
+                return Ok(Some(None));
+            }
             _ => {}
         }
     }
@@ -45365,6 +45378,16 @@ mod chararray_rw_probe_tests {
         match crate::jdk::call(&mut vm, CAW, "toString", "()Ljava/lang/String;", &[w]) {
             Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("abc"), "content exact"),
             other => panic!("toString unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // reset — buffer cleared for reuse
+        let _ = crate::jdk::call(&mut vm, CAW, "reset", "()V", &[w]);
+        match crate::jdk::call(&mut vm, CAW, "size", "()I", &[w]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "reset clears"),
+            other => panic!("size after reset unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        match crate::jdk::call(&mut vm, CAW, "toString", "()Ljava/lang/String;", &[w]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some(""), "content cleared"),
+            other => panic!("toString after reset unresolved: {}", matches!(other, Ok(Some(Some(_))))),
         }
     }
 }

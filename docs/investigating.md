@@ -51401,3 +51401,7 @@ answered a constant zero regardless of content — callers checking
 written length (buffer reuse logic, protocol framing) always read
 empty. Fixed with the UTF-16 unit count of the accumulated buffer.
 Full suite green.
+
+cont.8014 (defect #131 fixed — CharArrayWriter.reset swallowed): the
+strbuf lane had no reset arm, so reset writers kept their stale
+content and reuse emitted duplicated text. Fixed failing-first.
