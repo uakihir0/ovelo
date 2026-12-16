@@ -4838,6 +4838,59 @@ fn math_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 }
             }
         }
+        "clamp" => {
+            // java 21: clamp(value, min, max) — desugared by newer
+            // toolchains into bounds-checking utility code. IAE when
+            // min > max; NaN value answers NaN (float/double forms).
+            let mn = args.get(1).copied().unwrap_or(V::I32(0));
+            let mx = args.get(2).copied().unwrap_or(V::I32(0));
+            match args[0] {
+                V::F64(_) => {
+                    let (v, a, b) = (f64v(args[0]), f64v(mn), f64v(mx));
+                    if a > b {
+                        return Err(vm.throw_builtin(
+                            "Ljava/lang/IllegalArgumentException;",
+                            "clamp min > max",
+                        ));
+                    }
+                    V::F64(if v.is_nan() { f64::NAN } else { v.max(a).min(b) })
+                }
+                V::F32(_) => {
+                    let (v, a, b) = (
+                        match args[0] { V::F32(f) => f, _ => f64v(args[0]) as f32 },
+                        match mn { V::F32(f) => f, _ => f64v(mn) as f32 },
+                        match mx { V::F32(f) => f, _ => f64v(mx) as f32 },
+                    );
+                    if a > b {
+                        return Err(vm.throw_builtin(
+                            "Ljava/lang/IllegalArgumentException;",
+                            "clamp min > max",
+                        ));
+                    }
+                    V::F32(if v.is_nan() { f32::NAN } else { v.max(a).min(b) })
+                }
+                V::I64(_) => {
+                    let (v, a, b) = (i64v(args[0]), i64v(mn), i64v(mx));
+                    if a > b {
+                        return Err(vm.throw_builtin(
+                            "Ljava/lang/IllegalArgumentException;",
+                            "clamp min > max",
+                        ));
+                    }
+                    V::I64(v.max(a).min(b))
+                }
+                _ => {
+                    let (v, a, b) = (i32v(args[0]), i32v(mn), i32v(mx));
+                    if a > b {
+                        return Err(vm.throw_builtin(
+                            "Ljava/lang/IllegalArgumentException;",
+                            "clamp min > max",
+                        ));
+                    }
+                    V::I32(v.max(a).min(b))
+                }
+            }
+        }
         "floor" => V::F64(f64v(args[0]).floor()),
         "ceil" => V::F64(f64v(args[0]).ceil()),
         "round" => match args[0] {
@@ -19716,6 +19769,56 @@ mod holdslock_probe_tests {
                 Ok(Some(Some(V::I32(0)))) => {}
                 other => panic!("released object not held"),
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod math_clamp_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const MATH: &str = "Ljava/lang/Math;";
+
+    /// java 21 clamp: bounds enforced, inverted bounds throw.
+    #[test]
+    fn probe_clamp_contracts() {
+        let mut vm = avm();
+        // inside range: identity
+        match crate::jdk::call(&mut vm, MATH, "clamp", "", &[V::I32(5), V::I32(0), V::I32(10)]) {
+            Ok(Some(Some(x))) => assert_eq!(i32v(x), 5, "in-range identity"),
+            other => panic!("clamp unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // below min: clamped up
+        match crate::jdk::call(&mut vm, MATH, "clamp", "", &[V::I32(-3), V::I32(0), V::I32(10)]) {
+            Ok(Some(Some(x))) => assert_eq!(i32v(x), 0, "clamped to min"),
+            _ => panic!(),
+        }
+        // above max: clamped down
+        match crate::jdk::call(&mut vm, MATH, "clamp", "", &[V::I32(99), V::I32(0), V::I32(10)]) {
+            Ok(Some(Some(x))) => assert_eq!(i32v(x), 10, "clamped to max"),
+            _ => panic!(),
+        }
+        // inverted bounds throw
+        let bad = crate::jdk::call(&mut vm, MATH, "clamp", "", &[V::I32(5), V::I32(10), V::I32(0)]);
+        assert!(bad.is_err(), "inverted bounds throw");
+        // double form
+        match crate::jdk::call(&mut vm, MATH, "clamp", "", &[V::F64(2.5), V::F64(0.0), V::F64(2.0)]) {
+            Ok(Some(Some(V::F64(d)))) => assert!((d - 2.0).abs() < 1e-9, "double clamped to max"),
+            _ => panic!("double clamp unresolved"),
         }
     }
 }

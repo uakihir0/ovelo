@@ -53422,3 +53422,7 @@ cont.8267 (Temporal.query implemented): the type-independent extraction
 protocol — guest TemporalQuery invoked virtually with the receiver.
 java.time scan residue closed (ofLocal/ofStrict remain the only noted
 rarities).
+
+cont.8268 (Math.clamp implemented): java 21 bounds-checking utility —
+in-range identity, boundary clamping, inverted-bounds IAE, NaN passthrough.
+Scan residue list on the core java surface is now empty.
