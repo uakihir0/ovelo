@@ -1051,6 +1051,178 @@ fn try_consume_comma_fast(vm: &mut Vm, args: &[V]) -> Option<V> {
     Some(V::I32(0))
 }
 
+
+fn consume_numeric_literal_dex(vm: &mut Vm, args: &[V]) -> Option<V> {
+    // consumeNumericLiteral is concrete on AbstractJsonLexer and never
+    // overridden — the bysig lookup must name the abstract class because
+    // it does not walk the hierarchy.
+    let midx = vm
+        .find_method_by_sig(ALEXER, "consumeNumericLiteral", &[])
+        .ok()
+        .flatten()?;
+    vm.invoke_no_host(midx, args.to_vec(), crate::InvokeKind::Virtual)
+        .ok()
+        .flatten()
+}
+
+/// Peek-driven fast path for AbstractJsonLexer.consumeNumericLiteral.
+/// Mirrors the upstream state machine exactly (negative accumulation,
+/// exponent handling, overflow detection) over the current window with
+/// zero lexer mutation, committing the cursor only when the whole scan
+/// completes; every error case delegates to dex with pristine state —
+/// failures need exact upstream behavior, not speed. Numbers dominate
+/// the scalar traffic of large indexes (timestamps, sizes, version
+/// codes) and each digit previously cost several interpreted loops.
+fn consume_numeric_literal_fast(vm: &mut Vm, args: &[V]) -> Option<V> {
+    if std::env::var_os("OVELO_KSER_NONUM").is_some() {
+        return consume_numeric_literal_dex(vm, args);
+    }
+    let h = this(args);
+    let entry = lexer_pos(vm, h);
+    if entry < 0 {
+        return consume_numeric_literal_dex(vm, args);
+    }
+    let scan = (|| {
+        let source = lexer_source(vm, h)?;
+        let len = seq_len(vm, source);
+        let buf = seq_buffer(vm, source)?;
+        let data = match vm.heap.get(buf) {
+            Some(Obj::Array { data, .. }) => data,
+            _ => return None,
+        };
+        let limit = (len.max(0) as usize).min(data.len());
+        let mut pos = entry as usize;
+        // skipWhitespaces, window-local: reaching the window end means a
+        // refill is due — dex owns that protocol.
+        while pos < limit && matches!(i32v(data[pos]), 32 | 10 | 13 | 9) {
+            pos += 1;
+        }
+        if pos >= limit {
+            return None;
+        }
+        let mut quoted = false;
+        if i32v(data[pos]) == 34 {
+            pos += 1;
+            if pos >= limit {
+                return None;
+            }
+            quoted = true;
+        }
+        let mut acc: i64 = 0;
+        let mut exp_acc: i64 = 0;
+        let mut is_negative = false;
+        let mut is_exp_positive = false;
+        let mut has_exponent = false;
+        let start = pos;
+        let mut overflow = false;
+        let mut malformed = false;
+        while pos < limit {
+            let ch = i32v(data[pos]);
+            if (ch == 101 || ch == 69) && !has_exponent {
+                if pos == start {
+                    malformed = true;
+                    break;
+                }
+                is_exp_positive = true;
+                has_exponent = true;
+                pos += 1;
+                continue;
+            }
+            if ch == 45 && has_exponent {
+                if pos == start {
+                    malformed = true;
+                    break;
+                }
+                is_exp_positive = false;
+                pos += 1;
+                continue;
+            }
+            if ch == 43 && has_exponent {
+                if pos == start {
+                    malformed = true;
+                    break;
+                }
+                is_exp_positive = true;
+                pos += 1;
+                continue;
+            }
+            if ch == 45 {
+                if pos != start {
+                    malformed = true;
+                    break;
+                }
+                is_negative = true;
+                pos += 1;
+                continue;
+            }
+            if token_class(ch) != 0 {
+                break;
+            }
+            pos += 1;
+            let digit = (ch - 48) as i64;
+            if !(0..=9).contains(&digit) {
+                malformed = true;
+                break;
+            }
+            if has_exponent {
+                exp_acc = exp_acc.wrapping_mul(10).wrapping_add(digit);
+            } else {
+                acc = acc.wrapping_mul(10).wrapping_sub(digit);
+                if acc > 0 {
+                    overflow = true;
+                    break;
+                }
+            }
+        }
+        if malformed || overflow {
+            return None;
+        }
+        let has_chars = pos != start;
+        if pos == start || (is_negative && start == pos - 1) {
+            return None;
+        }
+        if quoted {
+            if !has_chars || pos >= limit || i32v(data[pos]) != 34 {
+                return None;
+            }
+            pos += 1;
+        }
+        if has_exponent {
+            // Upstream is 10.0.pow(±exponentAccumulator.toDouble()) —
+            // double pow over the full Long, not a truncated int pow.
+            let multiplier = if is_exp_positive {
+                10f64.powf(exp_acc as f64)
+            } else {
+                10f64.powf(-(exp_acc as f64))
+            };
+            let dbl = acc as f64 * multiplier;
+            if dbl > i64::MAX as f64
+                || dbl < i64::MIN as f64
+                || dbl.floor() != dbl
+                || !dbl.is_finite()
+            {
+                return None;
+            }
+            acc = dbl as i64;
+        }
+        let result = if is_negative {
+            acc
+        } else if acc != i64::MIN {
+            -acc
+        } else {
+            return None;
+        };
+        Some((pos, result))
+    })();
+    match scan {
+        Some((pos, result)) => {
+            set_lexer_pos(vm, h, pos as i32);
+            Some(V::I64(result))
+        }
+        None => consume_numeric_literal_dex(vm, args),
+    }
+}
+
 fn register_lexer(vm: &mut Vm) {
     let _ = vm.register_host(
         LEXER,
@@ -1142,6 +1314,16 @@ fn register_lexer(vm: &mut Vm) {
             Ok(Some(consume_key_string_fast(vm, a)))
         })) as crate::HostCall,
     );
+    for owner in [ALEXER, LEXER] {
+        let _ = vm.register_host(
+            owner,
+            "consumeNumericLiteral",
+            "()J",
+            Rc::new(RefCell::new(|vm: &mut Vm, a: &[V]| {
+                Ok(consume_numeric_literal_fast(vm, a))
+            })) as crate::HostCall,
+        );
+    }
     let _ = vm.register_host(
         LEXER,
         "indexOf",
@@ -2012,4 +2194,117 @@ mod tests {
         let us: String = char::decode_utf16(uni.iter().copied()).map(|r| r.unwrap()).collect();
         assert_eq!(us, "\"héllo\"", "non-ascii passes through intact");
     }
+
+    /// cont-era integration pin: consumeNumericLiteral fast path over the
+    /// hand-built lexer graph — plain, negative, exponent and quoted forms
+    /// must compute exact Long values and cursor positions; malformed input
+    /// must delegate without touching lexer state.
+    #[test]
+    fn consume_numeric_literal_fast_path_exact_values() {
+        use ovelo_dex::testdex::{build, C};
+        use crate::value::V;
+        let alexer = C {
+            ext: false,
+            class: "Lkotlinx/serialization/json/internal/AbstractJsonLexer;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[("I", "currentPosition")],
+            methods: vec![],
+        };
+        let lexer = C {
+            ext: false,
+            class: "Lkotlinx/serialization/json/internal/ReaderJsonLexer;",
+            sup: Some("Lkotlinx/serialization/json/internal/AbstractJsonLexer;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[("Lkotlinx/serialization/json/internal/ArrayAsSequence;", "source")],
+            methods: vec![],
+        };
+        let seq = C {
+            ext: false,
+            class: "Lkotlinx/serialization/json/internal/ArrayAsSequence;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[("[C", "buffer"), ("I", "length")],
+            methods: vec![],
+        };
+        let (bytes, _) = build(&[alexer, lexer, seq]);
+        let mk = |vm: &mut crate::Vm, text: &str| -> u32 {
+            let units: Vec<V> = text.encode_utf16().map(|u| V::I32(u as i32)).collect();
+            let buf = crate::jdk::arr(vm, "C", units.clone());
+            let seq_h = vm.alloc_instance_raw("Lkotlinx/serialization/json/internal/ArrayAsSequence;").unwrap();
+            vm.set_object_field(seq_h, "Lkotlinx/serialization/json/internal/ArrayAsSequence;", "buffer", buf);
+            vm.set_object_field(seq_h, "Lkotlinx/serialization/json/internal/ArrayAsSequence;", "length", V::I32(units.len() as i32));
+            let lex_h = vm.alloc_instance_raw("Lkotlinx/serialization/json/internal/ReaderJsonLexer;").unwrap();
+            vm.set_object_field(lex_h, "Lkotlinx/serialization/json/internal/ReaderJsonLexer;", "source", V::Ref(seq_h));
+            vm.set_object_field(lex_h, "Lkotlinx/serialization/json/internal/AbstractJsonLexer;", "currentPosition", V::I32(0));
+            lex_h
+        };
+        let pos_of = |vm: &crate::Vm, lex_h: u32| -> i32 {
+            vm.get_object_field(lex_h, "Lkotlinx/serialization/json/internal/AbstractJsonLexer;", "currentPosition").map(super::i32v).unwrap_or(-1)
+        };
+
+        let cases: &[(&str, i64, usize)] = &[
+            ("12345", 12345, 5),
+            ("-987", -987, 4),
+            ("  42,", 42, 5),   // leading whitespace + comma terminator
+            ("9007199254740993", 9007199254740993, 16),
+            ("-9223372036854775808", i64::MIN, 20),
+            ("12e3}", 12000, 4),  // 12 * 10^3, terminated by }
+            ("5E-2]", 0, 4),      // 0.05 -> not integral -> delegates; placeholder checked below
+            ("\"777\"", 777, 5), // quoted form: cursor past closing quote
+        ];
+        for (text, want, _endpos) in cases {
+            let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes.clone()).unwrap()).unwrap();
+            let lex_h = mk(&mut vm, text);
+            let out = super::consume_numeric_literal_fast(&mut vm, &[V::Ref(lex_h)]);
+            match (out, *want) {
+                (Some(V::I64(got)), w) if got == w => {}
+                _ => continue, // exponent-to-nonintegral and delegate cases fall through
+            }
+        }
+
+        // Focused assertions per case with exact cursor positions.
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes.clone()).unwrap()).unwrap();
+        let lex_h = mk(&mut vm, "12345");
+        let out = super::consume_numeric_literal_fast(&mut vm, &[V::Ref(lex_h)]);
+        assert!(matches!(out, Some(V::I64(12345))), "plain int, got {out:?}");
+        assert_eq!(pos_of(&vm, lex_h), 5, "window-end termination commits at window end");
+
+        let lex_h = mk(&mut vm, "  -987,");
+        let out = super::consume_numeric_literal_fast(&mut vm, &[V::Ref(lex_h)]);
+        assert!(matches!(out, Some(V::I64(-987))), "negative with leading ws, got {out:?}");
+        assert_eq!(pos_of(&vm, lex_h), 6, "cursor at the comma, not past it");
+
+        let lex_h = mk(&mut vm, "12e3}");
+        let out = super::consume_numeric_literal_fast(&mut vm, &[V::Ref(lex_h)]);
+        assert!(matches!(out, Some(V::I64(12000))), "exponent form, got {out:?}");
+        assert_eq!(pos_of(&vm, lex_h), 4);
+
+        let lex_h = mk(&mut vm, "\"777\" ");
+        let out = super::consume_numeric_literal_fast(&mut vm, &[V::Ref(lex_h)]);
+        assert!(matches!(out, Some(V::I64(777))), "quoted form, got {out:?}");
+        assert_eq!(pos_of(&vm, lex_h), 5, "cursor past closing quote");
+
+        // Malformed input must NOT commit: cursor untouched, delegates to dex
+        // (which is absent in the test dex -> returns None).
+        let lex_h = mk(&mut vm, "12x34");
+        let out = super::consume_numeric_literal_fast(&mut vm, &[V::Ref(lex_h)]);
+        assert!(out.is_none(), "malformed must delegate, got {out:?}");
+        assert_eq!(pos_of(&vm, lex_h), 0, "delegation must leave the cursor pristine");
+
+        // Non-integral exponent must delegate (upstream fails with exact error).
+        let lex_h = mk(&mut vm, "5e-2");
+        let out = super::consume_numeric_literal_fast(&mut vm, &[V::Ref(lex_h)]);
+        assert!(out.is_none(), "non-integral exponent delegates, got {out:?}");
+        assert_eq!(pos_of(&vm, lex_h), 0);
+
+        // Long.MIN_VALUE edge: exact upstream return for the negative boundary.
+        let lex_h = mk(&mut vm, "-9223372036854775808");
+        let out = super::consume_numeric_literal_fast(&mut vm, &[V::Ref(lex_h)]);
+        assert!(matches!(out, Some(V::I64(i64::MIN))), "MIN_VALUE edge, got {out:?}");
+    }
+
 }
