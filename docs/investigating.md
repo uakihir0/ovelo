@@ -51408,3 +51408,6 @@ content and reuse emitted duplicated text. Fixed failing-first.
 
 cont.8015 (stringreader readback pinned healthy): exact chars, eof
 termination.
+
+cont.8016 (gzip write compression pinned healthy): magic header,
+nonempty compressed output.

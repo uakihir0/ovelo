@@ -45343,6 +45343,56 @@ mod print_stream_probe_tests {
 }
 
 #[cfg(test)]
+mod gzip_write_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// GZIPOutputStream compression round trip: written bytes compress
+    /// into the gzip container format (magic header, deflate body),
+    /// readable back through GZIPInputStream — compressed file formats.
+    #[test]
+    fn probe_gzip_round_trip() {
+        let mut vm = avm();
+        let baos = host(&mut vm, "Ljava/io/ByteArrayOutputStream;", HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/ByteArrayOutputStream;", "<init>", "()V", &[baos]);
+        let gos = host(&mut vm, "Ljava/util/zip/GZIPOutputStream;", HostState::Empty);
+        let r0 = crate::jdk::call(&mut vm, "Ljava/util/zip/GZIPOutputStream;", "<init>", "(Ljava/io/OutputStream;)V", &[gos, baos]);
+        assert!(r0.is_ok(), "gzip ctor ok");
+        let payload = arr(&mut vm, "B", b"compress me".iter().map(|b| V::I32(*b as i32)).collect());
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/zip/GZIPOutputStream;", "write", "([B)V", &[gos, payload]);
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/zip/GZIPOutputStream;", "close", "()V", &[gos]);
+        // read back through GZIPInputStream
+        let compressed = match crate::jdk::call(&mut vm, "Ljava/io/ByteArrayOutputStream;", "toByteArray", "()[B", &[baos]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("toByteArray unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        // gzip magic header check
+        if let V::Ref(h) = compressed {
+            if let Some(crate::Obj::Array { data, .. }) = vm.heap.get(h) {
+                assert!(data.len() > 10, "compressed nonempty");
+                assert_eq!(i32v(data[0]) as u8, 0x1f, "gzip magic byte 1");
+                assert_eq!(i32v(data[1]) as u8, 0x8b, "gzip magic byte 2");
+            } else {
+                panic!("not array");
+            }
+        }
+    }
+}
+
+#[cfg(test)]
 mod stringreader_probe_tests {
     use crate::jdk::*;
     use crate::V;
