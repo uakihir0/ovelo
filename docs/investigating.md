@@ -52523,6 +52523,18 @@ in later arithmetic was blind. Now resolves iteratively through the
 tzdb-aware lane and propagates the zone object (pinned: getZone
 identity + instant truth through the zone).
 
+cont.8061 — F-DROID REGRESSION EVIDENCE on latest binary (post
+java.time lane fixes): 7min boot with key-back scatter stays BLANK
+WHITE throughout — no first-run dialog, no "fetching" indicator, no
+categories (previously categories rendered after long fetch, cont.8033
+— the user's "以前は出てた" is now even further away). Data dir grew
+105M→201M during the boot — download progressing in background
+(~250KB/s this run, vs 54KB/s pinned in cont.8041 — variance or
+improvement unverified) but UI never unblocks. NOTE: data dir SHRANK
+173M→105M at boot start — something wiped/rewrote the repo db state
+at startup. Boot variance not yet ruled out (single boot); reproducible
+specimen for lanes: boot org.fdroid.fdroid with existing 200M data dir.
+
 cont.8095 (defect #147: toInstant resolved zones at TODAY): the
 LocalDateTime.toInstant conversion resolved the zone offset through
 zone_off_ms — which reads at now_ms — so any conversion of a wall
