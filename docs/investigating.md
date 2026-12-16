@@ -51229,3 +51229,6 @@ already covered — collision evidence of breadth.
 
 cont.7989 (builder-as-charsequence pinned healthy): charAt/length/
 subSequence over mutable content.
+
+cont.7990 (putIfAbsent conditional pinned healthy): absent-insert null
+return, present no-overwrite existing-value return.

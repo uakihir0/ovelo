@@ -15782,6 +15782,57 @@ mod sublist_view_probe_tests2 {
 }
 
 #[cfg(test)]
+mod putifabsent_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const HM: &str = "Ljava/util/HashMap;";
+
+    /// HashMap.putIfAbsent contract: inserts only when absent, returns
+    /// the EXISTING value when present — memoization and cache
+    /// initialization logic depends on the conditional.
+    #[test]
+    fn probe_put_if_absent_conditional() {
+        let mut vm = avm();
+        let m = host(&mut vm, HM, HostState::Map(vec![]));
+        let _ = crate::jdk::call(&mut vm, HM, "<init>", "()V", &[m]);
+        let k1 = jstr(&mut vm, "k");
+        let v1 = jstr(&mut vm, "first");
+        // absent — inserts, returns null
+        match crate::jdk::call(&mut vm, HM, "putIfAbsent", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", &[m, k1, v1]) {
+            Ok(Some(Some(x))) => assert!(matches!(x, V::Ref(0)), "absent insert returns null"),
+            other => panic!("putIfAbsent unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // present — does not overwrite, returns existing
+        let k2 = jstr(&mut vm, "k");
+        let v2 = jstr(&mut vm, "second");
+        match crate::jdk::call(&mut vm, HM, "putIfAbsent", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", &[m, k2, v2]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("first"), "existing returned"),
+            other => panic!("putIfAbsent unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // value unchanged
+        let k3 = jstr(&mut vm, "k");
+        match crate::jdk::call(&mut vm, HM, "get", "(Ljava/lang/Object;)Ljava/lang/Object;", &[m, k3]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("first"), "no overwrite"),
+            other => panic!("get unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
 mod pq_order_probe_tests {
     use crate::jdk::*;
     use crate::V;
