@@ -49712,7 +49712,7 @@ mod file_perm_probe_tests {
                 // filesystem granularity slack: within 2s
                 assert!((got - target_ms).abs() < 2000, "mtime reads back: got {got} want {target_ms}");
             }
-            other => panic!("lastModified unresolved"),
+            _ => panic!("lastModified unresolved"),
         }
         let _ = std::fs::remove_file(&hostpath);
     }

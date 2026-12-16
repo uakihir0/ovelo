@@ -52427,6 +52427,11 @@ as the multi-session capstone both feed into. Perf baselines on record:
 dense 82.7→85.0M insn/s, iget 33.8→35.1M, invoke 496→464 ns/invoke
 after the env-memo+fasthash batch (05bf92a6f).
 
+cont.8088 (props XML mutation fuzz): 400 rounds of byte-level mutation
++ truncation against loadFromXML — no panics (the scanner's slice
+points all derive from ascii delimiter finds, keeping utf8 boundaries
+safe even through lossy-decoded hostile input).
+
 cont.8056 — v4lpt.vpt.pwg APP 86: clickview "GENERATE" hit=true →
 pronounceable password "GORMU-ZEROR-DUZAR-KOSOR-NELAR-" appears in
 the display box — click → RNG syllable generation → display chain

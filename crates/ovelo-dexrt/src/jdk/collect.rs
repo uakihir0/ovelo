@@ -23781,6 +23781,52 @@ mod props_xml_probe_tests {
         }
         let _ = h2;
     }
+
+    /// Mutation fuzz: the XML properties scanner must never panic on
+    /// adversarial input — malformed utf8 boundaries, truncated tags,
+    /// entity fragments. 400 rounds.
+    #[test]
+    fn fuzz_props_xml_no_panic() {
+        let seed_xml = br#"<?xml version="1.0"?><properties><entry key="alpha">beta</entry><entry key="x">&amp;&lt;</entry></properties>"#.to_vec();
+        let mut rng: u64 = 0x853c49e6748fea9b;
+        let mut rnd = move || {
+            rng ^= rng << 13;
+            rng ^= rng >> 7;
+            rng ^= rng << 17;
+            rng
+        };
+        for round in 0..400u32 {
+            let mut vm = pxvm();
+            let mut bytes = seed_xml.clone();
+            for _ in 0..(rnd() % 6) {
+                let pos = (rnd() as usize) % bytes.len().max(1);
+                match rnd() % 3 {
+                    0 => bytes[pos] = rnd() as u8,
+                    1 => {
+                        bytes.insert(pos.min(bytes.len()), rnd() as u8);
+                    }
+                    _ => {
+                        if bytes.len() > 1 {
+                            bytes.remove(pos.min(bytes.len() - 1));
+                        }
+                    }
+                }
+            }
+            // truncate sometimes — mid-multibyte sequences included
+            if rnd() % 2 == 0 && !bytes.is_empty() {
+                bytes.truncate((rnd() as usize) % bytes.len().max(1));
+            }
+            let src = host(
+                &mut vm,
+                "Ljava/io/ByteArrayInputStream;",
+                HostState::Bytes(std::rc::Rc::new(bytes), 0),
+            );
+            let p2 = host(&mut vm, "Ljava/util/Properties;", HostState::Map(Vec::new()));
+            let _ = crate::jdk::call(&mut vm, "Ljava/util/Properties;", "loadFromXML", "(Ljava/io/InputStream;)V", &[p2, src]);
+            // reaching here without a process abort is the assertion
+            let _ = round;
+        }
+    }
 }
 
 #[cfg(test)]
