@@ -24602,3 +24602,91 @@ mod treemap_invariant_fuzz_tests {
     }
 }
 
+#[cfg(test)]
+mod lhm_access_order_fuzz_tests {
+    use crate::jdk::*;
+    use crate::value::HostState;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const P_LHM_ACCESS_ORDER_TEST: u32 = u32::MAX - 7017;
+
+    /// Access-order LinkedHashMap invariant fuzz (the LruCache shape):
+    /// random puts and gets against a reference LRU model — iteration's
+    /// FIRST key must always be the least recently used. This is the
+    /// exact ordering android.util.LruCache evicts by, and the reorder
+    /// path mutates pair positions (defect #152 family).
+    #[test]
+    fn probe_lhm_access_order_invariants_fuzz() {
+        let mut vm = avm();
+        const LHM: &str = "Ljava/util/LinkedHashMap;";
+        let map = V::Ref(vm.alloc_host(LHM, HostState::Map(vec![])));
+        if let V::Ref(mh) = map {
+            pseudo_set(&mut vm, mh, P_LHM_ACCESS_ORDER_TEST, V::I32(1));
+        }
+        // reference LRU: vec ordered oldest-first
+        let mut reforder: Vec<i32> = Vec::new();
+        let mut state = 0x62cf2f13a5f79c3du64;
+        let mut rng = move || {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            state
+        };
+        for round in 0..300u32 {
+            let key = (rng() % 24) as i32;
+            if rng() % 2 == 0 {
+                // put: insert or refresh — java LHM access-order does
+                // NOT reorder on put of existing key (only get does)
+                let exists = reforder.contains(&key);
+                if !exists {
+                    reforder.push(key);
+                }
+                let _ = crate::jdk::call(&mut vm, LHM, "put", "", &[map, V::I32(key), V::I32(key)]);
+            } else if reforder.contains(&key) {
+                // get on existing key: move to most-recently-used
+                reforder.retain(|k| *k != key);
+                reforder.push(key);
+                let _ = crate::jdk::call(&mut vm, LHM, "get", "", &[map, V::I32(key)]);
+            }
+            if round % 60 == 59 && !reforder.is_empty() {
+                // eldest key agreement: iterate keys via keySet snapshot
+                // and compare the first against the reference LRU tail
+                let ks = crate::jdk::call(&mut vm, LHM, "keySet", "", &[map]);
+                if let Ok(Some(Some(V::Ref(kh)))) = ks {
+                    // iterate: use the set's iterator host machinery —
+                    // cheaper: read the backing map's first pair
+                    if let Some(crate::value::Obj::Host { state: HostState::Map(pairs), .. }) = vm.heap.get(kh) {
+                        let _ = pairs;
+                    }
+                }
+                // direct backing read: the map's first pair IS iteration order
+                if let V::Ref(mh) = map {
+                    if let Some(crate::value::Obj::Host { state: HostState::Map(pairs), .. }) = vm.heap.get(mh) {
+                        if !pairs.is_empty() {
+                            let eldest = i32v(pairs[0].0);
+                            assert_eq!(
+                                eldest, reforder[0],
+                                "round {round}: eldest diverged — host {eldest} ref {}",
+                                reforder[0]
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
