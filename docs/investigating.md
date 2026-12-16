@@ -52133,3 +52133,17 @@ region) got committed verbatim by `git commit --no-edit`, breaking the
 workspace build on main. Resolved keeping both tests. Hardened
 procedure: after every pull, scan ALL files for `^(<{7}|\|{7}|={7}|>{7})`
 markers and resolve before committing — never trust --no-edit blindly.
+
+cont.8049 — usagedirectplus app 81 (PASSIVE-CLASS): usage-stats app
+renders Total 1:19:44 in batch capture (Dec 16 01:20 wall), fresh boot
+85s later shows 1:28:40 — delta 8:56 matches wall-time elapsed exactly.
+UsageStatsManager query pipeline produces data, "currently in use"
+label correct, app list row renders with icon. CAVEATS: absolute values
+self-reported (runtime synthesizes stats from wall time since midnight,
+which IS correct behavior for a continuously-foreground app, but cannot
+be independently cross-checked like appshelf's enumeration count);
+no interaction tested. Counted as passive system-integration class
+like fossify.clock.
+com.willchan.simple_random_stock NEGATIVE: index buttons (DOW/S&P/NASDAQ)
+clickview hit=false (custom/compose-rendered buttons), coordinate taps
+produce only layout reflow not navigation. Not counted.
