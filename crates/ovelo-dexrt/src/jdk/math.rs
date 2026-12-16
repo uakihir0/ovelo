@@ -493,7 +493,7 @@ fn mr_probable_prime(n: &num_bigint::BigInt) -> bool {
     let mut d = nm1.clone();
     let mut r = 0u32;
     while d.clone() % two.clone() == zero {
-        d = d / two.clone();
+        d /= two.clone();
         r += 1;
     }
     for &a in &small_primes[..8] {
@@ -1163,7 +1163,7 @@ pub(crate) fn call(
                 let n = bi_to_big(vm, h_of(args[0])).unwrap_or_default();
                 let mut cand = n + one.clone();
                 if cand.clone() % two.clone() == BigInt::default() {
-                    cand = cand + one.clone();
+                    cand += one.clone();
                 }
                 if cand < BigInt::from(2) {
                     cand = two.clone();
@@ -1172,7 +1172,7 @@ pub(crate) fn call(
                     if mr_probable_prime(&cand) {
                         return Ok(Some(Some(big_to_bi(vm, cand))));
                     }
-                    cand = cand + two.clone();
+                    cand += two.clone();
                 }
                 return Err(vm.throw_builtin(
                     "Ljava/lang/ArithmeticException;",

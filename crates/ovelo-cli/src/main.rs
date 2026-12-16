@@ -40,19 +40,14 @@ fn cli_dbg_flag(name: &'static str) -> bool {
 /// enters the android View pseudo-text tree but always rasterizes
 /// through the frame canvas. Among containing runs prefer the shortest —
 /// a button label is a tighter target than a paragraph embedding the
-/// same words.
-fn frame_text_center(needle: &str) -> Option<(i32, i32)> {
-    frame_text_center_in(needle, 0, 0)
-}
-
-/// Resolve the needle's center, preferring runs inside the surface when
-/// `pw`/`ph` are nonzero. Overlapping capture paths can draw the same
-/// label twice in one frame — a stale materialized copy at frozen
-/// pre-scroll positions beneath the live one — and the shortest-run
-/// preference alone can latch onto the stale entry forever (feeder's
-/// edit-feed OK stayed at its un-scrolled (314,802) through 131 re-arms
-/// while the visible column had scrolled, cont.7851). An in-surface run
-/// is always the better tap target when one exists.
+/// same words. Runs inside the surface win when `pw`/`ph` are nonzero:
+/// overlapping capture paths can draw the same label twice in one frame
+/// — a stale materialized copy at frozen pre-scroll positions beneath
+/// the live one — and the shortest-run preference alone can latch onto
+/// the stale entry forever (feeder's edit-feed OK stayed at its
+/// un-scrolled (314,802) through 131 re-arms while the visible column
+/// had scrolled, cont.7851). An in-surface run is always the better tap
+/// target when one exists.
 fn frame_text_center_in(needle: &str, pw: i32, ph: i32) -> Option<(i32, i32)> {
     let needle_lc = needle.to_ascii_lowercase();
     if needle_lc.is_empty() {

@@ -250,6 +250,8 @@ const P_ITER_LASTV: u32 = u32::MAX - 53;
 const P_ENTRY_MAP: u32 = u32::MAX - 916;
 const P_TREE_COMPARATOR: u32 = u32::MAX - 1507;
 const P_LHM_ACCESS_ORDER: u32 = u32::MAX - 7017;
+const P_VIEW_MAP: u32 = u32::MAX - 7018;
+const P_VIEW_KIND: u32 = u32::MAX - 7019;
 const P_JOINER_PREFIX: u32 = u32::MAX - 995;
 const P_JOINER_SUFFIX: u32 = u32::MAX - 996;
 pub(crate) const P_CMP_KEYFN: u32 = u32::MAX - 1066;
@@ -2949,6 +2951,37 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
             }
         }
     }
+    // Map-view read-through (java contract: keySet/values/entrySet are
+    // LIVE views backed by the map — mutations after view creation
+    // reflect in size/contains/iteration). Refresh the snapshot from
+    // the backing on every access, mirroring the subList mechanism.
+    if let Some(V::Ref(backing)) = pseudo_get(vm, h, P_VIEW_MAP) {
+        if backing != 0 {
+            let kind = pseudo_get(vm, h, P_VIEW_KIND).map(i32v).unwrap_or(0);
+            let mut pairs: Vec<(V, V)> = map_pairs_of(vm, backing);
+            let bdesc = crate::jdk::class_of(vm, V::Ref(backing));
+            if runtime_class_is_a(vm, &bdesc, "Ljava/util/TreeMap;") {
+                sort_pairs_for(vm, backing, &mut pairs);
+            }
+            let refreshed: Vec<V> = match kind {
+                0 => pairs.into_iter().map(|(k, _)| k).collect(),
+                1 => pairs.into_iter().map(|(_, v)| v).collect(),
+                _ => pairs
+                    .into_iter()
+                    .map(|(k, v)| {
+                        let eh = vm
+                            .alloc_host("Ljava/util/AbstractMap$SimpleEntry;", HostState::Slot(k));
+                        pseudo_set(vm, eh, P_DATA, v);
+                        pseudo_set(vm, eh, P_ENTRY_MAP, V::Ref(backing));
+                        V::Ref(eh)
+                    })
+                    .collect(),
+            };
+            if let Some(l) = list_mut(vm, h) {
+                *l = refreshed;
+            }
+        }
+    }
     // Fixed-size/immutable receiver contracts (defects #94/#95):
     // Arrays$ArrayList is fixed-SIZE — structural mutations (anything
     // size-changing) throw UnsupportedOperationException while set()
@@ -5134,7 +5167,21 @@ fn map_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
                 "values" => "Ljava/util/Collection;",
                 _ => "Ljava/util/Set;",
             };
-            Some(Some(host(vm, desc, HostState::List(out))))
+            let view = host(vm, desc, HostState::List(out));
+            // Live-view linkage (java contract: keySet/values/entrySet
+            // are backed by the map — later mutations reflect in the
+            // view). list_call refreshes the snapshot from the backing
+            // on every access, mirroring the subList read-through.
+            if let V::Ref(vh) = view {
+                pseudo_set(vm, vh, P_VIEW_MAP, V::Ref(h));
+                let kind = match name {
+                    "keySet" => 0,
+                    "values" => 1,
+                    _ => 2,
+                };
+                pseudo_set(vm, vh, P_VIEW_KIND, V::I32(kind));
+            }
+            Some(Some(view))
         }
         "compute" | "computeIfAbsent" | "computeIfPresent" | "merge" => {
             let cur = map_get(vm, h, args[1]);
@@ -8385,7 +8432,7 @@ return Ok(Some(Some(V::Ref(0))));
                         | (((msb as u64 >> 16) & 0xffff) << 32)
                         | ((msb as u64 & 0xfff) << 48)
                 }
-                "clockSequence" => ((lsb as u64 >> 48) & 0x3fff) as u64,
+                "clockSequence" => (lsb as u64 >> 48) & 0x3fff,
                 _ => (lsb as u64) & 0xffff_ffff_ffff,
             };
             Some(Some(V::I64(v as i64)))
@@ -15622,6 +15669,257 @@ mod thread_state_probe_tests {
 }
 
 #[cfg(test)]
+mod iterator_remove_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const AL: &str = "Ljava/util/ArrayList;";
+
+    /// Iterator.remove removes the last-returned element from the
+    /// backing collection — the filter-in-place idiom
+    /// (while(it.hasNext()) if(bad) it.remove()).
+    #[test]
+    fn probe_iterator_remove_contract() {
+        let mut vm = avm();
+        let items: Vec<V> = ["keep1", "drop", "keep2"].iter().map(|t| jstr(&mut vm, t)).collect();
+        let l = host(&mut vm, AL, HostState::List(items));
+        let _ = crate::jdk::call(&mut vm, AL, "<init>", "()V", &[l]);
+        let it = match crate::jdk::call(&mut vm, AL, "iterator", "()Ljava/util/Iterator;", &[l]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("iterator unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        let ic = crate::jdk::class_of(&vm, it);
+        // walk: remove "drop"
+        loop {
+            let hn = match crate::jdk::call(&mut vm, &ic, "hasNext", "()Z", &[it]) {
+                Ok(Some(Some(v))) => i32v(v),
+                _ => break,
+            };
+            if hn == 0 {
+                break;
+            }
+            let elem = match crate::jdk::call(&mut vm, &ic, "next", "()Ljava/lang/Object;", &[it]) {
+                Ok(Some(Some(x))) => x,
+                _ => break,
+            };
+            if sv(&vm, elem).as_deref() == Some("drop") {
+                let r = crate::jdk::call(&mut vm, &ic, "remove", "()V", &[it]);
+                assert!(r.is_ok(), "iterator remove ok");
+            }
+        }
+        // backing list is [keep1, keep2]
+        match crate::jdk::call(&mut vm, AL, "size", "()I", &[l]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 2, "element removed from backing"),
+            _ => panic!("size unresolved"),
+        }
+        match crate::jdk::call(&mut vm, AL, "get", "(I)Ljava/lang/Object;", &[l, V::I32(1)]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("keep2"), "order preserved"),
+            _ => panic!("get unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod sublist_writeback_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const AL: &str = "Ljava/util/ArrayList;";
+
+    /// subList view set() writes through to the backing list — the
+    /// in-place window edit idiom (sort a range, replace a slice).
+    #[test]
+    fn probe_sublist_set_writes_through() {
+        let mut vm = avm();
+        let items: Vec<V> = ["a", "b", "c", "d"].iter().map(|t| jstr(&mut vm, t)).collect();
+        let l = host(&mut vm, AL, HostState::List(items));
+        let _ = crate::jdk::call(&mut vm, AL, "<init>", "()V", &[l]);
+        let sub = match crate::jdk::call(&mut vm, AL, "subList", "(II)Ljava/util/List;", &[l, V::I32(1), V::I32(3)]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("subList unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        // set within the view — position 0 of the view is index 1 of backing
+        let z = jstr(&mut vm, "Z");
+        let sc = crate::jdk::class_of(&vm, sub);
+        let r = crate::jdk::call(&mut vm, &sc, "set", "(ILjava/lang/Object;)Ljava/lang/Object;", &[sub, V::I32(0), z]);
+        assert!(r.is_ok(), "set through view ok");
+        // backing index 1 is now Z
+        match crate::jdk::call(&mut vm, AL, "get", "(I)Ljava/lang/Object;", &[l, V::I32(1)]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("Z"), "write-through visible in backing"),
+            other => panic!("backing get unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod map_view_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const HM: &str = "Ljava/util/HashMap;";
+
+    /// Map views are LIVE: keySet/values reflect later mutations of the
+    /// backing map — size and membership track the map.
+    #[test]
+    fn probe_map_views_are_live() {
+        let mut vm = avm();
+        let m = host(&mut vm, HM, HostState::Map(vec![]));
+        let _ = crate::jdk::call(&mut vm, HM, "<init>", "()V", &[m]);
+        let k1 = jstr(&mut vm, "k1");
+        let v1 = jstr(&mut vm, "v1");
+        let _ = crate::jdk::call(&mut vm, HM, "put", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", &[m, k1, v1]);
+        // take the keySet view BEFORE the second put
+        let ks = match crate::jdk::call(&mut vm, HM, "keySet", "()Ljava/util/Set;", &[m]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("keySet unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        let k2 = jstr(&mut vm, "k2");
+        let v2 = jstr(&mut vm, "v2");
+        let _ = crate::jdk::call(&mut vm, HM, "put", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", &[m, k2, v2]);
+        // view reflects the later put — size 2
+        let ksclass = crate::jdk::class_of(&vm, ks);
+        match crate::jdk::call(&mut vm, &ksclass, "size", "()I", &[ks]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 2, "live view reflects later mutation"),
+            other => panic!("view size unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // and contains the second key
+        let k2q = jstr(&mut vm, "k2");
+        match crate::jdk::call(&mut vm, &ksclass, "contains", "(Ljava/lang/Object;)Z", &[ks, k2q]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "view contains later key"),
+            other => panic!("view contains unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+
+    /// putIfAbsent returns the EXISTING value when present, null when
+    /// absent — compute pipelines branch on the distinction.
+    #[test]
+    fn probe_putifabsent_return_contract() {
+        let mut vm = avm();
+        let m = host(&mut vm, HM, HostState::Map(vec![]));
+        let _ = crate::jdk::call(&mut vm, HM, "<init>", "()V", &[m]);
+        let k = jstr(&mut vm, "key");
+        let first = jstr(&mut vm, "first");
+        let second = jstr(&mut vm, "second");
+        // absent — returns null, stores first
+        match crate::jdk::call(&mut vm, HM, "putIfAbsent", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", &[m, k, first]) {
+            Ok(Some(Some(v))) => assert!(matches!(v, V::Ref(0)), "absent insert returns null"),
+            other => panic!("putIfAbsent unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // present — returns existing, does NOT overwrite
+        let k2 = jstr(&mut vm, "key");
+        match crate::jdk::call(&mut vm, HM, "putIfAbsent", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", &[m, k2, second]) {
+            Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).as_deref(), Some("first"), "present returns existing"),
+            other => panic!("putIfAbsent unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        let k3 = jstr(&mut vm, "key");
+        match crate::jdk::call(&mut vm, HM, "get", "(Ljava/lang/Object;)Ljava/lang/Object;", &[m, k3]) {
+            Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).as_deref(), Some("first"), "no overwrite happened"),
+            _ => panic!("get unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod collection_equality_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// Collection equality contracts: List equality is order-SENSITIVE,
+    /// Set equality is order-INSENSITIVE, and equals/hashCode must agree
+    /// (hash-consistency is the entire basis of HashMap keys).
+    #[test]
+    fn probe_list_set_equality_contracts() {
+        let mut vm = avm();
+        let mklist = |vm: &mut crate::Vm, items: &[&str]| {
+            let vs: Vec<V> = items.iter().map(|t| jstr(vm, t)).collect();
+            host(vm, "Ljava/util/ArrayList;", HostState::List(vs))
+        };
+        let l1 = mklist(&mut vm, &["a", "b"]);
+        let l2 = mklist(&mut vm, &["a", "b"]);
+        let l3 = mklist(&mut vm, &["b", "a"]);
+        // list equality order-sensitive
+        match crate::jdk::call(&mut vm, "Ljava/util/ArrayList;", "equals", "(Ljava/lang/Object;)Z", &[l1, l2]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "same order equal"),
+            other => panic!("equals unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        match crate::jdk::call(&mut vm, "Ljava/util/ArrayList;", "equals", "(Ljava/lang/Object;)Z", &[l1, l3]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "different order unequal"),
+            _ => panic!("equals unresolved"),
+        }
+        // hash consistency: equal lists same hash
+        let h1 = crate::jdk::call(&mut vm, "Ljava/util/ArrayList;", "hashCode", "()I", &[l1]);
+        let h2 = crate::jdk::call(&mut vm, "Ljava/util/ArrayList;", "hashCode", "()I", &[l2]);
+        match (h1, h2) {
+            (Ok(Some(Some(x))), Ok(Some(Some(y)))) => assert_eq!(i32v(x), i32v(y), "equal objects equal hashes"),
+            _ => panic!("hashCode unresolved"),
+        }
+        // set equality order-insensitive
+        let mkset = |vm: &mut crate::Vm, items: &[&str]| {
+            let vs: Vec<V> = items.iter().map(|t| jstr(vm, t)).collect();
+            host(vm, "Ljava/util/HashSet;", HostState::List(vs))
+        };
+        let s1 = mkset(&mut vm, &["a", "b"]);
+        let s2 = mkset(&mut vm, &["b", "a"]);
+        match crate::jdk::call(&mut vm, "Ljava/util/HashSet;", "equals", "(Ljava/lang/Object;)Z", &[s1, s2]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "set equality order-insensitive"),
+            other => panic!("set equals unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
 mod random_determinism_probe_tests {
     use crate::jdk::*;
     use crate::V;
@@ -15873,12 +16171,8 @@ mod lhm_access_order_probe_tests {
         };
         let itclass = crate::jdk::class_of(&vm, it);
         let mut order = vec![];
-        loop {
-            let hn = match crate::jdk::call(&mut vm, &itclass, "hasNext", "()Z", &[it]) {
-                Ok(Some(Some(x))) => i32v(x),
-                _ => break,
-            };
-            if hn == 0 {
+        while let Ok(Some(Some(x))) = crate::jdk::call(&mut vm, &itclass, "hasNext", "()Z", &[it]) {
+            if i32v(x) == 0 {
                 break;
             }
             if let Ok(Some(Some(x))) = crate::jdk::call(&mut vm, &itclass, "next", "()Ljava/lang/Object;", &[it]) {
@@ -15944,7 +16238,7 @@ mod queue_probe_tests {
         match crate::jdk::call(&mut vm, "Ljava/util/PriorityQueue;", "poll", "()Ljava/lang/Object;", &[pq]) {
             Ok(Some(Some(x))) => assert!(matches!(x, V::Ref(0)), "empty poll null"),
             Ok(Some(None)) | Ok(None) => {} // null result also acceptable encoding
-            other => panic!("unexpected: {}", matches!(other, Err(_))),
+            other => panic!("unexpected: {}", other.is_err()),
         }
     }
 

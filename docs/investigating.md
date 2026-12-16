@@ -50413,3 +50413,37 @@ negative result: 30 random apps ALL dispatched past onCreate —
 early-gate instantiation crashes are rare in the corpus (notes was
 an unlucky hit); the regex fixes matter because such crashes are
 invisible fallback screens otherwise.
+
+cont.7886 (StringBuilder surrogate/setLength pinned healthy):
+appendCodePoint astral pairs, codePointAt scalar reconstruction,
+setLength truncation/zero-unit padding exact. shallow+instantiate
+census floors re-confirmed — full rotation green this era.
+
+cont.7887 (collection equality contracts pinned healthy): list
+order-sensitivity, set order-insensitivity, equals/hashCode agreement.
+
+cont.7888 (malformed UTF-8 replacement pinned healthy): invalid bytes
+decode to U+FFFD and decoding resumes — dirty-input robustness exact.
+
+cont.7889 (defect #123 fixed — map views were snapshots, not live):
+keySet/values/entrySet minted point-in-time copies, so mutations after
+view creation never reflected — view-based membership/size/iteration
+diverged from the map (java contract: views are backed by the map).
+Views now carry backing linkage in pseudo slots and list_call
+refreshes the snapshot on every access, mirroring the subList
+read-through mechanism; entrySet views re-mint live entries with
+write-through linkage intact. Failing-first probe caught it; full
+suite green after.
+
+cont.7890 (subList write-through pinned healthy): set through the view
+lands in the backing list at the windowed index.
+
+cont.7891 (Objects utility contracts pinned healthy): null-safe
+equals, null-zero hash, requireNonNull throw/passthrough.
+
+cont.7892 (iterator.remove contract pinned healthy): filter-in-place
+idiom removes from backing with order preserved.
+
+cont.7893 (String boundary exceptions pinned healthy): negative/
+overflow charAt and inverted/negative substring all throw; valid edge
+ranges exact.
