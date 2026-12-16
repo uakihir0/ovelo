@@ -17036,6 +17036,65 @@ mod regionmatch_probe_tests {
 }
 
 #[cfg(test)]
+mod stringreplace_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const STR: &str = "Ljava/lang/String;";
+
+    /// String replacement matrix: replace(char) is LITERAL, replaceAll
+    /// is REGEX — the most-confused pair in the api, with metacharacter
+    /// inputs that expose regex leakage.
+    #[test]
+    fn probe_replace_literal_vs_regex() {
+        let mut vm = avm();
+        // replace(CharSequence) treats input literally — dots are dots
+        let s1 = jstr(&mut vm, "a.b.c");
+        let dot = jstr(&mut vm, ".");
+        let dash = jstr(&mut vm, "-");
+        match crate::jdk::call(&mut vm, STR, "replace", "(Ljava/lang/CharSequence;Ljava/lang/CharSequence;)Ljava/lang/String;", &[s1, dot, dash]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("a-b-c"), "literal dots replaced"),
+            other => panic!("replace unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // replaceAll with regex — every char matches "."
+        let s2 = jstr(&mut vm, "abc");
+        let anydot = jstr(&mut vm, ".");
+        let xx = jstr(&mut vm, "X");
+        match crate::jdk::call(&mut vm, STR, "replaceAll", "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;", &[s2, anydot, xx]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("XXX"), "regex dot matches all"),
+            other => panic!("replaceAll unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // replaceFirst — only the first
+        let s3 = jstr(&mut vm, "aaa");
+        let aa = jstr(&mut vm, "a");
+        let bb = jstr(&mut vm, "b");
+        match crate::jdk::call(&mut vm, STR, "replaceFirst", "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;", &[s3, aa, bb]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("baa"), "first only"),
+            other => panic!("replaceFirst unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // char replace — literal
+        let s4 = jstr(&mut vm, "x.y.z");
+        match crate::jdk::call(&mut vm, STR, "replace", "(CC)Ljava/lang/String;", &[s4, V::I32('.' as i32), V::I32('_' as i32)]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("x_y_z"), "char replace literal"),
+            other => panic!("char replace unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
 mod unicode_block_tests {
     use super::*;
     use ovelo_dex::testdex::{build, C, M};

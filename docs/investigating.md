@@ -50937,3 +50937,6 @@ add/size work through the host lane. The banked worry is closed.
 
 cont.7946 (COW snapshot isolation pinned healthy): pre-mutation
 iterators walk the original contents — listener-list correctness.
+
+cont.7947 (replace literal/regex split pinned healthy): CharSequence
+replace literal, replaceAll regex, replaceFirst single, char replace.
