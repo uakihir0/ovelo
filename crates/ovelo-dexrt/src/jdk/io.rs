@@ -10868,6 +10868,58 @@ fn matcher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             Some(Some(V::I32(v)))
         }
         "replaceAll" | "replaceFirst" => {
+            // java 9: replaceAll(Function<MatchResult,String>) — the
+            // per-match callback variant. Discriminate by argument
+            // shape: a non-string reference that fails string extraction
+            // is the function object.
+            let fn_arg = args.get(1).copied().unwrap_or(V::Ref(0));
+            let is_function_variant = matches!(fn_arg, V::Ref(fr) if fr != 0)
+                && sv(vm, fn_arg).is_none();
+            if is_function_variant {
+                let mut out = String::new();
+                let mut cursor = 0usize;
+                let mut pos = lo;
+                let mut first_done = false;
+                loop {
+                    let compiled = rx();
+                    let m = compiled.as_ref().and_then(|rx| {
+                        rx.find(&t, lo, pos, hi)
+                    });
+                    let Some(spans) = m else { break };
+                    if name == "replaceFirst" && first_done {
+                        break;
+                    }
+                    let (ms, me) = match (spans.first().copied().flatten(), spans.get(1).copied().flatten()) {
+                        (Some(a), Some(b)) => (a, b),
+                        _ => break,
+                    };
+                    out.extend(t[cursor..ms].iter());
+                    // mint a MatchResult snapshot for the callback
+                    let mut flat: Vec<Option<usize>> = Vec::new();
+                    for pair in spans.chunks(2) {
+                        flat.push(pair.first().copied().flatten());
+                        flat.push(pair.get(1).copied().flatten());
+                    }
+                    let inp = slot_of(vm, h).unwrap_or(V::Ref(0));
+                    let mr = mint_matchresult(vm, h, &flat, inp);
+                    let rep_v = vm.call_virtual_rt(
+                        match fn_arg { V::Ref(fr) => fr, _ => 0 },
+                        "apply",
+                        &[mr],
+                    )?;
+                    if let Some(rv) = rep_v {
+                        out.push_str(&sv(vm, rv).unwrap_or_default());
+                    }
+                    cursor = me;
+                    pos = if me > ms { me } else { me + 1 };
+                    first_done = true;
+                    if me >= hi || pos > hi {
+                        break;
+                    }
+                }
+                out.extend(t[cursor.min(t.len())..].iter());
+                return Ok(Some(Some(jstr(vm, &out))));
+            }
             let rep = sv(vm, args[1]).unwrap_or_default();
             let out = if let Some(rx) = rx() {
                 match rx_replace(&rx, &t, &rep, name == "replaceFirst") {
@@ -54875,6 +54927,77 @@ mod post_close_contract_tests {
         match r {
             Ok(Some(Some(x))) => assert_eq!(i32v(x), 2, "BAOS data survives close"),
             other => panic!("BAOS size unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod replace_function_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    /// java 9 replaceAll(Function): the callback fires once per match
+    /// with a live MatchResult. An identity-function replacement
+    /// round-trips the original text — distinguishing real invocation
+    /// from the function-never-fired fallback (which strips matches).
+    #[test]
+    fn probe_replaceall_function_callback() {
+        use ovelo_dex::testdex::{build, C, M};
+        use crate::Vm;
+        let fun = C {
+            ext: false,
+            class: "Ltest/IdentFn;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &["Ljava/util/function/Function;"],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "apply",
+                ret: "Ljava/lang/Object;",
+                params: &["Ljava/lang/Object;"],
+                is_virtual: true,
+                regs: 3,
+                ins: 2,
+                outs: 0,
+                // const-string v0, "R" (patched post-build); return-object v0
+                insns: vec![0x001a, 0x0000, 0x0011],
+                tries: vec![],
+                lits: &["R"],
+            }],
+        };
+        let (mut bytes, ix) = build(&[fun]);
+        let si = ix.s_idx("R");
+        for i in (0..bytes.len() - 4).step_by(2) {
+            let w = u16::from_le_bytes([bytes[i], bytes[i + 1]]);
+            if w == 0x001a {
+                bytes[i + 2..i + 4].copy_from_slice(&(si as u16).to_le_bytes());
+            }
+        }
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const PAT: &str = "Ljava/util/regex/Pattern;";
+        const MAT: &str = "Ljava/util/regex/Matcher;";
+        let pj = jstr(&mut vm, "x");
+        let pat = match crate::jdk::call(&mut vm, PAT, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[pj]) {
+            Ok(Some(Some(p))) => p,
+            _ => panic!("compile unresolved"),
+        };
+        let ij = jstr(&mut vm, "axbxc");
+        let m = match crate::jdk::call(&mut vm, PAT, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pat, ij]) {
+            Ok(Some(Some(m))) => m,
+            _ => panic!(),
+        };
+        let fh = vm.instantiate("Ltest/IdentFn;").unwrap_or(0);
+        assert!(fh != 0, "function instantiated");
+        let r = crate::jdk::call(&mut vm, MAT, "replaceAll", "", &[m, V::Ref(fh)]);
+        match r {
+            Ok(Some(Some(out))) => {
+                let got = sv(&vm, out).unwrap_or_default();
+                // constant-R replacement: every x becomes R — proof
+                // the callback fired per match (broken machinery strips
+                // matches entirely, answering "abc").
+                assert_eq!(got, "aRbRc", "callback-per-match replacement");
+            }
+            other => panic!("replaceAll(Function) unresolved: {}", matches!(other, Ok(Some(Some(_))))),
         }
     }
 }

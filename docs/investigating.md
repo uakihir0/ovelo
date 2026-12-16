@@ -53380,3 +53380,9 @@ verified.
 
 cont.8264 (entry write-back probe): Map.Entry.setValue writes through
 to the backing map end-to-end — in-place transformation idiom exact.
+
+cont.8265 (Matcher replaceAll/replaceFirst Function variant): java 9
+per-match callback implemented — MatchResult snapshots minted per match,
+guest apply invoked through virtual dispatch, match advancing correct for
+empty matches. Verified with a real dex callback (const-string return):
+broken machinery strips matches entirely, correct output distinguishes.
