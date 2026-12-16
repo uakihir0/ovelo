@@ -51219,3 +51219,6 @@ extraction from unordered input.
 
 cont.7986 (reader utf8 decode pinned healthy): multibyte chars decode
 exactly across the byte/char boundary.
+
+cont.7987 (prefix/suffix predicates pinned healthy): offset-aware
+startsWith, endsWith, contains negative, empty/blank discrimination.
