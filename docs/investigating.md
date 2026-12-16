@@ -50360,6 +50360,22 @@ heredoc writing raw \r bytes produces uncompilable rust (bare CR).
 cont.7881 (Arrays copyOf matrix pinned healthy): zero-padding growth,
 truncation, range extraction exact.
 
+cont.7826 — "Tap me" fallback screen ROOT-CAUSED + POSIX regex fix
+landed: the hello-world "Tap me" screen is ovelo's own fallback demo
+tree (ovelo-cli main.rs ~2929) rendered when the guest activity never
+dispatches. TWO distinct causes found: (1) genuinely launcher-less
+apps — muellerma.stopwatch is a QS-tile-only app with NO activity in
+its manifest (fallback is correct-by-design, widget/QS family);
+(2) clinit/instantiation crashes — billthefarmer.notes HAS a proper
+launcher but died in Notes.<clinit> compiling its markdown tasklist
+regex: `\p{Graph}` POSIX class unsupported. Added ASCII-scoped POSIX
+classes Graph/Print/Cntrl/ASCII to rx.rs (java.util.regex semantics:
+Graph=[Alpha+Digit+Punct] visible ASCII, Print=Graph+space,
+Cntrl=C0+DEL, ASCII=7-bit). Tests 2312 green. notes now boots to its
+REAL UI: action bar + icons + FAB (screenshot evidence). Census
+opportunity: every "Tap me" sighting is a crash-or-no-launcher signal
+detectable via the `not dispatched` stderr line — cheap triage scan.
+
 cont.7882 (stream lifecycle contracts pinned + full workspace
 re-verified): ByteArrayInputStream close-is-noop contract and skip
 count exactness/capping green; full workspace suite re-verified — 21
