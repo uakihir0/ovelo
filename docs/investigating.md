@@ -53070,3 +53070,15 @@ expandable, back arrow. Compose navigation chain verified end-to-end:
 store → drill-down → details. Reproduced twice (fd7/fd8 boots).
 Install-button activation under test (clickview hit=false on compose
 button — coordinate tap required, geoshare-class precedent).
+
+cont.8230 — fdroid install-note: coordinate tap on the Install button
+(capture-derived logical 186,423 — same conversion that successfully
+navigated drill-down) produced no visible progress state after 40+s.
+Either compose-button activation wedge or download-start latency;
+39MB at observed store throughput (~55-250KB/s) makes full install
+verification a 10+ minute chain — deferred. ALSO noted: the app-
+hiding dialog reappears EVERY boot — its "shown" flag never persists,
+consistent with the SharedPreferences-persistence question (bullseye
+game state also did not persist across reboot, though that may be
+app design). Persistence verification needs a working save chain
+first (blocked by the same coroutine wedge).
