@@ -49728,6 +49728,27 @@ aliases the enabled-suite list; TimeZone.observesDaylightTime shares
 the fixed-offset false arm. The javax.net method surface is now
 complete against the scan oracle. Suite 2256 green.
 
+cont.7811 — MAJOR CORRECTION to cont.7810's canvas-input pin: the
+brainstonz "zero pixel change" probe used `tapview 84 169` which is NOT
+a coordinate tap — tapview resolves a view by visible TEXT (searched
+for a view labeled "84 169", hit nothing). The correct coordinate
+primitive is `tap x y`. Re-probed correctly:
+- brainstonz TOUCHDBG: tap hits tile ImageView h171, performClick finds
+  listener GameActivity$2, `onclick invoke result=ok` — the full input
+  chain into veldsoft game tiles WORKS (they are ImageViews with click
+  listeners, not custom canvas).
+- dice.overflow GAMEPLAY VERIFIED: tap on the red die cell changed its
+  pip pattern (5-pip center-dot pattern → even pattern, center pixel
+  dark→red) — tap → game logic → visual update end-to-end. Dice
+  Overflow counted playable (game 61). brainstonz zero-change was
+  likely correct game semantics (single tap legitimately does nothing
+  visible in that game's rules).
+- veldsoft family reclassification: menu→board navigation works AND
+  board input works — the 20-game batch is a verification mine, not a
+  blocked family. The custom-canvas input defect may still exist for
+  actual custom-drawn surfaces (bagatur/tangram pins need re-verification
+  with correct `tap` — their original probes may have used tapview too).
+
 cont.7839 (feature: FileChannel.truncate + harness sandbox lesson
 deepens): truncate implemented exactly — negative size IAE, beyond
 length no-op (never extends), cursor clamps to the new end. Its probe

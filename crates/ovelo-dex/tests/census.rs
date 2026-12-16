@@ -24,14 +24,14 @@ const OTHER: u32 = 0x400;
 fn classify_op(op: u8) -> u32 {
     match op {
         0x6e..=0x72 | 0x74..=0x78 => INVOKE,
-        0x22 | 0x23 | 0x24 | 0x25 => ALLOC,
-        0x2d | 0x2e | 0x2f | 0x30 => FLOAT,          // float/double cmps
+        0x22..=0x25 => ALLOC,
+        0x2d..=0x30 => FLOAT,                        // float/double cmps
         0xa6..=0xbb => FLOAT,                        // float/double binops
         0x82 | 0x83 | 0x85..=0x8c => FLOAT,          // float conversions
         0x52..=0x6d => FIELD,                        // all iget/iput/sget/sput
         0x44..=0x51 | 0x21 => ARRAY,                 // aget/aput family + array-length
         0x1f | 0x20 => CAST,
-        0x1a | 0x1b | 0x1c => STRCONST,
+        0x1a..=0x1c => STRCONST,
         0x2b | 0x2c | 0x26 => SWITCHFILL,
         0x1d | 0x1e | 0x27 => MONITOR,
         // whitelisted tier-1 or benign
