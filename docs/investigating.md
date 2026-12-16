@@ -53869,3 +53869,11 @@ working through interface dispatch (put/size/firstKey pin). Redundant
 `use crate::V;` imports swept across probe modules (jdk glob re-exports),
 probe-only clippy warnings cleaned — remaining lib warnings are the
 concurrent session's iget_pos_cache territory.
+
+cont.8304 (deferred: generics signature reflection): getGenericType/
+getGenericReturnType answer ERASED types — ParameterizedType reconstruction
+needs dex signature-attribute parsing feeding a Type machinery (Gson/moshi
+TypeToken graphs depend on it). Sized as a design project, not a unit fix:
+the signature attribute lives in dex annotations, needs a parser plus
+ParameterizedType/TypeVariable/WildcardType host surfaces. Recorded deferred
+until an app-level failure demands it.
