@@ -10231,7 +10231,6 @@ fn pattern_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
 // Matcher state pseudo-fields (`P_*` sentinels live in mod.rs): the
 // last match's group spans, the match region, and find()'s resume point.
 const P_RX_SPANS: u64 = 0xFFFD_FF45;
-const P_RX_LASTAPPEND: u32 = u32::MAX - 7037;
 const P_RX_LO: u64 = 0xFFFD_FF46;
 const P_RX_HI: u64 = 0xFFFD_FF47;
 const P_RX_FROM: u64 = 0xFFFD_FF48;

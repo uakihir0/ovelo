@@ -141,3 +141,29 @@ same trampoline architecture (service call first, slot-load fast path
 when positions are compile-time stable). Estimated implementation:
 service ABI + trampoline + compiler extensions ≈ multi-day; validation
 via the existing bench lanes + gate suite + real-app boots.
+
+## Register-spill correction (cont.8265 — from reading build_function)
+
+The sketch claims "the dex register file IS the regs array, so spill is
+free: registers already live in memory" — WRONG for the tier-1 compiler
+as built: dex registers are cranelift SSA `Variable`s. Incoming args are
+loaded from the regs array ONCE at entry; moves and arithmetic never
+write back. Therefore compiled invoke sites MUST:
+
+1. spill every live dex register to the regs array at constant offsets
+   before the service call (nregs stores — the array is the same one the
+   trampoline hands the interpreter invoke machinery),
+2. call the trampoline,
+3. reload/def_var every register the continuation reads (cranelift's
+   optimizer coalesces redundant reloads; simple-minded full reload is
+   the correct starting point — values are memory-image exact).
+
+Cost per compiled invoke: ~nregs stores + reloads (~5-15ns for typical
+4-16 register methods) + service crossing — still far under the ~250ns
+interpreted invoke. move-result: the trampoline's return value is the
+result slot; the move-result instruction def_vars it directly.
+
+The alternative — compiling with memory-backed registers throughout —
+would make every arithmetic op a load-op-store chain and is strictly
+worse; SSA-with-spills-at-calls is the right shape (it is what real
+JITs do at deopt points).

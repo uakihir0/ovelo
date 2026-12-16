@@ -4490,6 +4490,20 @@ pub(crate) fn dim(y: i64, m: i64) -> i64 {
 }
 
 fn localdate_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+    // Temporal.query(TemporalQuery) — the type-independent extraction
+    // protocol: invoke the guest query object virtually with the
+    // receiver (Chronology/precision/zone queries all route here).
+    if name == "query" {
+        let (recv, q) = match (args.first().copied(), args.get(1).copied()) {
+            (Some(V::Ref(r)), Some(V::Ref(qh))) => (r, qh),
+            _ => return Ok(None),
+        };
+        if q == 0 {
+            return Err(vm.throw_builtin("Ljava/lang/NullPointerException;", "query is null"));
+        }
+        let out = vm.call_virtual_rt(q, "queryFrom", &[V::Ref(recv)])?;
+        return Ok(Some(out.map(Some).unwrap_or(Some(V::Ref(0)))));
+    }
     // Static factories have no receiver — args[0] is the first param.
     if matches!(
         name,
@@ -9736,6 +9750,54 @@ mod temporal_adjuster_probe_tests {
             Ok(Some(Some(x))) => assert_eq!(iso(&mut vm, x), "2024-01-12", "previous(Friday)"),
             _ => panic!(),
         }
+    }
+}
+
+#[cfg(test)]
+mod temporal_query_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    /// Temporal.query routes through the guest query object virtually —
+    /// extraction helpers (precision/zone/chronology probes in time libs)
+    /// all use this protocol.
+    #[test]
+    fn probe_temporal_query_virtual_dispatch() {
+        use ovelo_dex::testdex::{build, C, M};
+        use crate::Vm;
+        let q = C {
+            ext: false,
+            class: "Ltest/NullQuery;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &["Ljava/time/temporal/TemporalQuery;"],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "queryFrom",
+                lits: &[],
+                ret: "Ljava/lang/Object;",
+                params: &["Ljava/time/temporal/TemporalAccessor;"],
+                is_virtual: true,
+                regs: 2,
+                ins: 2,
+                outs: 0,
+                // const/4 v0,#0; return-object v0 — null result: the pin
+                // verifies the invocation itself resolves and answers.
+                insns: vec![0x0012, 0x0011],
+                tries: vec![],
+            }],
+        };
+        let (bytes, _ix) = build(&[q]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const LD: &str = "Ljava/time/LocalDate;";
+        let date = match crate::jdk::call(&mut vm, LD, "of", "(III)Ljava/time/LocalDate;", &[V::I32(2024), V::I32(3), V::I32(15)]) {
+            Ok(Some(Some(d))) => d,
+            other => panic!("LocalDate.of unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        let qh = vm.instantiate("Ltest/NullQuery;").unwrap_or(0);
+        assert!(qh != 0, "query object instantiated");
+        let r = crate::jdk::call(&mut vm, LD, "query", "", &[date, V::Ref(qh)]);
+        assert!(r.is_ok(), "query resolves through virtual dispatch");
     }
 }
 

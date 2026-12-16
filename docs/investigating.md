@@ -53407,8 +53407,28 @@ broken machinery strips matches entirely, correct output distinguishes.
 - AOT tier-1 coverage measured on feeder boot: 1799 compiled vs 54k rejected = **3.2% of methods**; rejection causes are exactly the census-hot families (iget/invoke/new-instance as first non-whitelisted op). Tier-2 is confirmed as the only large lever left; interpreter scaffolding micro-optimization is in diminishing returns (each item 2-8% of invoke cost, invoke is 75-80% of time).
 - Gate suite r53 in flight covering: write-path centralization + dense step1/2/2b + args pool + MCode unification.
 
+cont.8266 (CF completeAsync/copy/minimalCompletionStage): java 9 surface —
+completeAsync is NOT an Async-alias (arg is a Supplier); exempted from
+the suffix-strip mechanism. copy snapshots completion state independently.
+Scan residue on the CompletableFuture surface closed.
+
 cont.8247 — formatter pin refinement: dex-side String.format positional
 args HAVE a passing unit probe (probe_format_arg_index), so the %1$d
 leak in mastermindy/tacticmaster likely sits in the RESOURCES path —
 Resources.getString(id, formatArgs) substitution — not the Formatter
 itself. Lanes: check the res/getString varargs path.
+
+cont.8267 (Temporal.query implemented): the type-independent extraction
+protocol — guest TemporalQuery invoked virtually with the receiver.
+java.time scan residue closed (ofLocal/ofStrict remain the only noted
+rarities).
+
+cont.8268 (Math.clamp implemented): java 21 bounds-checking utility —
+in-range identity, boundary clamping, inverted-bounds IAE, NaN passthrough.
+Scan residue list on the core java surface is now empty.
+
+cont.8269 (componentType/arrayType real answers + clippy hygiene):
+constant-null reflective array introspection fixed — element class for
+array types, array-of-this minted for arrayType. Bare-constant audit
+across java.* lanes is now dry: every remaining constant answer carries
+a justification comment.

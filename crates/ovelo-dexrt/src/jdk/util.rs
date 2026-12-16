@@ -4123,11 +4123,21 @@ pub(crate) fn call(
                 | "cancel"
                 | "obtrudeValue"
                 | "newIncompleteFuture"
+                | "completeAsync"
+                | "copy"
+                | "minimalCompletionStage"
                 | "delayedExecutor" => {
                     // Async variants are aliased to their synchronous
                     // counterparts — they previously fell through
                     // unhandled, answering null for every Async chain.
-                    let name = name.strip_suffix("Async").unwrap_or(name);
+                    // completeAsync is NOT an async-variant alias — its
+                    // argument is a Supplier, not a completion value;
+                    // exempt it from the suffix stripping.
+                    let name = if name == "completeAsync" {
+                        name
+                    } else {
+                        name.strip_suffix("Async").unwrap_or(name)
+                    };
                     // complete/completeExceptionally/cancel must NOT be in
                     // this list — they were, which made the real completion
                     // logic below dead code: complete() answered constant-0
@@ -4165,6 +4175,47 @@ pub(crate) fn call(
                             },
                             _ => 0,
                         })))
+                    } else if name == "completeAsync" {
+                        // java 9: complete with the supplier's product —
+                        // NOT an Async-suffixed alias of complete (the
+                        // argument is a Supplier, not the value).
+                        if let Some(V::Ref(h)) = args.first() {
+                            let already = matches!(pseudo_get(vm, *h, P_FUTURE_DONE), Some(V::I32(1)));
+                            if !already {
+                                let sup = match args.get(1).copied() {
+                                    Some(V::Ref(sh)) => sh,
+                                    _ => 0,
+                                };
+                                let v = vm.call_virtual_rt(sup, "get", &[])?
+                                    .unwrap_or(V::Ref(0));
+                                slot_put(vm, *h, v);
+                                pseudo_set(vm, *h, P_FUTURE_DONE, V::I32(1));
+                                drain_cf_dependents(vm, *h)?;
+                            }
+                            return Ok(Some(Some(V::I32((!already) as i32))));
+                        }
+                        Some(Some(V::I32(0)))
+                    } else if matches!(name, "copy" | "minimalCompletionStage") {
+                        // java 9: a NEW future snapshotting the current
+                        // completion state (copy is independent;
+                        // minimalCompletionStage additionally strips
+                        // mutation — the sequential model doesn't
+                        // distinguish). Dependent chains observe the
+                        // snapshot, not later mutations of the source.
+                        let v = args.first().copied().unwrap_or(V::Ref(0));
+                        let nf = host(vm, "Ljava/util/concurrent/CompletableFuture;", HostState::Slot(V::Ref(0)));
+                        if let (Some(V::Ref(src)), V::Ref(nfh)) = (args.first(), nf) {
+                            let done = pseudo_get(vm, *src, P_FUTURE_DONE).unwrap_or(V::I32(0));
+                            pseudo_set(vm, nfh, P_FUTURE_DONE, done);
+                            if let Some(d) = pseudo_get(vm, *src, P_DATA) {
+                                pseudo_set(vm, nfh, P_DATA, d);
+                            }
+                            if let Some(sl) = slot_of(vm, *src) {
+                                slot_put(vm, nfh, sl);
+                            }
+                        }
+                        let _ = v;
+                        return Ok(Some(Some(nf)));
                     } else if name == "complete" {
                         // Constant-true without storing: the value vanished
                         // and dependents never saw completion.
@@ -4566,7 +4617,7 @@ pub(crate) fn call(
                     let h = match args.first() { Some(V::Ref(h)) => *h, _ => 0 };
                     let arg = args.get(1).copied().unwrap_or(V::I32(0));
                     match vm.call_virtual_rt(h, "tryAcquire", &[arg])? {
-                        Some(v) => Some(Some(V::I32(i32v(v).min(1).max(0)))),
+                        Some(v) => Some(Some(V::I32(i32v(v).clamp(0, 1)))),
                         None => Some(Some(V::I32(1))),
                     }
                 }
@@ -7305,6 +7356,53 @@ mod bitset_algebra_fuzz_tests {
                     _ => panic!("get unresolved"),
                 }
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod cf_copy_probe_tests {
+    use crate::jdk::*;
+    use crate::value::HostState;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const CF: &str = "Ljava/util/concurrent/CompletableFuture;";
+
+    /// copy snapshots the completed value — later source mutation does
+    /// not propagate.
+    #[test]
+    fn probe_cf_copy_snapshot() {
+        let mut vm = avm();
+        let src = host(&mut vm, CF, HostState::Slot(V::Ref(0)));
+        let val = jstr(&mut vm, "done-value");
+        let r = crate::jdk::call(&mut vm, CF, "complete", "", &[src, val]);
+        assert!(r.is_ok(), "complete resolves");
+        let cp = match crate::jdk::call(&mut vm, CF, "copy", "()Ljava/util/concurrent/CompletableFuture;", &[src]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("copy unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        // the copy reads the snapshot value
+        match crate::jdk::call(&mut vm, CF, "getNow", "", &[cp, V::Ref(0)]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("done-value"), "copy carries snapshot"),
+            other => panic!("copy getNow unresolved"),
+        }
+        // and is independently done
+        match crate::jdk::call(&mut vm, CF, "isDone", "()Z", &[cp]) {
+            Ok(Some(Some(V::I32(1)))) => {}
+            _ => panic!("copy is done"),
         }
     }
 }
