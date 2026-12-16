@@ -53744,6 +53744,14 @@ candidates to 16.9%, and field/array/string support would raise them to
 the balanced default, and the INVOKE_PROBES/RVDBG master-gate work is hygiene
 plus a small measured win rather than a large frontier.
 
+cont.8293 (defect #182 Files.walkFileTree): unimplemented — file managers and
+cache cleaners walk trees through it. Depth-first preVisitDirectory → sorted
+children → postVisitDirectory with virtual visitor dispatch. Pin proves the
+visitor actually fires: a guest visitor throwing in preVisitDirectory must
+propagate out of walkFileTree. FileVisitResult return-value semantics
+(TERMINATE/SKIP_SUBTREE) and FOLLOW_LINKS documented as approximations —
+the walk always continues.
+
 cont.8261 — biz.binarysolutions.weatherusa: ZIP input chain works AND
 SharedPreferences persistence confirmed — "90210" typed in boot 1
 (clickview DONE hit=true, onboarding completed) was still the Location
