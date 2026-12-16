@@ -15401,7 +15401,38 @@ fn format_call(vm: &mut Vm, name: &str, args: &[V]) -> Result<Option<Option<V>>,
             }
             Some(None)
         }
-        "setCalendar" | "setNumberFormat" | "setDateFormatSymbols" => Some(None),
+        "setCalendar" | "setNumberFormat" | "setDateFormatSymbols" => {
+            // defect #188: discarded — java round-trips these through
+            // the matching getters, and custom calendars (Buddhist/
+            // Japanese era offsets) shape formatting. Store under per-
+            // role pseudo keys; formatting-time application is a
+            // documented approximation for the era arithmetic itself.
+            if let (Some(V::Ref(this)), Some(v)) =
+                (args.first().copied(), args.get(1).copied())
+            {
+                let key = match name {
+                    "setCalendar" => u32::MAX - 7041,
+                    "setNumberFormat" => u32::MAX - 7042,
+                    _ => u32::MAX - 7043,
+                };
+                pseudo_set(vm, this, key, v);
+            }
+            Some(None)
+        }
+        "getDateFormatSymbols" => Some(Some(match args.first().copied() {
+            Some(V::Ref(this)) => match pseudo_get(vm, this, u32::MAX - 7043) {
+                Some(v) => v,
+                None => host(vm, "Ljava/text/DateFormatSymbols;", HostState::Empty),
+            },
+            _ => V::Ref(0),
+        })),
+        "getNumberFormat" => Some(Some(match args.first().copied() {
+            Some(V::Ref(this)) => match pseudo_get(vm, this, u32::MAX - 7042) {
+                Some(v) => v,
+                None => host(vm, "Ljava/text/NumberFormat;", HostState::Empty),
+            },
+            _ => V::Ref(0),
+        })),
         "toPattern" | "toLocalizedPattern" => Some(Some(match args.first().copied() {
             Some(V::Ref(this)) => pattern_of(vm, this)
                 .map(|p| jstr(vm, &p))
@@ -15421,11 +15452,20 @@ fn format_call(vm: &mut Vm, name: &str, args: &[V]) -> Result<Option<Option<V>>,
             // the calendar the format uses internally; a live
             // GregorianCalendar carrying the current time is the honest
             // answer here.
-            Some(Some(host(
-                vm,
-                "Ljava/util/GregorianCalendar;",
-                HostState::Millis(now_ms()),
-            )))
+            // defect #188 follow-through: a calendar installed through
+            // setCalendar round-trips exactly; default is a live
+            // GregorianCalendar.
+            let stored = match args.first().copied() {
+                Some(V::Ref(this)) => pseudo_get(vm, this, u32::MAX - 7041),
+                _ => None,
+            };
+            Some(Some(stored.unwrap_or_else(|| {
+                host(
+                    vm,
+                    "Ljava/util/GregorianCalendar;",
+                    HostState::Millis(now_ms()),
+                )
+            })))
         }
         "clone" => {
             // java clone: a DISTINCT copy — identity matters when callers
@@ -56451,6 +56491,54 @@ mod pathmatcher_probe_tests {
         let q = mk(&mut vm, "glob:a?.txt");
         assert!(matches(&mut vm, q, "ab.txt"), "? one char");
         assert!(!matches(&mut vm, q, "abc.txt"), "? not two chars");
+    }
+}
+
+#[cfg(test)]
+mod sdf_setters_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    /// defect #188 — SimpleDateFormat setCalendar/setNumberFormat/
+    /// setDateFormatSymbols discarded. java: round-trip through the
+    /// matching getters.
+    #[test]
+    fn probe_sdf_setter_roundtrips() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const SDF: &str = "Ljava/text/SimpleDateFormat;";
+        let fmt = host(&mut vm, SDF, HostState::StrBuf("yyyy-MM-dd".to_string()));
+        // setCalendar → getCalendar identical object
+        let cal = host(&mut vm, "Ljava/util/GregorianCalendar;", HostState::Millis(0));
+        let _ = crate::jdk::call(&mut vm, SDF, "setCalendar", "", &[fmt, cal]);
+        let g = crate::jdk::call(&mut vm, SDF, "getCalendar", "", &[fmt]);
+        match g {
+            Ok(Some(Some(v))) => assert!(v == cal, "installed calendar round-trips"),
+            other => panic!("getCalendar unresolved"),
+        }
+        // setDateFormatSymbols → getDateFormatSymbols identical object
+        let dfs = host(&mut vm, "Ljava/text/DateFormatSymbols;", HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, SDF, "setDateFormatSymbols", "", &[fmt, dfs]);
+        let g2 = crate::jdk::call(&mut vm, SDF, "getDateFormatSymbols", "", &[fmt]);
+        match g2 {
+            Ok(Some(Some(v))) => assert!(v == dfs, "installed symbols round-trip"),
+            other => panic!("getDateFormatSymbols unresolved"),
+        }
+        // untouched formatter: getDateFormatSymbols still answers an object (never null)
+        let fmt2 = host(&mut vm, SDF, HostState::StrBuf("yyyy".to_string()));
+        let g3 = crate::jdk::call(&mut vm, SDF, "getDateFormatSymbols", "", &[fmt2]);
+        assert!(
+            matches!(g3, Ok(Some(Some(V::Ref(h)))) if h != 0),
+            "default symbols non-null"
+        );
     }
 }
 

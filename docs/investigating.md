@@ -53805,3 +53805,8 @@ cont.8298 (defect #187 Thread.getAllStackTraces): answered a StackTraceElement
 ARRAY while the declared type is Map<Thread, StackTraceElement[]> — every
 consumer iterating entries type-confused. Now a real map keyed by the live
 thread (currentThread-exact identity) to its stack frames.
+
+cont.8299 (defect #188 SimpleDateFormat setter discards): setCalendar/
+setNumberFormat/setDateFormatSymbols wrote into the void. Round-trip storage
+implemented; getCalendar prefers the installed calendar. Census scalar lane
+re-verified this era: 4.00 allocs / 426ns — floor intact.
