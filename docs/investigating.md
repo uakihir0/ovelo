@@ -51952,3 +51952,17 @@ for lanes (probably malformed varint tolerance or wrong stream
 positioning). Honest fidelity notes: layout overlapping panel rows
 mid-screen, column header numbers cramped — playable and correct
 despite imperfect layout.
+
+cont.8067 (java.util.SimpleTimeZone implemented): zero-implementation
+class — ctor rule pack (start/end month/day/dayOfWeek/time + savings)
+with java frame semantics: start wall reads in standard time, end wall
+in daylight time. US pre-2007 rules oracle-verified at the exact
+spring-forward boundary (2000-04-02T06:59Z standard, T07:01Z daylight);
+weekday-on-or-after and count-back-from-end rule forms both. 2-arg
+fixed form year-round. Weekday conversion lesson: epoch-derived wd is
+already 0=Sunday-based, java is 1=Sunday — java_wd = wd + 1 exactly.
+
+cont.8068 (SimpleTimeZone query surface): inDaylightTime evaluates the
+instant against the rule pack (Date argument!), useDaylightTime reports
+the pack property, getDSTSavings the configured savings — all three
+were constant-zero regardless of the ctor rules.
