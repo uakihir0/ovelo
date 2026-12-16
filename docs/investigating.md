@@ -53597,3 +53597,9 @@ patternSeparator/zeroDigit/NaN/infinity overrides all discarded while getters
 answered constant ASCII — custom-locale formatting never stuck. Record-and-
 readback via pseudo keys 0xFFFD_FF21-28; getDigit/getPatternSeparator also
 implemented (were unresolved before).
+
+cont.8284 (defect #174 DecimalFormat affix/grouping round-trips):
+setPositive/NegativePrefix/Suffix discarded, accessors unresolved or constant.
+Record-and-readback via 0xFFFD_FF29-2D; unset affixes answer empty string per
+spec (never null). isParseIntegerOnly now reads the recorded flag. Format-
+output effect of custom affixes stays a documented approximation.
