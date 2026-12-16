@@ -988,6 +988,46 @@ pub(crate) fn call(
             }
             _ => None,
         }
+    } else if class == "Ljava/lang/ProcessBuilder;" {
+        // defect #190: unresolved entirely. No host process spawning
+        // exists in the sandbox — consistent with Runtime.exec, start()
+        // answers the already-exited dead-process object (root probes
+        // read exactly "no root"). Bean surface round-trips honestly.
+        match name {
+            "start" => Some(Some(host(vm, "Ljava/lang/Process;", HostState::Empty))),
+            "command" => {
+                if args.len() > 1 && !matches!(args.get(1), Some(V::Ref(0))) {
+                    // command(List) / command(String...) mutation —
+                    // record for round-trip.
+                    if let Some(V::Ref(this)) = args.first().copied() {
+                        pseudo_set(vm, this, u32::MAX - 7044, args.get(1).copied().unwrap_or(V::Ref(0)));
+                    }
+                    Some(None)
+                } else {
+                    match args.first().copied() {
+                        Some(V::Ref(this)) => {
+                            let stored = pseudo_get(vm, this, u32::MAX - 7044).unwrap_or(V::Ref(0));
+                            Some(Some(stored))
+                        }
+                        _ => Some(Some(V::Ref(0))),
+                    }
+                }
+            }
+            "redirectErrorStream" => {
+                if args.len() > 1 {
+                    Some(Some(args.first().copied().unwrap_or(V::Ref(0))))
+                } else {
+                    Some(Some(V::I32(0)))
+                }
+            }
+            "environment" => Some(Some(host(
+                vm,
+                "Ljava/util/LinkedHashMap;",
+                HostState::Map(vec![]),
+            ))),
+            "directory" => Some(Some(V::Ref(0))),
+            _ => None,
+        }
     } else if class == "Ljava/lang/Process;" {
         // Dead-process surface — see Runtime.exec for the semantics.
         match name {
@@ -20211,6 +20251,48 @@ mod allstacktraces_probe_tests {
                 }
             }
             other => panic!("getAllStackTraces unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod processbuilder_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    /// defect #190 — ProcessBuilder unresolved entirely. start() answers
+    /// the dead-process object consistently with Runtime.exec (root
+    /// probes read exactly "no root").
+    #[test]
+    fn probe_processbuilder_dead_process() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const PB: &str = "Ljava/lang/ProcessBuilder;";
+        let pb = host(&mut vm, PB, HostState::Empty);
+        let r = crate::jdk::call(&mut vm, PB, "start", "", &[pb]);
+        match r {
+            Ok(Some(Some(proc_v))) => {
+                // the process is not alive and exits 127
+                let alive = crate::jdk::call(&mut vm, "Ljava/lang/Process;", "isAlive", "", &[proc_v]);
+                assert!(matches!(alive, Ok(Some(Some(V::I32(0))))), "dead process not alive");
+                let exit = crate::jdk::call(&mut vm, "Ljava/lang/Process;", "exitValue", "", &[proc_v]);
+                assert!(matches!(exit, Ok(Some(Some(V::I32(127))))), "command-not-found exit");
+            }
+            other => panic!("start unresolved"),
+        }
+        // redirectErrorStream(true) is fluent
+        let re = crate::jdk::call(&mut vm, PB, "redirectErrorStream", "", &[pb, V::I32(1)]);
+        match re {
+            Ok(Some(Some(v))) => assert!(v == pb, "fluent receiver"),
+            other => panic!("redirectErrorStream unresolved"),
         }
     }
 }
