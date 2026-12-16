@@ -51831,3 +51831,21 @@ canonical decomposition/composition of é, Hangul jamo composition.
 Form-enum argument discrimination lesson: host enum state strings are
 stringly, so stringness cannot discriminate the CharSequence argument
 from the Form argument — class_of must.
+
+## cont.7872
+
+Reader verification post-gzip-fix: article reader opens cleanly (title,
+author, date, read-time all correct), zero gzip/zip errors in the log —
+the blob read path now accepts the files. RESIDUAL LEAF: the reader
+body area renders blank even though the blob read no longer throws —
+either slow interpreted HTML-to-text layout or a downstream leaf in the
+body-text chain (the same screen rendered fully in the cont.7746 era,
+so this is either a regression or content-dependent). Next probe:
+dumpview/frame_texts on the reader screen after a long settle, and
+trace whether blobInputStream content reaches the body composable.
+Eliminated since: open_articles_with invalid value ('default' vs the
+correct empty string) — correcting it changed nothing. CPU stays 0.0
+with a static log, so the body chain is idle-wedged or silently empty,
+not slow. The blob HTML (<h3 id="-features">...) needs html-to-text
+conversion for display — prime suspect is the conversion chain producing
+empty output silently rather than the read itself.
