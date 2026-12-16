@@ -9445,11 +9445,23 @@ fn jul_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
                 Some(V::I32((want >= cur) as i32))
             }
             "getUseParentHandlers" => Some(V::I32(1)),
-            "getLevel" => Some(host(
-                vm,
-                "Ljava/util/logging/Level;",
-                HostState::Slot(V::I32(800)),
-            )),
+            "getLevel" => {
+                // defect #166: was a constant INFO object — setLevel
+                // never round-tripped. Return the exact level object
+                // last set (java object identity), else the default INFO.
+                let lv = match args.first().copied() {
+                    Some(V::Ref(h)) if h != 0 => pseudo_get(vm, h, u32::MAX - 7037),
+                    _ => None,
+                };
+                match lv {
+                    Some(V::Ref(r)) if r != 0 => Some(V::Ref(r)),
+                    _ => Some(host(
+                        vm,
+                        "Ljava/util/logging/Level;",
+                        HostState::Slot(V::I32(800)),
+                    )),
+                }
+            }
             "getHandlers" => Some(arr(vm, "Ljava/util/logging/Handler;", vec![])),
             "getParent" => Some(V::Ref(0)),
             "getFilter" => Some(V::Ref(0)),
@@ -9465,6 +9477,9 @@ fn jul_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
                         _ => 800,
                     };
                     pseudo_set(vm, h, u32::MAX - 7034, V::I32(v));
+                    if matches!(lv, V::Ref(r) if r != 0) {
+                        pseudo_set(vm, h, u32::MAX - 7037, lv);
+                    }
                 }
                 None
             }
@@ -10149,3 +10164,61 @@ mod fmt_float_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod jul_level_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    /// defect #166 — Logger.getLevel answered a constant INFO object;
+    /// setLevel never round-tripped. java: getLevel returns the level
+    /// object last set (or null when unset on a non-root logger — the
+    /// effective level then inherits, but the accessor is exact).
+    #[test]
+    fn probe_logger_level_roundtrip() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const LG: &str = "Ljava/util/logging/Logger;";
+        let name = jstr(&mut vm, "probe.jul");
+        let logger = match crate::jdk::call(&mut vm, LG, "getLogger", "(Ljava/lang/String;)Ljava/util/logging/Logger;", &[name]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("getLogger unresolved"),
+        };
+        // default level is INFO (800) when never set explicitly
+        let l0 = match crate::jdk::call(&mut vm, LG, "getLevel", "()Ljava/util/logging/Level;", &[logger]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("getLevel unresolved"),
+        };
+        if let V::Ref(lh) = l0 {
+            match vm.heap.get(lh) {
+                Some(Obj::Host { state: HostState::Slot(v), .. }) => {
+                    assert_eq!(i32v(*v), 800, "default INFO 800")
+                }
+                other => panic!("level not a slot: {:?}", matches!(other, None)),
+            }
+        }
+        // setLevel(FINE=500) round-trips the exact object
+        let fine = host(&mut vm, "Ljava/util/logging/Level;", HostState::Slot(V::I32(500)));
+        let _ = crate::jdk::call(&mut vm, LG, "setLevel", "(Ljava/util/logging/Level;)V", &[logger, fine]);
+        let l1 = match crate::jdk::call(&mut vm, LG, "getLevel", "()Ljava/util/logging/Level;", &[logger]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("getLevel after set unresolved"),
+        };
+        assert!(matches!((l1, fine), (V::Ref(a), V::Ref(b)) if a == b), "exact level object round-trips");
+        // and isLoggable honors the lowered level: FINE(500) now loggable
+        let r = crate::jdk::call(&mut vm, LG, "isLoggable", "(Ljava/util/logging/Level;)Z", &[logger, fine]);
+        match r {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "FINE loggable after setLevel(FINE)"),
+            _ => panic!("isLoggable unresolved"),
+        }
+    }
+}
+

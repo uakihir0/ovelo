@@ -53469,6 +53469,15 @@ All three fixed with a P_SCAN_LOCALE pseudo key; locale-effect on number
 parsing stays a documented approximation. scanner_state_probe_tests pins the
 round-trips.
 
+cont.8275 (defect #165 scanner skip/findInLine/findWithinHorizon): all three
+answered constant null. skip now matches the pattern anchored at the scan
+position (rx engine), advances past it and returns the scanner — non-match
+throws NoSuchElementException per spec. findInLine/findWithinHorizon search
+the window (line end / horizon; horizon<=0 unlimited per spec), return the
+matched text and advance. scanner_find_probe_tests pins all shapes incl. the
+horizon-0 correction found while pinning. Also cleared 9 clippy warnings from
+this session's probe modules (unused vars/imports, redundant closures).
+
 cont.8249 — maze_squirrel confound CONFIRMED by control experiment: two
 consecutive no-input boots differ by 21010px — the game regenerates or
 animates content per boot without any input. The tap-probe variance
@@ -53500,3 +53509,10 @@ landing (action bar with language/moon/menu, hero type, feature pills,
 filled+outlined CTAs, device-mockup imagery). Compose buttons don't
 clickview-hit and coordinate tap produced no navigation — wedge-bound,
 not counted. Archived as fidelity showcase.
+
+cont.8276 (defect #166 JUL Logger.getLevel constant-INFO): setLevel recorded
+the level int but getLevel minted a fresh INFO object — the round-trip every
+logging config check depends on was broken. getLevel now returns the exact
+level object last set (java object identity, new pseudo key u32::MAX-7037),
+falling back to default INFO. jul_level_probe_tests pins the round-trip and
+the isLoggable interaction.

@@ -19749,7 +19749,7 @@ mod enum_constant_probe_tests {
         }
         match crate::jdk::call(&mut vm, FLD, "isEnumConstant", "()Z", &[ec]) {
             Ok(Some(Some(V::I32(1)))) => {}
-            other => panic!("enum-flagged field is enum constant"),
+            _other => panic!("enum-flagged field is enum constant"),
         }
     }
 }
@@ -19797,7 +19797,7 @@ mod holdslock_probe_tests {
             let r3 = crate::jdk::call(&mut vm, THR, "holdsLock", "(Ljava/lang/Object;)Z", &[obj]);
             match r3 {
                 Ok(Some(Some(V::I32(0)))) => {}
-                other => panic!("released object not held"),
+                _other => panic!("released object not held"),
             }
         }
     }
