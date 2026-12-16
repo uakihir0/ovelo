@@ -52447,3 +52447,10 @@ clickview "START TIMER" hit=true → pomodoro clock face appears
 38s apart show the hand ROTATED clockwise ~9° — consistent with
 real-time advance (25min/revolution ⇒ ~9° per 38s). Click → state
 machine → animated real-time clock chain verified.
+
+cont.8058 — v4lpt.vpt.f005.rsd APP 88 (arithmetic-exact): clickview
+"ROLL SOME DICE!" hit=true → dice screen; tap rolls: mid shows dice
+3+4 with sum "7" on all four screen edges (rotated for table play),
+second tap shows 2+2 sum "4" — pip layouts correct (diagonal 3,
+corners 4) and sums arithmetically exact both rolls. Full chain:
+nav → tap → dual independent RNG dice → correct sum rendering.
