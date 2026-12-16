@@ -51710,3 +51710,6 @@ method name that no arm handles — its digest object stayed Empty and
 the feed assertion was vacuous; getInstance("SHA-256") is the correct
 construction. Non-transforming pass-through wrappers (Buffered) are
 unaffected because raw forwarding is lossless for them.
+
+cont.8052 (existence discrimination pinned healthy): real file
+detected, absent path false.

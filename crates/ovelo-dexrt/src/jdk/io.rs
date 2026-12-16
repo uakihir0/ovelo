@@ -45470,6 +45470,68 @@ mod print_stream_probe_tests {
 }
 
 #[cfg(test)]
+mod file_exists_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn fixture(name: &str) -> String {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static C: AtomicU64 = AtomicU64::new(0);
+        let uniq = format!(
+            "ovelo-{}-{}-{}",
+            std::process::id(),
+            C.fetch_add(1, Ordering::Relaxed),
+            name
+        );
+        std::env::temp_dir().join(uniq).to_string_lossy().into_owned()
+    }
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const FILE: &str = "Ljava/io/File;";
+
+    /// File existence discrimination: exists/isFile true for real
+    /// files, false for absent paths — conditional resource loading.
+    #[test]
+    fn probe_existence_discrimination() {
+        let mut vm = avm();
+        let path = fixture("exists-probe.txt");
+        let real = super::fspath(&vm, &path);
+        std::fs::write(&real, b"x").unwrap();
+        let pj = jstr(&mut vm, &path);
+        let f = host(&mut vm, FILE, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, FILE, "<init>", "(Ljava/lang/String;)V", &[f, pj]);
+        match crate::jdk::call(&mut vm, FILE, "exists", "()Z", &[f]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "real file exists"),
+            other => panic!("exists unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        match crate::jdk::call(&mut vm, FILE, "isFile", "()Z", &[f]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "is a file"),
+            other => panic!("isFile unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // absent path — false
+        let pj2 = jstr(&mut vm, &format!("{}-absent", path));
+        let f2 = host(&mut vm, FILE, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, FILE, "<init>", "(Ljava/lang/String;)V", &[f2, pj2]);
+        match crate::jdk::call(&mut vm, FILE, "exists", "()Z", &[f2]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "absent not exists"),
+            other => panic!("exists unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
 mod pushbackinput_probe_tests {
     use crate::jdk::*;
     use crate::V;
