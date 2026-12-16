@@ -50177,3 +50177,11 @@ the abort propagating across threads rather than an independent defect.
 Repro census remains open: no deterministic repro yet; the crashes hit
 only in long interactive feeder sessions. Full evidence in
 /tmp/addfeed-v5.log (preserved, 1.5MB).
+
+cont.7865 (defect #119 fixed — socket bean constant-zero answers):
+getSoTimeout ignored the timeout state setSoTimeout had written into
+the transport (read_timeout_ms) and getLocalPort answered a constant
+zero instead of the real ephemeral port — retry/backoff introspection
+lied and endpoint-reporting protocols (FTP PORT, RTSP) broke. Both now
+read the live transport state; pinned against a real loopback pair.
+ByteArrayInputStream.available pinned exact (remaining-count contract).
