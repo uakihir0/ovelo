@@ -1127,6 +1127,73 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
 }
 
 
+/// Runtime service for cooperative quantum accounting in compiled code.
+/// Interpreted frames charge one total_steps tick per dex instruction;
+/// compiled code cannot afford that per machine step, so backward-edge
+/// headers decrement an SSA countdown and call here in fixed quanta. The
+/// service charges the whole quantum at once and uses exactly the
+/// interpreter's worker-suspension mechanism when the activation slice is
+/// exhausted. This preserves GC/rooting because the JIT spills registers
+/// before the call and the coroutine freeze includes the native frame.
+pub(crate) const AOT_QUANTUM_TICKS: i64 = 4096;
+
+#[allow(unsafe_code)]
+pub(crate) unsafe extern "C" fn ovelo_quantum_trampoline(
+    caller_midx: u64,
+    trap: *mut u8,
+) -> i64 {
+    let vm_ptr = AOT_VM.with(|c| c.get()) as *mut Vm;
+    if vm_ptr.is_null() {
+        return aot_fail_vm(trap, err("dexrt.aot.quantum.no_vm"));
+    }
+    let vm = unsafe { &mut *vm_ptr };
+    vm.total_steps = vm.total_steps.saturating_add(AOT_QUANTUM_TICKS as u64);
+    static WQ: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
+    let worker_quantum = *WQ.get_or_init(|| {
+        std::env::var("OVELO_WORKER_QUANTUM")
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(1_000)
+    });
+    static BUDGET: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
+    let budget = *BUDGET.get_or_init(|| {
+        std::env::var("OVELO_BUDGET")
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(500_000_000)
+    });
+    let is_worker = Vm::worker_quantum_applies(
+        vm.worker_yielders.contains_key(&vm.cur_runnable),
+        vm.runnable_main.get(&vm.cur_runnable).copied(),
+    );
+    let quantum = if is_worker { worker_quantum } else { budget };
+    if vm.total_steps.saturating_sub(vm.quantum_anchor) <= quantum {
+        return 0;
+    }
+    static CLINITSUS: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    let clinit_suspend_ok = *CLINITSUS.get_or_init(|| {
+        std::env::var("OVELO_CLINIT_SUSPEND")
+            .map(|v| v != "0")
+            .unwrap_or(true)
+    });
+    if !clinit_suspend_ok && vm.clinit_depth != 0 {
+        return 0;
+    }
+    if crate::jdk::suspend_worker_until(vm, crate::jdk::now_ms() as u64) {
+        vm.quantum_anchor = vm.total_steps;
+        return 0;
+    }
+    // Match the interpreter's loud-failure shape: budget exhaustion is a
+    // guest InternalError propagated outward, not a host VM fault. Catch
+    // dispatch still does not apply at the quantum check itself because the
+    // interpreter returns before executing the next instruction.
+    let e = vm.throw_builtin(
+        "Ljava/lang/InternalError;",
+        "instruction budget exceeded in compiled frame",
+    );
+    aot_trap_error(vm, caller_midx, trap, e)
+}
+
 #[allow(unsafe_code)]
 fn aot_fail_vm(trap: *mut u8, e: OveloError) -> i64 {
     AOT_VM_ERROR.with(|c| *c.borrow_mut() = Some(e));
@@ -2492,6 +2559,12 @@ pub struct Vm {
     /// Cached conservative-scan roots per worker runnable, keyed by the
     /// resume generation they were captured at.
     pub(crate) worker_scan_cache: HashMap<u32, (u64, Vec<u32>)>,
+    /// Register backing-store ranges owned by this VM. The registry is VM-
+    /// rather than thread-local because a suspended coroutine can resume on
+    /// a different dispatcher thread; its guards must remain visible to the
+    /// collector and must deregister against the same registry wherever they
+    /// drop.
+    pub(crate) reg_ranges: RegRangeRegistry,
     /// Runnable -> its live coroutine yielder while the activation is
     /// suspended or executing.
     pub(crate) worker_yielders: HashMap<u32, usize>,
@@ -3477,6 +3550,7 @@ impl Vm {
             worker_stack_sp: HashMap::new(),
             worker_resume_gen: HashMap::new(),
             worker_scan_cache: HashMap::new(),
+            reg_ranges: std::rc::Rc::new(std::cell::RefCell::new(Vec::new())),
             worker_yielders: HashMap::new(),
             clinit_depth: 0,
             clinit_owner: HashMap::new(),
@@ -6841,8 +6915,8 @@ impl Vm {
         // covers coroutine STACK memory only — Vec backing lives on the
         // Rust heap. Scan each range fresh (small; a few hundred bytes
         // per frame) with the same handle-pattern rule.
-        REG_RANGES.with(|rr| {
-            for (ptr, len) in rr.borrow().iter().copied() {
+        {
+            for (ptr, len) in self.reg_ranges.borrow().iter().copied() {
                 let base = ptr as *const usize;
                 let words = len / 8;
                 for wi in 0..words {
@@ -6863,7 +6937,7 @@ impl Vm {
                     }
                 }
             }
-        });
+        }
         if crate::dbg_flag("OVELO_MEMDBG") {
             eprintln!(
                 "[gc-scan] fresh={scanned_fresh} cached={} scan_ms={:.2}",
@@ -12876,7 +12950,7 @@ impl Vm {
         // the register scan, so a collection firing while the callee chain
         // is suspended could otherwise recycle objects that are only
         // reachable through not-yet-consumed arguments.
-        let _args_guard = RegRangeGuard::new(&args);
+        let _args_guard = RegRangeGuard::new(&args, &self.reg_ranges);
         // Skip the BouncyCastleProvider dex constructor: its registration
         // chain eagerly validates the full named-curve table (F2m
         // inversion/scalar-mult), which is astronomically expensive in the
@@ -17875,7 +17949,7 @@ impl Vm {
         // backing store before every runtime-service call; registering the
         // range makes those spilled references GC-visible exactly like an
         // interpreted frame's Vec<V> registers.
-        let _reg_guard = RegRangeGuard::new_i64(&regs);
+        let _reg_guard = RegRangeGuard::new_i64(&regs, &self.reg_ranges);
         let write = |regs: &mut Vec<i64>, i: usize, a: &V| {
             if i < regs.len() {
                 regs[i] = match a {
@@ -18778,7 +18852,7 @@ impl Vm {
         let mut regs = self.reg_pool.pop().unwrap_or_default();
         regs.clear();
         regs.resize(nregs, V::I32(0));
-        let _reg_guard = RegRangeGuard::new(&regs);
+        let _reg_guard = RegRangeGuard::new(&regs, &self.reg_ranges);
         let mut fr = Frame {
             regs,
             result: None,
@@ -19151,32 +19225,33 @@ enum Out {
 // parse: random objects cast to Map/Map$Entry). Every in-flight frame
 // registers its backing range here; the conservative scan treats these
 // ranges exactly like coroutine stacks.
-thread_local! {
-    pub(crate) static REG_RANGES: std::cell::RefCell<Vec<(usize, usize)>> =
-        const { std::cell::RefCell::new(Vec::new()) };
-}
+pub(crate) type RegRangeRegistry = std::rc::Rc<std::cell::RefCell<Vec<(usize, usize)>>>;
 
 pub(crate) struct RegRangeGuard {
     ptr: usize,
+    registry: RegRangeRegistry,
 }
 
 impl RegRangeGuard {
-    fn new(regs: &[V]) -> Self {
-        Self::new_raw(regs.as_ptr() as usize, std::mem::size_of_val(regs))
+    fn new(regs: &[V], registry: &RegRangeRegistry) -> Self {
+        Self::new_raw(regs.as_ptr() as usize, std::mem::size_of_val(regs), registry)
     }
 
-    /// Register a raw i64 JIT register file. REG_RANGES lengths are bytes;
-    /// the conservative scan is type-erased already, so the width of the
-    /// original element type does not matter.
-    fn new_i64(regs: &[i64]) -> Self {
-        Self::new_raw(regs.as_ptr() as usize, std::mem::size_of_val(regs))
+    /// Register a raw i64 JIT register file. Lengths are bytes; the
+    /// conservative scan is type-erased already, so the width of the original
+    /// element type does not matter.
+    fn new_i64(regs: &[i64], registry: &RegRangeRegistry) -> Self {
+        Self::new_raw(regs.as_ptr() as usize, std::mem::size_of_val(regs), registry)
     }
 
-    fn new_raw(ptr: usize, len_bytes: usize) -> Self {
+    fn new_raw(ptr: usize, len_bytes: usize, registry: &RegRangeRegistry) -> Self {
         if ptr != 0 {
-            REG_RANGES.with(|r| r.borrow_mut().push((ptr, len_bytes)));
+            registry.borrow_mut().push((ptr, len_bytes));
         }
-        Self { ptr }
+        Self {
+            ptr,
+            registry: registry.clone(),
+        }
     }
 }
 
@@ -19186,12 +19261,10 @@ impl Drop for RegRangeGuard {
             return;
         }
         let ptr = self.ptr;
-        REG_RANGES.with(|r| {
-            let mut v = r.borrow_mut();
-            if let Some(pos) = v.iter().rposition(|(p, _)| *p == ptr) {
-                v.swap_remove(pos);
-            }
-        });
+        let mut v = self.registry.borrow_mut();
+        if let Some(pos) = v.iter().rposition(|(p, _)| *p == ptr) {
+            v.swap_remove(pos);
+        }
     }
 }
 
@@ -24767,6 +24840,209 @@ mod tests {
     }
 
     #[test]
+    fn aot_loop_header_at_entry_compiles_and_matches_interp() {
+        // Offset-zero backward target: registers start zeroed, so the loop
+        // needs no initial consts and its header is literally the first dex
+        // instruction. This must not branch back into the ABI/prologue block.
+        let sum = M {
+            name: "sum",
+            ret: "I",
+            params: &["I"],
+            is_virtual: false,
+            regs: 4,
+            ins: 1,
+            outs: 0,
+            insns: vec![
+                0x3135, 0x0006, // [0] if-ge v1,v3,+6
+                0x10b0, // [2] add-int/2addr v0,v1
+                0x01d8, 0x0101, // [3..4] add-int/lit8 v1,v1,+1
+                0xfb28, // [5] goto -5 (back to offset zero)
+                0x000f, // [6] return v0
+            ],
+            tries: vec![],
+            lits: &[],
+        };
+        let (b, _ix) = build(&[cls("LTZ;", vec![sum])]);
+        let mut v = vm(b);
+        assert_eq!(
+            v.run("LTZ;", "sum", &[V::I32(100)]).unwrap(),
+            Some(V::I32(4950))
+        );
+        assert_eq!(v.enable_aot(), 1, "entry-headed loop must compile");
+        assert_eq!(
+            v.run("LTZ;", "sum", &[V::I32(100)]).unwrap(),
+            Some(V::I32(4950))
+        );
+        assert_eq!(v.run("LTZ;", "sum", &[V::I32(0)]).unwrap(), Some(V::I32(0)));
+    }
+
+    #[test]
+    fn aot_backward_exception_edge_loop_matches_interp() {
+        // Exception dispatch can be the loop backedge even when no explicit
+        // branch/switch edge is backward. The initial goto skips the handler;
+        // each division-by-zero re-enters it, increments v0, and eventually
+        // exits normally. Quantum-backed loop discovery must include this
+        // handler edge without disturbing exact catch semantics.
+        let m = M {
+            name: "f",
+            ret: "I",
+            params: &["I"],
+            is_virtual: false,
+            regs: 5,
+            ins: 1,
+            outs: 0,
+            insns: vec![
+                0x0428, // u0: goto +4 (enter loop condition at u4)
+                0x020d, // u1: move-exception v2 (catch-all handler)
+                0x00d8, 0x0100, // u2-3: add-int/lit8 v0,v0,+1
+                0x4035, 0x0006, // u4-5: if-ge v0,v4,+6 (exit at u10)
+                c4(1, 0), // u6: const/4 v1,0
+                0x0193, 0x0101, // u7-8: div-int v1,v1,v1
+                0x000f, // u9: return v0 (unreached)
+                0x000f, // u10: return v0
+            ],
+            tries: vec![(4, 5, vec![], Some(1))],
+            lits: &[],
+        };
+        let (b, _ix) = build(&[cls("LTEX;", vec![m])]);
+        let mut v = vm(b);
+        assert_eq!(
+            v.run("LTEX;", "f", &[V::I32(100)]).unwrap(),
+            Some(V::I32(100))
+        );
+        assert_eq!(v.enable_aot(), 1, "backward catch-edge loop must compile");
+        assert_eq!(
+            v.run("LTEX;", "f", &[V::I32(100)]).unwrap(),
+            Some(V::I32(100))
+        );
+        assert_eq!(
+            v.run("LTEX;", "f", &[V::I32(1000)]).unwrap(),
+            Some(V::I32(1000))
+        );
+    }
+
+    #[test]
+    #[allow(unsafe_code)]
+    fn aot_compiled_loop_suspends_and_resumes_in_worker_coroutine() {
+        // A compiled backward-branch loop running inside a real stackful
+        // worker coroutine must let the quantum service freeze the native
+        // JIT frame in place and resume with register/control state intact.
+        let sum = M {
+            name: "sum",
+            ret: "I",
+            params: &["I"],
+            is_virtual: false,
+            regs: 4,
+            ins: 1,
+            outs: 0,
+            insns: vec![
+                0x0012, // const/4 v0,0
+                0x0112, // const/4 v1,0
+                0x3135, 0x0006, // if-ge v1,v3,+6
+                0x10b0, // add-int/2addr v0,v1
+                0x01d8, 0x0101, // add-int/lit8 v1,v1,+1
+                0xfb28, // goto -5
+                0x000f, // return v0
+            ],
+            tries: vec![],
+            lits: &[],
+        };
+        let (b, ix) = build(&[cls("LTQCO;", vec![sum])]);
+        let mut v = vm(b);
+        assert_eq!(v.enable_aot(), 1, "loop method must compile");
+        let midx: GIdx = ix.m("LTQCO;", "sum").into();
+        let r = 424243;
+        v.cur_runnable = r;
+        v.runnable_main.insert(r, false);
+        let stack = crate::GcScanStack::new(1024 * 1024);
+        v.worker_stack_ranges.insert(r, stack.range());
+        let ptr = &mut v as *mut Vm;
+        let mut co = crate::WorkerCoroutine::with_stack(stack, move |yielder, (ptr, r)| {
+            let vm = unsafe { &mut *ptr };
+            vm.worker_yielders
+                .insert(r, yielder as *const crate::WorkerYielder as usize);
+            let out = match vm.invoke(midx, vec![V::I32(10000)], InvokeKind::Static) {
+                Ok(v) => Ok(v),
+                Err(E::Vm(e)) => Err(e),
+                Err(E::Throw(h)) => Err(errd(
+                    "dexrt.test.aot_quantum.throw",
+                    format!("unexpected guest throw h{h}"),
+                )),
+            };
+            vm.worker_yielders.remove(&r);
+            out
+        });
+        v.quantum_anchor = v.total_steps;
+        let mut yields = 0;
+        let out = loop {
+            match co.resume((ptr, r)) {
+                corosensei::CoroutineResult::Yield(()) => {
+                    yields += 1;
+                    assert!(yields < 20, "compiled quantum loop yielded forever");
+                }
+                corosensei::CoroutineResult::Return(out) => break out,
+            }
+        };
+        assert!(
+            yields > 0,
+            "10k-iteration compiled loop must cross the worker quantum"
+        );
+        match out {
+            Ok(v) => assert_eq!(v, Some(V::I32(49_995_000))),
+            Err(e) => panic!("compiled coroutine loop failed: {e}"),
+        }
+    }
+
+    #[test]
+    #[ignore = "bench"]
+    fn aot_dense_loop_quantum_throughput() {
+        // Pure inline arithmetic/control loop — the sensitive measurement for
+        // the SSA countdown because no runtime service dominates iteration cost.
+        let sum = M {
+            name: "sum",
+            ret: "I",
+            params: &["I"],
+            is_virtual: false,
+            regs: 4,
+            ins: 1,
+            outs: 0,
+            insns: vec![
+                0x0012,
+                0x0112,
+                0x3135, 0x0006,
+                0x10b0,
+                0x01d8, 0x0101,
+                0xfb28,
+                0x000f,
+            ],
+            tries: vec![],
+            lits: &[],
+        };
+        let (b, _ix) = build(&[cls("LTQ;", vec![sum])]);
+        let mut v = vm(b);
+        assert_eq!(v.enable_aot(), 1, "dense loop must compile");
+        assert_eq!(
+            v.run("LTQ;", "sum", &[V::I32(10000)]).unwrap(),
+            Some(V::I32(49_995_000))
+        );
+        let reps = 5_000;
+        let t0 = std::time::Instant::now();
+        for _ in 0..reps {
+            assert_eq!(
+                v.run("LTQ;", "sum", &[V::I32(10000)]).unwrap(),
+                Some(V::I32(49_995_000))
+            );
+        }
+        let dt = t0.elapsed();
+        let iters = reps as f64 * 10000.0;
+        eprintln!(
+            "[bench] compiled dense loop {dt:?} — {:.2} ns/iter, {:.2}M weighted-insn/s",
+            dt.as_secs_f64() * 1e9 / iters,
+            iters * 4.0 / dt.as_secs_f64() / 1_000_000.0
+        );
+    }
+
+    #[test]
     fn aot_native_frame_counts_toward_depth_cap() {
         let (b, ix) = build(&[cls("LT;", vec![dir("f", 0, vec![0x000e])])]);
         let mut v = vm(b);
@@ -25467,18 +25743,61 @@ mod tests {
         // The conservative scan interprets REG_RANGES lengths as bytes.
         // Pin both backing-store kinds: interpreted Vec<V> frames and the
         // raw i64 lanes used by tier-2 compiled frames.
+        let registry: RegRangeRegistry =
+            std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
         let vals = [V::I32(1), V::I32(2), V::I32(3)];
         {
-            let _g = RegRangeGuard::new(&vals);
-            let len = REG_RANGES.with(|r| r.borrow().last().map(|(_, len)| *len));
+            let _g = RegRangeGuard::new(&vals, &registry);
+            let len = registry.borrow().last().map(|(_, len)| *len);
             assert_eq!(len, Some(std::mem::size_of_val(&vals)));
         }
         let lanes = [0i64; 5];
         {
-            let _g = RegRangeGuard::new_i64(&lanes);
-            let len = REG_RANGES.with(|r| r.borrow().last().map(|(_, len)| *len));
+            let _g = RegRangeGuard::new_i64(&lanes, &registry);
+            let len = registry.borrow().last().map(|(_, len)| *len);
             assert_eq!(len, Some(std::mem::size_of_val(&lanes)));
         }
+    }
+
+    #[test]
+    fn reg_range_guard_drop_is_migration_safe() {
+        // Worker coroutines can yield on one dispatcher thread and resume on
+        // another. This recreates the dangerous ownership shape directly:
+        // create the guard on this thread, move it to a second thread while
+        // it is live, scan from the original VM registry, then drop it there.
+        struct SendGuard(Option<RegRangeGuard>);
+        #[allow(unsafe_code)]
+        unsafe impl Send for SendGuard {}
+
+        let registry: RegRangeRegistry =
+            std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let vals = [V::I32(1), V::I32(2), V::I32(3)];
+        let guard = RegRangeGuard::new(&vals, &registry);
+        assert_eq!(registry.borrow().len(), 1);
+        // Wrap BEFORE the move: the thread closure must capture the
+        // explicitly unsafe Send wrapper, not the non-Send guard itself.
+        let guard = SendGuard(Some(guard));
+        let (hold_tx, hold_rx) = std::sync::mpsc::channel::<()>();
+        let (drop_tx, drop_rx) = std::sync::mpsc::channel::<()>();
+        let worker = std::thread::spawn(move || {
+            let mut guard = guard;
+            hold_tx.send(()).unwrap();
+            drop_rx.recv().unwrap();
+            drop(guard.0.take());
+        });
+        hold_rx.recv().unwrap();
+        assert_eq!(
+            registry.borrow().len(),
+            1,
+            "live migrated guard must remain visible in the VM registry"
+        );
+        drop_tx.send(()).unwrap();
+        worker.join().unwrap();
+        assert_eq!(
+            registry.borrow().len(),
+            0,
+            "migrated guard must deregister from the same VM registry"
+        );
     }
 
     #[test]

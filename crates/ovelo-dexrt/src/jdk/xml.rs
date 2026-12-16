@@ -702,7 +702,16 @@ fn text_pull_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<O
                 .unwrap_or(-1),
         ))),
         "getAttributeName" | "getAttributeNamespace" => {
-            let i = i32v(args.get(1).copied().unwrap_or(V::I32(0))).max(0) as usize;
+            // defect #226: negative index clamped to the first attribute —
+            // the kxml2 contract is IndexOutOfBoundsException.
+            let raw_i = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
+            if raw_i < 0 {
+                return Err(vm.throw_builtin(
+                    "Ljava/lang/IndexOutOfBoundsException;",
+                    &format!("attribute index {raw_i}"),
+                ));
+            }
+            let i = raw_i as usize;
             let value = text_cur(vm, h).and_then(|e| match e {
                 TextXmlEvent::Start(el) => el.attrs.get(i).map(|a| {
                     if name == "getAttributeName" {
@@ -716,6 +725,17 @@ fn text_pull_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<O
             Some(Some(value.map(|v| jdynstr(vm, &v)).unwrap_or(V::Ref(0))))
         }
         "getAttributeValue" => {
+            // defect #226: negative index throws (kxml2 contract) — the
+            // check must hoist above the closure for the error channel.
+            if args.len() < 3 {
+                let raw_i = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
+                if raw_i < 0 {
+                    return Err(vm.throw_builtin(
+                        "Ljava/lang/IndexOutOfBoundsException;",
+                        &format!("attribute index {raw_i}"),
+                    ));
+                }
+            }
             let value = text_cur(vm, h).and_then(|e| match e {
                 TextXmlEvent::Start(el) => {
                     if args.len() >= 3 {
@@ -729,7 +749,7 @@ fn text_pull_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<O
                             })
                             .map(|a| a.value.clone())
                     } else {
-                        let i = i32v(args.get(1).copied().unwrap_or(V::I32(0))).max(0) as usize;
+                        let i = i32v(args.get(1).copied().unwrap_or(V::I32(0))) as usize;
                         el.attrs.get(i).map(|a| a.value.clone())
                     }
                 }
@@ -976,12 +996,17 @@ fn dom_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
         };
         return Some(match name {
             "getLength" => Some(V::I32(items.len() as i32)),
-            "item" => Some(
-                items
-                    .get(i32v(args.get(1).copied().unwrap_or(V::I32(0))).max(0) as usize)
-                    .copied()
-                    .unwrap_or(V::Ref(0)),
-            ),
+            "item" => {
+                // defect #226: negative indexes clamped to 0 and answered
+                // the FIRST node — DOM spec says out-of-range (negative
+                // included) is null.
+                let raw = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
+                Some(if raw < 0 {
+                    V::Ref(0)
+                } else {
+                    items.get(raw as usize).copied().unwrap_or(V::Ref(0))
+                })
+            }
             _ => return None,
         });
     }
@@ -1737,19 +1762,43 @@ fn sax_attrs_impl(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
             Some(V::I32(index.map(|i| i as i32).unwrap_or(-1)))
         }
         "getURI" => {
-            let i = i32v(args.get(1).copied().unwrap_or(V::I32(0))).max(0) as usize;
+            // defect #226: SAX spec answers null for out-of-range indexes
+            // (negative included) — clamping answered the first attribute.
+            let raw_i = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
+            if raw_i < 0 {
+                return Some(Some(V::Ref(0)));
+            }
+            let i = raw_i as usize;
             Some(str_at(i, |a| &a.namespace).unwrap_or(V::Ref(0)))
         }
         "getLocalName" => {
-            let i = i32v(args.get(1).copied().unwrap_or(V::I32(0))).max(0) as usize;
+            // defect #226: SAX spec answers null for out-of-range indexes
+            // (negative included) — clamping answered the first attribute.
+            let raw_i = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
+            if raw_i < 0 {
+                return Some(Some(V::Ref(0)));
+            }
+            let i = raw_i as usize;
             Some(str_at(i, |a| &a.name).unwrap_or(V::Ref(0)))
         }
         "getQName" => {
-            let i = i32v(args.get(1).copied().unwrap_or(V::I32(0))).max(0) as usize;
+            // defect #226: SAX spec answers null for out-of-range indexes
+            // (negative included) — clamping answered the first attribute.
+            let raw_i = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
+            if raw_i < 0 {
+                return Some(Some(V::Ref(0)));
+            }
+            let i = raw_i as usize;
             Some(str_at(i, |a| &a.qname).unwrap_or(V::Ref(0)))
         }
         "getType" => {
-            let i = i32v(args.get(1).copied().unwrap_or(V::I32(0))).max(0) as usize;
+            // defect #226: SAX spec answers null for out-of-range indexes
+            // (negative included) — clamping answered the first attribute.
+            let raw_i = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
+            if raw_i < 0 {
+                return Some(Some(V::Ref(0)));
+            }
+            let i = raw_i as usize;
             if i < attrs.len() {
                 Some(jdynstr(vm, "CDATA"))
             } else {
@@ -3342,6 +3391,56 @@ mod dom_clone_probe_tests {
                 );
                 assert!(out2.starts_with("<r>"), "body intact, got {out2:?}");
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod xml_negative_index_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    /// defect #226 — negative attribute/node indexes clamped to 0 and
+    /// answered the FIRST entry: NodeList.item (DOM: null), SAX Attributes
+    /// (null), XmlPullParser (throws).
+    #[test]
+    fn probe_xml_negative_index_contracts() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        // SAX Attributes lane: mint an impl host with one attr — the
+        // contract is checkable through sax_attrs_impl directly.
+        let attrs = host(
+            &mut vm,
+            "Lorg/xml/sax/helpers/AttributesImpl;",
+            crate::value::HostState::XmlAttrs(vec![crate::value::TextXmlAttr {
+                name: "a".into(),
+                qname: "a".into(),
+                namespace: String::new(),
+                value: "1".into(),
+            }]),
+        );
+        // negative index → null (not first attribute)
+        match super::sax_attrs_impl(&mut vm, "getQName", &[attrs, V::I32(-1)]) {
+            Some(Some(v)) => assert_eq!(v, V::Ref(0), "negative index is null, not first attr"),
+            other => panic!("getQName lane unresolved"),
+        }
+        // positive in-range still works
+        match super::sax_attrs_impl(&mut vm, "getQName", &[attrs, V::I32(0)]) {
+            Some(Some(v)) => assert!(matches!(v, V::Ref(h) if h != 0), "in-range resolves"),
+            _ => panic!("getQName unresolved"),
+        }
+        // positive out-of-range → null
+        match super::sax_attrs_impl(&mut vm, "getQName", &[attrs, V::I32(5)]) {
+            Some(Some(v)) => assert_eq!(v, V::Ref(0), "positive OOB null"),
+            _ => panic!("unresolved"),
         }
     }
 }

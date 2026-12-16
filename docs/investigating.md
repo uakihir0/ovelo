@@ -54327,3 +54327,122 @@ blue rect; problem digits/keypad missing — secuso in-game rendering pin
 (records alongside the dame-board and sudoku evidence). (d) ghost
 commander Apps row navigates (hit=true) but the enumeration view shows
 only ".." — app-inventory async wedge consistent with iconsubmit.
+
+cont.8347 (defect #226 negative-index clamp family): the xml lanes clamped
+negative indexes to 0 and answered the FIRST entry. Three contracts fixed
+with their correct distinct semantics: DOM NodeList.item → null (DOM spec),
+SAX Attributes accessors → null (SAX spec), XmlPullParser getAttributeName/
+Namespace/Value → IndexOutOfBoundsException (kxml2 contract). The
+negative-clamp audit lane's remaining hits are defensive-indexing inside
+layout/range math (correct) or already guarded — family audit closed.
+
+## cont.8347 — register-root ownership made coroutine-migration safe
+
+`RegRangeGuard` registrations were thread-local while the frames they protect
+are coroutine-local. A worker coroutine can yield on one dispatcher thread and
+resume on another; a guard created before the yield would then remain
+registered only on the original thread, scanned unpredictably while live, and
+leak as a stale registration if dropped on the resume thread. This affected
+interpreted frames as well as tier-2 native frames whenever a call chain
+suspended.
+
+The registry is now owned by the `Vm` itself (`Rc<RefCell<Vec<_>>>`). Guards
+clone that registry handle, so scanning and deregistration follow the VM/heap
+rather than the host thread. The regression pin recreates the hazardous shape
+explicitly: create a guard on one thread, move it live to another, verify the
+VM registry still scans it, then drop it there and verify removal. Ownership
+microbenchmarks show the VM-Rc shape is performance-neutral versus the old
+thread-local push/pop (~1ns class in both shapes), unlike a global mutex.
+
+
+## cont.8348 — Cranelift prologue separated from dex entry instruction
+
+A backward dex branch may legitimately target offset zero. The tier-2 emitter
+previously made the first instruction's IR block double as the Cranelift ABI
+entry, so such a branch either targeted a block carrying function parameters
+(validation failure) or would have rerun prologue initialization. Feeder census
+found 203 methods with direct backward branches to offset zero, meaning the
+"100% opcode-compilable" opcode census overestimated real emission coverage.
+
+The compiler now emits a dedicated prologue entry block that initializes the
+lane state once and jumps into the ordinary instruction lattice. Offset-zero
+loop headers are therefore ordinary branch targets. The regression pin builds
+a loop whose header is literally dex offset zero, requires successful AOT
+compilation, and compares 100- and 10,000-iteration sums with interpreter
+semantics.
+
+
+## cont.8349 — compiled backward edges charge cooperative quanta
+
+Tier-2 exact-service expansion made long dex loops eligible for native
+compilation, but compiled frames initially had no interpreter-equivalent
+scheduling charge: an expanded hot loop could monopolize a worker activation
+and reintroduce the starvation shape that tier-2a avoided only because fewer
+methods compiled. Compiled backward-edge headers now decrement an SSA
+countdown weighted by the static instruction span and enter a runtime service
+in fixed quanta. The service uses the exact worker-suspension path as the
+interpreter; most iterations remain only subtract+branch.
+
+Loop discovery covers direct backward branches, packed/sparse-switch case
+backedges through a shared payload parser, and conservative catch-handler
+backedges. Regression pins cover exact arithmetic across quantum boundaries,
+a real stackful-coroutine freeze/resume of a compiled native frame, and a
+catch-shaped loop whose only backward control edge is exception dispatch.
+The dense-loop benchmark is env-controllable (`OVELO_AOT_QUANTUM=0/1`) so the
+countdown cost is measured rather than assumed.
+
+Controlled release A/B on the dense-loop benchmark shows the countdown is
+within noise at extreme header frequency: quantum off 0.70-0.71 ns/iter,
+quantum on 0.70-0.72 ns/iter across alternating runs. Budget exhaustion now
+mirrors the interpreter shape by propagating a guest InternalError rather
+than raising a host VM fault, and clinit suppression is honored.
+
+## cont.8350 — waitidle churn cap made reachable
+
+The input harness's `waitidle` cap was evaluated only after two consecutive
+samples saw the same frame generation. Selection handles and caret blink can
+advance generation on every frame, so the generation-change arm kept
+restarting the quiet window and the cumulative cap was unreachable. Longpress
+and selection-handle gates therefore consumed the full 400s input cap even
+though the semantic OCR detectors passed.
+
+The generation-change arm now evaluates the same cumulative cap before
+restarting the quiet window. This is a harness determinism fix, not a runtime
+semantic change; the longpress/selhandle gates are the regression evidence
+and should no longer spend minutes parked after the correct final render.
+
+cont.8348 (defect #227 constant-stand-in batch): ReentrantLock.isFair was
+constant false — constructor fairness bit now round-trips; the fix required
+adding <init> to the lock lane's OUTER funnel gate list (the two-level-match
+trap from AGENTS.md — the inner arm alone never fires). Runtime.
+availableProcessors was constant 4 — now the honest host count (pool sizing
+keys off it). Lane notes: TimeZone.observeDaylightTime is a dead arm for a
+method that does not exist in java (observesDaylightTime is the real one and
+reads state properly — no defect).
+
+cont.8349 (defect #228 java.time tail): Duration.withSeconds/withNanos
+copy-with factories (millis-model precision documented); ZonedDateTime.
+ofLocal/ofStrict factories — the 3-arg shapes collide with the
+of(date,time,zone) shape, discriminated by NAME (ofLocal zone=args[1],
+ofStrict zone=args[2]); strict-offset validation documented approximation.
+Gate discipline re-confirmed: the statics matches! gate and the arm key must
+BOTH carry new names — the arm edit alone left the names falling into
+instance handling.
+
+cont.8350: String boundary contract matrix pinned — substring/charAt throw
+SIOOBE on negative/past-end/inverted ranges, substring(len) legal empty,
+startsWith negative toffset false, indexOf negative fromIndex clamps to 0
+while past-end answers -1. All java-exact behaviors already correct — probe
+locks them.
+
+cont.8351: StringBuilder/Arrays boundary contract matrix pinned — sb
+charAt(-1)/delete(inverted)/delete(negative)/insert-past-end all throw;
+Arrays.copyOfRange inverted/negative throws, copyOf negative length throws
+NegativeArraySizeException. All already java-exact — locked by probe.
+
+cont.8352: immutable-view contract matrix pinned — emptyList/singletonList
+reject mutation with UOE, unmodifiableList reads delegate live to backing
+(backing growth visible through the view) while writes throw. Harness
+lesson re-confirmed: probe receivers must be created with the right
+HostState shape — host(...Empty) + <init> does not convert ArrayList into
+List state, producing misleading unresolved/IOOBE evidence.
