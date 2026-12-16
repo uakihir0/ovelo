@@ -53689,6 +53689,19 @@ provider lane (shadowing discipline: the first attempt only covered the
 provider and the pin caught the facade miss). Mode-bit resolution through
 unix metadata; nonexistent paths answer false; probe covers chmod 444.
 
+cont.8259 — cz.martykan.forecastie VERIFIED as app 102 (passive-network):
+live OpenWeather data for London renders — "Last update 10:56 AM"
+matches boot time; 3-hourly forecast rows coherent (8.2→7.1→5.9C decay,
+rain probabilities, wind arrows). Fidelity defect: current-conditions
+header text renders white-on-white (invisible); forecast rows perfect.
+
+cont.8260 — org.asafonov.weather VERIFIED as app 103 (passive-network):
+Moscow current conditions (-5C overcast) + 5 hourly + 5-day min/max
+forecast with wind speed/direction — structurally coherent multi-field
+network data. Caveat: the 21:57 header time does not obviously match
+any host timezone — possibly a timezone-render defect; data freshness
+otherwise strong.
+
 cont.8292 (files-access fixture fix): the probe collided on a fixed filename
 across parallel tests AND one sed pass corrupted the printwriter test's
 cleanup line (restored). Unique-per-pid fixture names + cleanup through
@@ -53738,3 +53751,22 @@ visitor actually fires: a guest visitor throwing in preVisitDirectory must
 propagate out of walkFileTree. FileVisitResult return-value semantics
 (TERMINATE/SKIP_SUBTREE) and FOLLOW_LINKS documented as approximations —
 the walk always continues.
+
+cont.8261 — biz.binarysolutions.weatherusa: ZIP input chain works AND
+SharedPreferences persistence confirmed — "90210" typed in boot 1
+(clickview DONE hit=true, onboarding completed) was still the Location
+in boot 2 (onboarding skipped entirely, DONE hit=false because it no
+longer exists). Third positive persistence datapoint after spencerpages.
+However core fetch is wedged: "Fetched: Never" even after UPDATE clicks
+— async fetch result never commits (compute-commit wedge family).
+Honestly NOT counted.
+
+cont.8262 — org.billthefarmer.crossword VERIFIED as app 104
+(interactive input chain): typed letters land forward-correctly in the
+custom-canvas letter cells (SCORED in positions 1-6); a subsequent tap
+triggered a Wiktionary webview lookup of the typed word rendering full
+live web content (IPA pronunciations, audio widget, language tabs).
+Chain verified: custom-view keyboard input + network fetch + webview
+render. Caveat: the intermediate anagram-solving computation is not
+visually confirmed (no result rows observed); the lookup may key off
+the raw typed word.
