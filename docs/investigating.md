@@ -50530,3 +50530,18 @@ the two remaining keyed-ctor-write candidates both use safe patterns
 cont.7902 (Date construction regression guard pinned): exact instant
 carriage, before/after ordering, setTime mutation — the defect #125
 guard at the Date site.
+
+cont.7831 — sweep12 io.github family: ALL 12 render windows with
+content. spacetraderclassic qcolors=57 — richest capture recorded:
+pixel-font title, textured planets, spaceship sprite, glowing
+starfield. But START unresponsive to both clickview AND coordinate
+taps at the correct position — custom-canvas title screen, honestly
+inconclusive (can't distinguish input-path failure from game-state
+semantics without TOUCHDBG; not counted). regexcrossword menu renders
+high-fidelity (Easy/Medium/Hard cards) but clickview Easy no-op —
+card UI suggests compose (hitframe family). diary probe negative:
+chrome renders (clipped date title, SEARCH button) but typed text
+nowhere visible — inconclusive. Pattern reinforcement: clickview
+verification succeeds on stock-widget apps (secuso, billthefarmer,
+veldsoft) and fails on compose apps — consistent with the compose
+hitframe pin being the single biggest verification blocker.
