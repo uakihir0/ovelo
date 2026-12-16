@@ -54249,3 +54249,8 @@ entirely. All now round-trip through per-object pseudo state; java default
 maxIntegerDigits=309 documented. Multiplier is round-trip-only — format/parse
 do not scale (percent patterns cover the practical use); documented
 approximation.
+
+cont.8340 (defect #220 SecureRandom.getSeed): static seed-read missing —
+same OS-entropy contract as generateSeed with negative-count
+NegativeArraySizeException. Deferred: Random ints/longs/doubles stream
+factories (java 17 — stream machinery for marginal app usage).

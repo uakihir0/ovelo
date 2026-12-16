@@ -754,6 +754,24 @@ pub(crate) fn call(
         }
         Some(Some(w))
     } else if class == "Ljava/security/SecureRandom;" {
+        if name == "getSeed" {
+            // defect #220: missing — static seed read from the same OS
+            // entropy source as generateSeed.
+            let raw_n = args.first().copied().map(i32v).unwrap_or(0);
+            if raw_n < 0 {
+                return Err(vm.throw_builtin(
+                    "Ljava/lang/NegativeArraySizeException;",
+                    &raw_n.to_string(),
+                ));
+            }
+            let n = raw_n as usize;
+            use std::io::Read;
+            let mut raw = vec![0u8; n];
+            let _ = std::fs::File::open("/dev/urandom")
+                .and_then(|mut f| f.read_exact(&mut raw));
+            let bytes: Vec<V> = raw.iter().map(|b| V::I32(*b as i32)).collect();
+            return Ok(Some(Some(arr(vm, "B", bytes))));
+        }
         if name == "generateSeed" {
             // Self-seeding entropy read straight from the OS source — same
             // contract as nextBytes but allocating the array itself.
@@ -15303,6 +15321,45 @@ pub(crate) fn list_snapshot_census(vm: &crate::Vm, h: u32) -> Option<Vec<V>> {
 
 #[cfg(test)]
 mod secure_random_entropy_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    /// defect #220 — SecureRandom.getSeed static: length honored,
+    /// negative counts throw, entropy nonzero.
+    #[test]
+    fn probe_securerandom_getseed() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const SR: &str = "Ljava/security/SecureRandom;";
+        match crate::jdk::call(&mut vm, SR, "getSeed", "", &[V::I32(16)]) {
+            Ok(Some(Some(v))) => {
+                let mut total = 0i64;
+                if let V::Ref(h) = v {
+                    if let Some(crate::value::Obj::Array { data, .. }) = vm.heap.get(h) {
+                        assert_eq!(data.len(), 16, "16 seed bytes");
+                        for b in data {
+                            total += i64v(*b).abs();
+                        }
+                    } else {
+                        panic!("not a byte array");
+                    }
+                }
+                assert!(total > 0, "seed entropy nonzero");
+            }
+            _ => panic!("getSeed unresolved"),
+        }
+        let r = crate::jdk::call(&mut vm, SR, "getSeed", "", &[V::I32(-1)]);
+        assert!(r.is_err(), "negative count must throw");
+    }
+
     /// SecureRandom.nextBytes entropy-quality pin (cont.7381): the
     /// output previously cycled a single u64 of OS entropy — any array
     /// longer than 8 bytes repeated the same 8 bytes with period 8,
