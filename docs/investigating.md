@@ -53082,3 +53082,13 @@ consistent with the SharedPreferences-persistence question (bullseye
 game state also did not persist across reboot, though that may be
 app design). Persistence verification needs a working save chain
 first (blocked by the same coroutine wedge).
+
+cont.8231 — org.wikipedia ONBOARDING NAVIGATION VERIFIED (compose):
+onboarding renders with high fidelity (puzzle-globe artwork correct,
+typography crisp); coordinate taps on the forward arrow navigate
+page1→page2 ("Read in more than 300 languages" — device locale
+detection correct: "English — Primary") →page3 ("Follow your
+curiosity" with robot illustration + pager dots + Skip). Compose
+navigation chain works at the known 40-55s-per-op throughput. Main-
+feed reach under test. NOTE: this is the top-downloaded-class app the
+user prioritizes — a compose success story on current main.
