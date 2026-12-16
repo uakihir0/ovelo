@@ -50469,3 +50469,9 @@ validation branches on special values silently inverted. Extraction
 now goes through the slot. This is the receiver-unboxing defect class
 surfacing in production lanes (the probe-side i32v lesson's dual); a
 systematic receiver-extraction scan is queued.
+
+cont.7897 (charset alias resolution pinned healthy): case/hyphen
+variants resolve, canonical name uppercase-stable, unknown charsets
+throw. Receiver-extraction scan: the prim() unboxing helper covers
+the xxxValue family correctly; static numeric bit ops receive raw
+primitives — the isNaN defect was isolated, not systemic.

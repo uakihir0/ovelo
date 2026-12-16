@@ -45253,6 +45253,59 @@ mod print_stream_probe_tests {
 }
 
 #[cfg(test)]
+mod charset_alias_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const CS: &str = "Ljava/nio/charset/Charset;";
+
+    /// Charset.forName resolves canonical names AND common aliases —
+    /// wire formats declare every spelling variant (utf8/UTF-8/utf-8,
+    /// iso-8859-1/latin1, shift_jis/sjis).
+    #[test]
+    fn probe_charset_alias_resolution() {
+        let mut vm = avm();
+        for name in ["UTF-8", "utf8", "utf-8", "UTF8"] {
+            let n = jstr(&mut vm, name);
+            match crate::jdk::call(&mut vm, CS, "forName", "(Ljava/lang/String;)Ljava/nio/charset/Charset;", &[n]) {
+                Ok(Some(Some(x))) => assert!(matches!(x, V::Ref(h) if h != 0), "{name} resolves non-null"),
+                other => panic!("forName({name}) unresolved or threw: {}", matches!(other, Err(_))),
+            }
+        }
+        // name() canonicalizes
+        let n = jstr(&mut vm, "utf8");
+        let cs = match crate::jdk::call(&mut vm, CS, "forName", "(Ljava/lang/String;)Ljava/nio/charset/Charset;", &[n]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("unresolved"),
+        };
+        match crate::jdk::call(&mut vm, CS, "name", "()Ljava/lang/String;", &[cs]) {
+            Ok(Some(Some(x))) => {
+                let got = sv(&vm, x).unwrap_or_default();
+                assert_eq!(got.to_uppercase(), "UTF-8", "canonical name");
+            }
+            other => panic!("name() unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // unknown charset throws UnsupportedCharsetException
+        let bad = jstr(&mut vm, "x-not-a-real-charset");
+        let r = crate::jdk::call(&mut vm, CS, "forName", "(Ljava/lang/String;)Ljava/nio/charset/Charset;", &[bad]);
+        assert!(r.is_err(), "unknown charset throws");
+    }
+}
+
+#[cfg(test)]
 mod bytebuffer_cursor_probe_tests {
     use crate::jdk::*;
     use crate::V;
