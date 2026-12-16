@@ -51057,3 +51057,18 @@ from such splits.
 
 cont.7966 (zip entry readback pinned healthy): hand-built stored zip
 parses, entries resolve by name.
+
+cont.7844 — regexcrossword COMPOSE PIN REFINED AGAIN (decisive
+differential probe): second-level navigation fails via BOTH coordinate
+tap on the big "Continue · Easy Level 1" button AND clickview Continue
+(text-resolved direct click invocation, hit-frame independent). Since
+clickview bypasses hit-testing entirely, the second-level failure is
+NOT a hit-frame defect: the click handler either never executes its
+navigation logic or the post-click pipeline (coroutine-driven
+navigation/level loading) suspends or dies silently. First-level
+navigation (menu → level-select) DOES complete with the same input
+paths. Reframed hypothesis: compose click handlers fire at both levels
+(views materialize), but second-level navigation depends on a
+coroutine continuation that never resumes — same family as the
+standing kotlinx continuation pin. Probe hygiene note: 80s spacing,
+200s total budget, fresh binary with vm_lock fix.
