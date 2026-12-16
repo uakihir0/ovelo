@@ -359,9 +359,16 @@ fn tzif_load(zone_id: &str) -> Option<&'static TzifParsed> {
 fn tzif_parse_file(zone_id: &str) -> Option<TzifParsed> {
     let path = format!("/usr/share/zoneinfo/{zone_id}");
     let data = std::fs::read(path).ok()?;
+    tzif_parse_bytes(&data)
+}
+
+/// Pure byte-level TZif parser — split from the filesystem read so the
+/// mutation-fuzz harness can drive it directly with corrupted inputs.
+fn tzif_parse_bytes(data: &[u8]) -> Option<TzifParsed> {
     if data.len() < 44 || &data[..4] != b"TZif" {
         return None;
     }
+    let data: &[u8] = data;
     let be32 = |buf: &[u8], at: usize| -> u32 {
         u32::from_be_bytes([buf[at], buf[at + 1], buf[at + 2], buf[at + 3]])
     };
@@ -7023,6 +7030,40 @@ mod dayofweek_probe_tests {
         match crate::jdk::call(&mut vm, DW, "getValue", "()I", &[mon2]) {
             Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "minus wraps"),
             other => panic!("getValue unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tzif_fuzz_probe_tests {
+    /// Mutation-fuzz insurance for the TZif parser: corrupting a real
+    /// zoneinfo file byte-by-byte and truncating at every length must
+    /// never panic — timezone data is host-supplied but the parse is
+    /// manual slicing over attacker-shaped counts.
+    #[test]
+    fn fuzz_tzif_mutation_no_panic() {
+        let base = match std::fs::read("/usr/share/zoneinfo/America/Los_Angeles") {
+            Ok(b) if b.len() > 64 => b,
+            _ => return, // host without zoneinfo — nothing to mutate
+        };
+        // truncation sweep at sample lengths
+        for len in (0..base.len()).step_by(7) {
+            let _ = super::tzif_parse_bytes(&base[..len]);
+        }
+        // single-byte corruption sweep at sampled positions
+        for pos in (0..base.len()).step_by(13) {
+            let mut m = base.clone();
+            m[pos] ^= 0xFF;
+            let _ = super::tzif_parse_bytes(&m);
+        }
+        // count-field amplification: blast the count bytes with large
+        // values — the indexing arithmetic must not overflow-panic
+        for off in [20usize, 24, 28, 32, 36, 40] {
+            let mut m = base.clone();
+            if off + 4 <= m.len() {
+                m[off..off + 4].copy_from_slice(&u32::MAX.to_be_bytes());
+                let _ = super::tzif_parse_bytes(&m);
+            }
         }
     }
 }

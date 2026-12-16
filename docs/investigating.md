@@ -51803,3 +51803,8 @@ close are invisible until a transforming sink enters the chain; (3)
 sync-trigger worry was unfounded — boot sync fires fine, it is just
 slow (minutes of interpreted SAX), and 'cpu 0.0' momentary samples are
 not wedges.
+
+cont.8060 (TZif parser mutation-fuzz insurance): the zoneinfo binary
+parser joins the fuzz-pinned parser family — truncation sweep, byte
+corruption, and count-field amplification (u32::MAX in the count slots)
+all parse panic-free. tzif_parse_bytes split out pure for testability.
