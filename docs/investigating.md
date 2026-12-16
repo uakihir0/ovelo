@@ -50862,3 +50862,6 @@ exactness, decode inversion.
 
 cont.7930 (atomic compound ops pinned healthy): CAS outcome split,
 getAndIncrement prior-return, addAndGet new-return.
+
+cont.7931 (double parse forms pinned healthy): scientific notation,
+whitespace trimming, Infinity literal, malformed rejection.

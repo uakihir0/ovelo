@@ -16813,6 +16813,59 @@ mod stringsearch_probe_tests {
 }
 
 #[cfg(test)]
+mod float_parse_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const DBL: &str = "Ljava/lang/Double;";
+
+    /// parseDouble input forms: scientific notation, negative exponents,
+    /// Infinity/NaN literals, whitespace trimming — config files and
+    /// wire formats carry every shape.
+    #[test]
+    fn probe_double_parse_forms() {
+        let mut vm = avm();
+        for (input, want) in [
+            ("1.5e3", 1500.0f64),
+            ("2.5E-2", 0.025),
+            ("  42.5  ", 42.5),
+            ("-0.0", -0.0),
+        ] {
+            let iv = jstr(&mut vm, input);
+            match crate::jdk::call(&mut vm, DBL, "parseDouble", "(Ljava/lang/String;)D", &[iv]) {
+                Ok(Some(Some(V::F64(f)))) => {
+                    assert!(f64::abs(f - want) < 1e-12 || (f == want), "{input} parsed to {f}, want {want}");
+                }
+                other => panic!("parseDouble({input}) unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+            }
+        }
+        // Infinity literal
+        let inf = jstr(&mut vm, "Infinity");
+        match crate::jdk::call(&mut vm, DBL, "parseDouble", "(Ljava/lang/String;)D", &[inf]) {
+            Ok(Some(Some(V::F64(f)))) => assert!(f.is_infinite() && f > 0.0, "Infinity parses"),
+            other => panic!("Infinity unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // garbage throws
+        let junk = jstr(&mut vm, "1.2.3");
+        let r = crate::jdk::call(&mut vm, DBL, "parseDouble", "(Ljava/lang/String;)D", &[junk]);
+        assert!(r.is_err(), "malformed throws NFE");
+    }
+}
+
+#[cfg(test)]
 mod unicode_block_tests {
     use super::*;
     use ovelo_dex::testdex::{build, C, M};
