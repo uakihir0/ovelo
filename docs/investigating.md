@@ -52756,3 +52756,23 @@ the concurrent lane's dense object layout migration in the instantiate
 path (their perf lane, not a correctness defect; the bench carries no
 assert by design). deep 7.02/1758ns and ref-deep-chain 8.00/969ns lanes
 re-confirmed at floor this rotation. Not colliding — observation only.
+
+cont.8069 — WEDGE CONSOLIDATION: compute-commit-then-render chain
+(evidence #6, namlit.siteswapgenerator): clickview GENERATE hit=true
+navigates to results screen (back arrow + title correct) but the
+siteswap pattern list is EMPTY — generation coroutine never completes
+or result list never fills. Now SIX independent apps show the same
+signature: click fires → optional navigation → compute result never
+appears (encrypttext ENCRYPT, vpc CALCULATE, deadhash CALCULATE,
+siteswap GENERATE, tsukanov counter increments, etar month grid).
+Combined with cont.8060 (wedge apps carry zero compose refs — they
+are appcompat+kotlinx-coroutines) the consolidated pin: coroutine-
+dispatched result delivery to the UI thread is broken — handlers run
+but their continuation/completion path never posts back. Highest-
+leverage single fix known: would unblock the entire wedge family.
+
+cont.8070 — com.tacticmaster PIN: STRING FORMAT LEAK — user-facing
+text shows raw "Player Rating: %d" and "Solved %1$d of %2$d puzzles"
+unsubstituted, plus empty puzzle board area. Either puzzle DB never
+loads (async-fill family) or String.format varargs path defect.
+Same user-visible class as unicodepad object-leak (cont-era pin).
