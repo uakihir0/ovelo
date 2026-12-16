@@ -52120,3 +52120,7 @@ region) got committed verbatim by `git commit --no-edit`, breaking the
 workspace build on main. Resolved keeping both tests. Hardened
 procedure: after every pull, scan ALL files for `^(<{7}|\|{7}|={7}|>{7})`
 markers and resolve before committing — never trust --no-edit blindly.
+
+cont.8076 (java.util.Properties XML lane): loadFromXML/storeToXML were
+zero-implementation. UTF-8 per spec, entity escaping both directions
+(round-trip pinned with xml-special keys/values and empty values).
