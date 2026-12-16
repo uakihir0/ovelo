@@ -238,3 +238,12 @@ actual economics:
 - expected remaining cost after step 2+3: iget ~15-18ns (from ~28),
   iput similar; the legacy-map write can drop for slotted fields in
   step 3, recovering the step-1 double-write cost.
+
+## GC hazard for step 3 (verified cont.8228)
+
+The mark phase (`value.rs` ~1136) scans `fields` for Instance objects but
+NOT `slots` — correct for step 1 (slots only duplicate what the legacy map
+holds). Step 3 (legacy cleanup) MUST add slot scanning to the mark phase
+in the SAME commit that drops declared fields from the map, or refs held
+only in slots die mid-collection. Step 2 (dense read, map still written)
+is unaffected.
