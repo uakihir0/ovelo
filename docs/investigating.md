@@ -51563,6 +51563,61 @@ handled upstream of the fallback constant.
 cont.8032 (stringreader marksupport pinned healthy): true in java,
 matched.
 
+cont.8030 — probe negatives batch (honest non-counts): cleantimer
+(rubik speedtimer) — scramble text DID change across taps suggesting
+input reached logic, but timer digits never advanced visibly (00:00.000
+throughout, even hold-release cycles); ambiguous, not counted. Severe
+top-overlap layout collapse. liftmath blank boot (compose wedge).
+simplecounter blank. tananaev.calculator is notification-only. onetwo
+action-bar only. specie same network-fetch pin as currency.
+passwordgenerator: SKIP tutorial chain works (hit=true → main screen)
+but template cards render as black rectangles with stray "s" glyphs —
+the secuso black-card specimen again; GENERATE doesn't exist in this
+UI flow. None counted.
+
+cont.8031 — tsukanov.counter input-dispatch pin: 4 taps confirmed
+dispatched AND returned (inputdbg a0/a1 pairs) yet counter stayed 0
+across 60+s. Input hits the window but either hit-test misses the
+increment target (custom full-screen touch view?) or the increment
+never repaints. Clean minimal repro for tap-anywhere apps — pin for
+lanes: distinguish hit-test vs logic vs redraw with viewtree
+introspection.
+
+cont.8033 — F-DROID REGRESSION RECOVERED (user's original complaint):
+first-boot dialog ("New F-Droid changed app hiding") dismissed via
+scrim tap → "Fetching app repositories…" with spinner → repo index
+fetch COMPLETES (~2min wall) → Categories screen fully renders with
+iconified chips: AI Chat, Action Game, Alarm Clock, Ambient Sound,
+App Manager, App Store & Updater, Audiobook, Battery, Board Game,
+Bookmark, Browser, Calculator, Calendar & Agenda, Camera, Card Game,
+Cast, Casual Game, Clock, Cloud Storage & File Sync, Code & Forge,
+Connectivity, Contact, DNS & Hosts, Development, Dice, Diet — vector
+icons correctly tinted blue. Bottom nav (Discover/Search/My apps)
+renders with active-state pill. The index-download → database →
+category-query pipeline is LIVE — massive contrast to the historical
+blank/wedged states. Probing whether category → app-list drill-down
+works next.
+
+cont.8034 — audiometry (hEARtest) VERIFIED navigation-chain (app 75):
+clickview OK dismisses protest dialog hit=true → main screen (orange
+theme, CALIBRATION/INSTRUCTIONS) → clickview CALIBRATION hit=true →
+calibration info screen fully rendered: multi-paragraph instructions,
+"CALIBRATIONS STORED: 0" data-driven counter, ADD FULL button. Three
+levels of click-driven navigation with correct rendering throughout.
+Honest caveat: chain type is navigation, not interactive audio-test
+state change — the hearing test itself (tone/tap/audiogram) not
+probed (audio inaudible in harness, multi-minute flow). woheller69
+family second verification after eggtimer.
+
+cont.8035 — F-Droid drill-down status: dialog IS dismissable by
+key back (scrim taps fail — cancelable=false); repo fetch completes
+in some boots (~80s) and stalls in others (3min+, WorkManager
+foreground services active). Categories screen verified live
+(cont.8033). App-list drill-down unproven — fetch variance blocks
+timed probing; the fetch-throughput relationship is the lane-scale
+issue. First-run dialog reappears every boot: dismiss preference
+never persists — SharedPreferences write-pin candidate.
+
 cont.8033 (math transcendental pinned healthy): pow exactness, sqrt
 nan not throw, hypot, ieee remainder.
 
