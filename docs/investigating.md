@@ -53958,3 +53958,7 @@ constructors so magnitude is exact (30-digit round-trip pinned). InputMismatch
 keeps the scan position unmoved (defect-#102 shape).
 
 cont.8314 (compat.md currency): defects 188→196, tests ~2650→~2660.
+
+cont.8315 (health pin: properties escape matrix): .properties lexical spec —
+\uXXXX escapes, colon/space separators, \n\t escapes, continuation lines,
+escaped-space keys, both comment forms. All confirmed correct.
