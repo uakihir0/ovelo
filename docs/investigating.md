@@ -53406,3 +53406,9 @@ broken machinery strips matches entirely, correct output distinguishes.
 - Native (compiled) dispatch lane fat identified, patch prepped in perf-patch/native-lane-prep.md: `vec![0i64; nregs]` malloc+memset per call, `code_item` re-parse per call, `describe_method` string formatting computed unconditionally for a trap path that fires ~never. Post-gates application order: lazy trap-site first (pure win), then reg pooling + code caching.
 - AOT tier-1 coverage measured on feeder boot: 1799 compiled vs 54k rejected = **3.2% of methods**; rejection causes are exactly the census-hot families (iget/invoke/new-instance as first non-whitelisted op). Tier-2 is confirmed as the only large lever left; interpreter scaffolding micro-optimization is in diminishing returns (each item 2-8% of invoke cost, invoke is 75-80% of time).
 - Gate suite r53 in flight covering: write-path centralization + dense step1/2/2b + args pool + MCode unification.
+
+cont.8247 — formatter pin refinement: dex-side String.format positional
+args HAVE a passing unit probe (probe_format_arg_index), so the %1$d
+leak in mastermindy/tacticmaster likely sits in the RESOURCES path —
+Resources.getString(id, formatArgs) substitution — not the Formatter
+itself. Lanes: check the res/getString varargs path.
