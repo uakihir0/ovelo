@@ -50999,3 +50999,6 @@ through the TZif database AT the converted instant, so DST-correct
 wall-clock composition holds (the TZif machinery from defect #126
 carries the weight). java.util.TimeZone lane was fixed in #126; this
 completes the java.time half of the same defect class.
+
+cont.7955 (java.time DST rendering pinned healthy): LA july-noon via
+PDT through the full ZoneId→ZonedDateTime chain.

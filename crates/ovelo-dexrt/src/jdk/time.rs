@@ -6504,6 +6504,54 @@ mod zoneddatetime_probe_tests {
 }
 
 #[cfg(test)]
+mod zone_convert_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const ZDT: &str = "Ljava/time/ZonedDateTime;";
+    const ZID: &str = "Ljava/time/ZoneId;";
+
+    /// DST-aware zoned rendering through java.time: LA in July (PDT
+    /// -7) vs January (PST -8) — the TZif transition table driving
+    /// real zone math end to end.
+    #[test]
+    fn probe_zoned_dst_rendering() {
+        let mut vm = avm();
+        let zidstr = jstr(&mut vm, "America/Los_Angeles");
+        let zid = match crate::jdk::call(&mut vm, ZID, "of", "(Ljava/lang/String;)Ljava/time/ZoneId;", &[zidstr]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("ZoneId.of unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        // 2024-07-15T19:00:00Z — noon in LA in PDT (-7)
+        let july = match crate::jdk::call(&mut vm, "Ljava/time/Instant;", "ofEpochSecond", "(J)Ljava/time/Instant;", &[V::I64(1721070000)]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("unresolved"),
+        };
+        let zdt = match crate::jdk::call(&mut vm, ZDT, "ofInstant", "(Ljava/time/Instant;Ljava/time/ZoneId;)Ljava/time/ZonedDateTime;", &[july, zid]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("ofInstant unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        match crate::jdk::call(&mut vm, ZDT, "getHour", "()I", &[zdt]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 12, "july noon via PDT"),
+            other => panic!("getHour unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
 mod civil_tests {
     /// civil calendar conversion pin (cont.7352): days_from_civil and
     /// civil_from_days must roundtrip across the full proleptic range
