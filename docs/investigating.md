@@ -52672,3 +52672,9 @@ L1-cache-hot, while real apps carry thousands of entries per table
 (cache-cold misses per lookup). Env gates preserved exactly
 (OVELO_NO_SWTFAST master + per-path OVELO_NO_FP_*). ChmGet kind 12
 remains unreachable exactly as upstream had it (`false &&`).
+
+cont.8203 (SimpleTimeZone mutation arms): setStartRule/setEndRule
+merge into the ctor rule pack in place (minting one when absent),
+setDSTSavings writes the savings slot. Zones constructed empty and
+programmed by mutation — the shape the strict-Calendar deferral note
+flagged — now evaluate through the rule engine like ctor-built ones.

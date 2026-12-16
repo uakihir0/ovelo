@@ -1525,6 +1525,59 @@ fn timezone_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
             }
             None
         }
+        "setStartRule" | "setEndRule" => {
+            // mutate the ctor-installed rule pack in place — the pack
+            // is [sm,sd,sdow,stime, em,ed,edow,etime]; start writes 0-3,
+            // end writes 4-7. Zones without a pack mint one so mutation
+            // before any ctor rules still evaluates.
+            let this = match args.first() {
+                Some(V::Ref(h)) => *h,
+                _ => 0,
+            };
+            let vals: Vec<V> = (0..8)
+                .map(|i| {
+                    let base = if name == "setStartRule" { 0 } else { 4 };
+                    if (1..=4).contains(&(i - base + 1)) && i >= base && i < base + 4 {
+                        args.get(1 + (i - base)).copied().unwrap_or(V::I64(0))
+                    } else {
+                        V::I64(0)
+                    }
+                })
+                .collect();
+            // merge into existing pack when present
+            let merged: Vec<V> = match pseudo_get(vm, this, P_META) {
+                Some(V::Ref(h)) => match vm.heap.get(h) {
+                    Some(Obj::Array { data, .. }) => {
+                        let mut out = data.clone();
+                        let base = if name == "setStartRule" { 0 } else { 4 };
+                        for k in 0..4 {
+                            if base + k < out.len() {
+                                out[base + k] = args.get(1 + k).copied().unwrap_or(V::I64(0));
+                            }
+                        }
+                        let _ = vals;
+                        out
+                    }
+                    _ => vals,
+                },
+                _ => vals,
+            };
+            let arr2 = arr(vm, "J", merged);
+            pseudo_set(vm, this, P_META, arr2);
+            // DST savings default when rules exist but none was set
+            const P_STZ_DST2: u32 = u32::MAX - 7022;
+            if pseudo_get(vm, this, P_STZ_DST2).is_none() {
+                pseudo_set(vm, this, P_STZ_DST2, V::I64(3_600_000));
+            }
+            None
+        }
+        "setDSTSavings" => {
+            const P_STZ_DST3: u32 = u32::MAX - 7022;
+            if let Some(V::Ref(this)) = args.first() {
+                pseudo_set(vm, *this, P_STZ_DST3, V::I64(i64v(args.get(1).copied().unwrap_or(V::I64(0)))));
+            }
+            None
+        }
                 "getOffset" | "getRawOffset" => {
             // Real zone offsets: the constant-zero answer made every
             // zone-aware computation (Calendar fields, SimpleDateFormat)
