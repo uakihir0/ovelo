@@ -53373,3 +53373,7 @@ cont.8262 (lifecycle-contract probes): read-only buffer mutation throws
 ReadOnlyBufferException correctly; ByteArrayInputStream close() is a
 no-op with reads surviving — both pinned (the BAIS behavior is java-spec
 exact, counterintuitive but correct).
+
+cont.8263 (BAOS close-resilience probe): ByteArrayOutputStream close()
+correctly a no-op with data surviving — java spec exception family
+verified.

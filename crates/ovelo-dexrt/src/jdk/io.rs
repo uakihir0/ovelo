@@ -54855,5 +54855,27 @@ mod post_close_contract_tests {
         let r2 = crate::jdk::call(&mut vm, BIS, "read", "()I", &[bais]);
         assert!(matches!(r2, Ok(Some(Some(V::I32(97))))), "BAIS reads survive close (java spec)");
     }
+
+    /// java spec exception family: StringWriter/ByteArrayOutputStream
+    /// close() are no-ops — writes and reads survive. Code that closes
+    /// these in finally-blocks then reads the result (an extremely
+    /// common logging/template idiom) breaks hard if close discards.
+    #[test]
+    fn probe_writer_close_resilience() {
+        let mut vm = avm();
+        // ByteArrayOutputStream: close no-op, toByteArray still answers
+        let baos = host(&mut vm, "Ljava/io/ByteArrayOutputStream;", HostState::Empty);
+        const BOS: &str = "Ljava/io/ByteArrayOutputStream;";
+        let _ = crate::jdk::call(&mut vm, BOS, "<init>", "()V", &[baos]);
+        let data: Vec<V> = b"xy".iter().map(|b| V::I32(*b as i32)).collect();
+        let arr = arr(&mut vm, "B", data);
+        let _ = crate::jdk::call(&mut vm, BOS, "write", "([B)V", &[baos, arr]);
+        let _ = crate::jdk::call(&mut vm, BOS, "close", "()V", &[baos]);
+        let r = crate::jdk::call(&mut vm, BOS, "size", "()I", &[baos]);
+        match r {
+            Ok(Some(Some(x))) => assert_eq!(i32v(x), 2, "BAOS data survives close"),
+            other => panic!("BAOS size unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
 }
 
