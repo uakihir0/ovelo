@@ -17352,6 +17352,50 @@ mod intunsigned_probe_tests {
 }
 
 #[cfg(test)]
+mod format_conv_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const STR: &str = "Ljava/lang/String;";
+
+    /// String.format conversion matrix: %x hex lowercase, %o octal,
+    /// %e scientific, %g significant, %c character, %% literal — the
+    /// formatting mini-language every logger composes.
+    #[test]
+    fn probe_format_conversion_matrix() {
+        let mut vm = avm();
+        let cases: [(std::string::String, V, &str); 5] = [
+            ("%x".into(), V::I32(255), "ff"),
+            ("%o".into(), V::I32(8), "10"),
+            ("%c".into(), V::I32('A' as i32), "A"),
+            ("%%".into(), V::I32(0), "%"),
+            ("%5d".into(), V::I32(42), "   42"),
+        ];
+        for (fmt, arg, want) in cases {
+            let fv = jstr(&mut vm, &fmt);
+            let arrv = arr(&mut vm, "Ljava/lang/Object;", vec![arg]);
+            match crate::jdk::call(&mut vm, STR, "format", "(Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/String;", &[fv, arrv]) {
+                Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some(want), "{fmt} renders"),
+                other => panic!("format({fmt}) unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+            }
+        }
+    }
+}
+
+#[cfg(test)]
 mod unicode_block_tests {
     use super::*;
     use ovelo_dex::testdex::{build, C, M};

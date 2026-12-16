@@ -51021,3 +51021,6 @@ accumulated in probe modules — the clippy gate stays clean.
 
 cont.7961 (CompletableFuture state machine pinned healthy): completed
 isDone/get, manual completion first-wins semantics.
+
+cont.7962 (format conversion matrix pinned healthy): hex/octal/char/
+percent-literal/width-padding rendering.
