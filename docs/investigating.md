@@ -51571,3 +51571,6 @@ offerLast opposite-end placement.
 
 cont.8035 (insert/delete positions pinned healthy): tail shift,
 half-open deletion.
+
+cont.8036 (capture extraction pinned healthy): groupCount, indexed
+group extraction.
