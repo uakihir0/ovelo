@@ -54191,3 +54191,7 @@ were missing — java.util.Math coverage now complete. ceilDiv rounds toward
 positive infinity, ceilMod takes the opposite sign of the divisor,
 unsignedMultiplyHigh is the unsigned 128-bit high word, fma is true
 single-rounding fused multiply-add (hardware mul_add).
+
+cont.8333 (defect #212 TemporalAdjuster.adjustInto): unresolved — java's
+default with(TemporalAdjuster) delegates here. Routes through the target
+temporal's with() interpretation.

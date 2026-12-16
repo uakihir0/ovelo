@@ -4326,6 +4326,32 @@ fn jtime_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
             let p = formatter_pattern(vm, args[0]);
             Some(Some(jstr(vm, &p)))
         }
+        ("Ljava/time/temporal/TemporalAdjuster;", _) => {
+            // defect #212: adjustInto on the adjuster token was
+            // unresolved — java's default with(TemporalAdjuster)
+            // delegates here, and custom code also calls it directly.
+            // Route through the temporal's own with() interpretation.
+            if name == "adjustInto" {
+                let (adj, temp) = (args.first().copied().unwrap_or(V::Ref(0)), args.get(1).copied().unwrap_or(V::Ref(0)));
+                let tcls = match temp {
+                    V::Ref(th) if th != 0 => match vm.heap.get(th) {
+                        Some(Obj::Host { desc, .. }) => desc.clone(),
+                        _ => String::new(),
+                    },
+                    _ => String::new(),
+                };
+                if tcls.is_empty() {
+                    Some(Some(V::Ref(0)))
+                } else {
+                    match crate::jdk::call(vm, &tcls, "with", "", &[temp, adj]) {
+                        Ok(Some(Some(v))) => Some(Some(v)),
+                        _ => Some(Some(temp)),
+                    }
+                }
+            } else {
+                None
+            }
+        }
         ("Ljava/time/temporal/TemporalAdjusters;", _) => {
             // Static adjuster factories — the returned object is an
             // opaque token carrying its factory tag; the `with` arms
@@ -10213,6 +10239,50 @@ mod cal_week_probe_tests {
         // WEEK_OF_MONTH: 2024-06-15 (Sat) — June 1 2024 is Saturday →
         // week 3 ((14+6-1)/7+1 = 19/7+1 = 2+1 = 3)
         assert_eq!(get_at(&mut vm, 2024, 5, 15, 4), 3);
+    }
+}
+
+#[cfg(test)]
+mod adjustinto_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    /// defect #212 — TemporalAdjuster.adjustInto was unresolved.
+    #[test]
+    fn probe_adjust_into() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const TA: &str = "Ljava/time/temporal/TemporalAdjusters;";
+        const LD: &str = "Ljava/time/LocalDate;";
+        // firstDayOfMonth adjuster
+        let adj = match crate::jdk::call(&mut vm, TA, "firstDayOfMonth", "", &[]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("firstDayOfMonth unresolved"),
+        };
+        // date 2024-06-15
+        let y = match crate::jdk::call(&mut vm, LD, "of", "", &[V::I32(2024), V::I32(6), V::I32(15)]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("LocalDate.of unresolved"),
+        };
+        // adjuster.adjustInto(date) → 2024-06-01
+        let r = crate::jdk::call(&mut vm, "Ljava/time/temporal/TemporalAdjuster;", "adjustInto", "", &[adj, y]);
+        let out = match r {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("adjustInto unresolved"),
+        };
+        let got = match crate::jdk::call(&mut vm, LD, "getDayOfMonth", "", &[out]) {
+            Ok(Some(Some(v))) => i32v(v),
+            _ => panic!("getDayOfMonth unresolved"),
+        };
+        assert_eq!(got, 1, "firstDayOfMonth.adjustInto must yield day 1");
     }
 }
 
