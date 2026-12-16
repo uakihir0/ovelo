@@ -49843,3 +49843,15 @@ parsing either mismatched hex tokens or misread digit strings as
 decimal. Real radix state now: integer parse/hasNext both go through
 from_str_radix (signs preserved), radix() echoes. Pin: hex ff/10/zz
 discrimination matrix. Suite green.
+
+cont.7813 — sweep7 games census (20 apps): justchess menu renders
+beautiful chess-piece artwork (untinted bitmaps — bishop/knight detail
+sharp), but clickview "Single Player" does not navigate (menu rows
+are custom views/images without standard clickable-text semantics).
+kotlinquiz renders quiz question + answer rows + SUBMIT, but answer
+rows are not clickview-matching clickable text views, coordinate tap
+on SUBMIT came back unhandled, and the app state machine is confusing
+(fresh-boot renders vary between welcome-name-entry and question
+screens — inconclusive, not counted). Probing lesson reinforced:
+clickview hit=false + tap-unhandled + ambiguous state = stop, don't
+count; verification claims need a positive signal chain.
