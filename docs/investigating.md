@@ -52725,3 +52725,34 @@ path that never populates. Ground truth prepared for future
 verification: MD5 8fbd5d4ce63e03b26ad93a3d3028044e SHA1
 97c01a075c764cdee47ee905dcaf9b149315ab5a SHA256 e5399f8d...dff497
 of "hello ovelo crypto test 12345" at /sdcard/dhtest.txt.
+
+cont.8206 (StampedLock zero-coverage closure): the entire class was
+absent — any app/library touching it hit unresolved methods. Single-
+threaded-faithful semantics: monotonic distinct write/read stamps,
+optimistic validation failing exactly across writes, unheld-stamp
+unlock throwing IllegalMonitorStateException. Pinned.
+
+cont.8207 (defect #151: cancelled future get returned null): the pin
+caught a THREE-DIMENSIONAL shadowing lesson live — the collect.rs
+FutureTask lane fix didn't reach executor-produced futures because
+the util.rs lane (dispatch order) serves the Future interface class.
+The real lane now throws CancellationException for cancelled futures
+before the wait machinery (getNow keeps its value-or-default shape).
+Pin verified failing-first against the wrong lane.
+
+cont.8208 (ExecutorCompletionService): zero-coverage class implemented —
+submit delegates to the backing executor and enqueues futures in
+completion order (fifo in the single-threaded model), take/poll dequeue.
+InheritableThreadLocal turned out already covered by the ends_with
+ThreadLocal lane (scan false positive, ends_with caveat again).
+
+cont.8209 (ExecutorCompletionService pin): completion-order semantics
+pinned end-to-end — submit returns the delegated future, take/poll
+dequeue fifo, empty-poll answers null. Implementation verified.
+
+cont.8210 (census observation): instantiate alloc census now reads
+3.00/4.00 allocs per call vs the historical 0.01 floor — coincides with
+the concurrent lane's dense object layout migration in the instantiate
+path (their perf lane, not a correctness defect; the bench carries no
+assert by design). deep 7.02/1758ns and ref-deep-chain 8.00/969ns lanes
+re-confirmed at floor this rotation. Not colliding — observation only.

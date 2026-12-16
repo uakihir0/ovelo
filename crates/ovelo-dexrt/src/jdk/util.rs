@@ -2313,6 +2313,74 @@ pub(crate) fn call(
                 }
                 _ => None,
             }
+        } else if class == "Ljava/util/concurrent/ExecutorCompletionService;" {
+            // Completion-order queue over a backing executor: submit
+            // delegates to the executor and enqueues the future in
+            // submission order (the single-threaded executor completes
+            // tasks in fifo order, so the completion queue matches).
+            // P_DATA = executor ref; P_META = J-array-ish list of done
+            // futures (host List).
+            match name {
+                "<init>" => {
+                    if let Some(V::Ref(h)) = args.first() {
+                        pseudo_set(vm, *h, P_DATA, args.get(1).copied().unwrap_or(V::Ref(0)));
+                        let q = host(vm, "Ljava/util/ArrayList;", HostState::List(vec![]));
+                        pseudo_set(vm, *h, P_META, q);
+                    }
+                    Some(None)
+                }
+                "submit" => {
+                    // delegate to the backing executor's submit, enqueue
+                    // the resulting future on completion order
+                    let ex = match args.first() {
+                        Some(V::Ref(h)) => pseudo_get(vm, *h, P_DATA).unwrap_or(V::Ref(0)),
+                        _ => V::Ref(0),
+                    };
+                    let sig = "(Ljava/lang/Runnable;)Ljava/util/concurrent/Future;";
+                    let sub = crate::jdk::call(
+                        vm,
+                        "Ljava/util/concurrent/ExecutorService;",
+                        "submit",
+                        sig,
+                        &[ex, args.get(1).copied().unwrap_or(V::Ref(0))],
+                    );
+                    match sub {
+                        Ok(Some(Some(f))) => {
+                            if let (Some(V::Ref(h)), V::Ref(fh)) = (args.first(), f) {
+                                if let Some(V::Ref(q)) = pseudo_get(vm, *h, P_META) {
+                                    if let Some(Obj::Host {
+                                        state: HostState::List(items),
+                                        ..
+                                    }) = vm.heap.get_mut(q)
+                                    {
+                                        items.push(V::Ref(fh));
+                                    }
+                                }
+                            }
+                            Some(Some(f))
+                        }
+                        _ => Some(Some(V::Ref(0))),
+                    }
+                }
+                "take" | "poll" => {
+                    // dequeue the head completed future; poll without
+                    // timeout answers null when empty
+                    if let Some(V::Ref(h)) = args.first() {
+                        if let Some(V::Ref(q)) = pseudo_get(vm, *h, P_META) {
+                            let head = match vm.heap.get_mut(q) {
+                                Some(Obj::Host {
+                                    state: HostState::List(items),
+                                    ..
+                                }) if !items.is_empty() => Some(items.remove(0)),
+                                _ => None,
+                            };
+                            return Ok(Some(Some(head.unwrap_or(V::Ref(0)))));
+                        }
+                    }
+                    Some(Some(V::Ref(0)))
+                }
+                _ => return Ok(None),
+            }
         } else if class == "Ljava/util/ServiceLoader;"
             || class.starts_with("Ljava/util/stream/")
             || class.starts_with("Ljava/util/concurrent/locks/")
@@ -4117,6 +4185,18 @@ pub(crate) fn call(
                         Some(Some(V::I32(0)))
                     } else if matches!(name, "get" | "join" | "getNow") {
                         if let Some(V::Ref(h)) = args.first() {
+                            // java contract: a cancelled future's get/join
+                            // throws CancellationException — falling through
+                            // to the slot read answered null and proceeded
+                            // cancellation-aware error paths silently.
+                            if name != "getNow"
+                                && matches!(pseudo_get(vm, *h, P_DATA), Some(v) if sv(vm, v).as_deref() == Some("cancelled"))
+                            {
+                                return Err(vm.throw_builtin(
+                                    "Ljava/util/concurrent/CancellationException;",
+                                    "task was cancelled",
+                                ));
+                            }
                             // ExecutorService.submit futures start pending.
                             // `get` blocks in Java; pump the cooperative
                             // scheduler for a bounded interval so the queued
