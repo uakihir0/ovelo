@@ -45343,6 +45343,54 @@ mod print_stream_probe_tests {
 }
 
 #[cfg(test)]
+mod marksupport_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// BufferedReader.markSupported(): java guarantees TRUE for
+    /// buffered readers — libraries check before using mark/reset.
+    #[test]
+    fn probe_bufferedreader_marksupport() {
+        let mut vm = avm();
+        let bytes: Vec<u8> = b"data".to_vec();
+        let bais = host(
+            &mut vm,
+            "Ljava/io/ByteArrayInputStream;",
+            HostState::Bytes(std::rc::Rc::new(bytes), 0),
+        );
+        let isr = host(&mut vm, "Ljava/io/InputStreamReader;", HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/InputStreamReader;", "<init>", "(Ljava/io/InputStream;)V", &[isr, bais]);
+        let br = host(&mut vm, "Ljava/io/BufferedReader;", HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/BufferedReader;", "<init>", "(Ljava/io/Reader;)V", &[br, isr]);
+        match crate::jdk::call(&mut vm, "Ljava/io/BufferedReader;", "markSupported", "()Z", &[br]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "buffered readers support marks"),
+            other => panic!("markSupported unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // StringReader — also true in java
+        let src = jstr(&mut vm, "x");
+        let sr = host(&mut vm, "Ljava/io/StringReader;", HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/StringReader;", "<init>", "(Ljava/lang/String;)V", &[sr, src]);
+        match crate::jdk::call(&mut vm, "Ljava/io/StringReader;", "markSupported", "()Z", &[sr]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "string readers support marks"),
+            other => panic!("markSupported unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
 mod files_write_probe_tests {
     use crate::jdk::*;
     use crate::V;

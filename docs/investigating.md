@@ -51556,3 +51556,9 @@ duration suspiciously short (crossed zero within ~10s of start for a
 soft-boiled egg that should take minutes) — boiling-time computation
 or tick burst during startup may be off; the steady-state rate is
 correct. woheller69 family delivers.
+
+cont.8031 (marksupport pinned healthy): BufferedReader reports true —
+handled upstream of the fallback constant.
+
+cont.8032 (stringreader marksupport pinned healthy): true in java,
+matched.
