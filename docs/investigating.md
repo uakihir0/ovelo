@@ -53647,6 +53647,16 @@ apps (concatenate / vanish / correct) — the focus story needs
 per-field dispatch tracing, not a single model. CALCULATE still
 wedged (no mass result) as pinned.
 
+cont.8257 — xyz.cmcdaniel.localcrop VERIFIED as app 100 (passive-
+network class): REAL OpenStreetMap tiles render — multi-region
+geography correct (Saskatoon/Regina/Winnipeg/Thunder Bay/Bismarck in
+correct relative positions, Mexico/Mazatlan/Monterrey/Tampico/Gulf of
+Mexico in the south). Tile fetch → decode → map compositor chain
+alive; zoom controls and search chrome render. Caveat: compose
+welcome dialog blocks interaction testing (clickview hit=false,
+scrim eats swipes) — interactivity unverified. Milestone: first
+map-tile verification.
+
 cont.8288 (defect #178 SimpleDateFormat getCalendar/clone): getCalendar
 returned the FORMAT object itself — same type-confusion family as #168
 (Formatter.locale) and #177 (withLocale). Now mints a live GregorianCalendar;
