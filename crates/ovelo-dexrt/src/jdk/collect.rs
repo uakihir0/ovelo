@@ -24690,3 +24690,87 @@ mod lhm_access_order_fuzz_tests {
     }
 }
 
+#[cfg(test)]
+mod pq_invariant_fuzz_tests {
+    use crate::jdk::*;
+    use crate::value::HostState;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// PriorityQueue invariant fuzz: randomized offer/poll/peek sequences
+    /// — peek must always answer the current minimum, size must track,
+    /// and a final drain must emit in nondecreasing order.
+    #[test]
+    fn probe_priorityqueue_invariants_fuzz() {
+        let mut vm = avm();
+        const PQ: &str = "Ljava/util/PriorityQueue;";
+        let q = host(&mut vm, PQ, HostState::List(vec![]));
+        let mut refheap: Vec<i32> = Vec::new(); // unsorted vec; min-scan for oracle
+        let mut state = 0x2545f4914f6cdd1du64;
+        let mut rng = move || {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            state
+        };
+        for round in 0..300u32 {
+            let op = rng() % 3;
+            if op == 0 || refheap.is_empty() {
+                let v = (rng() % 100) as i32;
+                refheap.push(v);
+                let _ = crate::jdk::call(&mut vm, PQ, "offer", "", &[q, V::I32(v)]);
+            } else if op == 1 {
+                // poll: must extract the minimum
+                let want = *refheap.iter().min().unwrap();
+                refheap.remove(refheap.iter().position(|x| *x == want).unwrap());
+                let r = crate::jdk::call(&mut vm, PQ, "poll", "", &[q]);
+                assert!(
+                    matches!(r, Ok(Some(Some(v))) if i32v(v) == want),
+                    "round {round}: poll answered non-minimum"
+                );
+            } else {
+                // peek: observes the minimum without removing
+                let want = *refheap.iter().min().unwrap();
+                let r = crate::jdk::call(&mut vm, PQ, "peek", "", &[q]);
+                assert!(
+                    matches!(r, Ok(Some(Some(v))) if i32v(v) == want),
+                    "round {round}: peek not minimum"
+                );
+            }
+            if round % 75 == 74 {
+                let sz = crate::jdk::call(&mut vm, PQ, "size", "", &[q]);
+                assert!(
+                    matches!(sz, Ok(Some(Some(v))) if i32v(v) as usize == refheap.len()),
+                    "round {round}: size diverged"
+                );
+            }
+        }
+        // final drain must be nondecreasing
+        let mut prev = i32::MIN;
+        loop {
+            let r = crate::jdk::call(&mut vm, PQ, "poll", "", &[q]);
+            match r {
+                Ok(Some(Some(V::Ref(0)))) => break,
+                Ok(Some(Some(v))) => {
+                    let x = i32v(v);
+                    assert!(x >= prev, "drain order violated: {x} after {prev}");
+                    prev = x;
+                }
+                _ => break,
+            }
+        }
+    }
+}
+
