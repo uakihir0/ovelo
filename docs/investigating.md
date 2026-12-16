@@ -50121,3 +50121,17 @@ the runtime's strongest category.
 
 cont.7862 (Thread identity/state pinned healthy): currentThread
 identity-stable, setName/getName round-trip, unstarted isAlive false.
+
+cont.7820 — mastodon (official, top-download) welcome renders at high
+fidelity (full-color mascot artwork, join/login buttons) but LOG IN
+click chain dies INSIDE the listener: check-cast Ln1/z; ->
+Landroid/app/Fragment; ClassCastException in Lc/g;.q(Activity, Class,
+Bundle) <- l2.onClick. Exact pin: the click listener fires correctly
+(input chain complete) but fragment instantiation hits an
+androidx-vs-framework Fragment type-confusion — a class-hierarchy
+emulation gap, NOT an input problem. Pattern note: clickview showed
+the new 'found but hit=false' signature precisely because performClick
+threw — hit=false with a resolved view handle is the click-threw
+signature, distinct from hit=false with no handle (no matching view).
+Regression sweep on verified apps (fossify.notes/dice.overflow/memory/
+nitroshare/editor/crossword/secuso2048): all render, no regressions.
