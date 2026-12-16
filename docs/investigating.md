@@ -53239,3 +53239,12 @@ cont.8230/8237 pin: persistence is not globally dead — app-specific
 or timing-dependent). Drill-down probes inconclusive (cold-boot
 variance: window absent in 2 of 3 boots; quoted multiword clickview
 strings don't match — single tokens do). Not counted.
+
+cont.8240 — deadhash canary on latest main (post dense-layout step1 +
+SplittableRandom + Matcher): text input lands (/sdcard/dhtest.txt in
+File field — input chain solid), CALCULATE fires, but NO hash rows
+appear — compute-commit wedge UNFIXED as expected (lanes have not
+touched coroutine continuation delivery). A rate-review dialog also
+surfaced mid-probe. Canary stands ready with ground truth: MD5
+8fbd5d4ce63e03b26ad93a3d3028044e — instant verification whenever the
+wedge fix lands.
