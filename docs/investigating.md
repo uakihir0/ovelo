@@ -52174,6 +52174,21 @@ instrumentation already exists (stepfl & 4, 4M-step eprintln buckets).
 A is unconditional value regardless of distribution — implement first,
 measure with the throughput benchmark, then let census decide B vs C.
 
+cont.8050 — cos.premy.mines GAME 73 (nav-chain + real-time passive):
+clickview "START 5X5" hit=true → game board renders: 5x5 covered-cell
+grid + HUD "Time/Placed mines: 0/7/Level: 1/2". Timer advanced
+56.769→96.834 across 40s wall = real-time game loop. CAVEATS: cell
+taps (3 positions incl. center) produced NO visual change — covered
+cells never reveal, board interaction unproven (input may not reach
+the custom board or reveal rendering broken — can't distinguish);
+board fidelity unverifiable without real-device reference (X-in-cell
+pattern may be the covered-cell texture, or a rendering artifact).
+Counted on navigation + real-time loop like quickcalculation.
+one.scarecrow.games.OPMT NEGATIVE: PLAY WITH COMPUTER hit=true →
+"Who will go first" dialog → Human hit=true → screen goes COMPLETELY
+BLANK (game surface renders nothing — GL or custom surface wedge).
+Navigation chain works but game unplayable. Not counted.
+
 cont.8077 (docs): compat.md gained the dexrt unit-correctness program
 section — the probe-driven methodology, defect count, census floors,
 and the documented-deviation list were missing from the curated
@@ -52246,3 +52261,23 @@ propagated through arithmetic/withX/truncation alongside the offset.
 getZone answers it. Companion fix: v_to_s rendered ZoneOffset's
 millis-shaped host in the legacy wall format (a zone printed as a fake
 1970 date) — ISO offset ids now.
+
+cont.8080 (env-walk family expansion — measure + JSON lexer lanes):
+the snapfast audit (cont.8079) generalizes. Raw environ walks confirmed
+in three hot lanes, all process-launch constants that need only a
+OnceLock memo: (1) measure path — OVELO_NO_MEAS_MEMO fires per measure
+memoization and OVELO_CONTENT_FLOOR per container measure fixup
+(view.rs:12449/12388) — measure is the composition bottleneck lane and
+a plausible contributor to the minutes-long reader churn; (2) JSON
+lexer — canConsumeValue and consumeNextToken are PER-TOKEN host lanes
+and each evaluates TWO env reads per invocation (kser.rs:950-968), so
+a large JSON document pays thousands of environ walks during sync/parse;
+(3) choreographer — OVELO_FRAME_DELAY per frame post (view.rs:8238).
+Environ walks cost hundreds of nanoseconds under the process-wide
+environment lock AND serialize against thread spawns — the hidden cost
+is contention, not just the scan. Mechanical fix family: memoize each
+behind a static OnceLock at the use site, zero semantic risk (env is
+process-launch state). Combined with snapfast this family plausibly
+accounts for the majority of non-dispatch interpreter overhead in real
+apps. Fix diffs prepared in ~/ovelo-work/perf-patch/ — apply post-gates
+with before/after measurement on the iget/parse-heavy benchmarks.
