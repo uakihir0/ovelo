@@ -53752,3 +53752,13 @@ longer exists). Third positive persistence datapoint after spencerpages.
 However core fetch is wedged: "Fetched: Never" even after UPDATE clicks
 — async fetch result never commits (compute-commit wedge family).
 Honestly NOT counted.
+
+cont.8262 — org.billthefarmer.crossword VERIFIED as app 104
+(interactive input chain): typed letters land forward-correctly in the
+custom-canvas letter cells (SCORED in positions 1-6); a subsequent tap
+triggered a Wiktionary webview lookup of the typed word rendering full
+live web content (IPA pronunciations, audio widget, language tabs).
+Chain verified: custom-view keyboard input + network fetch + webview
+render. Caveat: the intermediate anagram-solving computation is not
+visually confirmed (no result rows observed); the lookup may key off
+the raw typed word.
