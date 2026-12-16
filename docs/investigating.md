@@ -50323,6 +50323,19 @@ cont.7874 (URL codec round trip pinned healthy): space-plus
 equivalence, multibyte percent encoding, literal-plus escaping,
 reserved-char round trips all exact. ref census floor re-confirmed.
 
+cont.7825 — sweep10 breadth (12 apps): floating_mute qcolors=37 full
+settings screen (toggles clipped on right edge — switch thumb render
+defect); arity qcolors=31 calculator renders full keypad + example
+expressions WITH CORRECTLY EVALUATED RESULTS (ln(e^100)=100,
+e^(i·pi)=-1, sqrt(pi)÷0.5!=2 — the dex math engine computes correctly).
+arity input probe: interstitial dialog dismisses via clickview OK;
+coordinate taps on keypad digits put a glyph in the input field (input
+chain partially working) but digits render nearly invisible (dim gray
+on dark gray — contrast/theme defect) and no completed expression
+within window — PARTIAL, not counted. PeakOrama/TimeLapseCam/
+audio_analyzer/audiometry/nfcreader all render content (11-19 qcolors);
+woheller69.browser win=no.
+
 cont.7875 (split edge matrix pinned healthy): trailing-empty dropping,
 negative-limit retention, positive-limit capping, literal splits exact.
 
