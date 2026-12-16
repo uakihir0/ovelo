@@ -52502,3 +52502,23 @@ dominant remaining input wedge in modern stock-looking apps is
 coroutine-handler completion, not compose. Lanes: a minimal repro
 is dialer — clickview CONTINUE hit=true yet the permission screen
 never advances.
+
+cont.8092 (zdt calendar arithmetic batch): plusWeeks/plusMonths/
+plusYears and minus variants, plusNanos, toOffsetDateTime,
+getDayOfYear implemented. Month arithmetic clamps the day into the
+target month exactly like java (oracle-pinned: Jan 31 + 1 month =
+Feb 29 in leap 2024, +12 months exact, Feb 29 is day 60). All
+wall-frame arithmetic re-resolves DST offsets.
+
+cont.8093 (zdt TemporalAccessor protocol): isEqual cross-zone instant
+equality, getLong/get through ChronoField discrimination (13 fields,
+int-range overflow throws DateTimeException per contract), isSupported
+field truth table. Library interop paths (kotlinx-datetime, generic
+serializers) read through exactly these generic accessors.
+
+cont.8094 (defect #146: atZone dropped the zone object):
+LocalDateTime.atZone recorded only the offset — the zone reference was
+discarded, so getZone answered the UTC fallback and DST re-resolution
+in later arithmetic was blind. Now resolves iteratively through the
+tzdb-aware lane and propagates the zone object (pinned: getZone
+identity + instant truth through the zone).

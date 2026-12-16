@@ -2155,6 +2155,156 @@ fn zoneddatetime_call_as(vm: &mut Vm, zclass: &str, name: &str, args: &[V]) -> R
             zdt_instant_ms(vm, args[0]).cmp(&zdt_instant_ms(vm, args[1])) as i32,
         ))),
         "hashCode" => Some(Some(V::I32((ms ^ (ms >> 32)) as i32))),
+        "plusWeeks" | "minusWeeks" => {
+            // week arithmetic is day arithmetic x7 — same wall-frame +
+            // DST re-resolution rules
+            let sign = if name.starts_with("plus") { 1 } else { -1 };
+            let days = sign * i64v(args.get(1).copied().unwrap_or(V::I64(0))) * 7;
+            let new_wall = ms + days * 86_400_000;
+            let zh = host(vm, "Ljava/time/ZonedDateTime;", HostState::Millis(new_wall));
+            if let (V::Ref(zhh), Some(V::Ref(src))) = (zh, args.first()) {
+                if let Some(off) = pseudo_get(vm, *src, P_ZONED_OFF) {
+                    let off_ms = match off {
+                        V::I64(o) => o,
+                        V::I32(o) => o as i64,
+                        _ => 0,
+                    };
+                    let new_off = zdt_reresolve_off(vm, V::Ref(*src), new_wall, off_ms);
+                    pseudo_set(vm, zhh, P_ZONED_OFF, V::I64(new_off));
+                    if let Some(zv) = pseudo_get(vm, *src, P_ZONED_ZONE) {
+                        pseudo_set(vm, zhh, P_ZONED_ZONE, zv);
+                    }
+                }
+            }
+            Some(Some(zh))
+        }
+        "plusMonths" | "minusMonths" | "plusYears" | "minusYears" => {
+            // calendar-field arithmetic: months move the month count,
+            // clamping the day into the target month (java contract —
+            // Jan 31 + 1 month = Feb 28/29). Years are 12 months.
+            let sign = if name.starts_with("plus") { 1 } else { -1 };
+            let n = i64v(args.get(1).copied().unwrap_or(V::I64(0)))
+                * if name.contains("Years") { 12 } else { 1 };
+            let total = (y * 12 + (mo - 1)) + sign * n;
+            let ny = total.div_euclid(12);
+            let nmo = total.rem_euclid(12) + 1;
+            let nd = d.min(dim(ny, nmo));
+            let new_wall = civil_ms(ny, nmo, nd) + ms.rem_euclid(86_400_000);
+            let zh = host(vm, "Ljava/time/ZonedDateTime;", HostState::Millis(new_wall));
+            if let (V::Ref(zhh), Some(V::Ref(src))) = (zh, args.first()) {
+                if let Some(off) = pseudo_get(vm, *src, P_ZONED_OFF) {
+                    let off_ms = match off {
+                        V::I64(o) => o,
+                        V::I32(o) => o as i64,
+                        _ => 0,
+                    };
+                    let new_off = zdt_reresolve_off(vm, V::Ref(*src), new_wall, off_ms);
+                    pseudo_set(vm, zhh, P_ZONED_OFF, V::I64(new_off));
+                    if let Some(zv) = pseudo_get(vm, *src, P_ZONED_ZONE) {
+                        pseudo_set(vm, zhh, P_ZONED_ZONE, zv);
+                    }
+                }
+            }
+            Some(Some(zh))
+        }
+        "toOffsetDateTime" => {
+            // same wall+offset reading under the OffsetDateTime class —
+            // the lanes share the millis+offset model verbatim
+            let zh = host(vm, "Ljava/time/OffsetDateTime;", HostState::Millis(ms));
+            if let (V::Ref(zhh), Some(V::Ref(src))) = (zh, args.first()) {
+                if let Some(off) = pseudo_get(vm, *src, P_ZONED_OFF) {
+                    pseudo_set(vm, zhh, P_ZONED_OFF, off);
+                }
+            }
+            Some(Some(zh))
+        }
+        "isEqual" => {
+            // instant equality across zonings — separate from equals
+            // (which keeps the stricter wall+offset shape)
+            Some(Some(V::I32(
+                (zdt_instant_ms(vm, args[0]) == zdt_instant_ms(vm, args[1])) as i32,
+            )))
+        }
+        "getLong" | "get" => {
+            // TemporalAccessor field protocol — library interop
+            // (kotlinx-datetime, serializers) reads through ChronoField
+            // constants, not the specific getters. Field discrimination
+            // rides the enum name.
+            let fname = crate::jdk::gfx::enum_name(vm, args.get(1).copied().unwrap_or(V::Ref(0)))
+                .unwrap_or_default();
+            let off_ms = match args.first().copied() {
+                Some(V::Ref(h)) => match pseudo_get(vm, h, P_ZONED_OFF) {
+                    Some(V::I64(o)) => o,
+                    Some(V::I32(o)) => o as i64,
+                    _ => 0,
+                },
+                _ => 0,
+            };
+            let v = match fname.as_str() {
+                "INSTANT_SECONDS" => zdt_instant_ms(vm, args[0]) / 1000,
+                "OFFSET_SECONDS" => off_ms / 1000,
+                "NANO_OF_SECOND" => (ms.rem_euclid(1000)) * 1_000_000,
+                "MILLI_OF_SECOND" => ms.rem_euclid(1000),
+                "EPOCH_DAY" => ms.div_euclid(86_400_000),
+                "YEAR" => y,
+                "MONTH_OF_YEAR" => mo,
+                "DAY_OF_MONTH" => d,
+                "HOUR_OF_DAY" => h,
+                "MINUTE_OF_HOUR" => mi,
+                "SECOND_OF_MINUTE" => sec,
+                "DAY_OF_YEAR" => {
+                    (ms.div_euclid(86_400_000) - civil_ms(y, 1, 1).div_euclid(86_400_000)) + 1
+                }
+                _ => {
+                    return Err(vm.throw_builtin(
+                        "Ljava/time/temporal/UnsupportedTemporalTypeException;",
+                        &format!("unsupported field: {fname}"),
+                    ));
+                }
+            };
+            if name == "get" {
+                // get() throws when the value exceeds int range — the
+                // fields routed here are all small except INSTANT/EPOCH
+                if v > i32::MAX as i64 || v < i32::MIN as i64 {
+                    return Err(vm.throw_builtin(
+                        "Ljava/time/DateTimeException;",
+                        "field value exceeds int range",
+                    ));
+                }
+            }
+            Some(Some(V::I64(v)))
+        }
+        "isSupported" => {
+            let fname = crate::jdk::gfx::enum_name(vm, args.get(1).copied().unwrap_or(V::Ref(0)))
+                .unwrap_or_default();
+            let yes = matches!(
+                fname.as_str(),
+                "INSTANT_SECONDS" | "OFFSET_SECONDS" | "NANO_OF_SECOND" | "MILLI_OF_SECOND"
+                    | "EPOCH_DAY" | "YEAR" | "MONTH_OF_YEAR" | "DAY_OF_MONTH" | "HOUR_OF_DAY"
+                    | "MINUTE_OF_HOUR" | "SECOND_OF_MINUTE" | "DAY_OF_YEAR"
+            );
+            Some(Some(V::I32(yes as i32)))
+        }
+        "getDayOfYear" => {
+            // civil day-of-year: days since Jan 1 of the local year + 1
+            let jan1 = civil_ms(y, 1, 1);
+            let doy = (ms.div_euclid(86_400_000) - jan1.div_euclid(86_400_000)) + 1;
+            Some(Some(V::I32(doy as i32)))
+        }
+        "plusNanos" | "minusNanos" => {
+            let sign = if name.starts_with("plus") { 1 } else { -1 };
+            let new_wall = ms + sign * i64v(args.get(1).copied().unwrap_or(V::I64(0))) / 1_000_000;
+            let zh = host(vm, "Ljava/time/ZonedDateTime;", HostState::Millis(new_wall));
+            if let (V::Ref(zhh), Some(V::Ref(src))) = (zh, args.first()) {
+                if let Some(off) = pseudo_get(vm, *src, P_ZONED_OFF) {
+                    pseudo_set(vm, zhh, P_ZONED_OFF, off);
+                    if let Some(zv) = pseudo_get(vm, *src, P_ZONED_ZONE) {
+                        pseudo_set(vm, zhh, P_ZONED_ZONE, zv);
+                    }
+                }
+            }
+            Some(Some(zh))
+        }
         "plusHours" | "minusHours" | "plusMinutes" | "minusMinutes" | "plusSeconds"
         | "minusSeconds" => {
             let unit = if name.contains("Hours") {
@@ -4711,13 +4861,31 @@ fn localdatetime_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
         // instants up to a full zone offset in the past, which made
         // tasks.org's midnight() land before the present and looped
         // its WorkManager backup reschedule chain.
-        let off = zone_off_ms(vm, args.get(1).copied().unwrap_or(V::I64(0)));
+        let zv = args.get(1).copied().unwrap_or(V::I64(0));
+        // resolve through the tzdb-aware lane (zone objects carry
+        // transition rules; plain offset values read verbatim) AND
+        // propagate the zone object itself so DST re-resolution in
+        // later arithmetic and getZone both work — previously atZone
+        // dropped the zone reference entirely (defect #146).
+        let off = if matches!(zv, V::Ref(h) if h != 0) {
+            // iterative zone resolution like ZonedDateTime.of: the
+            // first guess at the wall reading, refined at wall-minus-
+            // guess (exact for fixed zones; correct outside the
+            // transition hours for named zones)
+            let off0 = zone_off_ms_at(vm, zv, ms);
+            zone_off_ms_at(vm, zv, ms - off0)
+        } else {
+            zone_off_ms(vm, zv)
+        };
         if crate::dbg_flag("OVELO_TIMEDBG") {
             eprintln!("[time] atZone in={ms} off={off} out={ms}");
         }
         let zh = host(vm, "Ljava/time/ZonedDateTime;", HostState::Millis(ms));
         if let V::Ref(zhh) = zh {
             pseudo_set(vm, zhh, P_ZONED_OFF, V::I64(off));
+            if matches!(zv, V::Ref(h) if h != 0) {
+                pseudo_set(vm, zhh, P_ZONED_ZONE, zv);
+            }
         }
         return Ok(Some(Some(zh)));
     }
@@ -8363,6 +8531,57 @@ mod zdt_dst_arith_probe_tests {
             }
             other => panic!("ZonedDateTime.of unresolved: {}", matches!(other, Ok(Some(Some(_))))),
         }
+        // calendar arithmetic oracle: Jan 31 2024 + 1 month clamps to
+        // Feb 29 (leap year); +12 months lands Jan 31 2025 exactly
+        let ld2 = match crate::jdk::call(&mut vm, "Ljava/time/LocalDateTime;", "of", "(IIIIII)Ljava/time/LocalDateTime;", &[V::I32(2024), V::I32(1), V::I32(31), V::I32(10), V::I32(0), V::I32(0)]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("ldt2 unresolved"),
+        };
+        let zdt3 = match crate::jdk::call(&mut vm, ZDT, "of", "(Ljava/time/LocalDateTime;Ljava/time/ZoneId;)Ljava/time/ZonedDateTime;", &[ld2, z9]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("of3 unresolved"),
+        };
+        let pm = match crate::jdk::call(&mut vm, ZDT, "plusMonths", "(J)Ljava/time/ZonedDateTime;", &[zdt3, V::I64(1)]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("plusMonths unresolved"),
+        };
+        let (mm, dd) = match (crate::jdk::call(&mut vm, ZDT, "getMonthValue", "()I", &[pm]), crate::jdk::call(&mut vm, ZDT, "getDayOfMonth", "()I", &[pm])) {
+            (Ok(Some(Some(a))), Ok(Some(Some(b)))) => (i32v(a), i32v(b)),
+            _ => panic!("month/day unresolved"),
+        };
+        assert_eq!((mm, dd), (2, 29), "Jan 31 + 1 month clamps to Feb 29 in leap 2024");
+        let py = match crate::jdk::call(&mut vm, ZDT, "plusMonths", "(J)Ljava/time/ZonedDateTime;", &[zdt3, V::I64(12)]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("plusMonths12 unresolved"),
+        };
+        let (yy2, mm2, dd2) = match (crate::jdk::call(&mut vm, ZDT, "getYear", "()I", &[py]), crate::jdk::call(&mut vm, ZDT, "getMonthValue", "()I", &[py]), crate::jdk::call(&mut vm, ZDT, "getDayOfMonth", "()I", &[py])) {
+            (Ok(Some(Some(a))), Ok(Some(Some(b))), Ok(Some(Some(c)))) => (i32v(a), i32v(b), i32v(c)),
+            _ => panic!("ymd unresolved"),
+        };
+        assert_eq!((yy2, mm2, dd2), (2025, 1, 31), "+12 months exact");
+        // getDayOfYear oracle: Jan 31 is day 31; Feb 29 leap is day 60
+        match crate::jdk::call(&mut vm, ZDT, "getDayOfYear", "()I", &[pm]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 60, "Feb 29 leap is day 60"),
+            _ => panic!("getDayOfYear unresolved"),
+        }
+        // defect #146: LocalDateTime.atZone propagates the zone object —
+        // getZone reads it back identical, and the offset resolves
+        // through the zone at conversion time
+        let zdt4 = match crate::jdk::call(&mut vm, "Ljava/time/LocalDateTime;", "atZone", "(Ljava/time/ZoneId;)Ljava/time/ZonedDateTime;", &[ld2, z9]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("atZone unresolved"),
+        };
+        match crate::jdk::call(&mut vm, ZDT, "getZone", "()Ljava/time/ZoneId;", &[zdt4]) {
+            Ok(Some(Some(g))) => assert_eq!(g, z9, "atZone keeps the zone object"),
+            _ => panic!("getZone unresolved"),
+        }
+        // instant truth: 2024-01-31T10:00+09:00 == 01:00Z
+        let ti2 = match crate::jdk::call(&mut vm, ZDT, "toInstant", "()Ljava/time/Instant;", &[zdt4]) {
+            Ok(Some(Some(i))) => super::millis_of(&vm, i),
+            _ => panic!("toInstant2 unresolved"),
+        };
+        let truth2 = super::civil_ms(2024, 1, 31) + 1 * 3_600_000;
+        assert_eq!(ti2, truth2, "atZone instant resolves through the zone");
     }
 }
 
