@@ -51885,3 +51885,8 @@ class — constructor stores parallel limits/formats arrays, format picks
 the highest interval whose limit <= input (below-first picks index 0
 per java). Boundary matrix pinned: exact-limit hits, negative input,
 above-last input.
+
+cont.8066 (java.time.OffsetTime implemented): zero-implementation class —
+of/now/field extraction/getOffset/plus-minus arithmetic/toLocalTime/
+isBefore/isAfter with UTC-normalized instant comparison (10:00+09:00 ==
+02:00+01:00 pinned — offset-naive ordering would fail this).
