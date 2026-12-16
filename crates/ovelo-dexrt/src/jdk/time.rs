@@ -2218,6 +2218,73 @@ fn zoneddatetime_call_as(vm: &mut Vm, zclass: &str, name: &str, args: &[V]) -> R
             }
             Some(Some(zh))
         }
+        "isEqual" => {
+            // instant equality across zonings — separate from equals
+            // (which keeps the stricter wall+offset shape)
+            Some(Some(V::I32(
+                (zdt_instant_ms(vm, args[0]) == zdt_instant_ms(vm, args[1])) as i32,
+            )))
+        }
+        "getLong" | "get" => {
+            // TemporalAccessor field protocol — library interop
+            // (kotlinx-datetime, serializers) reads through ChronoField
+            // constants, not the specific getters. Field discrimination
+            // rides the enum name.
+            let fname = crate::jdk::gfx::enum_name(vm, args.get(1).copied().unwrap_or(V::Ref(0)))
+                .unwrap_or_default();
+            let off_ms = match args.first().copied() {
+                Some(V::Ref(h)) => match pseudo_get(vm, h, P_ZONED_OFF) {
+                    Some(V::I64(o)) => o,
+                    Some(V::I32(o)) => o as i64,
+                    _ => 0,
+                },
+                _ => 0,
+            };
+            let v = match fname.as_str() {
+                "INSTANT_SECONDS" => zdt_instant_ms(vm, args[0]) / 1000,
+                "OFFSET_SECONDS" => off_ms / 1000,
+                "NANO_OF_SECOND" => (ms.rem_euclid(1000)) * 1_000_000,
+                "MILLI_OF_SECOND" => ms.rem_euclid(1000),
+                "EPOCH_DAY" => ms.div_euclid(86_400_000),
+                "YEAR" => y,
+                "MONTH_OF_YEAR" => mo,
+                "DAY_OF_MONTH" => d,
+                "HOUR_OF_DAY" => h,
+                "MINUTE_OF_HOUR" => mi,
+                "SECOND_OF_MINUTE" => sec,
+                "DAY_OF_YEAR" => {
+                    (ms.div_euclid(86_400_000) - civil_ms(y, 1, 1).div_euclid(86_400_000)) + 1
+                }
+                _ => {
+                    return Err(vm.throw_builtin(
+                        "Ljava/time/temporal/UnsupportedTemporalTypeException;",
+                        &format!("unsupported field: {fname}"),
+                    ));
+                }
+            };
+            if name == "get" {
+                // get() throws when the value exceeds int range — the
+                // fields routed here are all small except INSTANT/EPOCH
+                if v > i32::MAX as i64 || v < i32::MIN as i64 {
+                    return Err(vm.throw_builtin(
+                        "Ljava/time/DateTimeException;",
+                        "field value exceeds int range",
+                    ));
+                }
+            }
+            Some(Some(V::I64(v)))
+        }
+        "isSupported" => {
+            let fname = crate::jdk::gfx::enum_name(vm, args.get(1).copied().unwrap_or(V::Ref(0)))
+                .unwrap_or_default();
+            let yes = matches!(
+                fname.as_str(),
+                "INSTANT_SECONDS" | "OFFSET_SECONDS" | "NANO_OF_SECOND" | "MILLI_OF_SECOND"
+                    | "EPOCH_DAY" | "YEAR" | "MONTH_OF_YEAR" | "DAY_OF_MONTH" | "HOUR_OF_DAY"
+                    | "MINUTE_OF_HOUR" | "SECOND_OF_MINUTE" | "DAY_OF_YEAR"
+            );
+            Some(Some(V::I32(yes as i32)))
+        }
         "getDayOfYear" => {
             // civil day-of-year: days since Jan 1 of the local year + 1
             let jan1 = civil_ms(y, 1, 1);

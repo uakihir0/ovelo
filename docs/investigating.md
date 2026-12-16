@@ -52491,3 +52491,9 @@ getDayOfYear implemented. Month arithmetic clamps the day into the
 target month exactly like java (oracle-pinned: Jan 31 + 1 month =
 Feb 29 in leap 2024, +12 months exact, Feb 29 is day 60). All
 wall-frame arithmetic re-resolves DST offsets.
+
+cont.8093 (zdt TemporalAccessor protocol): isEqual cross-zone instant
+equality, getLong/get through ChronoField discrimination (13 fields,
+int-range overflow throws DateTimeException per contract), isSupported
+field truth table. Library interop paths (kotlinx-datetime, generic
+serializers) read through exactly these generic accessors.
