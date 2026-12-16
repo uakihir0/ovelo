@@ -50089,3 +50089,19 @@ parity, LIFO push/pop, non-destructive peek, EmptyStackException on
 empty pop — legacy-collection chapter closed. The 20-run flake hunt
 completed with zero failures: the pre-cont.7857 1-failed instance
 (~1-in-27 rarity) remains uncaptured; continuing to watch.
+
+cont.7818 — CORRECTION to cont.7817's dispatch-fallback pin: the full
+TOUCHDBG trace shows minesweeper input is COMPLETE end-to-end —
+tap hits LinearLayout leaf, ancestor walk reaches RecyclerView dex
+onTouchEvent, ACTION_UP performClick fires the game's own
+PlayRecyclerViewAdapter$ViewHolder listener, and THE GAME'S OWN LOG
+prints '[E/Received] 25, (4, 1)' — the click arrives in game logic
+with correct cell coordinates, onclick result=ok. The defect is NOT
+input: the cell REVEAL simply never becomes visible — the visual
+consequence of the game-state change doesn't render. Suspect: the
+RecyclerView adapter item-update path (notifyItemChanged / holder
+rebind / invalidation) doesn't re-raster the changed cell. Same family
+possibly explains other 'input did nothing' observations where input
+actually landed (fish.rings arrows?). RecyclerView item-update
+redraw is the lane target — minesweeper tap at logical (100,300)
+reproduces: game acknowledges (4,1) in its own log, zero pixels change.
