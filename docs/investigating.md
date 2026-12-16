@@ -50280,3 +50280,6 @@ beliefs held across several sessions:
 cont.7869 (housekeeping): unused-import clippy warnings swept from the
 recovered probe modules and recent lanes; scalar census lane
 re-confirmed at floor. Suite 2300+20 green.
+
+cont.7870 (CRC32 oracle vector pinned healthy): canonical "123456789"
+check value 0xCBF43926 exact, reset restores zero.

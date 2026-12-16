@@ -42258,6 +42258,49 @@ mod file_roundtrip_probe_tests {
 }
 
 #[cfg(test)]
+mod checksum_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// CRC32 of the canonical check vector "123456789" is 0xCBF43926 —
+    /// the ISO-HDLC oracle every implementation is validated against.
+    /// Streaming digests feed integrity checks across zip/gzip lanes.
+    #[test]
+    fn probe_crc32_oracle_vector() {
+        let mut vm = avm();
+        const CRC: &str = "Ljava/util/zip/CRC32;";
+        let c = host(&mut vm, CRC, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, CRC, "<init>", "()V", &[c]);
+        let payload = arr(&mut vm, "B", b"123456789".iter().map(|b| V::I32(*b as i32)).collect());
+        let r = crate::jdk::call(&mut vm, CRC, "update", "([B)V", &[c, payload]);
+        assert!(r.is_ok(), "update ok");
+        match crate::jdk::call(&mut vm, CRC, "getValue", "()J", &[c]) {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v) as u64, 0xCBF43926u64, "canonical vector"),
+            other => panic!("getValue unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // reset restores zero
+        let _ = crate::jdk::call(&mut vm, CRC, "reset", "()V", &[c]);
+        match crate::jdk::call(&mut vm, CRC, "getValue", "()J", &[c]) {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v), 0, "reset to zero"),
+            _ => panic!("getValue unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
 mod url_parse_probe_tests {
     use crate::jdk::*;
 
