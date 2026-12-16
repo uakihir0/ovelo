@@ -1,25 +1,24 @@
-//! DEX→native AOT via Cranelift (design: "DEX→IR→ARM64 starting with
-//! low-side-effect methods containing branches and integers").
+//! DEX→native AOT via Cranelift.
 //!
-//! A method is compiled when it only uses a bitwise-exact whitelist:
-//! moves, consts, int/long arithmetic and shifts, int/long literals,
-//! integer comparisons, branches, returns, object/reference bit moves,
-//! and invokes. Invokes are tier-2a service calls: compiled code packs
-//! the raw i64 register lanes and re-enters the ordinary `Vm::invoke`
-//! machinery through `ovelo_invoke_trampoline`, preserving virtual,
-//! interface, direct, static, host, and exception semantics exactly.
-//! Everything else — fields, arrays, strings, switches, exceptions —
-//! stays on the interpreter, which shares the register/ABI contract,
-//! so a compiled method and an interpreted one observe identical results.
+//! The compiler covers the ordinary dex instruction lattice: moves,
+//! constants, int/long/float/double arithmetic and conversions,
+//! comparisons, branches, switches, returns, object/reference bit moves,
+//! arrays, fields, allocation, casts, monitors, invokes, fill-array
+//! payloads, and guest exception dispatch. Pure operations lower inline;
+//! heap/type/allocation operations re-enter exact runtime services so the
+//! compiled frame observes the same VM semantics as the interpreter.
+//! Invokes use `ovelo_invoke_trampoline`, preserving virtual, interface,
+//! direct, static, host, and exception semantics exactly.
 //!
 //! Compiled ABI: `unsafe extern "C" fn(*mut i64 regs, *mut u8 trap)
 //! -> i64`. `regs` is the method's register file (one i64 per dex
 //! register) with arguments preloaded in the last `ins_size` slots —
-//! the same layout `Vm::exec` builds for `Frame.regs`. `trap` receives
-//! a fault code: `TRAP_DIV_ZERO` = div/rem by zero (the caller raises
-//! `ArithmeticException`).
+//! the same layout `Vm::exec` builds for `Frame.regs`. Services store a
+//! trap class through `trap`; guest exceptions return the exception
+//! handle as the compiled function result. Catch-capable services first
+//! dispatch to an in-method handler and resume compiled execution there.
 
-use cranelift_codegen::ir::condcodes::IntCC;
+use cranelift_codegen::ir::condcodes::{FloatCC, IntCC};
 use cranelift_codegen::ir::{
     types, AbiParam, Block, FuncRef, Function, InstBuilder, MemFlagsData, Signature,
     StackSlotData, StackSlotKind, UserFuncName, Value,
@@ -36,10 +35,10 @@ use ovelo_dex::{decode_all, Insn};
 /// Compiled method: `(regs, trap) -> i64`.
 pub type AotFn = unsafe extern "C" fn(*mut i64, *mut u8) -> i64;
 
-/// Trap codes stored through `trap` for div/rem by zero.
+/// Division-by-zero classification passed to the exception service.
 pub const TRAP_DIV_ZERO: u8 = 1;
 
-/// `rem` by zero — the interpreter distinguishes the messages.
+/// Remainder-by-zero classification — the messages differ.
 pub const TRAP_REM_ZERO: u8 = 2;
 
 /// An invoke trampoline saw a guest exception. The compiled function
@@ -54,47 +53,55 @@ pub const TRAP_VM_ERROR: u8 = 4;
 fn whitelisted(op: u8) -> bool {
     match op {
         // nop, move/move-wide/move-object (+/from16, /16)
-        0x00..=0x0c => true,
+        0x00..=0x0d => true,
         // return-void / return / return-wide / return-object —
         // references are handle bit patterns in the i64 slots, so
         // moves and returns of object types are exact bit copies.
         0x0e..=0x11 => true,
         // const*/4..const-wide/high16 (no strings/classes)
         0x12..=0x19 => true,
-        // goto (+/16, /32)
-        0x28..=0x2a => true,
+        // goto (+/16, /32) and switch dispatch — switch payload tables are
+        // static method data, so the compiler expands them into exact
+        // key comparisons against the same decoded payload bytes.
+        0x28..=0x2c => true,
         // cmp-long
         0x31 => true,
-        // Literal references, casts/monitors, allocation, arrays, and
-        // instance/static fields: tier-2b routes these through exact
-        // runtime services so the surrounding arithmetic/control lattice
-        // can compile.
-        0x1a..=0x23 | 0x27 | 0x44..=0x51 | 0x52..=0x6d => true,
+        // array length/load/store, instance-field load/store, and
+        // invokes (+/range); tier-2b routes the memory operations through
+        // exact runtime services so the surrounding arithmetic/control
+        // lattice can compile.
+        0x1a..=0x27 | 0x44..=0x51 | 0x52..=0x6d => true,
         // invokes (+/range); trampoline-compiled in tier-2a
         0x6e..=0x72 | 0x74..=0x78 => true,
         // if-* / if-*z
         0x32..=0x3d => true,
-        // neg-int, not-int, neg-long, not-long
-        0x7b..=0x7e => true,
-        // int-to-long, long-to-int, int-to-byte/char/short
-        0x81 | 0x84 | 0x8d | 0x8e | 0x8f => true,
+        // float/double comparisons
+        0x2d..=0x30 => true,
+        // neg-int, not-int, neg-long, not-long, neg-float, neg-double
+        0x7b..=0x80 => true,
+        // int/long/float/double conversions plus int narrowing
+        0x81..=0x8f => true,
         // int + long binops
         0x90..=0xa5 => true,
+        // float + double binops
+        0xa6..=0xaf => true,
         // int + long /2addr
         0xb0..=0xc5 => true,
+        // float + double /2addr
+        0xc6..=0xcf => true,
         // int /lit16, /lit8
         0xd0..=0xe2 => true,
         _ => false,
     }
 }
 
-/// Method signature eligibility: params + return all integer-typed.
+/// Method signature eligibility: every declared type has an exact lane representation.
 pub fn int_typed(d: &str) -> bool {
     // Integer primitives plus reference types: references are handle
     // bit patterns in the i64-slot ABI, indistinguishable from integers
     // under the whitelisted move/return operations. Floats stay
-    // excluded — the return-value conversion has no F/D mapping.
-    matches!(d, "V" | "Z" | "B" | "S" | "C" | "I" | "J")
+    // floats/widths are exact bit mappings in the lane ABI.
+    matches!(d, "V" | "Z" | "B" | "S" | "C" | "I" | "J" | "F" | "D")
         || d.starts_with('L')
         || d.starts_with('[')
 }
@@ -112,6 +119,11 @@ struct MemTramps<T> {
     checkcast: T,
     instanceof: T,
     alloc: T,
+    fillarr: T,
+    filledarr: T,
+    float_rem: T,
+    arith_throw: T,
+    find_handler: T,
     athrow: T,
     monitor: T,
 }
@@ -208,6 +220,26 @@ impl Aot {
             crate::ovelo_alloc_trampoline as *const () as usize as *const u8,
         );
         jb.symbol(
+            "ovelo_filledarr_trampoline",
+            crate::ovelo_filledarr_trampoline as *const () as usize as *const u8,
+        );
+        jb.symbol(
+            "ovelo_fillarr_trampoline",
+            crate::ovelo_fillarr_trampoline as *const () as usize as *const u8,
+        );
+        jb.symbol(
+            "ovelo_float_rem_trampoline",
+            crate::ovelo_float_rem_trampoline as *const () as usize as *const u8,
+        );
+        jb.symbol(
+            "ovelo_arith_throw_trampoline",
+            crate::ovelo_arith_throw_trampoline as *const () as usize as *const u8,
+        );
+        jb.symbol(
+            "ovelo_find_handler_trampoline",
+            crate::ovelo_find_handler_trampoline as *const () as usize as *const u8,
+        );
+        jb.symbol(
             "ovelo_athrow_trampoline",
             crate::ovelo_athrow_trampoline as *const () as usize as *const u8,
         );
@@ -237,6 +269,11 @@ impl Aot {
             checkcast: import(&mut module, "ovelo_checkcast_trampoline", 4)?,
             instanceof: import(&mut module, "ovelo_instanceof_trampoline", 4)?,
             alloc: import(&mut module, "ovelo_alloc_trampoline", 5)?,
+            fillarr: import(&mut module, "ovelo_fillarr_trampoline", 4)?,
+            filledarr: import(&mut module, "ovelo_filledarr_trampoline", 5)?,
+            float_rem: import(&mut module, "ovelo_float_rem_trampoline", 3)?,
+            arith_throw: import(&mut module, "ovelo_arith_throw_trampoline", 2)?,
+            find_handler: import(&mut module, "ovelo_find_handler_trampoline", 3)?,
             athrow: import(&mut module, "ovelo_athrow_trampoline", 3)?,
             monitor: import(&mut module, "ovelo_monitor_trampoline", 4)?,
         };
@@ -386,12 +423,6 @@ fn build_function(
     invoke_tramp: FuncId,
     mem_tramps: MemTramps<FuncId>,
 ) -> Option<Function> {
-    if !code.tries.is_empty() {
-        if aotdbg() {
-            eprintln!("[aot] reject m{midx} tries={}", code.tries.len());
-        }
-        return None; // guest catch handlers stay interpreted
-    }
     let table = match decode_all(&code.insns) {
         Ok(t) => t,
         Err(_) => {
@@ -401,7 +432,28 @@ fn build_function(
             return None;
         }
     };
-    let last = table.last()?;
+    // Payload pseudo-instructions are data embedded in the code stream,
+    // not executable instructions. They normally trail the final return of
+    // switch/fill-array methods, so both the terminal check and the
+    // emission walk must skip them rather than treating them as rejects.
+    let execs: Vec<&Insn> = table.iter().filter(|i| !i.is_payload()).collect();
+    let mut handler_addrs: Vec<u32> = Vec::new();
+    for h in &code.handlers {
+        handler_addrs.extend(h.handlers.iter().map(|(_, addr)| *addr));
+        handler_addrs.extend(h.catch_all_addr);
+    }
+    handler_addrs.sort_unstable();
+    handler_addrs.dedup();
+    if handler_addrs
+        .iter()
+        .any(|addr| !execs.iter().any(|i| i.offset == *addr))
+    {
+        if aotdbg() {
+            eprintln!("[aot] reject m{midx} bad-handler");
+        }
+        return None;
+    }
+    let last = execs.last()?;
     if !matches!(last.opcode, 0x0e..=0x11) {
         return None; // method must end in a return
     }
@@ -426,6 +478,11 @@ fn build_function(
         checkcast: module.declare_func_in_func(mem_tramps.checkcast, b.func),
         instanceof: module.declare_func_in_func(mem_tramps.instanceof, b.func),
         alloc: module.declare_func_in_func(mem_tramps.alloc, b.func),
+        fillarr: module.declare_func_in_func(mem_tramps.fillarr, b.func),
+        filledarr: module.declare_func_in_func(mem_tramps.filledarr, b.func),
+        float_rem: module.declare_func_in_func(mem_tramps.float_rem, b.func),
+        arith_throw: module.declare_func_in_func(mem_tramps.arith_throw, b.func),
+        find_handler: module.declare_func_in_func(mem_tramps.find_handler, b.func),
         athrow: module.declare_func_in_func(mem_tramps.athrow, b.func),
         monitor: module.declare_func_in_func(mem_tramps.monitor, b.func),
     };
@@ -457,11 +514,13 @@ fn build_function(
         b.def_var(*var, v);
     }
     let result_var = b.declare_var(types::I64);
+    let exc_var = b.declare_var(types::I64);
     let zero = b.ins().iconst(types::I64, 0);
     b.def_var(result_var, zero);
+    b.def_var(exc_var, zero);
 
-    for (i, ins) in table.iter().enumerate() {
-        if ins.is_payload() || !whitelisted(ins.opcode) {
+    for (i, ins) in execs.iter().enumerate() {
+        if !whitelisted(ins.opcode) {
             if aotdbg() {
                 eprintln!("[aot] reject m{midx} op{:#04x}@{}", ins.opcode, ins.offset);
             }
@@ -471,7 +530,7 @@ fn build_function(
             // insn 0 shares the entry block (already the current block).
             b.switch_to_block(blocks[&ins.offset]);
         }
-        let next = table.get(i + 1).map(|t| blocks[&t.offset]);
+        let next = execs.get(i + 1).map(|t| blocks[&t.offset]);
         if !emit(
             &mut b,
             ins,
@@ -484,6 +543,10 @@ fn build_function(
             invoke_ref,
             mem_refs,
             midx,
+            &table,
+            exc_var,
+            mem_refs.find_handler,
+            &handler_addrs,
         ) {
             return None;
         }
@@ -505,7 +568,7 @@ fn build_function(
 fn is_terminator(ins: &Insn) -> bool {
     matches!(
         ins.opcode,
-        0x0e..=0x11 | 0x27 | 0x28..=0x2a | 0x32..=0x3d
+        0x0e..=0x11 | 0x27 | 0x28..=0x2c | 0x32..=0x3d
     )
 }
 
@@ -528,7 +591,42 @@ fn spill_regs_for_service(b: &mut FunctionBuilder, regs_ptr: Value, vars: &[Vari
 /// On success the builder is positioned in the continuation block; on
 /// trap the service's raw return value becomes the compiled function's
 /// return bits (the exception handle for guest throws).
-fn emit_service_trap_branch(b: &mut FunctionBuilder, flag_ptr: Value, rv: Value) {
+#[derive(Clone, Copy)]
+struct CatchEmit<'a> {
+    blocks: &'a HashMap<u32, Block>,
+    handler_addrs: &'a [u32],
+    exc_var: Variable,
+    regs_ptr: Value,
+    nregs: usize,
+    caller_midx: u64,
+    pc: u32,
+    find_handler: FuncRef,
+}
+
+/// Division-by-zero lowering context. Unlike ordinary runtime services,
+/// division is emitted inline for the nonzero path, so the zero edge needs
+/// enough context to materialize the guest exception and join the same
+/// catch-dispatch lattice.
+#[derive(Clone, Copy)]
+struct DivEmit<'a> {
+    catch: Option<CatchEmit<'a>>,
+    vars: &'a [Variable],
+    regs_ptr: Value,
+    caller_midx: u64,
+    arith_throw: FuncRef,
+}
+
+/// Branch out of compiled code when a tier-2 runtime service trapped.
+/// Guest exceptions first consult the method's catch table: the handler
+/// answer is dynamic (type matching is runtime semantics), but the set of
+/// handler PCs is static method data, so a short comparison chain turns it
+/// back into ordinary Cranelift edges. VM errors bypass guest catching.
+fn emit_service_trap_branch(
+    b: &mut FunctionBuilder,
+    flag_ptr: Value,
+    rv: Value,
+    catch: Option<CatchEmit>,
+) {
     let ok = b.create_block();
     let trapped = b.create_block();
     b.set_cold_block(trapped);
@@ -538,10 +636,138 @@ fn emit_service_trap_branch(b: &mut FunctionBuilder, flag_ptr: Value, rv: Value)
     let clear = b.ins().icmp_imm_s(IntCC::Equal, status, 0);
     b.ins().brif(clear, ok, &[], trapped, &[]);
     b.switch_to_block(trapped);
-    b.ins().return_(&[rv]);
+    if let Some(c) = catch {
+        let plain = b.create_block();
+        let maybe_catch = b.create_block();
+        b.set_cold_block(plain);
+        b.set_cold_block(maybe_catch);
+        let is_guest = b.ins().icmp_imm_s(IntCC::Equal, status, TRAP_GUEST_THROW as i64);
+        b.ins().brif(is_guest, maybe_catch, &[], plain, &[]);
+
+        b.switch_to_block(plain);
+        b.ins().return_(&[rv]);
+        b.seal_block(plain);
+
+        b.switch_to_block(maybe_catch);
+        b.seal_block(maybe_catch);
+        // The exception object did not exist when registers were spilled
+        // before the throwing service. Pin it in the hidden backing-store
+        // lane before calling back into the runtime for handler matching.
+        b.ins().store(
+            MemFlagsData::trusted(),
+            rv,
+            c.regs_ptr,
+            c.nregs as i32 * 8,
+        );
+        let caller = b.ins().iconst(types::I64, c.caller_midx as i64);
+        let pc = b.ins().iconst(types::I64, c.pc as i64);
+        let lookup = b.ins().call(c.find_handler, &[caller, pc, rv]);
+        let handler_plus = b.inst_results(lookup)[0];
+        let nohit = b.create_block();
+        let hit = b.create_block();
+        b.set_cold_block(nohit);
+        b.set_cold_block(hit);
+        let missing = b.ins().icmp_imm_s(IntCC::Equal, handler_plus, 0);
+        b.ins().brif(missing, nohit, &[], hit, &[]);
+
+        b.switch_to_block(nohit);
+        b.ins().return_(&[rv]);
+        b.seal_block(nohit);
+
+        b.switch_to_block(hit);
+        b.seal_block(hit);
+        let zero = b.ins().iconst(types::I64, 0);
+        b.ins().istore8(MemFlagsData::trusted(), zero, flag_ptr, 0);
+        b.def_var(c.exc_var, rv);
+        let mut last_chain = None;
+        for addr in c.handler_addrs {
+            let Some(&target) = c.blocks.get(addr) else {
+                continue;
+            };
+            let chain = b.create_block();
+            b.set_cold_block(chain);
+            let this_handler = b.ins().icmp_imm_s(
+                IntCC::Equal,
+                handler_plus,
+                *addr as i64 + 1,
+            );
+            b.ins().brif(this_handler, target, &[], chain, &[]);
+            b.switch_to_block(chain);
+            b.seal_block(chain);
+            last_chain = Some(chain);
+        }
+        // The runtime only returns addresses present in this static list;
+        // this fallback is unreachable for valid dex but keeps malformed
+        // input total by propagating the exception instead of trapping IR.
+        let _ = last_chain;
+        b.ins().return_(&[rv]);
+    } else {
+        b.ins().return_(&[rv]);
+    }
     b.seal_block(trapped);
     b.switch_to_block(ok);
     b.seal_block(ok);
+}
+
+fn lane_as_f32(b: &mut FunctionBuilder, v: Value) -> Value {
+    let bits = b.ins().ireduce(types::I32, v);
+    b.ins().bitcast(types::F32, MemFlagsData::new(), bits)
+}
+
+fn lane_as_f64(b: &mut FunctionBuilder, v: Value) -> Value {
+    b.ins().bitcast(types::F64, MemFlagsData::new(), v)
+}
+
+fn lane_from_f32(b: &mut FunctionBuilder, v: Value) -> Value {
+    let bits = b.ins().bitcast(types::I32, MemFlagsData::new(), v);
+    b.ins().uextend(types::I64, bits)
+}
+
+fn lane_from_f64(b: &mut FunctionBuilder, v: Value) -> Value {
+    b.ins().bitcast(types::I64, MemFlagsData::new(), v)
+}
+
+/// Float/double arithmetic. Add/sub/mul/div lower directly to IEEE
+/// operations; rem re-enters a tiny Rust service because Cranelift has no
+/// direct truncating-remainder opcode and the substitution formula is not
+/// bit-exact at infinities and precision edges.
+fn emit_float_binop(
+    b: &mut FunctionBuilder,
+    op: u8,
+    dst: usize,
+    x: usize,
+    y: usize,
+    vars: &[Variable],
+    float_rem: FuncRef,
+) {
+    let a = b.use_var(vars[x]);
+    let c = b.use_var(vars[y]);
+    let kind = (op - 0xa6) % 5;
+    if kind == 4 {
+        let opv = b.ins().iconst(types::I64, op as i64);
+        let call = b.ins().call(float_rem, &[a, c, opv]);
+        let rv = b.inst_results(call)[0];
+        b.def_var(vars[dst], rv);
+        return;
+    }
+    let wide = op >= 0xab;
+    let (fa, fc) = if wide {
+        (lane_as_f64(b, a), lane_as_f64(b, c))
+    } else {
+        (lane_as_f32(b, a), lane_as_f32(b, c))
+    };
+    let fv = match kind {
+        0 => b.ins().fadd(fa, fc),
+        1 => b.ins().fsub(fa, fc),
+        2 => b.ins().fmul(fa, fc),
+        _ => b.ins().fdiv(fa, fc),
+    };
+    let out = if wide {
+        lane_from_f64(b, fv)
+    } else {
+        lane_from_f32(b, fv)
+    };
+    b.def_var(vars[dst], out);
 }
 
 /// Emit one instruction. `false` = bail to the interpreter.
@@ -559,11 +785,52 @@ fn emit(
     invoke_ref: FuncRef,
     mem_refs: MemTramps<FuncRef>,
     midx: u64,
+    table: &[Insn],
+    exc_var: Variable,
+    find_handler_ref: FuncRef,
+    handler_addrs: &[u32],
 ) -> bool {
     let op = ins.opcode;
     let r = |b: &mut FunctionBuilder, i: usize| b.use_var(vars[i]);
+    let mkcatch = |pc: u32| {
+        if handler_addrs.is_empty() {
+            None
+        } else {
+            Some(CatchEmit {
+                blocks,
+                handler_addrs,
+                exc_var,
+                regs_ptr,
+                nregs: vars.len(),
+                caller_midx: midx,
+                pc,
+                find_handler: find_handler_ref,
+            })
+        }
+    };
+    let div_emit = DivEmit {
+        catch: mkcatch(ins.offset),
+        vars,
+        regs_ptr,
+        caller_midx: midx,
+        arith_throw: mem_refs.arith_throw,
+    };
+    macro_rules! service_trap {
+        ($rv:expr) => {{
+            emit_service_trap_branch(b, flag_ptr, $rv, mkcatch(ins.offset))
+        }};
+    }
     match op {
         0x00 => {}
+        0x0d => {
+            // move-exception: handlers usually consume the pending exception
+            // as their first instruction. The lane is a handle bit copy; the
+            // hidden backing-store slot keeps it rooted independently.
+            let e = b.use_var(exc_var);
+            b.def_var(vars[ins.regs[0] as usize], e);
+            let z = b.ins().iconst(types::I64, 0);
+            b.def_var(exc_var, z);
+        }
         0x01..=0x09 => {
             let v = r(b, ins.regs[1] as usize);
             b.def_var(vars[ins.regs[0] as usize], v);
@@ -621,7 +888,7 @@ fn emit(
                 .ins()
                 .call(mem_refs.const_ref, &[caller, idx, kind, flag_ptr]);
             let rv = b.inst_results(call)[0];
-            emit_service_trap_branch(b, flag_ptr, rv);
+            service_trap!(rv);
             b.def_var(vars[ins.regs[0] as usize], rv);
         }
         0x1f => {
@@ -635,7 +902,7 @@ fn emit(
                 .ins()
                 .call(mem_refs.checkcast, &[caller, obj, ty, flag_ptr]);
             let rv = b.inst_results(call)[0];
-            emit_service_trap_branch(b, flag_ptr, rv);
+            service_trap!(rv);
         }
         0x20 => {
             // instance-of
@@ -648,7 +915,7 @@ fn emit(
                 .ins()
                 .call(mem_refs.instanceof, &[caller, obj, ty, flag_ptr]);
             let rv = b.inst_results(call)[0];
-            emit_service_trap_branch(b, flag_ptr, rv);
+            service_trap!(rv);
             b.def_var(vars[ins.regs[0] as usize], rv);
         }
         0x1d | 0x1e => {
@@ -661,7 +928,7 @@ fn emit(
                 .ins()
                 .call(mem_refs.monitor, &[caller, obj, kind, flag_ptr]);
             let rv = b.inst_results(call)[0];
-            emit_service_trap_branch(b, flag_ptr, rv);
+            service_trap!(rv);
         }
         0x22 => {
             // new-instance
@@ -675,7 +942,7 @@ fn emit(
                 .ins()
                 .call(mem_refs.alloc, &[caller, ty, kind, zero, flag_ptr]);
             let rv = b.inst_results(call)[0];
-            emit_service_trap_branch(b, flag_ptr, rv);
+            service_trap!(rv);
             b.def_var(vars[ins.regs[0] as usize], rv);
         }
         0x23 => {
@@ -690,8 +957,63 @@ fn emit(
                 .ins()
                 .call(mem_refs.alloc, &[caller, ty, kind, len, flag_ptr]);
             let rv = b.inst_results(call)[0];
-            emit_service_trap_branch(b, flag_ptr, rv);
+            service_trap!(rv);
             b.def_var(vars[ins.regs[0] as usize], rv);
+        }
+        0x24 | 0x25 => {
+            // filled-new-array: same variadic register marshaling shape as
+            // invoke, but the result lands in the invoke-result lane.
+            let regidxs: Vec<usize> = if op == 0x25 {
+                let first = ins.regs[0] as usize;
+                let n = ins.lit.unwrap_or(0) as usize;
+                (first..first + n).collect()
+            } else {
+                ins.regs.iter().map(|r| *r as usize).collect()
+            };
+            if regidxs.iter().any(|i| *i >= vars.len()) {
+                return false;
+            }
+            let slot = b.create_sized_stack_slot(StackSlotData::new(
+                StackSlotKind::ExplicitSlot,
+                (regidxs.len().max(1) * 8) as u32,
+                3,
+            ));
+            let args_ptr = b.ins().stack_addr(types::I64, slot, 0);
+            for (out, reg) in regidxs.iter().enumerate() {
+                let v = b.use_var(vars[*reg]);
+                b.ins().store(
+                    MemFlagsData::trusted(),
+                    v,
+                    args_ptr,
+                    (out * 8) as i32,
+                );
+            }
+            let caller = b.ins().iconst(types::I64, midx as i64);
+            let ty_bits = crate::gx(crate::gd(midx), ins.idx.unwrap_or(0));
+            let ty = b.ins().iconst(types::I64, ty_bits as i64);
+            let nargs = b.ins().iconst(types::I64, regidxs.len() as i64);
+            spill_regs_for_service(b, regs_ptr, vars);
+            let call = b
+                .ins()
+                .call(mem_refs.filledarr, &[caller, ty, args_ptr, nargs, flag_ptr]);
+            let rv = b.inst_results(call)[0];
+            service_trap!(rv);
+            b.def_var(result_var, rv);
+        }
+        0x26 => {
+            // fill-array-data: the payload bytes are static method data but
+            // element writes belong to the VM heap, so the exact interpreter
+            // payload service performs them.
+            let arr = r(b, ins.regs[0] as usize);
+            let caller = b.ins().iconst(types::I64, midx as i64);
+            let Some(payload_off) = ins.target else { return false };
+            let payload = b.ins().iconst(types::I64, payload_off as i64);
+            spill_regs_for_service(b, regs_ptr, vars);
+            let call = b
+                .ins()
+                .call(mem_refs.fillarr, &[caller, arr, payload, flag_ptr]);
+            let rv = b.inst_results(call)[0];
+            service_trap!(rv);
         }
         0x27 => {
             // athrow: the service always traps; the success edge is only a
@@ -703,7 +1025,7 @@ fn emit(
                 .ins()
                 .call(mem_refs.athrow, &[caller, obj, flag_ptr]);
             let rv = b.inst_results(call)[0];
-            emit_service_trap_branch(b, flag_ptr, rv);
+            service_trap!(rv);
             b.ins().return_(&[rv]);
         }
         0x21 => {
@@ -713,7 +1035,7 @@ fn emit(
             spill_regs_for_service(b, regs_ptr, vars);
             let call = b.ins().call(mem_refs.alen, &[caller, arr, flag_ptr]);
             let rv = b.inst_results(call)[0];
-            emit_service_trap_branch(b, flag_ptr, rv);
+            service_trap!(rv);
             b.def_var(vars[ins.regs[0] as usize], rv);
         }
         0x44..=0x4a => {
@@ -727,7 +1049,7 @@ fn emit(
                 .ins()
                 .call(mem_refs.aget, &[caller, arr, idx, opv, flag_ptr]);
             let rv = b.inst_results(call)[0];
-            emit_service_trap_branch(b, flag_ptr, rv);
+            service_trap!(rv);
             b.def_var(vars[ins.regs[0] as usize], rv);
         }
         0x4b..=0x51 => {
@@ -742,7 +1064,7 @@ fn emit(
                 .ins()
                 .call(mem_refs.aput, &[caller, arr, idx, val, opv, flag_ptr]);
             let rv = b.inst_results(call)[0];
-            emit_service_trap_branch(b, flag_ptr, rv);
+            service_trap!(rv);
         }
         0x52..=0x58 => {
             // iget family
@@ -756,7 +1078,7 @@ fn emit(
                 .ins()
                 .call(mem_refs.iget, &[caller, obj, field, opv, flag_ptr]);
             let rv = b.inst_results(call)[0];
-            emit_service_trap_branch(b, flag_ptr, rv);
+            service_trap!(rv);
             b.def_var(vars[ins.regs[0] as usize], rv);
         }
         0x59..=0x5f => {
@@ -772,7 +1094,7 @@ fn emit(
                 .ins()
                 .call(mem_refs.iput, &[caller, obj, field, val, opv, flag_ptr]);
             let rv = b.inst_results(call)[0];
-            emit_service_trap_branch(b, flag_ptr, rv);
+            service_trap!(rv);
         }
         0x60..=0x66 => {
             // sget family
@@ -785,7 +1107,7 @@ fn emit(
                 .ins()
                 .call(mem_refs.sget, &[caller, field, opv, flag_ptr]);
             let rv = b.inst_results(call)[0];
-            emit_service_trap_branch(b, flag_ptr, rv);
+            service_trap!(rv);
             b.def_var(vars[ins.regs[0] as usize], rv);
         }
         0x67..=0x6d => {
@@ -800,7 +1122,7 @@ fn emit(
                 .ins()
                 .call(mem_refs.sput, &[caller, field, val, opv, flag_ptr]);
             let rv = b.inst_results(call)[0];
-            emit_service_trap_branch(b, flag_ptr, rv);
+            service_trap!(rv);
         }
         0x6e..=0x72 | 0x74..=0x78 => {
             let kind = match op {
@@ -846,24 +1168,103 @@ fn emit(
                 .call(invoke_ref, &[caller, callee, kindv, args_ptr, nargs, flag_ptr]);
             let rv = b.inst_results(call)[0];
 
-            // Any trampoline failure terminates this compiled frame just
-            // like interpreter error propagation. The trampoline returns
-            // the guest exception handle in that case; division traps use
-            // zero, which run_native ignores for those codes.
-            let ok = b.create_block();
-            let trapped = b.create_block();
-            b.set_cold_block(trapped);
-            let status = b
-                .ins()
-                .load(types::I8, MemFlagsData::trusted(), flag_ptr, 0);
-            let clear = b.ins().icmp_imm_s(IntCC::Equal, status, 0);
-            b.ins().brif(clear, ok, &[], trapped, &[]);
-            b.switch_to_block(trapped);
-            b.ins().return_(&[rv]);
-            b.seal_block(trapped);
-            b.switch_to_block(ok);
-            b.seal_block(ok);
+            // Guest exceptions can be caught inside this compiled frame;
+            // VM errors still propagate outward unchanged.
+            service_trap!(rv);
             b.def_var(result_var, rv);
+        }
+        0x2b | 0x2c => {
+            // packed-switch / sparse-switch. Payload target entries are
+            // branch deltas relative to the switch instruction itself;
+            // keep that exact arithmetic here rather than reconstructing
+            // it from interpreter state.
+            let Some(payload_off) = ins.target else { return false };
+            let Some(payload) = table
+                .iter()
+                .find(|p| p.is_payload() && p.offset == payload_off)
+            else {
+                return false;
+            };
+            let raw = &payload.raw;
+            let mut cases: Vec<(i32, i32)> = Vec::new();
+            if op == 0x2b {
+                if raw.len() < 4 || raw[0] != 0x0100 {
+                    return false;
+                }
+                let size = raw[1] as usize;
+                if raw.len() < 4 + size * 2 {
+                    return false;
+                }
+                let first = ((raw[3] as i32) << 16) | raw[2] as i32;
+                for k in 0..size {
+                    let i = 4 + k * 2;
+                    let delta = ((raw[i + 1] as i32) << 16) | raw[i] as i32;
+                    cases.push((first.wrapping_add(k as i32), delta));
+                }
+            } else {
+                if raw.len() < 2 || raw[0] != 0x0200 {
+                    return false;
+                }
+                let size = raw[1] as usize;
+                if raw.len() < 2 + size * 4 {
+                    return false;
+                }
+                for k in 0..size {
+                    let ki = 2 + k * 2;
+                    let key = ((raw[ki + 1] as i32) << 16) | raw[ki] as i32;
+                    let ti = 2 + size * 2 + k * 2;
+                    let delta = ((raw[ti + 1] as i32) << 16) | raw[ti] as i32;
+                    cases.push((key, delta));
+                }
+            }
+            let v = r(b, ins.regs[0] as usize);
+            for (key, delta) in cases {
+                let abs = ins.offset as i64 + delta as i64;
+                if abs < 0 || abs > u32::MAX as i64 {
+                    return false;
+                }
+                let Some(&target) = blocks.get(&(abs as u32)) else {
+                    return false;
+                };
+                let chain = b.create_block();
+                let is_key = b.ins().icmp_imm_s(IntCC::Equal, v, key as i64);
+                b.ins().brif(is_key, target, &[], chain, &[]);
+                b.switch_to_block(chain);
+                b.seal_block(chain);
+            }
+            // No matching key falls through to the next instruction.
+            let Some(n) = next else { return false };
+            b.ins().jump(n, &[]);
+        }
+        0x2d..=0x30 => {
+            // cmpl/cmpg float/double. Build -1/0/1 branchlessly and use the
+            // unordered mask to apply the opcode's NaN bias exactly.
+            let wide = op >= 0x2f;
+            let av = r(b, ins.regs[1] as usize);
+            let cv = r(b, ins.regs[2] as usize);
+            let (fa, fc) = if wide {
+                (lane_as_f64(b, av), lane_as_f64(b, cv))
+            } else {
+                (lane_as_f32(b, av), lane_as_f32(b, cv))
+            };
+            let lt = b.ins().fcmp(FloatCC::LessThan, fa, fc);
+            let gt = b.ins().fcmp(FloatCC::GreaterThan, fa, fc);
+            let un = b.ins().fcmp(FloatCC::Unordered, fa, fc);
+            let lt64 = b.ins().uextend(types::I64, lt);
+            let gt64 = b.ins().uextend(types::I64, gt);
+            let base = b.ins().isub(gt64, lt64);
+            let un64 = b.ins().uextend(types::I64, un);
+            let mask = b.ins().ineg(un64);
+            let neg1 = b.ins().iconst(types::I64, -1);
+            let notmask = b.ins().bxor(mask, neg1);
+            let bias = b.ins().iconst(
+                types::I64,
+                if op == 0x2d || op == 0x2f { -1 } else { 1 },
+            );
+            let ordered_part = b.ins().band(base, notmask);
+            let nan_part = b.ins().band(bias, mask);
+            let v = b.ins().bor(ordered_part, nan_part);
+            b.def_var(vars[ins.regs[0] as usize], v);
         }
         0x31 => {
             // cmp-long: -1 / 0 / 1
@@ -898,7 +1299,7 @@ fn emit(
             };
             b.ins().brif(cond, taken, &[], not, &[]);
         }
-        0x7b..=0x7e => {
+        0x7b..=0x80 => {
             let src = r(b, ins.regs[1] as usize);
             let v = match op {
                 0x7b => {
@@ -913,38 +1314,88 @@ fn emit(
                     b.ins().sextend(types::I64, n)
                 }
                 0x7d => b.ins().ineg(src),
-                _ => {
+                0x7e => {
                     let m = b.ins().iconst(types::I64, -1);
                     b.ins().bxor(src, m)
+                }
+                0x7f => {
+                    let f = lane_as_f32(b, src);
+                    let bits = b.ins().bitcast(types::I32, MemFlagsData::new(), f);
+                    let sign = b.ins().iconst(types::I32, 0x8000_0000u32 as i64);
+                    let flipped = b.ins().bxor(bits, sign);
+                    b.ins().uextend(types::I64, flipped)
+                }
+                _ => {
+                    let sign = b.ins().iconst(types::I64, 0x8000_0000_0000_0000u64 as i64);
+                    b.ins().bxor(src, sign)
                 }
             };
             b.def_var(vars[ins.regs[0] as usize], v);
         }
-        0x81 => {
-            // int-to-long: values already sign-extended — copy.
-            let v = r(b, ins.regs[1] as usize);
-            b.def_var(vars[ins.regs[0] as usize], v);
-        }
-        0x84 => {
-            // long-to-int: truncate + sign-extend.
+        0x81..=0x8f => {
             let src = r(b, ins.regs[1] as usize);
-            let t = b.ins().ireduce(types::I32, src);
-            let v = b.ins().sextend(types::I64, t);
-            b.def_var(vars[ins.regs[0] as usize], v);
-        }
-        0x8d..=0x8f => {
-            let w = r(b, ins.regs[1] as usize);
             let v = match op {
+                0x81 => src,
+                0x82 => {
+                    let i = b.ins().ireduce(types::I32, src);
+                    let f = b.ins().fcvt_from_sint(types::F32, i);
+                    lane_from_f32(b, f)
+                }
+                0x83 => {
+                    let i = b.ins().ireduce(types::I32, src);
+                    let f = b.ins().fcvt_from_sint(types::F64, i);
+                    lane_from_f64(b, f)
+                }
+                0x84 => {
+                    let t = b.ins().ireduce(types::I32, src);
+                    b.ins().sextend(types::I64, t)
+                }
+                0x85 => {
+                    let f = b.ins().fcvt_from_sint(types::F32, src);
+                    lane_from_f32(b, f)
+                }
+                0x86 => {
+                    let f = b.ins().fcvt_from_sint(types::F64, src);
+                    lane_from_f64(b, f)
+                }
+                0x87 => {
+                    let f = lane_as_f32(b, src);
+                    let i = b.ins().fcvt_to_sint_sat(types::I32, f);
+                    b.ins().sextend(types::I64, i)
+                }
+                0x88 => {
+                    let f = lane_as_f32(b, src);
+                    b.ins().fcvt_to_sint_sat(types::I64, f)
+                }
+                0x89 => {
+                    let f = lane_as_f32(b, src);
+                    let d = b.ins().fpromote(types::F64, f);
+                    lane_from_f64(b, d)
+                }
+                0x8a => {
+                    let d = lane_as_f64(b, src);
+                    let i = b.ins().fcvt_to_sint_sat(types::I32, d);
+                    b.ins().sextend(types::I64, i)
+                }
+                0x8b => {
+                    let d = lane_as_f64(b, src);
+                    b.ins().fcvt_to_sint_sat(types::I64, d)
+                }
+                0x8c => {
+                    let d = lane_as_f64(b, src);
+                    let f = b.ins().fdemote(types::F32, d);
+                    lane_from_f32(b, f)
+                }
                 0x8d => {
-                    let t = b.ins().ireduce(types::I8, w);
+                    let t = b.ins().ireduce(types::I8, src);
                     b.ins().sextend(types::I64, t)
                 }
                 0x8e => {
-                    let t = b.ins().ireduce(types::I16, w);
+                    let t = b.ins().ireduce(types::I16, src);
                     b.ins().uextend(types::I64, t)
                 }
                 _ => {
-                    let t = b.ins().ireduce(types::I16, w);
+                    let t = b.ins().ireduce(types::I16, src);
                     b.ins().sextend(types::I64, t)
                 }
             };
@@ -959,6 +1410,18 @@ fn emit(
                 ins.regs[2] as usize,
                 vars,
                 flag_ptr,
+                div_emit,
+            );
+        }
+        0xa6..=0xaf => {
+            emit_float_binop(
+                b,
+                op,
+                ins.regs[0] as usize,
+                ins.regs[1] as usize,
+                ins.regs[2] as usize,
+                vars,
+                mem_refs.float_rem,
             );
         }
         0xb0..=0xc5 => {
@@ -971,6 +1434,19 @@ fn emit(
                 ins.regs[1] as usize,
                 vars,
                 flag_ptr,
+                div_emit,
+            );
+        }
+        0xc6..=0xcf => {
+            // float/double /2addr: same op at (op - 0x20).
+            emit_float_binop(
+                b,
+                op - 0x20,
+                ins.regs[0] as usize,
+                ins.regs[0] as usize,
+                ins.regs[1] as usize,
+                vars,
+                mem_refs.float_rem,
             );
         }
         0xd0..=0xe2 => {
@@ -982,6 +1458,7 @@ fn emit(
                 ins.lit.unwrap_or(0) as i32,
                 vars,
                 flag_ptr,
+                div_emit,
             );
         }
         _ => return false,
@@ -990,17 +1467,32 @@ fn emit(
 }
 
 /// Guard `divisor != 0`; on zero, store the trap code and return.
-fn zero_guard(b: &mut FunctionBuilder, divisor: Value, flag_ptr: Value, code: u8) {
+fn zero_guard(
+    b: &mut FunctionBuilder,
+    divisor: Value,
+    flag_ptr: Value,
+    code: u8,
+    div: DivEmit,
+) {
     let trap = b.create_block();
     let cont = b.create_block();
     b.set_cold_block(trap);
     let zero = b.ins().icmp_imm_s(IntCC::Equal, divisor, 0);
     b.ins().brif(zero, trap, &[], cont, &[]);
     b.switch_to_block(trap);
-    let one = b.ins().iconst(types::I64, code as i64);
-    b.ins().istore8(MemFlagsData::trusted(), one, flag_ptr, 0);
-    let z = b.ins().iconst(types::I64, 0);
-    b.ins().return_(&[z]);
+    // Division is inline, so unlike the memory/invoke services this edge
+    // must spill live references itself before calling back into the VM.
+    spill_regs_for_service(b, div.regs_ptr, div.vars);
+    let guest = b.ins().iconst(types::I64, TRAP_GUEST_THROW as i64);
+    b.ins().istore8(MemFlagsData::trusted(), guest, flag_ptr, 0);
+    let caller = b.ins().iconst(types::I64, div.caller_midx as i64);
+    let codev = b.ins().iconst(types::I64, code as i64);
+    let call = b.ins().call(div.arith_throw, &[caller, codev]);
+    let rv = b.inst_results(call)[0];
+    emit_service_trap_branch(b, flag_ptr, rv, div.catch);
+    // The service always traps; this return only keeps the dynamically
+    // unreachable success continuation well-formed.
+    b.ins().return_(&[rv]);
     b.seal_block(trap);
     b.switch_to_block(cont);
     b.seal_block(cont);
@@ -1028,6 +1520,7 @@ fn safe_divisor(b: &mut FunctionBuilder, a: Value, c: Value) -> Value {
 }
 
 /// Emit a reg-reg int/long binop (opcodes 0x90..=0xa5 space).
+#[allow(clippy::too_many_arguments)]
 fn emit_binop(
     b: &mut FunctionBuilder,
     op: u8,
@@ -1036,6 +1529,7 @@ fn emit_binop(
     y: usize,
     vars: &[Variable],
     flag_ptr: Value,
+    div: DivEmit,
 ) {
     let wide = op >= 0x9b;
     let (a, c) = (b.use_var(vars[x]), b.use_var(vars[y]));
@@ -1054,12 +1548,12 @@ fn emit_binop(
         1 => b.ins().isub(a, c),
         2 => b.ins().imul(a, c),
         3 => {
-            zero_guard(b, c, flag_ptr, TRAP_DIV_ZERO);
+            zero_guard(b, c, flag_ptr, TRAP_DIV_ZERO, div);
             let c = safe_divisor(b, a, c);
             b.ins().sdiv(a, c)
         }
         4 => {
-            zero_guard(b, c, flag_ptr, TRAP_REM_ZERO);
+            zero_guard(b, c, flag_ptr, TRAP_REM_ZERO, div);
             let c = safe_divisor(b, a, c);
             b.ins().srem(a, c)
         }
@@ -1088,6 +1582,7 @@ fn emit_binop(
 }
 
 /// Emit an int literal binop (0xd0..=0xe2 space).
+#[allow(clippy::too_many_arguments)]
 fn emit_lit_binop(
     b: &mut FunctionBuilder,
     op: u8,
@@ -1096,6 +1591,7 @@ fn emit_lit_binop(
     lit: i32,
     vars: &[Variable],
     flag_ptr: Value,
+    div: DivEmit,
 ) {
     let s = b.use_var(vars[src]);
     let a = b.ins().ireduce(types::I32, s);
@@ -1106,12 +1602,12 @@ fn emit_lit_binop(
         0xd1 | 0xd9 => b.ins().isub(c, a),
         0xd2 | 0xda => b.ins().imul(a, c),
         0xd3 | 0xdb => {
-            zero_guard(b, c, flag_ptr, TRAP_DIV_ZERO);
+            zero_guard(b, c, flag_ptr, TRAP_DIV_ZERO, div);
             let c = safe_divisor(b, a, c);
             b.ins().sdiv(a, c)
         }
         0xd4 | 0xdc => {
-            zero_guard(b, c, flag_ptr, TRAP_REM_ZERO);
+            zero_guard(b, c, flag_ptr, TRAP_REM_ZERO, div);
             let c = safe_divisor(b, a, c);
             b.ins().srem(a, c)
         }
@@ -1144,7 +1640,7 @@ mod tests {
     /// (no F/D return conversion) or silently excludes hot integer
     /// methods from compilation.
     #[test]
-    fn int_typed_accepts_ints_and_refs_rejects_floats() {
+    fn int_typed_accepts_all_lane_typed_signatures() {
         assert!(super::int_typed("I"));
         assert!(super::int_typed("J"));
         assert!(super::int_typed("V"));
@@ -1154,8 +1650,8 @@ mod tests {
         assert!(super::int_typed("C"));
         assert!(super::int_typed("Ljava/lang/String;"), "references are handle bits");
         assert!(super::int_typed("[I"), "arrays are reference handles");
-        assert!(!super::int_typed("F"), "float excluded — no conversion");
-        assert!(!super::int_typed("D"), "double excluded — no conversion");
+        assert!(super::int_typed("F"), "floats are exact low-lane bits");
+        assert!(super::int_typed("D"), "doubles are exact wide-lane bits");
     }
 
     /// AOT cache bookkeeping pin (cont.7327): attempted-marking is the
@@ -1245,8 +1741,8 @@ mod tests {
             let _got = unsafe { f(regs.as_mut_ptr(), &mut trap) };
             assert_eq!(
                 trap,
-                super::TRAP_DIV_ZERO,
-                "div-by-zero surfaces as TRAP_DIV_ZERO, not a crash"
+                super::TRAP_GUEST_THROW,
+                "div-by-zero materializes a guest ArithmeticException, not a crash"
             );
         } else {
             // div-int may be outside the compile whitelist on some
@@ -1298,8 +1794,9 @@ mod tests {
             eprintln!("cranelift unavailable on host — skipping");
             return;
         };
-        // add-float is outside the int/long whitelist (float lane).
-        // const/4 v0,#1 ; add-float/2addr-ish sequence using 0xa6..float op
+        // invoke-custom remains outside the tier-2 lattice (dex lambda
+        // metafactory semantics). Even an empty unreachable-shaped call
+        // sequence must reject compilation rather than approximate it.
         let code = ovelo_dex::CodeItem {
             registers_size: 2,
             ins_size: 0,
@@ -1307,7 +1804,7 @@ mod tests {
             debug_info_off: 0,
             insns: vec![
                 0x1012, // const/4 v0, #1
-                0x00a6, 0x0100, // sub-float v0, v0, v1 (0xa6 float family — ineligible)
+                0x00fc, 0x0000, 0x0000, // invoke-custom {} (ineligible)
                 0x000f, // return v0
             ],
             tries: vec![],

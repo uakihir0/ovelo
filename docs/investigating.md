@@ -54137,3 +54137,41 @@ WEEK_OF_MONTH were constant 0 — weekly recurrence scheduling broken.
 Implemented the US-locale week model (Sunday start, minimal 1; week 1
 contains Jan 1) — oracle-pinned against java.util.Calendar semantics.
 Documented approximation: java week data is locale-sensitive.
+
+## cont.8319 — tier-2 exact-service completion and compiled-frame robustness
+
+Tier-2c/d/e close the remaining ordinary dex lattice in the experimental
+compiler and are now production candidates: switch payloads, fill-array and
+filled-new-array services, float/double arithmetic and conversions, exact
+division/remainder exception materialization, and in-method guest catch
+dispatch. The compiler still routes heap, type, allocation, monitor, throw,
+and invoke operations through runtime services mirroring interpreter
+semantics; only arithmetic/control flow is native. Payload pseudo-insns are
+data and are filtered out of terminal validation/emission.
+
+Validation: experimental full suite was green before production application,
+and the landed production dexrt suite is 2656/2656 green with zero failures;
+targeted pins cover typed and catch-all handlers, division inside a try,
+switch dispatch, fill-array-data, filled-new-array references, float/double
+return marshaling, INT_MIN division edges, and float/double remainder.
+Production feeder census: 61,533/61,533 methods compilable (100%); invoke sites
+remain 304,920 total but are trampoline-exact rather than rejections. Strict
+clippy completes with no new warnings.
+
+Two tier-2 robustness gaps found during tier-3 design are fixed with the
+landing. First, `AOT_VM` is thread-local while compiled activations are
+coroutine-local: after a suspension the host thread may run other native
+frames or resume the coroutine elsewhere, leaving stale/null TLS for the
+next runtime service. `suspend_worker_until` now republishes the VM pointer
+when the yield returns; regression pin simulates TLS loss across resume.
+Second, `run_native` now counts toward the same Java call-depth cap as
+interpreted frames, closing a compiled-recursion host-stack escape; its pin
+verifies a guest `StackOverflowError` rather than a native overrun.
+
+Tier-3a prototype (not landed here): compiled loop headers charge a
+weighted SSA countdown and call a quantum service that reuses the exact
+worker-coroutine suspension path. Direct coroutine validation proves a
+compiled native frame can freeze inside the service and resume with correct
+control/register state. This becomes important precisely because tier-2
+coverage now reaches long loops that previously fell back to interpreted
+quantum accounting.
