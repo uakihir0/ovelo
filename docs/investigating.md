@@ -51361,3 +51361,6 @@ drain-then-accept, remainingCapacity tracking.
 
 cont.8006 (match positions pinned healthy): half-open span extraction,
 whole-match group zero.
+
+cont.8007 (objects null-safety pinned healthy): null-equality both
+directions, requireNonNull throw/passthrough.

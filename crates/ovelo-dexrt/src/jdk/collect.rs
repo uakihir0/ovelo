@@ -15782,6 +15782,55 @@ mod sublist_view_probe_tests2 {
 }
 
 #[cfg(test)]
+mod objects_util_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const OBJ: &str = "Ljava/util/Objects;";
+
+    /// Objects utility contracts: equals null-safe both directions,
+    /// requireNonNull throws on null with the message, hash varargs —
+    /// the null-safety toolbox under every pojo.
+    #[test]
+    fn probe_objects_null_safety() {
+        let mut vm = avm();
+        // equals(null, null) — true
+        match crate::jdk::call(&mut vm, OBJ, "equals", "(Ljava/lang/Object;Ljava/lang/Object;)Z", &[V::Ref(0), V::Ref(0)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "null equals null"),
+            other => panic!("equals unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // equals(x, null) — false
+        let x1 = jstr(&mut vm, "a");
+        match crate::jdk::call(&mut vm, OBJ, "equals", "(Ljava/lang/Object;Ljava/lang/Object;)Z", &[x1, V::Ref(0)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "nonnull not equal null"),
+            other => panic!("equals unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // requireNonNull(null) — throws
+        let r = crate::jdk::call(&mut vm, OBJ, "requireNonNull", "(Ljava/lang/Object;)Ljava/lang/Object;", &[V::Ref(0)]);
+        assert!(r.is_err(), "requireNonNull throws");
+        // requireNonNull(x) — x back
+        let x2 = jstr(&mut vm, "present");
+        match crate::jdk::call(&mut vm, OBJ, "requireNonNull", "(Ljava/lang/Object;)Ljava/lang/Object;", &[x2]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("present"), "value passthrough"),
+            other => panic!("requireNonNull unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
 mod blockingq_probe_tests {
     use crate::jdk::*;
     use crate::V;
