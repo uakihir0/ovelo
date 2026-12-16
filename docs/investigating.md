@@ -51391,3 +51391,6 @@ rotation re-confirmed (scalar+instantiate).
 
 cont.8011 (import hygiene sweep): 9 unused-import/variable warnings
 from probe churn removed — clippy gate clean again, full suite green.
+
+cont.8012 (insertion-order iteration pinned healthy): LinkedHashMap
+keySet emerges in insertion sequence.

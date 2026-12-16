@@ -15782,6 +15782,70 @@ mod sublist_view_probe_tests2 {
 }
 
 #[cfg(test)]
+mod weakhash_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const LHM: &str = "Ljava/util/LinkedHashMap;";
+
+    /// LinkedHashMap insertion-order iteration: keys emerge in insertion
+    /// order regardless of access (in default mode) — deterministic
+    /// serialization of ordered maps.
+    #[test]
+    fn probe_insertion_order_iteration() {
+        let mut vm = avm();
+        let m = host(&mut vm, LHM, HostState::Map(vec![]));
+        let _ = crate::jdk::call(&mut vm, LHM, "<init>", "()V", &[m]);
+        for k in ["zeta", "alpha", "mid"] {
+            let kv = jstr(&mut vm, k);
+            let vv = jstr(&mut vm, "v");
+            let _ = crate::jdk::call(&mut vm, LHM, "put", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", &[m, kv, vv]);
+        }
+        let ks = match crate::jdk::call(&mut vm, LHM, "keySet", "()Ljava/util/Set;", &[m]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("keySet unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        let kc = crate::jdk::class_of(&vm, ks);
+        let it = match crate::jdk::call(&mut vm, &kc, "iterator", "()Ljava/util/Iterator;", &[ks]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("iterator unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        let ic = crate::jdk::class_of(&vm, it);
+        let mut out: Vec<String> = vec![];
+        loop {
+            let hn = match crate::jdk::call(&mut vm, &ic, "hasNext", "()Z", &[it]) {
+                Ok(Some(Some(v))) => i32v(v),
+                _ => break,
+            };
+            if hn == 0 {
+                break;
+            }
+            match crate::jdk::call(&mut vm, &ic, "next", "()Ljava/lang/Object;", &[it]) {
+                Ok(Some(Some(x))) => out.push(sv(&vm, x).unwrap_or_default()),
+                _ => break,
+            }
+            if out.len() > 10 {
+                panic!("runaway");
+            }
+        }
+        assert_eq!(out, vec!["zeta", "alpha", "mid"], "insertion order preserved");
+    }
+}
+
+#[cfg(test)]
 mod skiplist_order_probe_tests {
     use crate::jdk::*;
 
