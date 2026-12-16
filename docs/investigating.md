@@ -54262,3 +54262,10 @@ cont.8340 (defect #220 SecureRandom.getSeed): static seed-read missing —
 same OS-entropy contract as generateSeed with negative-count
 NegativeArraySizeException. Deferred: Random ints/longs/doubles stream
 factories (java 17 — stream machinery for marginal app usage).
+
+cont.8277 — F-Droid regression check PASS at dca6c0305: full store renders
+identically to the cont.8062 baseline — New apps with downloaded icons
+(Phone Sense/Parked/Nightjar/ReciPath), Recently updated, Categories,
+bottom nav with My-apps badge 150. App-hiding dialog still intercepts
+(scrim) as before — unchanged behavior, no regression from this week's
+tier-2b/Security-provider/JDK lanes.
