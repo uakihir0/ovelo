@@ -51173,3 +51173,22 @@ capture: gallery folder thumbnail renders the forest scene
 pixel-faithfully (gradient + tree triangles exact). LESSON: before
 investigating rendering corruption, decode the SOURCE FILE with an
 independent tool — the corruption may be baked into the fixture.
+
+## cont.7864
+
+Perf lane evidence: sample(1) profile of a live feeder scroll-churn
+soak (post-vmlock-fix). The interpreter recursion frames dominate the
+whole process — Vm::step at ~950/967 samples; invoke/invoke_inner/
+exec_frame entries are the same samples counted at each recursion
+level of one stack. Notably ABSENT from the hot frames: pthread_mutex
+(vm_lock), the DEPTHS hashmap, allocation machinery, coroutine
+switching (14 samples total across all corosensei frames), gfx
+expand_nested_alpha_into at 19. Conclusions: (a) the cont.7862
+vm_lock-cost optimization would be noise — the lock is per-invoke,
+not per-instruction, and does not even register; (b) throughput is
+bound by per-instruction step cost itself — further hoisting-style
+micro-optimization has little left; (c) the only order-of-magnitude
+lever remains executing fewer guest instructions — the AOT path
+whose census constraints are recorded in cont.7832. Prioritize
+measurement of WHICH opcode families dominate step time before
+choosing the compilation substrate.
