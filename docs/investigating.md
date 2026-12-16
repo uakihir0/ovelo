@@ -53134,6 +53134,14 @@ an app auto-animates BEFORE counting tap-spawn evidence.
 cont.8241 (append-mode probes): FileOutputStream append concatenates,
 non-append truncates — healthy.
 
+cont.8234 — saschpe.poker PARTIAL: clickview DISMISS works (help dialog
+dismissed), swipe gestures ANIMATE the card — mid-swipe capture shows
+the card physically sliding rightward mid-transition (swipe chain
+reaches the ViewPager/scroller). BUT both pre- and post-swipe settled
+states show the same card "5" — cannot verify the card VALUE advanced
+(unknown initial position, possible settle-back). Counted as gesture-
+response evidence only, not full verification.
+
 cont.8242 (BitSet algebra fuzz): 300 randomized set/clear/flip rounds
 against a u128 oracle — cardinality and membership exact at checkpoints.
 Healthy.
