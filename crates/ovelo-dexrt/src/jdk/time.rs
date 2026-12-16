@@ -1687,7 +1687,8 @@ fn zoneddatetime_call_as(vm: &mut Vm, zclass: &str, name: &str, args: &[V]) -> R
                 Some(Some(zh))
             }
             "ofInstant" => {
-                let off = zone_off_ms(vm, args.get(1).copied().unwrap_or(V::I64(0)));
+                let instant_ms = millis_of(vm, args.first().copied().unwrap_or(V::I64(0)));
+                let off = zone_off_ms_at(vm, args.get(1).copied().unwrap_or(V::I64(0)), instant_ms);
                 let zh = host(
                     vm,
                     zclass,
@@ -3069,6 +3070,15 @@ fn jtime_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
                 };
                 match fixed {
                     Some(off) => Some(Some(host(vm, class, HostState::Millis(off)))),
+                    // IANA zones present in the host tzdata keep their
+                    // id — downstream resolution computes real at-time
+                    // offsets through the TZif database (zeroing the id
+                    // made every named zone render as UTC).
+                    None if id.contains('/')
+                        && std::path::Path::new(&format!("/usr/share/zoneinfo/{id}")).exists() =>
+                    {
+                        Some(Some(host(vm, class, HostState::StrBuf(id))))
+                    }
                     // Named zones resolve to the host zone when they
                     // match it, else UTC — documented approximation.
                     None if id == host_tz_id(now_ms()) => Some(Some(host(
@@ -3177,12 +3187,34 @@ fn ldate_days(ms: i64) -> i64 {
 /// offsets minted as `Millis` (ofTotalSeconds); named zones are UTC
 /// in this runtime so everything else reads as 0.
 fn zone_off_ms(vm: &Vm, v: V) -> i64 {
+    zone_off_ms_at(vm, v, now_ms())
+}
+
+/// Time-aware zone offset resolution: fixed-offset zones carry their
+/// offset in Millis state; IANA named zones carry their id in StrBuf
+/// and resolve through the host TZif database AT THE GIVEN INSTANT —
+/// the fixed-zero fallback made every named-zone conversion read as
+/// UTC, so the same instant rendered identically in Los Angeles and
+/// London (defect #127).
+fn zone_off_ms_at(vm: &Vm, v: V, at_ms: i64) -> i64 {
     match v {
         V::Ref(h) => match vm.heap.get(h) {
             Some(Obj::Host {
                 state: HostState::Millis(o),
                 ..
             }) => *o,
+            Some(Obj::Host {
+                state: HostState::StrBuf(id),
+                ..
+            }) => {
+                if let Some(off) = parse_gmt_id(id) {
+                    off
+                } else if id.contains('/') {
+                    tzif_offset_ms(id, at_ms / 1000).unwrap_or(0)
+                } else {
+                    0
+                }
+            }
             _ => 0,
         },
         _ => 0,
@@ -6417,6 +6449,56 @@ mod duration_deep_probe_tests {
         match crate::jdk::call(&mut vm, DUR, "getSeconds", "()J", &[absd]) {
             Ok(Some(Some(v))) => assert_eq!(i64v(v), 5400, "abs"),
             _ => panic!("getSeconds unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod zoneddatetime_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const ZDT: &str = "Ljava/time/ZonedDateTime;";
+    const ZID: &str = "Ljava/time/ZoneId;";
+
+    /// ZonedDateTime zone-aware composition: the same instant renders
+    /// different wall-clock fields in different zones — world-clock
+    /// displays everywhere.
+    #[test]
+    fn probe_zoned_wall_clock() {
+        let mut vm = avm();
+        // ZoneId.of("America/Los_Angeles")
+        let zidstr = jstr(&mut vm, "America/Los_Angeles");
+        let zid = match crate::jdk::call(&mut vm, ZID, "of", "(Ljava/lang/String;)Ljava/time/ZoneId;", &[zidstr]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("ZoneId.of unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        // 2024-01-15T20:00:00Z — noon in LA (PST -8)
+        let epoch_sec = 1705348800i64;
+        let instant = match crate::jdk::call(&mut vm, "Ljava/time/Instant;", "ofEpochSecond", "(J)Ljava/time/Instant;", &[V::I64(epoch_sec)]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("instant unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        let zdt = match crate::jdk::call(&mut vm, ZDT, "ofInstant", "(Ljava/time/Instant;Ljava/time/ZoneId;)Ljava/time/ZonedDateTime;", &[instant, zid]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("ofInstant unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        match crate::jdk::call(&mut vm, ZDT, "getHour", "()I", &[zdt]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 12, "noon in LA when 20:00 UTC"),
+            other => panic!("getHour unresolved: {}", matches!(other, Ok(Some(Some(_))))),
         }
     }
 }

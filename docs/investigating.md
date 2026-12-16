@@ -50988,3 +50988,14 @@ non-destructive hasNext, empty-collection immediate exhaustion.
 
 cont.7953 (CHM null rejection pinned healthy): null key/value throw,
 nothing inserted on violation.
+
+cont.7954 (defect #127 fixed — java.time named zones rendered as UTC):
+ZoneId.of zeroed every IANA id into a fixed-UTC Millis object, so
+ZonedDateTime.ofInstant rendered the UTC wall clock regardless of the
+requested zone (20:00Z read as 20:00 in Los Angeles instead of noon).
+ZoneId.of now preserves tzdata-present ids in StrBuf state and zone
+offset resolution is time-aware: the new zone_off_ms_at resolves
+through the TZif database AT the converted instant, so DST-correct
+wall-clock composition holds (the TZif machinery from defect #126
+carries the weight). java.util.TimeZone lane was fixed in #126; this
+completes the java.time half of the same defect class.
