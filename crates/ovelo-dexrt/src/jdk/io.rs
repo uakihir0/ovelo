@@ -45253,6 +45253,57 @@ mod print_stream_probe_tests {
 }
 
 #[cfg(test)]
+mod mark_reset_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// mark/reset lookahead: mark(512) then read some bytes then
+    /// reset() returns to the marked position — parser lookahead
+    /// depends on exact replay.
+    #[test]
+    fn probe_mark_reset_lookahead() {
+        let mut vm = avm();
+        let bytes: Vec<u8> = b"abcdefgh".to_vec();
+        let bais = host(
+            &mut vm,
+            "Ljava/io/ByteArrayInputStream;",
+            HostState::Bytes(std::rc::Rc::new(bytes), 0),
+        );
+        let bis = host(&mut vm, "Ljava/io/BufferedInputStream;", HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/BufferedInputStream;", "<init>", "(Ljava/io/InputStream;)V", &[bis, bais]);
+        // mark supported
+        match crate::jdk::call(&mut vm, "Ljava/io/BufferedInputStream;", "markSupported", "()Z", &[bis]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "marks supported"),
+            other => panic!("markSupported unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // read 'a' then mark then read 'bcd' then reset — next read is 'b' again
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/BufferedInputStream;", "read", "()I", &[bis]);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/BufferedInputStream;", "mark", "(I)V", &[bis, V::I32(512)]);
+        for _ in 0..3 {
+            let _ = crate::jdk::call(&mut vm, "Ljava/io/BufferedInputStream;", "read", "()I", &[bis]);
+        }
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/BufferedInputStream;", "reset", "()V", &[bis]);
+        match crate::jdk::call(&mut vm, "Ljava/io/BufferedInputStream;", "read", "()I", &[bis]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 'b' as i32, "reset replays from mark"),
+            other => panic!("read unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
 mod stream_chain_probe_tests {
     use crate::jdk::*;
     use crate::V;

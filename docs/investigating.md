@@ -51002,3 +51002,6 @@ completes the java.time half of the same defect class.
 
 cont.7955 (java.time DST rendering pinned healthy): LA july-noon via
 PDT through the full ZoneId→ZonedDateTime chain.
+
+cont.7956 (mark/reset lookahead pinned healthy): mark support
+detection, exact replay from the marked position.
