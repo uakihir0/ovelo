@@ -50405,3 +50405,6 @@ census floors re-confirmed — full rotation green this era.
 
 cont.7887 (collection equality contracts pinned healthy): list
 order-sensitivity, set order-insensitivity, equals/hashCode agreement.
+
+cont.7888 (malformed UTF-8 replacement pinned healthy): invalid bytes
+decode to U+FFFD and decoding resumes — dirty-input robustness exact.

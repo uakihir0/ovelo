@@ -42258,6 +42258,59 @@ mod file_roundtrip_probe_tests {
 }
 
 #[cfg(test)]
+mod reader_malformed_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// Malformed UTF-8 decodes to the replacement char U+FFFD rather
+    /// than throwing or corrupting — real-world text files are dirty.
+    #[test]
+    fn probe_reader_malformed_utf8_replacement() {
+        let mut vm = avm();
+        // 'A' + invalid continuation byte 0xFF + 'B'
+        let data: Vec<u8> = vec![0x41, 0xFF, 0x42];
+        let src = host(
+            &mut vm,
+            "Ljava/io/ByteArrayInputStream;",
+            HostState::Bytes(std::rc::Rc::new(data), 0),
+        );
+        let csr = jstr(&mut vm, "UTF-8");
+        let rdr = host(&mut vm, "Ljava/io/InputStreamReader;", HostState::Empty);
+        let r0 = crate::jdk::call(&mut vm, "Ljava/io/InputStreamReader;", "<init>", "(Ljava/io/InputStream;Ljava/lang/String;)V", &[rdr, src, csr]);
+        assert!(r0.is_ok(), "ctor ok");
+        let mut out = vec![];
+        for _ in 0..5 {
+            match crate::jdk::call(&mut vm, "Ljava/io/InputStreamReader;", "read", "()I", &[rdr]) {
+                Ok(Some(Some(v))) => {
+                    let c = i32v(v);
+                    if c < 0 {
+                        break;
+                    }
+                    out.push(c as u32);
+                }
+                other => panic!("read unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+            }
+        }
+        assert_eq!(out.first(), Some(&0x41), "first char A");
+        assert!(out.contains(&0xFFFD), "malformed byte becomes replacement char, got {out:x?}");
+        assert_eq!(out.last(), Some(&0x42), "decoding resumes at B");
+    }
+}
+
+#[cfg(test)]
 mod stream_close_probe_tests {
     use crate::jdk::*;
     use crate::V;
